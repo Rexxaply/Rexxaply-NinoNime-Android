@@ -2,6 +2,14 @@ package com.ninonime.app.ui.auth
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -98,6 +106,7 @@ fun strength(p: String): Int {
  * Halaman masuk / daftar / lupa password. Masuk di sisi depan kartu, Daftar di sisi belakang: kartu berbalik
  * dengan pegas (bisa dibalik lagi di tengah jalan). Lupa password berganti di sisi depan.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen() {
     var up by rememberSaveable { mutableStateOf(false) }          // sisi Daftar
@@ -108,6 +117,9 @@ fun AuthScreen() {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var natF by remember { mutableStateOf(0f) }   // tinggi alami sisi Masuk/Lupa (px, termasuk padding)
     var natB by remember { mutableStateOf(0f) }   // tinggi alami sisi Daftar
+    // keyboard terbuka: logo mengecil, teks "Masuk dulu…" memudar, kartu naik (hanya transform, seperti web .kb-compact)
+    val imeOpen = WindowInsets.isImeVisible
+    val kbT by animateFloatAsState(if (imeOpen) 1f else 0f, tween(300, easing = CubicBezierEasing(.23f, 1f, .32f, 1f)), label = "kb")
     val hF = remember { Animatable(0f) }; val hB = remember { Animatable(0f) }
     LaunchedEffect(natF) { if (natF > 0f) { if (hF.value == 0f) hF.snapTo(natF) else hF.animateTo(natF, spring(1f, 247f)) } }
     LaunchedEffect(natB) { if (natB > 0f) { if (hB.value == 0f) hB.snapTo(natB) else hB.animateTo(natB, spring(1f, 247f)) } }
@@ -124,8 +136,16 @@ fun AuthScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(48.dp))
-        Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(48.dp))
-        Text("Masuk dulu untuk membuka NinoNime.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 22.dp))
+        Image(
+            painterResource(R.drawable.logo), "NinoNime",
+            Modifier.height(48.dp).graphicsLayer {
+                transformOrigin = TransformOrigin(.5f, 0f)
+                val sc = 1f - .28f * kbT; scaleX = sc; scaleY = sc
+                translationY = -14f * density.density * kbT
+            },
+        )
+        Text("Masuk dulu untuk membuka NinoNime.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu,
+            modifier = Modifier.padding(top = 12.dp, bottom = 22.dp).graphicsLayer { alpha = 1f - kbT; translationY = -24f * density.density * kbT })
 
         val prog = (angle / 180f).coerceIn(0f, 1f)
         val dip = kotlin.math.sin(prog * Math.PI).toFloat()          // 0 di ujung, 1 di tengah balikan
@@ -140,11 +160,12 @@ fun AuthScreen() {
                     alpha = if (ready) 1f else 0f
                     rotationY = -angle; cameraDistance = 8f * density.density     // jarak kamera ≈ perspective 1200px di web
                     val s = 1f - .035f * dip; scaleX = s; scaleY = s
+                    translationY = -62f * density.density * kbT
                 },
         ) {
             // kedua sisi selalu ada (isian & status tidak hilang saat berbalik); yang membelakangi disembunyikan dan tidak menerima sentuhan
             AuthFace(visible = angle <= 90f, flipped = false, onNatural = { natF = it }) {
-                AnimatedContent(forgot, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "fg") { f ->
+                AnimatedContent(forgot, transitionSpec = { (fadeIn(tween(120)) togetherWith fadeOut(tween(70))) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "fg") { f ->
                     if (f) ForgotPane(loginEmail, onBack = { forgot = false })
                     else LoginPane(loginEmail, { loginEmail = it }, onRegister = { up = true })
                 }
@@ -162,7 +183,7 @@ fun AuthScreen() {
         if (!up && !forgot) {
             Text(
                 "Lupa password?", color = Nn.Gold, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { forgot = true }.padding(8.dp),
+                modifier = Modifier.graphicsLayer { translationY = -62f * density.density * kbT }.padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { forgot = true }.padding(8.dp),
             )
         }
         Spacer(Modifier.height(32.dp))
@@ -326,7 +347,7 @@ private fun RegisterPane(onLogin: () -> Unit, onSent: (String) -> Unit) {
     Column {
         Text("Daftar akun NinoNime", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(16.dp))
-        NnField("Username", user, { user = it.lowercase().take(20); err = null }, placeholder = "contoh: nino_fan",
+        NnField("Username", user, { user = it.take(20); err = null }, placeholder = "contoh: nino_fan",
             keyboard = KeyboardOptions(imeAction = ImeAction.Next, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
             hint = uHint?.first, hintColor = when (uHint?.second) { 1 -> Nn.Ok; -1 -> Nn.RedT; else -> Nn.Mu })
         Spacer(Modifier.height(14.dp))
