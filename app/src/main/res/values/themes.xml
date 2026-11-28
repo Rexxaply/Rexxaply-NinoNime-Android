@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nn_bg">#0B1018</color>
+
+    <!-- tema dasar: gelap, latar jendela sewarna aplikasi (tidak ada kilatan putih/abu-abu) -->
+    <style name="Theme.NinoNime" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nn_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- layar pembuka (androidx core-splashscreen) → lalu Theme.NinoNime -->
+    <style name="Theme.NinoNime.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/nn_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.NinoNime</item>
+    </style>
+</resources>

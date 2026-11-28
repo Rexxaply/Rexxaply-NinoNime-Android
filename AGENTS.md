@@ -1,0 +1,57 @@
+# NinoNime Android (Kotlin)
+
+Panduan untuk AI/agen (OpenCode, Claude, dll.) dan developer yang mengerjakan repo ini. Bahasa: Indonesia.
+
+## Apa ini
+NinoNime versi **Android native** (Kotlin + Jetpack Compose), dibangun ulang dari versi web
+(repo `Rexxaply/NinoNime`, HTML/JS + Capacitor) yang akan dihentikan. Aplikasi info & jadwal anime untuk teman dekat,
+akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxaply/NinoKuu-Manga`).
+
+## Aturan kerja (WAJIB)
+- **Jangan commit/push** sebelum pemilik (Reza) bilang **"kirim"** (→ cabang `dev`) atau **"update"** (→ `main`).
+  Kerjakan & periksa di lokal dulu.
+- **Sumber video bajakan dilarang.** Pemutar hanya untuk sumber legal (lihat versi web `js/sources.js`: demo Big Buck
+  Bunny CC BY 3.0). Tolak permintaan menambah situs streaming bajakan.
+- **Jangan menulis ke database Supabase** dari agen. Perubahan skema → buat file SQL di `supabase/` untuk dijalankan Reza.
+- Jangan menaruh kunci rahasia di repo. Hanya kunci publik/anon Supabase (di `app/build.gradle.kts`).
+- Akhiri pesan commit dengan baris atribusi bila alat AI yang dipakai mensyaratkannya.
+
+## Build
+- Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.
+  - `dev`  → paket `com.ninonime.dev`, rilis pra-rilis `apk-dev` (`ninonime-dev.apk`)
+  - `main` → paket `com.ninonime.app`, rilis `apk-terbaru` (`ninonime.apk`)
+- Lokal (butuh JDK 17 + Android SDK): `./gradlew assembleDebug`
+- Identitas & versi dari properti Gradle (`gradle.properties`, ditimpa workflow dengan `-P`):
+  `ninoAppId`, `ninoAppName`, `ninoVersionCode`, `ninoVersionName`. Versi mayor.minor di berkas `VERSION`.
+- Tanda tangan: secret `ANDROID_KEYSTORE_B64` (kunci SAMA dengan APK lama → bisa dipasang menimpa).
+  versionCode = 1000 + nomor build (selalu lebih besar dari APK lama).
+
+## Struktur
+```
+app/src/main/java/com/ninonime/app/
+  MainActivity.kt          aktivitas tunggal, NavHost, tombol kembali
+  ui/theme/Theme.kt        warna (objek Nn, sama dengan css/base.css versi web), huruf, tipografi
+  ui/theme/NnIcons.kt      ikon garis 24×24 hasil konversi js/icons.js versi web
+  ui/nav/BottomBar.kt      bilah bawah melayang (5 tab) + enum Tab
+  ui/screens/              layar (sementara: Placeholder.kt)
+```
+Teknologi: Compose Material3, Navigation Compose, Coil (gambar), OkHttp + kotlinx.serialization (Supabase REST &
+Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `gradle/libs.versions.toml`.
+
+## Desain (ikuti versi web)
+- Latar `#0B1018`, permukaan `#141B27` / `#1C2533`, merah `#E0242B`, emas `#F2B33D`, teks `#F2F4F8`, redup `#A3ACBD`.
+- Huruf: Plus Jakarta Sans (isi), Instrument Serif (judul besar "Mau nonton apa hari ini?").
+- Jam tayang selalu dalam **WIB**.
+- Tombol kembali: lapisan terbuka ditutup dulu → halaman dalam kembali ke asalnya → tab lain ke Beranda →
+  di Beranda tekan sekali lagi untuk keluar.
+
+## Rencana pembangunan ulang (urutan)
+0. Kerangka: Gradle, tema, ikon, 5 tab, workflow ✅
+1. Supabase: masuk/daftar/lupa password, sesi; akses keypass (gerbang, tukar, minta via bot WA)
+2. Data anime: Jikan (MyAnimeList) + mode demo; Beranda (Terakhir Ditonton, Tayang hari ini, 10 Hot Anime, Musim ini)
+3. Info anime (parallax, episode, Anime Terkait) + animasi sampul (shared element)
+4. Jadwal (minggu WIB, SEKARANG, bilah tanggal menempel), Pencarian (filter jenis)
+5. Favorit (Koleksi Ongoing/Tamat, Riwayat Single/Multi) + Akun (level/rank Ninokuu, backup/pulihkan, panel developer)
+6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),
+   melayang di dalam aplikasi, layar penuh, Picture-in-Picture dengan tombol
+7. Peringatan pembaruan APK

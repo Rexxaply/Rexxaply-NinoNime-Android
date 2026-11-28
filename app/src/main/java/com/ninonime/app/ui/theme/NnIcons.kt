@@ -1,0 +1,58 @@
+package com.ninonime.app.ui.theme
+
+// Dibuat otomatis dari js/icons.js versi web (ikon garis 24×24). Tambah ikon: tambahkan baris di PATHS.
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+object NnIcons {
+    /** nama → daftar (data path SVG, diisi?) */
+    private val PATHS: Map<String, List<Pair<String, Boolean>>> = mapOf(
+        "home" to listOf("M3 10.5 12 3l9 7.5" to false, "M5 9.5V20h5v-6h4v6h5V9.5" to false),
+        "search" to listOf("M4.0,11.0a7.0,7.0 0 1,0 14.0,0a7.0,7.0 0 1,0 -14.0,0" to false, "m20 20-3.5-3.5" to false),
+        "heart" to listOf("M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" to false),
+        "heartF" to listOf("M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" to true),
+        "dots" to listOf("M3.6,12.0a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" to true, "M10.6,12.0a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" to true, "M17.6,12.0a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" to true),
+        "cal" to listOf("M5.0,5.0h14.0a2.0,2.0 0 0 1 2.0,2.0v12.0a2.0,2.0 0 0 1 -2.0,2.0h-14.0a2.0,2.0 0 0 1 -2.0,-2.0v-12.0a2.0,2.0 0 0 1 2.0,-2.0z" to false, "M3 10h18M8 3v4M16 3v4" to false),
+        "play" to listOf("M7 5v14l12-7z" to false),
+        "pause" to listOf("M8 5v14M16 5v14" to false),
+        "x" to listOf("M6 6l12 12M18 6 6 18" to false),
+        "back" to listOf("m15 6-6 6 6 6" to false),
+        "chev" to listOf("m9 6 6 6-6 6" to false),
+        "star" to listOf("M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.8 6.7 19.4l1.2-6L3.4 9.3l6-.7z" to false),
+        "key" to listOf("M4.0,15.0a4.0,4.0 0 1,0 8.0,0a4.0,4.0 0 1,0 -8.0,0" to false, "m11 12 9-9" to false, "m17 6 3 3" to false),
+        "eye" to listOf("M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" to false, "M9.0,12.0a3.0,3.0 0 1,0 6.0,0a3.0,3.0 0 1,0 -6.0,0" to false),
+        "info" to listOf("M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0" to false, "M12 11v5" to false, "M12 8h.01" to false),
+        "clock" to listOf("M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0" to false, "M12 7v5l3 2" to false),
+        "book" to listOf("M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" to false, "M4 21V5" to false),
+        "list" to listOf("M8 6h12M8 12h12M8 18h12" to false, "M4 6h.01M4 12h.01M4 18h.01" to false),
+        "grid" to listOf("M4.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z" to false, "M15.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z" to false, "M4.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z" to false, "M15.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z" to false),
+        "sort" to listOf("M7 4v16" to false, "m3 16 4 4 4-4" to false, "M14 6h7M14 11h5M14 16h3" to false),
+        "refresh" to listOf("M20 11a8 8 0 1 0-2.3 5.7" to false, "M20 4v7h-7" to false),
+        "ban" to listOf("M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0" to false, "m5.6 5.6 12.8 12.8" to false),
+        "restore" to listOf("M4 12a8 8 0 1 0 2.3-5.6" to false, "M4 4v4h4" to false),
+        "user" to listOf("M8.0,8.0a4.0,4.0 0 1,0 8.0,0a4.0,4.0 0 1,0 -8.0,0" to false, "M4 21a8 8 0 0 1 16 0" to false),
+        "out" to listOf("M15 4h4v16h-4" to false, "M10 17l5-5-5-5" to false, "M15 12H3" to false),
+        "msg" to listOf("M4 5h16v11H9l-5 4z" to false),
+        "bell" to listOf("M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" to false, "M10 21h4" to false),
+        "check" to listOf("m5 12 4 4 10-10" to false),
+        "shield" to listOf("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" to false),
+    )
+    private val cache = HashMap<String, ImageVector>()
+
+    /** Ikon garis (warna mengikuti tint Icon). weight = tebal garis seperti versi web (bawaan 1.8). */
+    fun get(name: String, weight: Float = 1.8f): ImageVector = cache.getOrPut("$name/$weight") {
+        val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        for ((d, filled) in PATHS[name].orEmpty()) {
+            val nodes = PathParser().parsePathString(d).toNodes()
+            if (filled) b.addPath(nodes, fill = SolidColor(Color.Black))
+            else b.addPath(nodes, stroke = SolidColor(Color.Black), strokeLineWidth = weight, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        b.build()
+    }
+}

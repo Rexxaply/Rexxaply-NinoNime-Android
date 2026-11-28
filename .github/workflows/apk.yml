@@ -1,0 +1,85 @@
+# Membangun APK NinoNime (Kotlin + Jetpack Compose).
+#   push ke dev  → "NinoNime Dev" (com.ninonime.dev), rilis pra-rilis "apk-dev"     berkas ninonime-dev.apk
+#   push ke main → "NinoNime"     (com.ninonime.app), rilis          "apk-terbaru" berkas ninonime.apk
+#   manual: tab Actions → Build APK → Run workflow (pilih cabang)
+# Nomor versi: <VERSION mayor.minor>.<nomor build>[-dev]; versionCode = 1000 + nomor build (selalu lebih besar dari
+# APK lama versi Capacitor, jadi bisa dipasang menimpanya).
+# TANDA TANGAN: kunci tetap dari secret ANDROID_KEYSTORE_B64 (sama dengan repo NinoNime lama) → update tanpa hapus-pasang.
+# Opsional: ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS (bawaan: android / androiddebugkey).
+name: Build APK
+on:
+  push:
+    branches: [dev, main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: apk-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Identitas & versi
+        run: |
+          BASE="$(cut -d. -f1,2 VERSION)"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "APP_ID=com.ninonime.app" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime" >> "$GITHUB_ENV"
+            echo "VER=$BASE.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"; echo "TAG=apk-terbaru" >> "$GITHUB_ENV"; echo "OUT=ninonime.apk" >> "$GITHUB_ENV"
+          else
+            echo "APP_ID=com.ninonime.dev" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime Dev" >> "$GITHUB_ENV"
+            echo "VER=$BASE.$GITHUB_RUN_NUMBER-dev" >> "$GITHUB_ENV"; echo "TAG=apk-dev" >> "$GITHUB_ENV"; echo "OUT=ninonime-dev.apk" >> "$GITHUB_ENV"
+          fi
+          echo "CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Kunci tanda tangan tetap
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::warning::Secret ANDROID_KEYSTORE_B64 belum diisi: APK ini memakai kunci acak dan TIDAK bisa menimpa versi lain."
+            exit 0
+          fi
+          F="$RUNNER_TEMP/ninonime.keystore"
+          echo "$KS" | tr -d ' \r\n' | base64 -d > "$F"
+          P="${KS_PASS:-android}"; A="${KEY_ALIAS:-androiddebugkey}"; K="${KEY_PASS:-$P}"
+          if ! keytool -list -keystore "$F" -storepass "$P" -alias "$A" >/dev/null 2>&1; then
+            echo "::error::Keystore dari secret tidak bisa dibuka (kata sandi/alias salah?)."; exit 1
+          fi
+          echo "Sidik jari kunci (harus SAMA di setiap build):"
+          keytool -list -v -keystore "$F" -storepass "$P" -alias "$A" | grep -E "SHA256:"
+          echo "SIGN_ARGS=-Pandroid.injected.signing.store.file=$F -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$A -Pandroid.injected.signing.key.password=$K" >> "$GITHUB_ENV"
+
+      - name: Bangun APK
+        run: |
+          ./gradlew assembleDebug --no-daemon --stacktrace \
+            -PninoAppId="$APP_ID" -PninoAppName="$APP_NAME" -PninoVersionCode="$CODE" -PninoVersionName="$VER" $SIGN_ARGS
+          cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$OUT" | grep -E "SHA-256" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT }}
+          path: ${{ env.OUT }}
+
+      - name: Rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          NOTE="v$VER: $(git log -1 --pretty=%s)"
+          if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
+          gh release create "$TAG" "$OUT" $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
