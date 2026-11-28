@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -175,6 +176,8 @@ private fun AuthFace(visible: Boolean, flipped: Boolean, onNatural: (Float) -> U
     Box(
         Modifier
             .fillMaxSize()
+            // sisi yang tampak selalu di atas; sisi tersembunyi di bawahnya dan menelan sentuhan yang lolos
+            .zIndex(if (visible) 1f else 0f)
             .graphicsLayer { alpha = if (visible) 1f else 0f; if (flipped) rotationY = 180f }
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
