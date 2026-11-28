@@ -48,6 +48,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -96,8 +102,14 @@ fun AuthScreen() {
     var up by rememberSaveable { mutableStateOf(false) }          // sisi Daftar
     var forgot by rememberSaveable { mutableStateOf(false) }
     var loginEmail by rememberSaveable { mutableStateOf("") }
-    val angle by animateFloatAsState(if (up) 180f else 0f, spring(dampingRatio = .78f, stiffness = 260f), label = "flip")
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    // sama dengan versi web: respons 0,58 dtk, sedikit memantul (zeta 0,9); tinggi kartu berpegas 0,4 dtk tanpa memantul
+    val angle by animateFloatAsState(if (up) 180f else 0f, spring(dampingRatio = .9f, stiffness = 117f), label = "flip")
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var natF by remember { mutableStateOf(0f) }   // tinggi alami sisi Masuk/Lupa (px, termasuk padding)
+    var natB by remember { mutableStateOf(0f) }   // tinggi alami sisi Daftar
+    val hF = remember { Animatable(0f) }; val hB = remember { Animatable(0f) }
+    LaunchedEffect(natF) { if (natF > 0f) { if (hF.value == 0f) hF.snapTo(natF) else hF.animateTo(natF, spring(1f, 247f)) } }
+    LaunchedEffect(natB) { if (natB > 0f) { if (hB.value == 0f) hB.snapTo(natB) else hB.animateTo(natB, spring(1f, 247f)) } }
 
     Column(
         Modifier
@@ -114,34 +126,37 @@ fun AuthScreen() {
         Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(48.dp))
         Text("Masuk dulu untuk membuka NinoNime.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 22.dp))
 
+        val prog = (angle / 180f).coerceIn(0f, 1f)
+        val dip = kotlin.math.sin(prog * Math.PI).toFloat()          // 0 di ujung, 1 di tengah balikan
+        val ready = hF.value > 0f && hB.value > 0f
+        val shape = RoundedCornerShape(26.dp)
         Box(
             Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
+                .then(if (ready) Modifier.height(with(density) { (hF.value + (hB.value - hF.value) * prog).toDp() }) else Modifier)
                 .graphicsLayer {
-                    rotationY = -angle; cameraDistance = 14f * density
-                    val dip = kotlin.math.sin(Math.toRadians(angle.toDouble())).toFloat()
+                    alpha = if (ready) 1f else 0f
+                    rotationY = -angle; cameraDistance = 8f * density.density     // jarak kamera ≈ perspective 1200px di web
                     val s = 1f - .035f * dip; scaleX = s; scaleY = s
                 },
         ) {
-            val card = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(Nn.S1)
-                .border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(26.dp))
-                .padding(20.dp)
-            if (angle <= 90f) {
-                Box(card) {
-                    AnimatedContent(forgot, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "fg") { f ->
-                        if (f) ForgotPane(loginEmail, onBack = { forgot = false })
-                        else LoginPane(loginEmail, { loginEmail = it }, onRegister = { up = true })
-                    }
-                }
-            } else {
-                Box(card.graphicsLayer { rotationY = 180f }) {
-                    RegisterPane(onLogin = { up = false }, onSent = { email -> loginEmail = email; up = false })
+            // kedua sisi selalu ada (isian & status tidak hilang saat berbalik); yang membelakangi disembunyikan dan tidak menerima sentuhan
+            AuthFace(visible = angle <= 90f, flipped = false, onNatural = { natF = it }) {
+                AnimatedContent(forgot, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "fg") { f ->
+                    if (f) ForgotPane(loginEmail, onBack = { forgot = false })
+                    else LoginPane(loginEmail, { loginEmail = it }, onRegister = { up = true })
                 }
             }
+            AuthFace(visible = angle > 90f, flipped = true, onNatural = { natB = it }) {
+                RegisterPane(onLogin = { up = false }, onSent = { email -> loginEmail = email; up = false })
+            }
+            // kilau saat berbalik (seperti web: .gloss)
+            Box(
+                Modifier.matchParentSize().clip(shape)
+                    .graphicsLayer { alpha = dip * .55f }
+                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = .10f), Color.Transparent))),
+            )
         }
         if (!up && !forgot) {
             Text(
@@ -150,6 +165,31 @@ fun AuthScreen() {
             )
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+/** Satu sisi kartu. Tingginya mengikuti wadah (berpegas), isinya diukur apa adanya lalu dilaporkan lewat [onNatural]. */
+@Composable
+private fun AuthFace(visible: Boolean, flipped: Boolean, onNatural: (Float) -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = if (visible) 1f else 0f; if (flipped) rotationY = 180f }
+            .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+            })
+            .clip(shape)
+            .background(Nn.S1)
+            .border(1.dp, Color.White.copy(alpha = .06f), shape),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .onSizeChanged { onNatural(it.height.toFloat()) }
+                .padding(20.dp),
+        ) { content() }
     }
 }
 
