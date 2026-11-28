@@ -90,10 +90,8 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
         val hasKp = Account.access == true && kp.isNotEmpty()
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
             if (!hasKp) {
-                // belum punya keypass: ketuk untuk memasukkan / minta ke bot WhatsApp (keduanya ada di gerbang keypass)
+                // belum punya keypass: satu baris saja; ketuk → gerbang keypass (di sana ada juga tombol minta ke bot WhatsApp)
                 KpRow("key", Nn.Gold, "Keypass NinoNime", "Belum ada · ketuk untuk memasukkan keypass", onClick = onKeypass)
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-                KpRow("msg", Nn.Gold, "Belum mempunyai keypass", "Minta otomatis ke bot WhatsApp", onClick = onKeypass)
             } else {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(NnIcons.get("key", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))

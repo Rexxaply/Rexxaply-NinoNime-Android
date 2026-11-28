@@ -1,5 +1,10 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.style.TextDecoration
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -205,7 +210,7 @@ fun AdminScreen(onBack: () -> Unit) {
 @Composable
 private fun KeypassItem(r: KeypassRow, onCopy: () -> Unit, onRevoke: () -> Unit, onDelete: () -> Unit) {
     val (kind, label) = r.status
-    val tone = when (kind) { "on" -> Nn.Ok; "new" -> Nn.Gold; "exp" -> Nn.Mu; else -> Nn.RedT }
+    val tone = when (kind) { "on" -> Nn.Ok; "new" -> Nn.Gold; "exp" -> Nn.RedT; else -> Nn.Mu }
     val who = when {
         r.redeemedAt != null -> r.email ?: "akun terhapus"
         r.reservedEmail != null -> "Untuk ${r.reservedEmail}"
@@ -220,11 +225,14 @@ private fun KeypassItem(r: KeypassRow, onCopy: () -> Unit, onRevoke: () -> Unit,
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(r.code, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (r.revoked) Nn.Mu else Nn.Tx)
-            Text(
-                buildAnnotatedString { withStyle(SpanStyle(color = tone, fontWeight = FontWeight.Bold)) { append(label) }; append(" · "); append(meta) },
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text(r.code, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp, color = if (r.revoked) Nn.Mu else Nn.Gold, textDecoration = if (r.revoked) TextDecoration.LineThrough else null)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                Text(
+                    label, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = tone, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(99.dp)).background((if (kind == "off") Color.White.copy(alpha = .08f) else tone.copy(alpha = .14f))).padding(horizontal = 8.dp, vertical = 1.dp),
+                )
+                Text(meta, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            }
         }
         IconBtn("copy", Nn.Mu, onCopy)
         if (r.inUse || r.revoked) IconBtn(if (r.revoked) "restore" else "ban", Nn.Mu, onRevoke)
@@ -239,7 +247,12 @@ private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnS
 
 @Composable
 private fun NewBox(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Bg)
+            .drawBehind { drawRoundRect(Nn.Gold.copy(alpha = .4f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))) }
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+    )
 }
 
 @Composable
