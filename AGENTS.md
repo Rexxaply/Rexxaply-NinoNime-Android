@@ -33,21 +33,27 @@ app/src/main/java/com/ninonime/app/
   ui/theme/Theme.kt        warna (objek Nn, sama dengan css/base.css versi web), huruf, tipografi
   ui/theme/NnIcons.kt      ikon garis 24×24 hasil konversi js/icons.js versi web
   ui/nav/BottomBar.kt      bilah bawah melayang (5 tab) + enum Tab
-  ui/screens/              layar (sementara: Placeholder.kt)
+  data/Supa.kt             Supabase: sesi (SharedPreferences), Auth, REST, RPC, terjemahan galat
+  data/Account.kt          akses keypass, username, profil Ninokuu, nama tampilan, masuk/daftar
+  ui/common/Components.kt  NnField (kolom isian), NnButton, Shaker (getar)
+  ui/auth/AuthScreen.kt    masuk / daftar (kartu berbalik) / lupa password, ketentuan
+  ui/auth/GateScreen.kt    gerbang keypass + minta keypass lewat bot WhatsApp
+  ui/screens/              HomeScreen (salam + kalimat anime acak), AkunScreen, Placeholder (tab yang belum jadi)
 ```
+Alur: belum masuk → AuthScreen (tanpa bilah bawah). Sudah masuk tanpa keypass → GateScreen di semua tab kecuali Akun.
 Teknologi: Compose Material3, Navigation Compose, Coil (gambar), OkHttp + kotlinx.serialization (Supabase REST &
 Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `gradle/libs.versions.toml`.
 
 ## Desain (ikuti versi web)
 - Latar `#0B1018`, permukaan `#141B27` / `#1C2533`, merah `#E0242B`, emas `#F2B33D`, teks `#F2F4F8`, redup `#A3ACBD`.
-- Huruf: Plus Jakarta Sans (isi), Instrument Serif (judul besar "Mau nonton apa hari ini?").
+- Huruf: Plus Jakarta Sans (isi), Instrument Serif (salam besar "Selamat Pagi, Nama" di Beranda).
 - Jam tayang selalu dalam **WIB**.
 - Tombol kembali: lapisan terbuka ditutup dulu → halaman dalam kembali ke asalnya → tab lain ke Beranda →
   di Beranda tekan sekali lagi untuk keluar.
 
 ## Rencana pembangunan ulang (urutan)
 0. Kerangka: Gradle, tema, ikon, 5 tab, workflow ✅
-1. Supabase: masuk/daftar/lupa password, sesi; akses keypass (gerbang, tukar, minta via bot WA)
+1. Supabase: masuk/daftar/lupa password, sesi; akses keypass (gerbang, tukar, minta via bot WA) ✅
 2. Data anime: Jikan (MyAnimeList) + mode demo; Beranda (Terakhir Ditonton, Tayang hari ini, 10 Hot Anime, Musim ini)
 3. Info anime (parallax, episode, Anime Terkait) + animasi sampul (shared element)
 4. Jadwal (minggu WIB, SEKARANG, bilah tanggal menempel), Pencarian (filter jenis)

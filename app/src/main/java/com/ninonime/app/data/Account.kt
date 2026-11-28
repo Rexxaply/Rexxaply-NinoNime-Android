@@ -1,0 +1,128 @@
+package com.ninonime.app.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/** Profil Ninokuu (tabel profiles, Supabase yang sama): nama tampilan, EXP, peran. */
+data class Profile(val name: String?, val exp: Long, val role: String?, val verified: Boolean)
+
+/**
+ * Akun NinoNime: akses keypass, username, profil Ninokuu. Sama dengan js/access.js, js/level.js, js/auth.js versi web.
+ * Nilai terakhir disimpan di HP (per akun) supaya layar langsung tampil sebelum server menjawab.
+ */
+object Account {
+    /** null = belum diketahui (belum pernah dicek di HP ini). */
+    var access by mutableStateOf<Boolean?>(null)
+        private set
+    var keypass by mutableStateOf("")
+        private set
+    var username by mutableStateOf<String?>(null)
+        private set
+    var profile by mutableStateOf<Profile?>(null)
+        private set
+
+    private fun k(name: String) = "$name:${Supa.session?.userId ?: "-"}"
+
+    /** Muat nilai tersimpan milik akun yang sedang masuk (dipanggil saat aplikasi dibuka / setelah masuk). */
+    fun loadCached() {
+        val p = Supa.prefs()
+        access = if (p.contains(k("acc"))) p.getBoolean(k("acc"), false) else null
+        keypass = p.getString(k("kp"), "").orEmpty()
+        username = p.getString(k("user"), null)
+        profile = p.getString(k("prof"), null)?.let { s ->
+            runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
+        }
+    }
+    fun clear() { access = null; keypass = ""; username = null; profile = null }
+
+    private fun saveAccess(a: Boolean, code: String) {
+        access = a; keypass = code
+        Supa.prefs().edit().putBoolean(k("acc"), a).putString(k("kp"), code).apply()
+    }
+
+    /** Cek akses ke server (keypass bisa dicabut admin). */
+    suspend fun refreshAccess() {
+        if (Supa.session == null) return
+        val r = Supa.rpc("nn_access").obj()
+        saveAccess(r?.bool("access") == true, r?.str("code").orEmpty())
+    }
+
+    /** Tukar keypass. Gagal → ApiError dengan pesan dari server. */
+    suspend fun redeem(code: String) {
+        val r = Supa.rpc("nn_redeem_keypass", buildJsonObject { put("p_code", code) }).obj()
+        if (r?.bool("access") != true) throw ApiError(r?.str("error") ?: "Keypass tidak valid.")
+        saveAccess(true, r.str("code").orEmpty())
+    }
+
+    /** Kode aktivasi untuk dikirim ke bot WhatsApp → (kode, email). */
+    suspend fun requestActivation(): Pair<String, String> {
+        val r = Supa.rpc("nn_request_activation").obj()
+        if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Gagal membuat kode aktivasi.")
+        return r.str("code").orEmpty() to r.str("email").orEmpty()
+    }
+
+    suspend fun claimUsername() {
+        val u = runCatching { Supa.rpc("nn_claim_username").obj()?.str("username") }.getOrNull() ?: return
+        username = u; Supa.prefs().edit().putString(k("user"), u).apply()
+    }
+
+    suspend fun refreshProfile() {
+        val id = Supa.session?.userId ?: return
+        val row = runCatching { Supa.rest("profiles?id=eq.$id&select=name,exp,role,verified").firstObj() }.getOrNull() ?: return
+        profile = profileOf(row)
+        Supa.prefs().edit().putString(k("prof"), row.toString()).apply()
+    }
+    private fun profileOf(o: kotlinx.serialization.json.JsonObject) =
+        Profile(o.str("name"), o["exp"]?.jsonPrimitive?.longOrNull ?: 0, o.str("role"), o.bool("verified"))
+
+    /** Nama tampilan: nama profil Ninokuu → username NinoNime → bagian depan email. */
+    val displayName: String
+        get() = profile?.name?.takeIf { it.isNotBlank() }
+            ?: username?.takeIf { it.isNotBlank() }
+            ?: Supa.session?.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+            ?: "kamu"
+
+    // ---------- daftar / masuk ----------
+    val USER_RE = Regex("^[a-z][a-z0-9_.]{2,19}$")
+
+    /** true = tersedia; pesan galat dari server bila tidak. */
+    suspend fun usernameFree(u: String): Pair<Boolean, String?> {
+        val r = Supa.rpc("nn_username_free", buildJsonObject { put("p_username", u) }).obj()
+        return (r?.bool("free") == true) to r?.str("error")
+    }
+    suspend fun reserveUsername(u: String, email: String) {
+        val r = Supa.rpc("nn_reserve_username", buildJsonObject { put("p_username", u); put("p_email", email.lowercase()) }).obj()
+        if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Username sudah dipakai. Coba yang lain.")
+    }
+    /** Masuk dengan username ATAU email. */
+    suspend fun signIn(userOrEmail: String, password: String) {
+        val v = userOrEmail.trim()
+        var email = v
+        if (!v.contains('@')) {
+            email = Supa.rpc("nn_login_email", buildJsonObject { put("p_username", v.lowercase()) }).obj()?.str("email").orEmpty()
+            if (email.isEmpty()) throw ApiError("Username/email atau password salah.", 400)
+        }
+        try { Supa.signIn(email, password) } catch (e: ApiError) {
+            if (e.status in listOf(400, 401, 422)) {
+                if (Regex("confirm|konfirm", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty()))
+                    throw ApiError("Email belum dikonfirmasi. Cek kotak masuk atau spam.")
+                throw ApiError("Username/email atau password salah.")
+            }
+            throw e
+        }
+        afterSignIn()
+    }
+    suspend fun afterSignIn() {
+        loadCached()
+        claimUsername()
+        runCatching { refreshAccess() }
+        if (access == null) access = false      // belum pernah dicek & server tak terjangkau: tampilkan gerbang keypass
+        runCatching { refreshProfile() }
+    }
+    suspend fun signOut() { Supa.signOut(); clear() }
+}

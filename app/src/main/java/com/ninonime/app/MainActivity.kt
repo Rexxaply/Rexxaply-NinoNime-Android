@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -28,7 +29,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ninonime.app.ui.nav.BottomBar
 import com.ninonime.app.ui.nav.Tab
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.Supa
+import com.ninonime.app.ui.auth.AuthScreen
+import com.ninonime.app.ui.auth.GateScreen
+import com.ninonime.app.ui.screens.AkunScreen
+import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 
@@ -36,6 +45,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        Supa.init(applicationContext)
+        Account.loadCached()
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
@@ -47,6 +58,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
+    val session = Supa.session
+    // akses dicek ulang ke server tiap aplikasi dibuka / akun berganti (keypass bisa dicabut admin)
+    LaunchedEffect(session?.userId) {
+        if (session != null) { Account.loadCached(); Account.afterSignIn() } else Account.clear()
+    }
+    // belum masuk → halaman masuk/daftar murni (tanpa bilah bawah)
+    if (session == null) { AuthScreen(); return }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -68,7 +86,17 @@ fun App() {
             nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
-            for (t in Tab.entries) composable(t.route) { PlaceholderScreen(t) }
+            for (t in Tab.entries) composable(t.route) {
+                when {
+                    t == Tab.Akun -> AkunScreen()                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
+                    Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
+                    }
+                    Account.access == false -> GateScreen()                       // belum punya keypass
+                    t == Tab.Home -> HomeScreen()
+                    else -> PlaceholderScreen(t)
+                }
+            }
         }
         BottomBar(current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter))
     }

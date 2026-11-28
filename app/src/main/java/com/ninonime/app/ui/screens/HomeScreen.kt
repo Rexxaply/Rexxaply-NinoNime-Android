@@ -1,0 +1,94 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.ninonime.app.R
+import com.ninonime.app.data.Account
+import com.ninonime.app.ui.nav.Tab
+import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.delay
+import java.util.Calendar
+
+/** Salam sesuai jam HP pengguna. */
+fun greeting(hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) = when (hour) {
+    in 4..10 -> "Selamat Pagi"
+    in 11..14 -> "Selamat Siang"
+    in 15..17 -> "Selamat Sore"
+    else -> "Selamat Malam"
+}
+
+/** Kalimat kecil bertema anime di bawah salam (dipilih acak tiap aplikasi dibuka). Tambah sesukanya. */
+val ANIME_LINES = listOf(
+    "Satu episode lagi… katanya.",
+    "Opening-nya jangan di-skip, lagunya bagus.",
+    "Hari ini plot armor-mu sedang aktif.",
+    "Tokoh utama selalu telat, tapi tetap datang.",
+    "Filler juga punya hati.",
+    "Kekuatan persahabatan: terbukti ampuh sejak dulu.",
+    "Cliffhanger minggu lalu masih bikin penasaran?",
+    "Arc baru, semangat baru.",
+    "Siapkan camilan, episode baru menanti.",
+    "Mode maraton: aktif.",
+    "Jangan lupa minum air di antara episode.",
+    "Episode terakhir musim ini selalu paling deg-degan.",
+    "Kalau ragu, tonton ulang episode favoritmu.",
+    "Power-up dimulai setelah iklan ini.",
+    "Rival terbaik adalah dirimu yang kemarin.",
+    "Ending song juga layak didengar sampai habis.",
+    "Waktunya istirahat dari dunia nyata sebentar.",
+    "Season 2 dikonfirmasi? Semoga saja.",
+)
+
+/**
+ * Beranda (sementara): salam "Selamat Pagi, Nama" + kalimat acak bertema anime (miring).
+ * Isi Beranda (Terakhir Ditonton, Tayang hari ini, 10 Hot Anime, Musim ini) menyusul di tahap 2.
+ */
+@Composable
+fun HomeScreen() {
+    var line by rememberSaveable { mutableIntStateOf(ANIME_LINES.indices.random()) }
+    var hour by rememberSaveable { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    // salam ikut berganti bila aplikasi dibiarkan terbuka melewati pergantian waktu
+    LaunchedEffect(Unit) { while (true) { delay(60_000); hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) } }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp)) {
+        Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.padding(top = 14.dp).height(34.dp))
+        Spacer(Modifier.height(22.dp))
+        Text(
+            buildAnnotatedString {
+                append(greeting(hour)); append(", ")
+                withStyle(SpanStyle(color = Nn.Gold)) { append(Account.displayName) }
+            },
+            style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(24.dp))
+        BuildingCard(Tab.Home)
+        Spacer(Modifier.height(120.dp))
+    }
+}
