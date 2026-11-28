@@ -27,7 +27,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.R
 import com.ninonime.app.data.Account
-import com.ninonime.app.ui.nav.Tab
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -88,7 +87,7 @@ fun HomeScreen() {
             modifier = Modifier.padding(top = 6.dp),
         )
         Spacer(Modifier.height(24.dp))
-        BuildingCard(Tab.Home)
+        HomeSections()
         Spacer(Modifier.height(120.dp))
     }
 }

@@ -25,6 +25,9 @@ object Account {
         private set
     var profile by mutableStateOf<Profile?>(null)
         private set
+    /** Admin NinoNime (tabel nn_admins): boleh membuka Panel developer. Dicek ke server tiap masuk. */
+    var isAdmin by mutableStateOf(false)
+        private set
 
     private fun k(name: String) = "$name:${Supa.session?.userId ?: "-"}"
 
@@ -34,11 +37,12 @@ object Account {
         access = if (p.contains(k("acc"))) p.getBoolean(k("acc"), false) else null
         keypass = p.getString(k("kp"), "").orEmpty()
         username = p.getString(k("user"), null)
+        isAdmin = p.getBoolean(k("adm"), false)
         profile = p.getString(k("prof"), null)?.let { s ->
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
         }
     }
-    fun clear() { access = null; keypass = ""; username = null; profile = null }
+    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -50,6 +54,21 @@ object Account {
         if (Supa.session == null) return
         val r = Supa.rpc("nn_access").obj()
         saveAccess(r?.bool("access") == true, r?.str("code").orEmpty())
+    }
+
+    /** Cek ke server apakah akun ini admin (sama dengan api.rpc("nn_is_admin") versi web). */
+    suspend fun refreshAdmin() {
+        if (Supa.session == null) return
+        val ok = (Supa.rpc("nn_is_admin") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        isAdmin = ok
+        Supa.prefs().edit().putBoolean(k("adm"), ok).apply()
+    }
+
+    /** Lepas keypass dari akun ini (nn_release_keypass). Berhasil → akses dicek ulang, gerbang keypass muncul lagi. */
+    suspend fun releaseKeypass() {
+        val r = Supa.rpc("nn_release_keypass").obj()
+        if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Gagal menghapus keypass.")
+        runCatching { refreshAccess() }.onFailure { saveAccess(false, "") }
     }
 
     /** Tukar keypass. Gagal → ApiError dengan pesan dari server. */
@@ -123,6 +142,7 @@ object Account {
         runCatching { refreshAccess() }
         if (access == null) access = false      // belum pernah dicek & server tak terjangkau: tampilkan gerbang keypass
         runCatching { refreshProfile() }
+        runCatching { refreshAdmin() }
     }
     suspend fun signOut() { Supa.signOut(); clear() }
 }

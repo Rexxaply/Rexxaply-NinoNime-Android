@@ -33,6 +33,7 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.auth.AuthScreen
 import com.ninonime.app.ui.auth.GateScreen
+import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
 import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         Supa.init(applicationContext)
+        com.ninonime.app.data.AnimeApi.init(applicationContext)
         Account.loadCached()
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
@@ -88,7 +90,7 @@ fun App() {
         ) {
             for (t in Tab.entries) composable(t.route) {
                 when {
-                    t == Tab.Akun -> AkunScreen()                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
+                    t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
                     Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
                     }
@@ -97,8 +99,10 @@ fun App() {
                     else -> PlaceholderScreen(t)
                 }
             }
+            composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
         }
-        BottomBar(current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter))
+        // halaman dalam (Panel developer) tanpa bilah bawah, seperti versi web
+        if (route != "admin") BottomBar(current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

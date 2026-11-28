@@ -38,10 +38,14 @@ object NnIcons {
         "restore" to listOf("M4 12a8 8 0 1 0 2.3-5.6" to false, "M4 4v4h4" to false),
         "user" to listOf("M8.0,8.0a4.0,4.0 0 1,0 8.0,0a4.0,4.0 0 1,0 -8.0,0" to false, "M4 21a8 8 0 0 1 16 0" to false),
         "out" to listOf("M15 4h4v16h-4" to false, "M10 17l5-5-5-5" to false, "M15 12H3" to false),
+        "wa" to listOf("M20 11.6a8.1 8.1 0 0 1-12.1 7.1L3.5 20l1.3-4.2A8.1 8.1 0 1 1 20 11.6z" to false, "M9 8.6c0 3 2.4 5.9 5.6 6.4l1-1.4-1.9-1-.9.8a5 5 0 0 1-2.4-2.4l.8-.9-1-1.9z" to false),
         "msg" to listOf("M4 5h16v11H9l-5 4z" to false),
         "bell" to listOf("M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" to false, "M10 21h4" to false),
         "check" to listOf("m5 12 4 4 10-10" to false),
         "shield" to listOf("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" to false),
+        "trash" to listOf("M4 7h16" to false, "M9 7V4h6v3" to false, "M6 7l1 13h10l1-13" to false),
+        "copy" to listOf("M11.2,9h6.6a2.2,2.2 0 0 1 2.2,2.2v6.6a2.2,2.2 0 0 1 -2.2,2.2h-6.6a2.2,2.2 0 0 1 -2.2,-2.2v-6.6a2.2,2.2 0 0 1 2.2,-2.2z" to false, "M5 15V6a2 2 0 0 1 2-2h8" to false),
+        "eyeOff" to listOf("M3 3l18 18" to false, "M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4.2M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.6 0 3.1-.4 4.4-1.1" to false, "M9.9 9.9a3 3 0 0 0 4.2 4.2" to false),
     )
     private val cache = HashMap<String, ImageVector>()
 

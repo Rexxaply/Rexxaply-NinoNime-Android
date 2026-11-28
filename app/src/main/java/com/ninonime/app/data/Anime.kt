@@ -1,0 +1,204 @@
+package com.ninonime.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.ninonime.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Jam tayang (JST) dari MyAnimeList: hari ("mondays") + jam "23:30". */
+data class Broadcast(val day: String, val time: String)
+
+/** Slot tayang dalam WIB: hari 0 (Minggu)..6, menit sejak 00.00. */
+data class Slot(val day: Int, val min: Int)
+
+/** Satu anime. Sama dengan hasil mapA() di js/data.js versi web. */
+data class Anime(
+    val id: Int, val title: String, val alt: String = "", val cover: String = "", val score: Double? = null, val eps: Int? = null,
+    val status: String = "", val airing: Boolean = false, val type: String = "", val year: Int? = null, val season: String = "",
+    val members: Long = 0, val rating: String = "", val duration: String = "", val studios: List<String> = emptyList(),
+    val genres: List<String> = emptyList(), val synopsis: String = "", val bc: Broadcast? = null, val trailer: String = "", val from: String = "",
+)
+
+data class AnimePage(val items: List<Anime>, val next: Boolean)
+
+val JP_DAYS = listOf("sundays", "mondays", "tuesdays", "wednesdays", "thursdays", "fridays", "saturdays")
+val DAYS_ID = listOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+val MONTHS_ID = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+
+/** Waktu tayang JST → WIB (WIB = JST − 2 jam). null bila jamnya tidak ada. */
+fun wibSlot(bc: Broadcast?): Slot? {
+    if (bc == null || bc.time.isEmpty()) return null
+    val jd = JP_DAYS.indexOf(bc.day); if (jd < 0) return null
+    val p = bc.time.split(":"); val h = p.getOrNull(0)?.toIntOrNull() ?: return null; val m = p.getOrNull(1)?.toIntOrNull() ?: 0
+    var min = h * 60 + m - 120; var day = jd
+    if (min < 0) { min += 1440; day = (day + 6) % 7 }
+    return Slot(day, min)
+}
+fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
+fun fmtScore(n: Double?) = if (n != null && n > 0) "%.2f".format(java.util.Locale.US, n).replace('.', ',') else ""
+
+/** Hari/jam sekarang di WIB, tidak bergantung zona waktu HP. */
+class WibNow(val day: Int, val min: Int, val dayOfMonth: Int, val month: Int)
+fun wibNow(): WibNow {
+    val c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("GMT+07:00"))
+    return WibNow(c.get(java.util.Calendar.DAY_OF_WEEK) - 1, c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE), c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH))
+}
+
+/**
+ * Data anime dari Jikan (MyAnimeList) dengan antrean (±3 permintaan/detik) + cache di HP.
+ * Mode demo (BuildConfig.DEMO_DATA): data contoh tanpa internet, seperti js/demo.js versi web.
+ */
+object AnimeApi {
+    private const val JIKAN = "https://api.jikan.moe/v4"
+    private const val SFW = "sfw=true"
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+    private val gate = Mutex()
+    private var lastAt = 0L
+    private val mem = HashMap<String, Pair<Long, JsonObject>>()
+    private var sp: SharedPreferences? = null
+
+    fun init(ctx: Context) {
+        sp = ctx.getSharedPreferences("jikan_cache", Context.MODE_PRIVATE)
+        // buang cache lama (>2 hari)
+        val p = sp ?: return
+        val old = p.all.keys.filter { k -> (p.getString(k, null)?.substringBefore('|')?.toLongOrNull() ?: 0L) < System.currentTimeMillis() - 2 * 86_400_000L }
+        if (old.isNotEmpty()) p.edit().apply { old.forEach(::remove) }.apply()
+    }
+
+    private fun cached(k: String, ttlMin: Int): Pair<JsonObject?, JsonObject?> {   // (segar, basi)
+        val now = System.currentTimeMillis()
+        mem[k]?.let { (at, v) -> return (if (now - at < ttlMin * 60_000L) v else null) to v }
+        val raw = sp?.getString(k, null) ?: return null to null
+        val at = raw.substringBefore('|').toLongOrNull() ?: return null to null
+        val v = runCatching { Supa.json.parseToJsonElement(raw.substringAfter('|')) as? JsonObject }.getOrNull() ?: return null to null
+        mem[k] = at to v
+        return (if (now - at < ttlMin * 60_000L) v else null) to v
+    }
+
+    private suspend fun jget(path: String, ttlMin: Int = 30): JsonObject {
+        val k = "jk:$path"
+        val (fresh, stale) = cached(k, ttlMin)
+        if (fresh != null) return fresh
+        return gate.withLock {
+            for (i in 0 until 4) {
+                val wait = lastAt + 380 - System.currentTimeMillis(); if (wait > 0) delay(wait)
+                lastAt = System.currentTimeMillis()
+                val res = try {
+                    withContext(Dispatchers.IO) { http.newCall(Request.Builder().url(JIKAN + path).build()).execute().use { it.code to it.body?.string().orEmpty() } }
+                } catch (e: IOException) { if (stale != null) return@withLock stale; throw ApiError("Tidak ada koneksi internet.") }
+                val (code, body) = res
+                if (code == 429 || code >= 500) { delay(900L * (i + 1)); continue }
+                if (code !in 200..299) throw ApiError(if (code == 404) "Anime tidak ditemukan." else "Gagal memuat data anime (HTTP $code).")
+                val v = Supa.json.parseToJsonElement(body) as JsonObject
+                val now = System.currentTimeMillis(); mem[k] = now to v
+                if (body.length < 180_000) sp?.edit()?.putString(k, "$now|$body")?.apply()
+                return@withLock v
+            }
+            stale ?: throw ApiError("Server data anime sedang sibuk. Coba lagi sebentar.")
+        }
+    }
+
+    // ---------- pemetaan JSON Jikan → Anime (sama dengan mapA di web) ----------
+    private fun JsonObject.o(k: String): JsonObject? = this[k] as? JsonObject
+    private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+    private fun JsonObject.names(k: String): List<String> = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.s("name") } ?: emptyList()
+
+    private fun mapA(a: JsonObject): Anime {
+        val imgs = a.o("images")
+        val cover = imgs?.o("webp")?.s("large_image_url") ?: imgs?.o("jpg")?.s("large_image_url") ?: imgs?.o("jpg")?.s("image_url") ?: ""
+        val title = a.s("title") ?: a.s("title_english") ?: ""
+        val en = a.s("title_english")
+        val bcO = a.o("broadcast")
+        val bc = bcO?.s("time")?.takeIf { it.isNotEmpty() }?.let { Broadcast((bcO.s("day") ?: "").lowercase(), it) }
+        val aired = a.o("aired")
+        val year = (a["year"] as? JsonPrimitive)?.intOrNull ?: (aired?.o("prop")?.o("from")?.get("year") as? JsonPrimitive)?.intOrNull
+        return Anime(
+            id = (a["mal_id"] as? JsonPrimitive)?.intOrNull ?: 0, title = title, alt = if (en != null && en != title) en else "", cover = cover,
+            score = (a["score"] as? JsonPrimitive)?.doubleOrNull, eps = (a["episodes"] as? JsonPrimitive)?.intOrNull,
+            status = a.s("status").orEmpty(), airing = (a["airing"] as? JsonPrimitive)?.booleanOrNull == true, type = a.s("type").orEmpty(), year = year,
+            season = a.s("season").orEmpty(), members = (a["members"] as? JsonPrimitive)?.longOrNull ?: 0, rating = a.s("rating").orEmpty(),
+            duration = a.s("duration").orEmpty(), studios = a.names("studios"), genres = a.names("genres") + a.names("themes"),
+            synopsis = a.s("synopsis").orEmpty(), bc = bc, from = aired?.s("from").orEmpty(),
+        )
+    }
+    private fun JsonElement?.list(): List<Anime> = ((this as? JsonObject)?.get("data") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::mapA) } ?: emptyList()
+    private fun uniq(l: List<Anime>) = l.distinctBy { it.id }
+    private fun JsonObject.hasNext() = (o("pagination")?.get("has_next_page") as? JsonPrimitive)?.booleanOrNull == true
+
+    // ---------- API ----------
+    /** Anime musim ini (ongoing), 24 per halaman. */
+    suspend fun now(page: Int = 1, type: String = ""): AnimePage {
+        if (BuildConfig.DEMO_DATA) return Demo.now(page, type)
+        val r = jget("/seasons/now?$SFW&limit=24&page=$page" + if (type.isNotEmpty()) "&filter=$type" else "", 60)
+        return AnimePage(uniq(r.list()), r.hasNext())
+    }
+    /** 10 Hot Anime: anime musim ini dengan anggota MyAnimeList terbanyak. */
+    suspend fun hot(): List<Anime> = now(1).items.sortedByDescending { it.members }.take(10)
+
+    private suspend fun jpDay(d: Int): List<Anime> {
+        if (BuildConfig.DEMO_DATA) return Demo.jpDay(d)
+        val out = ArrayList<Anime>()
+        for (p in 1..3) {
+            val r = jget("/schedules?filter=${JP_DAYS[d].dropLast(1)}&$SFW&kids=false&limit=25&page=$p", 180)
+            out += r.list(); if (!r.hasNext()) break
+        }
+        return uniq(out)
+    }
+    /** Anime tayang pada hari WIB [day]: jadwal JST hari yang sama (jam ≥ 02.00) + JST hari berikutnya (jam < 02.00). */
+    suspend fun scheduleFor(day: Int): List<Pair<Anime, Slot>> {
+        val a = jpDay(day); val b = jpDay((day + 1) % 7)
+        return uniq(a + b).mapNotNull { x -> wibSlot(x.bc)?.takeIf { it.day == day }?.let { x to it } }.sortedBy { it.second.min }
+    }
+}
+
+/** Data contoh (versi demo): judul rekaan, tanpa internet. Sama dengan js/demo.js versi web. */
+private object Demo {
+    private val TITLES = listOf(
+        "Pedang Langit Senja", "Akademi Sihir Kirana", "Detektif Kota Hujan", "Naga Terakhir di Utara", "Klub Memasak Tengah Malam",
+        "Pilot Bintang Biru", "Ninja dari Desa Kabut", "Kafe di Ujung Waktu", "Ratu Es dan Pangeran Api", "Robot Penjaga Kebun",
+        "Pemburu Roh Akhir Pekan", "Band Sekolah Fajar", "Kapten Laut Selatan", "Penyihir Pemula Lily", "Kesatria Kartu Cahaya",
+        "Hari-hari Kucing Kantor", "Sang Penjelajah Dungeon", "Taman Bunga Bulan", "Pelari Lintas Dimensi", "Rumah Sewa Para Dewa",
+        "Pertarungan di Arena Kristal", "Surat untuk Masa Depan", "Pengawal Putri Kecil", "Legenda Gunung Merapi",
+        "Misi Rahasia Kelas 2-B", "Pahlawan Kesiangan", "Musim Panas di Pulau Kecil", "Raja Catur Jalanan",
+    )
+    private val GENRES = listOf(listOf("Action", "Fantasy"), listOf("Fantasy", "School"), listOf("Mystery", "Drama"), listOf("Action", "Adventure"), listOf("Comedy", "Slice of Life"), listOf("Sci-Fi", "Mecha"), listOf("Action", "Martial Arts"), listOf("Romance", "Slice of Life"), listOf("Romance", "Fantasy"), listOf("Sci-Fi", "Comedy"))
+    private val TYPES = listOf("TV", "TV", "TV", "Movie", "TV", "ONA", "TV", "OVA", "TV", "TV")
+    private val STUDIOS = listOf("Studio Senja", "Kirana Works", "Animasi Fajar", "Bintang Pictures")
+    private val TIMES = listOf("17:00", "19:30", "21:00", "22:30", "23:00", "00:30", "01:00", "18:00")
+
+    val ANIME: List<Anime> = TITLES.mapIndexed { i, title ->
+        val airing = i % 3 != 2; val type = TYPES[i % TYPES.size]
+        Anime(
+            id = 900001 + i, title = title, cover = "",
+            score = Math.round((7.1 + ((i * 37) % 21) / 10.0) * 100) / 100.0, eps = if (type == "Movie") 1 else listOf(12, 24, 13, 25)[i % 4],
+            status = if (airing) "Currently Airing" else if (i % 6 == 5) "Not yet aired" else "Finished Airing", airing = airing, type = type, year = 2026 - (i % 3),
+            season = listOf("fall", "summer", "spring")[i % 3], members = 250000L - i * 7300L, rating = "PG-13 - Teens 13 or older",
+            duration = if (type == "Movie") "1 hr 52 min" else "24 min per ep", studios = listOf(STUDIOS[i % STUDIOS.size]), genres = GENRES[i % GENRES.size],
+            synopsis = "Ini sinopsis contoh untuk \"$title\". Versi demo NinoNime memakai data rekaan supaya tata letak bisa dicek tanpa koneksi ke MyAnimeList.",
+            bc = if (airing) Broadcast(JP_DAYS[i % 7], TIMES[i % TIMES.size]) else null, from = "${2026 - (i % 3)}-10-0${(i % 9) + 1}",
+        )
+    }
+    private fun page(l: List<Anime>, p: Int, n: Int = 12) = AnimePage(l.drop((p - 1) * n).take(n), p * n < l.size)
+    private suspend fun lag() = delay(250)
+
+    suspend fun now(p: Int, t: String): AnimePage { lag(); return page(ANIME.filter { it.airing && (t.isEmpty() || it.type.equals(t, true)) }, p) }
+    suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.bc?.day == JP_DAYS[d] } }
+}

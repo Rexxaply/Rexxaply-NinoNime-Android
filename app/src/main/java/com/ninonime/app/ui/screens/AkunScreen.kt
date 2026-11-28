@@ -33,7 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,13 +47,15 @@ import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
-/** Akun (sementara): kartu profil, keypass, keluar. Halaman lengkap (level/rank, backup, panel developer) di tahap 5. */
+/** Akun (sementara): kartu profil, panel developer (admin), keypass, keluar. Halaman lengkap (level/rank, backup) di tahap 5. */
 @Composable
-fun AkunScreen() {
+fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var askOut by remember { mutableStateOf(false) }
     var showKp by remember { mutableStateOf(false) }
+    var askDel by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
@@ -66,19 +71,44 @@ fun AkunScreen() {
                 Text(listOfNotNull(Account.username?.let { "@$it" }, Supa.session?.email).joinToString(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
         }
-        Section("Keypass")
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { showKp = !showKp }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(NnIcons.get("key", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Keypass NinoNime", style = MaterialTheme.typography.titleSmall)
-                val kp = Account.keypass
-                Text(if (kp.isEmpty()) "Belum ada" else if (showKp) kp else kp.replace(Regex("[A-Z0-9]"), "•"), style = MaterialTheme.typography.bodySmall)
+        if (Account.isAdmin) {
+            Section("Developer")
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { onAdmin() }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(NnIcons.get("shield", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Panel developer", style = MaterialTheme.typography.titleSmall)
+                    Text("Keypass · kunci bot WhatsApp", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
             }
-            Icon(NnIcons.get("eye"), null, tint = if (showKp) Nn.Gold else Nn.Mu, modifier = Modifier.size(20.dp))
         }
+        Section("Keypass")
+        val kp = Account.keypass
+        val hasKp = Account.access == true && kp.isNotEmpty()
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+            if (!hasKp) {
+                // belum punya keypass: ketuk untuk memasukkan / minta ke bot WhatsApp (keduanya ada di gerbang keypass)
+                KpRow("key", Nn.Gold, "Keypass NinoNime", "Belum ada · ketuk untuk memasukkan keypass", onClick = onKeypass)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+                KpRow("msg", Nn.Gold, "Belum mempunyai keypass", "Minta otomatis ke bot WhatsApp", onClick = onKeypass)
+            } else {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(NnIcons.get("key", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Keypass NinoNime", style = MaterialTheme.typography.titleSmall)
+                        Text(if (showKp) kp else "•".repeat(14), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                    SqBtn(if (showKp) "eyeOff" else "eye", if (showKp) Nn.Gold else Nn.Mu) { showKp = !showKp }
+                    SqBtn("copy", Nn.Mu) { clip.setText(AnnotatedString(kp)); Toast.makeText(ctx, "Keypass disalin", Toast.LENGTH_SHORT).show() }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+                KpRow("trash", Nn.RedT, "Hapus keypass", "Lepas keypass dari akun ini", danger = true) { askDel = true }
+            }
+        }
+        if (hasKp) Text("Keypass ini terikat ke akunmu. Jangan dibagikan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
         Section("Sesi")
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { askOut = true }.padding(16.dp),
@@ -90,6 +120,21 @@ fun AkunScreen() {
         Text("NinoNime versi ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(130.dp))
     }
+    if (askDel) AlertDialog(
+        onDismissRequest = { askDel = false }, containerColor = Nn.S2,
+        title = { Text("Hapus keypass?", style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Keypass ini akan dihapus dari akunmu dan tidak bisa dipakai lagi. NinoNime akan terkunci sampai kamu memasukkan keypass baru (bisa diminta lagi lewat bot WhatsApp).", style = MaterialTheme.typography.bodyMedium) },
+        dismissButton = { TextButton({ askDel = false }) { Text("Batal", color = Nn.Mu) } },
+        confirmButton = {
+            TextButton({
+                askDel = false
+                scope.launch {
+                    try { Account.releaseKeypass(); Toast.makeText(ctx, "Keypass dihapus", Toast.LENGTH_SHORT).show() }
+                    catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal menghapus keypass.", Toast.LENGTH_SHORT).show() }
+                }
+            }) { Text("Hapus", color = Nn.RedT) }
+        },
+    )
     if (askOut) AlertDialog(
         onDismissRequest = { askOut = false }, containerColor = Nn.S2,
         title = { Text("Keluar dari akun?", style = MaterialTheme.typography.titleMedium) },
@@ -103,3 +148,25 @@ private fun Section(t: String) {
     Text(t.uppercase(), style = MaterialTheme.typography.labelSmall, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), letterSpacing = 1.2.sp)
 }
 
+
+@Composable
+private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (danger) Nn.RedT else Nn.Tx)
+            Text(sub, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!danger) Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(19.dp))
+    }
+}

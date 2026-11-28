@@ -1,5 +1,14 @@
 package com.ninonime.app.ui.auth
 
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -115,8 +124,10 @@ fun GateScreen() {
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x29F2B33D)), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("key", 2f), null, tint = Nn.Gold, modifier = Modifier.size(26.dp))
+            val icBg = if (kind == 1) Brush.linearGradient(listOf(Color(0xFF2FBF71), Color(0xFF1B7F4C))) else Brush.linearGradient(listOf(Nn.Red, Color(0xFF8E1A3F)))
+            val icScale by animateFloatAsState(if (kind == 1) 1.12f else 1f, tween(450, easing = CubicBezierEasing(.2f, .9f, .3f, 1.4f)), label = "kpIc")
+            Box(Modifier.size(58.dp).graphicsLayer { scaleX = icScale; scaleY = icScale }.clip(RoundedCornerShape(20.dp)).background(icBg), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get(if (kind == 1) "check" else "key", 2f), null, tint = Color.White, modifier = Modifier.size(26.dp))
             }
             Text("Masukkan keypass", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 14.dp))
             Text(
@@ -141,7 +152,8 @@ fun GateScreen() {
             )
             Spacer(Modifier.height(18.dp))
             var waBusy by remember { mutableStateOf(false) }
-            NnButton("Belum mempunyai keypass", busy = waBusy, primary = false, icon = "msg", onClick = {
+            Row(
+                Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !waBusy) {
                 waBusy = true
                 scope.launch {
                     try {
@@ -153,7 +165,12 @@ fun GateScreen() {
                     }
                     delay(400); waBusy = false
                 }
-            })
+            }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(NnIcons.get("wa", 2f), null, tint = Nn.Gold, modifier = Modifier.size(16.dp))
+                Text(if (waBusy) "Membuka…" else "Belum mempunyai keypass", color = Nn.Gold, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, textDecoration = TextDecoration.Underline)
+            }
         }
         Spacer(Modifier.height(140.dp))
     }
