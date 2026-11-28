@@ -51,21 +51,21 @@ object Supa {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
 
-    private lateinit var prefs: SharedPreferences
-    fun init(ctx: Context) { if (!::prefs.isInitialized) { prefs = ctx.getSharedPreferences("ninonime", Context.MODE_PRIVATE); session = readSession() } }
-    fun prefs(): SharedPreferences = prefs
+    private lateinit var sp: SharedPreferences
+    fun init(ctx: Context) { if (!::sp.isInitialized) { sp = ctx.getSharedPreferences("ninonime", Context.MODE_PRIVATE); session = readSession() } }
+    fun prefs(): SharedPreferences = sp
 
     /** Sesi saat ini (state Compose: layar ikut berganti saat masuk/keluar). */
     var session by mutableStateOf<Session?>(null)
         private set
 
-    private fun readSession(): Session? = prefs.getString("session", null)?.let {
+    private fun readSession(): Session? = sp.getString("session", null)?.let {
         runCatching { json.decodeFromString(SessionJson.serializer(), it).toSession() }.getOrNull()
     }
     private fun setSession(o: JsonObject?) {
         val s = o?.let { sessionFrom(it) }
         session = s
-        prefs.edit().apply { if (s == null) remove("session") else putString("session", json.encodeToString(SessionJson.serializer(), SessionJson.from(s))) }.apply()
+        sp.edit().apply { if (s == null) remove("session") else putString("session", json.encodeToString(SessionJson.serializer(), SessionJson.from(s))) }.apply()
     }
     private fun sessionFrom(o: JsonObject): Session? {
         val at = o.str("access_token") ?: return null
