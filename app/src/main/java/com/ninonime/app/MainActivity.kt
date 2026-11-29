@@ -7,6 +7,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -122,6 +124,9 @@ fun App() {
     LaunchedEffect(navTick.intValue, navMin.value) { if (navMin.value) { delay(2500); navScroll.acc = 0f; navMin.value = false } }
     LaunchedEffect(route) { navScroll.acc = 0f; navMin.value = false }
 
+    // halaman dalam (Panel developer): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
+    // bisa dibalik di tengah jalan tanpa patah
+    val barHide by animateFloatAsState(if (route == "admin") 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         NavHost(
@@ -143,9 +148,9 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
         }
         // halaman dalam (Panel developer) tanpa bilah bawah, seperti versi web
-        if (route != "admin") BottomBar(
+        if (barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop,
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, hide = barHide,
         )
     }
 }

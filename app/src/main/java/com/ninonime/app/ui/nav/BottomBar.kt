@@ -81,10 +81,12 @@ enum class Tab(val route: String, val icon: String, val label: String) {
 fun BottomBar(
     current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier,
     collapsed: Boolean = false, onExpand: () -> Unit = {}, backdrop: GraphicsLayer? = null,
+    hide: Float = 0f,       // 0 = tampil, 1 = meluncur turun keluar layar (halaman dalam)
 ) {
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
     BoxWithConstraints(
         modifier
+            .graphicsLayer { translationY = hide * size.height * 1.15f }
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 14.dp),
