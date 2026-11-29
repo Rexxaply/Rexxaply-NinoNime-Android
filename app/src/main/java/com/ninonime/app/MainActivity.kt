@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Supa.init(applicationContext)
         com.ninonime.app.data.AnimeApi.init(applicationContext)
+        com.ninonime.app.data.HomeStore.init(applicationContext)
         Account.loadCached()
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(

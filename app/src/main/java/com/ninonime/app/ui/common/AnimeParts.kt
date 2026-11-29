@@ -45,6 +45,16 @@ fun Cover(url: String, title: String, modifier: Modifier = Modifier, content: @C
     }
 }
 
+/** Gambar sampul saja (tanpa bingkai/sudut): untuk kartu yang menggambar bentuknya sendiri. */
+@Composable
+fun CoverImage(url: String, title: String, modifier: Modifier = Modifier) {
+    val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else url.ifEmpty { null }
+    if (model != null) AsyncImage(model, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+    else Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
+        Text(title.trim().take(1).uppercase().ifEmpty { "?" }, color = Nn.Mu, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
 /** Lencana skor ★ 8,45 di pojok sampul (class .cv-score di web). */
 @Composable
 fun ScoreBadge(score: Double?, modifier: Modifier = Modifier) {

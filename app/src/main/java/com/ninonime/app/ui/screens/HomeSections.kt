@@ -1,47 +1,104 @@
 package com.ninonime.app.ui.screens
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
-import com.ninonime.app.ui.common.AnimeCard
-import com.ninonime.app.ui.common.Cover
+import com.ninonime.app.data.EpRow
+import com.ninonime.app.data.EpState
+import com.ninonime.app.data.EpSummary
+import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.agoText
+import com.ninonime.app.data.episodeSummary
+import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private const val CARD_RATIO = 2f / 2.85f
+private val PinkWatched = Color(0xFFD4768A)
 
 @Composable
 private fun SecTitle(t: String, sub: String? = null) {
@@ -54,6 +111,13 @@ private fun SecTitle(t: String, sub: String? = null) {
 @Composable
 private fun Skeleton(h: Int) = Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
+/** Melebar sampai tepi layar walau induknya punya padding horizontal [pad]. */
+private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
+    val extra = (pad * 2).roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+    layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+}
+
 /** Isi Beranda: 10 Hot Anime, Musim ini. (Terakhir Ditonton menyusul setelah riwayat tontonan & pemutar siap.) */
 @Composable
 fun HomeSections() {
@@ -61,43 +125,214 @@ fun HomeSections() {
     SeasonSection()
 }
 
-// ---------------- 10 Hot Anime ----------------
-@OptIn(ExperimentalFoundationApi::class)
+// =====================================================================================================
+// 10 Hot Anime: carousel melingkar. Kartu tengah lebih besar (mahkota + bingkai peringkat), kiri/kanan mengecil & redup.
+// Bergeser sendiri tiap 3,5 dtk (jeda 6 dtk setelah disentuh), bisa digeser jari, ketuk kartu samping → ke tengah.
+// Posisi terakhir diingat (HomeStore.hotPage) supaya kembali dari halaman lain tidak lompat ke #1.
+// =====================================================================================================
+
+private class RankStyle(val rc: Color, val rg: Color, val rt: Color, val a: Color, val b: Color)
+
+private val RANKS = listOf(
+    RankStyle(Color(0xFFF2B33D), Color(0x73F2B33D), Color(0xFF2A1600), Color(0xFFFFE9A3), Color(0xFFB9771A)),   // emas
+    RankStyle(Color(0xFFC9D0DC), Color(0x52C9D0DC), Color(0xFF2B3140), Color.White, Color(0xFF7E8798)),          // perak
+    RankStyle(Color(0xFFD08A4E), Color(0x5CD08A4E), Color(0xFF2A1200), Color(0xFFFFD3A8), Color(0xFF8C4F22)),    // perunggu
+)
+private val RANK_REST = Color(0x80FFFFFF) to Color(0x1FFFFFFF)
+
 @Composable
 private fun HotSection() {
-    var items by remember { mutableStateOf<List<Anime>?>(null) }
+    var items by remember { mutableStateOf(HomeStore.hot) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { AnimeApi.hot() }.onSuccess { items = it }.onFailure { failed = true } }
+    LaunchedEffect(Unit) {
+        if (items == null) runCatching { AnimeApi.hot() }.onSuccess { items = it; HomeStore.hot = it }.onFailure { failed = true }
+    }
     SecTitle("10 Hot Anime", "Musim ini")
     val l = items
     if (failed) { Text("Daftar belum bisa dimuat.", color = Nn.Mu, style = MaterialTheme.typography.bodySmall); return }
     if (l == null) { Skeleton(300); return }
     if (l.isEmpty()) return
-    val pager = rememberPagerState(initialPage = 0) { l.size }
-    // geser otomatis tiap 3,5 detik; berhenti selagi disentuh
-    val dragging by pager.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(dragging, l.size) {
-        if (dragging) return@LaunchedEffect
-        while (true) { delay(3500); pager.animateScrollToPage((pager.currentPage + 1) % l.size) }
-    }
-    HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 56.dp), pageSpacing = 14.dp, modifier = Modifier.fillMaxWidth()) { i ->
-        val a = l[i]
-        val off = abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-        Column(Modifier.graphicsLayer { val sc = 1f - .1f * off; scaleX = sc; scaleY = sc; alpha = 1f - .4f * off }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Cover(a.cover, a.title, Modifier.fillMaxWidth().height(250.dp)) {
-                Text(
-                    "#${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (i == 0) Color(0xFF1A1200) else Nn.Tx,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(9.dp)).background(if (i == 0) Nn.Gold else Color(0xCC0B1018)).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-                ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(8.dp))
+    HotCarousel(l)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HotCarousel(l: List<Anime>) {
+    val n = l.size
+    var visible by remember { mutableStateOf(true) }
+    val winH = LocalConfiguration.current.screenHeightDp * LocalDensity.current.density
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().fullBleed(20.dp).onGloballyPositioned { c -> val b = c.boundsInWindow(); visible = b.bottom > 0f && b.top < winH },
+    ) {
+        val cw = min(maxWidth.value * 0.6f, 236f).dp
+        val pad = (maxWidth - cw) / 2
+        val start = HomeStore.hotPage.takeIf { it >= 0 } ?: (n * 1000)
+        val pager = rememberPagerState(initialPage = start) { n * 2000 }
+        val scope = rememberCoroutineScope()
+        val dragging by pager.interactionSource.collectIsDraggedAsState()
+        val dr by rememberUpdatedState(dragging)
+        val vis by rememberUpdatedState(visible)
+        var pauseUntil by remember { mutableLongStateOf(0L) }
+
+        // ingat posisi; disentuh → pergantian otomatis menunggu 6 detik
+        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { HomeStore.hotPage = it } }
+        LaunchedEffect(dragging) { pauseUntil = SystemClock.uptimeMillis() + 6000 }
+        LaunchedEffect(pager) {
+            while (true) {
+                delay(3500)
+                if (vis && !dr && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1)
             }
-            Text(a.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-            Text(a.genres.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+        }
+
+        HorizontalPager(
+            pager, contentPadding = PaddingValues(horizontal = pad), pageSize = PageSize.Fixed(cw), pageSpacing = 10.dp,
+            modifier = Modifier.fillMaxWidth(), beyondViewportPageCount = 2,
+        ) { page ->
+            HotCard(page, page % n, l[page % n], pager, cw) {
+                pauseUntil = SystemClock.uptimeMillis() + 6000
+                if (page != pager.currentPage) scope.launch { pager.animateScrollToPage(page) }
+            }
         }
     }
 }
 
-// ---------------- Musim ini (grid 3 kolom, tombol muat lebih banyak) ----------------
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, onTap: () -> Unit) {
+    val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
+    val on by remember(page) { derivedStateOf { abs(page - pager.currentPage - pager.currentPageOffsetFraction) < 0.5f } }
+    val fa by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "hotOn")
+    val rs = RANKS.getOrNull(rank)
+    val rc = rs?.rc ?: RANK_REST.first
+    val rg = rs?.rg ?: RANK_REST.second
+    val shape = RoundedCornerShape(22.dp)
+    val stepPx = with(LocalDensity.current) { cw.toPx() }
+
+    Box(
+        Modifier.width(cw).padding(top = 34.dp, bottom = 30.dp)
+            .graphicsLayer {
+                val m = min(1f, abs(dist()))
+                val sc = 1f - m * 0.15f
+                scaleX = sc; scaleY = sc; alpha = 1f - m * 0.5f
+                transformOrigin = TransformOrigin(0.5f, 0.6f)
+            }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
+                .shadow((16f * fa).dp, shape, clip = false, ambientColor = rg, spotColor = rg)
+                .clip(shape).background(Nn.S1)
+                .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
+        ) {
+            CoverImage(
+                a.cover, a.title,
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
+                    scaleX = 1.24f; scaleY = 1.24f
+                },
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E)),
+                ),
+            )
+            // lencana peringkat (top 3 bergradien emas/perak/perunggu)
+            Box(
+                Modifier.align(Alignment.TopStart).padding(10.dp).size(width = 30.dp, height = 30.dp).clip(RoundedCornerShape(9.dp))
+                    .then(
+                        if (rs != null) Modifier.background(Brush.linearGradient(listOf(rs.a, rs.rc, rs.b)))
+                        else Modifier.background(Color(0xC70C0D12)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(9.dp)),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${rank + 1}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = rs?.rt ?: Color.White, maxLines = 1, softWrap = false)
+            }
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(10.dp))
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(a.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sc = a.score ?: 0.0
+                if (sc > 0) {
+                    val p = ((sc * 10).roundToInt().coerceIn(0, 100)) / 100f
+                    val dim = Color(0x47FFFFFF)
+                    Text(
+                        "★★★★★",
+                        style = TextStyle(
+                            brush = Brush.horizontalGradient(0f to Nn.Gold, p to Nn.Gold, p to dim, 1f to dim),
+                            fontSize = 14.sp, letterSpacing = 1.sp,
+                        ),
+                    )
+                } else if (a.type.isNotEmpty()) Text(a.type, fontSize = 12.sp, color = Color(0xB3FFFFFF))
+            }
+        }
+        // mahkota hanya untuk #1, muncul saat kartu di tengah
+        if (rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa })
+    }
+}
+
+private fun Modifier.offset27(): Modifier = this.then(Modifier.layout { m, c ->
+    val p = m.measure(c)
+    layout(p.width, p.height) { p.place(0, -27.dp.roundToPx()) }
+})
+
+/** Mahkota emas (digambar ulang dari SVG .t10-crown di web, kotak 64×52). */
+@Composable
+private fun Crown(modifier: Modifier = Modifier) {
+    val body = remember { PathParser().parsePathString("M6 40 2 12l16 12L32 4l14 20 16-12-4 28Z").toPath() }
+    Canvas(modifier.size(width = 44.dp, height = 36.dp)) {
+        val k = size.width / 64f
+        withTransform({ scale(k, k, Offset.Zero) }) {
+            val g = Brush.verticalGradient(0f to Color(0xFFFFE9A3), 0.55f to Color(0xFFF2B33D), 1f to Color(0xFFB9771A), startY = 0f, endY = 52f)
+            val edge = Color(0xFF7A4A0E)
+            drawPath(body, g)
+            drawPath(body, edge, style = Stroke(width = 2.4f, join = StrokeJoin.Round))
+            drawRoundRect(g, Offset(5f, 39f), Size(54f, 9f), CornerRadius(3f))
+            drawRoundRect(edge, Offset(5f, 39f), Size(54f, 9f), CornerRadius(3f), style = Stroke(width = 2.4f))
+            fun gem(x: Float, y: Float, r: Float, fill: Color, line: Color, w: Float) {
+                drawCircle(fill, r, Offset(x, y)); drawCircle(line, r, Offset(x, y), style = Stroke(width = w))
+            }
+            gem(32f, 27f, 4.2f, Color(0xFFE0242B), Color(0xFF7A0E12), 1.4f)
+            gem(17f, 31f, 3f, Color(0xFF5AA9FF), Color(0xFF13406E), 1.2f)
+            gem(47f, 31f, 3f, Color(0xFF5DD39E), Color(0xFF12603E), 1.2f)
+            gem(2f, 12f, 3f, Color(0xFFFFE9A3), edge, 1.6f)
+            gem(32f, 4f, 3.4f, Color(0xFFFFE9A3), edge, 1.6f)
+            gem(62f, 12f, 3f, Color(0xFFFFE9A3), edge, 1.6f)
+        }
+    }
+}
+
+// =====================================================================================================
+// Musim ini: tombol urutan + tombol Grid/Daftar (seperti Ninokuu), dua episode per anime, label NEW / TAMAT.
+// =====================================================================================================
+
+private class SortOpt(val key: String, val name: String, val desc: String, val icon: String)
+
+private val SORTS = listOf(
+    SortOpt("new", "Update terbaru", "Episode terbaru rilis paling atas", "clock"),
+    SortOpt("pop", "Populer", "Paling banyak peminat di MyAnimeList", "flame"),
+    SortOpt("az", "Judul A-Z", "Urut abjad dari awal", "az"),
+    SortOpt("za", "Judul Z-A", "Urut abjad dari akhir", "za"),
+)
+
+private val NewFg = Color(0xFFE5484D)
+private val NewBg = Color(0x29E5484D)
+private val EndBg = Color(0x295DD39E)
+
+/** Label kecil NEW / TAMAT. Satu baris, tidak pernah dipotong. */
+@Composable
+private fun Tag(text: String, fg: Color, bg: Color, size: Float, modifier: Modifier = Modifier) = Text(
+    text, fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, softWrap = false,
+    modifier = modifier.clip(RoundedCornerShape(4.dp)).background(bg).padding(horizontal = 3.5.dp, vertical = 1.dp),
+)
+
+@Composable
+private fun SqBtn(icon: String, label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(13.dp)
+    Box(
+        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, Color(0xFF232B3B), shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = Nn.Tx, modifier = Modifier.size(18.dp)) }
+}
+
 @Composable
 private fun SeasonSection() {
     val list = remember { mutableStateListOf<Anime>() }
@@ -106,6 +341,9 @@ private fun SeasonSection() {
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var kick by remember { mutableStateOf(0) }
+    var grid by remember { mutableStateOf(HomeStore.seasonGrid) }
+    var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
+    var sheet by remember { mutableStateOf(false) }
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
         loading = true; failed = false
@@ -114,24 +352,171 @@ private fun SeasonSection() {
             .onFailure { failed = true }
         loading = false
     }
-    SecTitle("Musim ini")
-    val rows = list.chunked(3)
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { AnimeCard(it, Modifier.weight(1f)) }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text("Musim ini", style = MaterialTheme.typography.titleLarge)
+            Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SqBtn("sort", "Urutkan") { sheet = true }
+            SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
         }
     }
+
+    val eps = remember(list.size) { list.associate { it.id to episodeSummary(it) } }
+    val shown = when (sort) {
+        "pop" -> list.sortedByDescending { it.members }
+        "az" -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        "za" -> list.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+        else -> list.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
+    }
+    if (grid) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            shown.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { shown.forEach { ListItem(it, eps[it.id]) } }
+    }
+
     when {
         loading && list.isEmpty() -> Skeleton(260)
         !loading && more && !failed && list.isNotEmpty() -> Text(
             "Muat lebih banyak", color = Nn.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S1).clickable { kick++ }.padding(14.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
         loading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
         failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
+    }
+
+    if (sheet) SortSheet(sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
+}
+
+/** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / TAMAT) di bawahnya, judul satu baris. */
+@Composable
+private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            val top = ep?.rows?.firstOrNull()
+            if (top != null) {
+                val t = "Eps ${top.n}"
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(4.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 5.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        t, fontSize = if (t.length > 6) 8.5.sp else 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        color = if (EpState.watched(a.id, top.n)) PinkWatched else Color.White,
+                    )
+                    if (top.isNew) Tag("NEW", NewFg, NewBg, 6f, Modifier.padding(top = 1.dp))
+                    if (ep?.tamat == true) Tag("TAMAT", Nn.Ok, EndBg, 6f, Modifier.padding(top = 1.dp))
+                }
+            }
+        }
+        Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Daftar: sampul di kiri; judul (2 baris) + dua baris episode di kanan. */
+@Composable
+private fun ListItem(a: Anime, ep: EpSummary?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(96.dp).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) {
+            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(a.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
+            if (ep == null) {
+                Text(listOfNotNull(a.type.ifEmpty { null }, a.year?.toString(), a.eps?.let { "$it eps" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            } else ep.rows.forEachIndexed { j, r -> EpRowView(a, r, ep.tamat && j == 0) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0xFF11151D)).border(0.5.dp, Color(0xFF222A38), shape)
+            .clickable { /* membuka pemutar: tahap 6 */ }.padding(horizontal = 12.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top,
+    ) {
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                "Episode ${r.n}", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                color = if (EpState.watched(a.id, r.n)) PinkWatched else Nn.Tx,
+            )
+            if (r.isNew) Tag("NEW", NewFg, NewBg, 7f, Modifier.padding(top = 2.dp))
+            if (tamat) Tag("TAMAT", Nn.Ok, EndBg, 7f, Modifier.padding(top = 2.dp))
+        }
+        r.ageH?.let { Text(agoText(it), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp, top = 1.dp)) }
+    }
+}
+
+// ---------------- Lembar urutan ----------------
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortSheet(cur: String, onPick: (String) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B2336), Color(0xFF121826))))
+                .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4560)))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Text("Urutkan", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Musim ini", style = MaterialTheme.typography.bodySmall)
+            }
+            SORTS.forEachIndexed { i, s -> SortOption(i, s, s.key == cur) { onPick(s.key) } }
+        }
+    }
+}
+
+@Composable
+private fun SortOption(i: Int, s: SortOpt, selected: Boolean, onClick: () -> Unit) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { delay(60L + i * 45L); enter.animateTo(1f, tween(320)) }
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.98f else 1f, tween(120), label = "sortPress")
+    val shape = RoundedCornerShape(18.dp)
+    val bg = if (selected) Brush.linearGradient(listOf(Color(0x38E5232B), Color(0x14E5232B))) else Brush.linearGradient(listOf(Color(0xFF151C2D), Color(0xFF151C2D)))
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 24f; scaleX = press; scaleY = press }
+            .clip(shape).background(bg)
+            .border(1.dp, if (selected) Color(0xA6E5484D) else Color(0xFF232C42), shape)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+                .background(if (selected) Brush.linearGradient(listOf(Color(0xFFF2565B), Color(0xFFB3202B))) else Brush.linearGradient(listOf(Color(0xFF202A40), Color(0xFF202A40)))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(NnIcons.get(s.icon, 2f), null, tint = if (selected) Color.White else Color(0xFF9AA6C2), modifier = Modifier.size(21.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(s.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(s.desc, fontSize = 12.sp, lineHeight = 15.sp, color = if (selected) Color(0xFFE3B0B3) else Nn.Mu)
+        }
+        Box(
+            Modifier.size(22.dp).clip(CircleShape).background(if (selected) NewFg else Color.Transparent)
+                .border(1.5.dp, if (selected) NewFg else Color(0xFF3A4560), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { if (selected) Icon(NnIcons.get("check", 3f), null, tint = Color.White, modifier = Modifier.size(13.dp)) }
     }
 }
