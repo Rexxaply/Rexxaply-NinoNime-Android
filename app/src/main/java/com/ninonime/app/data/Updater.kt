@@ -10,13 +10,12 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /** Info APK terbaru dari rilis GitHub (repo publik): tag apk-dev untuk NinoNime Dev, apk-terbaru untuk NinoNime. */
-data class UpdateInfo(val version: String, val note: String, val url: String)
+data class UpdateInfo(val version: String, val kind: String, val notes: List<String>, val url: String)
 
 object Updater {
     private const val REPO = "Rexxaply/Rexxaply-NinoNime-Android"
     private val tag = if (BuildConfig.DEV) "apk-dev" else "apk-terbaru"
     private val file = if (BuildConfig.DEV) "ninonime-dev.apk" else "ninonime.apk"
-    private const val KEY_SKIP = "update_skip"
 
     /** Pembaruan yang sedang ditawarkan (null = tidak ada / sudah ditutup). Dibaca layar lewat state Compose. */
     var offer by mutableStateOf<UpdateInfo?>(null)
@@ -34,6 +33,12 @@ object Updater {
         return false
     }
 
+    private fun kindOf(from: String, to: String): String {
+        if (BuildConfig.DEV) return "Build baru"
+        val x = nums(from); val y = nums(to)
+        return if (y.getOrElse(0) { 0 } != x.getOrElse(0) { 0 }) "Pembaruan besar" else if (y.getOrElse(1) { 0 } != x.getOrElse(1) { 0 }) "Fitur baru" else "Perbaikan"
+    }
+
     /** Cek sekali tiap aplikasi dibuka. Gagal jaringan / belum ada rilis → diam saja. */
     suspend fun check(manual: Boolean = false): String? {
         if (checked && !manual) return null
@@ -47,21 +52,19 @@ object Updater {
                     val o = JSONObject(r.body?.string() ?: return@withContext null)
                     val name = o.optString("name")
                     val ver = Regex("""v(\d+(?:\.\d+)+(?:-[A-Za-z]+)?)""").find(name)?.groupValues?.get(1) ?: return@withContext null
-                    val note = o.optString("body").substringAfter(": ", "").trim().take(160)
-                    UpdateInfo(ver, note, "https://github.com/$REPO/releases/download/$tag/$file")
+                    // catatan rilis: "v0.2.11-dev: <pesan commit>" → baris-baris tanpa awalan versi (sama seperti versi web)
+                    val notes = o.optString("body").lines().map {
+                        it.trim().replace(Regex("""^(Dev )?v[\d.]+(-dev)?( dari cabang dev)?:\s*""", RegexOption.IGNORE_CASE), "").replace(Regex("""^[-•*]\s*"""), "")
+                    }.filter { it.isNotEmpty() && !it.startsWith("Co-Authored-By", true) && !it.startsWith("Claude-Session", true) }.take(10)
+                    UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, "https://github.com/$REPO/releases/download/$tag/$file")
                 }
             }
         }.getOrNull() ?: return if (manual) "Tidak bisa memeriksa pembaruan. Coba lagi nanti." else null
         if (!newer(info.version, BuildConfig.VERSION_NAME)) return if (manual) "Kamu sudah memakai versi terbaru (${BuildConfig.VERSION_NAME})." else null
-        // pemeriksaan manual tetap menawarkan versi yang pernah dilewati
-        if (!manual && Supa.prefs().getString(KEY_SKIP, null) == info.version) return null
         offer = info
         return null
     }
 
-    fun dismiss(skipThisVersion: Boolean) {
-        val o = offer ?: return
-        if (skipThisVersion) Supa.prefs().edit().putString(KEY_SKIP, o.version).apply()
-        offer = null
-    }
+    /** "Nanti": tutup sampai aplikasi dibuka lagi (seperti versi web: tiap versi diumumkan sekali per sesi). */
+    fun dismiss() { offer = null }
 }
