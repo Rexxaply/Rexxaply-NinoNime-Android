@@ -2,7 +2,6 @@ package com.ninonime.app.ui.screens
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -96,7 +95,14 @@ import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalSharedScope
-import com.ninonime.app.ui.common.OpenedFrom
+import com.ninonime.app.data.GENRE_LIST
+import com.ninonime.app.ui.common.LocalOpenCategory
+import com.ninonime.app.ui.common.rememberCardDecor
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.common.ScoreBadge
@@ -130,11 +136,14 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
     layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
 }
 
-/** Isi Beranda: 10 Hot Anime, Musim ini. (Terakhir Ditonton menyusul setelah riwayat tontonan & pemutar siap.) */
+/** Isi Beranda: 10 Hot Anime, Musim ini (3 baris), Tamat, Movie, Genre Pilihan. (Terakhir Ditonton menyusul setelah pemutar siap.) */
 @Composable
 fun HomeSections() {
     HotSection()
     SeasonSection()
+    ShelfSection("end")
+    ShelfSection("movie")
+    GenreSection()
 }
 
 // =====================================================================================================
@@ -154,6 +163,11 @@ private val RANKS = listOf(
     RankStyle(Color(0xFFD08A4E), Color(0x5CD08A4E), Color(0xFF2A1200), Color(0xFFFFD3A8), Color(0xFF8C4F22)),    // perunggu
 )
 private val RANK_REST = Color(0x80FFFFFF) to Color(0x1FFFFFFF)
+/** Bingkai & glow kartu tengah di rak Tamat (hijau) dan Movie (merah-jingga, seperti halaman kategori Movie). */
+private val SHELF_ACCENT = mapOf(
+    "end" to (Color(0xFF5DD39E) to Color(0x595DD39E)),
+    "movie" to (Color(0xFFF2763D) to Color(0x59F2763D)),
+)
 
 @Composable
 private fun HotSection() {
@@ -170,9 +184,13 @@ private fun HotSection() {
     HotCarousel(l)
 }
 
+/**
+ * Carousel kartu besar. [from] = asal kartu ("hot", "end", "movie"). [loop] = melingkar & bergeser sendiri (10 Hot Anime);
+ * tanpa loop = berhenti di ujung, tidak bergeser sendiri (Tamat, Movie).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HotCarousel(l: List<Anime>) {
+private fun HotCarousel(l: List<Anime>, from: String = "hot", loop: Boolean = true) {
     val n = l.size
     val open = LocalOpenAnime.current
     var visible by remember { mutableStateOf(true) }
@@ -182,8 +200,8 @@ private fun HotCarousel(l: List<Anime>) {
     ) {
         val cw = min(maxWidth.value * 0.6f, 236f).dp
         val pad = (maxWidth - cw) / 2
-        val start = HomeStore.hotPage.takeIf { it >= 0 } ?: (n * 1000)
-        val pager = rememberPagerState(initialPage = start) { n * 2000 }
+        val start = if (loop) HomeStore.hotPage.takeIf { it >= 0 } ?: (n * 1000) else (HomeStore.shelfPage[from] ?: 0).coerceIn(0, n - 1)
+        val pager = rememberPagerState(initialPage = start) { if (loop) n * 2000 else n }
         val scope = rememberCoroutineScope()
         val dragging by pager.interactionSource.collectIsDraggedAsState()
         val dr by rememberUpdatedState(dragging)
@@ -191,9 +209,9 @@ private fun HotCarousel(l: List<Anime>) {
         var pauseUntil by remember { mutableLongStateOf(0L) }
 
         // ingat posisi; disentuh → pergantian otomatis menunggu 6 detik
-        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { HomeStore.hotPage = it } }
+        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (loop) HomeStore.hotPage = it else HomeStore.shelfPage[from] = it } }
         LaunchedEffect(dragging) { pauseUntil = SystemClock.uptimeMillis() + 6000 }
-        LaunchedEffect(pager) {
+        if (loop) LaunchedEffect(pager) {
             while (true) {
                 delay(3500)
                 if (vis && !dr && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = HOT_SLIDE)
@@ -204,10 +222,10 @@ private fun HotCarousel(l: List<Anime>) {
             pager, contentPadding = PaddingValues(horizontal = pad), pageSize = PageSize.Fixed(cw), pageSpacing = 10.dp,
             modifier = Modifier.fillMaxWidth(), beyondViewportPageCount = 2,
         ) { page ->
-            HotCard(page, page % n, l[page % n], pager, cw) {
+            HotCard(page, page % n, l[page % n], pager, cw, from) {
                 pauseUntil = SystemClock.uptimeMillis() + 6000
                 if (page != pager.currentPage) scope.launch { pager.animateScrollToPage(page, animationSpec = HOT_SLIDE) }
-                else open(l[page % n], "hot")      // kartu tengah diketuk → Info anime
+                else open(l[page % n], from)      // kartu tengah diketuk → Info anime
             }
         }
     }
@@ -215,32 +233,21 @@ private fun HotCarousel(l: List<Anime>) {
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, onTap: () -> Unit) {
+private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, from: String, onTap: () -> Unit) {
+    val ranked = from == "hot"
     val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
     // kekuatan bingkai/glow/mahkota mengikuti jarak ke tengah secara kontinu (1 = tepat di tengah, 0 = satu kartu jauhnya):
     // tidak ada saklar on/off & tidak ada animasi susulan, jadi tidak ada yang tiba-tiba hilang atau muncul saat digeser/berhenti
     val fa by remember(page) { derivedStateOf { (1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction)).coerceIn(0f, 1f) } }
-    val rs = RANKS.getOrNull(rank)
-    val rc = rs?.rc ?: RANK_REST.first
-    val rg = rs?.rg ?: RANK_REST.second
+    val rs = if (ranked) RANKS.getOrNull(rank) else null
+    val accent = SHELF_ACCENT[from]
+    val rc = accent?.first ?: rs?.rc ?: RANK_REST.first
+    val rg = accent?.second ?: rs?.rg ?: RANK_REST.second
     val shape = RoundedCornerShape(22.dp)
     val stepPx = with(LocalDensity.current) { cw.toPx() }
 
-    // Dekorasi kartu (garis, glow, lencana, judul, bintang, zoom sampul) ikut "bernapas" bersama animasi sampul bersama:
-    // kartu yang barusan dibuka melepas dekorasinya cepat saat poster terbang keluar; saat poster kembali, dekorasi MENUNGGU poster
-    // mendarat (halaman sudah tampil & tidak ada transisi bersama yang aktif), lalu muncul perlahan. Kartu lain tidak terpengaruh.
-    val shared = LocalSharedScope.current
-    val anim = LocalAnimScope.current
-    val ownKey = coverKey(a.id, "hot")
-    val mine = OpenedFrom.key == ownKey
-    val pageShown = anim == null || anim.transition.targetState == EnterExitState.Visible   // hanya target: kembali di tengah animasi masuk tidak boleh menunggu animasi lama selesai
-    val still = !mine || (pageShown && (shared == null || !shared.isTransitionActive))
-    val decor = animateFloatAsState(
-        if (still) 1f else 0f,
-        if (still) tween<Float>(450, delayMillis = 60, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)) else tween<Float>(140),
-        label = "hotDecor",
-    )
-    LaunchedEffect(still, mine) { if (still && mine) { delay(650); if (OpenedFrom.key == ownKey) OpenedFrom.key = null } }
+    // dekorasi (garis, glow, lencana, judul, bintang, zoom sampul) menunggu poster mendarat, lalu muncul perlahan — seperti versi web
+    val decor = rememberCardDecor(coverKey(a.id, from))
 
     Box(
         Modifier.width(cw).padding(top = 34.dp, bottom = 30.dp)
@@ -267,7 +274,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
                 .clip(shape).background(Nn.S1)
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa * decor.value), shape),
         ) {
-            Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, "hot"))) {
+            Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, from))) {
                 CoverImage(
                     a.cover, a.title,
                     Modifier.fillMaxSize().graphicsLayer {
@@ -283,8 +290,11 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
                     Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E)),
                 ),
             )
-            // lencana peringkat (top 3 bergradien emas/perak/perunggu)
-            Box(
+            // lencana peringkat (top 3 bergradien emas/perak/perunggu); Tamat/Movie memakai label END / MOVIE
+            if (!ranked) Tag(
+                if (from == "movie") "MOVIE" else "END", rc, Color(0xD90C0D12), 9f,
+                Modifier.align(Alignment.TopStart).padding(12.dp),
+            ) else Box(
                 Modifier.align(Alignment.TopStart).padding(10.dp).size(width = 30.dp, height = 30.dp).clip(RoundedCornerShape(9.dp))
                     .then(
                         if (rs != null) Modifier.background(Brush.linearGradient(listOf(rs.a, rs.rc, rs.b)))
@@ -313,7 +323,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
             }
         }
         // mahkota hanya untuk #1, muncul saat kartu di tengah
-        if (rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa * decor.value })
+        if (ranked && rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa * decor.value })
     }
 }
 
@@ -412,6 +422,7 @@ private fun SeasonSection() {
     var grid by remember { mutableStateOf(HomeStore.seasonGrid) }
     var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
     var sheet by remember { mutableStateOf(false) }
+    val openCat = LocalOpenCategory.current
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
         if (kick == 0 && list.isNotEmpty()) return@LaunchedEffect          // sudah ada dari kunjungan sebelumnya: tidak dimuat ulang
@@ -430,7 +441,14 @@ private fun SeasonSection() {
             Text("Musim ini", style = MaterialTheme.typography.titleLarge)
             Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable { openCat("season", 0, "Musim ini") }.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Lihat semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
+                Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(14.dp))
+            }
             SqBtn("sort", "Urutkan") { sheet = true }
             SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
         }
@@ -443,26 +461,22 @@ private fun SeasonSection() {
         "za" -> list.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
         else -> list.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
     }
+    // hanya 3 baris di Beranda (grid: 9 kartu, daftar: 3 anime); sisanya di halaman "Lihat semua" (tombol di kepala bagian)
     if (grid) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            shown.chunked(3).forEach { row ->
+            shown.take(9).chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEachIndexed { ci, it -> GridItem(it, eps[it.id], ci, Modifier.weight(1f)) }
+                    row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { shown.forEach { ListItem(it, eps[it.id]) } }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { shown.take(3).forEach { ListItem(it, eps[it.id]) } }
     }
 
     when {
         loading && list.isEmpty() -> Skeleton(260)
-        !loading && more && !failed && list.isNotEmpty() -> Text(
-            "Muat lebih banyak", color = Nn.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S1).clickable { kick++ }.padding(14.dp),
-            textAlign = TextAlign.Center,
-        )
         loading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
         failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
     }
@@ -472,18 +486,22 @@ private fun SeasonSection() {
 
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
-private fun GridItem(a: Anime, ep: EpSummary?, col: Int, modifier: Modifier = Modifier) {
+private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null) {
     val open = LocalOpenAnime.current
-    val from = "grid$col"      // kolom kiri/tengah/kanan punya gerak masuk-keluar halaman Info yang berbeda
+    val decor = rememberCardDecor(coverKey(a.id, from))
     Column(modifier.clickable { open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, from)).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             val top = ep?.rows?.firstOrNull()
-            if (top != null) {
+            if (label != null) Text(
+                label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).graphicsLayer { alpha = decor.value }
+                    .clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 7.dp, vertical = 4.dp),
+            ) else if (top != null) {
                 val t = "Eps ${top.n}"
                 Row(
-                    Modifier.align(Alignment.BottomStart).padding(4.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 5.dp, vertical = 4.dp),
+                    Modifier.align(Alignment.BottomStart).padding(4.dp).graphicsLayer { alpha = decor.value }.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 5.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Top,
                 ) {
                     Text(
@@ -503,10 +521,11 @@ private fun GridItem(a: Anime, ep: EpSummary?, col: Int, modifier: Modifier = Mo
 @Composable
 private fun ListItem(a: Anime, ep: EpSummary?) {
     val open = LocalOpenAnime.current
+    val decor = rememberCardDecor(coverKey(a.id, "list"))
     Row(Modifier.fillMaxWidth().clickable { open(a, "list") }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(96.dp).sharedCover(coverKey(a.id, "list")).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(a.title, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
@@ -535,6 +554,84 @@ private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
             if (tamat) Tag("END", Nn.Ok, EndBg, 7f, Modifier.padding(top = 2.dp))
         }
         r.ageH?.let { Text(agoText(it), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp, top = 1.dp)) }
+    }
+}
+
+// =====================================================================================================
+// Rak Tamat & Movie: gaya kartu 10 Hot Anime, tapi tidak melingkar & tidak bergeser sendiri; 10 kartu, berhenti di ujung.
+// =====================================================================================================
+@Composable
+private fun ShelfSection(kind: String) {
+    var items by remember { mutableStateOf(HomeStore.shelf[kind]) }
+    var failed by remember { mutableStateOf(false) }
+    var kick by remember { mutableStateOf(0) }
+    LaunchedEffect(kick) {
+        if (items == null) runCatching { if (kind == "movie") AnimeApi.movies() else AnimeApi.finished() }
+            .onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
+    }
+    val title = if (kind == "movie") "Movie" else "Tamat"
+    val openCat = LocalOpenCategory.current
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(if (kind == "movie") "Film anime terbaru" else "Sudah tamat, siap maraton", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).clickable { openCat(kind, 0, if (kind == "movie") "Anime Movie" else "Anime Tamat") }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Lihat semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
+            Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(14.dp))
+        }
+    }
+    val l = items
+    when {
+        failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
+        l == null -> Skeleton(300)
+        l.isEmpty() -> Text("Belum ada anime.", style = MaterialTheme.typography.bodySmall)
+        else -> {
+            // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
+            val eps = remember(l) { l.associate { it.id to episodeSummary(it) } }
+            val st = rememberLazyListState(HomeStore.shelfPage[kind] ?: 0)
+            LaunchedEffect(st) { snapshotFlow { st.firstVisibleItemIndex }.collect { HomeStore.shelfPage[kind] = it } }
+            LazyRow(
+                state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(l, key = { it.id }) { a ->
+                    GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null)
+                }
+            }
+        }
+    }
+}
+
+// =====================================================================================================
+// Genre Pilihan: dua baris chip berwarna yang bisa digeser; diketuk → halaman kategori genre itu.
+// =====================================================================================================
+@Composable
+private fun GenreSection() {
+    val openCat = LocalOpenCategory.current
+    SecTitle("Genre Pilihan", "Jelajahi sesuai selera")
+    val rows = GENRE_LIST.withIndex().groupBy { it.index % 2 }.values.map { r -> r.map { it.value } }
+    Column(Modifier.fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { g ->
+                    val c = Color(g.color)
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.clip(shape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.72f))))
+                            .border(1.dp, Color(0x33FFFFFF), shape).clickable { openCat("genre", g.id, g.name) }
+                            .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Icon(NnIcons.get("tag", 2.2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
     }
 }
 

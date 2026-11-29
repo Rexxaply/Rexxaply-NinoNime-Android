@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloatAsState
@@ -94,6 +95,7 @@ import com.ninonime.app.data.statusName
 import com.ninonime.app.data.wibSlot
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.anIn
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
@@ -300,9 +302,13 @@ private fun Poster(a: Anime, key: String) {
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
         CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+        // seperti versi web: yang terbang hanya gambar sampul; lencana skor muncul setelah poster mendarat, hilang cepat saat kembali
+        val anim = LocalAnimScope.current
+        val landed = anim == null || (anim.transition.currentState == EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible)
+        val badge = animateFloatAsState(if (landed) 1f else 0f, if (landed) tween(300, delayMillis = 40) else tween(90), label = "posterBadge")
         val t = fmtScore(a.score)
         if (t.isNotEmpty()) Row(
-            Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC0B1018)).padding(horizontal = 9.dp, vertical = 4.dp),
+            Modifier.align(Alignment.TopEnd).padding(10.dp).graphicsLayer { alpha = badge.value }.clip(RoundedCornerShape(10.dp)).background(Color(0xCC0B1018)).padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))

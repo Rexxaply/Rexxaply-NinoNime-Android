@@ -1,0 +1,322 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.Browse
+import com.ninonime.app.data.GENRE_LIST
+import com.ninonime.app.data.fmtDate
+import com.ninonime.app.data.fmtScore
+import com.ninonime.app.data.statusName
+import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.anIn
+import com.ninonime.app.ui.common.coverKey
+import com.ninonime.app.ui.common.rememberCardDecor
+import com.ninonime.app.ui.common.sharedCover
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlin.math.min
+
+private val SORT_OPTS = listOf("new" to "Terbaru diperbarui", "pop" to "Paling populer", "score" to "Skor tertinggi", "az" to "Judul A–Z")
+private val PickRed = Color(0xFFE11D48)
+
+/** Ingatan halaman kategori selama aplikasi hidup: kembali dari Info tidak memuat ulang & tidak lompat ke atas. */
+private object CatStore {
+    class Mem(val b: Browse, val items: List<Anime>, val page: Int, val more: Boolean, val scroll: Int, val off: Int)
+    val mem = HashMap<String, Mem>()
+}
+
+/** Warna, ikon, dan keterangan kepala halaman per jenis kategori. */
+private class CatLook(val a: Color, val b: Color, val icon: String, val sub: String)
+private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
+    "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film anime layar lebar, dari klasik sampai rilis terbaru.")
+    "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri yang sudah tamat, tinggal maraton sampai habis.")
+    "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Semua anime yang sedang tayang musim ini.")
+    else -> {
+        val c = Color(GENRE_LIST.firstOrNull { it.id == genre }?.color ?: 0xFF5B6B85)
+        CatLook(c, c.copy(alpha = 0.55f), "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
+    }
+}
+
+/**
+ * Halaman kategori (genre / Movie / Tamat / Musim ini): kepala berwarna, pilihan urutan, tombol filter (Status, Skor minimal,
+ * Tahun rilis), lalu daftar kartu yang dimuat bertahap saat digulir ke bawah. Kartu diketuk → Info anime (sampul ikut terbang).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
+    val memKey = "$kind/$genre"
+    val saved = CatStore.mem[memKey]
+    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre)) }
+    val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
+    var page by remember { mutableStateOf(saved?.page ?: 1) }
+    var more by remember { mutableStateOf(saved?.more ?: true) }
+    var loading by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var kick by remember { mutableStateOf(0) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
+    val list = rememberLazyListState(saved?.scroll ?: 0, saved?.off ?: 0)
+    val look = remember(kind, genre) { lookOf(kind, genre, name) }
+    val open = LocalOpenAnime.current
+    // kartu muncul bertahap hanya saat halaman pertama kali dibuka (bukan saat kembali dari Info / digulir ulang)
+    var intro by remember { mutableStateOf(saved == null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); intro = false }
+
+    // muat halaman berikutnya (kick bertambah = minta halaman berikut; browse berubah = mulai dari awal)
+    LaunchedEffect(browse, kick) {
+        if (loading || !more) return@LaunchedEffect
+        loading = true; err = null
+        runCatching { AnimeApi.browse(browse, page) }
+            .onSuccess { r -> r.items.forEach { n -> if (items.none { it.id == n.id }) items.add(n) }; more = r.next; page++ }
+            .onFailure { err = it.message ?: "Gagal memuat." }
+        loading = false
+    }
+    // hampir sampai bawah → muat lagi
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+            if (last >= list.layoutInfo.totalItemsCount - 3 && more && !loading && err == null) kick++
+        }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (i, o) ->
+            CatStore.mem[memKey] = CatStore.Mem(browse, items.toList(), page, more, i, o)
+        }
+    }
+    fun restart(b: Browse) {
+        browse = b; items.clear(); page = 1; more = true; err = null
+        CatStore.mem[memKey] = CatStore.Mem(b, emptyList(), 1, true, 0, 0)
+    }
+
+    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            item(key = "head") { CatHeader(look, name, onBack) }
+            item(key = "tools") {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp))
+                                .clickable { sortOpen = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(NnIcons.get("updown", 2.2f), null, tint = Nn.RedT, modifier = Modifier.size(16.dp))
+                            Text(SORT_OPTS.first { it.first == browse.sort }.second, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
+                        }
+                        DropdownMenu(sortOpen, onDismissRequest = { sortOpen = false }, containerColor = Color(0xFF161D2B), shape = RoundedCornerShape(14.dp)) {
+                            SORT_OPTS.forEach { (k, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label, fontSize = 14.sp, fontWeight = if (k == browse.sort) FontWeight.Bold else FontWeight.Medium, color = if (k == browse.sort) Nn.RedT else Nn.Tx) },
+                                    onClick = { sortOpen = false; if (k != browse.sort) restart(browse.copy(sort = k)) },
+                                )
+                            }
+                        }
+                    }
+                    val active = browse.status.isNotEmpty() || browse.minScore > 0 || browse.year > 0
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, if (active) PickRed.copy(alpha = 0.6f) else Nn.Line, CircleShape).clickable { filterOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(NnIcons.get("filter", 2.2f), "Filter", tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(20.dp))
+                        if (active) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(7.dp).clip(CircleShape).background(PickRed))
+                    }
+                }
+            }
+            itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
+                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).anIn(min(i, 8) * 45, intro && i < 9)) { open(a, "cat") }
+            }
+            item(key = "foot") {
+                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        err != null -> Text("$err Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { err = null; kick++ })
+                        loading && items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { repeat(3) { Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(22.dp)).background(Nn.S1)) } }
+                        loading -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
+                        items.isEmpty() -> Text("Tidak ada anime yang cocok dengan filter ini.", style = MaterialTheme.typography.bodySmall)
+                        !more -> Text("Sudah sampai akhir.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+
+    if (filterOpen) FilterSheet(browse, onClose = { filterOpen = false }) { b -> filterOpen = false; if (b != browse) restart(b) }
+}
+
+@Composable
+private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(look.a, look.b)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Nn.Bg)),
+    ) {
+        // lingkaran hiasan kiri atas & ikon besar samar di kanan (seperti referensi)
+        Box(Modifier.offset((-70).dp, (-70).dp).size(240.dp).clip(CircleShape).background(Color(0x1FFFFFFF)))
+        Icon(
+            NnIcons.get(look.icon, 1.6f), null, tint = Color(0x24FFFFFF),
+            modifier = Modifier.align(Alignment.CenterEnd).offset(x = 40.dp, y = 10.dp).size(210.dp),
+        )
+        Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 34.dp)) {
+            Box(
+                Modifier.size(56.dp).clip(CircleShape).background(Color(0x40000000)).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Icon(NnIcons.get("back", 2.4f), "Kembali", tint = Color.White, modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.height(34.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(
+                    Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x33FFFFFF)).border(1.5.dp, Color(0x4DFFFFFF), RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(NnIcons.get(look.icon, 2.2f), null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                Column(Modifier.weight(1f).anIn(80)) {
+                    Text("KATEGORI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, color = Color(0xD9FFFFFF))
+                    Text(name, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(look.sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xE6FFFFFF), modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Kartu daftar kategori: sampul kiri; jumlah episode, status, tanggal; judul; genre; studio · skor; sinopsis. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CatCard(a: Anime, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    val decor = rememberCardDecor(coverKey(a.id, "cat"))
+    val st = statusName(a)
+    Row(modifier.fillMaxWidth().clip(shape).background(Nn.S1).clickable(onClick = onClick)) {
+        Box(Modifier.width(112.dp).sharedCover(coverKey(a.id, "cat")).aspectRatio(0.7f).background(Nn.S2)) {
+            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                a.eps?.let { Pill("$it Eps") }
+                if (st.isNotEmpty()) Pill(when (st) { "Tamat" -> "Completed"; "Ongoing" -> "Ongoing"; else -> st }, if (st == "Ongoing") Nn.Ok else null)
+                Spacer(Modifier.weight(1f))
+                fmtDate(a.from).ifEmpty { a.year?.toString().orEmpty() }.takeIf { it.isNotEmpty() }?.let { Pill(it) }
+            }
+            Text(a.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (a.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp), maxLines = 1) {
+                a.genres.take(3).forEach { Chip(it) }
+                if (a.genres.size > 3) Chip("+${a.genres.size - 3}")
+            }
+            val meta = listOfNotNull(a.studios.firstOrNull() ?: a.year?.toString(), fmtScore(a.score).ifEmpty { null }?.let { "★ $it" })
+            if (meta.isNotEmpty()) Text(meta.joinToString("  •  "), fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (a.synopsis.isNotEmpty()) Text(a.synopsis, fontSize = 12.sp, lineHeight = 16.sp, color = Nn.Mu, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Pill(t: String, color: Color? = null) = Text(
+    t, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = color ?: Nn.Soft, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(CircleShape).background(Color(0xFF232B44)).padding(horizontal = 8.dp, vertical = 3.dp),
+)
+
+@Composable
+private fun Chip(t: String) = Text(
+    t, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).padding(horizontal = 8.dp, vertical = 3.dp),
+)
+
+/** Lembar filter (foto 3): Status, Skor minimal, Tahun rilis, tombol Terapkan. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(cur: Browse, onClose: () -> Unit, onApply: (Browse) -> Unit) {
+    var status by remember { mutableStateOf(cur.status) }
+    var score by remember { mutableStateOf(cur.minScore) }
+    var year by remember { mutableStateOf(cur.year) }
+    val thisYear = remember { java.time.LocalDate.now().year }
+    ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+            FilterLabel("Status")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed").forEach { (k, l) -> PickChip(l, status == k) { status = k } }
+            }
+            FilterLabel("Skor minimal")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0, 6, 7, 8, 9).forEach { v -> PickChip(if (v == 0) "Semua" else "$v+", score == v) { score = v } }
+            }
+            FilterLabel("Tahun rilis")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PickChip("Semua", year == 0) { year = 0 }
+                for (y in thisYear downTo thisYear - 15) PickChip("$y", year == y) { year = y }
+            }
+            Spacer(Modifier.height(24.dp))
+            Box(
+                Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(PickRed)
+                    .clickable { onApply(cur.copy(status = status, minScore = score, year = year)) },
+                contentAlignment = Alignment.Center,
+            ) { Text("Terapkan", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun FilterLabel(t: String) = Text(t, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+
+@Composable
+private fun PickChip(t: String, on: Boolean, onClick: () -> Unit) = Text(
+    t, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
+)

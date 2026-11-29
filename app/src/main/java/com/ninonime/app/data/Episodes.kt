@@ -86,6 +86,9 @@ object HomeStore {
     /** Halaman carousel Hot 10 yang terakhir berhenti; -1 = belum ada (mulai dari #1). Hanya di memori: aplikasi dibuka ulang → #1. */
     @Volatile var hotPage: Int = -1
     @Volatile var hot: List<Anime>? = null
+    /** Rak Tamat / Movie: isi & posisi geser terakhir (selama aplikasi hidup). */
+    val shelf = HashMap<String, List<Anime>>()
+    val shelfPage = HashMap<String, Int>()
 
     /** Daftar "Musim ini" yang sudah dimuat + halaman berikutnya + posisi gulir Beranda: bertahan selama proses hidup, jadi kembali dari tab lain tidak mengulang dari atas. */
     val season = ArrayList<Anime>()

@@ -9,16 +9,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -74,7 +68,10 @@ import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalSharedScope
+import com.ninonime.app.ui.common.LocalOpenCategory
 import com.ninonime.app.ui.common.OpenedFrom
+import com.ninonime.app.ui.screens.CategoryScreen
+import android.net.Uri
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
@@ -111,7 +108,7 @@ fun App() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val inDetail = route?.startsWith("detail/") == true     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
+    val inDetail = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
     // tab lain → Beranda, Beranda → tekan sekali lagi untuk keluar.
@@ -167,13 +164,20 @@ fun App() {
                     nav.navigate("detail/${a.id}/$from")
                 }
             },
+            LocalOpenCategory provides { kind: String, genre: Int, name: String ->
+                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
+            },
         ) {
         NavHost(
             nav, startDestination = Tab.Home.route,
             modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
-            for (t in Tab.entries) composable(t.route) {
+            for (t in Tab.entries) composable(
+                t.route,
+                exitTransition = { if (isInner(targetState.destination.route)) fadeOut(tween(FLY_FADE)) else fadeOut() },
+                popEnterTransition = { if (isInner(initialState.destination.route)) fadeIn(tween(FLY_FADE)) else fadeIn() },
+            ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
                     t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
                     Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -187,13 +191,25 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
-                enterTransition = { detailIn(targetState.arguments?.getString("from")) },
-                popEnterTransition = { fadeIn(tween(220)) },
-                exitTransition = { fadeOut(tween(200)) },
-                popExitTransition = { detailOut(initialState.arguments?.getString("from")) },
+                enterTransition = { fadeIn(tween(FLY_FADE)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
+                popEnterTransition = { fadeIn(tween(FLY_FADE)) }, popExitTransition = { fadeOut(tween(FLY_FADE)) },
             ) { e ->
                 CompositionLocalProvider(LocalAnimScope provides this) {
                     DetailScreen(e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(), onBack = { nav.popBackStack() })
+                }
+            }
+            composable(
+                "cat/{kind}/{genre}/{name}",
+                arguments = listOf(navArgument("kind") { type = NavType.StringType }, navArgument("genre") { type = NavType.IntType }, navArgument("name") { type = NavType.StringType }),
+                enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 16 } },
+                popExitTransition = { fadeOut(tween(200)) + slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { it / 16 } },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                CompositionLocalProvider(LocalAnimScope provides this) {
+                    CategoryScreen(
+                        e.arguments?.getString("kind").orEmpty(), e.arguments?.getInt("genre") ?: 0,
+                        Uri.decode(e.arguments?.getString("name").orEmpty()), onBack = { nav.popBackStack() },
+                    )
                 }
             }
         }
@@ -217,21 +233,6 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
 }
 
 
-// Gerak isi halaman Info menurut asal kartunya (poster sendiri terbang lewat animasi bersama, ini hanya isi di sekitarnya).
-private val DetailEase = FastOutSlowInEasing
-private fun detailIn(from: String?): EnterTransition = when (from) {
-    "grid0" -> fadeIn(tween(380, easing = DetailEase)) + slideInHorizontally(tween(440, easing = DetailEase)) { -it / 10 }
-    "grid1" -> fadeIn(tween(380, easing = DetailEase)) + scaleIn(tween(440, easing = DetailEase), initialScale = 0.92f)
-    "grid2" -> fadeIn(tween(380, easing = DetailEase)) + slideInHorizontally(tween(440, easing = DetailEase)) { it / 10 }
-    "list" -> fadeIn(tween(360, easing = DetailEase)) + slideInVertically(tween(420, easing = DetailEase)) { it / 14 }
-    "hot" -> fadeIn(tween(420, delayMillis = 60, easing = DetailEase)) + scaleIn(tween(480, easing = DetailEase), initialScale = 0.94f)
-    else -> fadeIn(tween(300))
-}
-private fun detailOut(from: String?): ExitTransition = when (from) {
-    "grid0" -> fadeOut(tween(260, easing = DetailEase)) + slideOutHorizontally(tween(320, easing = DetailEase)) { -it / 10 }
-    "grid1" -> fadeOut(tween(260, easing = DetailEase)) + scaleOut(tween(320, easing = DetailEase), targetScale = 0.92f)
-    "grid2" -> fadeOut(tween(260, easing = DetailEase)) + slideOutHorizontally(tween(320, easing = DetailEase)) { it / 10 }
-    "list" -> fadeOut(tween(240, easing = DetailEase)) + slideOutVertically(tween(300, easing = DetailEase)) { it / 14 }
-    "hot" -> fadeOut(tween(260, easing = DetailEase)) + scaleOut(tween(320, easing = DetailEase), targetScale = 0.94f)
-    else -> fadeOut(tween(220))
-}
+// Seperti versi web: halaman berganti hampir seketika, yang bergerak hanya poster yang terbang (400 ms, lihat SharedCover.kt).
+private const val FLY_FADE = 140
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true

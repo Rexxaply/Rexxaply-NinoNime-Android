@@ -39,6 +39,22 @@ data class Anime(
 
 data class AnimePage(val items: List<Anime>, val next: Boolean)
 
+/** Genre pilihan di Beranda. [id] = id genre/tema MyAnimeList (dipakai parameter genres= di Jikan). */
+class GenreDef(val id: Int, val name: String, val color: Long)
+val GENRE_LIST = listOf(
+    GenreDef(1, "Action", 0xFFE5484D), GenreDef(2, "Adventure", 0xFF22A66B), GenreDef(4, "Comedy", 0xFFE0A21B),
+    GenreDef(10, "Fantasy", 0xFF3B82F6), GenreDef(22, "Romance", 0xFFE0468A), GenreDef(8, "Drama", 0xFF8B5CF6),
+    GenreDef(7, "Mystery", 0xFF5B6B85), GenreDef(36, "Slice of Life", 0xFF6FA81D), GenreDef(24, "Sci-Fi", 0xFF0EA5C6),
+    GenreDef(30, "Sports", 0xFFEA6A12), GenreDef(37, "Supernatural", 0xFFA352E8), GenreDef(23, "School", 0xFF12A594),
+    GenreDef(14, "Horror", 0xFFB3243F), GenreDef(18, "Mecha", 0xFF6B7488), GenreDef(17, "Martial Arts", 0xFFB76E22),
+)
+
+/**
+ * Halaman kategori: [kind] = "genre" (pakai [genre]), "movie", "end" (seri tamat), "season" (musim ini).
+ * Urutan: "new" terbaru, "pop" populer, "score" skor tertinggi, "az" judul A–Z. Filter: status "" / "on" / "done", skor minimal, tahun rilis.
+ */
+data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new", val status: String = "", val minScore: Int = 0, val year: Int = 0)
+
 /** Satu episode dari Jikan (/anime/{id}/episodes): nomor, judul, tanggal tayang (ISO), penanda filler. */
 data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean)
 
@@ -197,6 +213,48 @@ object AnimeApi {
         val r = jget("/seasons/now?$SFW&limit=24&page=$page" + if (type.isNotEmpty()) "&filter=$type" else "", 60)
         return AnimePage(uniq(r.list()), r.hasNext())
     }
+    /** Seri TV yang sudah tamat, terbaru selesai lebih dulu (10 untuk Beranda). */
+    suspend fun finished(): List<Anime> {
+        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("end"), 1).items.take(10)
+        return uniq(jget("/anime?$SFW&type=tv&status=complete&order_by=end_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
+    }
+    /** Movie terbaru (10 untuk Beranda). */
+    suspend fun movies(): List<Anime> {
+        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("movie"), 1).items.take(10)
+        return uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
+    }
+    /** Halaman kategori (20 per halaman). Musim ini diambil dari /seasons/now lalu diurutkan/disaring di HP (endpoint itu tidak punya urutan). */
+    suspend fun browse(b: Browse, page: Int): AnimePage {
+        if (BuildConfig.DEMO_DATA) return Demo.browse(b, page)
+        if (b.kind == "season") {
+            val r = now(page)
+            return AnimePage(localFilter(r.items, b), r.next)
+        }
+        val q = StringBuilder("/anime?$SFW&limit=20&page=$page")
+        when (b.kind) {
+            "genre" -> q.append("&genres=${b.genre}")
+            "movie" -> q.append("&type=movie")
+            "end" -> q.append("&type=tv&status=complete")
+        }
+        when (b.status) { "on" -> if (b.kind != "end") q.append("&status=airing"); "done" -> if (b.kind != "end") q.append("&status=complete") }
+        if (b.minScore > 0) q.append("&min_score=${b.minScore}")
+        if (b.year > 0) q.append("&start_date=${b.year}-01-01&end_date=${b.year}-12-31")
+        q.append(when (b.sort) { "pop" -> "&order_by=popularity&sort=asc"; "score" -> "&order_by=score&sort=desc"; "az" -> "&order_by=title&sort=asc"; else -> "&order_by=start_date&sort=desc" })
+        val r = jget(q.toString(), 120)
+        return AnimePage(uniq(r.list()), r.hasNext())
+    }
+    internal fun localFilter(l: List<Anime>, b: Browse): List<Anime> {
+        val f = l.filter { a ->
+            (b.status.isEmpty() || (b.status == "on") == (statusName(a) == "Ongoing")) &&
+                (b.minScore == 0 || (a.score ?: 0.0) >= b.minScore) && (b.year == 0 || a.year == b.year)
+        }
+        return when (b.sort) {
+            "pop" -> f.sortedByDescending { it.members }
+            "score" -> f.sortedByDescending { it.score ?: 0.0 }
+            "az" -> f.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> f.sortedByDescending { it.from }
+        }
+    }
     /** 10 Hot Anime: anime musim ini dengan anggota MyAnimeList terbanyak. */
     suspend fun hot(): List<Anime> = now(1).items.sortedByDescending { it.members }.take(10)
 
@@ -267,9 +325,12 @@ private object Demo {
         "Hari-hari Kucing Kantor", "Sang Penjelajah Dungeon", "Taman Bunga Bulan", "Pelari Lintas Dimensi", "Rumah Sewa Para Dewa",
         "Pertarungan di Arena Kristal", "Surat untuk Masa Depan", "Pengawal Putri Kecil", "Legenda Gunung Merapi",
         "Misi Rahasia Kelas 2-B", "Pahlawan Kesiangan", "Musim Panas di Pulau Kecil", "Raja Catur Jalanan",
+        "Penjaga Mercusuar Terakhir", "Simfoni Hujan April", "Tim Penyelamat Galaksi", "Warung Ramen Pak Joko", "Bayangan di Balik Topeng",
+        "Akademi Pedang Bintang", "Pengantar Surat Dunia Lain", "Detektif Cilik Ruri", "Gadis Penjinak Naga", "Kereta Malam ke Selatan",
+        "Pemanah dari Hutan Perak", "Pulau Robot Raksasa", "Kisah Kos Melati", "Sang Pemimpi Kecil",
     )
-    private val GENRES = listOf(listOf("Action", "Fantasy"), listOf("Fantasy", "School"), listOf("Mystery", "Drama"), listOf("Action", "Adventure"), listOf("Comedy", "Slice of Life"), listOf("Sci-Fi", "Mecha"), listOf("Action", "Martial Arts"), listOf("Romance", "Slice of Life"), listOf("Romance", "Fantasy"), listOf("Sci-Fi", "Comedy"))
-    private val TYPES = listOf("TV", "TV", "TV", "Movie", "TV", "ONA", "TV", "OVA", "TV", "TV")
+    private val GENRES = listOf(listOf("Action", "Fantasy"), listOf("Fantasy", "School"), listOf("Mystery", "Drama"), listOf("Action", "Adventure"), listOf("Comedy", "Slice of Life"), listOf("Sci-Fi", "Mecha"), listOf("Action", "Martial Arts"), listOf("Romance", "Slice of Life"), listOf("Romance", "Fantasy"), listOf("Sci-Fi", "Comedy"), listOf("Sports", "Drama"), listOf("Horror", "Supernatural"), listOf("Mystery", "Supernatural"))
+    private val TYPES = listOf("TV", "TV", "TV", "Movie", "TV", "ONA", "TV", "OVA", "Movie", "TV")
     private val STUDIOS = listOf("Studio Senja", "Kirana Works", "Animasi Fajar", "Bintang Pictures")
     private val TIMES = listOf("17:00", "19:30", "21:00", "22:30", "23:00", "00:30", "01:00", "18:00")
 
@@ -285,7 +346,7 @@ private object Demo {
     val ANIME: List<Anime> = TITLES.mapIndexed { i, title ->
         val type = TYPES[i % TYPES.size]
         val total = if (type == "Movie") 1 else listOf(12, 24, 13, 25)[i % 4]
-        val kind = when { type == "Movie" -> 1; i % 3 != 2 -> 0; i % 6 == 5 -> 2; else -> 1 }      // 0 tayang, 1 tamat, 2 belum tayang
+        val kind = when { type == "Movie" -> 1; i % 4 == 3 || i % 9 == 8 -> 1; i % 7 == 6 -> 2; else -> 0 }      // 0 tayang, 1 tamat, 2 belum tayang
         val first = when (kind) {
             0 -> NOW_JST.minusHours((i * 29L) % 168).minusWeeks((i * 5L) % (total - 1))
             1 -> NOW_JST.minusHours((i * 7L) % 24).minusWeeks(total + 4L + (i % 10) * 6L)
@@ -306,6 +367,28 @@ private object Demo {
     private suspend fun lag() = delay(250)
 
     suspend fun now(p: Int, t: String): AnimePage { lag(); return page(ANIME.filter { it.airing && (t.isEmpty() || it.type.equals(t, true)) }, p) }
+    /** Kategori demo: disaring & diurutkan dengan aturan yang sama dengan data asli (status pakai statusName, sama dengan Info). */
+    suspend fun browse(b: Browse, p: Int): AnimePage {
+        lag()
+        val base = when (b.kind) {
+            "genre" -> { val g = GENRE_LIST.firstOrNull { it.id == b.genre }?.name; ANIME.filter { g != null && g in it.genres } }
+            "movie" -> ANIME.filter { it.type == "Movie" }
+            "end" -> ANIME.filter { it.type != "Movie" && statusName(it) == "Tamat" }
+            "season" -> ANIME.filter { it.airing }
+            else -> ANIME
+        }.filter { it.status != "Not yet aired" || b.kind == "genre" }
+        val f = base.filter { a ->
+            (b.status.isEmpty() || (b.status == "on") == (statusName(a) == "Ongoing")) &&
+                (b.minScore == 0 || (a.score ?: 0.0) >= b.minScore) && (b.year == 0 || a.year == b.year)
+        }
+        val sorted = when (b.sort) {
+            "pop" -> f.sortedByDescending { it.members }
+            "score" -> f.sortedByDescending { it.score ?: 0.0 }
+            "az" -> f.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> f.sortedByDescending { it.from }
+        }
+        return page(sorted, p, 20)
+    }
     suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }   // jadwal Jikan hanya berisi yang sedang tayang
 
     suspend fun byId(id: Int): Anime? { lag(); return ANIME.firstOrNull { it.id == id } }
