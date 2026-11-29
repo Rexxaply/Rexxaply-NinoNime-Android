@@ -158,13 +158,13 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
             cur == null -> HeroSkeleton(top)
             else -> {
                 val total = airedCount(cur, eps.size)
+                val epMap = remember(eps) { eps.associateBy { it.n } }
                 val now = remember(cur, eps) { System.currentTimeMillis() }
                 val tamat = statusName(cur) == "Tamat"
                 // waktu tayang tiap episode: rumus jadwal yang sama dengan Beranda, kalau tidak ada pakai tanggal dari sumber
                 fun airOf(n: Int): Long? = epAirTime(cur, n, epMap[n]?.aired)
                 fun ageOf(n: Int): Long? = airOf(n)?.let { (now - it) / 3_600_000L }?.takeIf { it >= 0 }
                 fun freshOf(n: Int): Boolean = (ageOf(n) ?: Long.MAX_VALUE) < 24
-                val epMap = remember(eps) { eps.associateBy { it.n } }
                 val nums = remember(total, desc) { (1..total).toList().let { if (desc) it.asReversed() else it } }
                 var synOpen by remember(id) { mutableStateOf(false) }
                 LazyColumn(
