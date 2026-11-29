@@ -43,6 +43,7 @@ import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() { super.onStart(); com.ninonime.app.data.Updater.onForeground() }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)

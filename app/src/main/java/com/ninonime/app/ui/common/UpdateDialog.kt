@@ -51,7 +51,7 @@ import com.ninonime.app.ui.theme.Nn
 /** Jendela "Pembaruan tersedia" dengan gaya yang sama seperti versi web (js/update.js + .ask). */
 @Composable
 fun UpdatePrompt() {
-    LaunchedEffect(Unit) { Updater.check() }
+    LaunchedEffect(Unit) { while (true) { Updater.check(); kotlinx.coroutines.delay(15 * 60_000L) } }
     val u = Updater.offer ?: return
     val ctx = LocalContext.current
     // masuk: meluncur dari bawah sambil memudar (jendela dibuat selebar layar supaya gerakannya tidak terpotong)

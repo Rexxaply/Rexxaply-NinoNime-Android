@@ -80,6 +80,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          NOTE="v$VER: $(git log -1 --pretty=%s)"
+          MSG="$(git log -1 --pretty=%s)"
+          NOTE="v$VER: $MSG"
+          # info pembaruan untuk aplikasi: diambil lewat tautan unduhan biasa (tidak kena batas permintaan API GitHub)
+          jq -n --arg v "$VER" --arg n "$MSG" '{version:$v, notes:[$n]}' > update.json
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
-          gh release create "$TAG" "$OUT" $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+          gh release create "$TAG" "$OUT" update.json $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
