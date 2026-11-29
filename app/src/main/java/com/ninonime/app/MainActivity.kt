@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
             navigationBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
         )
-        setContent { NinoNimeTheme { App() } }
+        setContent { NinoNimeTheme { App(); com.ninonime.app.ui.common.UpdatePrompt() } }
     }
 }
 
