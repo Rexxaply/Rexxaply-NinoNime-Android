@@ -4,7 +4,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import android.os.Build
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
@@ -86,7 +88,12 @@ fun BottomBar(
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
     BoxWithConstraints(
         modifier
-            .graphicsLayer { translationY = hide * size.height * 1.15f }
+            // meluncur keluar lewat PENEMPATAN layout (bukan graphicsLayer): onGloballyPositioned di bawah tidak terpanggil saat hanya
+            // graphicsLayer yang bergeser, sehingga pillPos tertinggal & kaca mengambil latar dari tempat yang salah (blur hilang)
+            .layout { m, c ->
+                val pl = m.measure(c)
+                layout(pl.width, pl.height) { pl.placeRelative(0, (hide * pl.height * 1.15f).roundToInt()) }
+            }
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 14.dp),

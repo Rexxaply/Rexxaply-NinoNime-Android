@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,11 +90,14 @@ import com.ninonime.app.data.statusName
 import com.ninonime.app.data.wibSlot
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.anIn
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.min
 
 private val SIDE = 20.dp                       // sama dengan Beranda
 private const val GRID_COLS = 5
@@ -131,6 +135,10 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
         launch { related = runCatching { AnimeApi.related(id) }.getOrDefault(emptyList()) }
     }
 
+    // animasi masuk bertahap (anIn, seperti web) hanya untuk isi yang tampil saat halaman baru dibuka; yang muncul belakangan (digulir) langsung tampil
+    var intro by remember(id) { mutableStateOf(true) }
+    LaunchedEffect(id) { delay(1500); intro = false }
+
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -153,15 +161,15 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                     state = list, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "hero") { Hero(cur, coverKey(id, from), top, off) }
+                    item(key = "hero") { Hero(cur, coverKey(id, from), top, off, intro) }
                     item(key = "cta") {
                         Column(Modifier.padding(horizontal = SIDE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             if (err != null) Text(
                                 "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.clickable { kick++ },
                             )
-                            PlayButton("Tonton episode 1")
-                            Synopsis(cur.synopsis, synOpen) { synOpen = !synOpen }
+                            PlayButton("Tonton episode 1", Modifier.anIn(260, intro))
+                            Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
                     item(key = "eph") {
@@ -180,14 +188,14 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                     }
                     when {
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
-                        grid -> items(nums.chunked(GRID_COLS), key = { "g${it.first()}" }) { row ->
+                        grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { n -> EpCell(cur, n, Modifier.weight(1f)) }
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                        else -> items(nums, key = { "e$it" }) { n ->
-                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, newest = cur.airing && n == total, Modifier.padding(horizontal = SIDE))
+                        else -> itemsIndexed(nums, key = { _, n -> "e$n" }) { i, n ->
+                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, newest = cur.airing && n == total, Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE))
                         }
                     }
                     if (cur.studios.isNotEmpty()) item(key = "studio") {
@@ -210,7 +218,7 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float) {
+private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean) {
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Backdrop(
             a, Modifier.matchParentSize().graphicsLayer {
@@ -224,7 +232,7 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float) {
         ) {
             Box(Modifier.graphicsLayer { val o = off(); translationY = o * 0.3f; alpha = (1f - o / 700f).coerceIn(0f, 1f) }) { Poster(a, key) }
             Spacer(Modifier.height(2.dp))
-            Text(a.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp), textAlign = TextAlign.Center)
+            Text(a.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp), textAlign = TextAlign.Center, modifier = Modifier.anIn(100, intro))
             if (a.alt.isNotEmpty()) Text(a.alt, style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center)
             val parts = listOfNotNull(
                 a.studios.firstOrNull()?.let { it to true }, a.type.ifEmpty { null }?.let { it to false },
@@ -237,9 +245,9 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float) {
                         if (studio) withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(t) } else append(t)
                     }
                 },
-                fontSize = 12.5.sp, color = Nn.Soft, textAlign = TextAlign.Center, lineHeight = 18.sp,
+                fontSize = 12.5.sp, color = Nn.Soft, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.anIn(160, intro),
             )
-            if (a.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (a.genres.isNotEmpty()) FlowRow(Modifier.anIn(220, intro), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 a.genres.take(5).forEach { g ->
                     Text(
                         g, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx,
@@ -339,10 +347,10 @@ private fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun PlayButton(label: String) {
+private fun PlayButton(label: String, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Nn.Red).clickable { /* membuka pemutar: tahap 6 */ }.padding(vertical = 14.dp),
+        modifier.fillMaxWidth().clip(shape).background(Nn.Red).clickable { /* membuka pemutar: tahap 6 */ }.padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -352,11 +360,11 @@ private fun PlayButton(label: String) {
 }
 
 @Composable
-private fun Synopsis(text: String, open: Boolean, onToggle: () -> Unit) {
+private fun Synopsis(text: String, open: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     val body = text.ifBlank { "Belum ada sinopsis." }
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize(),
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Sinopsis", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))

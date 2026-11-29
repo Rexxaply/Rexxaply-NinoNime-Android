@@ -64,6 +64,8 @@ import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalSharedScope
+import com.ninonime.app.ui.common.OpenedFrom
+import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 
@@ -149,7 +151,11 @@ fun App() {
             LocalOpenAnime provides { a: Anime, from: String ->
                 // abaikan ketukan ganda saat transisi masih berjalan (halaman teratas belum RESUMED); tanpa launchSingleTop supaya
                 // membuka anime terkait menumpuk halaman baru dan tombol kembali kembali ke Info sebelumnya
-                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) { AnimeCache.put(a); nav.navigate("detail/${a.id}/$from") }
+                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+                    AnimeCache.put(a)
+                    if (from != "rel") OpenedFrom.key = coverKey(a.id, from)
+                    nav.navigate("detail/${a.id}/$from")
+                }
             },
         ) {
         NavHost(

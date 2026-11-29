@@ -2,6 +2,8 @@ package com.ninonime.app.ui.screens
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -91,7 +93,10 @@ import com.ninonime.app.data.HomeStore
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalSharedScope
+import com.ninonime.app.ui.common.OpenedFrom
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.common.ScoreBadge
@@ -208,7 +213,7 @@ private fun HotCarousel(l: List<Anime>) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, onTap: () -> Unit) {
     val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
@@ -220,6 +225,22 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
     val rg = rs?.rg ?: RANK_REST.second
     val shape = RoundedCornerShape(22.dp)
     val stepPx = with(LocalDensity.current) { cw.toPx() }
+
+    // Dekorasi kartu (garis, glow, lencana, judul, bintang, zoom sampul) ikut "bernapas" bersama animasi sampul bersama:
+    // kartu yang barusan dibuka melepas dekorasinya cepat saat poster terbang keluar; saat poster kembali, dekorasi MENUNGGU poster
+    // mendarat (halaman sudah tampil & tidak ada transisi bersama yang aktif), lalu muncul perlahan. Kartu lain tidak terpengaruh.
+    val shared = LocalSharedScope.current
+    val anim = LocalAnimScope.current
+    val ownKey = coverKey(a.id, "hot")
+    val mine = OpenedFrom.key == ownKey
+    val pageShown = anim == null || (anim.transition.currentState == EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible)
+    val still = !mine || (pageShown && (shared == null || !shared.isTransitionActive))
+    val decor = animateFloatAsState(
+        if (still) 1f else 0f,
+        if (still) tween<Float>(450, delayMillis = 60, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)) else tween<Float>(140),
+        label = "hotDecor",
+    )
+    LaunchedEffect(still, mine) { if (still && mine) { delay(650); if (OpenedFrom.key == ownKey) OpenedFrom.key = null } }
 
     Box(
         Modifier.width(cw).padding(top = 34.dp, bottom = 30.dp)
@@ -237,24 +258,26 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
             Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
                 .drawBehind {
                     // glow persis seperti web/Ninokuu: box-shadow 0 10px 26px + 0 0 18px dengan warna rank
-                    val k = rg.alpha * fa
+                    val k = rg.alpha * fa * decor.value
                     if (k > 0.01f) {
                         softShadow(rg, k, 26.dp.toPx(), 10.dp.toPx(), 22.dp.toPx())
                         softShadow(rg, k, 18.dp.toPx(), 0f, 22.dp.toPx())
                     }
                 }
                 .clip(shape).background(Nn.S1)
-                .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
+                .border(2.dp, rc.copy(alpha = rc.alpha * fa * decor.value), shape),
         ) {
             Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, "hot"))) {
                 CoverImage(
                     a.cover, a.title,
                     Modifier.fillMaxSize().graphicsLayer {
                         translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
-                        scaleX = 1.24f; scaleY = 1.24f
+                        val z = 1f + 0.24f * decor.value
+                        scaleX = z; scaleY = z
                     },
                 )
             }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = decor.value }) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E)),
@@ -287,9 +310,10 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
                     )
                 } else if (a.type.isNotEmpty()) Text(a.type, fontSize = 12.sp, color = Color(0xB3FFFFFF))
             }
+            }
         }
         // mahkota hanya untuk #1, muncul saat kartu di tengah
-        if (rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa })
+        if (rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa * decor.value })
     }
 }
 
