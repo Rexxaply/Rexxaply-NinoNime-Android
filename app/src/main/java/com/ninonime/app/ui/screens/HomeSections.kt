@@ -2,6 +2,7 @@ package com.ninonime.app.ui.screens
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -134,6 +135,9 @@ fun HomeSections() {
 // Posisi terakhir diingat (HomeStore.hotPage) supaya kembali dari halaman lain tidak lompat ke #1.
 // =====================================================================================================
 
+/** Geser otomatis / ketuk kartu samping: kurva keluar-lembut ala Apple (cubic-bezier .32,.72,0,1), 650 ms — tidak tersentak. */
+private val HOT_SLIDE = tween<Float>(650, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f))
+
 private class RankStyle(val rc: Color, val rg: Color, val rt: Color, val a: Color, val b: Color)
 
 private val RANKS = listOf(
@@ -183,7 +187,7 @@ private fun HotCarousel(l: List<Anime>) {
         LaunchedEffect(pager) {
             while (true) {
                 delay(3500)
-                if (vis && !dr && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1)
+                if (vis && !dr && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = HOT_SLIDE)
             }
         }
 
@@ -193,7 +197,7 @@ private fun HotCarousel(l: List<Anime>) {
         ) { page ->
             HotCard(page, page % n, l[page % n], pager, cw) {
                 pauseUntil = SystemClock.uptimeMillis() + 6000
-                if (page != pager.currentPage) scope.launch { pager.animateScrollToPage(page) }
+                if (page != pager.currentPage) scope.launch { pager.animateScrollToPage(page, animationSpec = HOT_SLIDE) }
             }
         }
     }
@@ -205,7 +209,14 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
     val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
     // kekuatan bingkai/glow/mahkota mengikuti jarak ke tengah secara halus (1 = tepat di tengah, 0 = satu kartu jauhnya):
     // tidak ada saklar on/off, jadi tidak berkedip saat digeser pelan di sekitar tengah
-    val fa by remember(page) { derivedStateOf { (1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction)).coerceIn(0f, 1f) } }
+    val fa by remember(page) {
+        derivedStateOf {
+            // seperti Ninokuu (.on): cahaya sudah PENUH begitu kartu melewati ±1/3 jalan ke tengah, tanpa menunggu jari dilepas;
+            // mulai menyala sejak kartu baru bergeser sedikit (jarak 0,85) dan memudar mulus (smoothstep) saat kartu pergi
+            val t = ((0.85f - abs(page - pager.currentPage - pager.currentPageOffsetFraction)) / 0.5f).coerceIn(0f, 1f)
+            t * t * (3f - 2f * t)
+        }
+    }
     val rs = RANKS.getOrNull(rank)
     val rc = rs?.rc ?: RANK_REST.first
     val rg = rs?.rg ?: RANK_REST.second
