@@ -33,7 +33,8 @@ android {
 
     buildTypes {
         // APK dibangun sebagai "debug" yang ditandatangani kunci tetap dari secret (lihat workflow)
-        debug { isMinifyEnabled = false }
+        // tidak debuggable: ART mengoptimasi kode & profil bawaan Compose terpasang → buka pertama & scroll jauh lebih ringan
+        debug { isMinifyEnabled = false; isDebuggable = false }
         release { isMinifyEnabled = false }
     }
     compileOptions {

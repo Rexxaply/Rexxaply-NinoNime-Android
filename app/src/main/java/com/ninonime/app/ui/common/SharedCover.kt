@@ -9,6 +9,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.remember
@@ -55,22 +56,25 @@ private val coverBounds = BoundsTransform { _, _ -> tween(FLY_MS, easing = FlyEa
  * Kekuatan dekorasi kartu (0…1): garis, glow, lencana, judul, dll. Seperti versi web: kartu yang barusan dibuka melepas dekorasinya
  * cepat saat poster terbang keluar; saat kembali dekorasi MENUNGGU poster mendarat, lalu muncul perlahan. Kartu lain selalu 1.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun rememberCardDecor(key: String): State<Float> {
-    val shared = LocalSharedScope.current
     val anim = LocalAnimScope.current
-    val mine = OpenedFrom.key == key
-    val pageShown = anim == null || anim.transition.targetState == EnterExitState.Visible
-    val still = !mine || (pageShown && (shared == null || !shared.isTransitionActive))
-    val decor = animateFloatAsState(
-        if (still) 1f else 0f,
-        // pergi: langsung hilang (di web kartunya disembunyikan saat poster lepas landas); kembali: muncul perlahan setelah mendarat
-        if (still) tween<Float>(450, delayMillis = 40, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)) else snap(),
+    if (anim == null) return remember { mutableStateOf(1f) }
+    // digerakkan oleh transisi halaman yang sama dengan gerak sampul: saat pergi dekorasi langsung lepas; saat kembali bingkai,
+    // glow & lencana mulai muncul di paruh akhir penerbangan dan PENUH tepat saat sampul mendarat — tidak ada bingkai yang telat muncul
+    val d = anim.transition.animateFloat(
+        transitionSpec = {
+            if (targetState == EnterExitState.Visible) keyframes {
+                durationMillis = FLY_MS
+                0f at 0; 0f at FLY_MS * 45 / 100 using FlyEase; 1f at FLY_MS
+            } else snap()
+        },
         label = "cardDecor",
-    )
-    LaunchedEffect(still, mine) { if (still && mine) { delay(650); if (OpenedFrom.key == key) OpenedFrom.key = null } }
-    return decor
+    ) { st -> if (st == EnterExitState.Visible || OpenedFrom.key != key) 1f else 0f }
+    LaunchedEffect(anim.transition.currentState) {
+        if (anim.transition.currentState == EnterExitState.Visible && OpenedFrom.key == key) { delay(FLY_MS.toLong()); if (OpenedFrom.key == key) OpenedFrom.key = null }
+    }
+    return d
 }
 
 /**
