@@ -207,16 +207,10 @@ private fun HotCarousel(l: List<Anime>) {
 @Composable
 private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, onTap: () -> Unit) {
     val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
-    // kekuatan bingkai/glow/mahkota mengikuti jarak ke tengah secara halus (1 = tepat di tengah, 0 = satu kartu jauhnya):
-    // tidak ada saklar on/off, jadi tidak berkedip saat digeser pelan di sekitar tengah
-    val fa by remember(page) {
-        derivedStateOf {
-            // seperti Ninokuu (.on): cahaya sudah PENUH begitu kartu melewati ±1/3 jalan ke tengah, tanpa menunggu jari dilepas;
-            // mulai menyala sejak kartu baru bergeser sedikit (jarak 0,85) dan memudar mulus (smoothstep) saat kartu pergi
-            val t = ((0.85f - abs(page - pager.currentPage - pager.currentPageOffsetFraction)) / 0.5f).coerceIn(0f, 1f)
-            t * t * (3f - 2f * t)
-        }
-    }
+    // seperti Ninokuu (.on): HANYA kartu yang paling dekat ke tengah (jarak < 0,5) yang bercahaya, jadi tidak pernah dua sekaligus.
+    // Yang pergi memudar cepat, yang datang menyala sedikit lebih lambat; ini sudah berlaku saat jari masih menahan layar.
+    val on by remember(page) { derivedStateOf { abs(page - pager.currentPage - pager.currentPageOffsetFraction) < 0.5f } }
+    val fa by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 260 else 140), label = "hotOn")
     val rs = RANKS.getOrNull(rank)
     val rc = rs?.rc ?: RANK_REST.first
     val rg = rs?.rg ?: RANK_REST.second
