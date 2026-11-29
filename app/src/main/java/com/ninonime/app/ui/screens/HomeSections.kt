@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +96,7 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -225,13 +227,12 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
         Box(
             Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
                 .drawBehind {
-                    // cahaya (glow) sendiri: lingkaran gradasi lembut di belakang kartu, tidak bergantung pada bayangan bawaan HP
-                    val e = 30.dp.toPx()
-                    val a = (rg.alpha * 1.7f * fa).coerceIn(0f, 1f)
-                    if (a > 0.01f) drawRoundRect(
-                        Brush.radialGradient(listOf(rg.copy(alpha = a), Color.Transparent), center = center, radius = size.maxDimension * 0.78f),
-                        topLeft = Offset(-e, -e), size = Size(size.width + 2 * e, size.height + 2 * e), cornerRadius = CornerRadius(22.dp.toPx() + e),
-                    )
+                    // glow persis seperti web/Ninokuu: box-shadow 0 10px 26px + 0 0 18px dengan warna rank
+                    val k = rg.alpha * fa
+                    if (k > 0.01f) {
+                        softShadow(rg, k, 26.dp.toPx(), 10.dp.toPx(), 22.dp.toPx())
+                        softShadow(rg, k, 18.dp.toPx(), 0f, 22.dp.toPx())
+                    }
                 }
                 .clip(shape).background(Nn.S1)
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
@@ -278,6 +279,26 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
         }
         // mahkota hanya untuk #1, muncul saat kartu di tengah
         if (rank == 0) Crown(Modifier.align(Alignment.TopCenter).offset27().graphicsLayer { alpha = fa })
+    }
+}
+
+/**
+ * Meniru box-shadow CSS `0 [dy] [blur] color`: profil gaussian (sigma = blur/2), di tepi kartu tepat setengah kuat lalu memudar
+ * habis sejauh [blur]. Digambar sebagai persegi membulat bertumpuk dari yang terluas; alpha tiap lapis dihitung agar gabungannya
+ * sama dengan kurva (pendekatan logistik untuk ekor normal).
+ */
+private fun DrawScope.softShadow(color: Color, alpha: Float, blur: Float, dy: Float, corner: Float) {
+    val steps = 14
+    var prev = 0f
+    for (n in steps downTo 0) {
+        val e = blur * n / steps
+        val c = alpha / (1f + exp(1.702f * e / (blur / 2f)))
+        val a = (1f - (1f - c) / (1f - prev)).coerceIn(0f, 1f)
+        prev = c
+        drawRoundRect(
+            color.copy(alpha = a), topLeft = Offset(-e, -e + dy), size = Size(size.width + 2 * e, size.height + 2 * e),
+            cornerRadius = CornerRadius(corner + e),
+        )
     }
 }
 

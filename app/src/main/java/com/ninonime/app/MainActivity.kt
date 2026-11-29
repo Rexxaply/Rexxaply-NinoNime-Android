@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -119,9 +122,11 @@ fun App() {
     LaunchedEffect(navTick.intValue, navMin.value) { if (navMin.value) { delay(2500); navScroll.acc = 0f; navMin.value = false } }
     LaunchedEffect(route) { navScroll.acc = 0f; navMin.value = false }
 
+    val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         NavHost(
-            nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),
+            nav, startDestination = Tab.Home.route,
+            modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
             for (t in Tab.entries) composable(t.route) {
@@ -140,7 +145,7 @@ fun App() {
         // halaman dalam (Panel developer) tanpa bilah bawah, seperti versi web
         if (route != "admin") BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false },
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop,
         )
     }
 }

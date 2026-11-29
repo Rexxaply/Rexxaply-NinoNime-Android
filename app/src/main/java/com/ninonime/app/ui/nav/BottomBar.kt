@@ -1,6 +1,18 @@
 package com.ninonime.app.ui.nav
 
 import androidx.compose.animation.core.CubicBezierEasing
+import android.os.Build
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -68,7 +81,7 @@ enum class Tab(val route: String, val icon: String, val label: String) {
 @Composable
 fun BottomBar(
     current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier,
-    collapsed: Boolean = false, onExpand: () -> Unit = {},
+    collapsed: Boolean = false, onExpand: () -> Unit = {}, backdrop: GraphicsLayer? = null,
 ) {
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
     BoxWithConstraints(
@@ -80,16 +93,30 @@ fun BottomBar(
     ) {
         val full = minOf(maxWidth, 520.dp)
         val shape = RoundedCornerShape(34.dp)
+        var pillPos by remember { mutableStateOf(Offset.Zero) }
+        val glass = Build.VERSION.SDK_INT >= 31                      // blur latar hanya ada di Android 12+; di bawahnya latar lebih pekat
         Box(
             Modifier
                 .width(lerp(full, 68.dp, p))
                 .height(68.dp)
                 .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(Color(0xF0161C2A))
-                .border(1.dp, Color.White.copy(alpha = .13f), shape),
+                .onGloballyPositioned { pillPos = it.positionInRoot() }
+                .background(if (glass) Color(0x8C161C2A) else Color(0xEB161C2A))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .08f))), shape),
             contentAlignment = Alignment.Center,
         ) {
+            // kaca cair: isi layar di belakang bilah digambar ulang lalu diburamkan (seperti backdrop-filter: blur di web)
+            if (glass && backdrop != null) {
+                val blurPx = with(LocalDensity.current) { 22.dp.toPx() }
+                Box(
+                    Modifier.matchParentSize()
+                        .graphicsLayer { renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp) }
+                        .drawBehind { translate(-pillPos.x, -pillPos.y) { drawLayer(backdrop) } },
+                )
+            }
+            // kilau tipis di bagian atas kaca (inset 0 1px 0 putih di web)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
             // isi bilah selalu ditata selebar penuh dan di-klip oleh kapsul yang menyempit (tata letak tab tidak berubah)
             BoxWithConstraints(Modifier.requiredWidth(full).fillMaxHeight().padding(6.dp)) {
                 val tabs = Tab.entries
