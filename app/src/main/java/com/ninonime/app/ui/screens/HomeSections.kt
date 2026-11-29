@@ -283,17 +283,20 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
         Box(
             Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
                 .drawBehind {
-                    // glow persis seperti web/Ninokuu: box-shadow 0 10px 26px + 0 0 18px dengan warna rank
+                    // glow persis seperti web/Ninokuu: box-shadow 0 10px 26px + 0 0 18px dengan warna rank (menyala setelah mendarat)
                     val k = rg.alpha * fa * decor.value
                     if (k > 0.01f) {
                         softShadow(rg, k, 26.dp.toPx(), 10.dp.toPx(), 22.dp.toPx())
                         softShadow(rg, k, 18.dp.toPx(), 0f, 22.dp.toPx())
                     }
                 }
-                .clip(shape).background(Nn.S1.copy(alpha = decor.value))      // kotak kartu ikut disembunyikan selama poster terbang (seperti web)
-                .border(2.dp, rc.copy(alpha = rc.alpha * fa * decor.value), shape),
+                // bingkai, latar, lencana & judul berada DI DALAM elemen bersama: saat kembali semuanya menempel pada sampul yang
+                // terbang dan mendarat bersamaan; saat masuk yang terbang adalah poster Info (tanpa bingkai), jadi bingkai ikut hilang
+                .sharedCover(coverKey(a.id, from), 22.dp)
+                .clip(shape).background(Nn.S1)
+                .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
-            Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, from))) {
+            Box(Modifier.fillMaxSize()) {
                 CoverImage(
                     a.cover, a.title,
                     Modifier.fillMaxSize().graphicsLayer {
@@ -303,7 +306,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
                     },
                 )
             }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = decor.value }) {
+            Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E)),
@@ -505,10 +508,10 @@ private fun SeasonSection() {
 
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
-internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null) {
+internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null, onOpen: () -> Unit = {}) {
     val open = LocalOpenAnime.current
     val decor = rememberCardDecor(coverKey(a.id, from))
-    Column(modifier.clickable { open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.clickable { onOpen(); open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, from)).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })

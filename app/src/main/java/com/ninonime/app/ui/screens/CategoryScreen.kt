@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -120,12 +121,15 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     var kick by remember { mutableStateOf(0) }
     var sortOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
-    val list = rememberLazyListState(saved?.scroll ?: 0, saved?.off ?: 0)
+    // dibuka baru dari Beranda → true; kembali dari Info anime → dipulihkan false (rememberSaveable per entri navigasi)
+    var fresh by rememberSaveable { mutableStateOf(true) }
+    val list = rememberLazyListState(if (fresh) 0 else saved?.scroll ?: 0, if (fresh) 0 else saved?.off ?: 0)
     val look = remember(kind, genre) { lookOf(kind, genre, name) }
     val open = LocalOpenAnime.current
     // kartu muncul bertahap hanya saat halaman pertama kali dibuka (bukan saat kembali dari Info / digulir ulang)
-    var intro by remember { mutableStateOf(saved == null) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2200); intro = false }
+    // kartu masuk dari kanan setiap kali halaman dibuka (bukan saat kembali dari Info); hitungan mulai saat kartu pertama ada
+    var intro by remember { mutableStateOf(fresh) }
+    LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && intro) { kotlinx.coroutines.delay(2200); intro = false; fresh = false } }
 
     // muat halaman berikutnya (kick bertambah = minta halaman berikut; browse berubah = mulai dari awal)
     LaunchedEffect(browse, kick) {
@@ -204,18 +208,18 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat") }
+                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", onOpen = { fresh = false }) }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
-                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9)) { open(a, "cat") }
+                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9)) { fresh = false; open(a, "cat") }
             }
             item(key = "foot") {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                     when {
                         err != null -> Text("$err Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { err = null; kick++ })
-                        loading && items.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { repeat(3) { Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(22.dp)).background(Nn.S1)) } }
+                        loading && items.isEmpty() -> {}      // tanpa kotak kosong: kartu langsung masuk dari kanan begitu data tiba
                         loading -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
                         items.isEmpty() -> Text("Tidak ada anime yang cocok dengan filter ini.", style = MaterialTheme.typography.bodySmall)
                         !more -> Text("Sudah sampai akhir.", style = MaterialTheme.typography.bodySmall)

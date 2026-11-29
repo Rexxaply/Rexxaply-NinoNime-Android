@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
 import kotlinx.coroutines.delay
@@ -66,7 +67,7 @@ fun rememberCardDecor(key: String): State<Float> {
         transitionSpec = {
             if (targetState == EnterExitState.Visible) keyframes {
                 durationMillis = FLY_MS
-                0f at 0; 0f at FLY_MS * 45 / 100 using FlyEase; 1f at FLY_MS
+                0f at 0; 0f at FLY_MS * 70 / 100 using FlyEase; 1f at FLY_MS
             } else snap()
         },
         label = "cardDecor",
@@ -83,13 +84,13 @@ fun rememberCardDecor(key: String): State<Float> {
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.sharedCover(key: String): Modifier {
+fun Modifier.sharedCover(key: String, corner: Dp = 18.dp): Modifier {
     val shared = LocalSharedScope.current ?: return this
     val anim = LocalAnimScope.current ?: return this
     return with(shared) {
         this@sharedCover.sharedElement(
             rememberSharedContentState(key), anim, boundsTransform = coverBounds,
-            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(18.dp)),
+            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(corner)),
         )
     }
 }
