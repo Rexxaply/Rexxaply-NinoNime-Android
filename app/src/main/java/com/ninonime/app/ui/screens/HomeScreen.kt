@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,7 +73,10 @@ fun HomeScreen() {
     // salam ikut berganti bila aplikasi dibiarkan terbuka melewati pergantian waktu
     LaunchedEffect(Unit) { while (true) { delay(60_000); hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) } }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp)) {
+    // posisi gulir diingat (juga di HomeStore): pindah ke Jadwal lalu kembali tetap di tempat yang sama
+    val scroll = rememberScrollState(com.ninonime.app.data.HomeStore.homeScroll)
+    LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { com.ninonime.app.data.HomeStore.homeScroll = it } }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.padding(top = 14.dp).height(34.dp))
         Spacer(Modifier.height(22.dp))
         Text(

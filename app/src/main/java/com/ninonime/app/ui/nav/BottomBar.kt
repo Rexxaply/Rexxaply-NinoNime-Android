@@ -10,9 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -102,18 +101,21 @@ fun BottomBar(
                 .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
                 .onGloballyPositioned { pillPos = it.positionInRoot() }
-                .background(if (glass) Color(0x8C161C2A) else Color(0xEB161C2A))
+                .background(if (glass) Color.Transparent else Color(0xEB161C2A))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .08f))), shape),
             contentAlignment = Alignment.Center,
         ) {
-            // kaca cair: isi layar di belakang bilah digambar ulang lalu diburamkan (seperti backdrop-filter: blur di web)
+            // kaca cair: isi layar di belakang bilah (salinan buram, jadi teks pun ikut kabur) diburamkan ringan + sedikit lebih jenuh
+            // (backdrop-filter: blur saturate di web), lalu diberi tint di atasnya
             if (glass && backdrop != null) {
-                val blurPx = with(LocalDensity.current) { 22.dp.toPx() }
+                val blurPx = with(LocalDensity.current) { 12.dp.toPx() }
+                val fx = remember(blurPx) { glassEffect(blurPx) }
                 Box(
                     Modifier.matchParentSize()
-                        .graphicsLayer { renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp) }
+                        .graphicsLayer { renderEffect = fx }
                         .drawBehind { translate(-pillPos.x, -pillPos.y) { drawLayer(backdrop) } },
                 )
+                Box(Modifier.matchParentSize().background(Color(0x80161C2A)))
             }
             // kilau tipis di bagian atas kaca (inset 0 1px 0 putih di web)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
@@ -179,4 +181,12 @@ fun BottomBar(
             )
         }
     }
+}
+
+/** Efek kaca: blur + saturasi 160% (Android 12+). Dipanggil hanya bila SDK >= 31. */
+@androidx.annotation.RequiresApi(31)
+private fun glassEffect(blurPx: Float): androidx.compose.ui.graphics.RenderEffect {
+    val sat = android.graphics.ColorMatrix().apply { setSaturation(1.6f) }
+    val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
+    return android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat), blur).asComposeRenderEffect()
 }

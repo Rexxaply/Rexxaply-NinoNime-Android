@@ -368,9 +368,9 @@ private fun SqBtn(icon: String, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun SeasonSection() {
-    val list = remember { mutableStateListOf<Anime>() }
-    var page by remember { mutableStateOf(1) }
-    var more by remember { mutableStateOf(true) }
+    val list = remember { mutableStateListOf<Anime>().apply { addAll(HomeStore.season) } }
+    var page by remember { mutableStateOf(HomeStore.seasonPage) }
+    var more by remember { mutableStateOf(HomeStore.seasonMore) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var kick by remember { mutableStateOf(0) }
@@ -379,9 +379,13 @@ private fun SeasonSection() {
     var sheet by remember { mutableStateOf(false) }
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
+        if (kick == 0 && list.isNotEmpty()) return@LaunchedEffect          // sudah ada dari kunjungan sebelumnya: tidak dimuat ulang
         loading = true; failed = false
         runCatching { AnimeApi.now(page) }
-            .onSuccess { r -> r.items.forEach { n -> if (list.none { it.id == n.id }) list.add(n) }; more = r.next; page++ }
+            .onSuccess { r ->
+                r.items.forEach { n -> if (list.none { it.id == n.id }) { list.add(n); HomeStore.season.add(n) } }
+                more = r.next; page++; HomeStore.seasonMore = more; HomeStore.seasonPage = page
+            }
             .onFailure { failed = true }
         loading = false
     }

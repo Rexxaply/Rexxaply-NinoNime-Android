@@ -69,6 +69,12 @@ object HomeStore {
     @Volatile var hotPage: Int = -1
     @Volatile var hot: List<Anime>? = null
 
+    /** Daftar "Musim ini" yang sudah dimuat + halaman berikutnya + posisi gulir Beranda: bertahan selama proses hidup, jadi kembali dari tab lain tidak mengulang dari atas. */
+    val season = ArrayList<Anime>()
+    @Volatile var seasonPage: Int = 1
+    @Volatile var seasonMore: Boolean = true
+    @Volatile var homeScroll: Int = 0
+
     var seasonGrid: Boolean
         get() = sp?.getBoolean("season_grid", false) ?: false
         set(v) { sp?.edit()?.putBoolean("season_grid", v)?.apply() }

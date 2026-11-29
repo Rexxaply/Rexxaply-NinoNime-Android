@@ -126,7 +126,7 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         NavHost(
             nav, startDestination = Tab.Home.route,
-            modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { this@drawWithContent.drawContent() }; drawLayer(backdrop) },
+            modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
             for (t in Tab.entries) composable(t.route) {
