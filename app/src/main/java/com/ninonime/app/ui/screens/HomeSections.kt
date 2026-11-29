@@ -233,7 +233,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
     val anim = LocalAnimScope.current
     val ownKey = coverKey(a.id, "hot")
     val mine = OpenedFrom.key == ownKey
-    val pageShown = anim == null || (anim.transition.currentState == EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible)
+    val pageShown = anim == null || anim.transition.targetState == EnterExitState.Visible   // hanya target: kembali di tengah animasi masuk tidak boleh menunggu animasi lama selesai
     val still = !mine || (pageShown && (shared == null || !shared.isTransitionActive))
     val decor = animateFloatAsState(
         if (still) 1f else 0f,

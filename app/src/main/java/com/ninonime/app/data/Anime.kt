@@ -78,7 +78,8 @@ fun wibSlot(bc: Broadcast?): Slot? {
     return Slot(day, min)
 }
 fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
-fun fmtScore(n: Double?) = if (n != null && n > 0) "%.2f".format(java.util.Locale.US, n).replace('.', ',') else ""
+/** Skor selalu 1 desimal, dipotong (bukan dibulatkan): 8,16 → 8,1; 8,10 → 8,1. Dipakai di semua tempat supaya konsisten. */
+fun fmtScore(n: Double?) = if (n != null && n > 0) java.math.BigDecimal(n.toString()).setScale(1, java.math.RoundingMode.DOWN).toPlainString().replace('.', ',') else ""
 
 /** Hari/jam sekarang di WIB, tidak bergantung zona waktu HP. */
 class WibNow(val day: Int, val min: Int, val dayOfMonth: Int, val month: Int)

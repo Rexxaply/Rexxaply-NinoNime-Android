@@ -290,7 +290,7 @@ private fun Poster(a: Anime, key: String) {
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
         CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-        val t = fmtScore(a.score).replace(Regex(",?0$"), "")
+        val t = fmtScore(a.score)
         if (t.isNotEmpty()) Row(
             Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCC0B1018)).padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
