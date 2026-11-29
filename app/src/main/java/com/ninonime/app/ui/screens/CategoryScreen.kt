@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.anIn
+import com.ninonime.app.ui.common.slideInRight
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
@@ -96,7 +97,7 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Semua anime yang sedang tayang musim ini.")
     else -> {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
-        val c = Color(g?.color ?: 0xFF5B6B85)
+        val c = Color(0xFFB4232A)       // satu warna untuk semua genre: merah aplikasi
         CatLook(c, c.copy(alpha = 0.55f), g?.icon ?: "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
     }
 }
@@ -124,7 +125,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     val open = LocalOpenAnime.current
     // kartu muncul bertahap hanya saat halaman pertama kali dibuka (bukan saat kembali dari Info / digulir ulang)
     var intro by remember { mutableStateOf(saved == null) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); intro = false }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2200); intro = false }
 
     // muat halaman berikutnya (kick bertambah = minta halaman berikut; browse berubah = mulai dari awal)
     LaunchedEffect(browse, kick) {
@@ -200,7 +201,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 val rows = items.chunked(3)
                 itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).anIn(min(i, 4) * 45, intro && i < 5),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat") }
@@ -208,7 +209,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                     }
                 }
             } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
-                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).anIn(min(i, 8) * 45, intro && i < 9)) { open(a, "cat") }
+                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9)) { open(a, "cat") }
             }
             item(key = "foot") {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {

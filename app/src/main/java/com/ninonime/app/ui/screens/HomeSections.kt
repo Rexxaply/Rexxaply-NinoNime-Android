@@ -640,16 +640,15 @@ private fun GenreSection() {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { g ->
-                    val c = Color(g.color)
                     val shape = RoundedCornerShape(14.dp)
                     Row(
-                        Modifier.clip(shape).background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.72f))))
-                            .border(1.dp, Color(0x33FFFFFF), shape).clickable { openCat("genre", g.id, g.name) }
+                        Modifier.clip(shape).background(Brush.linearGradient(listOf(Nn.S2, Nn.S1)))      // satu gaya untuk semua genre, sama dengan tombol urut/filter
+                            .border(1.dp, Nn.Line, shape).clickable { openCat("genre", g.id, g.name) }
                             .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Icon(NnIcons.get(g.icon, 2.1f), null, tint = Color.White, modifier = Modifier.size(17.dp))
-                        Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
+                        Icon(NnIcons.get(g.icon, 2.1f), null, tint = Nn.RedT, modifier = Modifier.size(17.dp))
+                        Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, softWrap = false)
                     }
                 }
             }
