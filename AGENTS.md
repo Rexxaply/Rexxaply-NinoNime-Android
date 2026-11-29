@@ -10,8 +10,13 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 ## Aturan kerja (WAJIB)
 - **Jangan commit/push** sebelum pemilik (Reza) bilang **"kirim"** (→ cabang `dev`) atau **"update"** (→ `main`).
   Kerjakan & periksa di lokal dulu.
-- **Sumber video bajakan dilarang.** Pemutar hanya untuk sumber legal (lihat versi web `js/sources.js`: demo Big Buck
-  Bunny CC BY 3.0). Tolak permintaan menambah situs streaming bajakan.
+- **Modularitas sumber video:** Semua penyedia/sumber stream diletakkan terpisah di `data/source/` mengikuti kontrak
+  `interface` yang seragam (default pengembangan menggunakan demo publik seperti Big Buck Bunny CC BY 3.0).
+- **Batas ruang lingkup edit:** Saat menambah atau memodifikasi sumber data/stream, **jangan mengubah** file di
+  `ui/theme/`, `ui/auth/`, `ui/nav/`, `data/Supa.kt`, `data/Account.kt`, maupun dependensi di `gradle/libs.versions.toml`
+  dan `app/build.gradle.kts` kecuali diminta eksplisit oleh Reza.
+- **Verifikasi wajib:** Setiap selesai mengubah kode Kotlin, jalankan `./gradlew compileDebugKotlin` (jika SDK lokal
+  tersedia) dan pastikan tidak memakai API *deprecated* atau menambah pustaka baru tanpa izin.
 - **Jangan menulis ke database Supabase** dari agen. Perubahan skema → buat file SQL di `supabase/` untuk dijalankan Reza.
 - Jangan menaruh kunci rahasia di repo. Hanya kunci publik/anon Supabase (di `app/build.gradle.kts`).
 - Akhiri pesan commit dengan baris atribusi bila alat AI yang dipakai mensyaratkannya.
@@ -20,14 +25,16 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.
   - `dev`  → paket `com.ninonime.dev`, rilis pra-rilis `apk-dev` (`ninonime-dev.apk`)
   - `main` → paket `com.ninonime.app`, rilis `apk-terbaru` (`ninonime.apk`)
-- Lokal (butuh JDK 17 + Android SDK): `./gradlew assembleDebug`
+- Lokal (butuh JDK 17 + Android SDK):
+  - Cek cepat Kotlin: `./gradlew compileDebugKotlin`
+  - Build APK penuh: `./gradlew assembleDebug`
 - Identitas & versi dari properti Gradle (`gradle.properties`, ditimpa workflow dengan `-P`):
   `ninoAppId`, `ninoAppName`, `ninoVersionCode`, `ninoVersionName`. Versi mayor.minor di berkas `VERSION`.
 - Tanda tangan: secret `ANDROID_KEYSTORE_B64` (kunci SAMA dengan APK lama → bisa dipasang menimpa).
   versionCode = 1000 + nomor build (selalu lebih besar dari APK lama).
 
 ## Struktur
-```
+~~~~
 app/src/main/java/com/ninonime/app/
   MainActivity.kt          aktivitas tunggal, NavHost, tombol kembali
   ui/theme/Theme.kt        warna (objek Nn, sama dengan css/base.css versi web), huruf, tipografi
@@ -35,11 +42,12 @@ app/src/main/java/com/ninonime/app/
   ui/nav/BottomBar.kt      bilah bawah melayang (5 tab) + enum Tab
   data/Supa.kt             Supabase: sesi (SharedPreferences), Auth, REST, RPC, terjemahan galat
   data/Account.kt          akses keypass, username, profil Ninokuu, nama tampilan, masuk/daftar
+  data/source/             kontrak interface & implementasi modular penyedia data/stream (tahap nanti)
   ui/common/Components.kt  NnField (kolom isian), NnButton, Shaker (getar)
   ui/auth/AuthScreen.kt    masuk / daftar (kartu berbalik) / lupa password, ketentuan
   ui/auth/GateScreen.kt    gerbang keypass + minta keypass lewat bot WhatsApp
   ui/screens/              HomeScreen (salam + kalimat anime acak), AkunScreen, Placeholder (tab yang belum jadi)
-```
+~~~~
 Alur: belum masuk → AuthScreen (tanpa bilah bawah). Sudah masuk tanpa keypass → GateScreen di semua tab kecuali Akun.
 Teknologi: Compose Material3, Navigation Compose, Coil (gambar), OkHttp + kotlinx.serialization (Supabase REST &
 Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `gradle/libs.versions.toml`.
@@ -59,5 +67,6 @@ Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `grad
 4. Jadwal (minggu WIB, SEKARANG, bilah tanggal menempel), Pencarian (filter jenis)
 5. Favorit (Koleksi Ongoing/Tamat, Riwayat Single/Multi) + Akun (level/rank Ninokuu, backup/pulihkan, panel developer)
 6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),
+   dukungan custom HTTP headers (OkHttpDataSource) & WebView fallback untuk stream embed,
    melayang di dalam aplikasi, layar penuh, Picture-in-Picture dengan tombol
 7. Peringatan pembaruan APK
