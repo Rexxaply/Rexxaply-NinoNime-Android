@@ -2,13 +2,10 @@ package com.ninonime.app.ui.common
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
@@ -54,16 +51,22 @@ fun UpdatePrompt() {
     LaunchedEffect(Unit) { while (true) { Updater.check(); kotlinx.coroutines.delay(15 * 60_000L) } }
     val u = Updater.offer ?: return
     val ctx = LocalContext.current
-    // masuk: meluncur dari bawah sambil memudar (jendela dibuat selebar layar supaya gerakannya tidak terpotong)
-    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-    Dialog(onDismissRequest = { Updater.dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Masuk (gaya Apple): kartu mulai dari luar layar paling bawah, naik dengan pegas, dan berhenti saat tepi bawah kartu
+    // 80 dp di atas tepi bawah layar; memudar masuk bersamaan. Jarak tempuh dihitung dari tinggi kartu, jadi cocok di HP mana pun.
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 300f)) }
+    val rest = with(androidx.compose.ui.platform.LocalDensity.current) { REST_BOTTOM.toPx() }
+    Dialog(onDismissRequest = { Updater.dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Updater.dismiss() },
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            AnimatedVisibility(
-                visibleState = shown,
-                enter = fadeIn(tween(240)) + slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 4 },
+            Box(
+                Modifier.padding(bottom = REST_BOTTOM).graphicsLayer {
+                    // 1 → posisi akhir; 0 → seluruh kartu (dan jaraknya dari tepi) berada di bawah layar
+                    translationY = (1f - p.value) * (size.height + rest)
+                    alpha = (p.value * 3f).coerceIn(0f, 1f)
+                },
             ) {
                 UpdateCard(u, onLater = { Updater.dismiss() }, onUpdate = {
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -73,6 +76,8 @@ fun UpdatePrompt() {
         }
     }
 }
+
+private val REST_BOTTOM = 80.dp
 
 @Composable
 private fun UpdateCard(u: UpdateInfo, onLater: () -> Unit, onUpdate: () -> Unit) {
