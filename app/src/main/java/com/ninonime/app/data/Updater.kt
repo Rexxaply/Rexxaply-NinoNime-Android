@@ -35,8 +35,8 @@ object Updater {
     }
 
     /** Cek sekali tiap aplikasi dibuka. Gagal jaringan / belum ada rilis → diam saja. */
-    suspend fun check() {
-        if (checked) return
+    suspend fun check(manual: Boolean = false): String? {
+        if (checked && !manual) return null
         checked = true
         val info = runCatching {
             withContext(Dispatchers.IO) {
@@ -51,10 +51,12 @@ object Updater {
                     UpdateInfo(ver, note, "https://github.com/$REPO/releases/download/$tag/$file")
                 }
             }
-        }.getOrNull() ?: return
-        if (!newer(info.version, BuildConfig.VERSION_NAME)) return
-        if (Supa.prefs().getString(KEY_SKIP, null) == info.version) return
+        }.getOrNull() ?: return if (manual) "Tidak bisa memeriksa pembaruan. Coba lagi nanti." else null
+        if (!newer(info.version, BuildConfig.VERSION_NAME)) return if (manual) "Kamu sudah memakai versi terbaru (${BuildConfig.VERSION_NAME})." else null
+        // pemeriksaan manual tetap menawarkan versi yang pernah dilewati
+        if (!manual && Supa.prefs().getString(KEY_SKIP, null) == info.version) return null
         offer = info
+        return null
     }
 
     fun dismiss(skipThisVersion: Boolean) {

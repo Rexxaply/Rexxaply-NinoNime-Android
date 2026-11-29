@@ -115,6 +115,22 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
             Icon(NnIcons.get("out", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
             Text("Keluar", style = MaterialTheme.typography.titleSmall, color = Nn.RedT)
         }
+        var cekUpd by remember { mutableStateOf(false) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1)
+                .clickable(enabled = !cekUpd) {
+                    cekUpd = true
+                    scope.launch {
+                        val msg = com.ninonime.app.data.Updater.check(manual = true)
+                        cekUpd = false
+                        if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    }
+                }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+            Text(if (cekUpd) "Memeriksa…" else "Periksa pembaruan", style = MaterialTheme.typography.titleSmall)
+        }
         Text("NinoNime versi ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(130.dp))
     }
