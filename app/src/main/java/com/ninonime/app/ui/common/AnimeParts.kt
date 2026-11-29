@@ -31,6 +31,7 @@ import com.ninonime.app.BuildConfig
 import com.ninonime.app.R
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.fmtScore
+import com.ninonime.app.data.statusName
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
@@ -73,7 +74,7 @@ fun ScoreBadge(score: Double?, modifier: Modifier = Modifier) {
 fun AnimeCard(a: Anime, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     Column(modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Cover(a.cover, a.title, Modifier.fillMaxWidth().aspectRatio23()) {
-            if (a.airing) Text(
+            if (statusName(a) == "Ongoing") Text(      // sama dengan status di Info (anime yang sudah habis episodenya tidak lagi "Tayang")
                 "Tayang", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(7.dp)).background(Nn.Red).padding(horizontal = 6.dp, vertical = 2.dp),
             )

@@ -41,7 +41,9 @@ fun episodeSummary(a: Anime, now: Long = System.currentTimeMillis()): EpSummary?
     val total = a.eps?.takeIf { it > 0 }
     if (a.status == "Finished Airing") {
         total ?: return null
-        return EpSummary(listOfNotNull(EpRow(total, null), if (total > 1) EpRow(total - 1, null) else null), true)
+        // umur dihitung dari jadwal bila ada, jadi episode final yang baru tayang tetap dapat NEW (dan TAMAT)
+        fun ageOf(k: Int) = epAirMs(a, k)?.let { ((now - it) / 3_600_000L).takeIf { h -> h >= 0 } }
+        return EpSummary(listOfNotNull(EpRow(total, ageOf(total)), if (total > 1) EpRow(total - 1, ageOf(total - 1)) else null), true)
     }
     val bc = a.bc ?: return null
     val first = firstAirMs(a.from, bc) ?: return null
@@ -57,8 +59,24 @@ fun agoText(h: Long): String = when {
     h < 1 -> "baru saja"
     h < 24 -> "$h jam"
     h < 168 -> "${h / 24} hari"
-    else -> "${h / 168} mgg"
+    h < 24 * 30 -> "${h / 168} mgg"
+    h < 24 * 365 -> "${h / 720} bln"
+    else -> "${h / 8760} thn"
 }
+
+/** Waktu tayang episode ke-[k] dari jadwal siaran mingguan, sama persis dengan perhitungan Beranda. null bila jadwal tidak diketahui. */
+fun epAirMs(a: Anime, k: Int): Long? {
+    val bc = a.bc ?: return null
+    val f = firstAirMs(a.from, bc) ?: return null
+    return f + (k - 1) * WEEK_MS
+}
+
+/** Tanggal ISO dari sumber (Jikan) → epoch ms; tanggal tanpa jam dianggap 00:00 UTC seperti yang dikirim Jikan. */
+fun isoMs(iso: String): Long? = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
+    ?: runCatching { java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+
+/** Waktu tayang yang dipakai Info: jadwal siaran dulu (supaya sama dengan Beranda), kalau tidak ada pakai tanggal dari sumber. */
+fun epAirTime(a: Anime, k: Int, aired: String?): Long? = epAirMs(a, k) ?: aired?.takeIf { it.isNotEmpty() }?.let { isoMs(it) }
 
 /** Ingatan Beranda: posisi carousel Hot 10 (selama aplikasi hidup), daftar Hot 10, dan pilihan tampilan/urutan Musim ini (disimpan di HP). */
 object HomeStore {

@@ -369,7 +369,7 @@ private fun Crown(modifier: Modifier = Modifier) {
 }
 
 // =====================================================================================================
-// Musim ini: tombol urutan + tombol Grid/Daftar (seperti Ninokuu), dua episode per anime, label NEW / TAMAT.
+// Musim ini: tombol urutan + tombol Grid/Daftar (seperti Ninokuu), dua episode per anime, label NEW / END.
 // =====================================================================================================
 
 private class SortOpt(val key: String, val name: String, val desc: String, val icon: String)
@@ -385,7 +385,7 @@ private val NewFg = Color(0xFFE5484D)
 private val NewBg = Color(0x29E5484D)
 private val EndBg = Color(0x295DD39E)
 
-/** Label kecil NEW / TAMAT. Satu baris, tidak pernah dipotong. */
+/** Label kecil NEW / END. Satu baris, tidak pernah dipotong. */
 @Composable
 private fun Tag(text: String, fg: Color, bg: Color, size: Float, modifier: Modifier = Modifier) = Text(
     text, fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, softWrap = false,
@@ -470,7 +470,7 @@ private fun SeasonSection() {
     if (sheet) SortSheet(sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
 }
 
-/** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / TAMAT) di bawahnya, judul satu baris. */
+/** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
 private fun GridItem(a: Anime, ep: EpSummary?, col: Int, modifier: Modifier = Modifier) {
     val open = LocalOpenAnime.current
@@ -491,7 +491,7 @@ private fun GridItem(a: Anime, ep: EpSummary?, col: Int, modifier: Modifier = Mo
                         color = if (EpState.watched(a.id, top.n)) PinkWatched else Color.White,
                     )
                     if (top.isNew) Tag("NEW", NewFg, NewBg, 6f, Modifier.padding(top = 1.dp))
-                    if (ep?.tamat == true) Tag("TAMAT", Nn.Ok, EndBg, 6f, Modifier.padding(top = 1.dp))
+                    if (ep?.tamat == true) Tag("END", Nn.Ok, EndBg, 6f, Modifier.padding(top = 1.dp))
                 }
             }
         }
@@ -532,7 +532,7 @@ private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
                 color = if (EpState.watched(a.id, r.n)) PinkWatched else Nn.Tx,
             )
             if (r.isNew) Tag("NEW", NewFg, NewBg, 7f, Modifier.padding(top = 2.dp))
-            if (tamat) Tag("TAMAT", Nn.Ok, EndBg, 7f, Modifier.padding(top = 2.dp))
+            if (tamat) Tag("END", Nn.Ok, EndBg, 7f, Modifier.padding(top = 2.dp))
         }
         r.ageH?.let { Text(agoText(it), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp, top = 1.dp)) }
     }

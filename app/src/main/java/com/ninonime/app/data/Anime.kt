@@ -56,23 +56,31 @@ fun fmtDate(iso: String): String {
     return "%02d %s %d".format(d.dayOfMonth, MONTHS_ID[d.monthValue - 1], d.year)
 }
 
-/** Umur tayang dalam menit (null bila tanggal tanpa jam / tidak diketahui / di masa depan). Episode < 24 jam = "baru". */
-fun airedAgeMin(iso: String): Long? {
-    val t = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull() ?: return null
-    val m = (System.currentTimeMillis() - t) / 60_000L
-    return if (m >= 0) m else null
+/** Tanggal (WIB) dari epoch ms, format sama dengan [fmtDate]. */
+fun fmtDateMs(ms: Long): String {
+    val d = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.ofHours(7)).toLocalDate()
+    return "%02d %s %d".format(d.dayOfMonth, MONTHS_ID[d.monthValue - 1], d.year)
 }
-fun isFreshEp(iso: String?) = iso != null && (airedAgeMin(iso) ?: Long.MAX_VALUE) < 24 * 60
-fun agoLong(m: Long): String = when {
-    m < 1 -> "baru saja"
-    m < 60 -> "$m menit yang lalu"
-    else -> "${m / 60} jam yang lalu"
+
+/**
+ * Jumlah episode yang SUDAH tayang, untuk judul "Episode (N)" di Info. Anime yang sedang tayang: yang terbanyak antara daftar dari sumber dan
+ * perkiraan jadwal Beranda (jadi tidak pernah lebih rendah dari Beranda dan tidak menghitung episode yang belum tayang).
+ */
+fun airedCount(a: Anime, listed: Int): Int {
+    val est = episodeSummary(a)
+    return when {
+        est?.tamat == true || a.status.contains("finished", true) -> maxOf(a.eps ?: 0, listed)
+        a.status.contains("not yet", true) -> listed
+        a.airing -> maxOf(listed, est?.rows?.firstOrNull()?.n ?: 0).let { if (it == 0) (a.eps ?: 0) else it }
+        else -> maxOf(a.eps ?: 0, listed)
+    }
 }
 
 /** Status dalam bahasa Indonesia (sama dengan statusName di web). */
 fun statusName(a: Anime) = when {
-    a.airing || a.status.contains("currently", true) -> "Ongoing"
     a.status.contains("finished", true) -> "Tamat"
+    episodeSummary(a)?.tamat == true -> "Tamat"      // sama dengan label TAMAT di Beranda: episode terakhir sudah tayang walau MyAnimeList belum memperbarui statusnya
+    a.airing || a.status.contains("currently", true) -> "Ongoing"
     a.status.contains("not yet", true) -> "Segera tayang"
     else -> a.status
 }
@@ -265,33 +273,59 @@ private object Demo {
     private val STUDIOS = listOf("Studio Senja", "Kirana Works", "Animasi Fajar", "Bintang Pictures")
     private val TIMES = listOf("17:00", "19:30", "21:00", "22:30", "23:00", "00:30", "01:00", "18:00")
 
+    /**
+     * Semua tanggal dihitung dari waktu SEKARANG (JST), jadi demo berperilaku seperti data asli:
+     * - Sedang tayang: sudah tayang 1…(total−1) episode, episode terakhir tayang 0–167 jam lalu (sebagian < 24 jam → NEW).
+     *   Jadwal siaran (hari & jam JST) = waktu tayang sebenarnya, jadi Beranda, Jadwal, dan Info menghitung angka yang sama.
+     * - Tamat: semua episode sudah tayang beberapa bulan lalu. Movie selalu tamat.
+     * - Belum tayang: tayang perdana 2–6 minggu lagi, belum ada episode.
+     */
+    private val NOW_JST = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Tokyo")).withMinute(0).withSecond(0).withNano(0)
+
     val ANIME: List<Anime> = TITLES.mapIndexed { i, title ->
-        val airing = i % 3 != 2; val type = TYPES[i % TYPES.size]
+        val type = TYPES[i % TYPES.size]
+        val total = if (type == "Movie") 1 else listOf(12, 24, 13, 25)[i % 4]
+        val kind = when { type == "Movie" -> 1; i % 3 != 2 -> 0; i % 6 == 5 -> 2; else -> 1 }      // 0 tayang, 1 tamat, 2 belum tayang
+        val first = when (kind) {
+            0 -> NOW_JST.minusHours((i * 29L) % 168).minusWeeks((i * 5L) % (total - 1))
+            1 -> NOW_JST.minusHours((i * 7L) % 24).minusWeeks(total + 4L + (i % 10) * 6L)
+            else -> NOW_JST.plusWeeks(2L + i % 5)
+        }
         Anime(
             id = 900001 + i, title = title, cover = "",
-            score = Math.round((7.1 + ((i * 37) % 21) / 10.0) * 100) / 100.0, eps = if (type == "Movie") 1 else listOf(12, 24, 13, 25)[i % 4],
-            status = if (airing) "Currently Airing" else if (i % 6 == 5) "Not yet aired" else "Finished Airing", airing = airing, type = type, year = 2026 - (i % 3),
-            season = listOf("fall", "summer", "spring")[i % 3], members = 250000L - i * 7300L, rating = "PG-13 - Teens 13 or older",
+            score = Math.round((7.1 + ((i * 37) % 21) / 10.0) * 100) / 100.0, eps = total,
+            status = listOf("Currently Airing", "Finished Airing", "Not yet aired")[kind], airing = kind == 0, type = type, year = first.year,
+            season = listOf("winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer", "fall", "fall", "fall", "winter")[first.monthValue - 1],
+            members = 250000L - i * 7300L, rating = "PG-13 - Teens 13 or older",
             duration = if (type == "Movie") "1 hr 52 min" else "24 min per ep", studios = listOf(STUDIOS[i % STUDIOS.size]), genres = GENRES[i % GENRES.size],
             synopsis = "Ini sinopsis contoh untuk \"$title\". Versi demo NinoNime memakai data rekaan supaya tata letak bisa dicek tanpa koneksi ke MyAnimeList.",
-            bc = if (airing) Broadcast(JP_DAYS[i % 7], TIMES[i % TIMES.size]) else null, from = "${2026 - (i % 3)}-10-0${(i % 9) + 1}",
+            bc = if (type == "Movie") null else Broadcast(JP_DAYS[first.dayOfWeek.value % 7], "%02d:00".format(first.hour)), from = first.toLocalDate().toString(),
         )
     }
     private fun page(l: List<Anime>, p: Int, n: Int = 12) = AnimePage(l.drop((p - 1) * n).take(n), p * n < l.size)
     private suspend fun lag() = delay(250)
 
     suspend fun now(p: Int, t: String): AnimePage { lag(); return page(ANIME.filter { it.airing && (t.isEmpty() || it.type.equals(t, true)) }, p) }
-    suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.bc?.day == JP_DAYS[d] } }
+    suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }   // jadwal Jikan hanya berisi yang sedang tayang
 
     suspend fun byId(id: Int): Anime? { lag(); return ANIME.firstOrNull { it.id == id } }
-    /** Episode contoh: anime yang masih tayang baru separuh jalan; tanggal mingguan sejak tayang perdana. */
+    /**
+     * Episode contoh meniru Jikan /anime/{id}/episodes: hanya episode yang SUDAH tayang, tanggalnya ditulis seperti Jikan
+     * (tanggal JST, jam 00:00 UTC, tanpa jam siaran). Jumlahnya dihitung dengan rumus yang sama dengan Beranda.
+     */
     suspend fun episodes(id: Int): List<EpInfo> {
         lag()
         val a = ANIME.firstOrNull { it.id == id } ?: return emptyList()
-        val total = a.eps ?: 12
-        val n = if (a.airing) maxOf(1, total / 2) else total
-        val d0 = runCatching { java.time.LocalDate.parse(a.from.take(10)) }.getOrNull() ?: java.time.LocalDate.of(2026, 10, 5)
-        return (1..n).map { k -> EpInfo(k, "", d0.plusWeeks((k - 1).toLong()).toString() + "T00:00:00+00:00", filler = a.type == "TV" && k % 7 == 0) }
+        val n = when {
+            a.status == "Finished Airing" -> a.eps ?: 0
+            a.airing -> episodeSummary(a)?.rows?.firstOrNull()?.n ?: 0
+            else -> 0
+        }
+        val jst = java.time.ZoneId.of("Asia/Tokyo")
+        return (1..n).map { k ->
+            val d = epAirMs(a, k)?.let { java.time.Instant.ofEpochMilli(it).atZone(jst).toLocalDate() } ?: java.time.LocalDate.parse(a.from.take(10))
+            EpInfo(k, "", "${d}T00:00:00+00:00", filler = a.type == "TV" && k % 7 == 0)
+        }
     }
     suspend fun related(id: Int): List<Anime> {
         lag()
