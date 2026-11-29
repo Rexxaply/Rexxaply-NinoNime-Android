@@ -1,10 +1,14 @@
 package com.ninonime.app.ui.nav
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
@@ -32,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,67 +62,95 @@ enum class Tab(val route: String, val icon: String, val label: String) {
 /**
  * Bilah bawah melayang bergaya kaca: kapsul membulat, penanda tab aktif meluncur dengan pegas
  * (seperti .nav-ind di versi web), ikon & label tab aktif berwarna merah muda.
+ *
+ * [collapsed] = bilah ringkas gaya Ninokuu (body.nav-min): kapsul menyempit jadi 1 tombol bulat berisi ikon tab aktif,
+ * tab lain memudar & mengecil. Mengetuk tombol itu memanggil [onExpand]. Hanya transform/alpha yang dianimasikan.
  */
 @Composable
-fun BottomBar(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Box(
+fun BottomBar(
+    current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier,
+    collapsed: Boolean = false, onExpand: () -> Unit = {},
+) {
+    val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
+        val full = minOf(maxWidth, 520.dp)
+        val shape = RoundedCornerShape(34.dp)
+        Box(
             Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
+                .width(lerp(full, 68.dp, p))
                 .height(68.dp)
-                .shadow(24.dp, RoundedCornerShape(34.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(RoundedCornerShape(34.dp))
+                .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
                 .background(Color(0xF0161C2A))
-                .border(1.dp, Color.White.copy(alpha = .13f), RoundedCornerShape(34.dp))
-                .padding(6.dp),
+                .border(1.dp, Color.White.copy(alpha = .13f), shape),
+            contentAlignment = Alignment.Center,
         ) {
-            val tabs = Tab.entries
-            val tw = maxWidth / tabs.size
-            val idx = tabs.indexOf(current).coerceAtLeast(0)
-            val x by animateDpAsState(tw * idx, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "ind")
-            if (current != null) {
-                Box(
-                    Modifier
-                        .offset(x = x)
-                        .width(tw)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0x29E0242B))
-                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(24.dp)),
-                )
-            }
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (t in tabs) {
-                    val on = t == current
-                    Column(
+            // isi bilah selalu ditata selebar penuh dan di-klip oleh kapsul yang menyempit (tata letak tab tidak berubah)
+            BoxWithConstraints(Modifier.requiredWidth(full).fillMaxHeight().padding(6.dp)) {
+                val tabs = Tab.entries
+                val tw = maxWidth / tabs.size
+                val twPx = with(LocalDensity.current) { tw.toPx() }
+                val innerPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val idx = tabs.indexOf(current).coerceAtLeast(0)
+                val x by animateDpAsState(tw * idx, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "ind")
+                if (current != null) {
+                    Box(
                         Modifier
-                            .weight(1f)
+                            .offset(x = x)
+                            .width(tw)
                             .fillMaxHeight()
-                            .selectable(
-                                selected = on, role = Role.Tab,
-                                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                                onClick = { onSelect(t) },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
-                        Icon(NnIcons.get(t.icon), contentDescription = null, tint = c, modifier = Modifier.size(22.dp))
-                        Text(
-                            t.label, color = c, fontFamily = Jakarta, fontSize = 11.sp,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier.padding(top = 3.dp), maxLines = 1,
-                        )
+                            .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0x29E0242B))
+                            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(24.dp)),
+                    )
+                }
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for ((i, t) in tabs.withIndex()) {
+                        val on = t == current
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    if (on) translationX = p * (innerPx / 2f - (i + 0.5f) * twPx)      // tab aktif bergeser ke tengah kapsul
+                                    else { alpha = (1f - p * 3f).coerceAtLeast(0f); val k = 1f - 0.4f * p; scaleX = k; scaleY = k }
+                                }
+                                .selectable(
+                                    selected = on, role = Role.Tab,
+                                    interactionSource = remember { MutableInteractionSource() }, indication = null,
+                                    onClick = { onSelect(t) },
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
+                            Icon(
+                                NnIcons.get(t.icon), contentDescription = null, tint = c,
+                                modifier = Modifier.size(22.dp).graphicsLayer {
+                                    if (on) { translationY = 8.dp.toPx() * p; val k = 1f + 0.08f * p; scaleX = k; scaleY = k }
+                                },
+                            )
+                            Text(
+                                t.label, color = c, fontFamily = Jakarta, fontSize = 11.sp,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(top = 3.dp).graphicsLayer { if (on) alpha = (1f - p * 4f).coerceAtLeast(0f) },
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
+            // saat ringkas, ketukan di mana pun pada kapsul = buka kembali (tab di bawahnya tidak ikut terpencet)
+            if (collapsed) Box(
+                Modifier.matchParentSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onExpand),
+            )
         }
     }
 }

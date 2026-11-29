@@ -12,6 +12,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -85,7 +93,33 @@ fun App() {
         else { armed.longValue = now; Toast.makeText(ctx, "Tekan kembali sekali lagi untuk keluar", Toast.LENGTH_SHORT).show() }
     }
 
-    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+    // Bilah bawah ringkas (seperti Ninokuu): gulir ke bawah ±48 dp → mengecil jadi 1 tombol; ketuk tombol, diam ±2,5 dtk,
+    // gulir kembali sampai paling atas, atau pindah tab → terbuka lagi. Menggulir ke atas saja tidak membukanya.
+    val navMin = remember { mutableStateOf(false) }
+    val navTick = remember { mutableIntStateOf(0) }
+    val thresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val navScroll = remember(thresholdPx) {
+        object : NestedScrollConnection {
+            var acc = 0f
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                if (dy < 0f) {
+                    acc -= dy
+                    if (acc > thresholdPx) navMin.value = true
+                    if (navMin.value) navTick.intValue++            // masih menggulir → jam "diam" diulang
+                } else if (dy > 0f) acc = 0f
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f) { acc = 0f; navMin.value = false }   // tarikan ke atas tersisa = sudah di paling atas
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(navTick.intValue, navMin.value) { if (navMin.value) { delay(2500); navScroll.acc = 0f; navMin.value = false } }
+    LaunchedEffect(route) { navScroll.acc = 0f; navMin.value = false }
+
+    Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         NavHost(
             nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize(),
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
@@ -104,7 +138,10 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
         }
         // halaman dalam (Panel developer) tanpa bilah bawah, seperti versi web
-        if (route != "admin") BottomBar(current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter))
+        if (route != "admin") BottomBar(
+            current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false },
+        )
     }
 }
 

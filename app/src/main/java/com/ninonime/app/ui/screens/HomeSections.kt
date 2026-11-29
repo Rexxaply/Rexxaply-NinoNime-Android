@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -216,6 +217,8 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
                 val sc = 1f - m * 0.15f
                 scaleX = sc; scaleY = sc; alpha = 1f - m * 0.5f
                 transformOrigin = TransformOrigin(0.5f, 0.6f)
+                // tanpa ini, alpha < 1 merender kartu ke buffer seukuran kartu → mahkota & glow (di luar kartu) terpotong
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTap),
     ) {
