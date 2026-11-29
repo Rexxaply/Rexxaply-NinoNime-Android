@@ -55,7 +55,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -200,8 +200,9 @@ private fun HotCarousel(l: List<Anime>) {
 @Composable
 private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, onTap: () -> Unit) {
     val dist = { (page - pager.currentPage) - pager.currentPageOffsetFraction }     // jarak ke tengah, dalam kartu
-    val on by remember(page) { derivedStateOf { abs(page - pager.currentPage - pager.currentPageOffsetFraction) < 0.5f } }
-    val fa by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "hotOn")
+    // kekuatan bingkai/glow/mahkota mengikuti jarak ke tengah secara halus (1 = tepat di tengah, 0 = satu kartu jauhnya):
+    // tidak ada saklar on/off, jadi tidak berkedip saat digeser pelan di sekitar tengah
+    val fa by remember(page) { derivedStateOf { (1f - abs(page - pager.currentPage - pager.currentPageOffsetFraction)).coerceIn(0f, 1f) } }
     val rs = RANKS.getOrNull(rank)
     val rc = rs?.rc ?: RANK_REST.first
     val rg = rs?.rg ?: RANK_REST.second
@@ -220,7 +221,15 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
-                .shadow((16f * fa).dp, shape, clip = false, ambientColor = rg, spotColor = rg)
+                .drawBehind {
+                    // cahaya (glow) sendiri: lingkaran gradasi lembut di belakang kartu, tidak bergantung pada bayangan bawaan HP
+                    val e = 30.dp.toPx()
+                    val a = (rg.alpha * 1.7f * fa).coerceIn(0f, 1f)
+                    if (a > 0.01f) drawRoundRect(
+                        Brush.radialGradient(listOf(rg.copy(alpha = a), Color.Transparent), center = center, radius = size.maxDimension * 0.78f),
+                        topLeft = Offset(-e, -e), size = Size(size.width + 2 * e, size.height + 2 * e), cornerRadius = CornerRadius(22.dp.toPx() + e),
+                    )
+                }
                 .clip(shape).background(Nn.S1)
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
