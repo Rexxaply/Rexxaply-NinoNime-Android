@@ -2,7 +2,16 @@ package com.ninonime.app.ui.common
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +54,23 @@ fun UpdatePrompt() {
     LaunchedEffect(Unit) { Updater.check() }
     val u = Updater.offer ?: return
     val ctx = LocalContext.current
+    // masuk: meluncur dari bawah sambil memudar (jendela dibuat selebar layar supaya gerakannya tidak terpotong)
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     Dialog(onDismissRequest = { Updater.dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        UpdateCard(u, onLater = { Updater.dismiss() }, onUpdate = {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            Updater.dismiss()
-        })
+        Box(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Updater.dismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedVisibility(
+                visibleState = shown,
+                enter = fadeIn(tween(240)) + slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 4 },
+            ) {
+                UpdateCard(u, onLater = { Updater.dismiss() }, onUpdate = {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    Updater.dismiss()
+                })
+            }
+        }
     }
 }
 
@@ -57,6 +78,7 @@ fun UpdatePrompt() {
 private fun UpdateCard(u: UpdateInfo, onLater: () -> Unit, onUpdate: () -> Unit) {
     Column(
         Modifier.padding(horizontal = 20.dp).widthIn(max = 360.dp).fillMaxWidth()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }   // ketukan di kartu tidak menutup
             .clip(RoundedCornerShape(24.dp)).background(Color(0xF011151D)).border(0.5.dp, Nn.Line, RoundedCornerShape(24.dp))
             .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 14.dp),
     ) {
