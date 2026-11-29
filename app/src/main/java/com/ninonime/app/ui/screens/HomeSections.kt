@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -31,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
-import com.ninonime.app.data.DAYS_ID
-import com.ninonime.app.data.MONTHS_ID
-import com.ninonime.app.data.Slot
-import com.ninonime.app.data.hhmm
-import com.ninonime.app.data.wibNow
 import com.ninonime.app.ui.common.AnimeCard
 import com.ninonime.app.ui.common.Cover
 import com.ninonime.app.ui.common.ScoreBadge
@@ -63,38 +54,11 @@ private fun SecTitle(t: String, sub: String? = null) {
 @Composable
 private fun Skeleton(h: Int) = Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
-/** Isi Beranda: Tayang hari ini, 10 Hot Anime, Musim ini. (Terakhir Ditonton muncul setelah pemutar siap.) */
+/** Isi Beranda: 10 Hot Anime, Musim ini. (Terakhir Ditonton menyusul setelah riwayat tontonan & pemutar siap.) */
 @Composable
 fun HomeSections() {
-    TodaySection()
     HotSection()
     SeasonSection()
-}
-
-// ---------------- Tayang hari ini ----------------
-@Composable
-private fun TodaySection() {
-    val now = remember { wibNow() }
-    var items by remember { mutableStateOf<List<Pair<Anime, Slot>>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { AnimeApi.scheduleFor(now.day) }.onSuccess { items = it }.onFailure { failed = true } }
-    SecTitle("Tayang hari ini", "${DAYS_ID[now.day]}, ${now.dayOfMonth} ${MONTHS_ID[now.month]} · WIB")
-    val l = items
-    when {
-        failed -> Text("Jadwal belum bisa dimuat.", color = Nn.Mu, style = MaterialTheme.typography.bodySmall)
-        l == null -> Skeleton(190)
-        l.isEmpty() -> Text("Belum ada anime yang tayang hari ini.", color = Nn.Mu, style = MaterialTheme.typography.bodySmall)
-        else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 8.dp)) {
-            items(l, key = { it.first.id }) { (a, s) ->
-                val past = s.min < now.min - 30
-                Column(Modifier.width(104.dp).alpha(if (past) .55f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Cover(a.cover, a.title, Modifier.width(104.dp).height(140.dp)) { ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
-                    Text(hhmm(s.min), color = if (past) Nn.Mu else Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(a.title, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, color = Nn.Tx), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
 }
 
 // ---------------- 10 Hot Anime ----------------

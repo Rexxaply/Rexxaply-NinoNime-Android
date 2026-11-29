@@ -63,7 +63,7 @@ val ANIME_LINES = listOf(
 
 /**
  * Beranda (sementara): salam "Selamat Pagi, Nama" + kalimat acak bertema anime (miring).
- * Isi Beranda (Terakhir Ditonton, Tayang hari ini, 10 Hot Anime, Musim ini) menyusul di tahap 2.
+ * Isi Beranda (Terakhir Ditonton, 10 Hot Anime, Musim ini) menyusul di tahap 2.
  */
 @Composable
 fun HomeScreen() {
