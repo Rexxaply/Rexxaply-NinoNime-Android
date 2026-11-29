@@ -40,13 +40,14 @@ data class Anime(
 data class AnimePage(val items: List<Anime>, val next: Boolean)
 
 /** Genre pilihan di Beranda. [id] = id genre/tema MyAnimeList (dipakai parameter genres= di Jikan). */
-class GenreDef(val id: Int, val name: String, val color: Long)
+/** [icon] = nama ikon garis di NnIcons (gambar SVG sendiri, bukan emoji). */
+class GenreDef(val id: Int, val name: String, val color: Long, val icon: String)
 val GENRE_LIST = listOf(
-    GenreDef(1, "Action", 0xFFE5484D), GenreDef(2, "Adventure", 0xFF22A66B), GenreDef(4, "Comedy", 0xFFE0A21B),
-    GenreDef(10, "Fantasy", 0xFF3B82F6), GenreDef(22, "Romance", 0xFFE0468A), GenreDef(8, "Drama", 0xFF8B5CF6),
-    GenreDef(7, "Mystery", 0xFF5B6B85), GenreDef(36, "Slice of Life", 0xFF6FA81D), GenreDef(24, "Sci-Fi", 0xFF0EA5C6),
-    GenreDef(30, "Sports", 0xFFEA6A12), GenreDef(37, "Supernatural", 0xFFA352E8), GenreDef(23, "School", 0xFF12A594),
-    GenreDef(14, "Horror", 0xFFB3243F), GenreDef(18, "Mecha", 0xFF6B7488), GenreDef(17, "Martial Arts", 0xFFB76E22),
+    GenreDef(1, "Action", 0xFFE5484D, "gAction"), GenreDef(2, "Adventure", 0xFF22A66B, "gAdventure"), GenreDef(4, "Comedy", 0xFFE0A21B, "gComedy"),
+    GenreDef(10, "Fantasy", 0xFF3B82F6, "gFantasy"), GenreDef(22, "Romance", 0xFFE0468A, "gRomance"), GenreDef(8, "Drama", 0xFF8B5CF6, "gDrama"),
+    GenreDef(7, "Mystery", 0xFF5B6B85, "gMystery"), GenreDef(36, "Slice of Life", 0xFF6FA81D, "gSlice"), GenreDef(24, "Sci-Fi", 0xFF0EA5C6, "gScifi"),
+    GenreDef(30, "Sports", 0xFFEA6A12, "gSports"), GenreDef(37, "Supernatural", 0xFFA352E8, "gSuper"), GenreDef(23, "School", 0xFF12A594, "gSchool"),
+    GenreDef(14, "Horror", 0xFFB3243F, "gHorror"), GenreDef(18, "Mecha", 0xFF6B7488, "gMecha"), GenreDef(17, "Martial Arts", 0xFFB76E22, "gMartial"),
 )
 
 /**

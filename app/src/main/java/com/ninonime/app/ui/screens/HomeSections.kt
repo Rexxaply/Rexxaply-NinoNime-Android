@@ -98,6 +98,7 @@ import com.ninonime.app.ui.common.LocalSharedScope
 import com.ninonime.app.data.GENRE_LIST
 import com.ninonime.app.ui.common.LocalOpenCategory
 import com.ninonime.app.ui.common.rememberCardDecor
+import com.ninonime.app.ui.common.rememberFlyZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -116,6 +117,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val CARD_RATIO = 2f / 2.85f
+/** Zoom sampul di kartu 10 Hot Anime (sama dengan web). Poster Info memakai angka yang sama untuk titik awal terbangnya. */
+const val CARD_ZOOM = 1.24f
 private val PinkWatched = Color(0xFFD4768A)
 
 @Composable
@@ -140,11 +143,25 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
 @Composable
 fun HomeSections() {
     HotSection()
+    SectionDivider()
     SeasonSection()
+    SectionDivider()
     ShelfSection("end")
+    SectionDivider()
     ShelfSection("movie")
+    SectionDivider()
     GenreSection()
 }
+
+/** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
+@Composable
+private fun SectionDivider() = Box(
+    Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 4.dp).height(1.dp)
+        .background(Brush.horizontalGradient(listOf(Color(0x14FFFFFF), Color(0x66FFFFFF), Color(0x14FFFFFF)))),
+)
+
+/** Judul besar bagian (Musim ini, Tamat, Movie, Genre Pilihan). */
+private val BigTitle: TextStyle @Composable get() = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 28.sp)
 
 // =====================================================================================================
 // 10 Hot Anime: carousel melingkar. Kartu tengah lebih besar (mahkota + bingkai peringkat), kiri/kanan mengecil & redup.
@@ -248,6 +265,8 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
 
     // dekorasi (garis, glow, lencana, judul, bintang, zoom sampul) menunggu poster mendarat, lalu muncul perlahan — seperti versi web
     val decor = rememberCardDecor(coverKey(a.id, from))
+    // zoom sampul kartu (1,24) ikut terbang: saat kembali 1,0 → 1,24 selama poster melayang, bukan sesudah mendarat
+    val zoom = rememberFlyZoom(coverKey(a.id, from), CARD_ZOOM, onCard = true)
 
     Box(
         Modifier.width(cw).padding(top = 34.dp, bottom = 30.dp)
@@ -271,7 +290,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
                         softShadow(rg, k, 18.dp.toPx(), 0f, 22.dp.toPx())
                     }
                 }
-                .clip(shape).background(Nn.S1)
+                .clip(shape).background(Nn.S1.copy(alpha = decor.value))      // kotak kartu ikut disembunyikan selama poster terbang (seperti web)
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa * decor.value), shape),
         ) {
             Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, from))) {
@@ -279,7 +298,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
                     a.cover, a.title,
                     Modifier.fillMaxSize().graphicsLayer {
                         translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
-                        val z = 1f + 0.24f * decor.value
+                        val z = zoom.value
                         scaleX = z; scaleY = z
                     },
                 )
@@ -438,7 +457,7 @@ private fun SeasonSection() {
 
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
-            Text("Musim ini", style = MaterialTheme.typography.titleLarge)
+            Text("Musim ini", style = BigTitle)
             Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -573,7 +592,7 @@ private fun ShelfSection(kind: String) {
     val openCat = LocalOpenCategory.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = BigTitle)
             Text(if (kind == "movie") "Film anime terbaru" else "Sudah tamat, siap maraton", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Row(
@@ -612,7 +631,10 @@ private fun ShelfSection(kind: String) {
 @Composable
 private fun GenreSection() {
     val openCat = LocalOpenCategory.current
-    SecTitle("Genre Pilihan", "Jelajahi sesuai selera")
+    Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 14.dp)) {
+        Text("Genre Pilihan", style = BigTitle)
+        Text("Jelajahi sesuai selera", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+    }
     val rows = GENRE_LIST.withIndex().groupBy { it.index % 2 }.values.map { r -> r.map { it.value } }
     Column(Modifier.fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { row ->
@@ -626,7 +648,7 @@ private fun GenreSection() {
                             .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Icon(NnIcons.get("tag", 2.2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(NnIcons.get(g.icon, 2.1f), null, tint = Color.White, modifier = Modifier.size(17.dp))
                         Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
                     }
                 }

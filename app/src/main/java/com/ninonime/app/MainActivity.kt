@@ -9,10 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -175,8 +178,8 @@ fun App() {
         ) {
             for (t in Tab.entries) composable(
                 t.route,
-                exitTransition = { if (isInner(targetState.destination.route)) fadeOut(tween(FLY_FADE)) else fadeOut() },
-                popEnterTransition = { if (isInner(initialState.destination.route)) fadeIn(tween(FLY_FADE)) else fadeIn() },
+                exitTransition = { when { isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); else -> fadeOut() } },
+                popEnterTransition = { when { isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); else -> fadeIn() } },
             ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
                     t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
@@ -201,8 +204,8 @@ fun App() {
             composable(
                 "cat/{kind}/{genre}/{name}",
                 arguments = listOf(navArgument("kind") { type = NavType.StringType }, navArgument("genre") { type = NavType.IntType }, navArgument("name") { type = NavType.StringType }),
-                enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 16 } },
-                popExitTransition = { fadeOut(tween(200)) + slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { it / 16 } },
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
                 CompositionLocalProvider(LocalAnimScope provides this) {
@@ -235,4 +238,13 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
 
 // Seperti versi web: halaman berganti hampir seketika, yang bergerak hanya poster yang terbang (400 ms, lihat SharedCover.kt).
 private const val FLY_FADE = 140
+/**
+ * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
+ * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.
+ */
+private const val PAGE_MS = 380
+private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
+private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
+private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true

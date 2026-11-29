@@ -96,6 +96,7 @@ import com.ninonime.app.data.wibSlot
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalAnimScope
+import com.ninonime.app.ui.common.rememberFlyZoom
 import com.ninonime.app.ui.common.anIn
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
@@ -301,7 +302,9 @@ private fun Poster(a: Anime, key: String) {
             .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(Nn.S2)
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
-        CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+        // datang dari kartu 10 Hot Anime (sampulnya di-zoom 1,24): gambar mengecil 1,24 → 1,0 selama terbang, jadi menyambung dengan kartu
+        val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/")) CARD_ZOOM else 1f, onCard = false)
+        CoverImage(a.cover, a.title, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
         // seperti versi web: yang terbang hanya gambar sampul; lencana skor muncul setelah poster mendarat, hilang cepat saat kembali
         val anim = LocalAnimScope.current
         val landed = anim == null || (anim.transition.currentState == EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible)

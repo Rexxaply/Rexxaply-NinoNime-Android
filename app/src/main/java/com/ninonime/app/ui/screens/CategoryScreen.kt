@@ -87,8 +87,9 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri yang sudah tamat, tinggal maraton sampai habis.")
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Semua anime yang sedang tayang musim ini.")
     else -> {
-        val c = Color(GENRE_LIST.firstOrNull { it.id == genre }?.color ?: 0xFF5B6B85)
-        CatLook(c, c.copy(alpha = 0.55f), "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
+        val g = GENRE_LIST.firstOrNull { it.id == genre }
+        val c = Color(g?.color ?: 0xFF5B6B85)
+        CatLook(c, c.copy(alpha = 0.55f), g?.icon ?: "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
     }
 }
 
@@ -209,7 +210,7 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
         Box(Modifier.offset((-70).dp, (-70).dp).size(240.dp).clip(CircleShape).background(Color(0x1FFFFFFF)))
         Icon(
             NnIcons.get(look.icon, 1.6f), null, tint = Color(0x24FFFFFF),
-            modifier = Modifier.align(Alignment.CenterEnd).offset(x = 40.dp, y = 10.dp).size(210.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).offset(x = 40.dp, y = 10.dp).size(210.dp).graphicsLayer { rotationZ = -10f },
         )
         Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 34.dp)) {
             Box(
@@ -221,7 +222,9 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
                 Box(
                     Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x33FFFFFF)).border(1.5.dp, Color(0x4DFFFFFF), RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(NnIcons.get(look.icon, 2.2f), null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                ) {
+                    Icon(NnIcons.get(look.icon, 2.2f), null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
                 Column(Modifier.weight(1f).anIn(80)) {
                     Text("KATEGORI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, color = Color(0xD9FFFFFF))
                     Text(name, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
