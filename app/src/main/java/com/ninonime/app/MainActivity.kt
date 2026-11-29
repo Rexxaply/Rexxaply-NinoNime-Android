@@ -7,6 +7,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -26,6 +28,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +38,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ninonime.app.ui.nav.BottomBar
@@ -48,10 +54,16 @@ import com.ninonime.app.ui.auth.AuthScreen
 import com.ninonime.app.ui.auth.GateScreen
 import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
+import com.ninonime.app.ui.screens.DetailScreen
 import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.ui.common.LocalAnimScope
+import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalSharedScope
 import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 
@@ -73,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun App() {
     val session = Supa.session
@@ -86,6 +99,7 @@ fun App() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
+    val inDetail = route?.startsWith("detail/") == true     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
     // tab lain → Beranda, Beranda → tekan sekali lagi untuk keluar.
@@ -124,18 +138,27 @@ fun App() {
     LaunchedEffect(navTick.intValue, navMin.value) { if (navMin.value) { delay(2500); navScroll.acc = 0f; navMin.value = false } }
     LaunchedEffect(route) { navScroll.acc = 0f; navMin.value = false }
 
-    // halaman dalam (Panel developer): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
+    // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
-    val barHide by animateFloatAsState(if (route == "admin") 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    val barHide by animateFloatAsState(if (route == "admin" || inDetail) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
+        SharedTransitionLayout(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalSharedScope provides this,
+            LocalOpenAnime provides { a: Anime, from: String ->
+                // abaikan ketukan ganda saat transisi masih berjalan (halaman teratas belum RESUMED); tanpa launchSingleTop supaya
+                // membuka anime terkait menumpuk halaman baru dan tombol kembali kembali ke Info sebelumnya
+                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) { AnimeCache.put(a); nav.navigate("detail/${a.id}/$from") }
+            },
+        ) {
         NavHost(
             nav, startDestination = Tab.Home.route,
             modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
             for (t in Tab.entries) composable(t.route) {
-                when {
+                CompositionLocalProvider(LocalAnimScope provides this) { when {
                     t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
                     Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
@@ -143,11 +166,20 @@ fun App() {
                     Account.access == false -> GateScreen()                       // belum punya keypass
                     t == Tab.Home -> HomeScreen()
                     else -> PlaceholderScreen(t)
-                }
+                } }
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
+            ) { e ->
+                CompositionLocalProvider(LocalAnimScope provides this) {
+                    DetailScreen(e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(), onBack = { nav.popBackStack() })
+                }
+            }
         }
-        // halaman dalam (Panel developer) tanpa bilah bawah, seperti versi web
+        }
+        }
+        // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, hide = barHide,

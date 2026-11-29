@@ -39,6 +39,31 @@ data class Anime(
 
 data class AnimePage(val items: List<Anime>, val next: Boolean)
 
+/** Satu episode dari Jikan (/anime/{id}/episodes): nomor, judul, tanggal tayang (ISO), penanda filler. */
+data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean)
+
+/** Anime yang sudah pernah dimuat di daftar: halaman Info langsung menampilkan sampul & judul sambil data lengkap dimuat. */
+object AnimeCache {
+    private val m = HashMap<Int, Anime>()
+    fun put(a: Anime) { if (a.id != 0) m[a.id] = a }
+    fun get(id: Int): Anime? = m[id]
+}
+
+/** Tanggal "05 Okt 2026" dalam WIB dari waktu ISO; kosong bila tidak terbaca. */
+fun fmtDate(iso: String): String {
+    val d = runCatching { java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneOffset.ofHours(7)).toLocalDate() }.getOrNull()
+        ?: runCatching { java.time.LocalDate.parse(iso.take(10)) }.getOrNull() ?: return ""    // tanpa jam (data demo) → tanggal apa adanya
+    return "%02d %s %d".format(d.dayOfMonth, MONTHS_ID[d.monthValue - 1], d.year)
+}
+
+/** Status dalam bahasa Indonesia (sama dengan statusName di web). */
+fun statusName(a: Anime) = when {
+    a.airing || a.status.contains("currently", true) -> "Ongoing"
+    a.status.contains("finished", true) -> "Tamat"
+    a.status.contains("not yet", true) -> "Segera tayang"
+    else -> a.status
+}
+
 val JP_DAYS = listOf("sundays", "mondays", "tuesdays", "wednesdays", "thursdays", "fridays", "saturdays")
 val DAYS_ID = listOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
 val MONTHS_ID = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
@@ -167,6 +192,48 @@ object AnimeApi {
         val a = jpDay(day); val b = jpDay((day + 1) % 7)
         return uniq(a + b).mapNotNull { x -> wibSlot(x.bc)?.takeIf { it.day == day }?.let { x to it } }.sortedBy { it.second.min }
     }
+
+    /** Info lengkap satu anime (sama dengan A.detail di web: /anime/{id}/full). */
+    suspend fun detail(id: Int): Anime {
+        if (BuildConfig.DEMO_DATA) return Demo.byId(id) ?: throw ApiError("Anime tidak ditemukan.")
+        val d = jget("/anime/$id/full", 360).o("data") ?: throw ApiError("Anime tidak ditemukan.")
+        return mapA(d)
+    }
+    /** Daftar episode halaman pertama Jikan (sama dengan A.episodes di web). */
+    suspend fun episodes(id: Int): List<EpInfo> {
+        if (BuildConfig.DEMO_DATA) return Demo.episodes(id)
+        return (jget("/anime/$id/episodes", 120)["data"] as? JsonArray)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            EpInfo(
+                n = (o["mal_id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, title = o.s("title").orEmpty(), aired = o.s("aired").orEmpty(),
+                filler = (o["filler"] as? JsonPrimitive)?.booleanOrNull == true,
+            )
+        } ?: emptyList()
+    }
+    /** Gambar kecil per episode (/videos/episodes); kosong bila tidak ada → daftar memakai sampul anime. */
+    suspend fun epThumbs(id: Int): Map<Int, String> {
+        if (BuildConfig.DEMO_DATA) return emptyMap()
+        val out = HashMap<Int, String>()
+        (jget("/anime/$id/videos/episodes", 360)["data"] as? JsonArray)?.forEach { e ->
+            val o = e as? JsonObject ?: return@forEach
+            val n = o.s("episode")?.filter { it.isDigit() }?.toIntOrNull() ?: (o["mal_id"] as? JsonPrimitive)?.intOrNull ?: return@forEach
+            val u = o.o("images")?.o("jpg")?.s("image_url") ?: return@forEach
+            out[n] = u
+        }
+        return out
+    }
+    /** Anime Terkait: rekomendasi MyAnimeList untuk anime ini (judul + sampul), maksimal 12. */
+    suspend fun related(id: Int): List<Anime> {
+        if (BuildConfig.DEMO_DATA) return Demo.related(id)
+        return (jget("/anime/$id/recommendations", 360)["data"] as? JsonArray)?.mapNotNull { r ->
+            val e = (r as? JsonObject)?.o("entry") ?: return@mapNotNull null
+            val imgs = e.o("images")
+            Anime(
+                id = (e["mal_id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, title = e.s("title").orEmpty(),
+                cover = imgs?.o("webp")?.s("large_image_url") ?: imgs?.o("jpg")?.s("large_image_url") ?: imgs?.o("jpg")?.s("image_url") ?: "",
+            )
+        }?.distinctBy { it.id }?.take(12) ?: emptyList()
+    }
 }
 
 /** Data contoh (versi demo): judul rekaan, tanpa internet. Sama dengan js/demo.js versi web. */
@@ -201,4 +268,20 @@ private object Demo {
 
     suspend fun now(p: Int, t: String): AnimePage { lag(); return page(ANIME.filter { it.airing && (t.isEmpty() || it.type.equals(t, true)) }, p) }
     suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.bc?.day == JP_DAYS[d] } }
+
+    suspend fun byId(id: Int): Anime? { lag(); return ANIME.firstOrNull { it.id == id } }
+    /** Episode contoh: anime yang masih tayang baru separuh jalan; tanggal mingguan sejak tayang perdana. */
+    suspend fun episodes(id: Int): List<EpInfo> {
+        lag()
+        val a = ANIME.firstOrNull { it.id == id } ?: return emptyList()
+        val total = a.eps ?: 12
+        val n = if (a.airing) maxOf(1, total / 2) else total
+        val d0 = runCatching { java.time.LocalDate.parse(a.from.take(10)) }.getOrNull() ?: java.time.LocalDate.of(2026, 10, 5)
+        return (1..n).map { k -> EpInfo(k, "", d0.plusWeeks((k - 1).toLong()).toString() + "T00:00:00+00:00", filler = a.type == "TV" && k % 7 == 0) }
+    }
+    suspend fun related(id: Int): List<Anime> {
+        lag()
+        val i = (id - 900001).coerceAtLeast(0)
+        return (1..8).map { ANIME[(i + it * 3) % ANIME.size] }.filter { it.id != id }.distinctBy { it.id }.map { it.copy(synopsis = "", genres = emptyList()) }
+    }
 }

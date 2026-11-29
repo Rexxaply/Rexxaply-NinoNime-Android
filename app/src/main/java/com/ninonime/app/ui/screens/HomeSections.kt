@@ -91,6 +91,9 @@ import com.ninonime.app.data.HomeStore
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.coverKey
+import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -166,6 +169,7 @@ private fun HotSection() {
 @Composable
 private fun HotCarousel(l: List<Anime>) {
     val n = l.size
+    val open = LocalOpenAnime.current
     var visible by remember { mutableStateOf(true) }
     val winH = LocalConfiguration.current.screenHeightDp * LocalDensity.current.density
     BoxWithConstraints(
@@ -198,6 +202,7 @@ private fun HotCarousel(l: List<Anime>) {
             HotCard(page, page % n, l[page % n], pager, cw) {
                 pauseUntil = SystemClock.uptimeMillis() + 6000
                 if (page != pager.currentPage) scope.launch { pager.animateScrollToPage(page, animationSpec = HOT_SLIDE) }
+                else open(l[page % n], "hot")      // kartu tengah diketuk → Info anime
             }
         }
     }
@@ -241,13 +246,15 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, o
                 .clip(shape).background(Nn.S1)
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
-            CoverImage(
-                a.cover, a.title,
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
-                    scaleX = 1.24f; scaleY = 1.24f
-                },
-            )
+            Box(Modifier.fillMaxSize().sharedCover(coverKey(a.id, "hot"))) {
+                CoverImage(
+                    a.cover, a.title,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
+                        scaleX = 1.24f; scaleY = 1.24f
+                    },
+                )
+            }
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E)),
@@ -442,8 +449,9 @@ private fun SeasonSection() {
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / TAMAT) di bawahnya, judul satu baris. */
 @Composable
 private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+    val open = LocalOpenAnime.current
+    Column(modifier.clickable { open(a, "grid") }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, "grid")).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
             val top = ep?.rows?.firstOrNull()
@@ -469,8 +477,9 @@ private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier) {
 /** Daftar: sampul di kiri; judul (2 baris) + dua baris episode di kanan. */
 @Composable
 private fun ListItem(a: Anime, ep: EpSummary?) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(96.dp).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) {
+    val open = LocalOpenAnime.current
+    Row(Modifier.fillMaxWidth().clickable { open(a, "list") }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(96.dp).sharedCover(coverKey(a.id, "list")).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
