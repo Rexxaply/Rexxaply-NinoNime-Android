@@ -6,7 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.BuildConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,8 +46,19 @@ data class Session(val accessToken: String, val refreshToken: String, val expire
  */
 object Supa {
     private const val NET_MSG = "Tidak ada koneksi internet. Periksa jaringanmu lalu coba lagi."
-    private val BASE = BuildConfig.SUPABASE_URL.trimEnd('/')
-    private val KEY = BuildConfig.SUPABASE_ANON_KEY
+    // Server utama (laptop sendiri) dan cadangan (Supabase Cloud), seperti js/api.js versi web. Utama mati → pindah otomatis.
+    private class Srv(val url: String, val key: String)
+    private val MAIN = Srv(BuildConfig.SUPABASE_URL.trimEnd('/'), BuildConfig.SUPABASE_ANON_KEY)
+    private val BACKUP = Srv(BuildConfig.FALLBACK_URL.trimEnd('/'), BuildConfig.FALLBACK_KEY)
+    private val hasBackup = BACKUP.url.isNotEmpty() && BACKUP.key.isNotEmpty() && BACKUP.url != MAIN.url
+    @Volatile private var useBackup = false
+    private val BASE get() = (if (useBackup) BACKUP else MAIN).url
+    private val KEY get() = (if (useBackup) BACKUP else MAIN).key
+    /** true bila sedang memakai server cadangan (state Compose). */
+    var onBackup by mutableStateOf(false)
+        private set
+    // token login hanya berlaku di server yang menerbitkannya → sesi cadangan disimpan terpisah
+    private val sessKey get() = if (useBackup) "session:cadangan" else "session"
     const val RESET_URL = "https://ninokuu.site/ninonime/resetpassword/"
     const val VERIFY_URL = "https://ninokuu.site/ninonime/verified/"
 
@@ -59,13 +75,13 @@ object Supa {
     var session by mutableStateOf<Session?>(null)
         private set
 
-    private fun readSession(): Session? = sp.getString("session", null)?.let {
+    private fun readSession(): Session? = sp.getString(sessKey, null)?.let {
         runCatching { json.decodeFromString(SessionJson.serializer(), it).toSession() }.getOrNull()
     }
     private fun setSession(o: JsonObject?) {
         val s = o?.let { sessionFrom(it) }
         session = s
-        sp.edit().apply { if (s == null) remove("session") else putString("session", json.encodeToString(SessionJson.serializer(), SessionJson.from(s))) }.apply()
+        sp.edit().apply { if (s == null) remove(sessKey) else putString(sessKey, json.encodeToString(SessionJson.serializer(), SessionJson.from(s))) }.apply()
     }
     private fun sessionFrom(o: JsonObject): Session? {
         val at = o.str("access_token") ?: return null
@@ -86,34 +102,101 @@ object Supa {
     )
     private fun translate(m: String) = T.firstOrNull { it.first.containsMatchIn(m) }?.second ?: m
 
-    private suspend fun call(method: String, url: String, body: JsonElement?, token: String?): JsonElement? = withContext(Dispatchers.IO) {
-        val rb = Request.Builder().url(url).header("apikey", KEY)
+    private fun isDown(c: Int) = c == 502 || c == 503 || c == 504 || (c in 520..530)
+
+    /** Satu permintaan mentah ke server yang sedang aktif. null = tidak tersambung. */
+    private fun raw(method: String, path: String, body: JsonElement?, token: String?): Pair<Int, String>? {
+        val rb = Request.Builder().url(BASE + path).header("apikey", KEY)
+        // kunci publishable (sb_…) bukan JWT: cukup di header apikey; Authorization hanya untuk token login
         if (token != null) rb.header("Authorization", "Bearer $token")
         val payload = (body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON_MT)
         when (method) { "GET" -> rb.get(); "PUT" -> rb.put(payload); else -> rb.post(payload) }
-        try {
-            http.newCall(rb.build()).execute().use { r ->
-                val text = r.body?.string().orEmpty()
-                if (!r.isSuccessful) {
-                    val j = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                    val m = j?.let { it.str("error_description") ?: it.str("msg") ?: it.str("message") ?: it.str("error") } ?: "HTTP ${r.code}"
-                    throw ApiError(translate(m), r.code)
-                }
-                if (text.isBlank()) null else json.parseToJsonElement(text)
+        return try { http.newCall(rb.build()).execute().use { it.code to it.body?.string().orEmpty() } } catch (e: IOException) { null }
+    }
+
+    private var forceRefresh = false
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var probeJob: Job? = null
+    private var lastOn = 0L
+
+    private fun probeMain(): Boolean = try {
+        val r = Request.Builder().url(MAIN.url + "/rest/v1/app_config?select=key&limit=1").header("apikey", MAIN.key).build()
+        probeHttp.newCall(r).execute().use { it.isSuccessful }
+    } catch (e: IOException) { false }
+    private val probeHttp: OkHttpClient by lazy { http.newBuilder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build() }
+
+    /** Dicatat di Cloud (tabel fallback_log): kapan dan berapa kali server cadangan dipakai. Gagal → diam. */
+    private fun logBackup(event: String, detail: String) {
+        if (!hasBackup) return
+        if (event == "on") { if (System.currentTimeMillis() - lastOn < 10 * 60_000L) return; lastOn = System.currentTimeMillis() }
+        bgScope.launch {
+            runCatching {
+                val b = buildJsonObject { put("event", event); put("app", "ninonime"); put("version", BuildConfig.VERSION_NAME); put("detail", detail.take(150)) }
+                val r = Request.Builder().url(BACKUP.url + "/rest/v1/fallback_log").header("apikey", BACKUP.key).header("Prefer", "return=minimal")
+                    .post(b.toString().toRequestBody(JSON_MT)).build()
+                http.newCall(r).execute().close()
             }
-        } catch (e: IOException) { throw ApiError(NET_MSG) }
+        }
+    }
+
+    private fun switchTo(backup: Boolean, detail: String) {
+        if (useBackup == backup) return
+        useBackup = backup
+        session = readSession()          // sesi milik server tujuan (null → masuk lagi di server itu)
+        onBackup = backup
+        logBackup(if (backup) "on" else "off", detail)
+        probeJob?.cancel(); probeJob = null
+        // server utama dites lagi tiap 90 detik; pulih → kembali
+        if (backup) probeJob = bgScope.launch { while (true) { delay(90_000); if (probeMain()) { withContext(Dispatchers.Main) { switchTo(false, "pulih") }; break } } }
+    }
+
+    private fun tryFailover(status: Int): Boolean {
+        if (!hasBackup || useBackup) return false
+        if (probeMain()) return false                 // server utama sehat: galatnya milik permintaan ini saja
+        switchTo(true, if (status > 0) "HTTP $status" else "tidak terjangkau")
+        return true
+    }
+
+    private fun badToken(text: String) = Regex("PGRST30[123]|JWT|key type|invalid_token|bad_jwt", RegexOption.IGNORE_CASE).containsMatchIn(text)
+
+    /**
+     * Satu pintu semua permintaan. auth = pakai token login (diperbarui otomatis); token = token eksplisit (jangan dialihkan ke server lain);
+     * failover = boleh pindah ke server cadangan bila server utama mati.
+     */
+    private suspend fun call(method: String, path: String, body: JsonElement?, auth: Boolean = false, token: String? = null, failover: Boolean = true): JsonElement? = withContext(Dispatchers.IO) {
+        var reauth = false; var moved = false
+        var res: Pair<Int, String>? = null
+        for (i in 0 until 3) {
+            val t = token ?: if (auth) accessToken() else null
+            res = raw(method, path, body, t)
+            val (code, text) = res ?: (0 to "")
+            // token ditolak (milik server lain / rusak): perbarui; refresh token juga ditolak → sesi dihapus, ulangi tanpa login
+            if (res != null && code == 401 && auth && t != null && !reauth && badToken(text)) { reauth = true; forceRefresh = true; accessToken(); continue }
+            if (res != null && !isDown(code)) break
+            if (!moved && failover) { moved = true; if (tryFailover(code)) continue }
+            break
+        }
+        val (code, text) = res ?: throw ApiError(NET_MSG)
+        if (code !in 200..299) {
+            val j = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            val m = j?.let { it.str("error_description") ?: it.str("msg") ?: it.str("message") ?: it.str("error") } ?: "HTTP $code"
+            throw ApiError(translate(m), code)
+        }
+        if (text.isBlank()) null else json.parseToJsonElement(text)
     }
     private suspend fun auth(path: String, body: JsonElement?, method: String = "POST", token: String? = null) =
-        call(method, "$BASE/auth/v1$path", body, token)
+        // refresh token dan token eksplisit milik satu server: jangan dialihkan ke server lain
+        call(method, "/auth/v1$path", body, token = token, failover = token == null && !path.contains("grant_type=refresh_token"))
 
     // token akses yang masih berlaku (diperbarui otomatis 1 menit sebelum habis)
     private val refreshLock = Mutex()
     suspend fun accessToken(): String? {
         val s = session ?: return null
-        if (s.expiresAt * 1000 - System.currentTimeMillis() > 60_000) return s.accessToken
+        if (!forceRefresh && s.expiresAt * 1000 - System.currentTimeMillis() > 60_000) return s.accessToken
         return refreshLock.withLock {
             val cur = session ?: return@withLock null
-            if (cur.expiresAt * 1000 - System.currentTimeMillis() > 60_000) return@withLock cur.accessToken
+            if (!forceRefresh && cur.expiresAt * 1000 - System.currentTimeMillis() > 60_000) return@withLock cur.accessToken
+            forceRefresh = false
             try {
                 val r = auth("/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", cur.refreshToken) }) as? JsonObject
                 setSession(r); session?.accessToken
@@ -147,9 +230,9 @@ object Supa {
     }
 
     // ---------- REST & RPC ----------
-    suspend fun rest(path: String): JsonElement? = call("GET", "$BASE/rest/v1/$path", null, accessToken() ?: KEY)
+    suspend fun rest(path: String): JsonElement? = call("GET", "/rest/v1/$path", null, auth = true)
     suspend fun rpc(fn: String, args: JsonObject = JsonObject(emptyMap())): JsonElement? =
-        call("POST", "$BASE/rest/v1/rpc/$fn", args, accessToken() ?: KEY)
+        call("POST", "/rest/v1/rpc/$fn", args, auth = true)
     fun publicUrl(bucket: String, path: String) = "$BASE/storage/v1/object/public/$bucket/" + path.split("/").joinToString("/") { enc(it).replace("+", "%20") }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

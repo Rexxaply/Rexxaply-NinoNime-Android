@@ -20,8 +20,12 @@ android {
         resValue("string", "app_name", prop("ninoAppName"))
         buildConfigField("boolean", "DEV", prop("ninoAppId").endsWith(".dev").toString())
         // Supabase yang sama dengan Ninokuu (hanya kunci publik/anon)
-        buildConfigField("String", "SUPABASE_URL", "\"https://ocersqyrztzegwzjvvoh.supabase.co\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZXJzcXlyenR6ZWd3emp2dm9oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ2MzEyNjgsImV4cCI6MjExMDIwNzI2OH0.X7LbJUQ375iCEpypD-HHsXuopbfOOf9oc-kD5leR-lY\"")
+        // Server utama: Supabase di laptop sendiri (sama dengan Ninokuu). Hanya kunci publik (publishable); kunci rahasia tidak pernah di sini.
+        buildConfigField("String", "SUPABASE_URL", "\"https://panel.ninokuu.site\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_uXYQxNec4Lp46GcWlm2phf_5vK4c5pC\"")
+        // Server cadangan (Supabase Cloud): dipakai otomatis bila server utama mati
+        buildConfigField("String", "FALLBACK_URL", "\"https://ocersqyrztzegwzjvvoh.supabase.co\"")
+        buildConfigField("String", "FALLBACK_KEY", "\"sb_publishable_RsXtbJpTDEISJ-q6pKeXdg_oiYaVQa9\"")
         buildConfigField("String", "SITE_URL", "\"https://ninokuu.site/ninonime/\"")
         // Versi demo: data anime & sampul contoh (seperti DEMO_DATA/DEMO_COVERS di versi web)
         buildConfigField("boolean", "DEMO_DATA", "true")
