@@ -62,6 +62,11 @@ import com.ninonime.app.data.fmtDate
 import com.ninonime.app.data.fmtScore
 import com.ninonime.app.data.statusName
 import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.ScoreBadge
+import com.ninonime.app.data.episodeSummary
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.anIn
 import com.ninonime.app.ui.common.coverKey
@@ -73,6 +78,9 @@ import kotlin.math.min
 
 private val SORT_OPTS = listOf("new" to "Terbaru diperbarui", "pop" to "Paling populer", "score" to "Skor tertinggi", "az" to "Judul A–Z")
 private val PickRed = Color(0xFFE11D48)
+
+/** Pilihan tampilan (detail / grid sampul) diingat selama aplikasi hidup. */
+private object CatPrefs { var grid by mutableStateOf(false) }
 
 /** Ingatan halaman kategori selama aplikasi hidup: kembali dari Info tidak memuat ulang & tidak lompat ke atas. */
 private object CatStore {
@@ -171,16 +179,35 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         }
                     }
                     val active = browse.status.isNotEmpty() || browse.minScore > 0 || browse.year > 0
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, if (active) PickRed.copy(alpha = 0.6f) else Nn.Line, CircleShape).clickable { filterOpen = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(NnIcons.get("filter", 2.2f), "Filter", tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(20.dp))
-                        if (active) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(7.dp).clip(CircleShape).background(PickRed))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { CatPrefs.grid = !CatPrefs.grid },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(NnIcons.get(if (CatPrefs.grid) "list" else "grid", 2.2f), if (CatPrefs.grid) "Tampilan detail" else "Tampilan grid", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+                        }
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, if (active) PickRed.copy(alpha = 0.6f) else Nn.Line, CircleShape).clickable { filterOpen = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(NnIcons.get("filter", 2.2f), "Filter", tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(20.dp))
+                            if (active) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(7.dp).clip(CircleShape).background(PickRed))
+                        }
                     }
                 }
             }
-            itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
+            if (CatPrefs.grid) {
+                val rows = items.chunked(3)
+                itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).anIn(min(i, 4) * 45, intro && i < 5),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat") }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
                 CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).anIn(min(i, 8) * 45, intro && i < 9)) { open(a, "cat") }
             }
             item(key = "foot") {
@@ -242,11 +269,16 @@ private fun CatCard(a: Anime, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     val decor = rememberCardDecor(coverKey(a.id, "cat"))
     val st = statusName(a)
-    Row(modifier.fillMaxWidth().clip(shape).background(Nn.S1).clickable(onClick = onClick)) {
-        Box(Modifier.width(112.dp).sharedCover(coverKey(a.id, "cat")).aspectRatio(0.7f).background(Nn.S2)) {
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // sampul utuh (rasio 2:2,85) dengan sudut membulat; tidak ikut meregang mengikuti tinggi kartu, jadi tidak terpotong
+        Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, "cat")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).padding(top = 2.dp, end = 2.dp).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 a.eps?.let { Pill("$it Eps") }
                 if (st.isNotEmpty()) Pill(when (st) { "Tamat" -> "Completed"; "Ongoing" -> "Ongoing"; else -> st }, if (st == "Ongoing") Nn.Ok else null)

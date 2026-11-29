@@ -303,7 +303,7 @@ private fun Poster(a: Anime, key: String) {
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
         // datang dari kartu 10 Hot Anime (sampulnya di-zoom 1,24): gambar mengecil 1,24 → 1,0 selama terbang, jadi menyambung dengan kartu
-        val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/")) CARD_ZOOM else 1f, onCard = false)
+        val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/") || key.startsWith("cover/end/") || key.startsWith("cover/movie/")) CARD_ZOOM else 1f, onCard = false)
         CoverImage(a.cover, a.title, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
         // seperti versi web: yang terbang hanya gambar sampul; lencana skor muncul setelah poster mendarat, hilang cepat saat kembali
         val anim = LocalAnimScope.current

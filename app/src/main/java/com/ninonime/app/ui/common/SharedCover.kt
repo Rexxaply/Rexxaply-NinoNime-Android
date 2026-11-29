@@ -6,6 +6,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
@@ -44,9 +45,9 @@ fun coverKey(id: Int, from: String) = "cover/$from/$id"
  */
 object OpenedFrom { var key by mutableStateOf<String?>(null) }
 
-/** Gerak sampul sama dengan versi web (fly.js): 400 ms, cubic-bezier(.2,.8,.2,1) — cepat di awal, mendarat lembut. */
-val FlyEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-const val FLY_MS = 400
+/** Gerak sampul ala morph iPhone: 480 ms, kurva cubic-bezier(.32,.72,0,1) — lepas landas cepat, mendarat sangat lembut. */
+val FlyEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+const val FLY_MS = 480
 @OptIn(ExperimentalSharedTransitionApi::class)
 private val coverBounds = BoundsTransform { _, _ -> tween(FLY_MS, easing = FlyEase) }
 
@@ -84,7 +85,7 @@ fun Modifier.sharedCover(key: String): Modifier {
     return with(shared) {
         this@sharedCover.sharedElement(
             rememberSharedContentState(key), anim, boundsTransform = coverBounds,
-            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(14.dp)),
+            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(18.dp)),
         )
     }
 }
@@ -98,12 +99,10 @@ fun Modifier.sharedCover(key: String): Modifier {
 @Composable
 fun rememberFlyZoom(key: String, cardZoom: Float, onCard: Boolean): State<Float> {
     val anim = LocalAnimScope.current
-    val arriving = anim != null && anim.transition.currentState != EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible
-    // kartu: hanya kartu yang barusan dibuka & sedang dikembalikan; poster: hanya saat datang dari kartu ber-zoom
-    val animate = arriving && (if (onCard) OpenedFrom.key == key else cardZoom != 1f)
-    val from = if (onCard) 1f else cardZoom
-    val to = if (onCard) cardZoom else 1f
-    val z = remember { Animatable(if (animate) from else to) }
-    LaunchedEffect(Unit) { if (z.value != to) z.animateTo(to, tween(FLY_MS, easing = FlyEase)) }
-    return z.asState()
+    if (anim == null || cardZoom == 1f) return remember { mutableStateOf(if (onCard) cardZoom else 1f) }
+    // digerakkan langsung oleh transisi halaman (jam yang sama dengan gerak sampul), jadi zoom & posisi sampul selalu serempak
+    return anim.transition.animateFloat(transitionSpec = { tween(FLY_MS, easing = FlyEase) }, label = "flyZoom") { st ->
+        if (onCard) { if (st == EnterExitState.Visible || OpenedFrom.key != key) cardZoom else 1f }
+        else { if (st == EnterExitState.Visible) 1f else cardZoom }
+    }
 }

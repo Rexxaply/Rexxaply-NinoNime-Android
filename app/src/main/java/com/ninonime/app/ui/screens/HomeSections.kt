@@ -505,7 +505,7 @@ private fun SeasonSection() {
 
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
-private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null) {
+internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null) {
     val open = LocalOpenAnime.current
     val decor = rememberCardDecor(coverKey(a.id, from))
     Column(modifier.clickable { open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {

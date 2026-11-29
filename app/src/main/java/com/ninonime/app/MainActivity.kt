@@ -242,7 +242,7 @@ private const val FLY_FADE = 140
  * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
  * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.
  */
-private const val PAGE_MS = 380
+private const val PAGE_MS = 440
 private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
