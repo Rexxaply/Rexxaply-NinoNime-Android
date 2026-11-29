@@ -84,8 +84,6 @@ import com.ninonime.app.data.DAYS_ID
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.EpState
 import com.ninonime.app.data.fmtDate
-import com.ninonime.app.data.agoLong
-import com.ninonime.app.data.airedAgeMin
 import com.ninonime.app.data.fmtScore
 import com.ninonime.app.data.isFreshEp
 import com.ninonime.app.data.hhmm
@@ -393,9 +391,8 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
 private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
     val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
-    val fresh = isFreshEp(info?.aired)      // tayang < 24 jam lalu → label BARU + "42 menit yang lalu"
-    val when_ = if (fresh) agoLong(airedAgeMin(info?.aired.orEmpty()) ?: 0) else fmtDate(info?.aired.orEmpty())
-    val sub = listOf(t, when_).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { if (newest) "Episode terbaru" else "" }
+    val fresh = isFreshEp(info?.aired)      // tayang < 24 jam lalu → label NEW di samping judul (seperti Beranda); tanggal tetap ditulis
+    val sub = listOf(t, fmtDate(info?.aired.orEmpty())).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { if (newest) "Episode terbaru" else "" }
     Row(
         modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ }.padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -408,13 +405,12 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Bo
             ) { Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(14.dp)) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Episode $n", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Episode $n", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
+                if (fresh) NewTag(9f)
+            }
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (fresh) Text(
-            "BARU", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.RedT, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.RedT.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp),
-        )
         if (info?.filler == true) Text(
             "Filler", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x26F2B33D)).padding(horizontal = 7.dp, vertical = 3.dp),
@@ -423,6 +419,13 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Bo
 }
 
 /** Kotak episode di tampilan grid: "Eps N" di tengah, penanda emas kecil di pojok kanan atas (seperti referensi). */
+/** Label NEW seperti di Beranda (merah, latar merah transparan). */
+@Composable
+private fun NewTag(size: Float, modifier: Modifier = Modifier) = Text(
+    "NEW", fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Medium, color = Color(0xFFE5484D), maxLines = 1, softWrap = false,
+    modifier = modifier.clip(RoundedCornerShape(4.dp)).background(Color(0x29E5484D)).padding(horizontal = 4.dp, vertical = 1.dp),
+)
+
 @Composable
 private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
@@ -431,10 +434,7 @@ private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifi
         contentAlignment = Alignment.Center,
     ) {
         Text("Eps $n", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
-        if (fresh) Text(
-            "BARU", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, color = Nn.RedT, maxLines = 1, softWrap = false,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp).clip(RoundedCornerShape(4.dp)).background(Nn.RedT.copy(alpha = 0.16f)).padding(horizontal = 4.dp, vertical = 1.dp),
-        ) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
+        if (fresh) NewTag(8f, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp)) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
     }
 }
 
