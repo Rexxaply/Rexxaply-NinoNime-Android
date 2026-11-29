@@ -447,7 +447,7 @@ private fun SeasonSection() {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             shown.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
+                    row.forEachIndexed { ci, it -> GridItem(it, eps[it.id], ci, Modifier.weight(1f)) }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -472,10 +472,11 @@ private fun SeasonSection() {
 
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / TAMAT) di bawahnya, judul satu baris. */
 @Composable
-private fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier) {
+private fun GridItem(a: Anime, ep: EpSummary?, col: Int, modifier: Modifier = Modifier) {
     val open = LocalOpenAnime.current
-    Column(modifier.clickable { open(a, "grid") }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, "grid")).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+    val from = "grid$col"      // kolom kiri/tengah/kanan punya gerak masuk-keluar halaman Info yang berbeda
+    Column(modifier.clickable { open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, from)).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp))
             val top = ep?.rows?.firstOrNull()

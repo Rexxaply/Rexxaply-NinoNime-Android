@@ -84,7 +84,10 @@ import com.ninonime.app.data.DAYS_ID
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.EpState
 import com.ninonime.app.data.fmtDate
+import com.ninonime.app.data.agoLong
+import com.ninonime.app.data.airedAgeMin
 import com.ninonime.app.data.fmtScore
+import com.ninonime.app.data.isFreshEp
 import com.ninonime.app.data.hhmm
 import com.ninonime.app.data.statusName
 import com.ninonime.app.data.wibSlot
@@ -100,7 +103,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.min
 
 private val SIDE = 20.dp                       // sama dengan Beranda
-private const val GRID_COLS = 5
+private const val GRID_COLS = 3
 private val PinkWatched = Color(0xFFD4768A)    // episode yang sudah ditonton (sama dengan Beranda)
 
 /** Pilihan tampilan episode diingat selama aplikasi hidup (seperti epDesc/epGridView di web). */
@@ -182,15 +185,15 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SquareBtn(if (grid) "list" else "grid", false, if (grid) "Tampilan daftar" else "Tampilan kotak") { grid = !grid; DetailPrefs.grid = grid }
-                                SquareBtn("sort", desc, "Urutkan episode") { desc = !desc; DetailPrefs.desc = desc }
+                                SquareBtn("sort", desc, if (desc) "Urutan: terbaru dulu (ketuk untuk terlama dulu)" else "Urutan: terlama dulu (ketuk untuk terbaru dulu)") { desc = !desc; DetailPrefs.desc = desc }
                             }
                         }
                     }
                     when {
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEachIndexed { ci, n -> EpCell(cur, n, Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) }
+                            Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, isFreshEp(epMap[n]?.aired), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -390,7 +393,9 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
 private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
     val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
-    val sub = listOf(t, fmtDate(info?.aired.orEmpty())).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { if (newest) "Episode terbaru" else "" }
+    val fresh = isFreshEp(info?.aired)      // tayang < 24 jam lalu → label BARU + "42 menit yang lalu"
+    val when_ = if (fresh) agoLong(airedAgeMin(info?.aired.orEmpty()) ?: 0) else fmtDate(info?.aired.orEmpty())
+    val sub = listOf(t, when_).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { if (newest) "Episode terbaru" else "" }
     Row(
         modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ }.padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -406,6 +411,10 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Bo
             Text("Episode $n", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (fresh) Text(
+            "BARU", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.RedT, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.RedT.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp),
+        )
         if (info?.filler == true) Text(
             "Filler", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x26F2B33D)).padding(horizontal = 7.dp, vertical = 3.dp),
@@ -413,13 +422,20 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, newest: Bo
     }
 }
 
+/** Kotak episode di tampilan grid: "Eps N" di tengah, penanda emas kecil di pojok kanan atas (seperti referensi). */
 @Composable
-private fun EpCell(a: Anime, n: Int, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
+private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier.height(50.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ },
+        modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ },
         contentAlignment = Alignment.Center,
-    ) { Text("$n", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx) }
+    ) {
+        Text("Eps $n", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
+        if (fresh) Text(
+            "BARU", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, color = Nn.RedT, maxLines = 1, softWrap = false,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp).clip(RoundedCornerShape(4.dp)).background(Nn.RedT.copy(alpha = 0.16f)).padding(horizontal = 4.dp, vertical = 1.dp),
+        ) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

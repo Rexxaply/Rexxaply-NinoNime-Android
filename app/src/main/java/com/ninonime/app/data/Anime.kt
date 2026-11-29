@@ -56,6 +56,19 @@ fun fmtDate(iso: String): String {
     return "%02d %s %d".format(d.dayOfMonth, MONTHS_ID[d.monthValue - 1], d.year)
 }
 
+/** Umur tayang dalam menit (null bila tanggal tanpa jam / tidak diketahui / di masa depan). Episode < 24 jam = "baru". */
+fun airedAgeMin(iso: String): Long? {
+    val t = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull() ?: return null
+    val m = (System.currentTimeMillis() - t) / 60_000L
+    return if (m >= 0) m else null
+}
+fun isFreshEp(iso: String?) = iso != null && (airedAgeMin(iso) ?: Long.MAX_VALUE) < 24 * 60
+fun agoLong(m: Long): String = when {
+    m < 1 -> "baru saja"
+    m < 60 -> "$m menit yang lalu"
+    else -> "${m / 60} jam yang lalu"
+}
+
 /** Status dalam bahasa Indonesia (sama dengan statusName di web). */
 fun statusName(a: Anime) = when {
     a.airing || a.status.contains("currently", true) -> "Ongoing"

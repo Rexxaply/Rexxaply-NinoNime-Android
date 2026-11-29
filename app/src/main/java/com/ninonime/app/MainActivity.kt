@@ -9,7 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -177,6 +187,10 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
+                enterTransition = { detailIn(targetState.arguments?.getString("from")) },
+                popEnterTransition = { fadeIn(tween(220)) },
+                exitTransition = { fadeOut(tween(200)) },
+                popExitTransition = { detailOut(initialState.arguments?.getString("from")) },
             ) { e ->
                 CompositionLocalProvider(LocalAnimScope provides this) {
                     DetailScreen(e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(), onBack = { nav.popBackStack() })
@@ -200,4 +214,24 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+
+// Gerak isi halaman Info menurut asal kartunya (poster sendiri terbang lewat animasi bersama, ini hanya isi di sekitarnya).
+private val DetailEase = FastOutSlowInEasing
+private fun detailIn(from: String?): EnterTransition = when (from) {
+    "grid0" -> fadeIn(tween(380, easing = DetailEase)) + slideInHorizontally(tween(440, easing = DetailEase)) { -it / 10 }
+    "grid1" -> fadeIn(tween(380, easing = DetailEase)) + scaleIn(tween(440, easing = DetailEase), initialScale = 0.92f)
+    "grid2" -> fadeIn(tween(380, easing = DetailEase)) + slideInHorizontally(tween(440, easing = DetailEase)) { it / 10 }
+    "list" -> fadeIn(tween(360, easing = DetailEase)) + slideInVertically(tween(420, easing = DetailEase)) { it / 14 }
+    "hot" -> fadeIn(tween(420, delayMillis = 60, easing = DetailEase)) + scaleIn(tween(480, easing = DetailEase), initialScale = 0.94f)
+    else -> fadeIn(tween(300))
+}
+private fun detailOut(from: String?): ExitTransition = when (from) {
+    "grid0" -> fadeOut(tween(260, easing = DetailEase)) + slideOutHorizontally(tween(320, easing = DetailEase)) { -it / 10 }
+    "grid1" -> fadeOut(tween(260, easing = DetailEase)) + scaleOut(tween(320, easing = DetailEase), targetScale = 0.92f)
+    "grid2" -> fadeOut(tween(260, easing = DetailEase)) + slideOutHorizontally(tween(320, easing = DetailEase)) { it / 10 }
+    "list" -> fadeOut(tween(240, easing = DetailEase)) + slideOutVertically(tween(300, easing = DetailEase)) { it / 14 }
+    "hot" -> fadeOut(tween(260, easing = DetailEase)) + scaleOut(tween(320, easing = DetailEase), targetScale = 0.94f)
+    else -> fadeOut(tween(220))
 }
