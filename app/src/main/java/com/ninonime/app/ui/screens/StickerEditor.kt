@@ -3,6 +3,7 @@ package com.ninonime.app.ui.screens
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -144,10 +146,19 @@ private class ImageLayer(bitmap: Bitmap, fit: Float) : Layer() {
     private val aspect = bitmap.width.toFloat() / bitmap.height
     override val bw = if (aspect >= 1f) fit else fit * aspect
     override val bh = if (aspect >= 1f) fit / aspect else fit
+    /** Tumpulnya sudut: 0 = siku, 1 = setengah sisi terpendek (sisi pendek jadi bulat penuh). */
+    var corner by mutableFloatStateOf(0f)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     override fun draw(c: android.graphics.Canvas, s: Float) {
         val w = bw * s / 2f; val h = bh * s / 2f
-        c.drawBitmap(bitmap, null, RectF(-w, -h, w, h), paint)
+        val dst = RectF(-w, -h, w, h)
+        if (corner <= 0.001f) { c.drawBitmap(bitmap, null, dst, paint); return }
+        val b = bitmap
+        val sh = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        sh.setLocalMatrix(Matrix().apply { setRectToRect(RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()), dst, Matrix.ScaleToFit.FILL) })
+        val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { shader = sh }
+        val r = corner * min(w, h)
+        c.drawRoundRect(dst, r, r, p)
     }
 }
 
@@ -265,6 +276,7 @@ private sealed class Op {
     class Removed(val e: Element, val index: Int) : Op()
     class Moved(val e: Element, val from: Int) : Op()
     class Replaced(val layer: ImageLayer, val old: Bitmap) : Op()
+    class Corner(val layer: ImageLayer, val old: Float) : Op()
     class Edited(val layer: TextLayer, val text: String, val color: Int, val font: Int, val style: Int) : Op()
 }
 
@@ -346,6 +358,9 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
     var editingText by remember { mutableStateOf<TextLayer?>(null) }
     var newText by remember { mutableStateOf(false) }
     var stickerPick by remember { mutableStateOf(false) }
+    var cornerEdit by remember { mutableStateOf<ImageLayer?>(null) }   // lapisan yang sedang ditumpulkan sudutnya
+    var cornerStart by remember { mutableFloatStateOf(0f) }
+    val scroll = rememberScrollState()
 
     fun add(e: Element) { elements.add(e); history.add(Op.Added(e)); if (e is Layer) selected = e }
 
@@ -368,12 +383,22 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
         elements.removeAt(i); elements.add(l); history.add(Op.Moved(l, i))
     }
 
+    /** Selesai menumpulkan sudut: catat untuk undo bila nilainya berubah. */
+    fun endCorner() {
+        val l = cornerEdit ?: return
+        if (l.corner != cornerStart) history.add(Op.Corner(l, cornerStart))
+        cornerEdit = null
+    }
+    LaunchedEffect(selected, mode) { if (cornerEdit != null && (selected != cornerEdit || mode != Mode.Move)) endCorner() }
+
     fun undo() {
+        cornerEdit = null
         when (val op = history.removeLastOrNull() ?: return) {
             is Op.Added -> { elements.remove(op.e); if (selected == op.e) selected = null }
             is Op.Removed -> elements.add(op.index.coerceIn(0, elements.size), op.e)
             is Op.Moved -> { elements.remove(op.e); elements.add(op.from.coerceIn(0, elements.size), op.e) }
             is Op.Replaced -> op.layer.bitmap = op.old
+            is Op.Corner -> op.layer.corner = op.old
             is Op.Edited -> op.layer.set(op.text, op.color, op.font, op.style)
         }
     }
@@ -449,9 +474,12 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
                 )
             }
 
-            // ---- kanvas ----
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                val side = min(maxWidth.value, maxHeight.value).dp
+            // ---- kanvas + alat (bisa digulir bila layar pendek) ----
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // sisakan ±220dp untuk baris konteks, alat, dan watermark supaya semuanya muat tanpa terpotong
+                val side = min(maxWidth.value - 24f, maxHeight.value - 220f).coerceAtLeast(200f).dp
+                Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(4.dp))
                 Box(Modifier.size(side).clip(RoundedCornerShape(18.dp)).drawBehind { checker(this.size) }) {
                     Canvas(
                         Modifier.fillMaxSize()
@@ -535,7 +563,6 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
                         }
                     }
                 }
-            }
 
             // ---- baris konteks ----
             Box(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -547,11 +574,14 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
                     Mode.Erase -> WidthRow("Ukuran penghapus", eraseWidth, 0.02f..0.2f, { eraseWidth = it }) { mode = Mode.Move }
                     Mode.Move -> {
                         val l = selected?.takeIf { it in elements }
-                        if (l == null) Text(
+                        val ce = cornerEdit
+                        if (ce != null && ce == l) WidthRow("Tumpul", ce.corner, 0f..1f, { ce.corner = it }) { endCorner() }
+                        else if (l == null) Text(
                             "Ketuk lapisan untuk memilih. Geser, cubit, dan putar dengan dua jari.",
                             fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center,
                         ) else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (l is ImageLayer) Chip("Hapus latar", "sparkle", Nn.Gold) { cutOutSelected() }
+                            if (l is ImageLayer) Chip("Tumpulkan", "square", Nn.Tx) { cornerStart = l.corner; cornerEdit = l }
                             if (l is TextLayer) Chip("Ubah teks", "pen", Nn.Tx) { editingText = l }
                             Chip("Ke depan", "layers", Nn.Tx) { toFront() }
                             Chip("Hapus", "trash", Nn.RedT) { removeSelected() }
@@ -575,6 +605,10 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
                 "", wm, { if (it.length <= 40) wm = it }, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 placeholder = "Watermark (kosong = Ninokuu • username)",
             )
+                // ruang ekstra agar bagian bawah tetap bisa digulir ke atas di HP yang bilah navigasinya menutupi layar
+                Spacer(Modifier.height(80.dp))
+                }
+            }
         }
     }
 
