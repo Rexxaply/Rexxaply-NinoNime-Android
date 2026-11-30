@@ -256,6 +256,14 @@ object AnimeApi {
             else -> f.sortedByDescending { it.from }
         }
     }
+    /** Cari judul (saran "#judul" di chat publik): maks 6, paling populer dulu. Cache 60 menit seperti permintaan Jikan lain. */
+    suspend fun search(q: String): List<Anime> {
+        val t = q.trim().take(40)
+        if (t.length < 2) return emptyList()
+        if (BuildConfig.DEMO_DATA) return Demo.search(t)
+        val r = jget("/anime?$SFW&limit=6&order_by=members&sort=desc&q=" + java.net.URLEncoder.encode(t, "UTF-8"), 60)
+        return uniq(r.list())
+    }
     /** 10 Hot Anime: anime musim ini dengan anggota MyAnimeList terbanyak. */
     suspend fun hot(): List<Anime> = now(1).items.sortedByDescending { it.members }.take(10)
 
@@ -393,6 +401,7 @@ private object Demo {
     suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }   // jadwal Jikan hanya berisi yang sedang tayang
 
     suspend fun byId(id: Int): Anime? { lag(); return ANIME.firstOrNull { it.id == id } }
+    suspend fun search(q: String): List<Anime> { lag(); return ANIME.filter { it.title.contains(q, true) || it.alt.contains(q, true) }.take(6) }
     /**
      * Episode contoh meniru Jikan /anime/{id}/episodes: hanya episode yang SUDAH tayang, tanggalnya ditulis seperti Jikan
      * (tanggal JST, jam 00:00 UTC, tanpa jam siaran). Jumlahnya dihitung dengan rumus yang sama dengan Beranda.

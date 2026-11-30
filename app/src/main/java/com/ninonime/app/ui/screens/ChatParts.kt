@@ -1,0 +1,381 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.ChatMsg
+import com.ninonime.app.data.LevelInfo
+import com.ninonime.app.data.Social
+import com.ninonime.app.data.StickerConfig
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** Warna tag #anime di teks chat (biru muda, beda dari @sebutan yang emas). */
+internal val TagBlue = Color(0xFF6FD0FF)
+
+/** "@username" di teks (tidak menempel ke huruf sebelumnya, jadi alamat email tidak ikut). Sama dengan pola di server. */
+internal val MENTION_RE = Regex("(?<![A-Za-z0-9_.@])@([A-Za-z][A-Za-z0-9_.]{2,19})")
+
+/**
+ * Isi pesan dengan @sebutan (emas, tebal) dan #judul anime (biru, bisa diketuk → Info anime).
+ * Rentang yang bertumpuk dilewati; tag hanya yang dikirim bersama pesan (server sudah memastikan judulnya ada di teks).
+ */
+internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (AnimeTag) -> Unit): AnnotatedString {
+    class Span(val start: Int, val end: Int, val tag: AnimeTag?, val self: Boolean)
+    val spans = ArrayList<Span>()
+    for (t in tags) {
+        val needle = "#" + t.title
+        var i = body.indexOf(needle)
+        while (i >= 0) { spans += Span(i, i + needle.length, t, false); i = body.indexOf(needle, i + needle.length) }
+    }
+    for (m in MENTION_RE.findAll(body)) {
+        val u = m.groupValues[1].lowercase()
+        spans += Span(m.range.first, m.range.last + 1, null, me != null && (u == me || u.trimEnd('.') == me))
+    }
+    spans.sortBy { it.start }
+    return buildAnnotatedString {
+        var at = 0
+        for (s in spans) {
+            if (s.start < at) continue
+            append(body.substring(at, s.start))
+            val part = body.substring(s.start, s.end)
+            if (s.tag != null) {
+                val tag = s.tag
+                withLink(LinkAnnotation.Clickable("anime:${tag.id}", TextLinkStyles(SpanStyle(color = TagBlue, fontWeight = FontWeight.SemiBold))) { onTag(tag) }) {
+                    append(part)
+                }
+            } else withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold, background = if (s.self) Nn.Gold.copy(alpha = 0.16f) else Color.Unspecified)) {
+                append(part)
+            }
+            at = s.end
+        }
+        if (at < body.length) append(body.substring(at))
+    }
+}
+
+/** true bila pesan menyebut [me] (username sendiri). */
+internal fun mentions(body: String, me: String?): Boolean =
+    me != null && MENTION_RE.findAll(body).any { val u = it.groupValues[1].lowercase(); u == me || u.trimEnd('.') == me }
+
+/** Lencana rank kecil seperti Ninokuu (.rk-b.sm): huruf kapital, garis & latar tipis berwarna rank. */
+@Composable
+internal fun RankBadge(l: LevelInfo) {
+    val shape = RoundedCornerShape(7.dp)
+    Text(
+        l.rank.uppercase(), fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = l.color, maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(shape).background(l.color.copy(alpha = 0.14f)).border(1.dp, l.color.copy(alpha = 0.6f), shape).padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+/** Pil peran: DEV (merah-ungu) / MOD (hijau), sama dengan Ninokuu. */
+@Composable
+internal fun RolePill(role: String) {
+    val (label, a, b) = when (role) {
+        "developer" -> Triple("DEV", Color(0xFFE0242B), Color(0xFF7B3FF2))
+        "moderator" -> Triple("MOD", Color(0xFF1E9E6A), Color(0xFF127048))
+        else -> return
+    }
+    Text(
+        label, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, color = Color.White, maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Brush.linearGradient(listOf(a, b))).padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+/** Centang biru akun terverifikasi. */
+@Composable
+internal fun VerifiedDot(sz: Int = 13) {
+    Box(Modifier.size(sz.dp).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get("check", 3.2f), "Terverifikasi", tint = Color.White, modifier = Modifier.size((sz - 4).dp))
+    }
+}
+
+/** Kepala pesan: nama · centang · DEV/MOD · rank · Lv. N. */
+@Composable
+internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modifier) {
+    val l = m.level
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            if (m.mine) "Kamu" else m.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (m.mine) Nn.Tx else l.color,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
+        )
+        if (m.verified) VerifiedDot()
+        RolePill(m.role)
+        RankBadge(l)
+        Text("Lv. ${l.lv}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Foto profil dengan cincin warna rank. */
+@Composable
+internal fun RankAvatar(name: String, url: String, l: LevelInfo, sz: Int = 32) {
+    Box(Modifier.size(sz.dp).clip(CircleShape).border(1.6.dp, l.color.copy(alpha = 0.85f), CircleShape).padding(2.dp)) {
+        Avatar(name, url, sz - 4)
+    }
+}
+
+/** Kutipan pesan yang dibalas (di dalam bubble). Ketuk → lompat ke pesan aslinya. */
+@Composable
+internal fun ChatQuote(m: ChatMsg, onTap: () -> Unit) {
+    if (m.replyTo == null) return
+    val gone = m.replyName == null
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF)).clickable(enabled = !gone, onClick = onTap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(38.dp).background(Nn.Gold.copy(alpha = 0.85f)))
+        Column(Modifier.weight(1f, fill = false).padding(horizontal = 9.dp, vertical = 5.dp)) {
+            Text(if (gone) "Pesan" else m.replyName.orEmpty(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when { gone -> "Pesan yang dibalas sudah dihapus"; m.replySticker != null -> "Stiker"; else -> m.replyBody.orEmpty() },
+                fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (m.replySticker != null) AsyncImage(
+            StickerConfig.url(m.replySticker), null, contentScale = ContentScale.Fit,
+            modifier = Modifier.padding(end = 6.dp).size(32.dp),
+        )
+    }
+}
+
+/** Bilah "Membalas …" di atas kolom tulis. */
+@Composable
+internal fun ChatReplyBar(m: ChatMsg, onCancel: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(44.dp).background(Nn.Gold))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 5.dp)) {
+            Text(if (m.mine) "Membalas dirimu sendiri" else "Membalas ${m.name}", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (m.sticker != null) "Stiker" else m.body, fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (m.sticker != null) AsyncImage(StickerConfig.url(m.sticker), null, contentScale = ContentScale.Fit, modifier = Modifier.size(36.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("x", 2.2f), "Batal membalas", tint = Nn.Mu, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+/** Gambar stiker di chat. Bila berkasnya sudah dihapus pembuatnya, tampil kotak keterangan. */
+@Composable
+internal fun StickerImage(key: String, sz: Int, modifier: Modifier = Modifier) {
+    var failed by remember(key) { mutableStateOf(false) }
+    Box(modifier.size(sz.dp), contentAlignment = Alignment.Center) {
+        if (failed) Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Text("Stiker\ndihapus", fontSize = 11.sp, color = Nn.Mu, lineHeight = 14.sp) }
+        else AsyncImage(StickerConfig.url(key), "Stiker", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onError = { failed = true })
+    }
+}
+
+/**
+ * Satu pesan. Geser ke kanan (seperti WhatsApp) → balas: bubble ikut bergeser, ikon balas muncul, HP bergetar sekali saat
+ * melewati batas. Ketuk teks → aksi (Balas / Salin / Hapus). Ketuk stiker → lembar opsi stiker, tekan lama → aksi.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ChatBubble(
+    m: ChatMsg, head: Boolean, me: String?, picked: Boolean, flash: Boolean,
+    onTap: () -> Unit, onSticker: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
+    onQuote: () -> Unit, onName: () -> Unit, onTag: (AnimeTag) -> Unit,
+) {
+    val mine = m.mine
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val dx = remember { Animatable(0f) }
+    val limit = with(LocalDensity.current) { 64.dp.toPx() }
+    var armed by remember { mutableStateOf(false) }
+    val reply by rememberUpdatedState(onReply)
+    val hit = mentions(m.body, me) && !mine
+
+    // sorotan singkat saat dilompati (dari notifikasi / kutipan balasan)
+    val glow = remember { Animatable(0f) }
+    LaunchedEffect(flash) { if (flash) { glow.snapTo(1f); glow.animateTo(0f, tween(1600)) } }
+
+    Box(
+        Modifier.fillMaxWidth()
+            .background(Nn.Gold.copy(alpha = 0.14f * glow.value))
+            .pointerInput(m.id) {
+                var drag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = dx.value },
+                    onDragEnd = {
+                        if (armed) reply()
+                        armed = false
+                        scope.launch { dx.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                    },
+                    onDragCancel = { armed = false; scope.launch { dx.animateTo(0f) } },
+                ) { change, amount ->
+                    // hanya ke kanan; lewat batas terasa "berat" (elastis)
+                    val next = (drag + amount * if (drag > limit) 0.35f else 1f).coerceIn(0f, limit * 1.6f)
+                    if (next != drag) change.consume()
+                    drag = next
+                    scope.launch { dx.snapTo(next) }
+                    val now = next >= limit
+                    if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    armed = now
+                }
+            },
+    ) {
+        // ikon balas di kiri, muncul seiring geseran
+        val p = (dx.value / limit).coerceIn(0f, 1f)
+        Box(
+            Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(30.dp)
+                .graphicsLayer { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = 0.6f + 0.4f * p }
+                .clip(CircleShape).background(if (armed) Nn.Gold else Nn.S2),
+            contentAlignment = Alignment.Center,
+        ) { Icon(NnIcons.get("reply", 2.2f), null, tint = if (armed) Color(0xFF1A1200) else Nn.Tx, modifier = Modifier.size(15.dp)) }
+
+        Row(
+            Modifier.fillMaxWidth().offset { IntOffset(dx.value.roundToInt(), 0) }.padding(horizontal = 12.dp).padding(top = if (head) 10.dp else 2.dp),
+            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
+        ) {
+            if (!mine) {
+                if (head) RankAvatar(m.name, m.avatar, m.level) else Spacer(Modifier.width(32.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                if (head) ChatHead(m, onName, Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp))
+                if (m.sticker != null) {
+                    Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (m.replyTo != null) Box(Modifier.widthIn(max = 240.dp)) { ChatQuote(m, onQuote) }
+                        StickerImage(m.sticker, 132, Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onSticker, onLongClick = onTap))
+                        Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                } else {
+                    val shape = RoundedCornerShape(
+                        topStart = if (!mine && head) 6.dp else 18.dp, topEnd = if (mine && head) 6.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp,
+                    )
+                    Column(
+                        Modifier.widthIn(max = 290.dp).clip(shape)
+                            .background(if (mine) Nn.Red.copy(alpha = 0.22f) else Nn.S1)
+                            .border(
+                                if (hit) 1.5.dp else 1.dp,
+                                when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); mine -> Nn.RedT.copy(alpha = 0.28f); else -> Nn.Line },
+                                shape,
+                            )
+                            .clickable(onClick = onTap).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        ChatQuote(m, onQuote)
+                        Text(chatText(m.body, m.tags, me, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Tx)
+                        Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
+                    }
+                }
+                AnimatedVisibility(picked, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ChatAction("reply", "Balas", Nn.Tx, onReply)
+                        if (m.sticker == null) ChatAction("copy", "Salin", Nn.Tx, onCopy)
+                        if (mine) ChatAction("trash", "Hapus", Nn.RedT, onDelete)
+                    }
+                }
+            }
+            if (mine) {
+                Spacer(Modifier.width(8.dp))
+                if (head) RankAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level) else Spacer(Modifier.width(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatAction(icon: String, label: String, tint: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint)
+    }
+}
+
+/** Pemisah hari ("Hari ini", "Kemarin", "28 November 2026"). */
+@Composable
+internal fun DayChip(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(
+            label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu,
+            modifier = Modifier.clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** Garis "N pesan belum dibaca" sebelum pesan baru pertama. */
+@Composable
+internal fun UnreadDivider(n: Int) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(Nn.Gold.copy(alpha = 0.35f)))
+        Text(
+            if (n > 0) "$n pesan belum dibaca" else "Pesan baru", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
+            modifier = Modifier.padding(horizontal = 10.dp).clip(CircleShape).background(Nn.Gold.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+        Box(Modifier.weight(1f).height(1.dp).background(Nn.Gold.copy(alpha = 0.35f)))
+    }
+}

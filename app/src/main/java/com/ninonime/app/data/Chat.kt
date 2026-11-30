@@ -1,0 +1,107 @@
+package com.ninonime.app.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Anime yang ditag dengan "#judul" di chat (ketuk → halaman Info). */
+data class AnimeTag(val id: Int, val title: String)
+
+/** Satu pesan chat publik. [sticker] = kunci berkas stiker di R2 (pesan stiker tidak punya teks). */
+data class ChatMsg(
+    val id: Long, val body: String, val at: Long?, val mine: Boolean,
+    val name: String, val username: String, val avatar: String, val verified: Boolean, val exp: Long, val role: String,
+    val sticker: String? = null, val tags: List<AnimeTag> = emptyList(),
+    val replyTo: Long? = null, val replyName: String? = null, val replyBody: String? = null, val replySticker: String? = null,
+) {
+    val level: LevelInfo get() = Level.of(exp, role)
+}
+
+/** Saran saat mengetik "@…". */
+data class UserHit(val username: String, val name: String, val avatar: String, val verified: Boolean, val exp: Long, val role: String)
+
+/** Keadaan saat chat dibuka: pesan terakhir yang sudah dibaca, jumlah belum dibaca, jumlah online. */
+data class ChatOpen(val lastRead: Long, val unread: Int, val online: Int)
+
+/** Chat publik v2 (supabase/nn-chat2.sql). Semua lewat RPC. */
+object Chat {
+    /** Pesan belum dibaca (titik merah ikon chat di Beranda). Diisi [Social.refreshUnread] dan layar chat. */
+    var unread by mutableIntStateOf(0)
+
+    /** Jumlah pengguna yang membuka chat dalam 2 menit terakhir. */
+    var online by mutableIntStateOf(0)
+        private set
+
+    /** Pesan tujuan dari notifikasi ("X menyebutmu…"): layar chat membuka & menyorot pesan ini. */
+    var jumpTo: Long? = null
+
+    private fun JsonObject.lng(k: String): Long? = (this[k] as? JsonPrimitive)?.longOrNull
+    private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOrNull
+    private fun rows(e: JsonElement?): List<JsonObject> = (e as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+    private fun avatarUrl(p: String?) = p?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty()
+
+    private fun msgOf(o: JsonObject) = ChatMsg(
+        id = o.lng("id") ?: 0L, body = o.str("body").orEmpty(), at = o.str("created_at")?.let(::isoMs), mine = o.bool("mine"),
+        name = o.str("name") ?: "pengguna", username = o.str("username").orEmpty(), avatar = avatarUrl(o.str("avatar")),
+        verified = o.bool("verified"), exp = o.lng("exp") ?: 0L, role = o.str("role") ?: "user",
+        sticker = o.str("sticker_key")?.takeIf { it.isNotBlank() },
+        tags = (o["tags"] as? JsonArray)?.mapNotNull { t ->
+            val j = t as? JsonObject ?: return@mapNotNull null
+            val id = j.int("id") ?: return@mapNotNull null
+            j.str("t")?.takeIf { it.isNotBlank() }?.let { AnimeTag(id, it) }
+        }.orEmpty(),
+        replyTo = o.lng("reply_to"), replyName = o.str("reply_name"), replyBody = o.str("reply_body"),
+        replySticker = o.str("reply_sticker")?.takeIf { it.isNotBlank() },
+    )
+
+    /** Pesan urut lama → baru. [after] = yang lebih baru dari id ini; [before] = pesan lama sebelum id ini. */
+    suspend fun list(after: Long? = null, before: Long? = null, limit: Int = 50): List<ChatMsg> =
+        rows(Supa.rpc("nn_chat_list", buildJsonObject {
+            if (after != null) put("p_after", after)
+            if (before != null) put("p_before", before)
+            put("p_limit", limit)
+        })).map(::msgOf)
+
+    /** Kirim teks (boleh berisi @username & #judul anime) atau stiker. Mengembalikan pesan galat, atau null bila berhasil. */
+    suspend fun send(body: String, replyTo: Long?, sticker: String? = null, tags: List<AnimeTag> = emptyList()): String? =
+        Supa.rpc("nn_chat_add", buildJsonObject {
+            put("p_body", body.trim())
+            if (replyTo != null) put("p_reply", replyTo)
+            if (sticker != null) put("p_sticker", sticker)
+            if (tags.isNotEmpty()) put("p_tags", buildJsonArray {
+                tags.forEach { t -> add(buildJsonObject { put("id", t.id); put("t", t.title) }) }
+            })
+        }).obj()?.str("error")
+
+    suspend fun delete(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }
+
+    suspend fun open(): ChatOpen {
+        val o = Supa.rpc("nn_chat_open").obj()
+        val r = ChatOpen(o?.lng("last_read") ?: 0L, o?.int("unread") ?: 0, o?.int("online") ?: 0)
+        online = r.online
+        return r
+    }
+
+    /** Tanda "masih di chat" (tiap ±1 menit). */
+    suspend fun ping() { runCatching { Supa.rpc("nn_chat_ping").obj()?.int("online") }.getOrNull()?.let { online = it } }
+
+    /** Sudah dibaca sampai pesan [id]. */
+    suspend fun mark(id: Long) { runCatching { Supa.rpc("nn_chat_mark", buildJsonObject { put("p_id", id) }) } }
+
+    suspend fun suggest(q: String): List<UserHit> =
+        rows(Supa.rpc("nn_user_suggest", buildJsonObject { put("p_q", q) })).map {
+            UserHit(
+                it.str("username").orEmpty(), it.str("name").orEmpty(), avatarUrl(it.str("avatar")), it.bool("verified"),
+                it.lng("exp") ?: 0L, it.str("role") ?: "user",
+            )
+        }
+}

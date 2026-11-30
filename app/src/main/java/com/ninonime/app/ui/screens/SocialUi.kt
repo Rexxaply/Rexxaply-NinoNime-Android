@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.Chat
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
@@ -72,6 +73,7 @@ import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.currentTimeMillis() - ms) / 3_600_000L).coerceAtLeast(0))
@@ -302,19 +304,6 @@ internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifie
     }
 }
 
-/** Kutipan pesan yang dibalas (garis emas di kiri) — dipakai chat publik. */
-@Composable
-internal fun ReplyQuote(c: Comment, modifier: Modifier = Modifier) {
-    if (c.replyTo == null) return
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x0FFFFFFF)), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(3.dp).height(34.dp).background(Nn.Gold.copy(alpha = 0.8f)))
-        Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
-            Text(if (c.replyBody == null) "Pesan" else c.replyName, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1)
-            Text(c.replyBody ?: "Pesan yang dibalas sudah dihapus", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 /** Bilah "Membalas @nama" di atas kolom tulis, dengan tombol batal. */
 @Composable
 internal fun ReplyBar(c: Comment, onCancel: () -> Unit) {
@@ -429,7 +418,11 @@ fun ChatButton(modifier: Modifier = Modifier) {
     val openTab = LocalOpenTab.current
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { openTab("chat") }, contentAlignment = Alignment.Center) {
-        Icon(NnIcons.get("msg", 2f), "Chat publik", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+        Icon(NnIcons.get("msg", 2f), if (Chat.unread > 0) "Chat publik, ${Chat.unread} pesan belum dibaca" else "Chat publik", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+        // titik merah: ada pesan chat belum dibaca (diperbarui bersama lonceng, lihat NotifBell)
+        if (Chat.unread > 0) Box(
+            Modifier.align(Alignment.TopEnd).padding(7.dp).size(if (Chat.unread > 9) 14.dp else 10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
+        )
     }
 }
 
@@ -440,7 +433,8 @@ fun ChatButton(modifier: Modifier = Modifier) {
 @Composable
 fun NotifBell(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { Social.refreshUnread() }
+    // titik merah lonceng & chat: diperbarui saat Beranda tampil lalu tiap 30 detik selama Beranda terbuka
+    LaunchedEffect(Unit) { while (true) { Social.refreshUnread(); delay(30_000) } }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
         Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -455,6 +449,7 @@ fun NotifBell(modifier: Modifier = Modifier) {
 @Composable
 private fun NotifSheet(onClose: () -> Unit) {
     val open = LocalOpenAnime.current
+    val openTab = LocalOpenTab.current
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<Notif>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -487,12 +482,20 @@ private fun NotifSheet(onClose: () -> Unit) {
                         val shape = RoundedCornerShape(16.dp)
                         Row(
                             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
-                                .clickable(enabled = n.animeId != null) {
-                                    n.animeId?.let { id -> onClose(); open(Anime(id = id, title = n.title, cover = n.cover), "rel") }
+                                .clickable(enabled = n.animeId != null || n.kind == "chat") {
+                                    when {
+                                        // sebutan/balasan di chat publik → buka chat tepat di pesan itu
+                                        n.kind == "chat" -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
+                                        n.animeId != null -> { onClose(); open(Anime(id = n.animeId, title = n.title, cover = n.cover), "rel") }
+                                    }
                                 }.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
+                            if (n.kind == "chat") Box(
+                                Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.Gold.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(NnIcons.get("msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
+                            else CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(n.body, fontSize = 12.sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)

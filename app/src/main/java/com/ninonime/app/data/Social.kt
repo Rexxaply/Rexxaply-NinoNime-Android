@@ -15,9 +15,13 @@ import kotlinx.serialization.json.put
 /** Status simpan satu anime: [saved] = ♡ Simpan, [notify] = lonceng episode baru. */
 data class SavedState(val saved: Boolean = false, val notify: Boolean = false)
 
-data class Notif(val id: Long, val title: String, val body: String, val animeId: Int?, val episode: Int?, val cover: String, val read: Boolean, val at: Long?)
+/** [kind] "chat" = sebutan/balasan di chat publik ([refId] = id pesannya); kosong = episode baru / balasan komentar. */
+data class Notif(
+    val id: Long, val title: String, val body: String, val animeId: Int?, val episode: Int?, val cover: String, val read: Boolean, val at: Long?,
+    val kind: String = "", val refId: Long? = null,
+)
 
-/** Komentar anime/episode atau pesan chat publik. [replyTo] = id pesan yang dibalas (+ nama & isi singkatnya). */
+/** Komentar anime/episode. [replyTo] = id pesan yang dibalas (+ nama & isi singkatnya). */
 data class Comment(
     val id: Long, val body: String, val name: String, val at: Long?, val mine: Boolean,
     val replyTo: Long? = null, val replyName: String = "", val replyBody: String? = null,
@@ -87,13 +91,22 @@ object Social {
         return rows(o?.get("items")).map {
             Notif(
                 it.lng("id") ?: 0L, it.str("title").orEmpty(), it.str("body").orEmpty(), it.int("anime_id"), it.int("episode"),
-                it.str("cover").orEmpty(), it.bool("read"), it.str("created_at")?.let(::isoMs),
+                it.str("cover").orEmpty(), it.bool("read"), it.str("created_at")?.let(::isoMs), it.str("kind").orEmpty(), it.lng("ref_id"),
             )
         }
     }
 
-    /** Ambil hanya jumlah belum dibaca (dipanggil saat Beranda tampil); diam-diam gagal bila server belum siap. */
-    suspend fun refreshUnread() { runCatching { unread = Supa.rpc("nn_notifs").obj()?.int("unread") ?: 0 } }
+    /**
+     * Titik merah Beranda: notifikasi & chat belum dibaca dalam satu panggilan (nn_badges, supabase/nn-chat2.sql).
+     * Bila SQL v2 belum dijalankan, jatuh ke nn_notifs (hanya lonceng). Diam-diam gagal bila server belum siap.
+     */
+    suspend fun refreshUnread() {
+        runCatching {
+            val o = Supa.rpc("nn_badges").obj()
+            unread = o?.int("notif") ?: 0
+            Chat.unread = o?.int("chat") ?: 0
+        }.onFailure { runCatching { unread = Supa.rpc("nn_notifs").obj()?.int("unread") ?: 0 } }
+    }
 
     suspend fun markAllRead() { Supa.rpc("nn_notifs_read"); unread = 0 }
     suspend fun deleteNotif(id: Long?) { Supa.rpc("nn_notif_delete", buildJsonObject { if (id != null) put("p_id", id) }) }
@@ -141,16 +154,4 @@ object Social {
         }).obj()?.str("error")
 
     suspend fun deleteComment(id: Long) { Supa.rpc("nn_comment_delete", buildJsonObject { put("p_id", id) }) }
-
-    // ---------- Chat publik ----------
-    /** Pesan chat urut lama → baru. [after] = ambil yang lebih baru dari id ini; [before] = pesan lama. */
-    suspend fun chat(after: Long? = null, before: Long? = null): List<Comment> =
-        rows(Supa.rpc("nn_chat_list", buildJsonObject {
-            if (after != null) put("p_after", after); if (before != null) put("p_before", before)
-        })).map(::commentOf)
-
-    suspend fun sendChat(body: String, replyTo: Long? = null): String? =
-        Supa.rpc("nn_chat_add", buildJsonObject { put("p_body", body.trim()); if (replyTo != null) put("p_reply", replyTo) }).obj()?.str("error")
-
-    suspend fun deleteChat(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }
 }
