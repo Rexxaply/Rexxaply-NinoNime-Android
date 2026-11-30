@@ -116,7 +116,7 @@ private object DetailPrefs { var desc = false; var grid = false }
 /**
  * Info anime: hero berlatar sampul buram dengan efek parallax, sinopsis, daftar episode (daftar/kotak, urut naik/turun),
  * dan Anime Terkait. Sampul poster tersambung ke kartu asalnya lewat animasi bersama ([from] = asal kartu).
- * Tombol Tonton & ketuk episode menunggu pemutar (tahap 6); Simpan menunggu Favorit (tahap 5).
+ * Tombol Tonton & ketuk episode menunggu pemutar (tahap 6); Simpan, lonceng, dan komentar lewat supabase/nn-social.sql.
  */
 @Composable
 fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
@@ -182,6 +182,7 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                                 modifier = Modifier.clickable { kick++ },
                             )
                             PlayButton("Tonton episode 1", Modifier.anIn(260, intro))
+                            SaveBar(cur, Modifier.anIn(280, intro))
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
@@ -217,6 +218,7 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE),
                         )
                     }
+                    item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE)) }
                     item(key = "related") { RelatedSection(related) { open(it, "rel") } }
                 }
             }

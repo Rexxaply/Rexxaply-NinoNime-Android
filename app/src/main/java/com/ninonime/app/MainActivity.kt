@@ -70,6 +70,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.LocalSharedScope
 import com.ninonime.app.ui.common.LocalOpenCategory
 import com.ninonime.app.ui.common.OpenedFrom
@@ -170,6 +171,7 @@ fun App() {
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
             },
+            LocalOpenTab provides { r: String -> Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) } },
         ) {
         NavHost(
             nav, startDestination = Tab.Home.route,

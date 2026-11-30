@@ -95,7 +95,7 @@ private class CatLook(val a: Color, val b: Color, val icon: String, val sub: Str
 private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
     "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film anime layar lebar, dari klasik sampai rilis terbaru.")
     "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri yang sudah tamat, tinggal maraton sampai habis.")
-    "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Semua anime yang sedang tayang musim ini.")
+    "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
     else -> {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
         val c = Color(0xFFB4232A)       // satu warna untuk semua genre: merah aplikasi
@@ -270,16 +270,16 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
 /** Kartu daftar kategori: sampul kiri; jumlah episode, status, tanggal; judul; genre; studio · skor; sinopsis. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CatCard(a: Anime, modifier: Modifier, onClick: () -> Unit) {
+internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    val decor = rememberCardDecor(coverKey(a.id, "cat"))
+    val decor = rememberCardDecor(coverKey(a.id, from))
     val st = statusName(a)
     Row(
         modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // sampul utuh (rasio 2:2,85) dengan sudut membulat; tidak ikut meregang mengikuti tinggi kartu, jadi tidak terpotong
-        Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, "cat")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
+        Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, from)).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
         }

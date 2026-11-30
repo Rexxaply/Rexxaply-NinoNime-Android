@@ -1,0 +1,295 @@
+package com.ninonime.app.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.Comment
+import com.ninonime.app.data.Notif
+import com.ninonime.app.data.SavedState
+import com.ninonime.app.data.Social
+import com.ninonime.app.data.agoText
+import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.launch
+
+private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.currentTimeMillis() - ms) / 3_600_000L).coerceAtLeast(0))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Simpan (♡) + lonceng episode baru di halaman Info anime
+// ---------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var st by remember(a.id) { mutableStateOf(SavedState()) }
+    var busy by remember(a.id) { mutableStateOf(false) }
+    LaunchedEffect(a.id) { runCatching { st = Social.savedState(a.id) } }
+
+    fun act(block: suspend () -> SavedState, done: (SavedState) -> String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { val s = block(); st = s; Toast.makeText(ctx, done(s), Toast.LENGTH_SHORT).show() }
+            catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal menyimpan. Coba lagi.", Toast.LENGTH_LONG).show() }
+            busy = false
+        }
+    }
+
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillBtn(
+            icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f),
+        ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
+        PillBtn(
+            icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f),
+        ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu akan diberi tahu saat episode baru tayang" else "Notifikasi dimatikan" } }
+    }
+}
+
+@Composable
+private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.clip(shape).background(if (on) Nn.Red.copy(alpha = 0.16f) else Nn.S1)
+            .border(1.dp, if (on) Nn.RedT.copy(alpha = 0.5f) else Nn.Line, shape).clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(NnIcons.get(icon, 2f), null, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 1)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Komentar: satu ruang untuk anime ("Anime") dan satu ruang per episode ("Eps N")
+// ---------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var room by remember(a.id) { mutableIntStateOf(0) }
+    var items by remember(a.id) { mutableStateOf<List<Comment>>(emptyList()) }
+    var more by remember(a.id) { mutableStateOf(false) }
+    var loading by remember(a.id) { mutableStateOf(true) }
+    var err by remember(a.id) { mutableStateOf<String?>(null) }
+    var counts by remember(a.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    var text by remember(a.id) { mutableStateOf("") }
+    var sending by remember(a.id) { mutableStateOf(false) }
+    var kick by remember(a.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(a.id, room, kick) {
+        loading = true; err = null
+        try {
+            val l = Social.comments(a.id, room); items = l; more = l.size >= 30
+            counts = runCatching { Social.commentCounts(a.id) }.getOrDefault(counts)
+        } catch (e: Exception) { items = emptyList(); more = false; err = e.message ?: "Komentar belum bisa dimuat." }
+        loading = false
+    }
+
+    fun send() {
+        if (sending || text.isBlank()) return
+        sending = true
+        scope.launch {
+            try {
+                val e = Social.addComment(a.id, room, text)
+                if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show() else { text = ""; kick++ }
+            } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Komentar gagal dikirim.", Toast.LENGTH_LONG).show() }
+            sending = false
+        }
+    }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Komentar", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+            val n = counts.values.sum()
+            if (n > 0) Text("($n)", color = Nn.Mu, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items((0..totalEps).toList(), key = { it }) { r ->
+                val on = r == room
+                val shape = RoundedCornerShape(12.dp)
+                val c = counts[r] ?: 0
+                Text(
+                    (if (r == 0) "Anime" else "Eps $r") + if (c > 0) " · $c" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (on) Color.White else Nn.Mu,
+                    modifier = Modifier.clip(shape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
+                        .clickable { room = r }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NnField(
+                "", text, { if (it.length <= 300) text = it }, Modifier.weight(1f),
+                placeholder = if (room == 0) "Tulis komentar tentang anime ini" else "Tulis komentar untuk episode $room",
+                keyboard = KeyboardOptions(imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { send() }),
+            )
+            val ok = text.isNotBlank() && !sending
+            Box(
+                Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (ok) Nn.Red else Nn.S2).clickable(enabled = ok) { send() }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Kirim", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (ok) Color.White else Nn.Mu) }
+        }
+        when {
+            loading && items.isEmpty() -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall)
+            err != null -> Text(err.orEmpty() + " Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { kick++ })
+            items.isEmpty() -> Text("Belum ada komentar. Jadilah yang pertama.", style = MaterialTheme.typography.bodySmall)
+            else -> {
+                items.forEach { c ->
+                    CommentRow(c) { scope.launch { runCatching { Social.deleteComment(c.id) }; kick++ } }
+                }
+                if (more) Text(
+                    "Muat komentar lama", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable {
+                        scope.launch {
+                            runCatching { Social.comments(a.id, room, before = items.last().id) }.onSuccess { items = items + it; more = it.size >= 30 }
+                        }
+                    }.padding(vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(c: Comment, onDelete: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Nn.Red, Color(0xFF7A1A20)))),
+            contentAlignment = Alignment.Center,
+        ) { Text(c.name.take(1).uppercase(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(c.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(ago(c.at), fontSize = 11.sp, color = Nn.Mu)
+            }
+            Text(c.body, fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Soft)
+        }
+        if (c.mine) Icon(NnIcons.get("trash", 2f), "Hapus komentar", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable(onClick = onDelete))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lonceng notifikasi di dekat logo Beranda + lembar daftar notifikasi
+// ---------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun NotifBell(modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Social.refreshUnread() }
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+        if (Social.unread > 0) Box(
+            Modifier.align(Alignment.TopEnd).padding(7.dp).size(if (Social.unread > 9) 14.dp else 10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
+        )
+    }
+    if (open) NotifSheet { open = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotifSheet(onClose: () -> Unit) {
+    val open = LocalOpenAnime.current
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<Notif>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try { list = Social.notifs(); if (list.orEmpty().any { !it.read }) Social.markAllRead() }
+        catch (e: Exception) { err = e.message ?: "Notifikasi belum bisa dimuat." }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Notifikasi", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (!list.isNullOrEmpty()) Text(
+                    "Hapus semua", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { scope.launch { runCatching { Social.deleteNotif(null) }; list = emptyList() } },
+                )
+            }
+            val l = list
+            when {
+                err != null -> Text(err.orEmpty(), color = Nn.RedT, style = MaterialTheme.typography.bodySmall)
+                l == null -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
+                l.isEmpty() -> Text(
+                    "Belum ada notifikasi. Nyalakan \"Beri tahu saya\" di halaman Info anime untuk dapat kabar episode baru.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp),
+                )
+                else -> LazyColumn(Modifier.height((l.size.coerceAtMost(5) * 74).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(l, key = { it.id }) { n ->
+                        val shape = RoundedCornerShape(16.dp)
+                        Row(
+                            Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
+                                .clickable(enabled = n.animeId != null) {
+                                    n.animeId?.let { id -> onClose(); open(Anime(id = id, title = n.title, cover = n.cover), "rel") }
+                                }.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(n.body, fontSize = 12.sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(ago(n.at), fontSize = 11.sp, color = Nn.Mu.copy(alpha = 0.8f))
+                            }
+                            Icon(
+                                NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu,
+                                modifier = Modifier.size(18.dp).clickable { scope.launch { runCatching { Social.deleteNotif(n.id) }; list = list?.filter { it.id != n.id } } },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

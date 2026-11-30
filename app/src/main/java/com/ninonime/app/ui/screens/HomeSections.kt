@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -94,6 +95,13 @@ import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.common.revealUp
+import com.ninonime.app.ui.common.IosSmooth
+import com.ninonime.app.ui.common.FlyEase
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.key
 import com.ninonime.app.ui.common.LocalSharedScope
 import com.ninonime.app.data.GENRE_LIST
 import com.ninonime.app.ui.common.LocalOpenCategory
@@ -435,6 +443,7 @@ private fun SqBtn(icon: String, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun SeasonSection() {
+    val open = LocalOpenAnime.current
     val list = remember { mutableStateListOf<Anime>().apply { addAll(HomeStore.season) } }
     var page by remember { mutableStateOf(HomeStore.seasonPage) }
     var more by remember { mutableStateOf(HomeStore.seasonMore) }
@@ -444,7 +453,7 @@ private fun SeasonSection() {
     var grid by remember { mutableStateOf(HomeStore.seasonGrid) }
     var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
     var sheet by remember { mutableStateOf(false) }
-    val openCat = LocalOpenCategory.current
+    val openTab = LocalOpenTab.current
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
         if (kick == 0 && list.isNotEmpty()) return@LaunchedEffect          // sudah ada dari kunjungan sebelumnya: tidak dimuat ulang
@@ -460,15 +469,15 @@ private fun SeasonSection() {
 
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
-            Text("Musim ini", style = BigTitle)
+            Text("New Update Anime", style = BigTitle)
             Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { openCat("season", 0, "Musim ini") }.padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable { openTab("jadwal") }.padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Lihat semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
+                Text("Lihat Jadwal", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
                 Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(14.dp))
             }
             SqBtn("sort", "Urutkan") { sheet = true }
@@ -483,18 +492,45 @@ private fun SeasonSection() {
         "za" -> list.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
         else -> list.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
     }
-    // hanya 3 baris di Beranda (grid: 9 kartu, daftar: 3 anime); sisanya di halaman "Lihat semua" (tombol di kepala bagian)
-    if (grid) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            shown.take(9).chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+    // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
+    var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
+    val per = if (grid) 9 else 3
+    val limit = blocks * per
+    // data kurang untuk blok yang dibuka: muat halaman berikutnya
+    LaunchedEffect(limit, list.size) { if (shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
+    // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
+    // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
+    Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
+        Crossfade(grid, animationSpec = tween(300, easing = FlyEase), label = "seasonView") { g ->
+            val per2 = if (g) 9 else 3
+            Column(verticalArrangement = Arrangement.spacedBy(if (g) 14.dp else 12.dp)) {
+                shown.take(blocks * per2).chunked(per2).forEachIndexed { b, chunk ->
+                    key(g, b) {
+                        // blok pertama tampil biasa; blok baru muncul baris demi baris (memudar, naik, sedikit membesar)
+                        if (g) chunk.chunked(3).forEachIndexed { r, row ->
+                            Row(if (b == 0) Modifier else Modifier.revealUp(r * 60), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        } else chunk.forEachIndexed { r, a ->
+                            CatCard(a, if (b == 0) Modifier else Modifier.revealUp(r * 60), from = "list") { open(a, "list") }
+                        }
+                    }
                 }
             }
         }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { shown.take(3).forEach { ListItem(it, eps[it.id]) } }
+    }
+    if (list.isNotEmpty() && (shown.size > limit || more)) {
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
+                .clickable { blocks++; HomeStore.seasonBlocks = blocks }.padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Tampilkan lebih banyak", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+            Spacer(Modifier.width(6.dp))
+            Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(15.dp))
+        }
     }
 
     when {
@@ -516,21 +552,31 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             val top = ep?.rows?.firstOrNull()
+            // NEW: tab kecil merah menempel di sudut kiri atas sampul (sudut luar ikut bulatan sampul)
+            if (top?.isNew == true) Text(
+                "NEW", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = decor.value }
+                    .clip(RoundedCornerShape(topStart = 12.dp, bottomEnd = 9.dp)).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.5.dp),
+            )
+            // tanpa kotak hitam: gradasi gelap dari bawah sampul supaya tulisan Eps / label tetap terbaca
+            if (label != null || top != null) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.5f).graphicsLayer { alpha = decor.value }
+                    // gradasi lembut: naik perlahan dari bening, paling pekat 70% di dasar sampul
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x14000000), 0.65f to Color(0x4D000000), 1f to Color(0xB3000000))),
+            )
             if (label != null) Text(
                 label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
-                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).graphicsLayer { alpha = decor.value }
-                    .clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 7.dp, vertical = 4.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp).graphicsLayer { alpha = decor.value },
             ) else if (top != null) {
                 val t = "Eps ${top.n}"
                 Row(
-                    Modifier.align(Alignment.BottomStart).padding(4.dp).graphicsLayer { alpha = decor.value }.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xD10C0D12)).padding(horizontal = 5.dp, vertical = 4.dp),
+                    Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = decor.value }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Top,
                 ) {
                     Text(
                         t, fontSize = if (t.length > 6) 8.5.sp else 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                         color = if (EpState.watched(a.id, top.n)) PinkWatched else Color.White,
                     )
-                    if (top.isNew) Tag("NEW", NewFg, NewBg, 6f, Modifier.padding(top = 1.dp))
                     if (ep?.tamat == true) Tag("END", Nn.Ok, EndBg, 6f, Modifier.padding(top = 1.dp))
                 }
             }
@@ -675,7 +721,7 @@ private fun SortSheet(cur: String, onPick: (String) -> Unit, onClose: () -> Unit
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 Text("Urutkan", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Musim ini", style = MaterialTheme.typography.bodySmall)
+                Text("New Update Anime", style = MaterialTheme.typography.bodySmall)
             }
             SORTS.forEachIndexed { i, s -> SortOption(i, s, s.key == cur) { onPick(s.key) } }
         }

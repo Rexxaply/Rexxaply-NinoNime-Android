@@ -92,6 +92,8 @@ object HomeStore {
 
     /** Daftar "Musim ini" yang sudah dimuat + halaman berikutnya + posisi gulir Beranda: bertahan selama proses hidup, jadi kembali dari tab lain tidak mengulang dari atas. */
     val season = ArrayList<Anime>()
+    /** Jumlah "blok 3 baris" New Update Anime yang sedang dibuka di Beranda (tombol Tampilkan lebih banyak). */
+    var seasonBlocks = 1
     @Volatile var seasonPage: Int = 1
     @Volatile var seasonMore: Boolean = true
     @Volatile var homeScroll: Int = 0

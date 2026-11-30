@@ -38,6 +38,9 @@ val LocalOpenAnime = compositionLocalOf<(Anime, String) -> Unit> { { _, _ -> } }
 /** Buka halaman kategori: (kind, genreId, judul). kind = "genre" | "movie" | "end" | "season". */
 val LocalOpenCategory = compositionLocalOf<(String, Int, String) -> Unit> { { _, _, _ -> } }
 
+/** Pindah ke tab bilah bawah lewat rutenya (mis. "jadwal" untuk tombol Lihat Jadwal di Beranda). */
+val LocalOpenTab = compositionLocalOf<(String) -> Unit> { { } }
+
 /** Kunci sampul bersama: satu anime bisa tampil di beberapa tempat sekaligus, jadi kunci memuat asal kartunya. */
 fun coverKey(id: Int, from: String) = "cover/$from/$id"
 

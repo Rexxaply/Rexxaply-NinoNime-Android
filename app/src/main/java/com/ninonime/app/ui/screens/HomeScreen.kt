@@ -1,7 +1,10 @@
 package com.ninonime.app.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -77,7 +81,10 @@ fun HomeScreen() {
     val scroll = rememberScrollState(com.ninonime.app.data.HomeStore.homeScroll)
     LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { com.ninonime.app.data.HomeStore.homeScroll = it } }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
-        Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.padding(top = 14.dp).height(34.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
+            NotifBell()
+        }
         Spacer(Modifier.height(22.dp))
         Text(
             buildAnnotatedString {
