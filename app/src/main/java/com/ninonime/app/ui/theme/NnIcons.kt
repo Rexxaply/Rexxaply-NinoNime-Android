@@ -65,6 +65,8 @@ object NnIcons {
         "out" to listOf("M15 4h4v16h-4" to false, "M10 17l5-5-5-5" to false, "M15 12H3" to false),
         "wa" to listOf("M20 11.6a8.1 8.1 0 0 1-12.1 7.1L3.5 20l1.3-4.2A8.1 8.1 0 1 1 20 11.6z" to false, "M9 8.6c0 3 2.4 5.9 5.6 6.4l1-1.4-1.9-1-.9.8a5 5 0 0 1-2.4-2.4l.8-.9-1-1.9z" to false),
         "msg" to listOf("M4 5h16v11H9l-5 4z" to false),
+        "reply" to listOf("M10 8 5 12l5 4" to false, "M5 12h9a5 5 0 0 1 5 5v1" to false),
+        "send" to listOf("M4 12 20 4l-6 16-3-7z" to false, "M11 13l9-9" to false),
         "bell" to listOf("M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" to false, "M10 21h4" to false),
         "check" to listOf("m5 12 4 4 10-10" to false),
         "shield" to listOf("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z" to false),

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,19 +42,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.Comment
+import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
 import com.ninonime.app.data.SavedState
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.agoText
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
+import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -112,10 +118,11 @@ private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
+fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var room by remember(a.id) { mutableIntStateOf(0) }
+    var room by remember(a.id) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
+    var reply by remember(a.id) { mutableStateOf<Comment?>(null) }
     var items by remember(a.id) { mutableStateOf<List<Comment>>(emptyList()) }
     var more by remember(a.id) { mutableStateOf(false) }
     var loading by remember(a.id) { mutableStateOf(true) }
@@ -139,8 +146,8 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
         sending = true
         scope.launch {
             try {
-                val e = Social.addComment(a.id, room, text)
-                if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show() else { text = ""; kick++ }
+                val e = Social.addComment(a, room, text, reply?.id)
+                if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show() else { text = ""; reply = null; kick++ }
             } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Komentar gagal dikirim.", Toast.LENGTH_LONG).show() }
             sending = false
         }
@@ -152,8 +159,9 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
             val n = counts.values.sum()
             if (n > 0) Text("($n)", color = Nn.Mu, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items((0..totalEps).toList(), key = { it }) { r ->
+        val rooms = remember(totalEps, startRoom) { (0..maxOf(totalEps, startRoom)).toList() }
+        LazyRow(state = rememberLazyListState((room - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(rooms, key = { it }) { r ->
                 val on = r == room
                 val shape = RoundedCornerShape(12.dp)
                 val c = counts[r] ?: 0
@@ -161,14 +169,15 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
                     (if (r == 0) "Anime" else "Eps $r") + if (c > 0) " · $c" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     color = if (on) Color.White else Nn.Mu,
                     modifier = Modifier.clip(shape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
-                        .clickable { room = r }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        .clickable { room = r; reply = null }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
+        reply?.let { r -> ReplyBar(r) { reply = null } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NnField(
                 "", text, { if (it.length <= 300) text = it }, Modifier.weight(1f),
-                placeholder = if (room == 0) "Tulis komentar tentang anime ini" else "Tulis komentar untuk episode $room",
+                placeholder = when { reply != null -> "Tulis balasan…"; room == 0 -> "Tulis komentar tentang anime ini"; else -> "Tulis komentar untuk episode $room" },
                 keyboard = KeyboardOptions(imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { send() }),
             )
             val ok = text.isNotBlank() && !sending
@@ -183,7 +192,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
             items.isEmpty() -> Text("Belum ada komentar. Jadilah yang pertama.", style = MaterialTheme.typography.bodySmall)
             else -> {
                 items.forEach { c ->
-                    CommentRow(c) { scope.launch { runCatching { Social.deleteComment(c.id) }; kick++ } }
+                    CommentRow(c, onReply = { reply = c }) { scope.launch { runCatching { Social.deleteComment(c.id) }; kick++ } }
                 }
                 if (more) Text(
                     "Muat komentar lama", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -199,21 +208,140 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CommentRow(c: Comment, onDelete: () -> Unit) {
+internal fun Avatar(name: String, sz: Int = 34) {
+    Box(
+        Modifier.size(sz.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Nn.Red, Color(0xFF7A1A20)))),
+        contentAlignment = Alignment.Center,
+    ) { Text(name.take(1).uppercase(), fontSize = (sz * 0.41f).sp, fontWeight = FontWeight.Bold, color = Color.White) }
+}
+
+/** Kutipan pesan yang dibalas (garis emas di kiri). */
+@Composable
+internal fun ReplyQuote(c: Comment, modifier: Modifier = Modifier) {
+    if (c.replyTo == null) return
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x0FFFFFFF)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(34.dp).background(Nn.Gold.copy(alpha = 0.8f)))
+        Column(Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
+            Text(if (c.replyBody == null) "Pesan" else c.replyName, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1)
+            Text(c.replyBody ?: "Pesan yang dibalas sudah dihapus", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Bilah "Membalas X" di atas kolom tulis, dengan tombol batal. */
+@Composable
+internal fun ReplyBar(c: Comment, onCancel: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(NnIcons.get("reply", 2f), null, tint = Nn.Gold, modifier = Modifier.size(15.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+            Text("Membalas ${if (c.mine) "dirimu sendiri" else c.name}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1)
+            Text(c.body, fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("x", 2.2f), "Batal membalas", tint = Nn.Mu, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(c: Comment, onReply: () -> Unit, onDelete: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Nn.Red, Color(0xFF7A1A20)))),
-            contentAlignment = Alignment.Center,
-        ) { Text(c.name.take(1).uppercase(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Avatar(c.name)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(c.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text(ago(c.at), fontSize = 11.sp, color = Nn.Mu)
             }
+            ReplyQuote(c)
             Text(c.body, fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Soft)
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReply).padding(vertical = 2.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(NnIcons.get("reply", 2f), null, tint = Nn.Mu, modifier = Modifier.size(13.dp))
+                Text("Balas", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu)
+            }
         }
         if (c.mine) Icon(NnIcons.get("trash", 2f), "Hapus komentar", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable(onClick = onDelete))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Komentar terbaru di paling bawah Beranda: ketuk → Info anime, langsung ke ruang komentarnya
+// ---------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun RecentCommentsSection(modifier: Modifier = Modifier) {
+    val open = LocalOpenAnime.current
+    var list by remember { mutableStateOf(Social.recentCache) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { Social.recentComments() }.onSuccess { list = it; Social.recentCache = it; failed = false }.onFailure { if (list == null) failed = true }
+    }
+    Column(modifier.fillMaxWidth().padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Komentar", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 24.sp))
+        val l = list
+        when {
+            l == null && !failed -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall)
+            l.isNullOrEmpty() -> {
+                val shape = RoundedCornerShape(16.dp)
+                Row(
+                    Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(NnIcons.get("msg", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                    Text("Tidak ada komentar", fontSize = 13.sp, color = Nn.Mu)
+                }
+            }
+            else -> l.orEmpty().forEach { c ->
+                val shape = RoundedCornerShape(16.dp)
+                Row(
+                    Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
+                        .clickable { CommentJump.set(c.animeId, c.episode); open(Anime(id = c.animeId, title = c.title, cover = c.cover), "rel") }
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CoverImage(c.cover, c.title, Modifier.size(width = 46.dp, height = 64.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(c.title.ifEmpty { "Anime" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(
+                                if (c.episode > 0) "Eps ${c.episode}" else "Anime", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.RedT,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Red.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(
+                            buildAnnotatedString { withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.SemiBold)) { append(c.name) }; append(": "); append(c.body) },
+                            fontSize = 12.5.sp, lineHeight = 17.sp, color = Nn.Soft, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(ago(c.at), fontSize = 11.sp, color = Nn.Mu)
+                            Text("·", fontSize = 11.sp, color = Nn.Mu)
+                            Icon(NnIcons.get("msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))
+                            Text("${c.total} komentar · Ikut diskusi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tombol chat publik di samping lonceng
+// ---------------------------------------------------------------------------------------------------------------------
+
+@Composable
+fun ChatButton(modifier: Modifier = Modifier) {
+    val openTab = LocalOpenTab.current
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { openTab("chat") }, contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get("msg", 2f), "Chat publik", tint = Nn.Tx, modifier = Modifier.size(20.dp))
     }
 }
 

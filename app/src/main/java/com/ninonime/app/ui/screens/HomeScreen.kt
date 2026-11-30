@@ -83,7 +83,7 @@ fun HomeScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
-            NotifBell()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ChatButton(); NotifBell() }
         }
         Spacer(Modifier.height(22.dp))
         Text(
@@ -99,6 +99,7 @@ fun HomeScreen() {
         )
         Spacer(Modifier.height(24.dp))
         HomeSections()
+        RecentCommentsSection()
         Spacer(Modifier.height(120.dp))
     }
 }

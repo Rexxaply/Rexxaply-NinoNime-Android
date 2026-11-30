@@ -62,6 +62,7 @@ import com.ninonime.app.ui.auth.GateScreen
 import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
 import com.ninonime.app.ui.screens.DetailScreen
+import com.ninonime.app.ui.screens.ChatScreen
 import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
 import androidx.compose.material3.CircularProgressIndicator
@@ -112,7 +113,7 @@ fun App() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val inDetail = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
+    val inDetail = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat"     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
     // tab lain → Beranda, Beranda → tekan sekali lagi untuk keluar.
@@ -171,7 +172,10 @@ fun App() {
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
             },
-            LocalOpenTab provides { r: String -> Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) } },
+            LocalOpenTab provides { r: String ->
+                if (r == "chat") { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("chat") }
+                else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
+            },
         ) {
         NavHost(
             nav, startDestination = Tab.Home.route,
@@ -194,6 +198,11 @@ fun App() {
                 } }
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "chat",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+            ) { ChatScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
                 enterTransition = { fadeIn(tween(FLY_FADE)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
@@ -249,4 +258,4 @@ private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat"

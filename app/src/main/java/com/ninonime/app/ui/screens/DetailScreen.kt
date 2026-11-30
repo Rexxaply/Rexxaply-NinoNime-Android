@@ -78,6 +78,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.R
+import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.AnimeCache
@@ -147,6 +148,15 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
     LaunchedEffect(id) { delay(1500); intro = false }
 
     val list = rememberLazyListState()
+    // dibuka dari "Komentar" di Beranda: langsung ke ruang komentar anime/episode itu
+    val jump = remember(id) { CommentJump.take(id) }
+    LaunchedEffect(id, full) {
+        if (jump == null || !full) return@LaunchedEffect
+        delay(650)                                         // tunggu halaman mendarat & daftar episode terisi
+        val n = list.layoutInfo.totalItemsCount
+        if (n >= 2) list.animateScrollToItem(n - 2)        // "comments" selalu tepat sebelum "related"
+    }
+
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // jarak gulir hero (px); setelah hero lewat dianggap sangat jauh. Dibaca di fase gambar → tanpa komposisi ulang tiap frame
@@ -218,7 +228,7 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE),
                         )
                     }
-                    item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE)) }
+                    item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE), startRoom = jump ?: 0) }
                     item(key = "related") { RelatedSection(related) { open(it, "rel") } }
                 }
             }

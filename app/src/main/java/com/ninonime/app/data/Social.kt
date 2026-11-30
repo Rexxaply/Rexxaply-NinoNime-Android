@@ -16,7 +16,25 @@ data class SavedState(val saved: Boolean = false, val notify: Boolean = false)
 
 data class Notif(val id: Long, val title: String, val body: String, val animeId: Int?, val episode: Int?, val cover: String, val read: Boolean, val at: Long?)
 
-data class Comment(val id: Long, val body: String, val name: String, val at: Long?, val mine: Boolean)
+/** Komentar anime/episode atau pesan chat publik. [replyTo] = id pesan yang dibalas (+ nama & isi singkatnya). */
+data class Comment(
+    val id: Long, val body: String, val name: String, val at: Long?, val mine: Boolean,
+    val replyTo: Long? = null, val replyName: String = "", val replyBody: String? = null,
+)
+
+/** Komentar terbaru untuk Beranda: [episode] 0 = komentar anime, [total] = jumlah komentar di ruang itu. */
+data class RecentComment(
+    val id: Long, val body: String, val name: String, val at: Long?, val animeId: Int, val episode: Int,
+    val title: String, val cover: String, val total: Int,
+)
+
+/** Lompatan dari daftar komentar Beranda ke ruang komentar di Info anime (dibaca sekali oleh DetailScreen). */
+object CommentJump {
+    private var anime: Int? = null
+    private var ep = 0
+    fun set(animeId: Int, episode: Int) { anime = animeId; ep = episode }
+    fun take(animeId: Int): Int? = if (anime == animeId) ep.also { anime = null } else null
+}
 
 /**
  * Simpan (♡) + lonceng, kotak notifikasi, dan komentar. Semua lewat fungsi RPC di supabase/nn-social.sql
@@ -26,6 +44,9 @@ object Social {
     /** Jumlah notifikasi belum dibaca (titik merah di lonceng dekat logo). */
     var unread by mutableIntStateOf(0)
         private set
+
+    /** Komentar terbaru terakhir yang dimuat (Beranda langsung tampil saat dibuka lagi). */
+    var recentCache: List<RecentComment>? = null
 
     private fun JsonObject.lng(k: String): Long? = (this[k] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOrNull
@@ -67,7 +88,21 @@ object Social {
     suspend fun comments(animeId: Int, episode: Int, before: Long? = null): List<Comment> =
         rows(Supa.rpc("nn_comment_list", buildJsonObject {
             put("p_anime", animeId); put("p_episode", episode); if (before != null) put("p_before", before)
-        })).map { Comment(it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs), it.bool("mine")) }
+        })).map(::commentOf)
+
+    private fun commentOf(it: JsonObject) = Comment(
+        it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs), it.bool("mine"),
+        it.lng("reply_to"), it.str("reply_name").orEmpty(), it.str("reply_body"),
+    )
+
+    /** Komentar terbaru dari semua anime & episode (bagian "Komentar" di paling bawah Beranda). */
+    suspend fun recentComments(limit: Int = 10): List<RecentComment> =
+        rows(Supa.rpc("nn_comment_recent", buildJsonObject { put("p_limit", limit) })).map {
+            RecentComment(
+                it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs),
+                it.int("anime_id") ?: 0, it.int("episode") ?: 0, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.int("total") ?: 1,
+            )
+        }
 
     /** Jumlah komentar per ruang: kunci 0 = anime, 1.. = episode. */
     suspend fun commentCounts(animeId: Int): Map<Int, Int> {
@@ -76,8 +111,25 @@ object Social {
     }
 
     /** Kirim komentar. Mengembalikan pesan galat dari server (mis. jeda 5 detik), atau null bila berhasil. */
-    suspend fun addComment(animeId: Int, episode: Int, body: String): String? =
-        Supa.rpc("nn_comment_add", buildJsonObject { put("p_anime", animeId); put("p_episode", episode); put("p_body", body.trim()) }).obj()?.str("error")
+    suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null): String? =
+        Supa.rpc("nn_comment_add", buildJsonObject {
+            put("p_anime", a.id); put("p_episode", episode); put("p_body", body.trim())
+            if (a.title.isNotEmpty()) put("p_title", a.title)
+            if (a.cover.isNotEmpty()) put("p_cover", a.cover)
+            if (replyTo != null) put("p_reply", replyTo)
+        }).obj()?.str("error")
 
     suspend fun deleteComment(id: Long) { Supa.rpc("nn_comment_delete", buildJsonObject { put("p_id", id) }) }
+
+    // ---------- Chat publik ----------
+    /** Pesan chat urut lama → baru. [after] = ambil yang lebih baru dari id ini; [before] = pesan lama. */
+    suspend fun chat(after: Long? = null, before: Long? = null): List<Comment> =
+        rows(Supa.rpc("nn_chat_list", buildJsonObject {
+            if (after != null) put("p_after", after); if (before != null) put("p_before", before)
+        })).map(::commentOf)
+
+    suspend fun sendChat(body: String, replyTo: Long? = null): String? =
+        Supa.rpc("nn_chat_add", buildJsonObject { put("p_body", body.trim()); if (replyTo != null) put("p_reply", replyTo) }).obj()?.str("error")
+
+    suspend fun deleteChat(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }
 }
