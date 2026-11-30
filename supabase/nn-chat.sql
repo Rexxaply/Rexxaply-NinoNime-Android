@@ -10,19 +10,57 @@ alter table public.nn_comments add column if not exists anime_cover text;
 alter table public.nn_comments add column if not exists reply_to bigint references public.nn_comments (id) on delete set null;
 create index if not exists nn_comments_recent_idx on public.nn_comments (id desc) where not hidden;
 
--- daftar komentar satu ruang (sama seperti sebelumnya, ditambah info balasan)
+-- nama & foto profil: profil Ninokuu (nama, foto) → username NinoNime → "pengguna" (sama dengan nama tampilan di aplikasi)
+create or replace function public.nn_uname(p uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce(nullif(btrim((select pr.name from public.profiles pr where pr.id = p)), ''),
+                  (select np.username from public.nn_profiles np where np.user_id = p), 'pengguna');
+$$;
+create or replace function public.nn_uavatar(p uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select pr.avatar_path from public.profiles pr where pr.id = p;
+$$;
+create or replace function public.nn_uverified(p uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select pr.verified from public.profiles pr where pr.id = p), false);
+$$;
+revoke all on function public.nn_uname(uuid), public.nn_uavatar(uuid), public.nn_uverified(uuid) from public, anon, authenticated;
+
+-- utas balasan ala Instagram: root_id = komentar utama tempat semua balasannya dikumpulkan
+alter table public.nn_comments add column if not exists root_id bigint references public.nn_comments (id) on delete cascade;
+create index if not exists nn_comments_root_idx on public.nn_comments (root_id, id) where root_id is not null;
+-- balasan lama (sebelum ada root_id): ikuti rantai reply_to sampai komentar utama
+with recursive ch as (
+  select id, id as root from public.nn_comments where reply_to is null
+  union all
+  select c.id, ch.root from public.nn_comments c join ch on c.reply_to = ch.id
+)
+update public.nn_comments c set root_id = ch.root from ch
+where c.id = ch.id and c.reply_to is not null and c.root_id is distinct from ch.root;
+
+-- komentar utama satu ruang (terbaru dulu) + jumlah balasannya; balasan dimuat lewat nn_comment_replies
 create or replace function public.nn_comment_list(p_anime bigint, p_episode int default 0, p_before bigint default null, p_limit int default 30)
 returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(x order by x.id desc), '[]'::json) from (
-    select c.id, c.body, c.created_at, c.episode, coalesce(p.username, 'pengguna') as name,
-           (c.user_id = auth.uid()) as mine,
-           c.reply_to, coalesce(rp.username, 'pengguna') as reply_name, r.body as reply_body
+    select c.id, c.body, c.created_at, c.episode, public.nn_uname(c.user_id) as name, public.nn_uavatar(c.user_id) as avatar,
+           public.nn_uverified(c.user_id) as verified, (c.user_id = auth.uid()) as mine,
+           (select count(*) from public.nn_comments r where r.root_id = c.id and not r.hidden) as replies
     from public.nn_comments c
-    left join public.nn_profiles p on p.user_id = c.user_id
-    left join public.nn_comments r on r.id = c.reply_to and not r.hidden
-    left join public.nn_profiles rp on rp.user_id = r.user_id
-    where c.anime_id = p_anime and c.episode = p_episode and not c.hidden and (p_before is null or c.id < p_before)
+    where c.anime_id = p_anime and c.episode = p_episode and c.root_id is null and not c.hidden
+      and (p_before is null or c.id < p_before)
     order by c.id desc limit least(greatest(p_limit, 1), 50)) x;
+$$;
+
+-- semua balasan satu komentar utama (lama → baru); reply_name = orang yang dibalas (untuk @nama)
+create or replace function public.nn_comment_replies(p_root bigint)
+returns json language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x order by x.id), '[]'::json) from (
+    select c.id, c.body, c.created_at, c.episode, public.nn_uname(c.user_id) as name, public.nn_uavatar(c.user_id) as avatar,
+           public.nn_uverified(c.user_id) as verified, (c.user_id = auth.uid()) as mine, c.reply_to, c.root_id,
+           (select public.nn_uname(p.user_id) from public.nn_comments p where p.id = c.reply_to) as reply_name
+    from public.nn_comments c
+    where c.root_id = p_root and not c.hidden
+    order by c.id limit 300) x;
 $$;
 
 -- komentar terbaru dari semua anime & episode (bagian "Komentar" di paling bawah Beranda)
@@ -30,9 +68,9 @@ create or replace function public.nn_comment_recent(p_limit int default 10)
 returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(x order by x.id desc), '[]'::json) from (
     select c.id, c.body, c.created_at, c.anime_id, c.episode, coalesce(c.anime_title, '') as title, coalesce(c.anime_cover, '') as cover,
-           coalesce(p.username, 'pengguna') as name,
+           public.nn_uname(c.user_id) as name, public.nn_uavatar(c.user_id) as avatar,
            (select count(*) from public.nn_comments k where k.anime_id = c.anime_id and k.episode = c.episode and not k.hidden) as total
-    from public.nn_comments c left join public.nn_profiles p on p.user_id = c.user_id
+    from public.nn_comments c
     where not c.hidden and c.created_at > now() - interval '60 days'
     order by c.id desc limit least(greatest(p_limit, 1), 30)) x;
 $$;
@@ -42,7 +80,7 @@ drop function if exists public.nn_comment_add(bigint, int, text);
 create or replace function public.nn_comment_add(
   p_anime bigint, p_episode int, p_body text, p_title text default null, p_cover text default null, p_reply bigint default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare v_id bigint; v_last timestamptz; v_hour int; v_owner uuid; v_name text;
+declare v_id bigint; v_last timestamptz; v_hour int; v_owner uuid; v_name text; v_root bigint;
 begin
   if auth.uid() is null then raise exception 'login'; end if;
   if not exists (select 1 from public.nn_keypass k where k.user_id = auth.uid() and not k.revoked) then
@@ -56,12 +94,12 @@ begin
   if btrim(coalesce(p_body, '')) = '' then return json_build_object('error', 'Komentar kosong'); end if;
   -- balasan harus ke komentar di ruang yang sama
   if p_reply is not null then
-    select user_id into v_owner from public.nn_comments
+    select user_id, coalesce(root_id, id) into v_owner, v_root from public.nn_comments
     where id = p_reply and anime_id = p_anime and episode = coalesce(p_episode, 0) and not hidden;
-    if not found then p_reply := null; end if;
+    if not found then p_reply := null; v_root := null; end if;
   end if;
-  insert into public.nn_comments (user_id, anime_id, episode, body, anime_title, anime_cover, reply_to)
-  values (auth.uid(), p_anime, coalesce(p_episode, 0), left(btrim(p_body), 300), left(p_title, 300), left(p_cover, 1000), p_reply)
+  insert into public.nn_comments (user_id, anime_id, episode, body, anime_title, anime_cover, reply_to, root_id)
+  values (auth.uid(), p_anime, coalesce(p_episode, 0), left(btrim(p_body), 300), left(p_title, 300), left(p_cover, 1000), p_reply, v_root)
   returning id into v_id;
   -- judul & sampul terbaru dipakai semua komentar ruang itu (komentar lama ikut tampil rapi di Beranda)
   if p_title is not null then
@@ -70,7 +108,7 @@ begin
   end if;
   -- beri tahu pemilik komentar yang dibalas
   if p_reply is not null and v_owner is not null and v_owner <> auth.uid() then
-    select coalesce(username, 'Seseorang') into v_name from public.nn_profiles where user_id = auth.uid();
+    v_name := public.nn_uname(auth.uid());
     insert into public.nn_notifications (user_id, title, body, anime_id, cover)
     values (v_owner, left(coalesce(v_name, 'Seseorang') || ' membalas komentarmu', 200),
             left(coalesce(p_title, 'Anime') || case when coalesce(p_episode, 0) > 0 then ' · Eps ' || p_episode else '' end || ': ' || btrim(p_body), 500),
@@ -102,12 +140,11 @@ revoke all on table public.nn_chat from anon, authenticated;
 create or replace function public.nn_chat_list(p_after bigint default null, p_before bigint default null, p_limit int default 50)
 returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(x order by x.id), '[]'::json) from (
-    select m.id, m.body, m.created_at, coalesce(p.username, 'pengguna') as name, (m.user_id = auth.uid()) as mine,
-           m.reply_to, coalesce(rp.username, 'pengguna') as reply_name, r.body as reply_body
+    select m.id, m.body, m.created_at, public.nn_uname(m.user_id) as name, public.nn_uavatar(m.user_id) as avatar,
+           public.nn_uverified(m.user_id) as verified, (m.user_id = auth.uid()) as mine,
+           m.reply_to, public.nn_uname(r.user_id) as reply_name, r.body as reply_body
     from public.nn_chat m
-    left join public.nn_profiles p on p.user_id = m.user_id
     left join public.nn_chat r on r.id = m.reply_to and not r.hidden
-    left join public.nn_profiles rp on rp.user_id = r.user_id
     where not m.hidden and m.created_at > now() - interval '30 days'
       and (p_after is null or m.id > p_after) and (p_before is null or m.id < p_before)
     order by m.id desc limit least(greatest(p_limit, 1), 100)) x;
@@ -133,7 +170,7 @@ begin
   end if;
   insert into public.nn_chat (user_id, body, reply_to) values (auth.uid(), left(btrim(p_body), 300), p_reply) returning id into v_id;
   if p_reply is not null and v_owner is not null and v_owner <> auth.uid() then
-    select coalesce(username, 'Seseorang') into v_name from public.nn_profiles where user_id = auth.uid();
+    v_name := public.nn_uname(auth.uid());
     insert into public.nn_notifications (user_id, title, body)
     values (v_owner, left(coalesce(v_name, 'Seseorang') || ' membalas pesanmu di chat publik', 200), left(btrim(p_body), 500));
   end if;
@@ -155,7 +192,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'nn_comment_list(bigint,int,bigint,int)', 'nn_comment_recent(int)', 'nn_comment_add(bigint,int,text,text,text,bigint)',
+    'nn_comment_list(bigint,int,bigint,int)', 'nn_comment_replies(bigint)', 'nn_comment_recent(int)', 'nn_comment_add(bigint,int,text,text,text,bigint)',
     'nn_chat_list(bigint,bigint,int)', 'nn_chat_add(text,bigint)', 'nn_chat_delete(bigint)']
   loop
     execute format('revoke all on function public.%s from public, anon', f);

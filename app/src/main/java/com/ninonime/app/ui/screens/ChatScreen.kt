@@ -100,14 +100,17 @@ fun ChatScreen(onBack: () -> Unit) {
     }
 
     // muat awal + ambil pesan baru berkala
+    LaunchedEffect(Unit) { if (Social.myAvatar.isEmpty()) Social.refreshMyAvatar() }
     LaunchedEffect(kick) {
         loading = msgs.isEmpty(); err = null
         try {
             val l = Social.chat(); msgs.clear(); msgs.addAll(l); older = l.size >= 50
-            if (msgs.isNotEmpty()) list.scrollToItem(msgs.lastIndex)
         } catch (e: Exception) { err = e.message ?: "Chat belum bisa dimuat." }
+        // matikan loading DULU: daftar pesan baru dipasang setelah ini, dan scrollToItem menunggu daftar itu tampil
+        // (sebelumnya urutannya terbalik → layar tertahan di loading saat chat sudah berisi pesan)
         loading = false
         if (err != null) return@LaunchedEffect
+        if (msgs.isNotEmpty()) list.scrollToItem(msgs.lastIndex)
         while (true) {
             delay(4_000)
             val atEnd = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= msgs.lastIndex - 1 } ?: true
@@ -250,11 +253,11 @@ private fun Bubble(m: Comment, head: Boolean, picked: Boolean, onTap: () -> Unit
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
     ) {
         if (!mine) {
-            if (head) Avatar(m.name, 30) else Spacer(Modifier.size(30.dp, 1.dp))
+            if (head) Avatar(m.name, m.avatar, 30) else Spacer(Modifier.size(30.dp, 1.dp))
             Spacer(Modifier.size(8.dp))
         }
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            if (head && !mine) Text(m.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+            if (head) NameLine(m, 12f, if (mine) Nn.Tx else Nn.Gold, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 3.dp))
             Column(
                 Modifier.widthIn(max = 280.dp).clip(shape)
                     .background(if (mine) Nn.Red.copy(alpha = 0.22f) else Nn.S1)
@@ -273,6 +276,10 @@ private fun Bubble(m: Comment, head: Boolean, picked: Boolean, onTap: () -> Unit
                     Text(agoShort(m.at), fontSize = 11.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 4.dp))
                 }
             }
+        }
+        if (mine) {
+            Spacer(Modifier.size(8.dp))
+            if (head) Avatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, 30) else Spacer(Modifier.size(30.dp, 1.dp))
         }
     }
 }

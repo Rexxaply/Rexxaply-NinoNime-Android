@@ -2,6 +2,7 @@ package com.ninonime.app.data
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +21,10 @@ data class Notif(val id: Long, val title: String, val body: String, val animeId:
 data class Comment(
     val id: Long, val body: String, val name: String, val at: Long?, val mine: Boolean,
     val replyTo: Long? = null, val replyName: String = "", val replyBody: String? = null,
+    /** Foto profil Ninokuu (alamat lengkap) atau kosong; [verified] = centang profil. */
+    val avatar: String = "", val verified: Boolean = false,
+    /** Komentar utama: jumlah balasannya. Balasan: [rootId] = komentar utama utasnya. */
+    val replies: Int = 0, val rootId: Long? = null,
 )
 
 /** Komentar terbaru untuk Beranda: [episode] 0 = komentar anime, [total] = jumlah komentar di ruang itu. */
@@ -44,6 +49,16 @@ object Social {
     /** Jumlah notifikasi belum dibaca (titik merah di lonceng dekat logo). */
     var unread by mutableIntStateOf(0)
         private set
+
+    /** Foto profil sendiri (profil Ninokuu) untuk kolom komentar; "" = belum ada/ belum dimuat. */
+    var myAvatar by mutableStateOf("")
+        private set
+
+    suspend fun refreshMyAvatar() {
+        val id = Supa.session?.userId ?: return
+        runCatching { Supa.rest("profiles?id=eq.$id&select=avatar_path").firstObj()?.str("avatar_path") }.getOrNull()
+            ?.takeIf { it.isNotBlank() }?.let { myAvatar = Supa.publicUrl("avatars", it) }
+    }
 
     /** Komentar terbaru terakhir yang dimuat (Beranda langsung tampil saat dibuka lagi). */
     var recentCache: List<RecentComment>? = null
@@ -93,7 +108,13 @@ object Social {
     private fun commentOf(it: JsonObject) = Comment(
         it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs), it.bool("mine"),
         it.lng("reply_to"), it.str("reply_name").orEmpty(), it.str("reply_body"),
+        it.str("avatar")?.takeIf { p -> p.isNotBlank() }?.let { p -> Supa.publicUrl("avatars", p) }.orEmpty(), it.bool("verified"),
+        it.int("replies") ?: 0, it.lng("root_id"),
     )
+
+    /** Semua balasan satu komentar utama, lama → baru (utas ala Instagram). */
+    suspend fun commentReplies(rootId: Long): List<Comment> =
+        rows(Supa.rpc("nn_comment_replies", buildJsonObject { put("p_root", rootId) })).map(::commentOf)
 
     /** Komentar terbaru dari semua anime & episode (bagian "Komentar" di paling bawah Beranda). */
     suspend fun recentComments(limit: Int = 10): List<RecentComment> =
