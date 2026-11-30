@@ -1,11 +1,6 @@
 package com.ninonime.app.ui.screens
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -409,10 +404,7 @@ fun ChatScreen(onBack: () -> Unit) {
 
             // tombol turun ke bawah (muncul saat menggulir ke atas), dengan jumlah pesan baru
             val away by remember { derivedStateOf { list.firstVisibleItemIndex > 3 } }
-            AnimatedVisibility(
-                away && !loading, enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut() + scaleOut(targetScale = 0.7f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
-            ) {
+            if (away && !loading) Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)) {
                 Box {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(Nn.S2).border(1.dp, Nn.Line, CircleShape)
