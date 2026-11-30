@@ -237,8 +237,10 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Backdrop(
             a, Modifier.matchParentSize().graphicsLayer {
-                translationY = off() * 0.5f
-                scaleX = 1.15f; scaleY = 1.15f; transformOrigin = TransformOrigin(0.5f, 0f)
+                val o = off()
+                translationY = o * 0.6f
+                val z = 1.22f + (o / 1400f).coerceIn(0f, 0.12f)
+                scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0.5f, 0f)
             },
         )
         Column(
@@ -287,7 +289,7 @@ private fun Backdrop(a: Anime, modifier: Modifier) {
     val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else a.cover.ifEmpty { null }
     Box(modifier.background(Nn.S1)) {
         if (model != null) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(model).size(48, 68).build(), contentDescription = null,
+            model = ImageRequest.Builder(ctx).data(model).size(24, 34).build(), contentDescription = null,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Low,
             colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) }),
         )

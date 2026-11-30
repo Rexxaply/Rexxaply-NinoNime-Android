@@ -467,22 +467,22 @@ private fun SeasonSection() {
         loading = false
     }
 
-    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-        Column {
-            Text("New Update Anime", style = BigTitle)
-            Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { openTab("jadwal") }.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Lihat Jadwal", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
-                Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(14.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("New Update", style = BigTitle.copy(fontSize = 20.sp, lineHeight = 24.sp), maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1)
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { openTab("jadwal") }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Lihat Jadwal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
+                    Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(13.dp))
+                }
             }
-            SqBtn("sort", "Urutkan") { sheet = true }
-            SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
         }
+        SqBtn("sort", "Urutkan") { sheet = true }
+        SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
     }
 
     val eps = remember(list.size) { list.associate { it.id to episodeSummary(it) } }
@@ -721,7 +721,7 @@ private fun SortSheet(cur: String, onPick: (String) -> Unit, onClose: () -> Unit
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 Text("Urutkan", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("New Update Anime", style = MaterialTheme.typography.bodySmall)
+                Text("New Update", style = MaterialTheme.typography.bodySmall)
             }
             SORTS.forEachIndexed { i, s -> SortOption(i, s, s.key == cur) { onPick(s.key) } }
         }
