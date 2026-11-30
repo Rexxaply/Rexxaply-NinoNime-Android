@@ -12,6 +12,9 @@ SUPABASE_ANON_KEY = "sb_publishable_uXYQxNec4Lp46GcWlm2phf_5vK4c5pC"
 PUBLIC_BASE = "https://stiker.ninokuu.site"
 MAX_BYTES = "150000"
 MAX_PER_USER = "300"
+MAX_PHOTO_BYTES = "600000"
+MAX_CHAT_PHOTOS = "300"
+MAX_COMMENT_PHOTOS = "500"
 
 [[r2_buckets]]
 binding = "STICKERS"

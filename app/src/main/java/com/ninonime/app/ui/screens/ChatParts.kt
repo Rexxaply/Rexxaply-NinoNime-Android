@@ -191,13 +191,21 @@ internal fun ChatQuote(m: ChatMsg, onTap: () -> Unit) {
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 9.dp, vertical = 5.dp)) {
             Text(if (gone) "Pesan" else m.replyName.orEmpty(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                when { gone -> "Pesan yang dibalas sudah dihapus"; m.replySticker != null -> "Stiker"; else -> m.replyBody.orEmpty() },
+                when {
+                    gone -> "Pesan yang dibalas sudah dihapus"
+                    m.replySticker != null -> "Stiker"
+                    m.replyPhoto != null -> m.replyBody?.takeIf { it.isNotBlank() } ?: "Foto"
+                    else -> m.replyBody.orEmpty()
+                },
                 fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         if (m.replySticker != null) AsyncImage(
             StickerConfig.url(m.replySticker), null, contentScale = ContentScale.Fit,
             modifier = Modifier.padding(end = 6.dp).size(32.dp),
+        ) else if (m.replyPhoto != null) AsyncImage(
+            StickerConfig.url(m.replyPhoto), null, contentScale = ContentScale.Crop,
+            modifier = Modifier.padding(end = 6.dp).size(32.dp).clip(RoundedCornerShape(6.dp)),
         )
     }
 }
@@ -212,9 +220,13 @@ internal fun ChatReplyBar(m: ChatMsg, onCancel: () -> Unit) {
         Box(Modifier.width(3.dp).height(44.dp).background(Nn.Gold))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 5.dp)) {
             Text(if (m.mine) "Membalas dirimu sendiri" else "Membalas ${m.name}", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (m.sticker != null) "Stiker" else m.body, fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when { m.sticker != null -> "Stiker"; m.photo != null && m.body.isBlank() -> "Foto"; else -> m.body },
+                fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         if (m.sticker != null) AsyncImage(StickerConfig.url(m.sticker), null, contentScale = ContentScale.Fit, modifier = Modifier.size(36.dp))
+        else if (m.photo != null) AsyncImage(m.photo.url, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
         Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("x", 2.2f), "Batal membalas", tint = Nn.Mu, modifier = Modifier.size(15.dp))
         }
@@ -242,7 +254,7 @@ internal fun StickerImage(key: String, sz: Int, modifier: Modifier = Modifier) {
 @Composable
 internal fun ChatBubble(
     m: ChatMsg, head: Boolean, me: String?, picked: Boolean, flash: Boolean,
-    onTap: () -> Unit, onSticker: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
+    onTap: () -> Unit, onSticker: () -> Unit, onPhoto: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
     onQuote: () -> Unit, onName: () -> Unit, onTag: (AnimeTag) -> Unit,
 ) {
     val mine = m.mine
@@ -320,18 +332,26 @@ internal fun ChatBubble(
                                 when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); mine -> Nn.RedT.copy(alpha = 0.28f); else -> Nn.Line },
                                 shape,
                             )
-                            .clickable(onClick = onTap).padding(horizontal = 12.dp, vertical = 8.dp),
+                            .clickable(onClick = onTap).padding(if (m.photo != null) 4.dp else 0.dp)
+                            .padding(horizontal = if (m.photo != null) 0.dp else 12.dp, vertical = if (m.photo != null) 0.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         ChatQuote(m, onQuote)
-                        Text(chatText(m.body, m.tags, me, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Tx)
-                        Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
+                        m.photo?.let { p -> PhotoBox(p, 270.dp, onPhoto) }
+                        if (m.body.isNotBlank()) Text(
+                            chatText(m.body, m.tags, me, onTag), fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Tx,
+                            modifier = Modifier.padding(horizontal = if (m.photo != null) 8.dp else 0.dp),
+                        )
+                        Text(
+                            clock(m.at), fontSize = 10.sp, color = Nn.Mu,
+                            modifier = Modifier.align(Alignment.End).padding(end = if (m.photo != null) 8.dp else 0.dp, bottom = if (m.photo != null) 4.dp else 0.dp),
+                        )
                     }
                 }
                 AnimatedVisibility(picked, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChatAction("reply", "Balas", Nn.Tx, onReply)
-                        if (m.sticker == null) ChatAction("copy", "Salin", Nn.Tx, onCopy)
+                        if (m.body.isNotBlank()) ChatAction("copy", "Salin", Nn.Tx, onCopy)
                         if (mine) ChatAction("trash", "Hapus", Nn.RedT, onDelete)
                     }
                 }

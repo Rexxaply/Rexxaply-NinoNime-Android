@@ -29,12 +29,14 @@ data class Comment(
     val avatar: String = "", val verified: Boolean = false,
     /** Komentar utama: jumlah balasannya. Balasan: [rootId] = komentar utama utasnya. */
     val replies: Int = 0, val rootId: Long? = null,
+    /** Foto yang dilampirkan (R2), atau null. */
+    val photo: Photo? = null,
 )
 
 /** Komentar terbaru untuk Beranda: [episode] 0 = komentar anime, [total] = jumlah komentar di ruang itu. */
 data class RecentComment(
     val id: Long, val body: String, val name: String, val at: Long?, val animeId: Int, val episode: Int,
-    val title: String, val cover: String, val total: Int,
+    val title: String, val cover: String, val total: Int, val hasPhoto: Boolean = false,
 )
 
 /** Lompatan dari daftar komentar Beranda ke ruang komentar di Info anime (dibaca sekali oleh DetailScreen). */
@@ -123,6 +125,7 @@ object Social {
         it.lng("reply_to"), it.str("reply_name").orEmpty(), it.str("reply_body"),
         it.str("avatar")?.takeIf { p -> p.isNotBlank() }?.let { p -> Supa.publicUrl("avatars", p) }.orEmpty(), it.bool("verified"),
         it.int("replies") ?: 0, it.lng("root_id"),
+        it.str("image_key")?.takeIf { k -> k.isNotBlank() }?.let { k -> Photo(k, it.int("image_w") ?: 0, it.int("image_h") ?: 0) },
     )
 
     /** Semua balasan satu komentar utama, lama → baru (utas ala Instagram). */
@@ -135,6 +138,7 @@ object Social {
             RecentComment(
                 it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs),
                 it.int("anime_id") ?: 0, it.int("episode") ?: 0, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.int("total") ?: 1,
+                !it.str("image_key").isNullOrBlank(),
             )
         }
 
@@ -144,13 +148,24 @@ object Social {
         return o.entries.mapNotNull { (k, v) -> k.toIntOrNull()?.let { n -> ((v as? JsonPrimitive)?.intOrNull)?.let { c -> n to c } } }.toMap()
     }
 
-    /** Kirim komentar. Mengembalikan pesan galat dari server (mis. jeda 5 detik), atau null bila berhasil. */
-    suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null): String? =
+    /**
+     * Kirim komentar (teks dan/atau foto). Foto diunggah ke R2 dulu; bila server menolak, berkasnya dihapus lagi.
+     * Mengembalikan pesan galat dari server (mis. jeda 5 detik), atau null bila berhasil.
+     */
+    suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null, photo: PendingPhoto? = null): String? {
+        val up = photo?.let { Media.upload(it, "comment") }
+        val err = try { postComment(a, episode, body, replyTo, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        if (err != null) up?.let { Media.remove(it.key) }
+        return err
+    }
+
+    private suspend fun postComment(a: Anime, episode: Int, body: String, replyTo: Long?, photo: Photo?): String? =
         Supa.rpc("nn_comment_add", buildJsonObject {
             put("p_anime", a.id); put("p_episode", episode); put("p_body", body.trim())
             if (a.title.isNotEmpty()) put("p_title", a.title)
             if (a.cover.isNotEmpty()) put("p_cover", a.cover)
             if (replyTo != null) put("p_reply", replyTo)
+            if (photo != null) { put("p_image", photo.key); put("p_iw", photo.w); put("p_ih", photo.h) }
         }).obj()?.str("error")
 
     suspend fun deleteComment(id: Long) { Supa.rpc("nn_comment_delete", buildJsonObject { put("p_id", id) }) }

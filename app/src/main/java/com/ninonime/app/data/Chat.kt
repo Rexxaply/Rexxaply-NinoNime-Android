@@ -20,8 +20,9 @@ data class AnimeTag(val id: Int, val title: String)
 data class ChatMsg(
     val id: Long, val body: String, val at: Long?, val mine: Boolean,
     val name: String, val username: String, val avatar: String, val verified: Boolean, val exp: Long, val role: String,
-    val sticker: String? = null, val tags: List<AnimeTag> = emptyList(),
+    val sticker: String? = null, val tags: List<AnimeTag> = emptyList(), val photo: Photo? = null,
     val replyTo: Long? = null, val replyName: String? = null, val replyBody: String? = null, val replySticker: String? = null,
+    val replyPhoto: String? = null,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
 }
@@ -61,7 +62,11 @@ object Chat {
         }.orEmpty(),
         replyTo = o.lng("reply_to"), replyName = o.str("reply_name"), replyBody = o.str("reply_body"),
         replySticker = o.str("reply_sticker")?.takeIf { it.isNotBlank() },
+        photo = photoOf(o), replyPhoto = o.str("reply_image")?.takeIf { it.isNotBlank() },
     )
+
+    private fun photoOf(o: JsonObject): Photo? =
+        o.str("image_key")?.takeIf { it.isNotBlank() }?.let { Photo(it, o.int("image_w") ?: 0, o.int("image_h") ?: 0) }
 
     /** Pesan urut lama → baru. [after] = yang lebih baru dari id ini; [before] = pesan lama sebelum id ini. */
     suspend fun list(after: Long? = null, before: Long? = null, limit: Int = 50): List<ChatMsg> =
@@ -71,8 +76,18 @@ object Chat {
             put("p_limit", limit)
         })).map(::msgOf)
 
-    /** Kirim teks (boleh berisi @username & #judul anime) atau stiker. Mengembalikan pesan galat, atau null bila berhasil. */
-    suspend fun send(body: String, replyTo: Long?, sticker: String? = null, tags: List<AnimeTag> = emptyList()): String? =
+    /**
+     * Kirim teks (boleh berisi @username & #judul anime), stiker, atau foto (+ keterangan). Foto diunggah ke R2 dulu;
+     * bila server menolak pesannya, berkas foto dihapus lagi. Mengembalikan pesan galat, atau null bila berhasil.
+     */
+    suspend fun send(body: String, replyTo: Long?, sticker: String? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null): String? {
+        val up = photo?.let { Media.upload(it, "chat") }
+        val err = try { post(body, replyTo, sticker, tags, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        if (err != null) up?.let { Media.remove(it.key) }
+        return err
+    }
+
+    private suspend fun post(body: String, replyTo: Long?, sticker: String?, tags: List<AnimeTag>, photo: Photo?): String? =
         Supa.rpc("nn_chat_add", buildJsonObject {
             put("p_body", body.trim())
             if (replyTo != null) put("p_reply", replyTo)
@@ -80,6 +95,7 @@ object Chat {
             if (tags.isNotEmpty()) put("p_tags", buildJsonArray {
                 tags.forEach { t -> add(buildJsonObject { put("id", t.id); put("t", t.title) }) }
             })
+            if (photo != null) { put("p_image", photo.key); put("p_iw", photo.w); put("p_ih", photo.h) }
         }).obj()?.str("error")
 
     suspend fun delete(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }

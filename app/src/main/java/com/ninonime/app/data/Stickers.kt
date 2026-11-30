@@ -1,7 +1,5 @@
 package com.ninonime.app.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -9,10 +7,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
 
 /**
  * Stiker chat. Gambar disimpan di Cloudflare R2 lewat Worker perantara (folder cloudflare/sticker-worker):
@@ -38,8 +32,6 @@ data class Sticker(val id: Long, val key: String, val wm: String, val uid: Strin
 }
 
 object Stickers {
-    private val WEBP = "image/webp".toMediaType()
-
     private fun JsonObject.lng(k: String): Long? = (this[k] as? JsonPrimitive)?.longOrNull
     private fun of(o: JsonObject) = Sticker(
         o.lng("id") ?: 0L, o.str("key").orEmpty(), o.str("wm").orEmpty(), o.str("uid").orEmpty(), o.str("owner").orEmpty(),
@@ -71,17 +63,7 @@ object Stickers {
     /** Hapus stiker milik sendiri: katalog dulu, lalu berkas di R2 (gagal hapus berkas tidak mengganggu). */
     suspend fun delete(key: String) {
         Supa.rpc("nn_sticker_delete", buildJsonObject { put("p_key", key) })
-        removeFile(key)
-    }
-
-    private suspend fun removeFile(key: String) {
-        val token = Supa.accessToken() ?: return
-        withContext(Dispatchers.IO) {
-            runCatching {
-                Supa.http.newCall(Request.Builder().url("${StickerConfig.API}/object/$key").delete().header("Authorization", "Bearer $token").build())
-                    .execute().close()
-            }
-        }
+        Media.remove(key)
     }
 
     /**
@@ -89,21 +71,11 @@ object Stickers {
      * Melempar [ApiError] berisi pesan yang siap ditampilkan.
      */
     suspend fun create(webp: ByteArray, wm: String): Sticker {
-        val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk membuat stiker.")
-        val key = withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("${StickerConfig.API}/upload").put(webp.toRequestBody(WEBP))
-                .header("Authorization", "Bearer $token").build()
-            val (code, text) = try {
-                Supa.http.newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
-            } catch (e: IOException) { throw ApiError("Tidak ada koneksi, coba lagi.") }
-            val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-            if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah stiker (HTTP $code).")
-            j?.str("key") ?: throw ApiError("Gagal mengunggah stiker.")
-        }
+        val key = Media.put(webp, "sticker")
         val o = try {
             Supa.rpc("nn_sticker_add", buildJsonObject { put("p_key", key); put("p_wm", wm.trim()) }).obj()
-        } catch (e: Exception) { removeFile(key); throw e }
-        o?.str("error")?.let { removeFile(key); throw ApiError(it) }
+        } catch (e: Exception) { Media.remove(key); throw e }
+        o?.str("error")?.let { Media.remove(key); throw ApiError(it) }
         return o?.let(::of)?.takeIf { it.key.isNotEmpty() } ?: throw ApiError("Gagal menyimpan stiker.")
     }
 }

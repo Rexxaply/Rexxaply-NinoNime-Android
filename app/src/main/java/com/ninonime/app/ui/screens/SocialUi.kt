@@ -30,8 +30,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,13 +62,13 @@ import com.ninonime.app.data.Chat
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
+import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.SavedState
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.agoText
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenTab
-import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
@@ -134,19 +132,18 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var room by remember(a.id) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
-    var reply by remember(a.id) { mutableStateOf<Comment?>(null) }
     var items by remember(a.id) { mutableStateOf<List<Comment>>(emptyList()) }
     var more by remember(a.id) { mutableStateOf(false) }
     var loading by remember(a.id) { mutableStateOf(true) }
     var err by remember(a.id) { mutableStateOf<String?>(null) }
     var counts by remember(a.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-    var text by remember(a.id) { mutableStateOf("") }
-    var sending by remember(a.id) { mutableStateOf(false) }
     var kick by remember(a.id) { mutableIntStateOf(0) }
     // utas balasan ala Instagram: balasan yang sudah dimuat per komentar utama, dan utas yang sedang dibuka
     var threads by remember(a.id, room) { mutableStateOf<Map<Long, List<Comment>>>(emptyMap()) }
     var opened by remember(a.id, room) { mutableStateOf<Set<Long>>(emptySet()) }
-    val composer = remember { BringIntoViewRequester() }
+    // balasan di tempat: kolom tulis muncul tepat di bawah komentar yang dibalas
+    var replying by remember(a.id, room) { mutableStateOf<Comment?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) { if (Social.myAvatar.isEmpty()) Social.refreshMyAvatar() }
     LaunchedEffect(a.id, room, kick) {
@@ -168,32 +165,20 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         }
     }
 
-    fun startReply(c: Comment) {
-        reply = c
-        text = "@${c.name} "
-        scope.launch { composer.bringIntoView() }
-    }
-
-    fun send() {
-        if (sending || text.isBlank()) return
-        val r = reply
-        // "@nama " di depan hanya penanda; nama yang dibalas sudah tersimpan lewat reply_to
-        val body = if (r != null && text.startsWith("@${r.name}")) text.removePrefix("@${r.name}").trim() else text.trim()
-        if (body.isEmpty()) return
-        sending = true
-        scope.launch {
-            try {
-                val e = Social.addComment(a, room, body, r?.id)
-                if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
-                else {
-                    text = ""; reply = null
-                    val root = r?.rootId ?: r?.id
-                    if (root != null) { loadThread(root); counts = counts + (room to (counts[room] ?: 0) + 1) } else kick++
-                }
-            } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Komentar gagal dikirim.", Toast.LENGTH_LONG).show() }
-            sending = false
+    /** Kirim komentar utama ([to] null) atau balasan. true = terkirim. */
+    suspend fun post(text: String, photo: PendingPhoto?, to: Comment?): Boolean = try {
+        val e = Social.addComment(a, room, text, to?.id, photo)
+        if (e != null) { Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show(); false }
+        else {
+            val root = to?.rootId ?: to?.id
+            if (root != null) {
+                replying = null
+                loadThread(root)
+                counts = counts + (room to (counts[room] ?: 0) + 1)
+            } else kick++
+            true
         }
-    }
+    } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Komentar gagal dikirim.", Toast.LENGTH_LONG).show(); false }
 
     fun delete(c: Comment) {
         scope.launch {
@@ -203,6 +188,22 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
                     if (root != null) loadThread(root, open = root in opened) else kick++
                 }
                 .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menghapus.", Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    /** Kolom balasan di bawah komentar [c] (bila sedang dibalas). */
+    @Composable
+    fun InlineReply(c: Comment, indent: Int) {
+        if (replying?.id != c.id) return
+        val bring = remember { BringIntoViewRequester() }
+        LaunchedEffect(c.id) { delay(350); bring.bringIntoView() }   // tunggu keyboard muncul
+        key(c.id) {
+            CommentComposer(
+                placeholder = if (c.mine) "Balas komentarmu…" else "Balas ${c.name}…",
+                onSend = { t, p -> post(t, p, c) },
+                onCancel = { replying = null }, autoFocus = true,
+                modifier = Modifier.padding(start = indent.dp).bringIntoViewRequester(bring),
+            )
         }
     }
 
@@ -222,25 +223,17 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
                     (if (r == 0) "Anime" else "Eps $r") + if (c > 0) " · $c" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     color = if (on) Color.White else Nn.Mu,
                     modifier = Modifier.clip(shape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
-                        .clickable { room = r; reply = null; text = "" }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        .clickable { room = r }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
-        Column(Modifier.bringIntoViewRequester(composer), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            reply?.let { r -> ReplyBar(r) { reply = null; text = "" } }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Avatar(Account.displayName, Social.myAvatar, 36)
-                NnField(
-                    "", text, { if (it.length <= 330) text = it }, Modifier.weight(1f),
-                    placeholder = if (room == 0) "Tambahkan komentar…" else "Komentar untuk episode $room…",
-                    keyboard = KeyboardOptions(imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { send() }),
-                )
-                val ok = text.isNotBlank() && !sending
-                Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(if (ok) Nn.Red else Nn.S2).clickable(enabled = ok) { send() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(NnIcons.get("send", 2f), "Kirim", tint = if (ok) Color.White else Nn.Mu, modifier = Modifier.size(20.dp)) }
-            }
+        // kolom komentar utama (tetap di atas)
+        key(room) {
+            CommentComposer(
+                placeholder = if (room == 0) "Tambahkan komentar…" else "Komentar untuk episode $room…",
+                onSend = { t, p -> post(t, p, null) },
+                leading = { Avatar(Account.displayName, Social.myAvatar, 36) },
+            )
         }
         when {
             loading && items.isEmpty() -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall)
@@ -249,10 +242,22 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
             else -> Column(Modifier.animateContentSize(IosSmooth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 items.forEach { c ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CommentItem(c, small = false, onReply = { startReply(c) }, onDelete = { delete(c) })
+                        CommentItem(
+                            c, small = false, replyingHere = replying?.id == c.id,
+                            onReply = { replying = if (replying?.id == c.id) null else c },
+                            onDelete = { delete(c) }, onPhoto = { viewing = c.photo?.url },
+                        )
+                        InlineReply(c, 48)
                         val isOpen = c.id in opened
                         if (isOpen) threads[c.id].orEmpty().forEach { r ->
-                            Box(Modifier.padding(start = 48.dp)) { CommentItem(r, small = true, onReply = { startReply(r) }, onDelete = { delete(r) }) }
+                            Box(Modifier.padding(start = 48.dp)) {
+                                CommentItem(
+                                    r, small = true, replyingHere = replying?.id == r.id,
+                                    onReply = { replying = if (replying?.id == r.id) null else r },
+                                    onDelete = { delete(r) }, onPhoto = { viewing = r.photo?.url },
+                                )
+                            }
+                            InlineReply(r, 88)
                         }
                         if (c.replies > 0) Row(
                             Modifier.padding(start = 48.dp).clip(RoundedCornerShape(8.dp))
@@ -279,6 +284,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
             }
         }
     }
+    viewing?.let { u -> PhotoViewer(u) { viewing = null } }
 }
 
 /** Foto profil bulat; tanpa foto → huruf awal nama di atas gradasi merah. */
@@ -304,26 +310,9 @@ internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifie
     }
 }
 
-/** Bilah "Membalas @nama" di atas kolom tulis, dengan tombol batal. */
-@Composable
-internal fun ReplyBar(c: Comment, onCancel: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S1).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            buildAnnotatedString { append("Membalas "); withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.SemiBold)) { append(if (c.mine) "dirimu sendiri" else "@${c.name}") } },
-            fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("x", 2.2f), "Batal membalas", tint = Nn.Mu, modifier = Modifier.size(15.dp))
-        }
-    }
-}
-
 /** Satu komentar gaya Instagram: foto, nama · waktu, isi (balasan diawali @nama), lalu "Balas". */
 @Composable
-private fun CommentItem(c: Comment, small: Boolean, onReply: () -> Unit, onDelete: () -> Unit) {
+private fun CommentItem(c: Comment, small: Boolean, replyingHere: Boolean, onReply: () -> Unit, onDelete: () -> Unit, onPhoto: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Avatar(c.name, c.avatar, if (small) 28 else 36)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -331,17 +320,21 @@ private fun CommentItem(c: Comment, small: Boolean, onReply: () -> Unit, onDelet
                 NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false))
                 Text(ago(c.at), fontSize = 12.sp, color = Nn.Mu)
             }
-            Text(
+            // @nama hanya saat membalas sebuah balasan (membalas komentar utama tidak perlu, seperti Instagram)
+            val tag = c.replyTo != null && c.replyTo != c.rootId && c.replyName.isNotEmpty()
+            if (tag || c.body.isNotBlank()) Text(
                 buildAnnotatedString {
-                    // @nama hanya saat membalas sebuah balasan (membalas komentar utama tidak perlu, seperti Instagram)
-                    if (c.replyTo != null && c.replyTo != c.rootId && c.replyName.isNotEmpty())
-                        withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.SemiBold)) { append("@${c.replyName} ") }
+                    if (tag) withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.SemiBold)) { append("@${c.replyName} ") }
                     append(c.body)
                 },
                 fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Soft,
             )
+            c.photo?.let { p -> PhotoBox(p, if (small) 200.dp else 240.dp, onPhoto, Modifier.padding(top = 4.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 2.dp)) {
-                Text("Balas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu, modifier = Modifier.clickable(onClick = onReply))
+                Text(
+                    "Balas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (replyingHere) Nn.Gold else Nn.Mu,
+                    modifier = Modifier.clickable(onClick = onReply),
+                )
                 if (c.mine) Text("Hapus", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu, modifier = Modifier.clickable(onClick = onDelete))
             }
         }
@@ -393,7 +386,11 @@ fun RecentCommentsSection(modifier: Modifier = Modifier) {
                             )
                         }
                         Text(
-                            buildAnnotatedString { withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.SemiBold)) { append(c.name) }; append(": "); append(c.body) },
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.SemiBold)) { append(c.name) }; append(": ")
+                                if (c.hasPhoto) withStyle(SpanStyle(color = Nn.Gold)) { append(if (c.body.isBlank()) "Foto" else "Foto · ") }
+                                append(c.body)
+                            },
                             fontSize = 12.5.sp, lineHeight = 17.sp, color = Nn.Soft, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

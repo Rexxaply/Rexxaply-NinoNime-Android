@@ -73,6 +73,7 @@ import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.UserHit
@@ -183,6 +184,9 @@ fun ChatScreen(onBack: () -> Unit) {
     val tags = remember { mutableStateListOf<AnimeTag>() }
     var reply by remember { mutableStateOf<ChatMsg?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<PendingPhoto?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }
+    val picker = rememberPhotoPicker { photo = it }
     var stickers by remember { mutableStateOf(false) }
     var stickerOpt by remember { mutableStateOf<String?>(null) }
     var userStickers by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -298,15 +302,16 @@ fun ChatScreen(onBack: () -> Unit) {
 
     fun send(sticker: Sticker? = null) {
         val body = if (sticker == null) input.text.trim() else ""
-        if (sending || (sticker == null && body.isEmpty())) return
+        val pic = if (sticker == null) photo else null
+        if (sending || (sticker == null && body.isEmpty() && pic == null)) return
         sending = true
         scope.launch {
             try {
                 val t = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
-                val e = Chat.send(body, reply?.id, sticker?.key, t)
+                val e = Chat.send(body, reply?.id, sticker?.key, t, pic)
                 if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
                 else {
-                    if (sticker == null) { input = TextFieldValue(""); tags.clear() }
+                    if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null }
                     reply = null; newFrom = null; picked = null
                     runCatching { Chat.list(after = msgs.lastOrNull()?.id, limit = 100) }.onSuccess { merge(it) }
                     settle(); list.animateScrollToItem(0)
@@ -371,6 +376,7 @@ fun ChatScreen(onBack: () -> Unit) {
                                     m, row.head, me, picked == m.id, flash == m.id,
                                     onTap = { picked = if (picked == m.id) null else m.id },
                                     onSticker = { picked = null; stickerOpt = m.sticker },
+                                    onPhoto = { picked = null; viewing = m.photo?.url },
                                     onReply = { startReply(m) },
                                     onCopy = { clip.setText(AnnotatedString(m.body)); picked = null; Toast.makeText(ctx, "Disalin", Toast.LENGTH_SHORT).show() },
                                     onDelete = {
@@ -473,6 +479,7 @@ fun ChatScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             reply?.let { r -> ChatReplyBar(r) { reply = null } }
+            photo?.let { p -> PendingPhotoChip(p) { photo = null } }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(15.dp)).clickable { stickers = true },
@@ -485,7 +492,7 @@ fun ChatScreen(onBack: () -> Unit) {
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (input.text.isEmpty()) Text(
-                        if (reply != null) "Tulis balasan…" else "Tulis pesan… (@ sebut, # anime)",
+                        when { photo != null -> "Tambah keterangan…"; reply != null -> "Tulis balasan…"; else -> "Tulis pesan… (@ sebut, # anime)" },
                         fontSize = 15.sp, color = Nn.Mu.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     BasicTextField(
@@ -496,7 +503,8 @@ fun ChatScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
-                val ok = input.text.isNotBlank() && !sending
+                PhotoButton(picker)
+                val ok = (input.text.isNotBlank() || photo != null) && !sending
                 Box(
                     Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(if (ok) Nn.Red else Nn.S2).clickable(enabled = ok) { send() },
                     contentAlignment = Alignment.Center,
@@ -515,6 +523,7 @@ fun ChatScreen(onBack: () -> Unit) {
     // ---- stiker ----
     if (stickers) StickerPanel(onPick = { s -> stickers = false; send(s) }, onClose = { stickers = false })
     userStickers?.let { u -> StickerPanel(onPick = { s -> userStickers = null; send(s) }, onClose = { userStickers = null }, only = u) }
+    viewing?.let { u -> PhotoViewer(u) { viewing = null } }
     stickerOpt?.let { key ->
         StickerOptions(
             key,

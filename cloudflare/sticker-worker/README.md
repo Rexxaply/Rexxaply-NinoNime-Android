@@ -1,6 +1,6 @@
 # NinoNime Sticker Worker (Cloudflare R2)
 
-Gambar stiker disimpan di **Cloudflare R2**, bukan di Supabase. Supabase hanya menyimpan baris kecil
+Gambar stiker **dan foto** (chat publik & komentar) disimpan di **Cloudflare R2**, bukan di Supabase. Supabase hanya menyimpan baris kecil
 (id stiker, pemilik, alamat gambar, watermark, favorit). Kunci R2 tidak pernah ada di APK: aplikasi mengunggah
 lewat Worker ini dengan token login Supabase.
 
@@ -15,10 +15,22 @@ lewat Worker ini dengan token login Supabase.
    - `SUPABASE_ANON_KEY` = kunci publik di `wrangler.toml`
    - `PUBLIC_BASE` = `https://stiker.ninokuu.site` (atau kosong)
    - `MAX_BYTES` = `150000`, `MAX_PER_USER` = `300`
+   - `MAX_PHOTO_BYTES` = `600000`, `MAX_CHAT_PHOTOS` = `300`, `MAX_COMMENT_PHOTOS` = `500`
 5. Worker → **Settings → Bindings → Add → R2 bucket**: Variable name `STICKERS`, bucket `ninonime-stickers`.
 6. (Opsional) Worker → **Settings → Domains & Routes** → custom domain `stiker-api.ninokuu.site`.
 7. Kirim alamat Worker ke Claude (mis. `https://ninonime-stickers.<akun>.workers.dev` atau domain langkah 6)
    supaya dipasang di aplikasi.
+
+## Perbarui kode (setiap ada versi baru `src/index.js`)
+Worker → **Edit code** → hapus semua isi lama → tempel isi `src/index.js` yang baru → **Deploy**.
+Tambahkan variabel baru bila ada (lihat langkah 4). Bucket, binding dan domain tidak perlu diubah.
+
+## Hapus otomatis foto chat (sekali saja)
+Pesan chat publik hanya disimpan 30 hari, fotonya juga perlu ikut terhapus:
+R2 → bucket `ninonime-stickers` → **Settings → Object lifecycle rules → Add rule**
+- Nama: `foto-chat-30-hari`, Prefix: `c/`
+- Centang **Delete objects**, setelah **30 days** → Save.
+Folder `u/` (stiker) dan `k/` (foto komentar) jangan diberi aturan.
 
 ## Pasang lewat terminal (alternatif)
 ```bash
@@ -38,4 +50,6 @@ Ganti `SUPABASE_URL` (dan `SUPABASE_ANON_KEY` bila berubah) di variabel Worker. 
 
 ## Batas & biaya
 - Satu stiker maks 150 KB, WebP saja; maks 300 stiker per pengguna.
+- Satu foto maks 600 KB (aplikasi mengompres ke ±300 KB, sisi terpanjang 1600 px).
+  Folder: `u/` stiker, `c/` foto chat (30 hari), `k/` foto komentar.
 - Free tier R2: 10 GB penyimpanan, 1 juta tulis & 10 juta baca per bulan, unduhan (egress) gratis.

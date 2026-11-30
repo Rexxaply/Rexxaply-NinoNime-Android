@@ -1,13 +1,19 @@
 /**
- * NinoNime Sticker Worker — perantara unggah stiker ke Cloudflare R2.
+ * NinoNime Sticker Worker — perantara unggah stiker & foto ke Cloudflare R2.
  *
  * Kunci R2 tidak pernah ada di APK. Aplikasi mengirim gambar ke Worker ini bersama token login Supabase,
  * Worker memastikan tokennya sah (bertanya ke Supabase /auth/v1/user), memeriksa format & ukuran, lalu menyimpan ke R2.
  *
  * Endpoint
- *   PUT    /upload            badan = gambar WebP (maks MAX_BYTES). Balasan: {"key","url"}
- *   DELETE /object/<key>      hapus stiker milik sendiri (key harus berawalan u/<user-id>/)
- *   GET    /s/<key>           baca stiker (cadangan bila bucket belum punya domain publik), di-cache 1 tahun
+ *   PUT    /upload            badan = gambar WebP. Balasan: {"key","url"}
+ *            ?kind=sticker     (bawaan) stiker  → u/<user-id>/<uuid>.webp   maks MAX_BYTES, MAX_PER_USER buah
+ *            ?kind=chat        foto chat publik → c/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_CHAT_PHOTOS buah
+ *            ?kind=comment     foto komentar    → k/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_COMMENT_PHOTOS buah
+ *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/ atau k/ dengan id pengguna sendiri)
+ *   GET    /s/<key>           baca berkas (cadangan bila bucket belum punya domain publik), di-cache 1 tahun
+ *
+ * Foto chat (c/) sebaiknya dihapus otomatis setelah 30 hari, sama dengan pesan chat:
+ *   R2 → bucket → Settings → Object lifecycle rules → Add rule: prefix "c/", hapus setelah 30 hari.
  *   GET    /                  cek hidup
  *
  * Header untuk PUT/DELETE:  Authorization: Bearer <access_token Supabase>
@@ -18,6 +24,9 @@
  *   PUBLIC_BASE        alamat publik bucket, mis. https://stiker.ninokuu.site  (kosong = pakai /s/ dari Worker ini)
  *   MAX_BYTES          batas ukuran satu stiker (byte), bawaan 150000
  *   MAX_PER_USER       batas jumlah stiker per pengguna, bawaan 300
+ *   MAX_PHOTO_BYTES    batas ukuran satu foto (byte), bawaan 600000
+ *   MAX_CHAT_PHOTOS    batas foto chat tersimpan per pengguna, bawaan 300 (foto lama terhapus oleh lifecycle 30 hari)
+ *   MAX_COMMENT_PHOTOS batas foto komentar per pengguna, bawaan 500
  * Binding R2: STICKERS
  */
 
@@ -63,14 +72,22 @@ function publicUrl(env, url, key) {
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
 }
 
-const KEY_OK = /^u\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
+const KEY_OK = /^[uck]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
+
+/** Jenis unggahan → awalan folder, batas ukuran, batas jumlah, nama untuk pesan galat. */
+function kindOf(url, env) {
+  const kind = url.searchParams.get("kind") || "sticker";
+  const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
+  if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
+  if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
+  if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
+  return null;
+}
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const maxBytes = Number(env.MAX_BYTES || 150000);
-    const maxPerUser = Number(env.MAX_PER_USER || 300);
 
     try {
       if (request.method === "GET" && path === "/") return json({ ok: true, service: "ninonime-stickers" });
@@ -95,17 +112,20 @@ export default {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
 
+        const k = kindOf(url, env);
+        if (!k) return fail(400, "Jenis unggahan tidak dikenal");
+
         const len = Number(request.headers.get("content-length") || 0);
-        if (len > maxBytes) return fail(413, "Stiker terlalu besar");
+        if (len > k.max) return fail(413, `${k.what} terlalu besar`);
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length === 0) return fail(400, "Gambar kosong");
-        if (bytes.length > maxBytes) return fail(413, "Stiker terlalu besar");
+        if (bytes.length > k.max) return fail(413, `${k.what} terlalu besar`);
         if (!isWebp(bytes)) return fail(415, "Format harus WebP");
 
-        const listed = await env.STICKERS.list({ prefix: `u/${uid}/`, limit: maxPerUser + 1 });
-        if (listed.objects.length >= maxPerUser) return fail(429, `Batas ${maxPerUser} stiker tercapai, hapus beberapa dulu`);
+        const listed = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
+        if (listed.objects.length >= k.count) return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
 
-        const key = `u/${uid}/${crypto.randomUUID()}.webp`;
+        const key = `${k.dir}/${uid}/${crypto.randomUUID()}.webp`;
         await env.STICKERS.put(key, bytes, {
           httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { owner: uid },
@@ -118,7 +138,7 @@ export default {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
         const key = decodeURIComponent(path.slice(8));
-        if (!KEY_OK.test(key) || !key.startsWith(`u/${uid}/`)) return fail(403, "Bukan stiker milikmu");
+        if (!KEY_OK.test(key) || key.split("/")[1] !== uid) return fail(403, "Bukan berkas milikmu");
         await env.STICKERS.delete(key);
         return json({ ok: true });
       }

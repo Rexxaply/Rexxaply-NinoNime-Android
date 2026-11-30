@@ -11,6 +11,11 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.NinoNime.Splash">
 
+        <!-- model "hapus latar" untuk pembuat stiker, diunduh Google Play services -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="subject_segment" />
+
         <!-- supportsPictureInPicture & configChanges disiapkan untuk pemutar (tahap pemutar ExoPlayer) -->
         <activity
             android:name=".MainActivity"
