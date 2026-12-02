@@ -52,34 +52,32 @@ private fun win(s: Float, a: Float, b: Float): Float = QuintOut.transform(((s - 
  * ([Preload]); layar baru menutup setelah animasi minimal selesai DAN pemuatan selesai (atau batas waktu), jadi koneksi buruk tak menjebak.
  */
 @Composable
-fun IntroSplash(onDone: () -> Unit) {
+fun IntroSplash(onReady: () -> Unit, onDone: () -> Unit) {
     val clock = remember { Animatable(0f) }      // detik
     val out = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         coroutineScope {
-            val load = async { Preload.run() }
+            val load = async(kotlinx.coroutines.Dispatchers.Default) { Preload.run() }
             clock.animateTo(1.65f, tween(1650, easing = LinearEasing))     // animasi logo sampai tulisan tampil
             load.await()                                                   // bila data belum siap, logo tetap tampil menunggu
+            onReady(); kotlinx.coroutines.delay(220)                       // layar disusun di bawah intro yang masih pekat
             out.animateTo(1f, tween(280, easing = LinearEasing))
         }
         onDone()
     }
-    val s = clock.value
-    val ov = out.value
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - ov }.background(Nn.Bg),
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - out.value }.background(Nn.Bg),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Canvas(Modifier.size(280.dp)) { drawLogo(s) }
-            val tw = ((s - 0.80f) / 0.30f).coerceIn(0f, 1f)
+            Canvas(Modifier.size(280.dp)) { drawLogo(clock.value) }
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = Nn.Tx)) { append("Nino") }
                     withStyle(SpanStyle(color = Nn.Gold)) { append("Nime") }
                 },
                 fontFamily = Jakarta, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = 1.sp,
-                modifier = Modifier.graphicsLayer { alpha = tw },
+                modifier = Modifier.graphicsLayer { alpha = ((clock.value - 0.80f) / 0.30f).coerceIn(0f, 1f) },
             )
         }
     }

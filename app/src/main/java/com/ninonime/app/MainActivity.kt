@@ -145,7 +145,8 @@ fun App() {
     val session = Supa.session
     // layar pembuka animasi: tiap kali masuk ke aplikasi (buka dengan sesi, atau baru selesai login); keluar akun mengaktifkannya lagi
     var intro by remember { mutableStateOf(true) }
-    LaunchedEffect(session == null) { if (session == null) intro = true }
+    var introReady by remember { mutableStateOf(false) }
+    LaunchedEffect(session == null) { if (session == null) { intro = true; introReady = false } }
     // akses dicek ulang ke server tiap aplikasi dibuka / akun berganti (keypass bisa dicabut admin)
     LaunchedEffect(session?.userId) {
         if (session != null) { Account.loadCached(); Account.afterSignIn() } else Account.clear()
@@ -211,6 +212,8 @@ fun App() {
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val side = NavPrefs.side(com.ninonime.app.ui.nav.isTablet())
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
+        // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
+        if (!intro || introReady) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
         CompositionLocalProvider(
@@ -327,7 +330,8 @@ fun App() {
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
         )
-        if (intro) com.ninonime.app.ui.common.IntroSplash { intro = false }
+        }
+        if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }
     }
 }
 
