@@ -144,8 +144,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     val session = Supa.session
-    // layar pembuka animasi: tiap kali masuk ke aplikasi (buka dengan sesi, atau baru selesai login); keluar akun mengaktifkannya lagi
-    var intro by remember { mutableStateOf(true) }
+    // layar pembuka animasi: saat aplikasi benar-benar dibuka baru (dengan sesi, atau baru selesai login); keluar akun mengaktifkannya lagi.
+    // rememberSaveable: kalau Android mematikan aplikasi saat di latar lalu memulihkannya, state "sudah tayang" ikut kembali → tidak diulang
+    var intro by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     var introReady by remember { mutableStateOf(false) }
     LaunchedEffect(session == null) { if (session == null) { intro = true; introReady = false } }
     // akses dicek ulang ke server tiap aplikasi dibuka / akun berganti (keypass bisa dicabut admin)

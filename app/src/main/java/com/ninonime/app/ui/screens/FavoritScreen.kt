@@ -14,6 +14,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.EpSummary
+import com.ninonime.app.data.episodeSummary
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -63,6 +73,7 @@ import kotlinx.coroutines.launch
 internal object FavStore {
     var tab by mutableStateOf(0)
     var filter by mutableStateOf(0)       // 0 Semua, 1 Ongoing, 2 Tamat
+    var sort by mutableStateOf("new")
 }
 
 private val FILTERS = listOf("Semua", "Ongoing", "Tamat")
@@ -101,24 +112,84 @@ fun FavoritScreen() {
     }
 }
 
+/** Urutan Koleksi: kunci, label. */
+private val SORTS = listOf("new" to "New Update", "saved" to "Terbaru disimpan", "az" to "Judul A–Z", "score" to "Skor tertinggi")
+
 @Composable
 private fun KoleksiPane() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val open = LocalOpenAnime.current
-    // selalu segarkan saat dibuka (Simpan/lepas di Info ikut tercermin); daftar lama tetap tampil selagi memuat
     var reload by remember { mutableStateOf(0) }
+    // selalu segarkan saat dibuka (Simpan/lepas di Info ikut tercermin); daftar lama tetap tampil selagi memuat
     LaunchedEffect(reload) { Library.load() }
     val all = Library.items
+    // data lengkap (episode terbaru, skor, status) dilengkapi satu per satu di latar, pelan agar tidak kena batas Jikan
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(all?.map { it.id }) {
+        for (s in all.orEmpty()) {
+            if (AnimeCache.get(s.id)?.status?.isNotEmpty() == true) continue
+            runCatching { AnimeApi.detail(s.id, s.category, s.sourceId) }.onSuccess { AnimeCache.put(it.copy(category = s.category, sourceId = s.sourceId.ifEmpty { it.sourceId })); tick++ }
+            kotlinx.coroutines.delay(380)
+        }
+    }
+    tick.let { }                                   // membaca tick supaya daftar disusun ulang tiap data baru masuk
     val f = FavStore.filter
-    val list = all?.filter { matches(it, f) }
+    var sortMenu by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // satu baris data per anime: Anime lengkap bila sudah ada di cache, ringkasan episodenya, dan keadaan tayangnya
+    class Row(val s: SavedItem, val a: Anime, val ep: EpSummary?, val air: AirState?)
+    val rows = remember(all, tick) {
+        all.orEmpty().map { s ->
+            val full = AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() }
+            val a = full ?: s.anime
+            Row(s, a, full?.let { episodeSummary(it) }, Library.airOf(s))
+        }
+    }
+    val newCount = rows.count { it.ep?.rows?.firstOrNull()?.isNew == true }
+    val shown = rows.filter { matches(it.s, f) }.let { l ->
+        when (FavStore.sort) {
+            "az" -> l.sortedBy { it.a.title.lowercase() }
+            "score" -> l.sortedByDescending { it.a.score ?: -1.0 }
+            "saved" -> l.sortedByDescending { it.s.addedAt }
+            else -> l.sortedBy { it.ep?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }        // rilis terbaru dulu, yang tak diketahui di akhir
+        }
+    }
+    fun group(pred: (AirState?) -> Boolean) = shown.filter { pred(it.air) }
+    val ongoing = group { it == AirState.ONGOING || it == AirState.DITUNDA }
+    val tamat = group { it == AirState.TAMAT }
+    val other = group { it == null || it == AirState.OTHER }
+
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                if (all == null) "Memuat…" else "${all.size} anime" + if (newCount > 0) " · $newCount episode baru" else "",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Box {
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable { sortMenu = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(NnIcons.get("sort", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(color = Nn.Mu)) { append("Urutkan: ") }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(SORTS.first { it.first == FavStore.sort }.second) }
+                }, fontSize = 13.sp)
+            }
+            androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Nn.S2) {
+                for ((k, label) in SORTS) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label, fontWeight = if (FavStore.sort == k) FontWeight.Bold else FontWeight.Medium, color = if (FavStore.sort == k) Nn.Gold else Nn.Tx) },
+                    onClick = { FavStore.sort = k; sortMenu = false },
+                )
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FILTERS.forEachIndexed { i, label ->
             val on = f == i
-            val n = all?.count { matches(it, i) }
+            val n = all?.let { l -> l.count { matches(it, i) } }
             Text(
-                if (n != null) "$label · $n" else label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
+                if (n != null) "$label $n" else label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
                 modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape)
                     .clickable { FavStore.filter = i }.padding(horizontal = 14.dp, vertical = 7.dp),
             )
@@ -132,7 +203,7 @@ private fun KoleksiPane() {
         all == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
         }
-        list.isNullOrEmpty() -> Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.isEmpty() -> Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(NnIcons.get("heart", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
             Text(
                 if (all.isEmpty()) "Belum ada anime yang disimpan." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
@@ -141,47 +212,28 @@ private fun KoleksiPane() {
             if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         }
         else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 130.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            gridItems(list, key = { it.id }) { s ->
-                SavedCell(s, onOpen = { open(s.anime, "fav") }, onBell = {
-                    val on = !s.notify
-                    Library.setNotify(s.id, on)                       // langsung berubah; dikembalikan bila server menolak
-                    scope.launch {
-                        try { Social.save(s.anime, notify = on); Toast.makeText(ctx, if (on) "Kamu akan diberi tahu episode baru" else "Pemberitahuan dimatikan", Toast.LENGTH_SHORT).show() }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { Library.setNotify(s.id, !on); Toast.makeText(ctx, e.message ?: "Gagal mengubah pemberitahuan.", Toast.LENGTH_SHORT).show() }
-                    }
-                })
+            val firstKey = if (ongoing.isNotEmpty()) "ongoing" else if (tamat.isNotEmpty()) "tamat" else "other"
+            fun section(key: String, title: String, l: List<Row>) {
+                if (l.isEmpty()) return
+                item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
+                gridItems(l, key = { "$key-${it.s.id}" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
             }
-            item(key = "foot", span = { GridItemSpan(maxLineSpan) }) {
-                Text("${list.size} anime", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
-            }
+            section("ongoing", "Ongoing", ongoing)
+            section("tamat", "Tamat", tamat)
+            section("other", "Lainnya", other)
         }
     }
 }
 
-/** Sampul koleksi + judul; lonceng di pojok kanan atas (emas = "Beri tahu saya" aktif, sama dengan lonceng di Info). */
+/** Judul bagian dengan garis merah di kiri, huruf besar berjarak (seperti "ONGOING" / "COMPLETED" di versi lama). */
 @Composable
-private fun SavedCell(s: SavedItem, onOpen: () -> Unit, onBell: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().sharedCover(coverKey(s.id, "fav")).aspectRatio(2f / 2.85f).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onOpen)) {
-            CoverImage(s.cover, s.title, Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).size(30.dp).clip(CircleShape).background(Color(0xCC0B1018)).clickable(onClick = onBell),
-                contentAlignment = Alignment.Center,
-            ) { Icon(NnIcons.get("bell", 2f), if (s.notify) "Matikan pemberitahuan" else "Beri tahu saya", tint = if (s.notify) Nn.Gold else Nn.Soft, modifier = Modifier.size(16.dp)) }
-            if (s.category == ContentCategory.DONGHUA) Text(
-                "Donghua", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 5.dp, vertical = 2.dp),
-            )
-        }
-        Text(
-            s.title, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            minLines = 2, modifier = Modifier.padding(horizontal = 2.dp),
-        )
+private fun SectionHead(title: String, topGap: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = if (topGap) 26.dp else 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(4.dp).height(24.dp).clip(RoundedCornerShape(2.dp)).background(Nn.Red))
+        Text(title.uppercase(), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
     }
 }
