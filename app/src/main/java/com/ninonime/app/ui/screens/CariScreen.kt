@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
@@ -188,7 +189,9 @@ fun CariScreen() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                gridItems(l, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
+                // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
+                val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
+                gridItems(shown, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             } else LazyColumn(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
@@ -206,6 +209,7 @@ fun CariScreen() {
 @Composable
 private fun CoverCell(a: Anime, onClick: () -> Unit) {
     val decor = rememberCardDecor(coverKey(a.id, "cari-g"))
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
     Box(
         Modifier.fillMaxWidth().sharedCover(coverKey(a.id, "cari-g")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1)
             .border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
@@ -221,6 +225,12 @@ private fun CoverCell(a: Anime, onClick: () -> Unit) {
                     .clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 5.dp, vertical = 2.dp),
             )
         }
+    }
+    // judul dibatasi 2 baris, kepanjangan dipotong "…"
+    Text(
+        a.title, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        minLines = 2, modifier = Modifier.padding(horizontal = 2.dp),
+    )
     }
 }
 
