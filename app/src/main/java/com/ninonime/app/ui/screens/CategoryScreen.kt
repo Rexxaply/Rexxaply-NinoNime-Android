@@ -273,7 +273,7 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
 /** Kartu daftar kategori: sampul kiri; jumlah episode, status, tanggal; judul; genre; studio · skor; sinopsis. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat: Boolean = false, onClick: () -> Unit) {
+internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat: Boolean = false, air: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     val decor = rememberCardDecor(coverKey(a.id, from))
     val st = statusName(a)
@@ -295,6 +295,8 @@ internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat
                 fmtDate(a.from).ifEmpty { a.year?.toString().orEmpty() }.takeIf { it.isNotEmpty() }?.let { Pill(it) }
             }
             Text(a.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // jadwal rilis (hasil pencarian): ongoing → hari & jam tayang, ditunda → penanda, tamat → tidak ada
+            air?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (it.startsWith("Ditunda")) Nn.RedT else Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (a.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp), maxLines = 1) {
                 a.genres.take(3).forEach { Chip(it) }
                 if (a.genres.size > 3) Chip("+${a.genres.size - 3}")

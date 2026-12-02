@@ -167,6 +167,7 @@ object AnimeApi {
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("jikan_cache", Context.MODE_PRIVATE)
+        ScheduleCache.init(ctx)
         // buang cache lama (>2 hari)
         val p = sp ?: return
         val old = p.all.keys.filter { k -> (p.getString(k, null)?.substringBefore('|')?.toLongOrNull() ?: 0L) < System.currentTimeMillis() - 2 * 86_400_000L }
@@ -183,17 +184,18 @@ object AnimeApi {
         return (if (now - at < ttlMin * 60_000L) v else null) to v
     }
 
-    private suspend fun jget(path: String, ttlMin: Int = 30): JsonObject {
+    /** [force] = abaikan cache segar & jangan diam-diam memakai cache lama saat gagal (untuk Refresh: galat harus kelihatan). */
+    private suspend fun jget(path: String, ttlMin: Int = 30, force: Boolean = false): JsonObject {
         val k = "jk:$path"
         val (fresh, stale) = cached(k, ttlMin)
-        if (fresh != null) return fresh
+        if (fresh != null && !force) return fresh
         return gate.withLock {
             for (i in 0 until 4) {
                 val wait = lastAt + 380 - System.currentTimeMillis(); if (wait > 0) delay(wait)
                 lastAt = System.currentTimeMillis()
                 val res = try {
                     withContext(Dispatchers.IO) { http.newCall(Request.Builder().url(JIKAN + path).build()).execute().use { it.code to it.body?.string().orEmpty() } }
-                } catch (e: IOException) { if (stale != null) return@withLock stale; throw ApiError("Tidak ada koneksi internet.") }
+                } catch (e: IOException) { if (stale != null && !force) return@withLock stale; throw ApiError("Tidak ada koneksi internet.") }
                 val (code, body) = res
                 if (code == 429 || code >= 500) { delay(900L * (i + 1)); continue }
                 if (code !in 200..299) throw ApiError(if (code == 404) "Anime tidak ditemukan." else "Gagal memuat data anime (HTTP $code).")
@@ -202,7 +204,7 @@ object AnimeApi {
                 if (body.length < 180_000) sp?.edit()?.putString(k, "$now|$body")?.apply()
                 return@withLock v
             }
-            stale ?: throw ApiError("Server data anime sedang sibuk. Coba lagi sebentar.")
+            stale?.takeIf { !force } ?: throw ApiError("Server data anime sedang sibuk. Coba lagi sebentar.")
         }
     }
 
@@ -311,11 +313,11 @@ object AnimeApi {
     /** 10 Hot Anime: anime musim ini dengan anggota MyAnimeList terbanyak. */
     suspend fun hot(): List<Anime> = now(1).items.sortedByDescending { it.members }.take(10)
 
-    private suspend fun jpDay(d: Int): List<Anime> {
+    private suspend fun jpDay(d: Int, force: Boolean = false): List<Anime> {
         if (BuildConfig.DEMO_DATA) return Demo.jpDay(d)
         val out = ArrayList<Anime>()
         for (p in 1..3) {
-            val r = jget("/schedules?filter=${JP_DAYS[d].dropLast(1)}&$SFW&kids=false&limit=25&page=$p", 180)
+            val r = jget("/schedules?filter=${JP_DAYS[d].dropLast(1)}&$SFW&kids=false&limit=25&page=$p", 180, force)
             out += r.list(); if (!r.hasNext()) break
         }
         return uniq(out)
@@ -326,21 +328,37 @@ object AnimeApi {
         return uniq(a + b).mapNotNull { x -> wibSlot(x.bc)?.takeIf { it.day == day }?.let { x to it } }.sortedBy { it.second.min }
     }
     /**
-     * Jadwal gabungan satu hari WIB: Anime (Jikan) + Donghua, diambil paralel lalu diurutkan (berjam dulu, tanpa jam di bawah).
-     * Kegagalan Anime = galat (layar menampilkan "Coba lagi"); kegagalan Donghua tidak menggagalkan Anime.
-     * Donghua sementara memakai data demo (sebagian berjam, sebagian tanpa jam) sampai penyedia sungguhan ada.
+     * Jadwal SATU sumber ([src]: lihat [ScheduleSources]) untuk seluruh minggu, hari-hari di [order] dulu. Jikan: tiap hari siaran JST
+     * diambil sekali lalu dipakai untuk dua hari WIB. Melempar galat bila ada satu saja yang gagal (pemanggil mempertahankan cache lama).
+     * [onDay] dipanggil tiap hari selesai (dipakai menampilkan hari ini lebih dulu saat belum ada cache).
      */
-    suspend fun scheduleAll(day: Int): List<ScheduleItem> = coroutineScope {
-        val anime = async { animeSchedule(day) }
-        val donghua = async { runCatching { Demo.donghuaSchedule(day) }.getOrDefault(emptyList()) }
-        sortSchedule((anime.await() + donghua.await()).distinctBy { it.anime.id })
+    suspend fun scheduleWeek(src: String, force: Boolean, order: List<Int>, onDay: (Int, List<ScheduleItem>) -> Unit): Map<Int, List<ScheduleItem>> {
+        val out = LinkedHashMap<Int, List<ScheduleItem>>()
+        if (src == ScheduleSources.donghua) {
+            // Donghua sementara memakai data demo (sebagian berjam, sebagian tanpa jam) sampai penyedia sungguhan ada
+            for (d in order + DITUNDA) { val l = sortSchedule(Demo.donghuaSchedule(d)); out[d] = l; onDay(d, l) }
+            return out
+        }
+        val jp = HashMap<Int, List<Anime>>()
+        for (d in order) {
+            val a = jp.getOrPut(d) { jpDay(d, force) }; val b = jp.getOrPut((d + 1) % 7) { jpDay((d + 1) % 7, force) }
+            // berjam: JST hari yang sama + hari berikutnya sebelum 02.00; jam kosong di Jikan: sesuai hari siarannya
+            // hanya yang berstatus ongoing masuk hari rilisnya; yang tamat dibuang, yang ditunda masuk bagian Ditunda (di bawah)
+            val timed = (a + b).filter { airState(it) == AirState.ONGOING }.mapNotNull { matchAir(it, d) }.filter { it.timed }
+            val untimed = a.filter { airState(it) == AirState.ONGOING }.mapNotNull { x -> if (wibSlot(x.bc) == null) matchAir(x, d) else null }
+            val l = sortSchedule((timed + untimed).distinctBy { it.anime.id })
+            out[d] = l; onDay(d, l)
+        }
+        val delayed = delayedAnime(force)
+        out[DITUNDA] = delayed; onDay(DITUNDA, delayed)
+        return out
     }
-    /** Anime satu hari WIB: yang berjam (JST hari yang sama + hari berikutnya sebelum 02.00) + yang jamnya kosong di Jikan (sesuai hari siarannya). */
-    private suspend fun animeSchedule(day: Int): List<ScheduleItem> {
-        val a = jpDay(day); val b = jpDay((day + 1) % 7)
-        val timed = (a + b).mapNotNull { matchAir(it, day) }.filter { it.timed }
-        val untimed = a.mapNotNull { x -> if (wibSlot(x.bc) == null) matchAir(x, day) else null }
-        return timed + untimed
+    /** Anime berstatus ditunda (lihat [airState]): dicari di daftar musim ini karena jadwal harian Jikan hanya memuat yang punya hari siaran. */
+    private suspend fun delayedAnime(force: Boolean): List<ScheduleItem> {
+        val out = ArrayList<Anime>()
+        if (BuildConfig.DEMO_DATA) { for (p in 1..3) { val r = Demo.now(p, ""); out += r.items; if (!r.next) break } }
+        else for (p in 1..2) { val r = jget("/seasons/now?$SFW&limit=25&page=$p", 180, force); out += r.list(); if (!r.hasNext()) break }
+        return uniq(out).filter { airState(it) == AirState.DITUNDA }.map { ScheduleItem(it) }
     }
 
     /**
@@ -448,7 +466,7 @@ private object Demo {
             members = 250000L - i * 7300L, rating = "PG-13 - Teens 13 or older",
             duration = if (type == "Movie") "1 hr 52 min" else "24 min per ep", studios = listOf(studios[i % studios.size]), genres = genres[i % genres.size],
             synopsis = "Ini sinopsis contoh untuk \"$title\". Versi demo NinoNime memakai data rekaan supaya tata letak bisa dicek tanpa koneksi ke MyAnimeList.",
-            bc = if (type == "Movie") null else Broadcast(JP_DAYS[first.dayOfWeek.value % 7], "%02d:00".format(first.hour)), from = first.toLocalDate().toString(),
+            bc = if (type == "Movie" || (kind == 0 && i % 6 == 5)) null else Broadcast(JP_DAYS[first.dayOfWeek.value % 7], "%02d:00".format(first.hour)), from = first.toLocalDate().toString(),
             category = cat, sourceId = src,
         )
     }
@@ -513,7 +531,8 @@ private object Demo {
     /** Donghua demo untuk Jadwal: id genap berjam (hari bisa bergeser ke WIB), id ganjil tanpa jam (hanya hari siaran) → menguji kedua tampilan kartu. */
     suspend fun donghuaSchedule(day: Int): List<ScheduleItem> {
         lag()
-        return DONGHUA.filter { it.airing }.mapNotNull { matchAir(it, day, timeKnown = it.id % 2 == 0) }
+        if (day == DITUNDA) return DONGHUA.filter { airState(it) == AirState.DITUNDA }.map { ScheduleItem(it) }
+        return DONGHUA.filter { airState(it) == AirState.ONGOING }.mapNotNull { matchAir(it, day, timeKnown = it.id % 2 == 0) }
     }   // jadwal Jikan hanya berisi yang sedang tayang
 
     suspend fun byId(id: Int): Anime? { lag(); return ALL.firstOrNull { it.id == id } }

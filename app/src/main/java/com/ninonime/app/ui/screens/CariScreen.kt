@@ -8,6 +8,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.common.ScoreBadge
+import com.ninonime.app.ui.common.coverKey
+import com.ninonime.app.ui.common.rememberCardDecor
+import com.ninonime.app.ui.common.sharedCover
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.airLabel
+import com.ninonime.app.data.airShort
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
@@ -54,6 +72,7 @@ internal object SearchStore {
     var section by mutableStateOf(ContentCategory.ANIME)
     val query = mutableStateMapOf<ContentCategory, String>()
     val type = mutableStateMapOf<ContentCategory, String>()
+    var grid by mutableStateOf(false)          // false = daftar kartu, true = grid 3 kolom sampul saja
 }
 
 /** Pilihan jenis per section. Pasangan = (nilai ke API, label). Donghua memakai jenis yang ada di katalognya. */
@@ -85,6 +104,8 @@ fun CariScreen() {
     var hasNext by remember(key) { mutableStateOf(false) }
     var failed by remember(key) { mutableStateOf(false) }
     var more by remember(key) { mutableStateOf(false) }
+    var moreFailed by remember(key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, reload) {
         failed = false
@@ -93,6 +114,21 @@ fun CariScreen() {
             .onFailure { failed = true }
     }
     val open = LocalOpenAnime.current
+    // halaman berikutnya hanya dimuat saat tombol "Muat lagi" diketuk. State di atas terikat ke [key], jadi hasil yang telat datang
+    // setelah ganti pencarian hanya menulis ke state lama dan tidak mengotori daftar baru.
+    fun loadMore() {
+        if (more) return
+        more = true; moreFailed = false
+        scope.launch {
+            try {
+                val r = AnimeApi.searchIn(cat, applied, type, page + 1)
+                items = items.orEmpty() + r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
+                hasNext = r.next; page++
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { moreFailed = true
+            } finally { more = false }
+        }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
@@ -115,7 +151,8 @@ fun CariScreen() {
                 placeholder = if (cat == ContentCategory.ANIME) "Cari judul anime" else "Cari judul donghua", leading = "search",
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+              Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((v, label) in typesOf(cat)) {
                     val on = type == v
                     Text(
@@ -124,6 +161,12 @@ fun CariScreen() {
                             .clickable { SearchStore.type[cat] = v }.padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
+              }
+              // ganti tampilan: daftar kartu ⇄ grid 3 kolom (sampul saja)
+              Box(
+                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { SearchStore.grid = !SearchStore.grid },
+                  contentAlignment = Alignment.Center,
+              ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
             }
         }
         val l = items
@@ -139,28 +182,63 @@ fun CariScreen() {
                 if (applied.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
-            else -> LazyColumn(
+            else -> if (SearchStore.grid) LazyVerticalGrid(
+                columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
+                gridItems(l, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
+                item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
+            } else LazyColumn(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items(l, key = { it.id }) { a -> CatCard(a, Modifier, from = "cari") { open(a, "cari") } }
-                if (hasNext) item(key = "more") {
-                    // ujung daftar terlihat → muat halaman berikutnya; bila gagal, tombol "Coba lagi"
-                    LaunchedEffect(l.size, more) {
-                        if (!more) {
-                            more = true
-                            runCatching { AnimeApi.searchIn(cat, applied, type, page + 1) }
-                                .onSuccess { r -> items = l + r.items.filter { n -> l.none { it.id == n.id } }; hasNext = r.next; page++; more = false }
-                                .onFailure { failed = true }
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                        if (failed) NnButton("Coba lagi", { failed = false; more = false }, primary = false)
-                        else CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-                    }
-                }
+                items(l, key = { it.id }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
+        }
+    }
+}
+
+/** Kartu grid: sampul saja (rasio poster) dengan skor di pojok. */
+@Composable
+private fun CoverCell(a: Anime, onClick: () -> Unit) {
+    val decor = rememberCardDecor(coverKey(a.id, "cari-g"))
+    Box(
+        Modifier.fillMaxWidth().sharedCover(coverKey(a.id, "cari-g")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1)
+            .border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+    ) {
+        CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+        ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
+        // kapan rilis: ongoing → "Sab · 00:16", ditunda → "Ditunda"
+        airShort(a)?.let { t ->
+            Text(
+                t, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
+                color = if (t == "Ditunda") Nn.RedT else Nn.Gold,
+                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).graphicsLayer { alpha = decor.value }
+                    .clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** Dasar daftar: masih ada → tombol "Muat lagi" (spinner saat memuat; "Coba lagi" hanya bila memang gagal); habis → penanda paling bawah. */
+@Composable
+private fun ListFoot(hasNext: Boolean, loading: Boolean, failed: Boolean, onMore: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        when {
+            loading -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Gagal memuat halaman berikutnya.", color = Nn.RedT, fontSize = 12.5.sp)
+                NnButton("Coba lagi", onMore, primary = false)
+            }
+            hasNext -> Text(
+                "Muat lagi", color = Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CircleShape).border(1.dp, Nn.Gold.copy(alpha = .5f), CircleShape).clickable(onClick = onMore).padding(horizontal = 22.dp, vertical = 10.dp),
+            )
+            else -> Text("Kamu sudah sampai paling bawah", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         }
     }
 }
