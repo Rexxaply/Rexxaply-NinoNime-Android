@@ -147,12 +147,34 @@ object Supa {
         logBackup(if (backup) "on" else "off", detail)
         probeJob?.cancel(); probeJob = null
         // server utama dites lagi tiap 90 detik; pulih → kembali
-        if (backup) probeJob = bgScope.launch { while (true) { delay(90_000); if (probeMain()) { withContext(Dispatchers.Main) { switchTo(false, "pulih") }; break } } }
+        // tanpa sesi di server cadangan pengguna tidak bisa berbuat apa-apa → server utama dicek lebih sering (8 dtk), jangan menunggu 90 dtk
+        if (backup) probeJob = bgScope.launch {
+            while (true) {
+                delay(if (session == null) 8_000L else 90_000L)
+                if (probeMain()) { withContext(Dispatchers.Main) { switchTo(false, "pulih") }; break }
+            }
+        }
+    }
+
+    /** Ada sesi login di server utama (tersimpan di HP) walau layar sedang di server cadangan. */
+    val hasMainSession: Boolean get() = ::sp.isInitialized && sp.contains("session")
+
+    /** Tombol "Coba lagi" di layar sambung ulang: uji server utama sekarang, pulih → kembali. Mengembalikan true bila pulih. */
+    suspend fun retryMain(): Boolean {
+        if (!useBackup) return true
+        val ok = withContext(Dispatchers.IO) { probeMain() || run { Thread.sleep(800); probeMain() } }
+        if (ok) switchTo(false, "pulih (manual)")
+        return ok
     }
 
     private fun tryFailover(status: Int): Boolean {
         if (!hasBackup || useBackup) return false
+        // HP yang baru bangun dari latar belakang: sambungan lama (keep-alive) sudah mati dan radio belum siap → buang semua sambungan lama,
+        // lalu uji dua kali dengan jeda 1,5 dtk. Tanpa evictAll, uji ikut memakai sambungan mati yang sama dan ikut gagal.
+        http.connectionPool.evictAll()
         if (probeMain()) return false                 // server utama sehat: galatnya milik permintaan ini saja
+        Thread.sleep(1_500)
+        if (probeMain()) return false
         switchTo(true, if (status > 0) "HTTP $status" else "tidak terjangkau")
         return true
     }

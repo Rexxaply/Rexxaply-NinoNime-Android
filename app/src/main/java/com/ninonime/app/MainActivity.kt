@@ -21,6 +21,25 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
@@ -110,6 +129,13 @@ fun App() {
         if (session != null) { Account.loadCached(); Account.afterSignIn() } else Account.clear()
     }
     // belum masuk → halaman masuk/daftar murni (tanpa bilah bawah)
+    // Server utama sempat tidak terjangkau → layar pindah ke server cadangan yang belum punya sesimu. Jangan lempar ke halaman masuk:
+    // tampilkan layar sambung ulang (kembali otomatis begitu server utama pulih). "Masuk di server cadangan" tetap tersedia.
+    var useBackupLogin by remember { mutableStateOf(false) }
+    if (session == null && Supa.onBackup && Supa.hasMainSession && !useBackupLogin) {
+        ReconnectScreen(onLogin = { useBackupLogin = true })
+        return
+    }
     if (session == null) { AuthScreen(); return }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -275,3 +301,33 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route?.startsWith("thread/") == true
+
+
+/** Layar tunggu saat server utama sedang tidak terjangkau tetapi kamu sudah masuk di sana. */
+@Composable
+private fun ReconnectScreen(onLogin: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("Menyambungkan ulang…", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Server utama sedang tidak terjangkau. Kamu tetap masuk; aplikasi akan terbuka sendiri begitu server pulih.",
+            style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(22.dp))
+        Text(
+            if (busy) "Memeriksa…" else "Coba lagi sekarang", color = Nn.Gold, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy) { busy = true; scope.launch { Supa.retryMain(); busy = false } }.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+        Text(
+            "Masuk di server cadangan", color = Nn.Mu, fontSize = 12.5.sp,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onLogin).padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
