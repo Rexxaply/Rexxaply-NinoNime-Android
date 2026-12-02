@@ -301,10 +301,12 @@ fun App() {
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
                 CompositionLocalProvider(LocalAnimScope provides this) {
-                    CategoryScreen(
-                        e.arguments?.getString("kind").orEmpty(), e.arguments?.getInt("genre") ?: 0,
-                        Uri.decode(e.arguments?.getString("name").orEmpty()), onBack = { nav.popBackStack() },
-                    )
+                    // "Lihat semua": di layar lebar mengetuk anime membuka Info di panel kanan (dua panel), seperti tab utama
+                    val kind = e.arguments?.getString("kind").orEmpty()
+                    val genre = e.arguments?.getInt("genre") ?: 0
+                    TwoPane("cat/$kind/$genre") {
+                        CategoryScreen(kind, genre, Uri.decode(e.arguments?.getString("name").orEmpty()), onBack = { nav.popBackStack() })
+                    }
                 }
             }
         }

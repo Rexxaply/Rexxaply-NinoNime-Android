@@ -70,6 +70,8 @@ fun TwoPane(route: String, content: @Composable () -> Unit) {
     if (sel != null) last = sel
     val outer = LocalOpenAnime.current
     val pick: (Anime, String) -> Unit = remember(route) { { a, _ -> AnimeCache.put(a); PaneStore.sel[route] = AnimeCache.get(a.id) ?: a } }
+    // halaman yang bisa ditinggalkan (Lihat semua): panel tertutup lagi saat keluar, tidak langsung terbuka di kunjungan berikutnya
+    if (route.startsWith("cat/")) androidx.compose.runtime.DisposableEffect(route) { onDispose { PaneStore.sel.remove(route) } }
     BackHandler(enabled = sel != null) { PaneStore.sel.remove(route) }
     // Panel kanan MENUTUP sisi kanan layar dan meluncur masuk/keluar seperti halaman Info (hanya translasi + pudar, murah).
     // Isi tab di belakangnya tidak pernah berubah lebar, jadi tidak ada penyusunan ulang grid selama animasi (penyebab macet sebelumnya).
