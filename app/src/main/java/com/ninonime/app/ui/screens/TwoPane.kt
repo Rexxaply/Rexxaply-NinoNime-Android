@@ -22,6 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
@@ -30,7 +38,7 @@ import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.theme.Nn
 
-/** id anime yang sedang terbuka di panel kanan, supaya kartunya/barisnya di daftar kiri bisa disorot. */
+/** id anime yang sedang terbuka di panel kanan, supaya kartunya/barisnya di daftar bisa disorot. */
 val LocalPaneSel = compositionLocalOf<Int?> { null }
 
 /** Lebar ruang isi (dp) tempat sebuah layar digambar; di panel kiri lebih sempit dari layar. Dipakai hitungan kolom grid. */
@@ -63,29 +71,33 @@ fun TwoPane(route: String, content: @Composable () -> Unit) {
     val outer = LocalOpenAnime.current
     val pick: (Anime, String) -> Unit = remember(route) { { a, _ -> AnimeCache.put(a); PaneStore.sel[route] = AnimeCache.get(a.id) ?: a } }
     BackHandler(enabled = sel != null) { PaneStore.sel.remove(route) }
-    // Panel kanan meluncur masuk/keluar seperti halaman Info (hanya translasi, murah); lebar daftar kiri berganti SEKALI (tidak dianimasikan),
-    // karena menganimasikan lebar membuat grid besar disusun ulang tiap frame dan terasa macet.
-    val slide by animateFloatAsState(if (sel == null) 0f else 1f, tween(320, easing = PaneEase), label = "paneSlide")
-    val split = sel != null || slide > 0.01f
-    Row(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(if (split) 0.42f else 1f).fillMaxHeight()) {
-            CompositionLocalProvider(
-                LocalOpenAnime provides (if (wide) pick else outer),
-                LocalPaneSel provides sel?.id,
-                LocalContentWidth provides maxWidth.value.toInt(),
-            ) { content() }
-        }
-        if (split) Box(
-            Modifier.weight(0.58f).fillMaxHeight().clipToBounds()
-                .graphicsLayer { translationX = (1f - slide) * size.width; alpha = (slide * 3f).coerceIn(0f, 1f) }
-                .background(Nn.Bg),
-        ) {
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
-            last?.let { cur ->
-                key(cur.id) {
-                    // tanpa animasi sampul terbang antar panel; anime terkait / sebutan di komentar ikut terbuka di panel ini
-                    CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick, LocalContentWidth provides null) {
-                        DetailScreen(cur.id, "pane", cur.category, cur.sourceId, onBack = { PaneStore.sel.remove(route) })
+    // Panel kanan MENUTUP sisi kanan layar dan meluncur masuk/keluar seperti halaman Info (hanya translasi + pudar, murah).
+    // Isi tab di belakangnya tidak pernah berubah lebar, jadi tidak ada penyusunan ulang grid selama animasi (penyebab macet sebelumnya).
+    val slide by animateFloatAsState(if (sel == null) 0f else 1f, tween(340, easing = PaneEase), label = "paneSlide")
+    val show = sel != null || slide > 0.01f
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalOpenAnime provides (if (wide) pick else outer), LocalPaneSel provides sel?.id) { content() }
+        if (show) {
+            // peredup tipis di sisi kiri yang tidak tertutup: memberi tahu fokus pindah ke panel, mengetuknya = menutup panel
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { alpha = slide }.background(Color(0x66000000))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { PaneStore.sel.remove(route) },
+            )
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth * 0.58f)
+                        .graphicsLayer { translationX = (1f - slide) * size.width }
+                        .shadow(24.dp, RectangleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .background(Nn.Bg).pointerInput(Unit) {}.clipToBounds(),
+                ) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
+                    last?.let { cur ->
+                        key(cur.id) {
+                            // tanpa animasi sampul terbang antar panel; anime terkait / sebutan di komentar ikut terbuka di panel ini
+                            CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick, LocalContentWidth provides null) {
+                                DetailScreen(cur.id, "pane", cur.category, cur.sourceId, onBack = { PaneStore.sel.remove(route) })
+                            }
+                        }
                     }
                 }
             }
