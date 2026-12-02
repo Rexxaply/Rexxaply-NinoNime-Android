@@ -608,7 +608,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
             )
             NnField(
                 "", tags, { if (it.length <= 80) tags = it }, Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp),
-                placeholder = "Kata kunci untuk pencarian, mis. marc marquez motogp",
+                placeholder = "Kata kunci pencarian, mis. Nino",
             )
                 // ruang ekstra agar bagian bawah tetap bisa digulir ke atas di HP yang bilah navigasinya menutupi layar
                 Spacer(Modifier.height(80.dp))

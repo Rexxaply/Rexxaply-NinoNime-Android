@@ -261,7 +261,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { editTags = null }, containerColor = Nn.S2,
             title = { Text("Kata kunci stiker", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-            text = { NnField("", t, { if (it.length <= 80) editTags = it }, placeholder = "mis. marc marquez motogp") },
+            text = { NnField("", t, { if (it.length <= 80) editTags = it }, placeholder = "mis. Nino") },
             confirmButton = {
                 androidx.compose.material3.TextButton({
                     val v = t.trim(); editTags = null
