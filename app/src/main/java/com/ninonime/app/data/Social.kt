@@ -15,6 +15,15 @@ import kotlinx.serialization.json.put
 /** Status simpan satu anime: [saved] = ♡ Simpan, [notify] = lonceng episode baru. */
 data class SavedState(val saved: Boolean = false, val notify: Boolean = false)
 
+/** Satu anime di tab Favorit. [air] = nama [AirState] saat disimpan ("" = belum diketahui). */
+data class SavedItem(
+    val id: Int, val title: String, val cover: String, val notify: Boolean, val addedAt: Long,
+    val category: ContentCategory = ContentCategory.ANIME, val sourceId: String = "", val air: String = "",
+) {
+    /** Dibuka ke Info anime lewat [AnimeCache] bila ada (data lengkap), kalau tidak dari kolom yang tersimpan. */
+    val anime get() = AnimeCache.get(id) ?: Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId)
+}
+
 /** [kind] "chat" = sebutan/balasan di chat publik ([refId] = id pesannya); kosong = episode baru / balasan komentar. */
 data class Notif(
     val id: Long, val title: String, val body: String, val animeId: Int?, val episode: Int?, val cover: String, val read: Boolean, val at: Long?,
@@ -93,12 +102,34 @@ object Social {
     suspend fun savedIds(): Set<Int> = rows(Supa.rpc("nn_saved_list")).mapNotNull { it.int("anime_id") }.toSet()
     suspend fun savedState(animeId: Int): SavedState = stateOf(Supa.rpc("nn_saved_state", buildJsonObject { put("p_anime", animeId) }).obj())
 
-    suspend fun save(a: Anime, notify: Boolean? = null): SavedState = stateOf(
-        Supa.rpc("nn_save_anime", buildJsonObject {
+    /** Daftar simpanan (tab Favorit), terbaru dulu. Kolom kategori/sumber/keadaan tayang baru ada setelah supabase/nn-favorit.sql dijalankan. */
+    suspend fun savedList(): List<SavedItem> = rows(Supa.rpc("nn_saved_list")).mapNotNull {
+        val id = it.int("anime_id") ?: return@mapNotNull null
+        SavedItem(
+            id, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.bool("notify"), it.str("added_at")?.let(::isoMs) ?: 0L,
+            runCatching { ContentCategory.valueOf(it.str("category").orEmpty().uppercase()) }.getOrDefault(ContentCategory.ANIME),
+            it.str("source_id").orEmpty(), it.str("air").orEmpty(),
+        )
+    }
+
+    /**
+     * Simpan / ubah lonceng. Kategori, sumber, dan keadaan tayang ikut dikirim; bila server belum menjalankan nn-favorit.sql
+     * (fungsi lama tidak mengenal ketiganya), diulang tanpa ketiganya supaya Simpan tetap bekerja.
+     */
+    suspend fun save(a: Anime, notify: Boolean? = null): SavedState {
+        fun args(extra: Boolean) = buildJsonObject {
             put("p_anime", a.id); put("p_title", a.title); put("p_cover", a.cover)
             if (notify != null) put("p_notify", notify)
-        }).obj(),
-    )
+            if (extra) {
+                put("p_category", a.category.name); put("p_source", a.sourceId)
+                airState(a).takeIf { a.status.isNotEmpty() }?.let { put("p_air", it.name) }
+            }
+        }
+        val r = try { Supa.rpc("nn_save_anime", args(true)) } catch (e: ApiError) {
+            if (e.status == 404 || e.status == 400) Supa.rpc("nn_save_anime", args(false)) else throw e
+        }
+        return stateOf(r.obj())
+    }
 
     suspend fun unsave(animeId: Int): SavedState = stateOf(Supa.rpc("nn_unsave_anime", buildJsonObject { put("p_anime", animeId) }).obj())
 

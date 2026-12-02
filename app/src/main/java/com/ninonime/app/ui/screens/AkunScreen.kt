@@ -47,7 +47,7 @@ import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
-/** Akun (sementara): kartu profil, panel developer (admin), keypass, keluar. Halaman lengkap (level/rank, backup) di tahap 5. */
+/** Akun: kartu profil + Level/Rank/EXP, panel developer (admin), keypass, tampilan tablet, backup/pulihkan, keluar. */
 @Composable
 fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
     val ctx = LocalContext.current
@@ -71,6 +71,7 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
                 Text(listOfNotNull(Account.username?.let { "@$it" }, Supa.session?.email).joinToString(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
         }
+        LevelCard()
         if (Account.isAdmin) {
             Section("Developer")
             Row(
@@ -125,6 +126,7 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
             }
         }
         }
+        BackupSection()
         Section("Sesi")
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { askOut = true }.padding(16.dp),

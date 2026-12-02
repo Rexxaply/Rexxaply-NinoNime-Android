@@ -42,7 +42,7 @@ object Account {
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
         }
     }
-    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false }
+    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code

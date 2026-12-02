@@ -100,6 +100,7 @@ import com.ninonime.app.ui.screens.ThreadScreen
 import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.CariScreen
 import com.ninonime.app.ui.screens.JadwalScreen
+import com.ninonime.app.ui.screens.FavoritScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
@@ -259,6 +260,7 @@ fun App() {
                         Tab.Home -> HomeScreen()
                         Tab.Jadwal -> JadwalScreen()
                         Tab.Cari -> CariScreen()
+                        Tab.Favorit -> FavoritScreen()
                         else -> PlaceholderScreen(t)
                     } }
                 } }

@@ -12,9 +12,9 @@ data class EpRow(val n: Int, val ageH: Long?) {
 /** Ringkasan episode untuk "Musim ini": episode terbaru + satu sebelumnya, dan apakah anime sudah tamat. */
 data class EpSummary(val rows: List<EpRow>, val tamat: Boolean)
 
-/** Status ditonton per episode. Diisi riwayat tontonan setelah pemutar ada (tahap 6); sekarang belum ada yang ditonton. */
+/** Status ditonton per episode, dibaca dari [WatchHistory] (diisi pemutar, tahap 6). */
 object EpState {
-    fun watched(animeId: Int, ep: Int): Boolean = false
+    fun watched(animeId: Int, ep: Int): Boolean = WatchHistory.watched(animeId, ep)
 }
 
 private const val WEEK_MS = 7L * 24 * 3600 * 1000

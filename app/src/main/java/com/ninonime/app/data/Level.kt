@@ -19,6 +19,15 @@ object Level {
 
     private fun need(lv: Int) = 100L + lv * 40L
 
+    /** Sisa exp di level ini: (exp yang sudah terkumpul di level ini, exp yang dibutuhkan untuk naik). Level 99 / developer: null (penuh). */
+    fun progress(exp: Long, role: String): Pair<Long, Long>? {
+        if (role == "developer") return null
+        var lv = 1
+        var e = exp.coerceAtLeast(0)
+        while (lv < 99 && e >= need(lv)) { e -= need(lv); lv++ }
+        return if (lv >= 99) null else e to need(lv)
+    }
+
     fun of(exp: Long, role: String): LevelInfo {
         var lv = 1
         if (role == "developer") lv = 99

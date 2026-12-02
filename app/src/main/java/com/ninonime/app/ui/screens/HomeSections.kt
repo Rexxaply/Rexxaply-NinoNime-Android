@@ -151,10 +151,13 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
 
 /**
  * Isi Beranda: 10 Hot Anime (khusus Anime), New Update (Anime + Donghua, bisa disaring), rak Anime, rak Donghua,
- * Tamat & Movie (Anime + Donghua selang-seling), Genre Pilihan. (Terakhir Ditonton menyusul setelah pemutar siap.)
+ * Tamat & Movie (Anime + Donghua selang-seling), Genre Pilihan. Paling atas: Terakhir Ditonton (hanya bila sudah ada riwayat).
  */
 @Composable
 fun HomeSections() {
+    // Terakhir Ditonton: hanya ada bila sudah ada riwayat tontonan; kosong = tidak tampil sama sekali (tanpa pembatas)
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.ninonime.app.data.WatchHistory.ensure() }
+    if (com.ninonime.app.data.WatchHistory.entries.isNotEmpty()) { LastWatchedSection(); SectionDivider() }
     HotSection()
     SectionDivider()
     SeasonSection()
@@ -815,4 +818,48 @@ fun gridCols(): Int {
     // di panel kiri (dua panel) pakai lebar panel, bukan lebar layar
     val w = LocalContentWidth.current ?: minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, 900)
     return ((w - 32) / 140).coerceIn(3, 8)
+}
+
+
+// =====================================================================================================
+// Terakhir Ditonton: episode terakhir tiap anime dari Riwayat (paling baru di kiri), dengan bilah progres. Ketuk → Info anime.
+// =====================================================================================================
+@Composable
+private fun LastWatchedSection() {
+    val l = com.ninonime.app.data.WatchHistory.entries.take(10)
+    val open = LocalOpenAnime.current
+    val openTab = LocalOpenTab.current
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column {
+            Text("Terakhir Ditonton", style = BigTitle)
+            Text("Lanjutkan dari episode terakhirmu", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).clickable { com.ninonime.app.ui.screens.FavStore.tab = 1; openTab("favorit") }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Riwayat", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
+            Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(14.dp))
+        }
+    }
+    LazyRow(modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(l, key = { it.animeId }) { e ->
+            Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+                        .clickable { open(e.anime, "last") },
+                ) {
+                    com.ninonime.app.ui.common.CoverImage(e.cover, e.title, Modifier.fillMaxSize())
+                    Text(
+                        "Eps ${e.episode}", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1,
+                        modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    if (e.durMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
+                        Box(Modifier.fillMaxWidth(e.progress.coerceAtLeast(.03f)).height(4.dp).background(Nn.Red))
+                    }
+                }
+                Text(e.title, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2, modifier = Modifier.padding(horizontal = 2.dp))
+            }
+        }
+    }
 }
