@@ -6,8 +6,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +17,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -35,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Jakarta
 import com.ninonime.app.ui.theme.Nn
-import kotlinx.coroutines.delay
+import com.ninonime.app.data.Preload
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 // Titik-titik logo N pada kotak 512 (sama dengan ikon aplikasi); pusatnya ±(277, 255), lebar logo ±330.
 private val P_LEFT = listOf(148f to 116f, 197f to 116f, 172f to 394f, 112f to 394f)
@@ -44,89 +41,75 @@ private val P_TOP = listOf(322f to 116f, 382f to 116f, 355f to 244f, 303f to 244
 private val P_BOT = listOf(356f to 282f, 305f to 282f, 278f to 394f, 335f to 394f)
 private val P_PLAY = listOf(376f to 192f, 442f to 252f, 355f to 318f)
 
-private val EaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-private val EaseIn = CubicBezierEasing(0.5f, 0f, 0.9f, 0.4f)
+private val QuintOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** Kemajuan 0..1 sebuah potongan animasi di jendela waktu [a, b] dari garis waktu t (0..1), dengan kurva keluar-lembut. */
-private fun win(t: Float, a: Float, b: Float): Float = EaseOut.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
+/** Kemajuan 0..1 di jendela waktu [a, b] (detik) dari jam s, kurva keluar (cepat lalu mengerem). */
+private fun win(s: Float, a: Float, b: Float): Float = QuintOut.transform(((s - a) / (b - a)).coerceIn(0f, 1f))
 
 /**
- * Layar pembuka gaya Netflix, dipakai setiap kali masuk ke aplikasi (login / buka aplikasi dengan sesi): logo N tersusun potongan demi potongan
- * (pita kiri turun, diagonal abu-abu menyusul, blok kanan masuk dari samping, segitiga emas memantul), cahaya merah berdenyut di belakangnya,
- * tulisan NinoNime muncul, lalu logo membesar menembus layar sambil memudar dan menyingkap aplikasi. Ketuk untuk melewati.
- * Murni gambar Compose (tanpa video / berkas tambahan), jadi ringan.
+ * Layar pembuka polos, tiap kali masuk ke aplikasi sekaligus pemuat awal: empat pita N naik menyusuri kemiringannya (selang 80 md),
+ * segitiga emas keluar dari balik N, tulisan hanya memudar masuk, lalu seluruh layar memudar. Sambil jalan, data Beranda dimuat
+ * ([Preload]); layar baru menutup setelah animasi minimal selesai DAN pemuatan selesai (atau batas waktu), jadi koneksi buruk tak menjebak.
  */
 @Composable
 fun IntroSplash(onDone: () -> Unit) {
-    val t = remember { Animatable(0f) }
+    val clock = remember { Animatable(0f) }      // detik
     val out = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        t.animateTo(1f, tween(1500, easing = LinearEasing))
-        delay(350)
-        out.animateTo(1f, tween(520, easing = EaseIn))
+        coroutineScope {
+            val load = async { Preload.run() }
+            clock.animateTo(1.65f, tween(1650, easing = LinearEasing))     // animasi logo sampai tulisan tampil
+            load.await()                                                   // bila data belum siap, logo tetap tampil menunggu
+            out.animateTo(1f, tween(280, easing = LinearEasing))
+        }
         onDone()
     }
-    val tv = t.value
+    val s = clock.value
     val ov = out.value
     Box(
-        Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = 1f - ov))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDone() },
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - ov }.background(Nn.Bg),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.graphicsLayer { val s = 1f + ov * 7f; scaleX = s; scaleY = s; alpha = 1f - ov; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.42f) },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Canvas(Modifier.size(280.dp)) { drawLogo(tv) }
-            val tw = win(tv, 0.62f, 0.95f)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Canvas(Modifier.size(280.dp)) { drawLogo(s) }
+            val tw = ((s - 0.80f) / 0.30f).coerceIn(0f, 1f)
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = Nn.Tx)) { append("Nino") }
                     withStyle(SpanStyle(color = Nn.Gold)) { append("Nime") }
                 },
                 fontFamily = Jakarta, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, letterSpacing = 1.sp,
-                modifier = Modifier.graphicsLayer { alpha = tw; translationY = (1f - tw) * 18.dp.toPx() },
+                modifier = Modifier.graphicsLayer { alpha = tw },
             )
         }
     }
 }
 
-private fun DrawScope.poly(pts: List<Pair<Float, Float>>, map: (Float, Float) -> Offset): Path = Path().apply {
-    pts.forEachIndexed { i, (x, y) -> val o = map(x, y); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
+private fun DrawScope.poly(pts: List<Pair<Float, Float>>, dx: Float, dy: Float, k: Float, cx: Float, cy: Float): Path = Path().apply {
+    pts.forEachIndexed { i, (x, y) ->
+        val px = cx + (x - 277f) * k + dx * k; val py = cy + (y - 255f) * k + dy * k
+        if (i == 0) moveTo(px, py) else lineTo(px, py)
+    }
     close()
 }
 
-private fun DrawScope.drawLogo(t: Float) {
+private fun DrawScope.drawLogo(s: Float) {
     val k = size.minDimension * 0.9f / 330f
     val cx = size.width / 2f; val cy = size.height / 2f
-    val map = { x: Float, y: Float -> Offset(cx + (x - 277f) * k, cy + (y - 255f) * k) }
-    // cahaya merah di belakang logo: membesar lalu berdenyut pelan
-    val glow = win(t, 0f, 0.5f) * (0.85f + 0.15f * kotlin.math.sin(t * 9f))
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0xFFE0242B).copy(alpha = 0.38f * glow), Color.Transparent), center = Offset(cx, cy), radius = 230f * k),
-        radius = 230f * k, center = Offset(cx, cy),
-    )
-    val top = map(0f, 116f).y; val bot = map(0f, 394f).y
-    val red = Brush.linearGradient(listOf(Color(0xFFEC2B3C), Color(0xFFB01826)), Offset(cx - 150f * k, top), Offset(cx + 100f * k, bot))
-    val gray = Brush.linearGradient(listOf(Color(0xFF5E6579), Color(0xFF3B4150)), Offset(cx - 80f * k, top), Offset(cx + 60f * k, bot))
-    val gold = Brush.linearGradient(listOf(Color(0xFFF2C65A), Color(0xFFD99F3A)), Offset(cx + 70f * k, cy - 60f * k), Offset(cx + 150f * k, cy + 60f * k))
-
-    // pita kiri: terbuka dari atas ke bawah
-    val pl = win(t, 0.02f, 0.38f)
-    clipRect(top = top, bottom = top + (bot - top) * pl) { drawPath(poly(P_LEFT, map), red) }
-    // diagonal abu-abu menyusul
-    val pg = win(t, 0.16f, 0.52f)
-    clipRect(top = top, bottom = top + (bot - top) * pg) { drawPath(poly(P_GRAY, map), gray) }
-    // blok kanan masuk dari samping sambil memudar-masuk
-    val pt = win(t, 0.34f, 0.62f)
-    withTransform({ translate(left = (1f - pt) * 70f * k) }) { drawPath(poly(P_TOP, map), red, alpha = pt) }
-    val pb = win(t, 0.42f, 0.70f)
-    withTransform({ translate(left = (1f - pb) * 70f * k) }) { drawPath(poly(P_BOT, map), red, alpha = pb) }
-    // segitiga emas memantul dari titik pusatnya
-    val py = win(t, 0.58f, 0.86f)
-    if (py > 0f) {
-        val c = map(391f, 254f)
-        val s = py * (1f + 0.14f * kotlin.math.sin(py * Math.PI.toFloat()))
-        withTransform({ scale(s, s, c) }) { drawPath(poly(P_PLAY, map), gold, alpha = py.coerceIn(0f, 1f)) }
+    val top = cy + (116f - 255f) * k; val bot = cy + (394f - 255f) * k
+    val red = Color(0xFFDE2232); val redD = Color(0xFFC41A28); val gray = Color(0xFF50586A); val gold = Color(0xFFF0C054)
+    // tiap pita naik menyusuri kemiringannya, dipotong di garis dasar & puncak huruf (muncul dari "lantai")
+    val bands = listOf(P_LEFT to red, P_GRAY to gray, P_TOP to red, P_BOT to redD)
+    clipRect(top = top, bottom = bot) {
+        bands.forEachIndexed { j, (pts, col) ->
+            val off = 1f - win(s, 0.10f + j * 0.08f, 0.10f + j * 0.08f + 0.45f)
+            if (off < 1f) drawPath(poly(pts, -0.30f * off * 120f, off * 120f, k, cx, cy), col)
+        }
+    }
+    // segitiga emas keluar dari balik N ke kanan
+    val p = win(s, 0.52f, 0.92f)
+    if (p > 0f) {
+        val xr = cx + (355f - 277f) * k
+        clipRect(left = xr) { drawPath(poly(P_PLAY, -(1f - p) * 70f, 0f, k, cx, cy), gold) }
     }
 }
