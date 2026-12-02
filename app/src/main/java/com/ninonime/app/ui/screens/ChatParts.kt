@@ -165,7 +165,7 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)
-        RankBadge(l)
+        RankPlate(l.rank, Frames.tierOf(l.lv), Modifier.height(20.dp))
         Text("Lv. ${l.lv}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
     }
 }
@@ -175,6 +175,18 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
 internal fun RankAvatar(name: String, url: String, l: LevelInfo, sz: Int = 32) {
     Box(Modifier.size(sz.dp).clip(CircleShape).border(1.6.dp, l.color.copy(alpha = 0.85f), CircleShape).padding(2.dp)) {
         Avatar(name, url, sz - 4)
+    }
+}
+
+/** Lebar total avatar chat termasuk ruang bingkai, dipakai juga sebagai pengisi di pesan beruntun. */
+internal fun chatAvatarSlot(l: LevelInfo, sz: Int = 30): androidx.compose.ui.unit.Dp = sz.dp + frameMargin("rank", Frames.tierOf(l.lv), sz.dp) * 2
+
+/** Avatar chat publik: foto profil + bingkai rank bergambar beranimasi. */
+@Composable
+internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = 30) {
+    val tier = Frames.tierOf(l.lv)
+    Box(Modifier.padding(frameMargin("rank", tier, sz.dp)).size(sz.dp).frameRing("rank", l.color, tier), contentAlignment = Alignment.Center) {
+        Box(Modifier.size((sz - 9).dp).clip(CircleShape)) { Avatar(name, url, sz - 9) }
     }
 }
 
@@ -309,7 +321,7 @@ internal fun ChatBubble(
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
         ) {
             if (!mine) {
-                if (head) RankAvatar(m.name, m.avatar, m.level) else Spacer(Modifier.width(32.dp))
+                if (head) ChatAvatar(m.name, m.avatar, m.level) else Spacer(Modifier.width(chatAvatarSlot(m.level)))
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -358,7 +370,7 @@ internal fun ChatBubble(
             }
             if (mine) {
                 Spacer(Modifier.width(8.dp))
-                if (head) RankAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level) else Spacer(Modifier.width(32.dp))
+                if (head) ChatAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level) else Spacer(Modifier.width(chatAvatarSlot(m.level)))
             }
         }
     }

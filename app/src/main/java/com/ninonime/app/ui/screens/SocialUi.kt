@@ -49,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -456,4 +459,27 @@ private fun NotifSheet(onClose: () -> Unit) {
             }
         }
     }
+}
+
+
+/** Avatar komentar: cincin rank sederhana dengan kilau yang berputar mengelilingi foto (seperti .nk2-sheen di Ninokuu). */
+@Composable
+internal fun CommentAvatar(c: Comment, sz: Int) {
+    val col = com.ninonime.app.data.Level.of(c.exp, c.role).color
+    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "cring").animateFloat(
+        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4500, easing = androidx.compose.animation.core.LinearEasing)), label = "a",
+    )
+    val ring = 2.2f
+    Box(
+        Modifier.size(sz.dp).then(Modifier.drawBehind {
+            val w = ring.dp.toPx(); val r = size.minDimension / 2 - w / 2
+            drawCircle(col.copy(alpha = .55f), r, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+            rotate(t, center) {
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Transparent, Color.Transparent, col, Color.White.copy(alpha = .95f), Color.Transparent), center),
+                    r, style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                )
+            }
+        }).padding((ring + 1.5f).dp),
+    ) { Avatar(c.name, c.avatar, sz - 6) }
 }

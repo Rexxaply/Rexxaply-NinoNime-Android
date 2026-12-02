@@ -151,7 +151,7 @@ private fun AnimeLabel(d: Discussion) {
 @Composable
 private fun AuthorRow(c: Comment, avatar: Int = 34) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar(c.name, c.avatar, avatar)
+        CommentAvatar(c, avatar)
         Column(Modifier.weight(1f)) {
             NameLine(c, 13.5f)
             Text(dAgo(c.at), fontSize = 11.sp, color = Nn.Mu)
@@ -451,7 +451,7 @@ private fun MainPost(d: Discussion, onAnime: () -> Unit, onReply: () -> Unit, on
 @Composable
 private fun ReplyRow(c: Comment, replyingHere: Boolean, onReply: () -> Unit, onDelete: () -> Unit, onPhoto: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar(c.name, c.avatar, 32)
+        CommentAvatar(c, 32)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false))

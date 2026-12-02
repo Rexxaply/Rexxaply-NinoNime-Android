@@ -40,6 +40,8 @@ data class Comment(
     val replies: Int = 0, val rootId: Long? = null,
     /** Foto yang dilampirkan (R2), atau null. */
     val photo: Photo? = null,
+    /** Exp & peran penulis, untuk cincin rank di samping foto. */
+    val exp: Long = 0, val role: String = "user",
 )
 
 /** Komentar terbaru untuk Beranda: [episode] 0 = komentar anime, [total] = jumlah komentar di ruang itu. */
@@ -173,6 +175,7 @@ object Social {
         it.str("avatar")?.takeIf { p -> p.isNotBlank() }?.let { p -> Supa.publicUrl("avatars", p) }.orEmpty(), it.bool("verified"),
         it.int("replies") ?: 0, it.lng("root_id"),
         it.str("image_key")?.takeIf { k -> k.isNotBlank() }?.let { k -> Photo(k, it.int("image_w") ?: 0, it.int("image_h") ?: 0) },
+        it.lng("exp") ?: 0L, it.str("role") ?: "user",
     )
 
     /** Semua balasan satu komentar utama, lama → baru (utas ala Instagram). */
