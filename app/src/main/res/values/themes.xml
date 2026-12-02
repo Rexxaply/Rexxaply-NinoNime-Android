@@ -13,7 +13,9 @@
     <!-- layar pembuka (androidx core-splashscreen) → lalu Theme.NinoNime -->
     <style name="Theme.NinoNime.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/nn_bg</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <!-- ikon kosong: layar sistem hanya selembar warna latar yang sama dengan intro Compose, jadi serah-terima tanpa lompatan logo -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="windowSplashScreenAnimationDuration">0</item>
         <item name="postSplashScreenTheme">@style/Theme.NinoNime</item>
     </style>
 </resources>
