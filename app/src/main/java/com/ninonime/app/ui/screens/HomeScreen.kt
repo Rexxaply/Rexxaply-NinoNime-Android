@@ -99,7 +99,7 @@ fun HomeScreen() {
         )
         Spacer(Modifier.height(24.dp))
         HomeSections()
-        RecentCommentsSection()
+        DiscussHomeSection()
         Spacer(Modifier.height(120.dp))
     }
 }

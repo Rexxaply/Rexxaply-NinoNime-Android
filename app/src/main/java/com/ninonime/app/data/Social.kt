@@ -39,6 +39,15 @@ data class RecentComment(
     val title: String, val cover: String, val total: Int, val hasPhoto: Boolean = false,
 )
 
+/**
+ * Satu diskusi = komentar utama beserta ruangnya ([episode] 0 = komentar anime). [threaded] false = data cadangan dari
+ * nn_comment_recent (SQL nn-discuss.sql belum dijalankan): ketukan membuka Info anime, bukan halaman utas.
+ */
+data class Discussion(val c: Comment, val animeId: Int, val episode: Int, val title: String, val cover: String, val threaded: Boolean = true) {
+    val anime get() = Anime(id = animeId, title = title, cover = cover)
+    val room get() = if (episode > 0) "Eps $episode" else "Anime"
+}
+
 /** Lompatan dari daftar komentar Beranda ke ruang komentar di Info anime (dibaca sekali oleh DetailScreen). */
 object CommentJump {
     private var anime: Int? = null
@@ -66,8 +75,13 @@ object Social {
             ?.takeIf { it.isNotBlank() }?.let { myAvatar = Supa.publicUrl("avatars", it) }
     }
 
-    /** Komentar terbaru terakhir yang dimuat (Beranda langsung tampil saat dibuka lagi). */
-    var recentCache: List<RecentComment>? = null
+    /** Diskusi terbaru terakhir yang dimuat (Beranda & daftar Diskusi langsung tampil saat dibuka lagi). */
+    var discussCache: List<Discussion>? = null
+
+    /** Diskusi yang baru diketuk: halaman utas langsung tampil sambil data terbaru dimuat. */
+    private val discussById = HashMap<Long, Discussion>()
+    fun keep(d: Discussion) { discussById[d.c.id] = d }
+    fun cached(id: Long): Discussion? = discussById[id]
 
     private fun JsonObject.lng(k: String): Long? = (this[k] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOrNull
@@ -141,6 +155,27 @@ object Social {
                 !it.str("image_key").isNullOrBlank(),
             )
         }
+
+    // ---------- Diskusi (supabase/nn-discuss.sql) ----------
+    private fun discussOf(o: JsonObject) = Discussion(
+        commentOf(o), o.int("anime_id") ?: 0, o.int("episode") ?: 0, o.str("title").orEmpty(), o.str("cover").orEmpty(),
+    ).also(::keep)
+
+    /**
+     * Daftar diskusi, terbaru dulu. [before] = id terkecil yang sudah dimuat. Bila fungsi SQL belum ada di server,
+     * jatuh ke komentar terbaru (nn_comment_recent) supaya Beranda tetap terisi.
+     */
+    suspend fun discussions(before: Long? = null, limit: Int = 20): List<Discussion> = try {
+        rows(Supa.rpc("nn_discuss_list", buildJsonObject { if (before != null) put("p_before", before); put("p_limit", limit) })).map(::discussOf)
+    } catch (e: Exception) {
+        if (before != null) throw e
+        recentComments(limit.coerceAtMost(30)).map { r ->
+            Discussion(Comment(r.id, r.body, r.name, r.at, false, replies = (r.total - 1).coerceAtLeast(0)), r.animeId, r.episode, r.title, r.cover, threaded = false)
+        }
+    }
+
+    /** Satu diskusi terbaru dari server, atau null bila sudah dihapus. */
+    suspend fun discussion(id: Long): Discussion? = Supa.rpc("nn_discuss_get", buildJsonObject { put("p_id", id) }).obj()?.let(::discussOf)
 
     /** Jumlah komentar per ruang: kunci 0 = anime, 1.. = episode. */
     suspend fun commentCounts(animeId: Int): Map<Int, Int> {

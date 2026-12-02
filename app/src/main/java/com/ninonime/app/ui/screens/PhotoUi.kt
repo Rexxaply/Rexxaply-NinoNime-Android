@@ -179,6 +179,7 @@ internal fun PhotoViewer(url: String, onClose: () -> Unit) {
 internal fun CommentComposer(
     placeholder: String, onSend: suspend (String, PendingPhoto?) -> Boolean,
     modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, autoFocus: Boolean = false, leading: (@Composable () -> Unit)? = null,
+    prefix: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -206,13 +207,21 @@ internal fun CommentComposer(
                 Modifier.weight(1f).heightIn(min = 46.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(horizontal = 14.dp, vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (text.isEmpty()) Text(placeholder, fontSize = 14.5.sp, color = Nn.Mu.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicTextField(
-                    value = text, onValueChange = { if (it.length <= 300) text = it },
-                    textStyle = TextStyle(fontFamily = Jakarta, fontSize = 14.5.sp, lineHeight = 20.sp, color = Nn.Tx),
-                    cursorBrush = SolidColor(Nn.Gold), maxLines = 5,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                )
+                // [prefix] "@nama": tampil sejak mengetik, persis seperti hasil balasan nanti (tidak ikut terkirim sebagai teks)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    if (prefix != null) Text(
+                        "$prefix ", fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1,
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) Text(placeholder, fontSize = 14.5.sp, color = Nn.Mu.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicTextField(
+                            value = text, onValueChange = { if (it.length <= 300) text = it },
+                            textStyle = TextStyle(fontFamily = Jakarta, fontSize = 14.5.sp, lineHeight = 20.sp, color = Nn.Tx),
+                            cursorBrush = SolidColor(Nn.Gold), maxLines = 5,
+                            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        )
+                    }
+                }
             }
             PhotoButton(picker)
             val ok = (text.isNotBlank() || photo != null) && !sending

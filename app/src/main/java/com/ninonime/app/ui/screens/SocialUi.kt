@@ -72,6 +72,11 @@ import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import kotlinx.coroutines.launch
 
 private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.currentTimeMillis() - ms) / 3_600_000L).coerceAtLeast(0))
@@ -196,12 +201,20 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
     fun InlineReply(c: Comment, indent: Int) {
         if (replying?.id != c.id) return
         val bring = remember { BringIntoViewRequester() }
-        LaunchedEffect(c.id) { delay(350); bring.bringIntoView() }   // tunggu keyboard muncul
+        val density = LocalDensity.current
+        val ime = WindowInsets.ime
+        // halaman Info menyusut mengikuti keyboard (imePadding di DetailScreen); tiap tinggi keyboard berubah, kolom ini digulir
+        // ke area yang terlihat, jadi tidak lagi tertutup keyboard
+        LaunchedEffect(c.id) {
+            snapshotFlow { ime.getBottom(density) }.collectLatest { delay(80); runCatching { bring.bringIntoView() } }
+        }
+        // membalas sebuah balasan → hasilnya diawali @nama, jadi @nama sudah tampil di kolom sejak mengetik
+        val tag = if (c.rootId != null) "@${c.name}" else null
         key(c.id) {
             CommentComposer(
-                placeholder = if (c.mine) "Balas komentarmu…" else "Balas ${c.name}…",
+                placeholder = when { tag != null -> "Tulis balasan…"; c.mine -> "Balas komentarmu…"; else -> "Balas ${c.name}…" },
                 onSend = { t, p -> post(t, p, c) },
-                onCancel = { replying = null }, autoFocus = true,
+                onCancel = { replying = null }, autoFocus = true, prefix = tag,
                 modifier = Modifier.padding(start = indent.dp).bringIntoViewRequester(bring),
             )
         }
@@ -336,71 +349,6 @@ private fun CommentItem(c: Comment, small: Boolean, replyingHere: Boolean, onRep
                     modifier = Modifier.clickable(onClick = onReply),
                 )
                 if (c.mine) Text("Hapus", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu, modifier = Modifier.clickable(onClick = onDelete))
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Komentar terbaru di paling bawah Beranda: ketuk → Info anime, langsung ke ruang komentarnya
-// ---------------------------------------------------------------------------------------------------------------------
-
-@Composable
-fun RecentCommentsSection(modifier: Modifier = Modifier) {
-    val open = LocalOpenAnime.current
-    var list by remember { mutableStateOf(Social.recentCache) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        runCatching { Social.recentComments() }.onSuccess { list = it; Social.recentCache = it; failed = false }.onFailure { if (list == null) failed = true }
-    }
-    Column(modifier.fillMaxWidth().padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Komentar", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 24.sp))
-        val l = list
-        when {
-            l == null && !failed -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall)
-            l.isNullOrEmpty() -> {
-                val shape = RoundedCornerShape(16.dp)
-                Row(
-                    Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(NnIcons.get("msg", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
-                    Text("Tidak ada komentar", fontSize = 13.sp, color = Nn.Mu)
-                }
-            }
-            else -> l.orEmpty().forEach { c ->
-                val shape = RoundedCornerShape(16.dp)
-                Row(
-                    Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
-                        .clickable { CommentJump.set(c.animeId, c.episode); open(Anime(id = c.animeId, title = c.title, cover = c.cover), "rel") }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CoverImage(c.cover, c.title, Modifier.size(width = 46.dp, height = 64.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(c.title.ifEmpty { "Anime" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Text(
-                                if (c.episode > 0) "Eps ${c.episode}" else "Anime", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.RedT,
-                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Red.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.SemiBold)) { append(c.name) }; append(": ")
-                                if (c.hasPhoto) withStyle(SpanStyle(color = Nn.Gold)) { append(if (c.body.isBlank()) "Foto" else "Foto · ") }
-                                append(c.body)
-                            },
-                            fontSize = 12.5.sp, lineHeight = 17.sp, color = Nn.Soft, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(ago(c.at), fontSize = 11.sp, color = Nn.Mu)
-                            Text("·", fontSize = 11.sp, color = Nn.Mu)
-                            Icon(NnIcons.get("msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))
-                            Text("${c.total} komentar · Ikut diskusi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
-                        }
-                    }
-                }
             }
         }
     }

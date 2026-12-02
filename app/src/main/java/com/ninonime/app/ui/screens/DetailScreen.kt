@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -181,7 +182,7 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
                 val nums = remember(total, desc) { (1..total).toList().let { if (desc) it.asReversed() else it } }
                 var synOpen by remember(id) { mutableStateOf(false) }
                 LazyColumn(
-                    state = list, modifier = Modifier.fillMaxSize(),
+                    state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "hero") { Hero(cur, coverKey(id, from), top, off, intro) }

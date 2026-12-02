@@ -63,6 +63,8 @@ import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
 import com.ninonime.app.ui.screens.DetailScreen
 import com.ninonime.app.ui.screens.ChatScreen
+import com.ninonime.app.ui.screens.DiscussListScreen
+import com.ninonime.app.ui.screens.ThreadScreen
 import com.ninonime.app.ui.screens.HomeScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,7 +115,7 @@ fun App() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val inDetail = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat"     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
+    val inDetail = isInner(route)     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
     // tab lain → Beranda, Beranda → tekan sekali lagi untuk keluar.
@@ -173,7 +175,8 @@ fun App() {
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("cat/$kind/$genre/${Uri.encode(name)}")
             },
             LocalOpenTab provides { r: String ->
-                if (r == "chat") { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("chat") }
+                // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>")
+                if (r == "chat" || r == "discuss" || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
@@ -203,6 +206,18 @@ fun App() {
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
             ) { ChatScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "discuss",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { DiscussListScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e -> ThreadScreen(e.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() }) }
             composable(
                 "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
                 enterTransition = { fadeIn(tween(FLY_FADE)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
@@ -258,4 +273,5 @@ private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat"
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
+    route == "discuss" || route?.startsWith("thread/") == true
