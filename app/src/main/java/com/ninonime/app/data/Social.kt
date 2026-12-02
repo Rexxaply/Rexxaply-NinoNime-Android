@@ -89,6 +89,8 @@ object Social {
     private fun stateOf(o: JsonObject?) = SavedState(o?.bool("saved") == true, o?.bool("notify") == true)
 
     // ---------- Simpan & lonceng ----------
+    /** Id anime yang kusimpan (tab "Tersimpan" di Jadwal). Perlu nn_saved_list() dari supabase/nn-social.sql. */
+    suspend fun savedIds(): Set<Int> = rows(Supa.rpc("nn_saved_list")).mapNotNull { it.int("anime_id") }.toSet()
     suspend fun savedState(animeId: Int): SavedState = stateOf(Supa.rpc("nn_saved_state", buildJsonObject { put("p_anime", animeId) }).obj())
 
     suspend fun save(a: Anime, notify: Boolean? = null): SavedState = stateOf(

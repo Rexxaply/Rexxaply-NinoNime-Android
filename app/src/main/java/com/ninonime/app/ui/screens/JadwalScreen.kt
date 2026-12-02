@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,35 +10,45 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -43,128 +56,212 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.AIR_WINDOW_MS
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
-import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
-import com.ninonime.app.data.AIR_WINDOW_MS
+import com.ninonime.app.data.MONTHS_ID
 import com.ninonime.app.data.ScheduleItem
+import com.ninonime.app.data.Social
 import com.ninonime.app.data.episodeSummary
+import com.ninonime.app.data.hhmm
+import com.ninonime.app.data.wibDateOf
 import com.ninonime.app.data.wibNow
 import com.ninonime.app.ui.common.CoverImage
-import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.NnButton
+import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
-import java.time.LocalDate
-import java.time.ZoneOffset
+import kotlinx.coroutines.launch
 
 /** Hari ditampilkan Senin → Minggu; angkanya sama dengan WibNow.day / Slot.day (Minggu = 0). */
 private val ORDER = listOf(1, 2, 3, 4, 5, 6, 0)
 private val SHORT = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+private val GREEN = Color(0xFF3DDC84)
+private val HEAD_BG = Color(0xFF111826)
 
-/** Ingatan layar Jadwal (hari terpilih, hasil per hari, posisi gulir) supaya pindah tab lalu kembali tidak memuat ulang. */
+/** Ingatan layar Jadwal: hasil per hari, tab, dan posisi gulir — pindah tab lalu kembali tidak memuat ulang. */
 internal object ScheduleStore {
-    var day by mutableIntStateOf(-1)                                   // -1 = ikut hari ini
     val cache = mutableStateMapOf<Int, List<ScheduleItem>>()
-    val autoDone = HashSet<Int>()
+    val failed = mutableStateMapOf<Int, Boolean>()
+    var onlySaved by mutableStateOf(false)
+    var savedIds by mutableStateOf<Set<Int>?>(null)
+    var savedFailed by mutableStateOf(false)
+    var scrolled = false
     var index = 0
     var offset = 0
 }
 
-/** Tanggal (hari dalam bulan, WIB) tiap hari pada minggu berjalan Senin–Minggu. */
-private fun weekDates(): Map<Int, Int> {
-    val t = LocalDate.now(ZoneOffset.ofHours(7))
-    val mon = t.minusDays((t.dayOfWeek.value - 1).toLong())
-    return ORDER.mapIndexed { i, d -> d to mon.plusDays(i.toLong()).dayOfMonth }.toMap()
+/** Satu baris pada daftar seminggu. [day] = hari (Minggu = 0) pemilik baris, dipakai menentukan chip yang menyala. */
+private sealed class Row_(val key: String, val day: Int) {
+    class Head(day: Int, val count: Int?) : Row_("h$day", day)
+    class Loading(day: Int) : Row_("l$day", day)
+    class Failed(day: Int) : Row_("f$day", day)
+    class Empty(day: Int) : Row_("e$day", day)
+    class Group(day: Int, val label: String) : Row_("g$day", day)
+    class Now(day: Int) : Row_("n$day", day)
+    class Item(day: Int, val it: ScheduleItem, val last: Boolean) : Row_("i${it.anime.id}", day)
 }
 
 /**
- * Jadwal tayang satu minggu: Anime + Donghua digabung per hari (jam tayang opsional: berjam urut dari paling awal, tanpa jam di bagian bawah). Bilah hari menempel di atas saat digulir.
+ * Jadwal seminggu dalam satu daftar yang bisa digulir: Anime + Donghua per hari dengan bilah hari di atas (ketuk = loncat ke hari itu,
+ * ikut berganti saat digulir) dan judul hari yang menempel. Tiap hari berupa lini masa: jam WIB di kiri, titik di garis (terisi = sudah tayang),
+ * garis hijau SEKARANG, dan di bawahnya yang jam tayangnya belum diumumkan. Tab "Tersimpan" hanya memuat anime yang kusimpan.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun JadwalScreen() {
-    var now by remember { mutableStateOf(wibNow()) }
+    var wib by remember { mutableStateOf(wibNow()) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(30_000); now = wibNow(); nowMs = System.currentTimeMillis() } }      // SEKARANG & hari ini ikut berganti
-    val today = now.day
-    val sel = if (ScheduleStore.day in 0..6) ScheduleStore.day else today
-    val dates = remember(today) { weekDates() }
-    val data = ScheduleStore.cache[sel]
-    var failed by remember(sel) { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); wib = wibNow(); nowMs = System.currentTimeMillis() } }
+    val today = wib.day
+    val dates = remember(today) { ORDER.associateWith { wibDateOf(it) } }
+    val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(sel, reload) {
-        if (ScheduleStore.cache[sel] == null) {
-            failed = false
-            runCatching { AnimeApi.scheduleAll(sel) }.onSuccess { ScheduleStore.cache[sel] = it }.onFailure { failed = true }
+
+    // muat hari ini dulu, lalu hari-hari lain; hasil tiap hari langsung tampil begitu siap
+    LaunchedEffect(today, reload) {
+        val seq = listOf(today) + ORDER.filter { it != today }
+        for (d in seq) if (ScheduleStore.cache[d] == null) {
+            ScheduleStore.failed[d] = false
+            runCatching { AnimeApi.scheduleAll(d) }.onSuccess { ScheduleStore.cache[d] = it }.onFailure { ScheduleStore.failed[d] = true }
         }
     }
-    val list = rememberLazyListState(ScheduleStore.index, ScheduleStore.offset)
-    LaunchedEffect(list) {
-        androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
-            .collect { ScheduleStore.index = it.first; ScheduleStore.offset = it.second }
-    }
-    // pertama kali hari ini terbuka: gulir ke tayangan berjam yang sedang / berikutnya
-    LaunchedEffect(sel, data) {
-        if (data != null && sel == today && ScheduleStore.autoDone.add(sel)) {
-            val i = data.indexOfFirst { it.timed && (it.onAir(nowMs) || (it.airTimestampUtc ?: 0L) > nowMs) }
-            if (i > 1) list.scrollToItem(i + 1)
+    LaunchedEffect(ScheduleStore.onlySaved, reload) {
+        if (ScheduleStore.onlySaved && (ScheduleStore.savedIds == null || ScheduleStore.savedFailed)) {
+            ScheduleStore.savedFailed = false
+            runCatching { Social.savedIds() }.onSuccess { ScheduleStore.savedIds = it }.onFailure { ScheduleStore.savedFailed = true }
         }
     }
-    val open = LocalOpenAnime.current
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 130.dp)) {
-        item(key = "head") {
-            Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 14.dp)) {
-                Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
-                Text("Anime & Donghua · jam dalam WIB", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
-            }
-        }
-        stickyHeader(key = "days") {
-            Row(
-                Modifier.fillMaxWidth().background(Nn.Bg).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (d in ORDER) DayChip(SHORT[d], dates[d] ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f)) { ScheduleStore.day = d }
-            }
-        }
-        when {
-            failed -> item(key = "err") {
-                Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Jadwal belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    NnButton("Coba lagi", { failed = false; reload++ }, primary = false)
+
+    // ---- susun baris seminggu ----
+    val only = ScheduleStore.onlySaved
+    val saved = ScheduleStore.savedIds
+    val rows = remember(ScheduleStore.cache.toMap(), ScheduleStore.failed.toMap(), only, saved, today, nowMs / 60_000) {
+        buildList<Row_> {
+            for (d in ORDER) {
+                val raw = ScheduleStore.cache[d]
+                val l = raw?.filter { !only || saved?.contains(it.anime.id) == true }
+                add(Row_.Head(d, l?.size))
+                when {
+                    raw == null && ScheduleStore.failed[d] == true -> add(Row_.Failed(d))
+                    raw == null -> add(Row_.Loading(d))
+                    l!!.isEmpty() -> add(Row_.Empty(d))
+                    else -> {
+                        val timed = l.filter { it.timed }; val untimed = l.filter { !it.timed }
+                        var nowDone = d != today
+                        timed.forEachIndexed { i, it ->
+                            if (!nowDone && (it.airTimestampUtc ?: 0L) > nowMs) { add(Row_.Now(d)); nowDone = true }
+                            add(Row_.Item(d, it, i == timed.lastIndex && untimed.isEmpty()))
+                        }
+                        if (!nowDone) add(Row_.Now(d))
+                        if (untimed.isNotEmpty()) {
+                            add(Row_.Group(d, "TBA / JAM BELUM DIUMUMKAN"))
+                            untimed.forEachIndexed { i, it -> add(Row_.Item(d, it, i == untimed.lastIndex)) }
+                        }
+                    }
                 }
             }
-            data == null -> item(key = "load") {
-                Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+        }
+    }
+    val headIndex = remember(rows) { rows.withIndex().filter { it.value is Row_.Head }.associate { it.value.day to it.index } }
+
+    val list = rememberLazyListState(ScheduleStore.index, ScheduleStore.offset)
+    LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { ScheduleStore.index = it.first; ScheduleStore.offset = it.second } }
+    // pertama kali dibuka: langsung ke hari ini
+    LaunchedEffect(headIndex.size, ScheduleStore.cache[today]) {
+        if (!ScheduleStore.scrolled && ScheduleStore.cache[today] != null) {
+            ScheduleStore.scrolled = true
+            headIndex[today]?.let { list.scrollToItem(it) }
+        }
+    }
+    var jumping by remember { mutableStateOf<Int?>(null) }
+    val viewDay by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.day ?: today } }
+    val sel = jumping ?: viewDay
+    val todayAt = headIndex[today] ?: 0
+    val open = LocalOpenAnime.current
+
+    fun goDay(d: Int) {
+        val i = headIndex[d] ?: return
+        scope.launch { jumping = d; list.animateScrollToItem(i); jumping = null }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            // ---- kepala: judul + Semua/Tersimpan, lalu bilah hari ----
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 30.sp), modifier = Modifier.weight(1f))
+                Row(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
+                    for ((v, label) in listOf(false to "Semua", true to "Tersimpan")) {
+                        val on = only == v
+                        Text(
+                            label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1,
+                            modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Color.Transparent).clickable { ScheduleStore.onlySaved = v }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f)) { goDay(d) }
+            }
+            when {
+                only && ScheduleStore.savedFailed -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Daftar tersimpan belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    NnButton("Coba lagi", { ScheduleStore.savedFailed = false; ScheduleStore.savedIds = null; reload++ }, primary = false)
+                }
+                only && saved != null && saved.isEmpty() -> Text(
+                    "Belum ada anime tersimpan. Ketuk Simpan di halaman Info, nanti jadwalnya muncul di sini.", color = Nn.Mu, fontSize = 13.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
+                )
+                only && saved == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
                 }
-            }
-            data.isEmpty() -> item(key = "empty") {
-                Text(
-                    "Belum ada tayangan di hari ${DAYS_ID[sel]}.", color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 24.dp, end = 24.dp),
-                )
-            }
-            else -> {
-                item(key = "count") {
-                    Text(
-                        "${DAYS_ID[sel]} · ${data.size} tayangan" + if (sel == today) " · hari ini" else "",
-                        fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
+                else -> LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
+                    rows.forEach { r ->
+                        when (r) {
+                            is Row_.Head -> stickyHeader(key = r.key) { DayHead(r.day, dates[r.day]?.dayOfMonth ?: 0, dates[r.day]?.monthValue ?: 1, r.count, r.day == today) }
+                            is Row_.Loading -> item(key = r.key) {
+                                Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                                }
+                            }
+                            is Row_.Failed -> item(key = r.key) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Jadwal ${DAYS_ID[r.day]} belum bisa dimuat.", color = Nn.RedT, fontSize = 12.5.sp)
+                                    NnButton("Coba lagi", { ScheduleStore.failed[r.day] = false; reload++ }, primary = false)
+                                }
+                            }
+                            is Row_.Empty -> item(key = r.key) {
+                                Text("Tidak ada tayangan.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp))
+                            }
+                            is Row_.Group -> item(key = r.key) { GroupLabel(r.label) }
+                            is Row_.Now -> item(key = r.key) { NowLine(hhmm(wib.min)) }
+                            is Row_.Item -> item(key = r.key) {
+                                TimelineRow(r.it, nowMs, today = r.day == today, last = r.last) { open(r.it.anime, "jad") }
+                            }
+                        }
+                    }
                 }
-                val firstUntimed = data.indexOfFirst { !it.timed }
-                itemsIndexed(data, key = { _, it -> it.anime.id }) { i, it ->
-                    if (i == firstUntimed && i > 0) Text(
-                        "Jam tayang belum diumumkan", fontSize = 11.5.sp, color = Nn.Mu, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
-                    )
-                    JadwalRow(it, onAir = it.onAir(nowMs), past = it.airTimestampUtc?.let { t -> sel == today && nowMs >= t + AIR_WINDOW_MS } == true, today = sel == today) { open(it.anime, "jad") }
-                }
+            }
+        }
+        // tombol "Hari ini": muncul bila hari ini tidak sedang terlihat; panah menunjuk arahnya
+        AnimatedVisibility(
+            visible = !only && viewDay != today && jumping == null, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp),
+        ) {
+            val up = list.firstVisibleItemIndex > todayAt
+            Row(
+                Modifier.clip(CircleShape).background(Nn.Red).clickable { goDay(today) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(NnIcons.get("down", 2.4f), null, tint = Color.White, modifier = Modifier.size(14.dp).rotate(if (up) 180f else 0f))
+                Text("Hari ini", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
@@ -174,76 +271,125 @@ fun JadwalScreen() {
 private fun DayChip(label: String, date: Int, on: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.clip(shape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else if (isToday) Nn.Gold.copy(alpha = .6f) else Nn.Line, shape)
-            .clickable(onClick = onClick).padding(vertical = 8.dp),
+        modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (isToday) Nn.Gold else Nn.Mu, maxLines = 1)
-        Text(date.toString(), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (on) Color.White else Nn.Tx, maxLines = 1)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)
+        Text(date.toString(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = if (on) Color.White else Nn.Tx, maxLines = 1)
+        // titik kecil di bawah tanggal = hari ini
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (isToday) (if (on) Color.White else Nn.Gold) else Color.Transparent))
+    }
+}
+
+/** Judul hari yang menempel: garis merah di atas, nama hari + tanggal, jumlah anime di kanan. */
+@Composable
+private fun DayHead(day: Int, date: Int, month: Int, count: Int?, isToday: Boolean) {
+    Column(Modifier.fillMaxWidth().background(HEAD_BG)) {
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Nn.Red))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom) {
+            Text(DAYS_ID[day], fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text("$date ${MONTHS_ID[month - 1]}", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(start = 8.dp, bottom = 3.dp))
+            if (isToday) Text(
+                "HARI INI", fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2A1600), maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp).clip(RoundedCornerShape(5.dp)).background(Nn.Gold).padding(horizontal = 5.dp, vertical = 1.5.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            if (count != null) Text("$count anime", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 3.dp))
+        }
     }
 }
 
 @Composable
-private fun JadwalRow(item: ScheduleItem, onAir: Boolean, past: Boolean, today: Boolean, onClick: () -> Unit) {
+private fun GroupLabel(text: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1, letterSpacing = 0.6.sp)
+        Box(Modifier.weight(1f).height(1.dp).background(Nn.Gold.copy(alpha = .25f)))
+    }
+}
+
+/** Garis hijau SEKARANG di antara yang sudah dan belum tayang (hanya di hari ini). */
+@Composable
+private fun NowLine(time: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).padding(start = 20.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(time, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = GREEN, modifier = Modifier.width(52.dp), maxLines = 1, softWrap = false)
+        Box(Modifier.size(10.dp).clip(CircleShape).background(GREEN))
+        Box(Modifier.weight(1f).height(2.dp).background(GREEN))
+        Text(
+            "SEKARANG", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF06220F), maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(GREEN).padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** Satu tayangan di lini masa: jam (+ NEW / hitung mundur) | titik di garis | sampul + judul + episode. */
+@Composable
+private fun TimelineRow(item: ScheduleItem, nowMs: Long, today: Boolean, last: Boolean, onClick: () -> Unit) {
     val a = item.anime
-    val shape = RoundedCornerShape(22.dp)
     val decor = rememberCardDecor(coverKey(a.id, "jad"))
     val ep = remember(a.id) { episodeSummary(a)?.rows?.firstOrNull()?.n }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // kolom jam: berjam → HH:mm WIB; tanpa jam → "TBA" redup (tata letak tetap sama)
-        Column(Modifier.width(46.dp).padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val ts = item.airTimestampUtc
+    val aired = ts != null && nowMs >= ts
+    val isNew = ts != null && aired && nowMs < ts + 24 * 3_600_000L
+    val inMin = if (ts != null && !aired) (ts - nowMs) / 60_000 else null
+    val onAir = item.onAir(nowMs)
+    val lineColor = Nn.Line
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).padding(start = 20.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.width(52.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (item.airTimeWib != null) {
-                Text(item.airTimeWib, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (onAir) Nn.Gold else if (past) Nn.Mu else Nn.Tx, maxLines = 1, softWrap = false)
-                Text("WIB", fontSize = 9.sp, color = Nn.Mu, fontWeight = FontWeight.SemiBold)
-            } else Text("TBA", fontSize = 12.sp, color = Nn.Mu, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(item.airTimeWib, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (onAir) GREEN else if (aired) Nn.Tx else Nn.Soft, maxLines = 1, softWrap = false)
+                when {
+                    isNew -> Tag("NEW", Color(0xFFFFFFFF), Nn.Red)
+                    inMin != null && inMin < 24 * 60 -> Tag(if (inMin >= 60) "${inMin / 60}j ${inMin % 60}m" else "${inMin}m", Nn.Soft, Color(0xFF232B44))
+                }
+            } else Text("—", fontSize = 14.sp, color = Nn.Mu)
         }
-        Row(
-            Modifier.weight(1f).clip(shape).background(Nn.S1).border(1.dp, if (onAir) Nn.Red.copy(alpha = .8f) else Nn.Line, shape)
-                .clickable(onClick = onClick).padding(9.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // garis lini masa + titik: terisi = sudah tayang, cincin = belum / jam belum diumumkan
+        Box(
+            Modifier.width(22.dp).fillMaxHeight().drawBehind {
+                drawLine(lineColor, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 2.dp.toPx())
+            },
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.width(70.dp).sharedCover(coverKey(a.id, "jad")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S2)) {
+            Box(
+                Modifier.size(11.dp).clip(CircleShape).background(if (aired) Nn.Red else Nn.Bg)
+                    .border(2.dp, if (aired) Nn.Red else Nn.Mu.copy(alpha = .7f), CircleShape),
+            )
+        }
+        Row(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(66.dp).sharedCover(coverKey(a.id, "jad")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
                 CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-                ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(4.dp).graphicsLayer { alpha = decor.value })
+                ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(3.dp).graphicsLayer { alpha = decor.value })
             }
-            Column(
-                Modifier.weight(1f).align(Alignment.CenterVertically).graphicsLayer { alpha = (0.35f + 0.65f * decor.value) * (if (past) 0.75f else 1f) },
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Column(Modifier.weight(1f).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(a.title, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     CatBadge(a.category)
-                    ep?.let { Text("Episode $it", fontSize = 11.5.sp, color = Nn.Gold, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-                }
-                Text(a.title, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val meta = listOfNotNull(a.studios.firstOrNull(), a.type.takeIf { it.isNotEmpty() }, a.eps?.let { "$it Eps" })
-                if (meta.isNotEmpty()) Text(meta.joinToString("  •  "), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                when {
-                    onAir -> NowPill()
-                    past -> Text("Sudah tayang", fontSize = 11.sp, color = Nn.Mu)
-                    item.airTimeWib == null && today -> Text("Update hari ini", fontSize = 11.sp, color = Nn.Soft, fontWeight = FontWeight.SemiBold)
+                    val sub = listOfNotNull(
+                        ep?.let { "Episode $it" },
+                        if (item.airTimeWib == null && today) "Update hari ini" else null,
+                    ).joinToString(" · ")
+                    if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
+
+@Composable
+private fun Tag(t: String, fg: Color, bg: Color) = Text(
+    t, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(bg).padding(horizontal = 5.dp, vertical = 2.dp),
+)
 
 /** Penanda kategori kecil: Anime (merah) / Donghua (emas, sama dengan badge di Beranda). */
 @Composable
-internal fun CatBadge(c: ContentCategory) {
-    if (c == ContentCategory.DONGHUA) DonghuaTag(9.5f)
+internal fun CatBadge(c: com.ninonime.app.data.ContentCategory) {
+    if (c == com.ninonime.app.data.ContentCategory.DONGHUA) DonghuaTag(9.5f)
     else Text(
         "Anime", fontSize = 9.5.sp, lineHeight = 11.4.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, softWrap = false,
         modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Nn.Red).padding(horizontal = 5.dp, vertical = 1.5.dp),
     )
-}
-
-@Composable
-private fun NowPill() {
-    Row(
-        Modifier.clip(CircleShape).background(Nn.Red.copy(alpha = .18f)).padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(Nn.Red))
-        Text("SEKARANG", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.RedT, maxLines = 1, softWrap = false)
-    }
 }
