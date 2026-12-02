@@ -457,6 +457,7 @@ private fun SqBtn(icon: String, label: String, active: Boolean = false, onClick:
     ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(18.dp)) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeasonSection() {
     val open = LocalOpenAnime.current
@@ -490,7 +491,8 @@ private fun SeasonSection() {
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text("New Update", style = BigTitle.copy(fontSize = 20.sp, lineHeight = 24.sp), maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // FlowRow: bila sempit (tiga tombol di kanan + saringan aktif), "Lihat Jadwal" turun ke baris bawah, tidak terpotong
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     SORTS.first { it.key == sort }.name + if (filter != "all") " · " + FILTERS.first { it.key == filter }.name else "",
                     style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1,
@@ -679,7 +681,7 @@ private fun ShelfSection(kind: String) {
     val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; else -> "Donghua" }
     val sub = when (kind) {
         "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"
-        "anime" -> "Pilihan skor tertinggi"; else -> "Animasi Tiongkok, skor tertinggi"
+        "anime" -> "Episode terbaru dulu"; else -> "Animasi Tiongkok, update terbaru dulu"
     }
     val openCat = LocalOpenCategory.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {

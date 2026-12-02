@@ -79,7 +79,7 @@ import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlin.math.min
 
-private val SORT_OPTS = listOf("new" to "Terbaru diperbarui", "pop" to "Paling populer", "score" to "Skor tertinggi", "az" to "Judul A–Z")
+private val SORT_OPTS = listOf("upd" to "Update terbaru", "new" to "Rilis terbaru", "pop" to "Paling populer", "score" to "Skor tertinggi", "az" to "Judul A–Z")
 private val PickRed = Color(0xFFE11D48)
 
 /** Pilihan tampilan (detail / grid sampul) diingat selama aplikasi hidup. */
@@ -96,8 +96,8 @@ private class CatLook(val a: Color, val b: Color, val icon: String, val sub: Str
 private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
     "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film layar lebar anime & donghua, dari klasik sampai rilis terbaru.")
     "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri anime & donghua yang sudah tamat, tinggal maraton sampai habis.")
-    "anime" -> CatLook(Color(0xFFB4232A), Color(0xFFE5484D), "play", "Seri anime pilihan, skor tertinggi dulu.")
-    "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, skor tertinggi dulu.")
+    "anime" -> CatLook(Color(0xFFB4232A), Color(0xFFE5484D), "play", "Seri anime pilihan, update terbaru dulu.")
+    "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.")
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
     else -> {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
@@ -115,7 +115,7 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
 fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     val memKey = "$kind/$genre"
     val saved = CatStore.mem[memKey]
-    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "score" else "new")) }
+    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new")) }
     val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
     var page by remember { mutableStateOf(saved?.page ?: 1) }
     var more by remember { mutableStateOf(saved?.more ?: true) }

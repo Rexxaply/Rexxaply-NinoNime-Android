@@ -251,11 +251,13 @@ object AnimeApi {
         val d = Demo.donghuaShelf("movie").take(5)
         return mixEven(uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10 - d.size), d)
     }
-    /** Rak "Anime" / "Donghua" di Beranda: 10 skor tertinggi per kategori. Donghua memakai katalog demo sampai penyedia sungguhan ada. */
+    /** Umur episode terbaru (jam); yang belum punya jadwal tayang diletakkan paling akhir. */
+    internal fun updAge(a: Anime): Long = episodeSummary(a)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE
+    /** Rak "Anime" / "Donghua" di Beranda: 10 teratas per kategori, urut update episode terbaru. Donghua memakai katalog demo sampai penyedia sungguhan ada. */
     suspend fun catalog(cat: ContentCategory): List<Anime> {
         if (cat == ContentCategory.DONGHUA || BuildConfig.DEMO_DATA)
-            return Demo.browse(Browse(if (cat == ContentCategory.DONGHUA) "donghua" else "anime", sort = "score"), 1).items.take(10)
-        return uniq(jget("/anime?$SFW&type=tv&order_by=score&sort=desc&min_score=7&limit=10", 360).list()).take(10)
+            return Demo.browse(Browse(if (cat == ContentCategory.DONGHUA) "donghua" else "anime", sort = "upd"), 1).items.take(10)
+        return uniq(jget("/seasons/now?$SFW&filter=tv&limit=24", 60).list()).sortedBy { updAge(it) }.take(10)
     }
     /** Donghua yang sedang tayang (untuk New Update). */
     suspend fun donghuaNow(): List<Anime> = Demo.donghuaAiring()
@@ -277,7 +279,7 @@ object AnimeApi {
         when (b.status) { "on" -> if (b.kind != "end") q.append("&status=airing"); "done" -> if (b.kind != "end") q.append("&status=complete") }
         if (b.minScore > 0) q.append("&min_score=${b.minScore}")
         if (b.year > 0) q.append("&start_date=${b.year}-01-01&end_date=${b.year}-12-31")
-        q.append(when (b.sort) { "pop" -> "&order_by=popularity&sort=asc"; "score" -> "&order_by=score&sort=desc"; "az" -> "&order_by=title&sort=asc"; else -> "&order_by=start_date&sort=desc" })
+        q.append(when (b.sort) { "pop" -> "&order_by=popularity&sort=asc"; "score" -> "&order_by=score&sort=desc"; "upd" -> "&status=airing&order_by=start_date&sort=desc"; "az" -> "&order_by=title&sort=asc"; else -> "&order_by=start_date&sort=desc" })
         val r = jget(q.toString(), 120)
         if (!mixed) return AnimePage(uniq(r.list()), r.hasNext())
         val dg = Demo.donghuaPage(b, page, 6)
@@ -291,6 +293,7 @@ object AnimeApi {
         return when (b.sort) {
             "pop" -> f.sortedByDescending { it.members }
             "score" -> f.sortedByDescending { it.score ?: 0.0 }
+            "upd" -> f.sortedWith(compareBy<Anime> { updAge(it) }.thenByDescending { it.from })
             "az" -> f.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             else -> f.sortedByDescending { it.from }
         }
@@ -457,6 +460,7 @@ private object Demo {
         return when (b.sort) {
             "pop" -> f.sortedByDescending { it.members }
             "score" -> f.sortedByDescending { it.score ?: 0.0 }
+            "upd" -> f.sortedWith(compareBy<Anime> { AnimeApi.updAge(it) }.thenByDescending { it.from })
             "az" -> f.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             else -> f.sortedByDescending { it.from }
         }
