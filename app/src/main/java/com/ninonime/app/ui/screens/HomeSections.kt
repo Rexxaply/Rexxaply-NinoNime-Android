@@ -523,7 +523,8 @@ private fun SeasonSection() {
     val shown = when (filter) { "anime" -> ordered(list); "donghua" -> ordered(dl); else -> mixEven(ordered(list), ordered(dl)) }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
-    val per = if (grid) 9 else 3
+    val cols = gridCols()
+    val per = if (grid) cols * 3 else 3
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
     LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
@@ -531,15 +532,15 @@ private fun SeasonSection() {
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
         Crossfade(grid, animationSpec = tween(300, easing = FlyEase), label = "seasonView") { g ->
-            val per2 = if (g) 9 else 3
+            val per2 = if (g) cols * 3 else 3
             Column(verticalArrangement = Arrangement.spacedBy(if (g) 14.dp else 12.dp)) {
                 shown.take(blocks * per2).chunked(per2).forEachIndexed { b, chunk ->
                     key(g, b) {
                         // blok pertama tampil biasa; blok baru muncul baris demi baris (memudar, naik, sedikit membesar)
-                        if (g) chunk.chunked(3).forEachIndexed { r, row ->
+                        if (g) chunk.chunked(cols).forEachIndexed { r, row ->
                             Row(if (b == 0) Modifier else Modifier.revealUp(r * 60), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f), showCat = filter == "all") }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         } else chunk.forEachIndexed { r, a ->
                             CatCard(a, if (b == 0) Modifier else Modifier.revealUp(r * 60), from = "list", showCat = filter == "all") { open(a, "list") }
@@ -806,4 +807,11 @@ private fun SortOption(i: Int, s: SortOpt, selected: Boolean, onClick: () -> Uni
             contentAlignment = Alignment.Center,
         ) { if (selected) Icon(NnIcons.get("check", 3f), null, tint = Color.White, modifier = Modifier.size(13.dp)) }
     }
+}
+
+/** Jumlah kolom grid menurut lebar layar: HP tetap 3, tablet/miring makin banyak (sel ±140dp, isi dibatasi 900dp seperti di MainActivity). */
+@Composable
+fun gridCols(): Int {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return ((minOf(w, 900) - 32) / 140).coerceIn(3, 8)
 }

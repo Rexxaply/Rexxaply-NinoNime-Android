@@ -400,7 +400,9 @@ private fun TimelineRow(item: ScheduleItem, nowMs: Long, today: Boolean, delayed
     val onAir = item.onAir(nowMs)
     val lineColor = Nn.Line
     Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).padding(start = 20.dp, end = 20.dp),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+            .background(if (LocalPaneSel.current == a.id) Color(0x1FE0242B) else Color.Transparent)     // terbuka di panel kanan (dua panel)
+            .clickable(onClick = onClick).padding(start = 20.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(52.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -194,7 +194,7 @@ fun BottomBar(
 
 /** Efek kaca: blur + saturasi 160% (Android 12+). Dipanggil hanya bila SDK >= 31. */
 @androidx.annotation.RequiresApi(31)
-private fun glassEffect(blurPx: Float): androidx.compose.ui.graphics.RenderEffect {
+internal fun glassEffect(blurPx: Float): androidx.compose.ui.graphics.RenderEffect {
     val sat = android.graphics.ColorMatrix().apply { setSaturation(1.6f) }
     val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP)
     return android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat), blur).asComposeRenderEffect()

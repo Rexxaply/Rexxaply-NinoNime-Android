@@ -4,7 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,35 +55,53 @@ object NavPrefs {
     fun set(p: NavPos) { pos = p; Supa.prefs().edit().putString("nav_pos", p.key).apply() }
 
     /** null = bilah bawah; selain itu rel samping di sisi tersebut. */
-    fun side(widthDp: Int): NavPos? = when (pos) {
+    fun side(widthDp: Int, heightDp: Int): NavPos? = when (pos) {
         NavPos.BOTTOM -> null
         NavPos.RIGHT, NavPos.LEFT -> pos
-        NavPos.AUTO -> if (widthDp >= 840) NavPos.RIGHT else null
+        // otomatis hanya untuk layar benar-benar lebar DAN cukup tinggi (tablet miring, lipat terbuka); HP miring (tinggi ±360dp) tetap bilah bawah
+        NavPos.AUTO -> if (widthDp >= 840 && heightDp >= 480) NavPos.RIGHT else null
     }
 }
 
 val RAIL_WIDTH: Dp = 84.dp
 
-/** Rel navigasi vertikal untuk layar lebar; gaya sama dengan bilah bawah (kapsul gelap, tab aktif merah). */
+/** Rel navigasi vertikal untuk layar lebar; kaca transparan yang sama dengan bilah bawah (blur latar + tint, tab aktif merah). */
 @Composable
-fun SideRail(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun SideRail(current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer? = null, origin: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Zero) {
     val shape = RoundedCornerShape(30.dp)
-    Column(
-        modifier.width(RAIL_WIDTH - 20.dp).clip(shape).background(Color(0xEB161C2A))
-            .border(1.dp, Color.White.copy(alpha = .14f), shape).padding(vertical = 10.dp, horizontal = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val glass = android.os.Build.VERSION.SDK_INT >= 31
+    Box(
+        modifier.width(RAIL_WIDTH - 20.dp)
+            .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .onGloballyPositioned { pos = it.positionInRoot() }
+            .background(if (glass) Color.Transparent else Color(0xEB161C2A))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .08f))), shape),
     ) {
-        for (t in Tab.entries) {
-            val on = t == current
-            val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
-            Column(
-                Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp))
-                    .background(if (on) Color(0x29E0242B) else Color.Transparent)
-                    .selectable(selected = on, role = Role.Tab, interactionSource = MutableInteractionSource(), indication = null, onClick = { onSelect(t) }),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(NnIcons.get(t.icon), null, tint = c, modifier = Modifier.size(22.dp))
-                Text(t.label, color = c, fontFamily = Jakarta, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        if (glass && backdrop != null) {
+            val blurPx = with(LocalDensity.current) { 12.dp.toPx() }
+            val fx = remember(blurPx) { glassEffect(blurPx) }
+            Box(Modifier.matchParentSize().graphicsLayer { renderEffect = fx }.drawBehind { translate(-(pos.x - origin.x), -(pos.y - origin.y)) { drawLayer(backdrop) } })
+            Box(Modifier.matchParentSize().background(Color(0x80161C2A)))
+        }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            for (t in Tab.entries) {
+                val on = t == current
+                val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
+                Column(
+                    Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp))
+                        .background(if (on) Color(0x29E0242B) else Color.Transparent)
+                        .selectable(selected = on, role = Role.Tab, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { onSelect(t) }),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(NnIcons.get(t.icon), null, tint = c, modifier = Modifier.size(22.dp))
+                    Text(t.label, color = c, fontFamily = Jakarta, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                }
             }
         }
     }

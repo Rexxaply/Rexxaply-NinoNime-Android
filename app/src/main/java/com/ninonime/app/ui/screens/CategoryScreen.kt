@@ -129,6 +129,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     val list = rememberLazyListState(if (fresh) 0 else saved?.scroll ?: 0, if (fresh) 0 else saved?.off ?: 0)
     val look = remember(kind, genre) { lookOf(kind, genre, name) }
     val open = LocalOpenAnime.current
+    val cols = gridCols()
     // kartu muncul bertahap hanya saat halaman pertama kali dibuka (bukan saat kembali dari Info / digulir ulang)
     // kartu masuk dari kanan setiap kali halaman dibuka (bukan saat kembali dari Info); hitungan mulai saat kartu pertama ada
     var intro by remember { mutableStateOf(fresh) }
@@ -205,14 +206,23 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 }
             }
             if (CatPrefs.grid) {
-                val rows = items.chunked(3)
+                val rows = items.chunked(cols)
                 itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else if (cols >= 5) {
+                // layar lebar: kartu detail dua per baris, bukan satu kartu melebar
+                val rows = items.chunked(2)
+                itemsIndexed(rows, key = { _, r -> "d" + r.first().id }) { i, row ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { a -> CatCard(a, Modifier.weight(1f), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") } }
+                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->

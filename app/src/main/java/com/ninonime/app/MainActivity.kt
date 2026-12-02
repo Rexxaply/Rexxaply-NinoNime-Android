@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -77,6 +79,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
+import com.ninonime.app.ui.screens.JadwalTwoPane
+import com.ninonime.app.ui.screens.isWideWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import com.ninonime.app.ui.nav.NavPos
 import com.ninonime.app.ui.nav.NavPrefs
 import com.ninonime.app.ui.nav.RAIL_WIDTH
@@ -197,14 +202,21 @@ fun App() {
     // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
     val barHide by animateFloatAsState(if (route == "admin" || inDetail) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
-    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val side = NavPrefs.side(widthDp)
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val side = NavPrefs.side(cfg.screenWidthDp, cfg.screenHeightDp)
+    // rel melayang di tepi: isi diberi ruang kosong simetris di kiri-kanan (bukan bagian layar tersendiri), jadi rel tidak menutupi isi dan isi tidak berat sebelah
     val inset = if (side == null) 0.dp else RAIL_WIDTH * (1f - barHide)
+    // dua panel Jadwal butuh ruang lebih lebar; berpindah tab melebar/menyempit halus, bukan melompat
+    val maxW by androidx.compose.animation.core.animateDpAsState(
+        if (tab == Tab.Jadwal && isWideWindow(cfg.screenWidthDp, cfg.screenHeightDp)) 1400.dp else 900.dp,
+        androidx.compose.animation.core.tween(300), label = "maxW",
+    )
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
-        Box(Modifier.fillMaxSize().padding(start = if (side == NavPos.LEFT) inset else 0.dp, end = if (side == NavPos.RIGHT) inset else 0.dp), contentAlignment = Alignment.TopCenter) {
-        SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
+        Box(Modifier.fillMaxSize().padding(horizontal = inset), contentAlignment = Alignment.TopCenter) {
+        SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = maxW)) {
         CompositionLocalProvider(
             LocalSharedScope provides this,
             LocalOpenAnime provides { a: Anime, from: String ->
@@ -229,7 +241,7 @@ fun App() {
         ) {
         NavHost(
             nav, startDestination = Tab.Home.route,
-            modifier = Modifier.fillMaxSize().drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
+            modifier = Modifier.fillMaxSize().onGloballyPositioned { contentPos = it.positionInRoot() }.drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
             for (t in Tab.entries) composable(
@@ -244,7 +256,7 @@ fun App() {
                     }
                     Account.access == false -> GateScreen()                       // belum punya keypass
                     t == Tab.Home -> HomeScreen()
-                    t == Tab.Jadwal -> JadwalScreen()
+                    t == Tab.Jadwal -> if (isWideWindow(LocalConfiguration.current.screenWidthDp, LocalConfiguration.current.screenHeightDp)) JadwalTwoPane() else JadwalScreen()
                     t == Tab.Cari -> CariScreen()
                     else -> PlaceholderScreen(t)
                 } }
@@ -307,6 +319,7 @@ fun App() {
             tab, { goTab(nav, it) },
             Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 10.dp)
                 .graphicsLayer { translationX = barHide * RAIL_WIDTH.toPx() * (if (side == NavPos.LEFT) -1f else 1f) },
+            backdrop = backdrop, origin = contentPos,
         )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (side == null && barHide < 1f) BottomBar(
