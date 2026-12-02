@@ -143,6 +143,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     val session = Supa.session
+    // layar pembuka animasi: tiap kali masuk ke aplikasi (buka dengan sesi, atau baru selesai login); keluar akun mengaktifkannya lagi
+    var intro by remember { mutableStateOf(true) }
+    LaunchedEffect(session == null) { if (session == null) intro = true }
     // akses dicek ulang ke server tiap aplikasi dibuka / akun berganti (keypass bisa dicabut admin)
     LaunchedEffect(session?.userId) {
         if (session != null) { Account.loadCached(); Account.afterSignIn() } else Account.clear()
@@ -324,6 +327,7 @@ fun App() {
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
         )
+        if (intro) com.ninonime.app.ui.common.IntroSplash { intro = false }
     }
 }
 
