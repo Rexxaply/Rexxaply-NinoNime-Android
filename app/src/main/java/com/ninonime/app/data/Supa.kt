@@ -110,7 +110,7 @@ object Supa {
         // kunci publishable (sb_…) bukan JWT: cukup di header apikey; Authorization hanya untuk token login
         if (token != null) rb.header("Authorization", "Bearer $token")
         val payload = (body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON_MT)
-        when (method) { "GET" -> rb.get(); "PUT" -> rb.put(payload); else -> rb.post(payload) }
+        when (method) { "GET" -> rb.get(); "PUT" -> rb.put(payload); "PATCH" -> rb.patch(payload); else -> rb.post(payload) }
         return try { http.newCall(rb.build()).execute().use { it.code to it.body?.string().orEmpty() } } catch (e: IOException) { null }
     }
 
@@ -260,6 +260,27 @@ object Supa {
     suspend fun rest(path: String): JsonElement? = call("GET", "/rest/v1/$path", null, auth = true)
     suspend fun rpc(fn: String, args: JsonObject = JsonObject(emptyMap())): JsonElement? =
         call("POST", "/rest/v1/rpc/$fn", args, auth = true)
+    /** Ubah baris lewat REST (PATCH), misalnya profiles?id=eq.<uid>. */
+    suspend fun patch(path: String, body: JsonObject) { call("PATCH", "/rest/v1/$path", body, auth = true) }
+
+    /** Unggah berkas ke Storage atas nama pengguna (folder pertama jalur harus id-nya sendiri, diatur server). */
+    suspend fun storagePut(bucket: String, path: String, bytes: ByteArray, mime: String) = withContext(Dispatchers.IO) {
+        val t = accessToken() ?: throw ApiError("Masuk dulu.")
+        val rb = Request.Builder().url("$BASE/storage/v1/object/$bucket/" + path.split("/").joinToString("/") { enc(it) })
+            .header("apikey", KEY).header("Authorization", "Bearer $t").header("x-upsert", "false")
+            .post(bytes.toRequestBody(mime.toMediaType()))
+        val (code, text) = try { http.newCall(rb.build()).execute().use { it.code to it.body?.string().orEmpty() } } catch (e: IOException) { throw ApiError(NET_MSG) }
+        if (code !in 200..299) throw ApiError(translate(runCatching { (json.parseToJsonElement(text) as? JsonObject)?.str("message") }.getOrNull() ?: "Gagal mengunggah (HTTP $code)"), code)
+    }
+
+    /** Hapus berkas Storage milik sendiri; kegagalan diabaikan (hanya merapikan). */
+    suspend fun storageRemove(bucket: String, path: String) = withContext(Dispatchers.IO) {
+        val t = accessToken() ?: return@withContext
+        val rb = Request.Builder().url("$BASE/storage/v1/object/$bucket/" + path.split("/").joinToString("/") { enc(it) })
+            .header("apikey", KEY).header("Authorization", "Bearer $t").delete()
+        runCatching { http.newCall(rb.build()).execute().close() }
+        Unit
+    }
     fun publicUrl(bucket: String, path: String) = "$BASE/storage/v1/object/public/$bucket/" + path.split("/").joinToString("/") { enc(it).replace("+", "%20") }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

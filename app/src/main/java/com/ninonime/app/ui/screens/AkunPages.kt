@@ -80,6 +80,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "level" -> PageFrame("Level & Rank", back) { LevelPage() }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
+        "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }
         "terms" -> PageFrame("Ketentuan pengguna", back) { DocPage(TERMS_INTRO, TERMS) }
@@ -94,9 +95,10 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
 /** Foto profil Ninokuu (atau inisial) dalam lingkaran berbingkai warna rank, dengan angka level di pojok. */
 @Composable
 internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback: String) {
-    Box(Modifier.size(size + 6.dp)) {
+    val tier = Frames.tierOf(lv); val fr = com.ninonime.app.data.Wallet.frame
+    Box(Modifier.padding(frameMargin(fr, tier, size)).size(size + 6.dp).frameRing(fr, color, tier)) {
         Box(
-            Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2).border(2.dp, color, CircleShape),
+            Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2),
             contentAlignment = Alignment.Center,
         ) {
             val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
@@ -111,10 +113,8 @@ internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback:
 }
 
 @Composable
-internal fun RankPill(rank: String, color: Color) = Text(
-    rank, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1,
-    modifier = Modifier.clip(CircleShape).border(1.dp, color.copy(alpha = .6f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-)
+internal fun RankPill(rank: String, color: Color) =
+    RankPlate(rank, com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0))
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
@@ -229,8 +229,7 @@ private fun Stat(big: String, small: String) = Column(horizontalAlignment = Alig
 // ---------------------------------------------------------------------------------------------------
 @Composable
 private fun AkunInfoPage(onKeypass: () -> Unit) {
-    Text("PROFIL", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-    Group { InfoRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada") }
+    ProfilSection()
     Text("MASUK & KEAMANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     Group {
         InfoRow("mail", "Email", Supa.session?.email.orEmpty())

@@ -1,0 +1,80 @@
+package com.ninonime.app.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Dev
+import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.launch
+
+private val PREMIUM = listOf("emas" to "Emas Kerajaan", "galaksi" to "Galaksi")
+
+/** Tab Pendukung: aktifkan bingkai premium untuk pendukung Trakteer dan tambah koin secara manual. */
+@Composable
+internal fun DevSupport() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var user by rememberSaveable { mutableStateOf("") }
+    var frame by rememberSaveable { mutableStateOf("emas") }
+    var coins by rememberSaveable { mutableStateOf("") }
+    var list by remember { mutableStateOf<List<Dev.Grant>>(emptyList()) }
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    suspend fun load() { runCatching { list = Dev.grants() } }
+    LaunchedEffect(Unit) { load() }
+    fun run(f: suspend () -> String) = scope.launch { try { toast(f()); load() } catch (e: Exception) { toast(e.message ?: "Gagal.") } }
+
+    DevHead("Pendukung Trakteer")
+    DevCard {
+        NnField("Username pendukung", user, { user = it.lowercase().trim().take(21) }, placeholder = "username tanpa @")
+        Text("Bingkai premium", style = MaterialTheme.typography.labelMedium, color = Nn.Mu)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PREMIUM.forEach { (id, name) ->
+                Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (frame == id) Nn.Gold else Nn.Mu,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (frame == id) Nn.Gold.copy(alpha = .16f) else Nn.S2).clickable { frame = id }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DevBtn("Berikan bingkai", Nn.Gold) { if (user.isBlank()) toast("Isi username dulu") else run { Dev.grantFrame(user, frame, true) } }
+            DevBtn("Cabut", Nn.RedT) { if (user.isBlank()) toast("Isi username dulu") else run { Dev.grantFrame(user, frame, false) } }
+        }
+    }
+    DevHead("Tambah koin")
+    DevCard {
+        NnField("Jumlah koin", coins, { coins = it.filter { c -> c.isDigit() || c == '-' }.take(6) }, placeholder = "contoh 500", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
+        DevBtn("Tambahkan ke @${user.ifBlank { "…" }}", Nn.Gold) {
+            val n = coins.toIntOrNull()
+            if (user.isBlank() || n == null || n == 0) toast("Isi username dan jumlah koin") else run { Dev.grantCoins(user, n) }
+        }
+        Text("Gunakan angka negatif untuk mengurangi. Pemberian dicatat di log koin server.", style = MaterialTheme.typography.bodySmall)
+    }
+    DevHead("Bingkai Trakteer terbaru")
+    if (list.isEmpty()) DevCard { Text("Belum ada.", style = MaterialTheme.typography.bodySmall) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { g -> DevCard { Row { Text("@${g.username}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${g.frame} · ${fmtWhen(g.createdAt)}", fontSize = 12.sp, color = Nn.Mu) } } }
+    }
+}

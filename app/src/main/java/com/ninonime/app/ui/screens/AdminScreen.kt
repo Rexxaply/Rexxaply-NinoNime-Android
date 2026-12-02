@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,14 +96,14 @@ fun AdminScreen(onBack: () -> Unit) {
             Text("Panel developer", style = MaterialTheme.typography.titleLarge)
         }
 
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Ringkasan", "Pengumuman", "Moderasi", "Keypass").forEachIndexed { i, l ->
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Ringkasan", "Pengumuman", "Moderasi", "Pendukung", "Keypass").forEachIndexed { i, l ->
                 Text(l, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Nn.Gold else Nn.Mu,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (tab == i) Nn.Gold.copy(alpha = .16f) else Nn.S1).clickable { tab = i }.padding(horizontal = 11.dp, vertical = 9.dp))
             }
         }
-        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate() }
-        if (tab == 3) Column {
+        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> DevSupport() }
+        if (tab == 4) Column {
         // ---- buat keypass ----
         Card {
             Text("Buat keypass baru", style = MaterialTheme.typography.titleSmall)

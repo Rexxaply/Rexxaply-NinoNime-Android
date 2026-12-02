@@ -1,0 +1,194 @@
+package com.ninonime.app.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.Level
+import com.ninonime.app.data.ProfilEdit
+import com.ninonime.app.data.ShopFrame
+import com.ninonime.app.data.Wallet
+import com.ninonime.app.ui.common.NnButton
+import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.launch
+
+/** Bagian atas halaman Akun: foto profil berbingkai, ganti/hapus foto, ganti username, dan jalan masuk ke toko bingkai. */
+@Composable
+internal fun ProfilSection() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var askName by remember { mutableStateOf(false) }
+    val p = Account.profile
+    val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) { busy = true; scope.launch { try { ProfilEdit.setAvatar(ctx, uri); toast("Foto profil diganti") } catch (e: Exception) { toast(e.message ?: "Gagal mengganti foto.") }; busy = false } }
+    }
+    LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            LevelAvatar(p, lv.color, lv.lv, 96.dp, Account.displayName)
+            if (busy) CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+        }
+        Text(Account.displayName, style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DevBtn(if (p?.avatar != null) "Ganti foto" else "Pilih foto", Nn.Gold) { if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            if (p?.avatar != null) DevBtn("Hapus foto", Nn.RedT) {
+                if (!busy) { busy = true; scope.launch { try { ProfilEdit.removeAvatar(); toast("Foto dihapus") } catch (e: Exception) { toast(e.message ?: "Gagal.") }; busy = false } }
+            }
+        }
+        Text("Foto dipotong persegi dan dipakai juga di Ninokuu. Maks 10 MB.", style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer10()
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+        ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("star", "Bingkai avatar", frameLabel() + " · ${Wallet.coins} koin", "Atur") { AkunStore.page = "frame" }
+    }
+    if (askName) UsernameDialog(onDone = { askName = false })
+}
+
+private fun frameLabel(): String = if (Wallet.frame == "rank") "Bingkai rank" else Wallet.shop.firstOrNull { it.id == Wallet.frame }?.name ?: "Bingkai rank"
+
+@Composable
+private fun Spacer10() = Box(Modifier.height(10.dp))
+
+@Composable
+private fun ProfRow(icon: String, title: String, sub: String, action: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.material3.Icon(com.ninonime.app.ui.theme.NnIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(sub, style = MaterialTheme.typography.bodySmall) }
+        Text(action, color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun UsernameDialog(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var v by remember { mutableStateOf(Account.username.orEmpty()) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDone() }, containerColor = Nn.S2,
+        title = { Text("Ganti username", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NnField("", v, { v = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' }.take(20); err = null }, placeholder = "username", leading = "@")
+                Text(err ?: "3–20 karakter: huruf kecil, angka, titik, atau garis bawah. Username dipakai untuk masuk dan hanya bisa diganti sekali tiap 7 hari.",
+                    style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
+            }
+        },
+        dismissButton = { TextButton({ if (!busy) onDone() }) { Text("Batal", color = Nn.Mu) } },
+        confirmButton = {
+            TextButton({
+                if (!Account.USER_RE.matches(v)) { err = "Format username belum sesuai."; return@TextButton }
+                busy = true
+                scope.launch {
+                    try { ProfilEdit.changeUsername(v); Toast.makeText(ctx, "Username diganti", Toast.LENGTH_SHORT).show(); onDone() }
+                    catch (e: Exception) { err = e.message ?: "Gagal mengganti username."; busy = false }
+                }
+            }) { Text(if (busy) "Menyimpan…" else "Simpan", color = Nn.Gold) }
+        },
+    )
+}
+
+/** Halaman Bingkai: koin, bonus harian, bingkai rank, dan toko (beli pakai koin / khusus pendukung Trakteer). */
+@Composable
+internal fun FramePage() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busyId by remember { mutableStateOf<String?>(null) }
+    val p = Account.profile
+    val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
+    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun act(id: String, f: suspend () -> String) { if (busyId != null) return; busyId = id; scope.launch { try { toast(f()) } catch (e: Exception) { toast(e.message ?: "Gagal.") }; busyId = null } }
+    LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
+
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("${Wallet.coins} koin", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
+            Text("Dapat dari bonus harian, chat (+1), dan komentar (+3), dengan batas harian.", style = MaterialTheme.typography.bodySmall)
+        }
+        DevBtn(if (Wallet.dailyReady) "Ambil +20" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
+    }
+    DevHead("Bingkai kamu")
+    FrameTile("rank", "Bingkai rank", "Otomatis mengikuti rank-mu (${lv.rank})", lv.color, lv.lv, Wallet.frame == "rank", true, null, busyId == "rank") { act("rank") { Wallet.use("rank") } }
+    DevHead("Toko bingkai")
+    if (Wallet.shop.isEmpty()) Text("Memuat toko…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Wallet.shop.forEach { f -> ShopTile(f, lv.color, lv.lv, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
+    }
+    Text("Bingkai bertanda Trakteer tidak dijual dengan koin. Kirim dukungan lewat kartu Traktir NinoNime, lalu developer mengaktifkannya untuk akunmu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+}
+
+@Composable
+private fun ShopTile(f: ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, busy: Boolean, onClick: () -> Unit) {
+    val owned = f.id in Wallet.owned
+    val using = Wallet.frame == f.id
+    val sub = if (f.premium) (if (owned) "Pendukung Trakteer" else "Khusus pendukung Trakteer") else "${f.price} koin"
+    FrameTile(f.id, f.name, sub, rankColor, lv, using, owned || false, f.price.takeIf { !f.premium && !owned }, busy, locked = f.premium && !owned, onClick = onClick)
+}
+
+@Composable
+private fun FrameTile(
+    id: String, name: String, sub: String, rankColor: androidx.compose.ui.graphics.Color, lv: Int, using: Boolean, owned: Boolean, price: Int?, busy: Boolean,
+    locked: Boolean = false, onClick: () -> Unit,
+) {
+    val p = Account.profile
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.padding(frameMargin(id, Frames.tierOf(lv), 56.dp)).size(64.dp).frameRing(id, rankColor, Frames.tierOf(lv)).padding(4.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+                val ini = (p?.name?.takeIf { it.isNotBlank() } ?: Account.displayName).take(1).uppercase().ifEmpty { "?" }
+                Text(ini, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                p?.avatar?.let { com.ninonime.app.ui.common.CoverImage(it, "", Modifier.fillMaxWidth().height(56.dp)) }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (locked) Nn.Gold else Nn.Mu)
+        }
+        when {
+            using -> Text("Dipakai", color = Nn.Ok, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            locked -> {}
+            busy -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            owned -> DevBtn("Pakai", Nn.Gold, onClick)
+            price != null -> DevBtn("Beli · $price", if (Wallet.coins >= price) Nn.Gold else Nn.Mu, onClick)
+        }
+    }
+}

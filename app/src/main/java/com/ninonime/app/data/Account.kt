@@ -41,8 +41,9 @@ object Account {
         profile = p.getString(k("prof"), null)?.let { s ->
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
         }
+        Wallet.loadCached()
     }
-    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget() }
+    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget(); Wallet.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -89,6 +90,8 @@ object Account {
         val u = runCatching { Supa.rpc("nn_claim_username").obj()?.str("username") }.getOrNull() ?: return
         username = u; Supa.prefs().edit().putString(k("user"), u).apply()
     }
+
+    fun saveUsername(u: String) { username = u; Supa.prefs().edit().putString(k("user"), u).apply() }
 
     suspend fun refreshProfile() {
         val id = Supa.session?.userId ?: return
@@ -146,6 +149,7 @@ object Account {
         if (access == null) access = false      // belum pernah dicek & server tak terjangkau: tampilkan gerbang keypass
         runCatching { refreshProfile() }
         runCatching { refreshAdmin() }
+        runCatching { Wallet.refresh() }
     }
     suspend fun signOut() { Supa.signOut(); clear() }
 }
