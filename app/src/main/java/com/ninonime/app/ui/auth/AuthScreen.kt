@@ -314,7 +314,7 @@ private fun RegisterPane(onLogin: () -> Unit, onSent: (String) -> Unit) {
     LaunchedEffect(user) {
         val v = user.trim().lowercase(); uOk = null
         if (v.isEmpty()) { uHint = null; return@LaunchedEffect }
-        if (!Account.USER_RE.matches(v)) { uHint = "3–20 karakter: huruf kecil, angka, titik, garis bawah; diawali huruf." to -1; uOk = false; return@LaunchedEffect }
+        if (!Account.USER_RE.matches(v)) { uHint = "3–20 karakter: huruf, angka, titik, garis bawah; diawali huruf." to -1; uOk = false; return@LaunchedEffect }
         uHint = "Memeriksa…" to 0
         delay(450)
         try { val (free, e) = Account.usernameFree(v); uOk = free; uHint = (if (free) "Username tersedia" else e ?: "Username sudah dipakai") to (if (free) 1 else -1) }
@@ -325,7 +325,7 @@ private fun RegisterPane(onLogin: () -> Unit, onSent: (String) -> Unit) {
     val submit = {
         val u = user.trim().lowercase(); val em = email.trim()
         err = when {
-            !Account.USER_RE.matches(u) -> "Username belum benar: 3–20 karakter, huruf kecil/angka/titik/garis bawah, diawali huruf."
+            !Account.USER_RE.matches(u) -> "Username belum benar: 3–20 karakter, huruf/angka/titik/garis bawah, diawali huruf."
             uOk == false -> "Username sudah dipakai atau tidak valid."
             !validEmail(em) -> "Format email belum benar. Contoh: nama@email.com"
             pw.length < 8 -> "Password minimal 8 karakter."

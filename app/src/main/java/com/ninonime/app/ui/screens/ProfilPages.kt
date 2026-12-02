@@ -83,7 +83,7 @@ internal fun ProfilSection() {
     if (askName) UsernameDialog(onDone = { askName = false })
 }
 
-private fun frameLabel(): String = if (Wallet.frame == "rank") "Bingkai rank" else Wallet.shop.firstOrNull { it.id == Wallet.frame }?.name ?: "Bingkai rank"
+private fun frameLabel(): String = if (Wallet.frame == "rank") "Bingkai rank" else if (Wallet.frame.startsWith("rank:")) "Bingkai " + (com.ninonime.app.data.Level.ladder.getOrNull(effTier(Wallet.frame, 0))?.name ?: "rank") else Wallet.shop.firstOrNull { it.id == Wallet.frame }?.name ?: "Bingkai rank"
 
 @Composable
 private fun Spacer10() = Box(Modifier.height(10.dp))
@@ -109,8 +109,8 @@ private fun UsernameDialog(onDone: () -> Unit) {
         title = { Text("Ganti username", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NnField("", v, { v = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' }.take(20); err = null }, placeholder = "username", leading = "@")
-                Text(err ?: "3–20 karakter: huruf kecil, angka, titik, atau garis bawah. Username dipakai untuk masuk dan hanya bisa diganti sekali tiap 7 hari.",
+                NnField("", v, { v = it.filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' }.take(20); err = null }, placeholder = "username", leading = "@")
+                Text(err ?: "3–20 karakter: huruf (besar/kecil), angka, titik, atau garis bawah; diawali huruf. Username dipakai untuk masuk dan hanya bisa diganti sekali tiap 7 hari.",
                     style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
             }
         },
@@ -149,6 +149,18 @@ internal fun FramePage() {
     }
     DevHead("Bingkai kamu")
     FrameTile("rank", "Bingkai rank", "Otomatis mengikuti rank-mu (${lv.rank})", lv.color, lv.lv, Wallet.frame == "rank", true, null, busyId == "rank") { act("rank") { Wallet.use("rank") } }
+    // bingkai rank yang sudah terlewat (dan rank sekarang) bisa dipilih bebas
+    val tierNow = Frames.tierOf(lv.lv)
+    val steps = com.ninonime.app.data.Level.ladder
+    if (tierNow > 0) {
+        DevHead("Bingkai rank terlewat")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (i in tierNow downTo 0) {
+                val id = "rank:${i + 1}"
+                FrameTile(id, steps[i].name, if (i == tierNow) "Rank kamu sekarang" else "Sudah kamu lewati", steps[i].color, steps[i].from, Wallet.frame == id, true, null, busyId == id) { act(id) { Wallet.use(id) } }
+            }
+        }
+    }
     DevHead("Toko bingkai")
     if (Wallet.shop.isEmpty()) Text("Memuat toko…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,7 +188,7 @@ private fun FrameTile(
             Box(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
                 val ini = (p?.name?.takeIf { it.isNotBlank() } ?: Account.displayName).take(1).uppercase().ifEmpty { "?" }
                 Text(ini, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                p?.avatar?.let { com.ninonime.app.ui.common.CoverImage(it, "", Modifier.fillMaxWidth().height(56.dp)) }
+                p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxWidth().height(56.dp)) }
             }
         }
         Column(Modifier.weight(1f)) {

@@ -103,7 +103,7 @@ internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback:
         ) {
             val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
             Text(ini, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
-            p?.avatar?.let { CoverImage(it, "", Modifier.fillMaxSize()) }
+            p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxSize()) }
         }
         Text(
             "$lv", fontSize = (size.value * .2f).coerceAtLeast(9f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
@@ -206,9 +206,15 @@ private fun LevelPage() {
                     Modifier.fillMaxWidth().background(if (cur) st.color.copy(alpha = .12f) else Color.Transparent).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(NnIcons.get("star", 2f), null, tint = st.color, modifier = Modifier.size(20.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(st.name, style = MaterialTheme.typography.titleSmall, color = st.color)
+                    val fid = "rank:${i + 1}"
+                    Box(Modifier.padding(frameMargin(fid, i, 44.dp)).size(52.dp).frameRing(fid, st.color, i).padding(4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+                            Text((p?.name?.takeIf { it.isNotBlank() } ?: com.ninonime.app.data.Account.displayName).take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                            p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxWidth().height(44.dp)) }
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RankPlate(st.name, i, Modifier.height(30.dp))
                         Text("Level ${st.from}–${st.to}", style = MaterialTheme.typography.bodySmall)
                     }
                     if (cur) Text("Kamu", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = st.color)

@@ -56,6 +56,11 @@ fun CoverImage(url: String, title: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Foto profil pengguna: selalu memuat URL aslinya (tidak ikut diganti sampul demo pada build DEMO_DATA). */
+@Composable
+fun AvatarImage(url: String, modifier: Modifier = Modifier) =
+    AsyncImage(url, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+
 /** Lencana skor ★ 8,45 di pojok sampul (class .cv-score di web). */
 @Composable
 fun ScoreBadge(score: Double?, modifier: Modifier = Modifier) {

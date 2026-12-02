@@ -57,8 +57,8 @@ object ProfilEdit {
 
     /** Ganti username login. Melempar ApiError dengan pesan server bila ditolak. */
     suspend fun changeUsername(u: String) {
-        val r = Supa.rpc("nn_change_username", buildJsonObject { put("p_username", u.trim().lowercase()) }) as? JsonObject
+        val r = Supa.rpc("nn_change_username", buildJsonObject { put("p_username", u.trim()) }) as? JsonObject
         if ((r?.get("ok") as? JsonPrimitive)?.contentOrNull != "true") throw ApiError((r?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Gagal mengganti username.")
-        Account.saveUsername((r["username"] as? JsonPrimitive)?.contentOrNull ?: u.trim().lowercase())
+        Account.saveUsername((r["username"] as? JsonPrimitive)?.contentOrNull ?: u.trim())
     }
 }

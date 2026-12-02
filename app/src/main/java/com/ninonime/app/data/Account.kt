@@ -113,7 +113,7 @@ object Account {
             ?: "kamu"
 
     // ---------- daftar / masuk ----------
-    val USER_RE = Regex("^[a-z][a-z0-9_.]{2,19}$")
+    val USER_RE = Regex("^[A-Za-z][A-Za-z0-9_.]{2,19}$")
 
     /** true = tersedia; pesan galat dari server bila tidak. */
     suspend fun usernameFree(u: String): Pair<Boolean, String?> {

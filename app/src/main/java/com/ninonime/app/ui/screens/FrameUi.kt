@@ -65,12 +65,16 @@ private val ART = intArrayOf(
 /** Jari-jari lubang bingkai rank dibanding setengah lebar gambar (dihasilkan alat tools/frame_key.py dan make_frames.py). */
 private fun holeOf(tier: Int) = FrameArt.hole[tier + 1] ?: .56f
 
+/** Tingkat bingkai yang dipakai: "rank:N" memilih bingkai rank ke-N (1..8) yang sudah terlewat, selain itu mengikuti rank saat ini. */
+internal fun effTier(frame: String, tier: Int): Int =
+    (if (frame.startsWith("rank:")) frame.substring(5).toIntOrNull()?.minus(1) ?: tier else tier).coerceIn(0, 7)
+
 /** Gambar bingkai di belakang avatar. Bingkai "rank" memakai lukisan per tingkat plus animasi kode; bingkai toko memakai cincin sapuan warna. */
 @Composable
 internal fun Modifier.frameRing(frame: String, rankColor: Color, tier: Int): Modifier {
     val d = Frames.def(frame, rankColor, tier)
-    val shop = frame != "rank" && frame in Frames.known
-    val tr = tier.coerceIn(0, 7)
+    val shop = !frame.startsWith("rank") && frame in Frames.known
+    val tr = effTier(frame, tier)
     val art = ImageBitmap.imageResource(ART[tr])
     val t by rememberInfiniteTransition(label = "frame").animateFloat(
         0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "t",
@@ -128,7 +132,7 @@ internal fun Modifier.frameRing(frame: String, rankColor: Color, tier: Int): Mod
 
 /** Ruang tambahan di sekeliling avatar agar sayap/api/kristal bingkai rank tidak terpotong dan tidak menimpa teks di sebelahnya. */
 internal fun frameMargin(frame: String, tier: Int, size: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
-    if (frame != "rank") return 0.dp
-    val ext = size / 2 * (1f / holeOf(tier.coerceIn(0, 7)) - 1f) * .85f
+    if (!frame.startsWith("rank")) return 0.dp
+    val ext = size / 2 * (1f / holeOf(effTier(frame, tier)) - 1f) * .85f
     return ext
 }
