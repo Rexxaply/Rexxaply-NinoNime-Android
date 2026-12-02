@@ -184,7 +184,7 @@ fun CariScreen() {
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
-                columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
+                columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

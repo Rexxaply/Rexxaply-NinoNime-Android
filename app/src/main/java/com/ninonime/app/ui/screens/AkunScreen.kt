@@ -107,6 +107,22 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
             }
         }
         if (hasKp) Text("Keypass ini terikat ke akunmu. Jangan dibagikan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+        Section("Tampilan")
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
+            Text("Otomatis: di bawah pada HP, di kanan pada layar lebar.", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (o in com.ninonime.app.ui.nav.NavPos.entries) {
+                    val on = com.ninonime.app.ui.nav.NavPrefs.pos == o
+                    Text(
+                        o.label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Nn.RedT else Nn.Soft, maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x29E0242B) else Nn.S2)
+                            .clickable { com.ninonime.app.ui.nav.NavPrefs.set(o) }.padding(vertical = 10.dp),
+                    )
+                }
+            }
+        }
         Section("Sesi")
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { askOut = true }.padding(16.dp),

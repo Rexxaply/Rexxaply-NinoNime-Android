@@ -73,6 +73,14 @@ import androidx.navigation.navArgument
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ninonime.app.ui.nav.BottomBar
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.graphicsLayer
+import com.ninonime.app.ui.nav.NavPos
+import com.ninonime.app.ui.nav.NavPrefs
+import com.ninonime.app.ui.nav.RAIL_WIDTH
+import com.ninonime.app.ui.nav.SideRail
 import com.ninonime.app.ui.nav.Tab
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
@@ -110,6 +118,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // HP tetap tegak; tablet (lebar terkecil >= 600dp) boleh diputar miring
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         Supa.init(applicationContext)
         com.ninonime.app.data.AnimeApi.init(applicationContext)
         com.ninonime.app.data.HomeStore.init(applicationContext)
@@ -187,8 +198,13 @@ fun App() {
     // bisa dibalik di tengah jalan tanpa patah
     val barHide by animateFloatAsState(if (route == "admin" || inDetail) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
+    // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
+    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val side = NavPrefs.side(widthDp)
+    val inset = if (side == null) 0.dp else RAIL_WIDTH * (1f - barHide)
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
-        SharedTransitionLayout(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(start = if (side == NavPos.LEFT) inset else 0.dp, end = if (side == NavPos.RIGHT) inset else 0.dp), contentAlignment = Alignment.TopCenter) {
+        SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
         CompositionLocalProvider(
             LocalSharedScope provides this,
             LocalOpenAnime provides { a: Anime, from: String ->
@@ -286,8 +302,14 @@ fun App() {
         }
         }
         }
+        }
+        if (side != null && barHide < 1f) SideRail(
+            tab, { goTab(nav, it) },
+            Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 10.dp)
+                .graphicsLayer { translationX = barHide * RAIL_WIDTH.toPx() * (if (side == NavPos.LEFT) -1f else 1f) },
+        )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
-        if (barHide < 1f) BottomBar(
+        if (side == null && barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, hide = barHide,
         )

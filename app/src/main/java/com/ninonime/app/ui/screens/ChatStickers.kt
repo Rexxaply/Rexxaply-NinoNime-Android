@@ -129,7 +129,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                     CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
                 }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(4), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp),
+                    columns = GridCells.Adaptive(minSize = 76.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (mineTab && canCreate) item(key = "new") {
