@@ -495,10 +495,10 @@ private fun SeasonSection() {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     SORTS.first { it.key == sort }.name + if (filter != "all") " · " + FILTERS.first { it.key == filter }.name else "",
-                    style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 Row(
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { openTab("jadwal") }.padding(vertical = 2.dp),
+                    Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(8.dp)).clickable { openTab("jadwal") },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Lihat Jadwal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, softWrap = false)
