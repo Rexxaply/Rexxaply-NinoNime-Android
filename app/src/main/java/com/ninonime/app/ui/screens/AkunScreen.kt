@@ -111,7 +111,7 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
         Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
-            Text("Otomatis: di bawah pada HP, di kanan pada layar lebar.", style = MaterialTheme.typography.bodySmall)
+            Text("Bawaan di bawah. Di tablet bisa dipindah ke kanan atau kiri layar.", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (o in com.ninonime.app.ui.nav.NavPos.entries) {
                     val on = com.ninonime.app.ui.nav.NavPrefs.pos == o

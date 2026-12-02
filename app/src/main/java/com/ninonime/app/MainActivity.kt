@@ -79,13 +79,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
-import com.ninonime.app.ui.screens.JadwalTwoPane
+import com.ninonime.app.ui.screens.TwoPane
 import com.ninonime.app.ui.screens.isWideWindow
 import com.ninonime.app.ui.screens.paneOpen
 import androidx.compose.ui.platform.LocalConfiguration
 import com.ninonime.app.ui.nav.NavPos
 import com.ninonime.app.ui.nav.NavPrefs
-import com.ninonime.app.ui.nav.RAIL_WIDTH
 import com.ninonime.app.ui.nav.SideRail
 import com.ninonime.app.ui.nav.Tab
 import com.ninonime.app.data.Account
@@ -207,16 +206,14 @@ fun App() {
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val side = NavPrefs.side(cfg.screenWidthDp, cfg.screenHeightDp, com.ninonime.app.ui.nav.isTablet())
-    // rel melayang di tepi: isi diberi ruang kosong simetris di kiri-kanan (bukan bagian layar tersendiri), jadi rel tidak menutupi isi dan isi tidak berat sebelah
-    val inset = 0.dp
+    val side = NavPrefs.side(com.ninonime.app.ui.nav.isTablet())
     // dua panel Jadwal butuh ruang lebih lebar; berpindah tab melebar/menyempit halus, bukan melompat
     val maxW by androidx.compose.animation.core.animateDpAsState(
-        if (tab == Tab.Jadwal && isWideWindow(cfg.screenWidthDp, cfg.screenHeightDp) && paneOpen()) 1400.dp else 900.dp,
+        if (paneOpen(tab?.route)) 1400.dp else 900.dp,
         androidx.compose.animation.core.tween(300), label = "maxW",
     )
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
-        Box(Modifier.fillMaxSize().padding(horizontal = inset), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = maxW)) {
         CompositionLocalProvider(
             LocalSharedScope provides this,
@@ -256,10 +253,13 @@ fun App() {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
                     }
                     Account.access == false -> GateScreen()                       // belum punya keypass
-                    t == Tab.Home -> HomeScreen()
-                    t == Tab.Jadwal -> if (isWideWindow(LocalConfiguration.current.screenWidthDp, LocalConfiguration.current.screenHeightDp)) JadwalTwoPane() else JadwalScreen()
-                    t == Tab.Cari -> CariScreen()
-                    else -> PlaceholderScreen(t)
+                    // tab berisi daftar anime: di layar lebar mengetuk anime membuka Info di panel kanan (lihat TwoPane)
+                    else -> TwoPane(t.route) { when (t) {
+                        Tab.Home -> HomeScreen()
+                        Tab.Jadwal -> JadwalScreen()
+                        Tab.Cari -> CariScreen()
+                        else -> PlaceholderScreen(t)
+                    } }
                 } }
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
@@ -316,16 +316,16 @@ fun App() {
         }
         }
         }
+        // rel samping (tablet, dipilih di Akun): mekanisme sama dengan bilah bawah — mengecil saat digulir, meluncur keluar di halaman dalam
         if (side != null && barHide < 1f) SideRail(
-            tab, { goTab(nav, it) },
-            Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 10.dp)
-                .graphicsLayer { translationX = barHide * RAIL_WIDTH.toPx() * (if (side == NavPos.LEFT) -1f else 1f) },
-            backdrop = backdrop, origin = contentPos,
+            current = tab, onSelect = { goTab(nav, it) }, left = side == NavPos.LEFT,
+            modifier = Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd),
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
         )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (side == null && barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, hide = barHide,
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
         )
     }
 }

@@ -83,6 +83,7 @@ enum class Tab(val route: String, val icon: String, val label: String) {
 fun BottomBar(
     current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier,
     collapsed: Boolean = false, onExpand: () -> Unit = {}, backdrop: GraphicsLayer? = null,
+    origin: Offset = Offset.Zero,   // letak isi (sumber kaca) di layar; isi bisa lebih sempit dari layar di tablet
     hide: Float = 0f,       // 0 = tampil, 1 = meluncur turun keluar layar (halaman dalam)
 ) {
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
@@ -122,7 +123,7 @@ fun BottomBar(
                 Box(
                     Modifier.matchParentSize()
                         .graphicsLayer { renderEffect = fx }
-                        .drawBehind { translate(-pillPos.x, -pillPos.y) { drawLayer(backdrop) } },
+                        .drawBehind { translate(-(pillPos.x - origin.x), -(pillPos.y - origin.y)) { drawLayer(backdrop) } },
                 )
                 Box(Modifier.matchParentSize().background(Color(0x80161C2A)))
             }

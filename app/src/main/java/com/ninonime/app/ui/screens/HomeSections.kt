@@ -812,6 +812,7 @@ private fun SortOption(i: Int, s: SortOpt, selected: Boolean, onClick: () -> Uni
 /** Jumlah kolom grid menurut lebar layar: HP tetap 3, tablet/miring makin banyak (sel ±140dp, isi dibatasi 900dp seperti di MainActivity). */
 @Composable
 fun gridCols(): Int {
-    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return ((minOf(w, 900) - 32) / 140).coerceIn(3, 8)
+    // di panel kiri (dua panel) pakai lebar panel, bukan lebar layar
+    val w = LocalContentWidth.current ?: minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, 900)
+    return ((w - 32) / 140).coerceIn(3, 8)
 }
