@@ -53,15 +53,17 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.Stickers
+import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SHEET = Color(0xFF121826)
 private val SCRIM = Color(0x9E03050A)
 
 /**
- * Panel stiker: tab Semua / Favorit / Buatanku (+ kotak "Buat" di Buatanku). Ketuk = kirim, tekan lama = lembar opsi.
+ * Panel stiker: tab Semua (yang sering kupakai/favorit, urut jumlah pakai) / Populer (semua stiker, urut pemakaian semua pengguna) / Buatanku (+ kotak "Buat"). Ketuk = kirim, tekan lama = lembar opsi.
  * [canCreate] false = tanpa kotak "Buat" (dipakai dari dalam editor). [only] = (id pengguna, nama) → hanya stiker buatan orang itu ("Lihat stiker dari …").
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -76,17 +78,20 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
     var reload by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var opt by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var searched by remember { mutableStateOf("") }   // kata yang sedang dipakai mencari (setelah jeda mengetik)
+    LaunchedEffect(query) { if (query.trim() != searched) { delay(350); searched = query.trim() } }
 
-    suspend fun page(before: Long?): List<Sticker> = when {
+    suspend fun page(before: Long?, offset: Int = 0): List<Sticker> = when {
         only != null -> Stickers.byUser(only.first, before)
-        tab == 0 -> Stickers.recent(before)
-        tab == 1 -> Stickers.favs()
+        tab == 0 -> Stickers.mineUsed()
+        tab == 1 -> Stickers.popular(offset, searched)
         else -> Stickers.byUser(null, before)
     }
 
-    LaunchedEffect(tab, reload) {
+    LaunchedEffect(tab, reload, if (tab == 1) searched else "") {
         err = null
-        try { val l = page(null); items = l; more = tab != 1 && l.size >= 60 }
+        try { val l = page(null); items = l; more = tab != 0 && l.size >= 60 }
         catch (e: Exception) { err = e.message ?: "Stiker belum bisa dimuat." }
     }
 
@@ -100,7 +105,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                 "Stiker dari ${only.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
             ) else Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Semua", "Favorit", "Buatanku").forEachIndexed { i, label ->
+                listOf("Semua", "Populer", "Buatanku").forEachIndexed { i, label ->
                     val on = tab == i
                     Text(
                         label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
@@ -109,6 +114,10 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                     )
                 }
             }
+            if (only == null && tab == 1) NnField(
+                "", query, { if (it.length <= 40) query = it }, Modifier.padding(bottom = 10.dp),
+                placeholder = "Cari stiker: nama, kata kunci, atau pembuat",
+            )
             val l = items
             val mineTab = only == null && tab == 2
             when {
@@ -143,7 +152,8 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                         Text(
                             when {
                                 only != null -> "Pengguna ini belum membuat stiker."
-                                tab == 1 -> "Belum ada favorit. Ketuk stiker di chat, lalu pilih Tambah ke Favorit."
+                                tab == 0 -> "Belum ada stiker yang sering kamu pakai. Kirim stiker dari tab Populer atau Buatanku, nanti muncul di sini."
+                                tab == 1 -> if (searched.isNotEmpty()) "Tidak ada stiker untuk \"$searched\". Coba kata lain." else "Belum ada stiker yang dibagikan."
                                 else -> "Belum ada stiker. Jadilah yang pertama membuat di tab Buatanku."
                             },
                             fontSize = 12.5.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 12.dp),
@@ -157,7 +167,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                                 modifier = Modifier.clip(CircleShape).clickable {
                                     loadingMore = true
                                     scope.launch {
-                                        runCatching { page(l.lastOrNull()?.id) }.onSuccess { next ->
+                                        runCatching { page(l.lastOrNull()?.id, l.size) }.onSuccess { next ->
                                             items = l + next.filter { n -> l.none { it.key == n.key } }
                                             more = next.size >= 60
                                         }
@@ -194,6 +204,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
     var loaded by remember(key) { mutableStateOf(false) }
     var changed by remember(key) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var editTags by remember(key) { mutableStateOf<String?>(null) }
     LaunchedEffect(key) {
         info = runCatching { Stickers.info(key) }.getOrNull()
         loaded = true
@@ -212,6 +223,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
             if (i != null) {
                 Text(i.wm, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Text("Dibuat oleh ${if (i.mine) "kamu" else i.owner}", fontSize = 11.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp))
+                if (i.tags.isNotBlank()) Text(i.tags, fontSize = 11.5.sp, color = Nn.Soft, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.height(16.dp))
             when {
@@ -230,6 +242,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
                     }
                     OptRow("send", "Kirim stiker ini", Nn.Tx) { onSend(i) }
                     if (onViewUser != null && !i.mine && i.uid.isNotEmpty()) OptRow("user", "Lihat stiker dari ${i.owner}", Nn.Tx) { onViewUser(i.uid, i.owner) }
+                    if (i.mine) OptRow("tag", if (i.tags.isBlank()) "Tambah kata kunci" else "Ubah kata kunci", Nn.Tx) { editTags = i.tags }
                     if (i.mine) OptRow("trash", "Hapus stiker", Nn.RedT) {
                         if (busy) return@OptRow
                         busy = true
@@ -243,6 +256,24 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
                 }
             }
         }
+    }
+    editTags?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editTags = null }, containerColor = Nn.S2,
+            title = { Text("Kata kunci stiker", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = { NnField("", t, { if (it.length <= 80) editTags = it }, placeholder = "mis. marc marquez motogp") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    val v = t.trim(); editTags = null
+                    scope.launch {
+                        val e = runCatching { Stickers.setTags(key, v) }.getOrElse { it.message ?: "Gagal, coba lagi." }
+                        if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
+                        else { info = info?.copy(tags = v); changed = true; Toast.makeText(ctx, "Kata kunci disimpan", Toast.LENGTH_SHORT).show() }
+                    }
+                }) { Text("Simpan", color = Nn.Gold) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ editTags = null }) { Text("Batal", color = Nn.Mu) } },
+        )
     }
 }
 

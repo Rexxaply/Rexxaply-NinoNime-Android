@@ -27,7 +27,7 @@ object StickerConfig {
 }
 
 /** Satu stiker. [wm] = watermark, hanya tampil di lembar opsi saat stiker diketuk (tidak menempel di gambar). */
-data class Sticker(val id: Long, val key: String, val wm: String, val uid: String, val owner: String, val mine: Boolean, val fav: Boolean) {
+data class Sticker(val id: Long, val key: String, val wm: String, val uid: String, val owner: String, val mine: Boolean, val fav: Boolean, val tags: String = "") {
     val url: String get() = StickerConfig.url(key)
 }
 
@@ -35,11 +35,22 @@ object Stickers {
     private fun JsonObject.lng(k: String): Long? = (this[k] as? JsonPrimitive)?.longOrNull
     private fun of(o: JsonObject) = Sticker(
         o.lng("id") ?: 0L, o.str("key").orEmpty(), o.str("wm").orEmpty(), o.str("uid").orEmpty(), o.str("owner").orEmpty(),
-        o.bool("mine"), o.bool("fav"),
+        o.bool("mine"), o.bool("fav"), o.str("tags").orEmpty(),
     )
     private fun list(e: JsonElement?) = (e as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::of) }.orEmpty().filter { it.key.isNotEmpty() }
 
-    /** Tab "Semua": terbaru dari semua pengguna, 60 per halaman. */
+    /** Tab "Semua": stiker yang kupakai/kufavoritkan, pemakaianku terbanyak dulu (maks 200). Perlu supabase/nn-sticker-use.sql. */
+    suspend fun mineUsed(): List<Sticker> = list(Supa.rpc("nn_sticker_mine_used"))
+
+    /** Tab "Populer": semua stiker yang dibagikan, total pemakaian semua pengguna terbanyak dulu; 60 per halaman. */
+    suspend fun popular(offset: Int = 0, q: String = ""): List<Sticker> =
+        list(Supa.rpc("nn_sticker_popular", buildJsonObject { put("p_offset", offset); if (q.isNotBlank()) put("p_q", q.trim()) }))
+
+    /** Ubah kata kunci stiker milik sendiri. Mengembalikan pesan galat, atau null bila berhasil. */
+    suspend fun setTags(key: String, tags: String): String? =
+        Supa.rpc("nn_sticker_set_tags", buildJsonObject { put("p_key", key); put("p_tags", tags) }).obj()?.str("error")
+
+    /** Terbaru dari semua pengguna, 60 per halaman (tidak dipakai tab lagi; dipertahankan untuk cadangan). */
     suspend fun recent(before: Long? = null): List<Sticker> =
         list(Supa.rpc("nn_sticker_recent", buildJsonObject { if (before != null) put("p_before", before) }))
 
@@ -70,10 +81,10 @@ object Stickers {
      * Unggah [webp] ke R2 lewat Worker, lalu daftarkan ke katalog. [wm] kosong → server memakai "Ninokuu • username".
      * Melempar [ApiError] berisi pesan yang siap ditampilkan.
      */
-    suspend fun create(webp: ByteArray, wm: String): Sticker {
+    suspend fun create(webp: ByteArray, wm: String, tags: String = ""): Sticker {
         val key = Media.put(webp, "sticker")
         val o = try {
-            Supa.rpc("nn_sticker_add", buildJsonObject { put("p_key", key); put("p_wm", wm.trim()) }).obj()
+            Supa.rpc("nn_sticker_add", buildJsonObject { put("p_key", key); put("p_wm", wm.trim()); put("p_tags", tags.trim()) }).obj()
         } catch (e: Exception) { Media.remove(key); throw e }
         o?.str("error")?.let { Media.remove(key); throw ApiError(it) }
         return o?.let(::of)?.takeIf { it.key.isNotEmpty() } ?: throw ApiError("Gagal menyimpan stiker.")

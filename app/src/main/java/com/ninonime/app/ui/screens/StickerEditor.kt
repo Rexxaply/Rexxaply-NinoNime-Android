@@ -354,6 +354,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
     var eraseWidth by remember { mutableFloatStateOf(0.06f) }
     var live by remember { mutableStateOf<Stroke?>(null) }
     var wm by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }     // teks proses (memuat/hapus latar/menyimpan)
     var editingText by remember { mutableStateOf<TextLayer?>(null) }
     var newText by remember { mutableStateOf(false) }
@@ -451,7 +452,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
         scope.launch {
             try {
                 val bytes = withContext(Dispatchers.Default) { encode(snapshot, sh) } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
-                val s = Stickers.create(bytes, wm)
+                val s = Stickers.create(bytes, wm, tags)
                 Toast.makeText(ctx, "Stiker tersimpan", Toast.LENGTH_SHORT).show()
                 onDone(s)
             } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal membuat stiker.", Toast.LENGTH_LONG).show() }
@@ -477,7 +478,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
             // ---- kanvas + alat (bisa digulir bila layar pendek) ----
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // sisakan ±220dp untuk baris konteks, alat, dan watermark supaya semuanya muat tanpa terpotong
-                val side = min(maxWidth.value - 24f, maxHeight.value - 220f).coerceAtLeast(200f).dp
+                val side = min(maxWidth.value - 24f, maxHeight.value - 275f).coerceAtLeast(200f).dp
                 Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.size(side).clip(RoundedCornerShape(18.dp)).drawBehind { checker(this.size) }) {
@@ -604,6 +605,10 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
             NnField(
                 "", wm, { if (it.length <= 40) wm = it }, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 placeholder = "Watermark (kosong = Ninokuu • username)",
+            )
+            NnField(
+                "", tags, { if (it.length <= 80) tags = it }, Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp),
+                placeholder = "Kata kunci untuk pencarian, mis. marc marquez motogp",
             )
                 // ruang ekstra agar bagian bawah tetap bisa digulir ke atas di HP yang bilah navigasinya menutupi layar
                 Spacer(Modifier.height(80.dp))
