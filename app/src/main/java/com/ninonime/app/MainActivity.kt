@@ -85,6 +85,8 @@ import com.ninonime.app.ui.screens.ChatScreen
 import com.ninonime.app.ui.screens.DiscussListScreen
 import com.ninonime.app.ui.screens.ThreadScreen
 import com.ninonime.app.ui.screens.HomeScreen
+import com.ninonime.app.ui.screens.CariScreen
+import com.ninonime.app.ui.screens.JadwalScreen
 import com.ninonime.app.ui.screens.PlaceholderScreen
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
@@ -226,6 +228,8 @@ fun App() {
                     }
                     Account.access == false -> GateScreen()                       // belum punya keypass
                     t == Tab.Home -> HomeScreen()
+                    t == Tab.Jadwal -> JadwalScreen()
+                    t == Tab.Cari -> CariScreen()
                     else -> PlaceholderScreen(t)
                 } }
             }

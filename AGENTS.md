@@ -62,8 +62,8 @@ Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `grad
 ## Rencana pembangunan ulang (urutan)
 0. Kerangka: Gradle, tema, ikon, 5 tab, workflow ✅
 1. Supabase: masuk/daftar/lupa password, sesi; akses keypass (gerbang, tukar, minta via bot WA) ✅
-2. Data anime: Jikan (MyAnimeList) + mode demo; Beranda (Terakhir Ditonton, 10 Hot Anime, Musim ini; "Tayang hari ini" dihapus)
-3. Info anime (parallax, episode, Anime Terkait) + animasi sampul (shared element)
+2. Data anime: Jikan (MyAnimeList) + mode demo; Beranda (Terakhir Ditonton, 10 Hot Anime, Musim ini; "Tayang hari ini" dihapus) ✅
+3. Info anime (parallax, episode, Anime Terkait) + animasi sampul (shared element) ✅
 4. Jadwal (minggu WIB, SEKARANG, bilah tanggal menempel), Pencarian (filter jenis)
 5. Favorit (Koleksi Ongoing/Tamat, Riwayat Single/Multi) + Akun (level/rank Ninokuu, backup/pulihkan, panel developer)
 6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),

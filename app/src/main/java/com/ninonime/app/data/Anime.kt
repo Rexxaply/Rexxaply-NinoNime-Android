@@ -3,6 +3,8 @@ package com.ninonime.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.ninonime.app.BuildConfig
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -323,6 +325,37 @@ object AnimeApi {
         val a = jpDay(day); val b = jpDay((day + 1) % 7)
         return uniq(a + b).mapNotNull { x -> wibSlot(x.bc)?.takeIf { it.day == day }?.let { x to it } }.sortedBy { it.second.min }
     }
+    /**
+     * Jadwal gabungan satu hari WIB: Anime (Jikan) + Donghua, diambil paralel lalu diurutkan (berjam dulu, tanpa jam di bawah).
+     * Kegagalan Anime = galat (layar menampilkan "Coba lagi"); kegagalan Donghua tidak menggagalkan Anime.
+     * Donghua sementara memakai data demo (sebagian berjam, sebagian tanpa jam) sampai penyedia sungguhan ada.
+     */
+    suspend fun scheduleAll(day: Int): List<ScheduleItem> = coroutineScope {
+        val anime = async { animeSchedule(day) }
+        val donghua = async { runCatching { Demo.donghuaSchedule(day) }.getOrDefault(emptyList()) }
+        sortSchedule((anime.await() + donghua.await()).distinctBy { it.anime.id })
+    }
+    /** Anime satu hari WIB: yang berjam (JST hari yang sama + hari berikutnya sebelum 02.00) + yang jamnya kosong di Jikan (sesuai hari siarannya). */
+    private suspend fun animeSchedule(day: Int): List<ScheduleItem> {
+        val a = jpDay(day); val b = jpDay((day + 1) % 7)
+        val timed = (a + b).mapNotNull { matchAir(it, day) }.filter { it.timed }
+        val untimed = a.mapNotNull { x -> if (wibSlot(x.bc) == null) matchAir(x, day) else null }
+        return timed + untimed
+    }
+
+    /**
+     * Pencarian per section (20 per halaman). [type] = "" (semua) | TV | Movie | OVA | ONA | Special. [q] kosong = daftar terpopuler.
+     * Anime: Jikan (demo: katalog demo). Donghua: katalog demo sampai penyedia sungguhan ada.
+     */
+    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage {
+        val t = q.trim().take(60)
+        if (cat == ContentCategory.DONGHUA || BuildConfig.DEMO_DATA) return Demo.searchIn(cat, t, type, page)
+        val sb = StringBuilder("/anime?$SFW&limit=20&page=$page&order_by=members&sort=desc")
+        if (t.isNotEmpty()) sb.append("&q=").append(java.net.URLEncoder.encode(t, "UTF-8"))
+        if (type.isNotEmpty()) sb.append("&type=").append(type.lowercase())
+        val r = jget(sb.toString(), 60)
+        return AnimePage(uniq(r.list()), r.hasNext())
+    }
 
     /** Info lengkap satu anime (sama dengan A.detail di web: /anime/{id}/full). */
     suspend fun detail(id: Int, category: ContentCategory = ContentCategory.ANIME, sourceId: String = ""): Anime {
@@ -476,9 +509,21 @@ private object Demo {
     /** Sepotong Donghua (n per halaman) untuk halaman "Lihat semua" Tamat / Movie bila sumber Anime-nya data asli. */
     fun donghuaPage(b: Browse, p: Int, n: Int): AnimePage = refine(baseOf(DONGHUA, b), b).let { AnimePage(it.drop((p - 1) * n).take(n), p * n < it.size) }
     suspend fun donghuaAiring(): List<Anime> { lag(); return DONGHUA.filter { it.airing } }
-    suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }   // jadwal Jikan hanya berisi yang sedang tayang
+    suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }
+    /** Donghua demo untuk Jadwal: id genap berjam (hari bisa bergeser ke WIB), id ganjil tanpa jam (hanya hari siaran) → menguji kedua tampilan kartu. */
+    suspend fun donghuaSchedule(day: Int): List<ScheduleItem> {
+        lag()
+        return DONGHUA.filter { it.airing }.mapNotNull { matchAir(it, day, timeKnown = it.id % 2 == 0) }
+    }   // jadwal Jikan hanya berisi yang sedang tayang
 
     suspend fun byId(id: Int): Anime? { lag(); return ALL.firstOrNull { it.id == id } }
+    /** Pencarian per section: judul/judul alternatif mengandung [q] (kosong = semua), disaring jenis, paling populer dulu. */
+    suspend fun searchIn(cat: ContentCategory, q: String, type: String, p: Int): AnimePage {
+        lag()
+        val src = if (cat == ContentCategory.DONGHUA) DONGHUA else ANIME
+        val l = src.filter { (q.isEmpty() || it.title.contains(q, true) || it.alt.contains(q, true)) && (type.isEmpty() || it.type.equals(type, true)) }
+        return page(l.sortedByDescending { it.members }, p, 20)
+    }
     suspend fun search(q: String): List<Anime> { lag(); return ALL.filter { it.title.contains(q, true) || it.alt.contains(q, true) }.take(6) }
     /**
      * Episode contoh meniru Jikan /anime/{id}/episodes: hanya episode yang SUDAH tayang, tanggalnya ditulis seperti Jikan
