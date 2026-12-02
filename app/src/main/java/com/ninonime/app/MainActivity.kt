@@ -81,6 +81,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
 import com.ninonime.app.ui.screens.JadwalTwoPane
 import com.ninonime.app.ui.screens.isWideWindow
+import com.ninonime.app.ui.screens.paneOpen
 import androidx.compose.ui.platform.LocalConfiguration
 import com.ninonime.app.ui.nav.NavPos
 import com.ninonime.app.ui.nav.NavPrefs
@@ -206,12 +207,12 @@ fun App() {
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val side = NavPrefs.side(cfg.screenWidthDp, cfg.screenHeightDp)
+    val side = NavPrefs.side(cfg.screenWidthDp, cfg.screenHeightDp, com.ninonime.app.ui.nav.isTablet())
     // rel melayang di tepi: isi diberi ruang kosong simetris di kiri-kanan (bukan bagian layar tersendiri), jadi rel tidak menutupi isi dan isi tidak berat sebelah
-    val inset = if (side == null) 0.dp else RAIL_WIDTH * (1f - barHide)
+    val inset = 0.dp
     // dua panel Jadwal butuh ruang lebih lebar; berpindah tab melebar/menyempit halus, bukan melompat
     val maxW by androidx.compose.animation.core.animateDpAsState(
-        if (tab == Tab.Jadwal && isWideWindow(cfg.screenWidthDp, cfg.screenHeightDp)) 1400.dp else 900.dp,
+        if (tab == Tab.Jadwal && isWideWindow(cfg.screenWidthDp, cfg.screenHeightDp) && paneOpen()) 1400.dp else 900.dp,
         androidx.compose.animation.core.tween(300), label = "maxW",
     )
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {

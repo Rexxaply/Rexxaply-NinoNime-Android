@@ -54,14 +54,18 @@ object NavPrefs {
         private set
     fun set(p: NavPos) { pos = p; Supa.prefs().edit().putString("nav_pos", p.key).apply() }
 
-    /** null = bilah bawah; selain itu rel samping di sisi tersebut. */
-    fun side(widthDp: Int, heightDp: Int): NavPos? = when (pos) {
+    /** HP (bukan tablet) selalu bilah bawah dan tidak punya pilihan. null = bilah bawah; selain itu rel samping di sisi tersebut. */
+    fun side(widthDp: Int, heightDp: Int, tablet: Boolean): NavPos? = if (!tablet) null else when (pos) {
         NavPos.BOTTOM -> null
         NavPos.RIGHT, NavPos.LEFT -> pos
         // otomatis hanya untuk layar benar-benar lebar DAN cukup tinggi (tablet miring, lipat terbuka); HP miring (tinggi ±360dp) tetap bilah bawah
         NavPos.AUTO -> if (widthDp >= 840 && heightDp >= 480) NavPos.RIGHT else null
     }
 }
+
+/** Tablet = lebar terkecil layar >= 600dp (tidak berubah saat diputar). */
+@androidx.compose.runtime.Composable
+fun isTablet() = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
 
 val RAIL_WIDTH: Dp = 84.dp
 

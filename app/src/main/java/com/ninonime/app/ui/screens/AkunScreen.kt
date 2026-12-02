@@ -107,6 +107,7 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
             }
         }
         if (hasKp) Text("Keypass ini terikat ke akunmu. Jangan dibagikan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+        if (com.ninonime.app.ui.nav.isTablet()) {
         Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
@@ -122,6 +123,7 @@ fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
                     )
                 }
             }
+        }
         }
         Section("Sesi")
         Row(

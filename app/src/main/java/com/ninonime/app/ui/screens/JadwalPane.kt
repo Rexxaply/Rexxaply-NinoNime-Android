@@ -14,6 +14,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,30 +32,39 @@ import com.ninonime.app.ui.theme.Nn
 val LocalPaneSel = androidx.compose.runtime.compositionLocalOf<Int?> { null }
 
 /** Anime yang sedang dibuka di panel kanan; diingat selama aplikasi hidup (ikut bertahan saat layar diputar / pindah tab). */
-private object PaneStore { var sel by mutableStateOf<Anime?>(null) }
+internal object PaneStore { var sel by mutableStateOf<Anime?>(null) }
 
 /** Layar lebar sungguhan (tablet miring, lipat terbuka): lebar ≥ 840dp DAN tinggi ≥ 480dp. HP miring (tinggi ±360dp) tidak termasuk. */
 fun isWideWindow(widthDp: Int, heightDp: Int) = widthDp >= 840 && heightDp >= 480
 
-/** Dua panel: Jadwal di kiri, Info anime di kanan. Mengetuk anime di kiri (atau anime terkait di kanan) mengganti panel kanan tanpa pindah halaman. */
+fun paneOpen() = PaneStore.sel != null
+
+/**
+ * Jadwal tampil satu halaman penuh; mengetuk judul membelahnya jadi dua panel (daftar kiri, Info anime kanan) dengan geseran halus,
+ * dan kembali menutup panel kanan. JadwalScreen tetap di posisi komposisi yang sama, jadi gulir & pilihan harinya tidak hilang.
+ */
 @Composable
 fun JadwalTwoPane() {
     val sel = PaneStore.sel
+    var last by remember { mutableStateOf(sel) }
+    if (sel != null) last = sel
     val pick: (Anime, String) -> Unit = { a, _ -> AnimeCache.put(a); PaneStore.sel = AnimeCache.get(a.id) ?: a }
     BackHandler(enabled = sel != null) { PaneStore.sel = null }
+    val frac by androidx.compose.animation.core.animateFloatAsState(if (sel == null) 1f else 0.42f, androidx.compose.animation.core.tween(320), label = "paneFrac")
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.42f).fillMaxHeight()) {
+        Box(Modifier.weight(frac).fillMaxHeight()) {
             CompositionLocalProvider(LocalOpenAnime provides pick, LocalPaneSel provides sel?.id) { JadwalScreen() }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
-        Box(Modifier.weight(0.58f).fillMaxHeight()) {
-            if (sel == null) Text(
-                "Pilih anime di jadwal untuk melihat detailnya di sini.", color = Nn.Mu, fontSize = 14.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(40.dp),
-            ) else key(sel.id) {
-                // tanpa animasi sampul terbang antar panel (tidak ada pasangan kartu di kiri)
-                CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick) {
-                    DetailScreen(sel.id, "pane", sel.category, sel.sourceId, onBack = { PaneStore.sel = null })
+        if (frac < 0.995f) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
+            Box(Modifier.weight(1f - frac).fillMaxHeight().clipToBounds()) {
+                last?.let { cur ->
+                    key(cur.id) {
+                        // tanpa animasi sampul terbang antar panel (tidak ada pasangan kartu di kiri)
+                        CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick) {
+                            DetailScreen(cur.id, "pane", cur.category, cur.sourceId, onBack = { PaneStore.sel = null })
+                        }
+                    }
                 }
             }
         }
