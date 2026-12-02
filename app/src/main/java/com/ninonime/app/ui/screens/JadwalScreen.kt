@@ -181,14 +181,34 @@ fun JadwalScreen() {
         }
     }
     var jumping by remember { mutableStateOf<Int?>(null) }
-    val viewDay by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.day ?: today } }
-    val sel = jumping ?: viewDay
+    var pinned by remember { mutableStateOf<Int?>(null) }          // hari yang baru diketuk di bilah; dilepas begitu pengguna menggulir sendiri
+    // hari yang terlihat = hari pemilik baris teratas; sudah mentok di dasar → hari terakhir (Minggu), walau bagiannya pendek dan judul Sabtu masih di atas
+    val viewDay by remember(rows) {
+        derivedStateOf {
+            if (list.firstVisibleItemIndex > 0 && !list.canScrollForward) ORDER.last()
+            else rows.getOrNull(list.firstVisibleItemIndex)?.day ?: today
+        }
+    }
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress && jumping == null) pinned = null }
+    // daftar hari hanya ada bila tidak sedang menampilkan pesan Tersimpan kosong / memuat / galat; selain itu bilah tidak perlu bergerak
+    val listShown = !(only && (saved == null || saved.isEmpty() || ScheduleStore.savedFailed))
+    val sel = if (!listShown) today else jumping ?: pinned ?: viewDay
+    // ganti Semua ⇄ Tersimpan: isi daftar berubah, jadi mulai lagi dari hari ini (bukan posisi lama yang sudah tidak cocok)
+    var prevMode by remember { mutableStateOf(only to listShown) }       // dibandingkan agar kembali ke tab ini tidak melompat ke hari ini
+    LaunchedEffect(only, listShown) {
+        if (prevMode != (only to listShown)) {
+            prevMode = only to listShown
+            pinned = null
+            if (listShown) headIndex[today]?.let { list.scrollToItem(it) }
+        }
+    }
     val todayAt = headIndex[today] ?: 0
     val open = LocalOpenAnime.current
 
     fun goDay(d: Int) {
+        if (!listShown) return
         val i = headIndex[d] ?: return
-        scope.launch { jumping = d; list.animateScrollToItem(i); jumping = null }
+        scope.launch { jumping = d; list.animateScrollToItem(i); pinned = d; jumping = null }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -252,7 +272,7 @@ fun JadwalScreen() {
         }
         // tombol "Hari ini": muncul bila hari ini tidak sedang terlihat; panah menunjuk arahnya
         AnimatedVisibility(
-            visible = !only && viewDay != today && jumping == null, enter = fadeIn(), exit = fadeOut(),
+            visible = listShown && sel != today && jumping == null, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp),
         ) {
             val up = list.firstVisibleItemIndex > todayAt
