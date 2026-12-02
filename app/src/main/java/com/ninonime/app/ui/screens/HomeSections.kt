@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.mixEven
 import com.ninonime.app.data.EpRow
 import com.ninonime.app.data.EpState
 import com.ninonime.app.data.EpSummary
@@ -147,12 +149,19 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
     layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
 }
 
-/** Isi Beranda: 10 Hot Anime, Musim ini (3 baris), Tamat, Movie, Genre Pilihan. (Terakhir Ditonton menyusul setelah pemutar siap.) */
+/**
+ * Isi Beranda: 10 Hot Anime (khusus Anime), New Update (Anime + Donghua, bisa disaring), rak Anime, rak Donghua,
+ * Tamat & Movie (Anime + Donghua selang-seling), Genre Pilihan. (Terakhir Ditonton menyusul setelah pemutar siap.)
+ */
 @Composable
 fun HomeSections() {
     HotSection()
     SectionDivider()
     SeasonSection()
+    SectionDivider()
+    ShelfSection("anime")
+    SectionDivider()
+    ShelfSection("donghua")
     SectionDivider()
     ShelfSection("end")
     SectionDivider()
@@ -421,6 +430,13 @@ private val SORTS = listOf(
     SortOpt("za", "Judul Z-A", "Urut abjad dari akhir", "za"),
 )
 
+/** Saringan New Update: Semua / Anime / Donghua. */
+private val FILTERS = listOf(
+    SortOpt("all", "Semua", "Anime dan Donghua bercampur", "list"),
+    SortOpt("anime", "Anime", "Hanya anime", "play"),
+    SortOpt("donghua", "Donghua", "Hanya donghua (animasi Tiongkok)", "sparkle"),
+)
+
 private val NewFg = Color(0xFFE5484D)
 private val NewBg = Color(0x29E5484D)
 private val EndBg = Color(0x295DD39E)
@@ -433,12 +449,12 @@ private fun Tag(text: String, fg: Color, bg: Color, size: Float, modifier: Modif
 )
 
 @Composable
-private fun SqBtn(icon: String, label: String, onClick: () -> Unit) {
+private fun SqBtn(icon: String, label: String, active: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(13.dp)
     Box(
-        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, Color(0xFF232B3B), shape).clickable(onClick = onClick),
+        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, if (active) Nn.RedT.copy(alpha = 0.6f) else Color(0xFF232B3B), shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = Nn.Tx, modifier = Modifier.size(18.dp)) }
+    ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
@@ -453,6 +469,10 @@ private fun SeasonSection() {
     var grid by remember { mutableStateOf(HomeStore.seasonGrid) }
     var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
     var sheet by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(HomeStore.seasonFilter.takeIf { k -> FILTERS.any { it.key == k } } ?: "all") }
+    var fsheet by remember { mutableStateOf(false) }
+    var dong by remember { mutableStateOf(HomeStore.donghuaSeason) }
+    LaunchedEffect(Unit) { if (dong == null) runCatching { AnimeApi.donghuaNow() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
     val openTab = LocalOpenTab.current
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
@@ -471,7 +491,10 @@ private fun SeasonSection() {
         Column(Modifier.weight(1f)) {
             Text("New Update", style = BigTitle.copy(fontSize = 20.sp, lineHeight = 24.sp), maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(SORTS.first { it.key == sort }.name, style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1)
+                Text(
+                    SORTS.first { it.key == sort }.name + if (filter != "all") " · " + FILTERS.first { it.key == filter }.name else "",
+                    style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1,
+                )
                 Row(
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable { openTab("jadwal") }.padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -481,23 +504,27 @@ private fun SeasonSection() {
                 }
             }
         }
+        SqBtn("filter", "Saring: Semua / Anime / Donghua", active = filter != "all") { fsheet = true }
         SqBtn("sort", "Urutkan") { sheet = true }
         SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
     }
 
-    val eps = remember(list.size) { list.associate { it.id to episodeSummary(it) } }
-    val shown = when (sort) {
-        "pop" -> list.sortedByDescending { it.members }
-        "az" -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-        "za" -> list.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
-        else -> list.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
+    val dl = dong.orEmpty()
+    val eps = remember(list.size, dl.size) { (list + dl).associate { it.id to episodeSummary(it) } }
+    fun ordered(l: List<Anime>): List<Anime> = when (sort) {
+        "pop" -> l.sortedByDescending { it.members }
+        "az" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        "za" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+        else -> l.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
     }
+    // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
+    val shown = when (filter) { "anime" -> ordered(list); "donghua" -> ordered(dl); else -> mixEven(ordered(list), ordered(dl)) }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
     val per = if (grid) 9 else 3
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
-    LaunchedEffect(limit, list.size) { if (shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
+    LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
@@ -509,18 +536,18 @@ private fun SeasonSection() {
                         // blok pertama tampil biasa; blok baru muncul baris demi baris (memudar, naik, sedikit membesar)
                         if (g) chunk.chunked(3).forEachIndexed { r, row ->
                             Row(if (b == 0) Modifier else Modifier.revealUp(r * 60), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f)) }
+                                row.forEach { GridItem(it, eps[it.id], Modifier.weight(1f), showCat = filter == "all") }
                                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         } else chunk.forEachIndexed { r, a ->
-                            CatCard(a, if (b == 0) Modifier else Modifier.revealUp(r * 60), from = "list") { open(a, "list") }
+                            CatCard(a, if (b == 0) Modifier else Modifier.revealUp(r * 60), from = "list", showCat = filter == "all") { open(a, "list") }
                         }
                     }
                 }
             }
         }
     }
-    if (list.isNotEmpty() && (shown.size > limit || more)) {
+    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua"))) {
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
@@ -539,12 +566,16 @@ private fun SeasonSection() {
         failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
     }
 
-    if (sheet) SortSheet(sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
+    if (sheet) OptionSheet("Urutkan", "New Update", SORTS, sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
+    if (fsheet) OptionSheet(
+        "Saring", "New Update", FILTERS, filter,
+        onPick = { filter = it; HomeStore.seasonFilter = it; blocks = 1; HomeStore.seasonBlocks = 1; fsheet = false }, onClose = { fsheet = false },
+    )
 }
 
 /** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
-internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null, onOpen: () -> Unit = {}) {
+internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null, showCat: Boolean = false, onOpen: () -> Unit = {}) {
     val open = LocalOpenAnime.current
     val decor = rememberCardDecor(coverKey(a.id, from))
     Column(modifier.clickable { onOpen(); open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -552,6 +583,8 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             val top = ep?.rows?.firstOrNull()
+            // daftar campuran (New Update, Tamat, Movie): penanda kecil di kanan bawah sampul untuk Donghua
+            if (showCat && a.category == ContentCategory.DONGHUA) DonghuaTag(7.5f, Modifier.align(Alignment.BottomEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             // NEW: tab kecil merah menempel di sudut kiri atas sampul (sudut luar ikut bulatan sampul)
             if (top?.isNew == true) Text(
                 "NEW", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
@@ -634,18 +667,28 @@ private fun ShelfSection(kind: String) {
     var failed by remember { mutableStateOf(false) }
     var kick by remember { mutableStateOf(0) }
     LaunchedEffect(kick) {
-        if (items == null) runCatching { if (kind == "movie") AnimeApi.movies() else AnimeApi.finished() }
-            .onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
+        if (items == null) runCatching {
+            when (kind) {
+                "movie" -> AnimeApi.movies()
+                "end" -> AnimeApi.finished()
+                "anime" -> AnimeApi.catalog(ContentCategory.ANIME)
+                else -> AnimeApi.catalog(ContentCategory.DONGHUA)
+            }
+        }.onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
     }
-    val title = if (kind == "movie") "Movie" else "Tamat"
+    val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; else -> "Donghua" }
+    val sub = when (kind) {
+        "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"
+        "anime" -> "Pilihan skor tertinggi"; else -> "Animasi Tiongkok, skor tertinggi"
+    }
     val openCat = LocalOpenCategory.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
             Text(title, style = BigTitle)
-            Text(if (kind == "movie") "Film anime terbaru" else "Sudah tamat, siap maraton", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).clickable { openCat(kind, 0, if (kind == "movie") "Anime Movie" else "Anime Tamat") }.padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.clip(RoundedCornerShape(10.dp)).clickable { openCat(kind, 0, title) }.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Lihat semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
@@ -667,7 +710,7 @@ private fun ShelfSection(kind: String) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(l, key = { it.id }) { a ->
-                    GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null)
+                    GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null, showCat = kind == "end" || kind == "movie")
                 }
             }
         }
@@ -708,7 +751,7 @@ private fun GenreSection() {
 // ---------------- Lembar urutan ----------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SortSheet(cur: String, onPick: (String) -> Unit, onClose: () -> Unit) {
+private fun OptionSheet(title: String, sub: String, opts: List<SortOpt>, cur: String, onPick: (String) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
@@ -720,10 +763,10 @@ private fun SortSheet(cur: String, onPick: (String) -> Unit, onClose: () -> Unit
             Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4560)))
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                Text("Urutkan", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("New Update", style = MaterialTheme.typography.bodySmall)
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(sub, style = MaterialTheme.typography.bodySmall)
             }
-            SORTS.forEachIndexed { i, s -> SortOption(i, s, s.key == cur) { onPick(s.key) } }
+            opts.forEachIndexed { i, s -> SortOption(i, s, s.key == cur) { onPick(s.key) } }
         }
     }
 }

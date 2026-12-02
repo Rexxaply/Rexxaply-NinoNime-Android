@@ -92,6 +92,8 @@ object HomeStore {
 
     /** Daftar "Musim ini" yang sudah dimuat + halaman berikutnya + posisi gulir Beranda: bertahan selama proses hidup, jadi kembali dari tab lain tidak mengulang dari atas. */
     val season = ArrayList<Anime>()
+    /** Donghua yang sedang tayang (bercampur di New Update), dimuat sekali per proses. */
+    @Volatile var donghuaSeason: List<Anime>? = null
     /** Jumlah "blok 3 baris" New Update Anime yang sedang dibuka di Beranda (tombol Tampilkan lebih banyak). */
     var seasonBlocks = 1
     @Volatile var seasonPage: Int = 1
@@ -101,6 +103,10 @@ object HomeStore {
     var seasonGrid: Boolean
         get() = sp?.getBoolean("season_grid", false) ?: false
         set(v) { sp?.edit()?.putBoolean("season_grid", v)?.apply() }
+    /** Saringan New Update: "all" (Anime + Donghua), "anime", atau "donghua". */
+    var seasonFilter: String
+        get() = sp?.getString("season_filter", "all") ?: "all"
+        set(v) { sp?.edit()?.putString("season_filter", v)?.apply() }
     var seasonSort: String
         get() = sp?.getString("season_sort", "new") ?: "new"
         set(v) { sp?.edit()?.putString("season_sort", v)?.apply() }

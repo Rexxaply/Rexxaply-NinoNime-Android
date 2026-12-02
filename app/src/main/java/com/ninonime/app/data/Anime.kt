@@ -23,6 +23,24 @@ import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** Dua kategori konten katalog; tiap item katalog menyimpan kategori & sumbernya ([Anime.category], [Anime.sourceId]). */
+enum class ContentCategory { ANIME, DONGHUA }
+
+/** Id sumber data. Kosong = belum diketahui (item rintisan dari komentar/chat/notifikasi; [AnimeCache] melengkapinya). */
+const val SRC_JIKAN = "jikan"
+const val SRC_DEMO = "demo"
+const val SRC_DEMO_DONGHUA = "demo-donghua"
+
+/** Gabung dua daftar secara merata/selang-seling (urutan masing-masing terjaga); yang lebih panjang tersebar, tidak menumpuk di ujung. */
+fun <T> mixEven(a: List<T>, b: List<T>): List<T> {
+    val out = ArrayList<T>(a.size + b.size)
+    var i = 0; var j = 0
+    while (i < a.size || j < b.size) {
+        if (j >= b.size || (i < a.size && i.toLong() * b.size <= j.toLong() * a.size)) out.add(a[i++]) else out.add(b[j++])
+    }
+    return out
+}
+
 /** Jam tayang (JST) dari MyAnimeList: hari ("mondays") + jam "23:30". */
 data class Broadcast(val day: String, val time: String)
 
@@ -35,6 +53,7 @@ data class Anime(
     val status: String = "", val airing: Boolean = false, val type: String = "", val year: Int? = null, val season: String = "",
     val members: Long = 0, val rating: String = "", val duration: String = "", val studios: List<String> = emptyList(),
     val genres: List<String> = emptyList(), val synopsis: String = "", val bc: Broadcast? = null, val trailer: String = "", val from: String = "",
+    val category: ContentCategory = ContentCategory.ANIME, val sourceId: String = "",
 )
 
 data class AnimePage(val items: List<Anime>, val next: Boolean)
@@ -62,7 +81,12 @@ data class EpInfo(val n: Int, val title: String, val aired: String, val filler: 
 /** Anime yang sudah pernah dimuat di daftar: halaman Info langsung menampilkan sampul & judul sambil data lengkap dimuat. */
 object AnimeCache {
     private val m = HashMap<Int, Anime>()
-    fun put(a: Anime) { if (a.id != 0) m[a.id] = a }
+    fun put(a: Anime) {
+        if (a.id == 0) return
+        val old = m[a.id]
+        // item rintisan (sourceId kosong, mis. dari komentar) tidak menghapus kategori & sumber yang sudah diketahui
+        m[a.id] = if (old != null && a.sourceId.isEmpty() && old.sourceId.isNotEmpty()) a.copy(category = old.category, sourceId = old.sourceId) else a
+    }
     fun get(id: Int): Anime? = m[id]
 }
 
@@ -201,6 +225,7 @@ object AnimeApi {
             season = a.s("season").orEmpty(), members = (a["members"] as? JsonPrimitive)?.longOrNull ?: 0, rating = a.s("rating").orEmpty(),
             duration = a.s("duration").orEmpty(), studios = a.names("studios"), genres = a.names("genres") + a.names("themes"),
             synopsis = a.s("synopsis").orEmpty(), bc = bc, from = aired?.s("from").orEmpty(),
+            category = ContentCategory.ANIME, sourceId = SRC_JIKAN,
         )
     }
     private fun JsonElement?.list(): List<Anime> = ((this as? JsonObject)?.get("data") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::mapA) } ?: emptyList()
@@ -216,33 +241,47 @@ object AnimeApi {
     }
     /** Seri TV yang sudah tamat, terbaru selesai lebih dulu (10 untuk Beranda). */
     suspend fun finished(): List<Anime> {
-        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("end"), 1).items.take(10)
-        return uniq(jget("/anime?$SFW&type=tv&status=complete&order_by=end_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
+        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("end"), 1).items.take(10)       // demo: Anime + Donghua selang-seling
+        val d = Demo.donghuaShelf("end").take(5)
+        return mixEven(uniq(jget("/anime?$SFW&type=tv&status=complete&order_by=end_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10 - d.size), d)
     }
     /** Movie terbaru (10 untuk Beranda). */
     suspend fun movies(): List<Anime> {
-        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("movie"), 1).items.take(10)
-        return uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
+        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("movie"), 1).items.take(10)     // demo: Anime + Donghua selang-seling
+        val d = Demo.donghuaShelf("movie").take(5)
+        return mixEven(uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10 - d.size), d)
     }
+    /** Rak "Anime" / "Donghua" di Beranda: 10 skor tertinggi per kategori. Donghua memakai katalog demo sampai penyedia sungguhan ada. */
+    suspend fun catalog(cat: ContentCategory): List<Anime> {
+        if (cat == ContentCategory.DONGHUA || BuildConfig.DEMO_DATA)
+            return Demo.browse(Browse(if (cat == ContentCategory.DONGHUA) "donghua" else "anime", sort = "score"), 1).items.take(10)
+        return uniq(jget("/anime?$SFW&type=tv&order_by=score&sort=desc&min_score=7&limit=10", 360).list()).take(10)
+    }
+    /** Donghua yang sedang tayang (untuk New Update). */
+    suspend fun donghuaNow(): List<Anime> = Demo.donghuaAiring()
     /** Halaman kategori (20 per halaman). Musim ini diambil dari /seasons/now lalu diurutkan/disaring di HP (endpoint itu tidak punya urutan). */
     suspend fun browse(b: Browse, page: Int): AnimePage {
-        if (BuildConfig.DEMO_DATA) return Demo.browse(b, page)
+        if (BuildConfig.DEMO_DATA || b.kind == "donghua") return Demo.browse(b, page)
         if (b.kind == "season") {
             val r = now(page)
             return AnimePage(localFilter(r.items, b), r.next)
         }
-        val q = StringBuilder("/anime?$SFW&limit=20&page=$page")
+        val mixed = b.kind == "end" || b.kind == "movie"       // Tamat & Movie: Anime + Donghua selang-seling
+        val q = StringBuilder("/anime?$SFW&limit=${if (mixed) 14 else 20}&page=$page")
         when (b.kind) {
             "genre" -> q.append("&genres=${b.genre}")
             "movie" -> q.append("&type=movie")
             "end" -> q.append("&type=tv&status=complete")
+            "anime" -> q.append("&type=tv")
         }
         when (b.status) { "on" -> if (b.kind != "end") q.append("&status=airing"); "done" -> if (b.kind != "end") q.append("&status=complete") }
         if (b.minScore > 0) q.append("&min_score=${b.minScore}")
         if (b.year > 0) q.append("&start_date=${b.year}-01-01&end_date=${b.year}-12-31")
         q.append(when (b.sort) { "pop" -> "&order_by=popularity&sort=asc"; "score" -> "&order_by=score&sort=desc"; "az" -> "&order_by=title&sort=asc"; else -> "&order_by=start_date&sort=desc" })
         val r = jget(q.toString(), 120)
-        return AnimePage(uniq(r.list()), r.hasNext())
+        if (!mixed) return AnimePage(uniq(r.list()), r.hasNext())
+        val dg = Demo.donghuaPage(b, page, 6)
+        return AnimePage(mixEven(uniq(r.list()), dg.items), r.hasNext() || dg.next)
     }
     internal fun localFilter(l: List<Anime>, b: Browse): List<Anime> {
         val f = l.filter { a ->
@@ -283,14 +322,14 @@ object AnimeApi {
     }
 
     /** Info lengkap satu anime (sama dengan A.detail di web: /anime/{id}/full). */
-    suspend fun detail(id: Int): Anime {
-        if (BuildConfig.DEMO_DATA) return Demo.byId(id) ?: throw ApiError("Anime tidak ditemukan.")
+    suspend fun detail(id: Int, category: ContentCategory = ContentCategory.ANIME, sourceId: String = ""): Anime {
+        if (BuildConfig.DEMO_DATA || category == ContentCategory.DONGHUA || sourceId.startsWith("demo") || Demo.has(id)) return Demo.byId(id) ?: throw ApiError("Anime tidak ditemukan.")
         val d = jget("/anime/$id/full", 360).o("data") ?: throw ApiError("Anime tidak ditemukan.")
         return mapA(d)
     }
     /** Daftar episode halaman pertama Jikan (sama dengan A.episodes di web). */
     suspend fun episodes(id: Int): List<EpInfo> {
-        if (BuildConfig.DEMO_DATA) return Demo.episodes(id)
+        if (BuildConfig.DEMO_DATA || Demo.has(id)) return Demo.episodes(id)
         return (jget("/anime/$id/episodes", 120)["data"] as? JsonArray)?.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             EpInfo(
@@ -301,7 +340,7 @@ object AnimeApi {
     }
     /** Gambar kecil per episode (/videos/episodes); kosong bila tidak ada → daftar memakai sampul anime. */
     suspend fun epThumbs(id: Int): Map<Int, String> {
-        if (BuildConfig.DEMO_DATA) return emptyMap()
+        if (BuildConfig.DEMO_DATA || Demo.has(id)) return emptyMap()
         val out = HashMap<Int, String>()
         (jget("/anime/$id/videos/episodes", 360)["data"] as? JsonArray)?.forEach { e ->
             val o = e as? JsonObject ?: return@forEach
@@ -312,14 +351,15 @@ object AnimeApi {
         return out
     }
     /** Anime Terkait: rekomendasi MyAnimeList untuk anime ini (judul + sampul), maksimal 12. */
-    suspend fun related(id: Int): List<Anime> {
-        if (BuildConfig.DEMO_DATA) return Demo.related(id)
+    suspend fun related(id: Int, category: ContentCategory = ContentCategory.ANIME): List<Anime> {
+        if (BuildConfig.DEMO_DATA || category == ContentCategory.DONGHUA || Demo.has(id)) return Demo.related(id)
         return (jget("/anime/$id/recommendations", 360)["data"] as? JsonArray)?.mapNotNull { r ->
             val e = (r as? JsonObject)?.o("entry") ?: return@mapNotNull null
             val imgs = e.o("images")
             Anime(
                 id = (e["mal_id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null, title = e.s("title").orEmpty(),
                 cover = imgs?.o("webp")?.s("large_image_url") ?: imgs?.o("jpg")?.s("large_image_url") ?: imgs?.o("jpg")?.s("image_url") ?: "",
+                sourceId = SRC_JIKAN,
             )
         }?.distinctBy { it.id }?.take(12) ?: emptyList()
     }
@@ -352,7 +392,10 @@ private object Demo {
      */
     private val NOW_JST = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Tokyo")).withMinute(0).withSecond(0).withNano(0)
 
-    val ANIME: List<Anime> = TITLES.mapIndexed { i, title ->
+    private fun build(
+        titles: List<String>, idBase: Int, salt: Int, cat: ContentCategory, src: String, genres: List<List<String>>, studios: List<String>,
+    ): List<Anime> = titles.mapIndexed { idx, title ->
+        val i = idx + salt          // salt: katalog lain memakai pola status/jadwal yang berbeda
         val type = TYPES[i % TYPES.size]
         val total = if (type == "Movie") 1 else listOf(12, 24, 13, 25)[i % 4]
         val kind = when { type == "Movie" -> 1; i % 4 == 3 || i % 9 == 8 -> 1; i % 7 == 6 -> 2; else -> 0 }      // 0 tayang, 1 tamat, 2 belum tayang
@@ -362,53 +405,84 @@ private object Demo {
             else -> NOW_JST.plusWeeks(2L + i % 5)
         }
         Anime(
-            id = 900001 + i, title = title, cover = "",
+            id = idBase + idx, title = title, cover = "",
             score = Math.round((7.1 + ((i * 37) % 21) / 10.0) * 100) / 100.0, eps = total,
             status = listOf("Currently Airing", "Finished Airing", "Not yet aired")[kind], airing = kind == 0, type = type, year = first.year,
             season = listOf("winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer", "fall", "fall", "fall", "winter")[first.monthValue - 1],
             members = 250000L - i * 7300L, rating = "PG-13 - Teens 13 or older",
-            duration = if (type == "Movie") "1 hr 52 min" else "24 min per ep", studios = listOf(STUDIOS[i % STUDIOS.size]), genres = GENRES[i % GENRES.size],
+            duration = if (type == "Movie") "1 hr 52 min" else "24 min per ep", studios = listOf(studios[i % studios.size]), genres = genres[i % genres.size],
             synopsis = "Ini sinopsis contoh untuk \"$title\". Versi demo NinoNime memakai data rekaan supaya tata letak bisa dicek tanpa koneksi ke MyAnimeList.",
             bc = if (type == "Movie") null else Broadcast(JP_DAYS[first.dayOfWeek.value % 7], "%02d:00".format(first.hour)), from = first.toLocalDate().toString(),
+            category = cat, sourceId = src,
         )
     }
+
+    val ANIME: List<Anime> = build(TITLES, 900001, 0, ContentCategory.ANIME, SRC_DEMO, GENRES, STUDIOS)
+
+    private val DONGHUA_TITLES = listOf(
+        "Kaisar Pedang Abadi", "Legenda Kultivator Bintang", "Dewi Teratai Giok", "Naga Hitam dari Lembah Awan", "Sekte Gunung Salju",
+        "Penguasa Seribu Dunia", "Tabib Langit Kesembilan", "Pangeran Hantu Berjubah Merah", "Pedang Penakluk Iblis", "Pagoda Sembilan Nyawa",
+        "Master Alkimia Muda", "Kota Kabut Sembilan Gerbang", "Raja Binatang Roh", "Pemanah Langit Timur", "Penjaga Segel Kuno",
+        "Lonceng Perak di Puncak Awan", "Kultivator Dapur Sekte", "Putri Phoenix Terakhir", "Pelukis Roh Bambu", "Ksatria Bayangan Giok",
+        "Guru Formasi Gunung Naga", "Murid Tanpa Bakat", "Dinasti Bulan Merah", "Ratu Rubah Ekor Sembilan",
+    )
+    private val DONGHUA_GENRES = listOf(
+        listOf("Action", "Fantasy"), listOf("Martial Arts", "Adventure"), listOf("Fantasy", "Supernatural"), listOf("Action", "Martial Arts"),
+        listOf("Romance", "Fantasy"), listOf("Adventure", "Comedy"),
+    )
+    private val DONGHUA_STUDIOS = listOf("Studio Naga Giok", "Awan Timur Works", "Pagoda Animasi")
+    /** Katalog demo Donghua (id 910001+), disusun dengan pola yang sama dengan [ANIME] tetapi status/jadwal berbeda. */
+    val DONGHUA: List<Anime> = build(DONGHUA_TITLES, 910001, 5, ContentCategory.DONGHUA, SRC_DEMO_DONGHUA, DONGHUA_GENRES, DONGHUA_STUDIOS)
+    private val ALL: List<Anime> = ANIME + DONGHUA
+
+    fun has(id: Int) = ALL.any { it.id == id }
     private fun page(l: List<Anime>, p: Int, n: Int = 12) = AnimePage(l.drop((p - 1) * n).take(n), p * n < l.size)
     private suspend fun lag() = delay(250)
 
     suspend fun now(p: Int, t: String): AnimePage { lag(); return page(ANIME.filter { it.airing && (t.isEmpty() || it.type.equals(t, true)) }, p) }
-    /** Kategori demo: disaring & diurutkan dengan aturan yang sama dengan data asli (status pakai statusName, sama dengan Info). */
-    suspend fun browse(b: Browse, p: Int): AnimePage {
-        lag()
-        val base = when (b.kind) {
-            "genre" -> { val g = GENRE_LIST.firstOrNull { it.id == b.genre }?.name; ANIME.filter { g != null && g in it.genres } }
-            "movie" -> ANIME.filter { it.type == "Movie" }
-            "end" -> ANIME.filter { it.type != "Movie" && statusName(it) == "Tamat" }
-            "season" -> ANIME.filter { it.airing }
-            else -> ANIME
-        }.filter { it.status != "Not yet aired" || b.kind == "genre" }
+    /** Basis daftar per jenis kategori. "anime" & "donghua" = seluruh katalog kategori itu. */
+    private fun baseOf(src: List<Anime>, b: Browse): List<Anime> = when (b.kind) {
+        "genre" -> { val g = GENRE_LIST.firstOrNull { it.id == b.genre }?.name; src.filter { g != null && g in it.genres } }
+        "movie" -> src.filter { it.type == "Movie" }
+        "end" -> src.filter { it.type != "Movie" && statusName(it) == "Tamat" }
+        "season" -> src.filter { it.airing }
+        else -> src
+    }.filter { it.status != "Not yet aired" || b.kind == "genre" }
+    /** Disaring (status, skor, tahun) & diurutkan dengan aturan yang sama dengan data asli (status pakai statusName, sama dengan Info). */
+    private fun refine(base: List<Anime>, b: Browse): List<Anime> {
         val f = base.filter { a ->
             (b.status.isEmpty() || (b.status == "on") == (statusName(a) == "Ongoing")) &&
                 (b.minScore == 0 || (a.score ?: 0.0) >= b.minScore) && (b.year == 0 || a.year == b.year)
         }
-        val sorted = when (b.sort) {
+        return when (b.sort) {
             "pop" -> f.sortedByDescending { it.members }
             "score" -> f.sortedByDescending { it.score ?: 0.0 }
             "az" -> f.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             else -> f.sortedByDescending { it.from }
         }
-        return page(sorted, p, 20)
     }
+    /** Kategori demo. "donghua" = hanya Donghua; "end" & "movie" = Anime + Donghua selang-seling; lainnya hanya Anime. */
+    suspend fun browse(b: Browse, p: Int): AnimePage {
+        lag()
+        val parts = when (b.kind) { "donghua" -> listOf(DONGHUA); "end", "movie" -> listOf(ANIME, DONGHUA); else -> listOf(ANIME) }.map { refine(baseOf(it, b), b) }
+        return page(parts.reduce { x, y -> mixEven(x, y) }, p, 20)
+    }
+    /** Donghua untuk rak Tamat / Movie di Beranda saat sumber Anime-nya data asli. */
+    fun donghuaShelf(kind: String): List<Anime> = Browse(kind).let { refine(baseOf(DONGHUA, it), it) }
+    /** Sepotong Donghua (n per halaman) untuk halaman "Lihat semua" Tamat / Movie bila sumber Anime-nya data asli. */
+    fun donghuaPage(b: Browse, p: Int, n: Int): AnimePage = refine(baseOf(DONGHUA, b), b).let { AnimePage(it.drop((p - 1) * n).take(n), p * n < it.size) }
+    suspend fun donghuaAiring(): List<Anime> { lag(); return DONGHUA.filter { it.airing } }
     suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }   // jadwal Jikan hanya berisi yang sedang tayang
 
-    suspend fun byId(id: Int): Anime? { lag(); return ANIME.firstOrNull { it.id == id } }
-    suspend fun search(q: String): List<Anime> { lag(); return ANIME.filter { it.title.contains(q, true) || it.alt.contains(q, true) }.take(6) }
+    suspend fun byId(id: Int): Anime? { lag(); return ALL.firstOrNull { it.id == id } }
+    suspend fun search(q: String): List<Anime> { lag(); return ALL.filter { it.title.contains(q, true) || it.alt.contains(q, true) }.take(6) }
     /**
      * Episode contoh meniru Jikan /anime/{id}/episodes: hanya episode yang SUDAH tayang, tanggalnya ditulis seperti Jikan
      * (tanggal JST, jam 00:00 UTC, tanpa jam siaran). Jumlahnya dihitung dengan rumus yang sama dengan Beranda.
      */
     suspend fun episodes(id: Int): List<EpInfo> {
         lag()
-        val a = ANIME.firstOrNull { it.id == id } ?: return emptyList()
+        val a = ALL.firstOrNull { it.id == id } ?: return emptyList()
         val n = when {
             a.status == "Finished Airing" -> a.eps ?: 0
             a.airing -> episodeSummary(a)?.rows?.firstOrNull()?.n ?: 0
@@ -422,7 +496,8 @@ private object Demo {
     }
     suspend fun related(id: Int): List<Anime> {
         lag()
-        val i = (id - 900001).coerceAtLeast(0)
-        return (1..8).map { ANIME[(i + it * 3) % ANIME.size] }.filter { it.id != id }.distinctBy { it.id }.map { it.copy(synopsis = "", genres = emptyList()) }
+        val pool = if (DONGHUA.any { it.id == id }) DONGHUA else ANIME     // anime terkait = sekategori
+        val i = pool.indexOfFirst { it.id == id }.coerceAtLeast(0)
+        return (1..8).map { pool[(i + it * 3) % pool.size] }.filter { it.id != id }.distinctBy { it.id }.map { it.copy(synopsis = "", genres = emptyList()) }
     }
 }

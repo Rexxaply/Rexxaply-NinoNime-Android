@@ -35,7 +35,7 @@ val LocalAnimScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 /** Dipanggil kartu anime saat diketuk: buka halaman Info. [from] = asal kartu ("hot", "grid", "list", "rel"), bagian dari kunci animasi. */
 val LocalOpenAnime = compositionLocalOf<(Anime, String) -> Unit> { { _, _ -> } }
 
-/** Buka halaman kategori: (kind, genreId, judul). kind = "genre" | "movie" | "end" | "season". */
+/** Buka halaman kategori: (kind, genreId, judul). kind = "genre" | "movie" | "end" | "season" | "anime" | "donghua". */
 val LocalOpenCategory = compositionLocalOf<(String, Int, String) -> Unit> { { _, _, _ -> } }
 
 /** Pindah ke tab bilah bawah lewat rutenya (mis. "jadwal" untuk tombol Lihat Jadwal di Beranda). */

@@ -90,6 +90,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.ui.common.LocalAnimScope
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenTab
@@ -194,7 +195,9 @@ fun App() {
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
                     AnimeCache.put(a)
                     if (from != "rel") OpenedFrom.key = coverKey(a.id, from)
-                    nav.navigate("detail/${a.id}/$from")
+                    // kategori & sumber ikut dibawa ke Info (item rintisan dari komentar/chat dilengkapi AnimeCache.put di atas)
+                    val full = AnimeCache.get(a.id) ?: a
+                    nav.navigate("detail/${a.id}/$from?cat=${full.category.name}&src=${Uri.encode(full.sourceId)}")
                 }
             },
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
@@ -245,12 +248,21 @@ fun App() {
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e -> ThreadScreen(e.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() }) }
             composable(
-                "detail/{id}/{from}", arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType }),
+                "detail/{id}/{from}?cat={cat}&src={src}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.IntType }, navArgument("from") { type = NavType.StringType },
+                    navArgument("cat") { type = NavType.StringType; defaultValue = ContentCategory.ANIME.name },
+                    navArgument("src") { type = NavType.StringType; defaultValue = "" },
+                ),
                 enterTransition = { fadeIn(tween(FLY_FADE)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
                 popEnterTransition = { fadeIn(tween(FLY_FADE)) }, popExitTransition = { fadeOut(tween(FLY_FADE)) },
             ) { e ->
                 CompositionLocalProvider(LocalAnimScope provides this) {
-                    DetailScreen(e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(), onBack = { nav.popBackStack() })
+                    DetailScreen(
+                        e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(),
+                        runCatching { ContentCategory.valueOf(e.arguments?.getString("cat").orEmpty()) }.getOrDefault(ContentCategory.ANIME),
+                        Uri.decode(e.arguments?.getString("src").orEmpty()), onBack = { nav.popBackStack() },
+                    )
                 }
             }
             composable(

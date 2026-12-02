@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.Browse
 import com.ninonime.app.data.GENRE_LIST
@@ -93,8 +94,10 @@ private object CatStore {
 /** Warna, ikon, dan keterangan kepala halaman per jenis kategori. */
 private class CatLook(val a: Color, val b: Color, val icon: String, val sub: String)
 private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
-    "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film anime layar lebar, dari klasik sampai rilis terbaru.")
-    "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri yang sudah tamat, tinggal maraton sampai habis.")
+    "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film layar lebar anime & donghua, dari klasik sampai rilis terbaru.")
+    "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri anime & donghua yang sudah tamat, tinggal maraton sampai habis.")
+    "anime" -> CatLook(Color(0xFFB4232A), Color(0xFFE5484D), "play", "Seri anime pilihan, skor tertinggi dulu.")
+    "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, skor tertinggi dulu.")
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
     else -> {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
@@ -112,7 +115,7 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
 fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     val memKey = "$kind/$genre"
     val saved = CatStore.mem[memKey]
-    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre)) }
+    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "score" else "new")) }
     val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
     var page by remember { mutableStateOf(saved?.page ?: 1) }
     var more by remember { mutableStateOf(saved?.more ?: true) }
@@ -208,12 +211,12 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", onOpen = { fresh = false }) }
+                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
-                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9)) { fresh = false; open(a, "cat") }
+                CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") }
             }
             item(key = "foot") {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
@@ -270,7 +273,7 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
 /** Kartu daftar kategori: sampul kiri; jumlah episode, status, tanggal; judul; genre; studio · skor; sinopsis. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", onClick: () -> Unit) {
+internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     val decor = rememberCardDecor(coverKey(a.id, from))
     val st = statusName(a)
@@ -282,6 +285,7 @@ internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", onClick
         Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, from)).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
+            if (showCat && a.category == ContentCategory.DONGHUA) DonghuaTag(9f, Modifier.align(Alignment.BottomStart).padding(6.dp).graphicsLayer { alpha = decor.value })
         }
         Column(Modifier.weight(1f).padding(top = 2.dp, end = 2.dp).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -301,6 +305,13 @@ internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", onClick
         }
     }
 }
+
+/** Badge kecil "Donghua" di kartu pada daftar campuran (New Update, Tamat, Movie). */
+@Composable
+internal fun DonghuaTag(fs: Float, modifier: Modifier = Modifier) = Text(
+    "Donghua", fontSize = fs.sp, lineHeight = (fs * 1.2f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2A1600), maxLines = 1, softWrap = false,
+    modifier = modifier.clip(RoundedCornerShape(5.dp)).background(Nn.Gold).padding(horizontal = 5.dp, vertical = 1.5.dp),
+)
 
 @Composable
 private fun Pill(t: String, color: Color? = null) = Text(

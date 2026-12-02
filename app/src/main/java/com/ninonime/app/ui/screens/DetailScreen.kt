@@ -83,6 +83,7 @@ import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.EpState
@@ -121,7 +122,7 @@ private object DetailPrefs { var desc = false; var grid = false }
  * Tombol Tonton & ketuk episode menunggu pemutar (tahap 6); Simpan, lonceng, dan komentar lewat supabase/nn-social.sql.
  */
 @Composable
-fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
+fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCategory.ANIME, sourceId: String = "", onBack: () -> Unit) {
     val open = LocalOpenAnime.current
     var a by remember(id) { mutableStateOf(AnimeCache.get(id)) }
     var full by remember(id) { mutableStateOf(false) }
@@ -135,13 +136,13 @@ fun DetailScreen(id: Int, from: String, onBack: () -> Unit) {
 
     LaunchedEffect(id, kick) {
         err = null
-        runCatching { AnimeApi.detail(id) }
+        runCatching { AnimeApi.detail(id, category, sourceId) }
             .onSuccess { a = it; full = true; AnimeCache.put(it) }
             .onFailure { err = it.message ?: "Gagal memuat info anime." }
         if (!full) return@LaunchedEffect
         launch { runCatching { AnimeApi.episodes(id) }.onSuccess { eps = it } }
         launch { runCatching { AnimeApi.epThumbs(id) }.onSuccess { thumbs = it } }
-        launch { related = runCatching { AnimeApi.related(id) }.getOrDefault(emptyList()) }
+        launch { related = runCatching { AnimeApi.related(id, category) }.getOrDefault(emptyList()) }
     }
 
     // animasi masuk bertahap (anIn, seperti web) hanya untuk isi yang tampil saat halaman baru dibuka; yang muncul belakangan (digulir) langsung tampil
