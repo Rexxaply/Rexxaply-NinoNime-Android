@@ -74,6 +74,11 @@ internal object SearchStore {
     val query = mutableStateMapOf<ContentCategory, String>()
     val type = mutableStateMapOf<ContentCategory, String>()
     var grid by mutableStateOf(false)          // false = daftar kartu, true = grid 3 kolom sampul saja
+
+    /** Hasil + posisi gulir per pencarian: kembali dari Info anime menampilkan daftar yang sama seketika (tanpa memuat ulang / lompat ke atas). */
+    class Mem(val items: List<Anime>, val page: Int, val next: Boolean)
+    val mem = HashMap<Any, Mem>()
+    val pos = HashMap<Any, Pair<Int, Int>>()
 }
 
 /** Pilihan jenis per section. Pasangan = (nilai ke API, label). Donghua memakai jenis yang ada di katalognya. */
@@ -100,18 +105,20 @@ fun CariScreen() {
     LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(400); applied = query.trim() } }
     val key = SearchKey(cat, applied, type)
 
-    var items by remember(key) { mutableStateOf<List<Anime>?>(null) }
-    var page by remember(key) { mutableIntStateOf(1) }
-    var hasNext by remember(key) { mutableStateOf(false) }
+    val saved = remember(key) { SearchStore.mem[key] }
+    var items by remember(key) { mutableStateOf<List<Anime>?>(saved?.items) }
+    var page by remember(key) { mutableIntStateOf(saved?.page ?: 1) }
+    var hasNext by remember(key) { mutableStateOf(saved?.next ?: false) }
     var failed by remember(key) { mutableStateOf(false) }
     var more by remember(key) { mutableStateOf(false) }
     var moreFailed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, reload) {
+        if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
         runCatching { AnimeApi.searchIn(cat, applied, type, 1) }
-            .onSuccess { items = it.items; hasNext = it.next; page = 1 }
+            .onSuccess { items = it.items; hasNext = it.next; page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
             .onFailure { failed = true }
     }
     val open = LocalOpenAnime.current
@@ -125,6 +132,7 @@ fun CariScreen() {
                 val r = AnimeApi.searchIn(cat, applied, type, page + 1)
                 items = items.orEmpty() + r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
                 hasNext = r.next; page++
+                SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { moreFailed = true
             } finally { more = false }
@@ -171,6 +179,15 @@ fun CariScreen() {
             }
         }
         val l = items
+        val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
+        val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
+        val lState = androidx.compose.foundation.lazy.rememberLazyListState(p0.first, p0.second)
+        androidx.compose.runtime.DisposableEffect(key) {
+            onDispose {
+                SearchStore.pos[key] = if (SearchStore.grid) gState.firstVisibleItemIndex to gState.firstVisibleItemScrollOffset
+                else lState.firstVisibleItemIndex to lState.firstVisibleItemScrollOffset
+            }
+        }
         when {
             failed && l == null -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Pencarian belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -184,7 +201,7 @@ fun CariScreen() {
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
+                state = gState, columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -194,7 +211,7 @@ fun CariScreen() {
                 gridItems(shown, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             } else LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
+                state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
