@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
@@ -62,27 +63,34 @@ fun TwoPane(route: String, content: @Composable () -> Unit) {
     val outer = LocalOpenAnime.current
     val pick: (Anime, String) -> Unit = remember(route) { { a, _ -> AnimeCache.put(a); PaneStore.sel[route] = AnimeCache.get(a.id) ?: a } }
     BackHandler(enabled = sel != null) { PaneStore.sel.remove(route) }
-    val frac by animateFloatAsState(if (sel == null) 1f else 0.42f, tween(320), label = "paneFrac")
+    // Panel kanan meluncur masuk/keluar seperti halaman Info (hanya translasi, murah); lebar daftar kiri berganti SEKALI (tidak dianimasikan),
+    // karena menganimasikan lebar membuat grid besar disusun ulang tiap frame dan terasa macet.
+    val slide by animateFloatAsState(if (sel == null) 0f else 1f, tween(320, easing = PaneEase), label = "paneSlide")
+    val split = sel != null || slide > 0.01f
     Row(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(frac).fillMaxHeight()) {
+        BoxWithConstraints(Modifier.weight(if (split) 0.42f else 1f).fillMaxHeight()) {
             CompositionLocalProvider(
                 LocalOpenAnime provides (if (wide) pick else outer),
                 LocalPaneSel provides sel?.id,
                 LocalContentWidth provides maxWidth.value.toInt(),
             ) { content() }
         }
-        if (frac < 0.995f) {
+        if (split) Box(
+            Modifier.weight(0.58f).fillMaxHeight().clipToBounds()
+                .graphicsLayer { translationX = (1f - slide) * size.width; alpha = (slide * 3f).coerceIn(0f, 1f) }
+                .background(Nn.Bg),
+        ) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(Nn.Line))
-            Box(Modifier.weight(1f - frac).fillMaxHeight().clipToBounds()) {
-                last?.let { cur ->
-                    key(cur.id) {
-                        // tanpa animasi sampul terbang antar panel; anime terkait / sebutan di komentar ikut terbuka di panel ini
-                        CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick, LocalContentWidth provides null) {
-                            DetailScreen(cur.id, "pane", cur.category, cur.sourceId, onBack = { PaneStore.sel.remove(route) })
-                        }
+            last?.let { cur ->
+                key(cur.id) {
+                    // tanpa animasi sampul terbang antar panel; anime terkait / sebutan di komentar ikut terbuka di panel ini
+                    CompositionLocalProvider(LocalAnimScope provides null, LocalOpenAnime provides pick, LocalContentWidth provides null) {
+                        DetailScreen(cur.id, "pane", cur.category, cur.sourceId, onBack = { PaneStore.sel.remove(route) })
                     }
                 }
             }
         }
     }
 }
+
+private val PaneEase = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)

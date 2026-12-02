@@ -207,11 +207,8 @@ fun App() {
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val side = NavPrefs.side(com.ninonime.app.ui.nav.isTablet())
-    // dua panel Jadwal butuh ruang lebih lebar; berpindah tab melebar/menyempit halus, bukan melompat
-    val maxW by androidx.compose.animation.core.animateDpAsState(
-        if (paneOpen(tab?.route)) 1400.dp else 900.dp,
-        androidx.compose.animation.core.tween(300), label = "maxW",
-    )
+    // dua panel butuh ruang lebih lebar. Sengaja TIDAK dianimasikan: lebar yang berubah tiap frame membuat seluruh layar disusun ulang (macet)
+    val maxW = if (paneOpen(tab?.route)) 1400.dp else 900.dp
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = maxW)) {
