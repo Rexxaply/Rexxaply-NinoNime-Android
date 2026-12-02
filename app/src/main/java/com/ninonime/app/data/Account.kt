@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** Profil Ninokuu (tabel profiles, Supabase yang sama): nama tampilan, EXP, peran. */
-data class Profile(val name: String?, val exp: Long, val role: String?, val verified: Boolean)
+data class Profile(val name: String?, val exp: Long, val role: String?, val verified: Boolean, val avatar: String? = null)
 
 /**
  * Akun NinoNime: akses keypass, username, profil Ninokuu. Sama dengan js/access.js, js/level.js, js/auth.js versi web.
@@ -92,12 +92,15 @@ object Account {
 
     suspend fun refreshProfile() {
         val id = Supa.session?.userId ?: return
-        val row = runCatching { Supa.rest("profiles?id=eq.$id&select=name,exp,role,verified").firstObj() }.getOrNull() ?: return
+        // avatar_path ikut dibaca; bila kolomnya belum ada di server, jatuh ke kolom dasar
+        val row = (runCatching { Supa.rest("profiles?id=eq.$id&select=name,exp,role,verified,avatar_path").firstObj() }.getOrNull()
+            ?: runCatching { Supa.rest("profiles?id=eq.$id&select=name,exp,role,verified").firstObj() }.getOrNull()) ?: return
         profile = profileOf(row)
         Supa.prefs().edit().putString(k("prof"), row.toString()).apply()
     }
     private fun profileOf(o: kotlinx.serialization.json.JsonObject) =
-        Profile(o.str("name"), o["exp"]?.jsonPrimitive?.longOrNull ?: 0, o.str("role"), o.bool("verified"))
+        Profile(o.str("name"), o["exp"]?.jsonPrimitive?.longOrNull ?: 0, o.str("role"), o.bool("verified"),
+            o.str("avatar_path")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) })
 
     /** Nama tampilan: nama profil Ninokuu → username NinoNime → bagian depan email. */
     val displayName: String

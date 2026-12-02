@@ -242,6 +242,11 @@ object Supa {
         if (r?.str("access_token") != null) { setSession(r); return false }
         return true
     }
+    /** Ganti password akun yang sedang masuk (akunnya satu dengan Ninokuu, jadi berlaku di keduanya). */
+    suspend fun updatePassword(password: String) {
+        val t = accessToken() ?: throw ApiError("Sesi berakhir. Masuk lagi.")
+        auth("/user", buildJsonObject { put("password", password) }, method = "PUT", token = t)
+    }
     suspend fun recover(email: String) { auth("/recover?redirect_to=" + enc(RESET_URL), buildJsonObject { put("email", email.trim()) }) }
     suspend fun signOut() {
         val t = session?.accessToken

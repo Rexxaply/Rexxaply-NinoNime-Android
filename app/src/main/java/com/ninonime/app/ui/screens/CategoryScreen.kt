@@ -82,8 +82,12 @@ import kotlin.math.min
 private val SORT_OPTS = listOf("upd" to "Update terbaru", "new" to "Rilis terbaru", "pop" to "Paling populer", "score" to "Skor tertinggi", "az" to "Judul A–Z")
 private val PickRed = Color(0xFFE11D48)
 
-/** Pilihan tampilan (detail / grid sampul) diingat selama aplikasi hidup. */
-private object CatPrefs { var grid by mutableStateOf(false) }
+/** Pilihan tampilan (detail / grid sampul) disimpan di HP, tetap ada walau aplikasi ditutup. */
+private object CatPrefs {
+    var grid by mutableStateOf(com.ninonime.app.data.Supa.prefs().getBoolean("cat_grid", false))
+        private set
+    fun save(v: Boolean) { grid = v; com.ninonime.app.data.Supa.prefs().edit().putBoolean("cat_grid", v).apply() }
+}
 
 /** Ingatan halaman kategori selama aplikasi hidup: kembali dari Info tidak memuat ulang & tidak lompat ke atas. */
 private object CatStore {
@@ -190,7 +194,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                     val active = browse.status.isNotEmpty() || browse.minScore > 0 || browse.year > 0
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { CatPrefs.grid = !CatPrefs.grid },
+                            Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { CatPrefs.save(!CatPrefs.grid) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(NnIcons.get(if (CatPrefs.grid) "list" else "grid", 2.2f), if (CatPrefs.grid) "Tampilan detail" else "Tampilan grid", tint = Nn.Tx, modifier = Modifier.size(20.dp))

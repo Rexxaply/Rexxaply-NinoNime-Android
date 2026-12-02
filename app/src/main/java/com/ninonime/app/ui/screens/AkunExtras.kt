@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,28 +56,52 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** Kartu Level, Rank, dan EXP Ninokuu (profil yang sama dengan aplikasi Ninokuu). Tidak tampil sampai profil dimuat. */
+/** Kartu profil: foto Ninokuu, nama + lencana DEV/MOD/terverifikasi, rank, sisa EXP, dan bilah progres. Diketuk → halaman Level & Rank. */
 @Composable
-fun LevelCard() {
-    val p = Account.profile ?: return
-    val role = p.role.orEmpty()
-    val lv = Level.of(p.exp, role)
-    val prog = Level.progress(p.exp, role)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+fun ProfileCard(onOpen: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { Account.refreshProfile() } }
+    val p = Account.profile
+    val role = p?.role.orEmpty()
+    val lv = Level.of(p?.exp ?: 0, role)
+    val prog = Level.progress(p?.exp ?: 0, role)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).clickable(onClick = onOpen).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LevelAvatar(p, lv.color, lv.lv, 56.dp, Account.displayName)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(Account.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                when (role) {
+                    "developer" -> Badge("DEV", Nn.Gold)
+                    "moderator" -> Badge("MOD", Color(0xFF6FC3F2))
+                }
+                if (p?.verified == true) Icon(NnIcons.get("check", 2.8f), "Terverifikasi", tint = Color(0xFF0B1018), modifier = Modifier.size(15.dp).clip(CircleShape).background(Color(0xFF5DD39E)).padding(2.dp))
+            }
             Text(
-                lv.rank, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, color = lv.color,
-                modifier = Modifier.clip(CircleShape).border(1.dp, lv.color.copy(alpha = .6f), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
+                listOfNotNull(Account.username?.let { "@$it" }, com.ninonime.app.data.Supa.session?.email).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, maxLines = 1,
             )
-            Text("Level ${lv.lv}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(if (prog == null) "MAKS" else "${prog.first} / ${prog.second} EXP", fontSize = 12.sp, color = Nn.Mu)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RankPill(lv.rank, lv.color)
+                Text(
+                    "Lv ${lv.lv}" + if (prog == null) " · level maksimal" else " · ${prog.second - prog.first} EXP lagi",
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nn.S2)) {
+                Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(5.dp).clip(CircleShape).background(lv.color))
+            }
         }
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.S2)) {
-            Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(6.dp).clip(CircleShape).background(lv.color))
-        }
-        Text("EXP didapat dari membaca di Ninokuu, dan level serta rank-nya sama di kedua aplikasi.", style = MaterialTheme.typography.bodySmall)
+        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
 }
+
+@Composable
+private fun Badge(t: String, c: Color) = Text(
+    t, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = c, letterSpacing = .6.sp,
+    modifier = Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, c.copy(alpha = .6f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+)
 
 private const val BACKUP_KIND = "ninonime-backup"
 
@@ -148,13 +173,18 @@ fun BackupSection() {
         }
     }
 
-    Text("DATA", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), letterSpacing = 1.2.sp)
+    Text("DATA & PENYIMPANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), letterSpacing = 1.2.sp)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         BackupRow("down", "Cadangkan data", "Simpan favorit & riwayat ke berkas .json", !busy) {
             save.launch("ninonime-cadangan-${java.time.LocalDate.now()}.json")
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         BackupRow("refresh", "Pulihkan data", "Gabungkan dari berkas cadangan", !busy) { restore.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        var cache by remember { mutableStateOf(com.ninonime.app.data.AnimeApi.cacheSize()) }
+        BackupRow("trash", "Bersihkan cache", if (cache <= 0) "Cache kosong" else "±${maxOf(1, cache / 1024)} KB di HP · jadwal & info anime", true) {
+            com.ninonime.app.data.AnimeApi.clearCache(); cache = 0; toast("Cache dibersihkan")
+        }
     }
     Text("Favorit tersimpan di akunmu (aman walau ganti HP). Riwayat tontonan hanya ada di HP ini, jadi cadangkan sebelum menghapus aplikasi.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
 }

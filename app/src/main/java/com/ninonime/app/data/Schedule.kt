@@ -123,6 +123,9 @@ object ScheduleCache {
         }
     }
 
+    fun size(): Long = (sp?.all?.values?.sumOf { (it as? String)?.length ?: 0 } ?: 0).toLong()
+    fun clear() { items.clear(); at.clear(); sp?.edit()?.clear()?.apply() }
+
     fun has(src: String) = items.keys.any { it.startsWith("$src|") }
     /** Umur cache sumber (ms); Long.MAX_VALUE bila belum ada. */
     fun age(src: String): Long = at[src]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE

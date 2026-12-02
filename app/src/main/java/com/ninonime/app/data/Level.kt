@@ -17,6 +17,10 @@ object Level {
         Rank("Hero of Legend", 76, 0xFFFF8DBB), Rank("Dragon Emperor", 88, 0xFFF7C14E),
     )
 
+    /** Tangga rank untuk halaman Level & Rank: nama, level awal–akhir, warna. */
+    class Step(val name: String, val from: Int, val to: Int, val color: Color)
+    val ladder: List<Step> get() = RANKS.mapIndexed { i, r -> Step(r.name, r.from, (RANKS.getOrNull(i + 1)?.from ?: 100) - 1, Color(r.color)) }
+
     private fun need(lv: Int) = 100L + lv * 40L
 
     /** Sisa exp di level ini: (exp yang sudah terkumpul di level ini, exp yang dibutuhkan untuk naik). Level 99 / developer: null (penuh). */

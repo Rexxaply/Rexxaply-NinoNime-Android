@@ -351,6 +351,7 @@ fun ChatScreen(onBack: () -> Unit) {
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ChatPinBanner()
 
         // ---- daftar pesan ----
         Box(Modifier.weight(1f).fillMaxWidth()) {

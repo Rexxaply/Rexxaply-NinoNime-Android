@@ -174,6 +174,10 @@ object AnimeApi {
         if (old.isNotEmpty()) p.edit().apply { old.forEach(::remove) }.apply()
     }
 
+    /** Ukuran cache data anime & jadwal di HP (karakter ≈ byte), dan pembersihnya. Gambar sampul dikelola terpisah. */
+    fun cacheSize(): Long = (sp?.all?.values?.sumOf { (it as? String)?.length ?: 0 } ?: 0).toLong() + ScheduleCache.size()
+    fun clearCache() { mem.clear(); sp?.edit()?.clear()?.apply(); ScheduleCache.clear() }
+
     private fun cached(k: String, ttlMin: Int): Pair<JsonObject?, JsonObject?> {   // (segar, basi)
         val now = System.currentTimeMillis()
         mem[k]?.let { (at, v) -> return (if (now - at < ttlMin * 60_000L) v else null) to v }

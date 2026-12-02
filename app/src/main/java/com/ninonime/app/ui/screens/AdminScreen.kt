@@ -81,6 +81,7 @@ fun AdminScreen(onBack: () -> Unit) {
     var makingBot by remember { mutableStateOf(false) }
     var newBot by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
 
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
     fun copy(s: String, msg: String) { clip.setText(AnnotatedString(s)); toast(msg) }
@@ -94,6 +95,14 @@ fun AdminScreen(onBack: () -> Unit) {
             Text("Panel developer", style = MaterialTheme.typography.titleLarge)
         }
 
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Ringkasan", "Pengumuman", "Moderasi", "Keypass").forEachIndexed { i, l ->
+                Text(l, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Nn.Gold else Nn.Mu,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (tab == i) Nn.Gold.copy(alpha = .16f) else Nn.S1).clickable { tab = i }.padding(horizontal = 11.dp, vertical = 9.dp))
+            }
+        }
+        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate() }
+        if (tab == 3) Column {
         // ---- buat keypass ----
         Card {
             Text("Buat keypass baru", style = MaterialTheme.typography.titleSmall)
@@ -187,6 +196,7 @@ fun AdminScreen(onBack: () -> Unit) {
                     )
                 }
             }
+        }
         }
         Spacer(Modifier.height(130.dp))
     }

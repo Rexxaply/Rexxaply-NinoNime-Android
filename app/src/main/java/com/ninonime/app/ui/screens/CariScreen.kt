@@ -73,7 +73,10 @@ internal object SearchStore {
     var section by mutableStateOf(ContentCategory.ANIME)
     val query = mutableStateMapOf<ContentCategory, String>()
     val type = mutableStateMapOf<ContentCategory, String>()
-    var grid by mutableStateOf(false)          // false = daftar kartu, true = grid 3 kolom sampul saja
+    // false = daftar kartu, true = grid sampul saja; diingat walau aplikasi ditutup
+    var grid by mutableStateOf(com.ninonime.app.data.Supa.prefs().getBoolean("cari_grid", false))
+        private set
+    fun saveGrid(v: Boolean) { grid = v; com.ninonime.app.data.Supa.prefs().edit().putBoolean("cari_grid", v).apply() }
 
     /** Hasil + posisi gulir per pencarian: kembali dari Info anime menampilkan daftar yang sama seketika (tanpa memuat ulang / lompat ke atas). */
     class Mem(val items: List<Anime>, val page: Int, val next: Boolean)
@@ -173,7 +176,7 @@ fun CariScreen() {
               }
               // ganti tampilan: daftar kartu ⇄ grid 3 kolom (sampul saja)
               Box(
-                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { SearchStore.grid = !SearchStore.grid },
+                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { SearchStore.saveGrid(!SearchStore.grid) },
                   contentAlignment = Alignment.Center,
               ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
             }

@@ -68,6 +68,7 @@ Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `grad
 5. Favorit (Koleksi Ongoing/Tamat, Riwayat Single/Multi) + Akun (level/rank Ninokuu, backup/pulihkan, panel developer) ✅
    (SQL baru: `supabase/nn-favorit.sql`, jalankan setelah nn-social.sql. Riwayat disimpan di HP lewat `WatchHistory`;
    pemutar tahap 6 cukup memanggil `WatchHistory.record(anime, episode, posMs, durMs)`.)
+   Panel developer 4 tab (Ringkasan, Pengumuman, Moderasi, Keypass): SQL `supabase/nn-dev.sql` (jalankan setelah nn-social.sql & nn-chat.sql).
 6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),
    dukungan custom HTTP headers (OkHttpDataSource) & WebView fallback untuk stream embed,
    melayang di dalam aplikasi, layar penuh, Picture-in-Picture dengan tombol
