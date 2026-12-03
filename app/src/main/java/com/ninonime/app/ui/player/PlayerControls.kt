@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -124,7 +127,26 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
-    Box(Modifier.fillMaxSize().clickable(noRipple, null) { setShown(!shown); poke++ }) {
+    var flash by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }   // (maju?, penanda unik) untuk umpan balik ketuk-2x
+    LaunchedEffect(flash) { if (flash != null) { delay(650); flash = null } }
+    Box(
+        Modifier.fillMaxSize().pointerInput(shown) {
+            detectTapGestures(
+                onTap = { setShown(!shown); poke++ },
+                onDoubleTap = { o ->
+                    val fwd = o.x > size.width / 2f
+                    PlayerHost.seekBy(if (fwd) 5_000 else -5_000)
+                    flash = fwd to (flash?.second ?: 0) + 1
+                },
+            )
+        },
+    ) {
+        flash?.let { (fwd, _) ->
+            Box(Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 56.dp)) {
+                Text(if (fwd) "+5 dtk" else "−5 dtk", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x66000000)).padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+        }
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
                 TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
@@ -183,6 +205,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) {
     val dur = PlayerHost.durMs
@@ -197,16 +220,25 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val pos = drag?.let { (it * dur).toLong() } ?: PlayerHost.posMs
-            Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp)
+            // lebar label tetap (angka rata, lebar mengikuti durasi total saja) supaya bilah tidak memanjang/memendek saat waktu berganti
+            val lw = if (dur >= 3_600_000) 52.dp else 38.dp
+            val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+            Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, modifier = Modifier.width(lw))
             Slider(
                 value = if (dur > 0) (drag ?: (PlayerHost.posMs.toFloat() / dur)).coerceIn(0f, 1f) else 0f,
                 onValueChange = { drag = it; poke() },
                 onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
                 enabled = dur > 0,
-                colors = SliderDefaults.colors(thumbColor = Nn.Red, activeTrackColor = Nn.Red, inactiveTrackColor = Color(0x55FFFFFF)),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).height(28.dp),
+                thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
+                track = { st ->
+                    val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
+                    }
+                },
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
             )
-            Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp)
+            Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(lw))
         }
     }
 }

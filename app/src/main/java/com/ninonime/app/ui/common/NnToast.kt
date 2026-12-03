@@ -77,7 +77,7 @@ fun NnToastHost(bottomPad: androidx.compose.ui.unit.Dp = 92.dp) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(com.ninonime.app.R.mipmap.ic_launcher), null,
+                    androidx.compose.ui.res.painterResource(com.ninonime.app.R.drawable.nn_icon), null,
                     Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)),
                 )
                 Text(last, color = if (bad) Color(0xFFFF8A8A) else Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, modifier = Modifier.padding(start = 12.dp))
