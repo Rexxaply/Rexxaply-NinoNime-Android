@@ -247,6 +247,7 @@ private fun InfoPanel(modifier: Modifier) {
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EpisodeLike(a, PlayerHost.episode)
             Chip(PIcons.get("server"), PlayerHost.stream?.serverName ?: "Server", Modifier.weight(1f)) { serverSheet = true }
             Chip(PIcons.get("speed"), if (PlayerHost.speed == 1f) "Normal" else "${PlayerHost.speed}x", Modifier.weight(0.7f)) { speedSheet = true }
         }
@@ -264,22 +265,25 @@ private fun InfoPanel(modifier: Modifier) {
                 colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedBorderColor = Nn.Line),
             )
         }
-        Text("Episode (${PlayerHost.total})", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
-        WatchHistory.ensure()
-        LazyVerticalGrid(
-            GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items((1..PlayerHost.total).toList(), key = { it }) { n ->
-                val on = n == PlayerHost.episode
-                val seen = WatchHistory.watched(a.id, n)
-                val shape = RoundedCornerShape(12.dp)
-                Box(
-                    Modifier.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
-                        .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
-                        .clickable(enabled = !on) { PlayerHost.open(a, n) },
-                    contentAlignment = Alignment.Center,
-                ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
+        var tab by remember(a.id) { mutableStateOf(0) }
+        PlayerTabs(tab, { tab = it }, Modifier.padding(top = 16.dp, bottom = 10.dp))
+        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().weight(1f)) else {
+            WatchHistory.ensure()
+            LazyVerticalGrid(
+                GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items((1..PlayerHost.total).toList(), key = { it }) { n ->
+                    val on = n == PlayerHost.episode
+                    val seen = WatchHistory.watched(a.id, n)
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(
+                        Modifier.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
+                            .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
+                            .clickable(enabled = !on) { PlayerHost.open(a, n) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
+                }
             }
         }
     }

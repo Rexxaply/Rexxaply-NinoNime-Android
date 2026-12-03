@@ -470,15 +470,14 @@ private fun NotifSheet(onClose: () -> Unit) {
 @Composable
 internal fun CommentAvatar(c: Comment, sz: Int) {
     val col = com.ninonime.app.data.Level.of(c.exp, c.role).color
-    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "cring").animateFloat(
-        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4500, easing = androidx.compose.animation.core.LinearEasing)), label = "a",
-    )
+    val tick = rememberFxTick()
+    val fxOn = LocalFxOn.current
     val ring = 2.2f
     Box(
         Modifier.size(sz.dp).then(Modifier.drawBehind {
             val w = ring.dp.toPx(); val r = size.minDimension / 2 - w / 2
             drawCircle(col.copy(alpha = .55f), r, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-            rotate(t, center) {
+            rotate((fxTick(tick, fxOn) * 3.2f) % 360f, center) {
                 drawCircle(
                     androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Transparent, Color.Transparent, col, Color.White.copy(alpha = .95f), Color.Transparent), center),
                     r, style = androidx.compose.ui.graphics.drawscope.Stroke(w),

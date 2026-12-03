@@ -384,6 +384,8 @@ fun App() {
         }
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
+        // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
+        com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro)
         if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }
     }
 }

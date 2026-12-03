@@ -31,15 +31,14 @@ internal fun effTier(frame: String, tier: Int): Int =
 @Composable
 internal fun Modifier.frameRing(frame: String, rankColor: Color, tier: Int): Modifier {
     val res = Sov.avatarRes(frame, effTier(frame, tier))
-    val t by rememberInfiniteTransition(label = "frame").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "t",
-    )
+    val t = rememberFxTick()
+    val fxOn = LocalFxOn.current
     val ctx = LocalContext.current
     return drawWithContent {
         drawContent()
         val hole = size.minDimension / 2 - 4.5.dp.toPx()   // sedikit di bawah tepi avatar, supaya tidak ada celah
-        // membaca t = gambar ulang tiap frame supaya WebP animasi bergerak
-        if (t >= 2f || !Sov.drawAvatar(this, ctx, res, hole)) {
+        // membaca detak bersama = gambar ulang ~25x/detik supaya WebP animasi bergerak (hanya bila terlihat)
+        if (fxTick(t, fxOn) < 0 || !Sov.drawAvatar(this, ctx, res, hole)) {
             drawCircle(rankColor, radius = hole + 1.5.dp.toPx(), style = Stroke(2.5.dp.toPx()))
         }
     }

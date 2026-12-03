@@ -95,6 +95,7 @@ object PlayerHost {
         val p = Supa.prefs()
         speed = p.getFloat("player_speed", 1f)
         autoNext = p.getBoolean("player_autonext", true)
+        WatchExp.start(app)
     }
 
     @OptIn(UnstableApi::class)

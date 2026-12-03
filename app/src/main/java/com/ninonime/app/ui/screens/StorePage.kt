@@ -74,7 +74,7 @@ internal fun StorePage() {
     if (Wallet.shop.isEmpty()) Text("Memuat store…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEach { f -> StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
+        items.forEach { f -> FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } } }
     }
     Text("Item bertanda Trakteer tidak dijual dengan koin. Kirim dukungan lewat kartu Traktir NinoNime, lalu developer mengaktifkannya untuk akunmu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
 }

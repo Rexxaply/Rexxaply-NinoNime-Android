@@ -30,11 +30,6 @@ private const val LB_W = 400f; private const val LB_H = 100f; private const val 
 private const val NP_W = 520f; private const val NP_H = 120f; private const val NP_CAP = 54f
 
 /** Detak sederhana supaya WebP animasi digambar ulang tiap frame. */
-@Composable
-internal fun rememberFxTick(): Float {
-    val t by rememberInfiniteTransition(label = "sovTick").animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    return t
-}
 
 /** Label nama rank: pita WebP animasi (Sov) yang melebar mengikuti teks. Rank 1–3 polos, makin tinggi makin megah. */
 @Composable
@@ -43,6 +38,7 @@ internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
     val th = Sov.theme[ti]
     val ctx = LocalContext.current
     val t = rememberFxTick()
+    val fxOn = LocalFxOn.current
     BoxWithConstraints(modifier.height(40.dp), contentAlignment = Alignment.Center) {
         val h = maxHeight
         // ukuran huruf mengecil bila tidak muat (mis. DRAGON EMPEROR di kartu profil), supaya tidak terpotong
@@ -51,7 +47,7 @@ internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
         val fs = minOf(h.value * .38f, avail.value / (rank.length * .72f + .3f)).coerceAtLeast(7f)
         Box(
             Modifier.padding(horizontal = h * .06f).drawBehind {
-                if (t >= 2f) return@drawBehind
+                if (fxTick(t, fxOn) < 0) return@drawBehind
                 val d = Sov.load(ctx, Sov.labelRes(ti), 400, 100) ?: return@drawBehind
                 val k = size.height / (LB_H * .88f)
                 drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, LB_W, LB_H, LB_CAP, RectF(-10f * k, -6f * k, size.width + 10f * k, size.height + 6f * k), k) }
@@ -73,8 +69,9 @@ internal fun Modifier.nameplate(tier: Int): Modifier {
     if (!Sov.supported || Sov.nameplateRes(ti) == 0) return this
     val ctx = LocalContext.current
     val t = rememberFxTick()
+    val fxOn = LocalFxOn.current
     return this.drawBehind {
-        if (t >= 2f) return@drawBehind
+        if (fxTick(t, fxOn) < 0) return@drawBehind
         val d = Sov.load(ctx, Sov.nameplateRes(ti), 520, 120) ?: return@drawBehind
         val k = size.height / (NP_H * .87f)
         drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, NP_W, NP_H, NP_CAP, RectF(-14f * k, -8f * k, size.width + 14f * k, size.height + 8f * k), k) }

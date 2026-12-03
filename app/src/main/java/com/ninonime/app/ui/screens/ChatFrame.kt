@@ -24,12 +24,13 @@ internal fun Modifier.chatFrame(tier: Int, emph: Color? = null): Modifier {
     val th = Sov.theme[ti]
     val ctx = LocalContext.current
     val t = rememberFxTick()
+    val fxOn = LocalFxOn.current
     return this.drawBehind {
         val r = 14.dp.toPx(); val k = K_DP.dp.toPx()
         // isi
         val top = th.c1.copy(alpha = if (ti < 3) .55f else .82f)
         drawRoundRect(Brush.verticalGradient(listOf(top, th.dark.copy(alpha = .96f))), cornerRadius = CornerRadius(r), size = size)
-        if (t < 2f && Sov.supported) {
+        if (fxTick(t, fxOn) >= 0 && Sov.supported) {
             val cv = ctx
             val fx = Sov.chatFxRes(ti).takeIf { it != 0 }?.let { Sov.load(cv, it, 560, 210) }
             val fr = Sov.load(cv, Sov.chatFrameRes(ti), 560, 210)
@@ -47,7 +48,7 @@ internal fun Modifier.chatFrame(tier: Int, emph: Color? = null): Modifier {
                     Sov.crop(n, orn, Sov.CH_W / 2 - 90f, 0f, Sov.CH_W / 2 + 90f, Sov.PY + 40f, Sov.CH_W / 2, Sov.PY, size.width / 2, 0f, k)
                 }
             }
-        } else if (t < 2f) {
+        } else {
             drawRoundRect(th.c2.copy(alpha = .6f), cornerRadius = CornerRadius(r), size = size, style = Stroke(1.dp.toPx()))
         }
         if (emph != null) drawRoundRect(emph, cornerRadius = CornerRadius(r), size = size, style = Stroke(1.5.dp.toPx()))

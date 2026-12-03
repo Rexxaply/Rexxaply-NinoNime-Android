@@ -186,13 +186,16 @@ internal fun RankAvatar(name: String, url: String, l: LevelInfo, sz: Int = 32) {
 }
 
 /** Lebar total avatar chat termasuk ruang bingkai, dipakai juga sebagai pengisi di pesan beruntun. */
-internal fun chatAvatarSlot(l: LevelInfo, sz: Int = 30): androidx.compose.ui.unit.Dp = sz.dp + frameMargin("rank", Frames.tierOf(l.lv), sz.dp) * 2
+internal fun chatAvatarSlot(l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank"): androidx.compose.ui.unit.Dp = sz.dp + frameMargin(frame, Frames.tierOf(l.lv), sz.dp) * 2
 
-/** Avatar chat publik: foto profil + bingkai rank bergambar beranimasi. */
+/** Ukuran avatar chat publik (dp). */
+internal const val CHAT_AV = 42
+
+/** Avatar chat publik: foto profil + bingkai beranimasi. [frame] = "rank" (ikut rank) atau id bingkai pilihan pemilik (hanya pesan sendiri, server belum membawa pilihan orang lain). */
 @Composable
-internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = 30) {
+internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank") {
     val tier = Frames.tierOf(l.lv)
-    Box(Modifier.padding(frameMargin("rank", tier, sz.dp)).size(sz.dp).frameRing("rank", l.color, tier), contentAlignment = Alignment.Center) {
+    Box(Modifier.padding(frameMargin(frame, tier, sz.dp)).size(sz.dp).frameRing(frame, l.color, tier), contentAlignment = Alignment.Center) {
         Box(Modifier.size((sz - 9).dp).clip(CircleShape)) { Avatar(name, url, sz - 9) }
     }
 }
@@ -371,7 +374,7 @@ internal fun ChatBubble(
             }
             if (mine) {
                 Spacer(Modifier.width(8.dp))
-                if (head) ChatAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level) else Spacer(Modifier.width(chatAvatarSlot(m.level)))
+                if (head) ChatAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level, frame = com.ninonime.app.data.Wallet.frame) else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = com.ninonime.app.data.Wallet.frame)))
             }
         }
     }

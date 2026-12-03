@@ -102,3 +102,12 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - `data/Style.kt` menyimpan pilihan bubble / nameplate / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
 - Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki). Nameplate hanya idx ≥ 3.
 - Gaya kustom hanya terlihat lokal (pesan sendiri + profil); pesan orang lain memakai gaya rank sampai server Ninokuu menyertakan pilihan gaya.
+
+### EXP, login harian, rekap (satu EXP dengan Ninokuu)
+- SQL `supabase/nn-exp.sql` (jalankan setelah nn-profil.sql): nn_watch_tick (+5 EXP/menit putar nyata, maks 60 menit/hari), nn_episode_done (+10 EXP +2 koin, sekali/episode, maks 20/hari, wajib ≥3 menit ditonton), nn_ep_like (+3 EXP, sekali/episode, maks 30/hari), nn_exp_today, nn_recap('week'|'month'|'year'). Semua EXP masuk `profiles.exp` + `exp_log` milik Ninokuu.
+- Login harian & streak = `claim_daily()` / `daily_status()` Ninokuu (tabel `streaks`): satu klaim per hari per akun untuk kedua aplikasi. Popup: `DailyLogin.kt` (otomatis saat belum diklaim & tepat setelah 00.00 WIB). Klaim juga mengambil bonus koin harian (nn_coin_daily).
+- Aplikasi: `data/Exp.kt`, pelacak menit di `ui/player/WatchExp.kt` (embed WebView & 18+ tidak dihitung), like + komentar di pemutar `ui/player/PlayerSocial.kt` (komentar = ruang yang sama dengan Info anime), halaman `ui/screens/LevelPage.kt` (Ringkasan · Riwayat · Rekap · Tangga).
+
+### Performa efek (wajib diikuti)
+- Semua efek Sovereign memakai satu jam bersama `FxClock` (~25 fps, `ui/screens/FxClock.kt`). Detak hanya dibaca di dalam lambda gambar lewat `fxTick(t, LocalFxOn.current)` → gambar ulang, bukan recompose. Jangan menambah `rememberInfiniteTransition` per elemen.
+- Daftar kartu di kolom yang digulir (Store, Bingkai, Tangga) dibungkus `FxWhenVisible { }` supaya efek berhenti saat di luar layar.

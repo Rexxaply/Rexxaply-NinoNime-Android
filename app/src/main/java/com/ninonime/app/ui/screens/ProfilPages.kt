@@ -186,6 +186,7 @@ private fun FrameTile(
     id: String, name: String, sub: String, rankColor: androidx.compose.ui.graphics.Color, lv: Int, using: Boolean, owned: Boolean, price: Int?, busy: Boolean,
     locked: Boolean = false, onClick: () -> Unit,
 ) {
+    FxWhenVisible {
     val p = Account.profile
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.padding(frameMargin(id, Frames.tierOf(lv), 56.dp)).size(64.dp).frameRing(id, rankColor, Frames.tierOf(lv)).padding(4.dp), contentAlignment = Alignment.Center) {
@@ -206,5 +207,6 @@ private fun FrameTile(
             owned -> DevBtn("Pakai", Nn.Gold, onClick)
             price != null -> DevBtn("Beli · $price", if (Wallet.coins >= price) Nn.Gold else Nn.Mu, onClick)
         }
+    }
     }
 }
