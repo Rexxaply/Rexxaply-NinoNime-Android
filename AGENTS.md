@@ -73,4 +73,7 @@ Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `grad
 6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),
    dukungan custom HTTP headers (OkHttpDataSource) & WebView fallback untuk stream embed,
    melayang di dalam aplikasi, layar penuh, Picture-in-Picture dengan tombol
+   Notifikasi episode: sekarang dihitung dari jadwal Jikan oleh Rexxa Bot (`lib/ninonime-episode.js` di repo rexxa-bot, SQL `supabase/nn-bot-notif.sql`).
+   Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (seperti komiku()/shinigami() di pengecek chapter Ninokuu)
+   supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
 7. Peringatan pembaruan APK

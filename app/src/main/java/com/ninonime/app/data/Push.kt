@@ -30,10 +30,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Notifikasi push (FCM). Server (supabase/functions/nn-push, dipicu tabel nn_notifications) mengirim pesan data:
+ * Notifikasi push (FCM). Server (Rexxa Bot, supabase/nn-bot-notif.sql) membaca nn_notifications yang belum terkirim lalu mengirim pesan data:
  * { title, body, kind, anime_id, episode }. Aplikasi menampilkan notifikasinya sendiri, jadi tampil sama baik saat aplikasi terbuka maupun tertutup.
  * Token perangkat disimpan di nn_push_tokens (supabase/nn-push.sql). Nilai Firebase kosong → semua fungsi di sini diam (push mati).
  */
+/** Anime yang dibuka dari ketukan notifikasi (0 = tidak ada). MainActivity mengisinya, App membukanya sekali lalu mengosongkan. */
+object PushOpen { val anime = androidx.compose.runtime.mutableIntStateOf(0) }
+
 object Push {
     const val CHANNEL = "nn_default"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

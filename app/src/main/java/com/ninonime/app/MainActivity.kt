@@ -146,7 +146,14 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
             navigationBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
         )
+        takePush(intent)
         setContent { NinoNimeTheme { App(); com.ninonime.app.ui.common.UpdatePrompt() } }
+    }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
+    // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
+    private fun takePush(i: android.content.Intent?) {
+        val id = i?.getIntExtra("push_anime", 0) ?: 0
+        if (id != 0) { com.ninonime.app.data.PushOpen.anime.intValue = id; i?.removeExtra("push_anime") }
     }
 }
 
@@ -226,6 +233,8 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
         // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
         if (!intro || introReady) {
+            val pushId = com.ninonime.app.data.PushOpen.anime.intValue
+            LaunchedEffect(pushId) { if (pushId != 0) { com.ninonime.app.data.PushOpen.anime.intValue = 0; nav.navigate("detail/$pushId/push?cat=ANIME&src=") } }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
         CompositionLocalProvider(
