@@ -124,7 +124,9 @@ class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground()
-        // Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun
+    }
+    /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
+    private fun askPush() {
         if (com.ninonime.app.data.Push.configured && com.ninonime.app.data.Supa.session != null && !com.ninonime.app.data.Push.canPost(this)) {
             val sp = com.ninonime.app.data.Supa.prefs()
             if (!sp.getBoolean("push_asked", false)) { sp.edit().putBoolean("push_asked", true).apply(); askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
@@ -158,7 +160,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
         )
         takePush(intent)
-        setContent { NinoNimeTheme { App(); com.ninonime.app.ui.common.UpdatePrompt() } }
+        setContent {
+            NinoNimeTheme {
+                App(); com.ninonime.app.ui.common.UpdatePrompt()
+                val ready = com.ninonime.app.data.Updater.ready && com.ninonime.app.data.Updater.whatsNew == null
+                androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) askPush() }
+            }
+        }
     }
     // pemutar: Home selagi memutar → Picture-in-Picture; jendela PiP ditutup / ke latar tanpa PiP → jeda & simpan posisi
     override fun onUserLeaveHint() { super.onUserLeaveHint(); com.ninonime.app.ui.player.Pip.onUserLeave() }
@@ -389,7 +397,9 @@ fun App() {
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
-        com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro)
+        androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
+        com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
+        com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
         if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }
     }
 }

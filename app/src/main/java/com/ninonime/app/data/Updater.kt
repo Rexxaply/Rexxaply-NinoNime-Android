@@ -45,6 +45,30 @@ object Updater {
         return if (y.getOrElse(0) { 0 } != x.getOrElse(0) { 0 }) "Pembaruan besar" else if (y.getOrElse(1) { 0 } != x.getOrElse(1) { 0 }) "Fitur baru" else "Perbaikan"
     }
 
+    /** Animasi pembuka sudah selesai? Pemberitahuan (spanduk pembaruan & "Yang baru") baru boleh tampil setelah itu. Diisi dari App(). */
+    var ready by mutableStateOf(false)
+
+    /** Catatan versi yang baru saja terpasang (null = tidak ada / sudah ditutup). Tampil sekali setelah aplikasi diperbarui. */
+    var whatsNew by mutableStateOf<UpdateInfo?>(null)
+        private set
+    private var whatsNewChecked = false
+
+    /** Sekali per proses: bila versi terpasang berbeda dari yang terakhir dibuka, ambil catatan rilisnya untuk ditampilkan. */
+    fun checkWhatsNew() {
+        if (whatsNewChecked) return
+        whatsNewChecked = true
+        val p = Supa.prefs(); val cur = BuildConfig.VERSION_NAME
+        val seen = p.getString("seen_version", null)
+        if (seen == cur) return
+        if (seen == null) { p.edit().putString("seen_version", cur).apply(); return }         // pemasangan pertama: tidak ada yang "baru"
+        scope.launch {
+            val info = runCatching { withContext(Dispatchers.IO) { fetch() } }.getOrNull() ?: run { whatsNewChecked = false; return@launch }   // gagal jaringan: coba lagi nanti
+            p.edit().putString("seen_version", cur).apply()
+            if (info.version == cur && info.notes.isNotEmpty()) whatsNew = info
+        }
+    }
+    fun closeWhatsNew() { whatsNew = null }
+
     private var last = 0L
     private var later = ""   // versi yang ditutup dengan "Nanti" (tidak ditawarkan lagi sampai aplikasi dimulai ulang)
 

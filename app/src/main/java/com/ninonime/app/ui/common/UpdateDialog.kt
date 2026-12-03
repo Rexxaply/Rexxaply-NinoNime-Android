@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 fun UpdatePrompt() {
     LaunchedEffect(Unit) { while (true) { Updater.check(); delay(5 * 60_000L) } }
     val u = Updater.offer ?: return
+    if (!Updater.ready || Updater.whatsNew != null) return          // tunggu animasi pembuka selesai (dan catatan versi ditutup)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hide = with(LocalDensity.current) { 220.dp.toPx() }
