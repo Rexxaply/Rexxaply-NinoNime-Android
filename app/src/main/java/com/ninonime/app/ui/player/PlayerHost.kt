@@ -48,6 +48,8 @@ object PlayerHost {
 
     var mode by mutableStateOf(Mode.HIDDEN); private set
     var fullscreen by mutableStateOf(false)
+    /** Kendali pemutar sedang tampil; di layar penuh bilah status ikut muncul/hilang bersamanya. */
+    var controlsShown by mutableStateOf(true)
     var inPip by mutableStateOf(false)
 
     var anime by mutableStateOf<Anime?>(null); private set

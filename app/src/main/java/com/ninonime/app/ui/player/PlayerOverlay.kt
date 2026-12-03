@@ -303,10 +303,14 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
     Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** Layar penuh: aplikasi diputar miring dan bilah sistem disembunyikan; keluar = kembali ke orientasi bawaan aplikasi. */
+/**
+ * Layar penuh: aplikasi diputar miring dan bilah sistem disembunyikan; keluar = kembali ke orientasi bawaan aplikasi.
+ * Bilah status muncul lagi selama kendali pemutar tampil (ketuk layar) dan hilang bersama kendali; bilah navigasi tetap tersembunyi.
+ */
 @Composable
 private fun FullscreenEffect(act: Activity?) {
     val fs = PlayerHost.fullscreen && PlayerHost.mode == PlayerHost.Mode.FULL
+    val showBar = fs && PlayerHost.controlsShown && !PlayerHost.isEmbed
     DisposableEffect(fs, act) {
         if (act == null) return@DisposableEffect onDispose { }
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -318,8 +322,21 @@ private fun FullscreenEffect(act: Activity?) {
         if (fs) {
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            ctl.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose { if (fs) restore() }
+    }
+    // sinkron bilah dengan kendali; diulang tiap jendela kembali fokus karena sistem kadang menampilkan bilah lagi sendiri
+    DisposableEffect(fs, showBar, act) {
+        if (act == null || !fs) return@DisposableEffect onDispose { }
+        val view = act.window.decorView
+        val ctl = WindowCompat.getInsetsController(act.window, view)
+        fun apply() {
+            ctl.hide(WindowInsetsCompat.Type.navigationBars())
+            if (showBar) ctl.show(WindowInsetsCompat.Type.statusBars()) else ctl.hide(WindowInsetsCompat.Type.statusBars())
+        }
+        apply()
+        val l = android.view.ViewTreeObserver.OnWindowFocusChangeListener { has -> if (has) apply() }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(l)
+        onDispose { if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(l) }
     }
 }

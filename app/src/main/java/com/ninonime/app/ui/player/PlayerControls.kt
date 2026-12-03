@@ -110,16 +110,18 @@ private fun Seek5(forward: Boolean, onClick: () -> Unit) =
 @Composable
 internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     val embed = PlayerHost.isEmbed
-    var shown by remember { mutableStateOf(true) }
+    val shown = PlayerHost.controlsShown
+    fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
+    LaunchedEffect(Unit) { PlayerHost.controlsShown = true }
     var poke by remember { mutableIntStateOf(0) }
-    LaunchedEffect(shown, poke, PlayerHost.playing) { if (shown && PlayerHost.playing) { delay(3500); shown = false } }
+    LaunchedEffect(shown, poke, PlayerHost.playing) { if (shown && PlayerHost.playing) { delay(3500); setShown(false) } }
     val full = PlayerHost.fullscreen
 
     if (embed) {
         TopRow(full, onServer, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
-    Box(Modifier.fillMaxSize().clickable(noRipple, null) { shown = !shown; poke++ }) {
+    Box(Modifier.fillMaxSize().clickable(noRipple, null) { setShown(!shown); poke++ }) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
                 TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
