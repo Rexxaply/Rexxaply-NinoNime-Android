@@ -138,6 +138,9 @@ internal fun MatureFolderCard() {
     }
 }
 
+/** Salinan "Rilis terbaru" Folder 18+ di memori. */
+private object MatureLatest { var list: List<Anime> = emptyList(); var at = 0L }
+
 /** Halaman Folder 18+: pencarian khusus 18+, rilis terbaru, Favorit & Riwayat 18+ (lokal). */
 @Composable
 fun MatureFolderScreen(onBack: () -> Unit) {
@@ -168,7 +171,12 @@ fun MatureFolderScreen(onBack: () -> Unit) {
                 Title("Hasil pencarian", "${r.size} judul")
                 if (r.isEmpty()) Empty("Tidak ada judul 18+ yang cocok.") else Grid(r, cols, "msearch")
             } else {
-                val latest by produceState(emptyList<Anime>(), MatureMode.show) { value = runCatching { SourceRegistry.matureLatest() }.getOrDefault(emptyList()) }
+                // daftar disimpan di memori: kembali dari Info langsung tampil (tanpa kosong lalu memuat ulang yang membuat halaman melompat)
+                val latest by produceState(MatureLatest.list, MatureMode.show) {
+                    if (MatureLatest.list.isNotEmpty() && System.currentTimeMillis() - MatureLatest.at < 3 * 60_000L) return@produceState
+                    val got = runCatching { SourceRegistry.matureLatest() }.getOrDefault(emptyList())
+                    if (got.isNotEmpty()) { MatureLatest.list = got; MatureLatest.at = System.currentTimeMillis(); value = got }
+                }
                 Title("Rilis terbaru", "Episode terbaru dulu")
                 Grid(latest.sortedBy { episodeSummary(it)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }, cols, "mnew")
 
