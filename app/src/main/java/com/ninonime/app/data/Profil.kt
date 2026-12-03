@@ -53,9 +53,9 @@ object Wallet {
         return if (ok(r)) "+${(r?.get("added") as? JsonPrimitive)?.intOrNull ?: 30} koin diterima" else err(r, "Gagal mengambil bonus.")
     }
 
-    /** Kode top up sekali pakai (TU-XXXXXXXX) untuk ditempel di pesan hadiah Trakteer. */
+    /** ID top up tetap akun ini (TU-XXXXXXXX), ditempel di kolom Pesan Saweria/Trakteer. */
     suspend fun topupCode(): String {
-        val r = Supa.rpc("nn_topup_new_code") as? JsonObject
+        val r = Supa.rpc("nn_topup_my_id") as? JsonObject
         if (!ok(r)) throw IllegalStateException(err(r, "Gagal membuat kode top up."))
         return (r?.get("code") as? JsonPrimitive)?.contentOrNull ?: throw IllegalStateException("Gagal membuat kode top up.")
     }

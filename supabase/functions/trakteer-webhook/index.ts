@@ -1,4 +1,4 @@
-// Edge Function: penerima webhook Trakteer → top up koin (Rp1.000 = 100 koin). Akun dikenali dari KODE TOP UP sekali pakai (TU-XXXXXXXX) di pesan hadiah.
+// Edge Function: penerima webhook Trakteer → top up koin (kelipatan Rp1.000, Rp1.000 = 200 koin; kurs ada di SQL nn_topup_credit). Akun dikenali dari ID TOP UP tetap per akun (TU-XXXXXXXX) di pesan hadiah.
 // Deploy:  supabase functions deploy trakteer-webhook --no-verify-jwt
 // Rahasia: supabase secrets set TRAKTEER_WEBHOOK_TOKEN=<token acak buatanmu>
 // Trakteer: Dashboard → Integrasi → Webhook → URL = https://<project>.supabase.co/functions/v1/trakteer-webhook

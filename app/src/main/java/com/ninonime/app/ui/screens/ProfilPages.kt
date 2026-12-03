@@ -60,6 +60,8 @@ internal fun ProfilSection() {
         if (uri != null) { busy = true; scope.launch { try { ProfilEdit.setAvatar(ctx, uri); toast("Foto profil diganti") } catch (e: Exception) { toast(e.message ?: "Gagal mengganti foto.") }; busy = false } }
     }
     LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
+    var topId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { runCatching { Wallet.topupCode() }.onSuccess { topId = it } }
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(contentAlignment = Alignment.Center) {
@@ -78,6 +80,13 @@ internal fun ProfilSection() {
     Spacer10()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("copy", "ID top up", topId ?: "Memuat…", "Salin") {
+            topId?.let { id ->
+                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("ID top up", id))
+                toast("ID top up disalin")
+            }
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("star", "Store", "Beli bingkai & gaya chat · ${Wallet.coins} koin", "Buka") { AkunStore.page = "store" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))

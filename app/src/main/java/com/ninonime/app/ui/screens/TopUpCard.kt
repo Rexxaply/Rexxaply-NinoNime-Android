@@ -43,42 +43,47 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Supa
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
 private val PACKS = listOf(5_000, 10_000, 20_000, 50_000)
+/** Kurs: Rp5.000 = 1.000 koin (Rp1.000 = 200 koin). Samakan dengan SQL nn_topup_credit. */
+private fun coinsOf(rp: Int) = rp / 5
+/** Tautan halaman Saweria. */
+private const val SAWERIA_URL = "https://saweria.co/rexxa0"
+private class Provider(val key: String, val name: String, val url: String)
+private val PROVIDERS = listOf(Provider("saweria", "Saweria", SAWERIA_URL), Provider("trakteer", "Trakteer", TRAKTEER_URL))
 private fun rp(n: Int) = "Rp " + "%,d".format(n).replace(',', '.')
 
 /**
- * Top up koin lewat Trakteer: Rp1.000 = 100 koin. Satu tombol membuat kode sekali pakai, menyalinnya, lalu membuka Trakteer.
- * Koin masuk otomatis lewat webhook setelah pesan hadiah memuat kode itu.
+ * Top up koin lewat Saweria atau Trakteer: Rp5.000 = 1.000 koin. ID top up tetap per akun; satu tombol menyalinnya lalu membuka halaman bayar.
+ * Koin masuk otomatis lewat webhook setelah kolom pesan memuat ID itu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TopUpCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pick by remember { mutableStateOf(1) }
-    var custom by remember { mutableStateOf("") }          // jumlah rupiah ketikan sendiri; kosong = pakai paket
-    // jumlah efektif: ketikan (dibulatkan ke bawah ke kelipatan Rp1.000, maks Rp1.000.000) atau paket terpilih
-    val typed = custom.toLongOrNull()?.coerceAtMost(1_000_000L)?.let { (it / 1000 * 1000).toInt() }
-    val amount = if (custom.isEmpty()) PACKS[pick] else (typed ?: 0)
-    val valid = amount >= 1000
+    var provKey by remember { mutableStateOf(Supa.prefs().getString("topup_provider", "saweria") ?: "saweria") }
+    val prov = PROVIDERS.firstOrNull { it.key == provKey } ?: PROVIDERS[0]
     var code by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun copy(c: String) {
         (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("kode top up", c))
         copied = true
-        NnToast.show("Kode disalin. Tempel di kolom Pesan Trakteer.")
+        NnToast.show("ID disalin. Tempel di kolom Pesan ${prov.name}.")
     }
 
-    // top up terdeteksi (TopUpWatch, tingkat aplikasi) -> kode lama sudah terpakai
-    LaunchedEffect(TopUpWatch.doneCount) { if (TopUpWatch.doneCount > 0) { code = null; copied = false } }
-
     var open by remember { mutableStateOf(false) }
+    // ID top up tetap per akun: diambil sekali saat lembar dibuka
+    LaunchedEffect(open) {
+        if (open && code == null) runCatching { Wallet.topupCode() }.onSuccess { code = it }.onFailure { NnToast.show(it.message ?: "Gagal memuat ID top up.") }
+    }
+
     // kartu ringkas: tombol Top up membuka lembar berisi pilihan jumlah & cara bayar
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp)).padding(16.dp),
@@ -86,7 +91,7 @@ internal fun TopUpCard() {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Top up koin", style = MaterialTheme.typography.titleSmall)
-            Text("Rp1.000 = 100 koin, masuk otomatis.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            Text("Rp5.000 = 1.000 koin, masuk otomatis.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Text(
             "Top up", fontWeight = FontWeight.Bold, color = Color.White,
@@ -102,50 +107,50 @@ internal fun TopUpCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Top up koin", style = MaterialTheme.typography.titleSmall)
-        Text("Rp1.000 = 100 koin. Koin masuk otomatis ke akunmu beberapa saat setelah bayar.", style = MaterialTheme.typography.bodySmall)
+        Text("Rp5.000 = 1.000 koin. Koin masuk otomatis ke akunmu beberapa saat setelah bayar.", style = MaterialTheme.typography.bodySmall)
+        // pilih tempat bayar
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PACKS.forEachIndexed { i, p ->
-                val on = custom.isEmpty() && pick == i
+            PROVIDERS.forEach { pv ->
+                val on = pv.key == provKey
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Nn.Red.copy(alpha = .18f) else Nn.S2)
+                        .border(1.dp, if (on) Nn.Red else Nn.Line, RoundedCornerShape(12.dp))
+                        .clickable { provKey = pv.key; Supa.prefs().edit().putString("topup_provider", pv.key).apply() }.heightIn(min = 44.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(pv.name, fontWeight = FontWeight.Bold, color = if (on) Nn.Tx else Nn.Mu) }
+            }
+        }
+        // contoh jumlah: hanya pajangan (tidak bisa ditekan); jumlah diketik langsung di halaman bayar
+        Text("Contoh jumlah (koin dan rupiah)", fontSize = 12.sp, color = Nn.Mu)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PACKS.forEach { p ->
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) Nn.Red.copy(alpha = .18f) else Nn.S2)
-                        .border(1.dp, if (on) Nn.Red else Nn.Line, RoundedCornerShape(14.dp)).clickable { pick = i; custom = "" }.heightIn(min = 56.dp).padding(vertical = 8.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).heightIn(min = 56.dp).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("${p / 10}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
+                    Text("${coinsOf(p)}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
                     Text(rp(p).replace("Rp ", ""), fontSize = 11.sp, color = Nn.Mu)
                 }
             }
-        }
-        // jumlah lain: ketik sendiri
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).border(1.dp, if (custom.isNotEmpty()) Nn.Red else Nn.Line, RoundedCornerShape(12.dp))
-                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Rp", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Mu)
-            BasicTextField(
-                value = custom, onValueChange = { v -> custom = v.filter { it.isDigit() }.take(7).trimStart('0') },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(Nn.Gold),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner -> if (custom.isEmpty()) Text("Jumlah lain (kelipatan 1.000)", fontSize = 14.sp, color = Nn.Mu); inner() },
-            )
-            if (custom.isNotEmpty()) Text(if (valid) "= ${amount / 10} koin" else "min. Rp1.000", fontSize = 12.sp, color = if (valid) Nn.Gold else Nn.Red)
         }
         // cara bayar: satu kartu berisi kolom yang harus diisi di halaman Trakteer
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S2.copy(alpha = .5f)).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Cara bayar lewat Trakteer", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Di halaman Trakteer ada beberapa kolom. Isi seperti ini:", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
-            PayRow("JUMLAH") {
-                Text(if (valid) "Ketik ${rp(amount)} di kolom Rp · ${amount / 10} koin" else "Pilih atau ketik jumlah dulu", fontSize = 13.sp, color = if (valid) Nn.Tx else Nn.Mu)
+            Text("Cara bayar lewat ${prov.name}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Di halaman ${prov.name} ada beberapa kolom. Isi seperti ini:", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            if (prov.key == "saweria") {
+                PayRow("NOMINAL") { Text("Bebas, minimal Rp1.000. Rp5 = 1 koin (Rp5.000 = 1.000 koin).", fontSize = 13.sp, color = Nn.Tx) }
+                PayRow("DARI") { Text("Nama kamu, bebas.", fontSize = 13.sp, color = Nn.Tx) }
+                PayRow("EMAIL") { Text("Bebas.", fontSize = 13.sp, color = Nn.Tx) }
+            } else {
+                PayRow("JUMLAH") { Text("Ketik di kolom Rp, kelipatan Rp1.000. Rp1.000 = 200 koin.", fontSize = 13.sp, color = Nn.Tx) }
             }
             PayRow("PESAN", hot = true) {
-                if (code == null) Text("Kode dibuat saat tombol di bawah ditekan, lalu ditempel di sini.", fontSize = 13.sp, color = Nn.Tx)
+                if (code == null) Text("Memuat ID kamu…", fontSize = 13.sp, color = Nn.Mu)
                 else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tempel kode:", fontSize = 13.sp, color = Nn.Tx)
+                    Text("Tempel ID kamu:", fontSize = 13.sp, color = Nn.Tx)
                     Text(code!!, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
                     Text(
                         if (copied) "Tersalin ✓" else "Salin", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black,
@@ -153,24 +158,24 @@ internal fun TopUpCard() {
                     )
                 }
             }
-            Text("Kode di kolom Pesan wajib diisi supaya koin masuk otomatis. Setelah bayar, balik ke sini dan tekan Cek saldo.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            Text("ID di kolom Pesan wajib diisi supaya koin masuk otomatis. Setelah bayar, balik ke sini dan tekan Cek saldo.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
-        // satu tombol: buat kode (kalau belum ada), salin, lalu buka Trakteer
+        // satu tombol: salin ID, lalu buka halaman bayar
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Red).graphicsLayer { alpha = if (valid && !busy) 1f else .35f }
-                .clickable(enabled = valid && !busy) {
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Red).graphicsLayer { alpha = if (!busy) 1f else .35f }
+                .clickable(enabled = !busy) {
                     busy = true
                     scope.launch {
                         try {
                             val c = code ?: Wallet.topupCode().also { code = it }
                             copy(c)
                             TopUpWatch.start()
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TRAKTEER_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        } catch (e: Exception) { NnToast.show(e.message ?: "Gagal membuat kode.") }
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(prov.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        } catch (e: Exception) { NnToast.show(e.message ?: "Gagal memuat ID.") }
                         busy = false
                     }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center,
-        ) { Text(if (busy) "Membuat kode…" else "Salin kode & buka Trakteer ↗", fontWeight = FontWeight.Bold, color = Color.White) }
+        ) { Text(if (busy) "Memuat ID…" else "Salin ID & buka ${prov.name} ↗", fontWeight = FontWeight.Bold, color = Color.White) }
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
                 .clickable {
@@ -179,7 +184,7 @@ internal fun TopUpCard() {
                     }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center,
         ) { Text("Sudah bayar? Cek saldo", fontWeight = FontWeight.Bold, color = Nn.Gold) }
-        Text("Kode berlaku 3 hari dan hanya bisa dipakai sekali. Hanya kelipatan Rp1.000 yang dihitung.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        Text("ID ini tetap milik akunmu dan bisa dipakai di setiap top up. Trakteer menghitung kelipatan Rp1.000, Saweria per Rp5.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
     }
     }
 }
