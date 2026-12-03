@@ -51,17 +51,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun AkunScreen(onKeypass: () -> Unit = {}, onAdmin: () -> Unit = {}) {
     val page = AkunStore.page
-    if (page != null) AkunPage(page, onKeypass) else AkunHome(onAdmin)
+    // posisi gulir disimpan di sini (tetap tersusun saat halaman turunan dibuka), jadi kembali dari halaman dalam tidak lompat ke atas
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    if (page != null) AkunPage(page, onKeypass) else AkunHome(onAdmin, scroll)
 }
 
 @Composable
-private fun AkunHome(onAdmin: () -> Unit) {
+private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.ScrollState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var askOut by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
         ProfileCard { AkunStore.page = "level" }
         Section("Akun")
@@ -91,8 +93,6 @@ private fun AkunHome(onAdmin: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.entries.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
-        Section("Konten")
-        MatureToggleRow()
         if (com.ninonime.app.ui.nav.isTablet()) {
         Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -154,7 +154,7 @@ private fun AkunHome(onAdmin: () -> Unit) {
         onDismissRequest = { askOut = false }, containerColor = Nn.S2,
         title = { Text("Keluar dari akun?", style = MaterialTheme.typography.titleMedium) },
         dismissButton = { TextButton({ askOut = false }) { Text("Batal", color = Nn.Mu) } },
-        confirmButton = { TextButton({ askOut = false; scope.launch { AkunStore.page = null; Account.signOut(); Toast.makeText(ctx, "Kamu sudah keluar", Toast.LENGTH_SHORT).show() } }) { Text("Keluar", color = Nn.RedT) } },
+        confirmButton = { TextButton({ askOut = false; scope.launch { AkunStore.page = null; com.ninonime.app.data.Push.unregister(); Account.signOut(); Toast.makeText(ctx, "Kamu sudah keluar", Toast.LENGTH_SHORT).show() } }) { Text("Keluar", color = Nn.RedT) } },
     )
 }
 
@@ -173,7 +173,7 @@ private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger:
         Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (danger) Nn.RedT else Nn.Tx)
-            Text(sub, style = MaterialTheme.typography.bodySmall)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
         }
         if (!danger) Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
@@ -188,7 +188,7 @@ private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
 
 /** Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang. */
 @Composable
-private fun MatureToggleRow() {
+internal fun MatureToggleRow() {
     val on = com.ninonime.app.data.MatureMode.show
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { com.ninonime.app.data.MatureMode.set(!on) }.padding(16.dp),

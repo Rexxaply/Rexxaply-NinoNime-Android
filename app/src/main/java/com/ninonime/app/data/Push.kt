@@ -1,0 +1,117 @@
+package com.ninonime.app.data
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import com.ninonime.app.BuildConfig
+import com.ninonime.app.MainActivity
+import com.ninonime.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Notifikasi push (FCM). Server (supabase/functions/nn-push, dipicu tabel nn_notifications) mengirim pesan data:
+ * { title, body, kind, anime_id, episode }. Aplikasi menampilkan notifikasinya sendiri, jadi tampil sama baik saat aplikasi terbuka maupun tertutup.
+ * Token perangkat disimpan di nn_push_tokens (supabase/nn-push.sql). Nilai Firebase kosong → semua fungsi di sini diam (push mati).
+ */
+object Push {
+    const val CHANNEL = "nn_default"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var ready = false
+
+    val configured get() = BuildConfig.FCM_APP_ID.isNotBlank() && BuildConfig.FCM_API_KEY.isNotBlank() && BuildConfig.FCM_PROJECT_ID.isNotBlank()
+
+    fun init(ctx: Context) {
+        channel(ctx)
+        if (!configured || ready) return
+        runCatching {
+            if (FirebaseApp.getApps(ctx).isEmpty()) {
+                FirebaseApp.initializeApp(
+                    ctx, FirebaseOptions.Builder().setApplicationId(BuildConfig.FCM_APP_ID).setApiKey(BuildConfig.FCM_API_KEY)
+                        .setProjectId(BuildConfig.FCM_PROJECT_ID).setGcmSenderId(BuildConfig.FCM_SENDER_ID).build(),
+                )
+            }
+            FirebaseMessaging.getInstance().isAutoInitEnabled = true
+            ready = true
+        }
+    }
+
+    private suspend fun fcmToken(): String = suspendCancellableCoroutine { c ->
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { t ->
+            if (t.isSuccessful) c.resume(t.result) else c.resumeWithException(t.exception ?: IllegalStateException("token FCM gagal"))
+        }
+    }
+
+    private fun channel(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Pemberitahuan NinoNime", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Episode baru, balasan, dan pengumuman" },
+        )
+    }
+
+    fun canPost(ctx: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** Daftarkan token perangkat ke akun yang sedang masuk. Aman dipanggil berulang. */
+    fun register() {
+        if (!ready || Supa.session == null) return
+        scope.launch {
+            runCatching {
+                val t = fcmToken()
+                Supa.rpc("nn_push_register", buildJsonObject { put("p_token", t) })
+            }
+        }
+    }
+
+    /** Lepas token dari akun (dipanggil sebelum keluar akun, selagi sesi masih ada). */
+    suspend fun unregister() {
+        if (!ready) return
+        runCatching {
+            val t = fcmToken()
+            Supa.rpc("nn_push_unregister", buildJsonObject { put("p_token", t) })
+        }
+    }
+
+    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String) {
+        if (!canPost(ctx)) return
+        channel(ctx)
+        val open = Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_kind", kind) }
+        val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(System.currentTimeMillis().toInt(), n) }
+    }
+}
+
+/** Menerima token baru & pesan push dari FCM. */
+class PushService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) { runCatching { Supa.init(applicationContext) }; Push.register() }
+
+    override fun onMessageReceived(m: RemoteMessage) {
+        val d = m.data
+        val title = d["title"] ?: m.notification?.title ?: return
+        val body = d["body"] ?: m.notification?.body.orEmpty()
+        Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, d["kind"].orEmpty())
+    }
+}

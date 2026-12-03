@@ -120,7 +120,15 @@ import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
 
 class MainActivity : ComponentActivity() {
-    override fun onStart() { super.onStart(); com.ninonime.app.data.Updater.onForeground() }
+    private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    override fun onStart() {
+        super.onStart(); com.ninonime.app.data.Updater.onForeground()
+        // Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun
+        if (com.ninonime.app.data.Push.configured && com.ninonime.app.data.Supa.session != null && !com.ninonime.app.data.Push.canPost(this)) {
+            val sp = com.ninonime.app.data.Supa.prefs()
+            if (!sp.getBoolean("push_asked", false)) { sp.edit().putBoolean("push_asked", true).apply(); askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -132,6 +140,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.HomeStore.init(applicationContext)
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
+        com.ninonime.app.data.Push.init(applicationContext)
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
@@ -152,7 +161,7 @@ fun App() {
     LaunchedEffect(session == null) { if (session == null) { intro = true; introReady = false } }
     // akses dicek ulang ke server tiap aplikasi dibuka / akun berganti (keypass bisa dicabut admin)
     LaunchedEffect(session?.userId) {
-        if (session != null) { Account.loadCached(); Account.afterSignIn() } else Account.clear()
+        if (session != null) { Account.loadCached(); Account.afterSignIn(); com.ninonime.app.data.Push.register() } else Account.clear()
     }
     // belum masuk → halaman masuk/daftar murni (tanpa bilah bawah)
     // Server utama sempat tidak terjangkau → layar pindah ke server cadangan yang belum punya sesimu. Jangan lempar ke halaman masuk:

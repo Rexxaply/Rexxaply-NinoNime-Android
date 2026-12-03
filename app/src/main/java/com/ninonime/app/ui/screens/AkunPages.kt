@@ -243,6 +243,8 @@ private fun AkunInfoPage(onKeypass: () -> Unit) {
         InfoRow("lock", "Ganti password", "") { AkunStore.page = "pass" }
     }
     KeypassSection(onKeypass)
+    Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
+    MatureToggleRow()
 }
 
 @Composable
