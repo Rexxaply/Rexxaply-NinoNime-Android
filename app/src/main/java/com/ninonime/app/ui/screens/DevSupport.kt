@@ -32,28 +32,32 @@ import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-private val PREMIUM = listOf("emas" to "Emas Kerajaan", "galaksi" to "Galaksi")
-
 /** Tab Pendukung: aktifkan bingkai premium untuk pendukung Trakteer dan tambah koin secara manual. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun DevSupport() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var user by rememberSaveable { mutableStateOf("") }
-    var frame by rememberSaveable { mutableStateOf("emas") }
+    var frame by rememberSaveable { mutableStateOf("sov_06") }
     var coins by rememberSaveable { mutableStateOf("") }
     var list by remember { mutableStateOf<List<Dev.Grant>>(emptyList()) }
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
     suspend fun load() { runCatching { list = Dev.grants() } }
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) { load(); runCatching { com.ninonime.app.data.Wallet.refresh() } }
+    // semua bingkai toko (nama dari katalog server); yang khusus Trakteer ditaruh paling depan
+    val frames = com.ninonime.app.data.Wallet.shop.sortedByDescending { it.premium }
+    fun nameOf(id: String) = frames.firstOrNull { it.id == id }?.name ?: id
     fun run(f: suspend () -> String) = scope.launch { try { toast(f()); load() } catch (e: Exception) { toast(e.message ?: "Gagal.") } }
 
     DevHead("Pendukung Trakteer")
     DevCard {
         NnField("Username pendukung", user, { user = it.lowercase().trim().take(21) }, placeholder = "username tanpa @")
-        Text("Bingkai premium", style = MaterialTheme.typography.labelMedium, color = Nn.Mu)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PREMIUM.forEach { (id, name) ->
+        Text("Pilih bingkai (★ = khusus Trakteer)", style = MaterialTheme.typography.labelMedium, color = Nn.Mu)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (frames.isEmpty()) Text("Memuat daftar bingkai…", style = MaterialTheme.typography.bodySmall)
+            frames.forEach { f ->
+                val id = f.id; val name = (if (f.premium) "★ " else "") + f.name
                 Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (frame == id) Nn.Gold else Nn.Mu,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (frame == id) Nn.Gold.copy(alpha = .16f) else Nn.S2).clickable { frame = id }.padding(horizontal = 12.dp, vertical = 8.dp))
             }
@@ -75,6 +79,6 @@ internal fun DevSupport() {
     DevHead("Bingkai Trakteer terbaru")
     if (list.isEmpty()) DevCard { Text("Belum ada.", style = MaterialTheme.typography.bodySmall) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        list.forEach { g -> DevCard { Row { Text("@${g.username}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${g.frame} · ${fmtWhen(g.createdAt)}", fontSize = 12.sp, color = Nn.Mu) } } }
+        list.forEach { g -> DevCard { Row { Text("@${g.username}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${nameOf(g.frame)} · ${fmtWhen(g.createdAt)}", fontSize = 12.sp, color = Nn.Mu) } } }
     }
 }
