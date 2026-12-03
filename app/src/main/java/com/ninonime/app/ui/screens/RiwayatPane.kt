@@ -83,10 +83,12 @@ internal fun RiwayatPane() {
         Icon(NnIcons.get("clock", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
         Text("Belum ada riwayat tontonan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text("Episode yang kamu tonton akan muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
-    } else LazyColumn(
-        modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
+    } else Column(Modifier.fillMaxSize()) {
+    // kolom cari tetap di atas; sisanya ikut tergulir
+    Box(Modifier.padding(horizontal = 16.dp)) { HistorySearch(q) { q = it } }
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
     ) {
-        item(key = "search") { HistorySearch(q) { q = it } }
         if (last != null) {
             item(key = "h1") { Text("Terakhir dibuka", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 14.dp)) }
             item(key = "last") {
@@ -121,6 +123,7 @@ internal fun RiwayatPane() {
                 )
             }
         }
+    }
     }
 
     ask?.let { ids ->

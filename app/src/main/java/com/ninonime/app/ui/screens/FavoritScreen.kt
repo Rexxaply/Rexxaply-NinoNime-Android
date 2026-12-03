@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -150,65 +151,69 @@ private fun KoleksiPane() {
     val other = group { it == null || it == AirState.OTHER }
 
     Box(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp)) { HistorySearch(q, "Cari di koleksi") { q = it } }
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
-        Column {
-            Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text(
-                if (all == null) "Memuat…" else "${all.size} anime" + if (newCount > 0) " · $newCount episode baru" else "",
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Box {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { sortMenu = true }.padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(NnIcons.get("sort", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
-                Text(buildAnnotatedString {
-                    withStyle(SpanStyle(color = Nn.Mu)) { append("Urutkan: ") }
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(SORTS.first { it.first == FavStore.sort }.second) }
-                }, fontSize = 13.sp)
+    // judul + filter ikut tergulir bersama daftar; yang tetap hanya bilah tab & pencarian
+    val head: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (all == null) "Memuat…" else "${all.size} anime" + if (newCount > 0) " · $newCount episode baru" else "",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
+                )
             }
-            androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Nn.S2) {
-                for ((k, label) in SORTS) androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(label, fontWeight = if (FavStore.sort == k) FontWeight.Bold else FontWeight.Medium, color = if (FavStore.sort == k) Nn.Gold else Nn.Tx) },
-                    onClick = { FavStore.sort = k; sortMenu = false },
+            Box {
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).clickable { sortMenu = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(NnIcons.get("sort", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                    Text(buildAnnotatedString {
+                        withStyle(SpanStyle(color = Nn.Mu)) { append("Urutkan: ") }
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(SORTS.first { it.first == FavStore.sort }.second) }
+                    }, fontSize = 13.sp)
+                }
+                androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Nn.S2) {
+                    for ((k, label) in SORTS) androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label, fontWeight = if (FavStore.sort == k) FontWeight.Bold else FontWeight.Medium, color = if (FavStore.sort == k) Nn.Gold else Nn.Tx) },
+                        onClick = { FavStore.sort = k; sortMenu = false },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FILTERS.forEachIndexed { i, label ->
+                val on = f == i
+                val n = all?.let { l -> l.count { matches(it, i) } }
+                Text(
+                    if (n != null) "$label $n" else label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
+                    modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape)
+                        .clickable { FavStore.filter = i }.padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
         }
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FILTERS.forEachIndexed { i, label ->
-            val on = f == i
-            val n = all?.let { l -> l.count { matches(it, i) } }
-            Text(
-                if (n != null) "$label $n" else label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
-                modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape)
-                    .clickable { FavStore.filter = i }.padding(horizontal = 14.dp, vertical = 7.dp),
-            )
-        }
-    }
     when {
-        all == null && Library.failed -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        all == null && Library.failed -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Koleksi belum bisa dimuat. Pastikan SQL supabase/nn-social.sql sudah dijalankan dan sinyalmu aktif.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
             NnButton("Coba lagi", { reload++ }, primary = false)
-        }
-        all == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
+        } }
+        all == null -> Column(Modifier.fillMaxWidth()) { head(); Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
-        }
-        shown.isEmpty() -> Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        } }
+        shown.isEmpty() -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(NnIcons.get("heart", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
             Text(
                 if (all.isEmpty()) "Belum ada anime yang disimpan." else if (q.isNotBlank()) "Tidak ada yang cocok dengan \"${q.trim()}\"." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
                 color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
             if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
-        }
+        } }
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item(key = "head", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.layout { m, c -> val p = m.measure(c.copy(maxWidth = c.maxWidth + 40.dp.roundToPx())); layout(c.maxWidth, p.height) { p.place(-20.dp.roundToPx(), 0) } }) { head() } }
             val firstKey = if (ongoing.isNotEmpty()) "ongoing" else if (tamat.isNotEmpty()) "tamat" else "other"
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
