@@ -104,7 +104,7 @@ internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, 
         }
         item(key = "h2") {
             Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (q.isBlank()) "Bacaan sebelumnya" else "Hasil pencarian", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(if (q.isBlank()) "Tontonan sebelumnya" else "Hasil pencarian", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Text("${rest.size} judul", fontSize = 13.sp, color = Nn.Mu)
                 if (q.isBlank()) Text(
                     "Bersihkan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT,

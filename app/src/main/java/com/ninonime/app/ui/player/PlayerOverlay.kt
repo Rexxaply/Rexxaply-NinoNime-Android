@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -63,6 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.lerp as dpLerp
@@ -289,6 +294,8 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
+        val syn = a.synopsis.ifBlank { com.ninonime.app.data.AnimeCache.get(a.id)?.synopsis.orEmpty() }.trim()
+        if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (isWideWindow()) 300.dp else 170.dp)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EpisodeLike(a, PlayerHost.episode)
             Chip(PIcons.get("server"), PlayerHost.stream?.serverName ?: "Server", Modifier.weight(1f)) { serverSheet = true }
@@ -335,6 +342,32 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
     }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
+}
+
+/**
+ * Sinopsis di halaman pemutar, di atas tombol Like: tampil ±5 baris; sisanya terbuka dengan "Selengkapnya".
+ * Saat terbuka, tinggi dibatasi [maxOpen] dan isinya bisa digulir, supaya daftar episode di bawahnya tidak terdorong habis.
+ */
+@Composable
+private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp) {
+    var open by remember(key) { mutableStateOf(false) }
+    var cut by remember(key, text) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).animateContentSize()) {
+        Box(if (open) Modifier.heightIn(max = maxOpen).verticalScroll(rememberScrollState()) else Modifier) {
+            Text(
+                text, fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu,
+                maxLines = if (open) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!open) cut = it.hasVisualOverflow },
+            )
+        }
+        if (cut || open) Row(
+            Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(if (open) "Sembunyikan" else "Selengkapnya", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.RedT)
+            Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.RedT, modifier = Modifier.size(14.dp).rotate(if (open) -90f else 90f))
+        }
+    }
 }
 
 @Composable
