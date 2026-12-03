@@ -244,15 +244,8 @@ fun JadwalScreen() {
             // ---- kepala: judul + Semua/Tersimpan, lalu bilah hari ----
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 30.sp), modifier = Modifier.weight(1f))
-                Row(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
-                    for ((v, label) in listOf(false to "Semua", true to "Tersimpan")) {
-                        val on = only == v
-                        Text(
-                            label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1,
-                            modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Color.Transparent).clickable { ScheduleStore.onlySaved = v }
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                        )
-                    }
+                Box(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
+                    MorphChips(listOf("false" to "Semua", "true" to "Tersimpan"), only.toString(), plain = true) { ScheduleStore.onlySaved = it == "true" }
                 }
             }
             // catatan tipis 1 baris (bergulir pelan karena kalimatnya lebih panjang dari lebar layar)

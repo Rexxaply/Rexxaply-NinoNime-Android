@@ -101,8 +101,8 @@ internal fun LvTabs(items: List<String>, sel: Int, subs: List<String> = emptyLis
     val r = remember { androidx.compose.animation.core.Animatable(sel + 1f) }
     LaunchedEffect(sel) {
         val right = sel + 1f > r.value
-        launch { l.animateTo(sel.toFloat(), androidx.compose.animation.core.spring(.82f, if (right) 260f else 800f)) }
-        launch { r.animateTo(sel + 1f, androidx.compose.animation.core.spring(.82f, if (right) 800f else 260f)) }
+        launch { l.animateTo(sel.toFloat(), androidx.compose.animation.core.spring(.8f, if (right) 520f else 300f)) }
+        launch { r.animateTo(sel + 1f, androidx.compose.animation.core.spring(.8f, if (right) 300f else 520f)) }
     }
     val n = items.size
     Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(4.dp)) {

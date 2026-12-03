@@ -33,10 +33,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Deretan chip berlebar berbeda dengan pil merah yang berubah bentuk (morph) saat pindah: sisi depan melaju dulu, sisi belakang menyusul.
- * Sama gayanya dengan [LvTabs]; letak tiap chip diukur supaya pil mengikuti lebar chip tujuan.
+ * Sama gayanya dengan [LvTabs] (pil mengerut di tengah jalan seperti Ninokuu); letak tiap chip diukur supaya pil mengikuti lebar chip tujuan. [plain] = tanpa latar tiap chip (untuk wadah yang sudah berlatar).
  */
 @Composable
-internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) {
+internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, plain: Boolean = false, onSel: (String) -> Unit) {
     val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }      // indeks -> (x, lebar) dalam Row
     val l = remember { Animatable(0f) }
     val r = remember { Animatable(0f) }
@@ -46,13 +46,13 @@ internal fun MorphChips(items: List<Pair<String, String>>, selected: String, mod
         val (x, w) = target ?: return@LaunchedEffect
         if (r.value <= 0f) { l.snapTo(x); r.snapTo(x + w); return@LaunchedEffect }
         val right = x + w > r.value
-        launch { l.animateTo(x, spring(.82f, if (right) 260f else 800f)) }
-        launch { r.animateTo(x + w, spring(.82f, if (right) 800f else 260f)) }
+        launch { l.animateTo(x, spring(.8f, if (right) 520f else 300f)) }
+        launch { r.animateTo(x + w, spring(.8f, if (right) 300f else 520f)) }
     }
     Row(
         modifier.drawBehind {
             val line = 1.dp.toPx()
-            pos.values.forEach { (x, w) ->
+            if (!plain) pos.values.forEach { (x, w) ->
                 drawRoundRect(Nn.S1, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
                 drawRoundRect(Nn.Line, Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
             }

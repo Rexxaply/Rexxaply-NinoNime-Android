@@ -53,35 +53,19 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun FavTabs(tab: Int, labels: List<String>, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val pos by animateFloatAsState(tab.toFloat(), spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "tabX")
-    Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(4.dp).drawBehind {
-            val w = size.width / labels.size; val r = 12.dp.toPx()
-            drawRoundRect(Nn.Red.copy(alpha = .28f), Offset(w * pos - 5.dp.toPx(), -5.dp.toPx()), Size(w + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(r + 5.dp.toPx()))   // cahaya lembut
-            drawRoundRect(Nn.Red, Offset(w * pos, 0f), Size(w, size.height), CornerRadius(r))
-        },
-    ) {
-        labels.forEachIndexed { i, label ->
-            val c by animateColorAsState(if (tab == i) Color.White else Nn.Mu, tween(220), label = "tabC")
-            val sc by animateFloatAsState(if (tab == i) 1f else .94f, spring(stiffness = Spring.StiffnessMedium), label = "tabS")
-            Text(
-                label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).graphicsLayer { scaleX = sc; scaleY = sc }.clip(RoundedCornerShape(12.dp)).clickable { onTab(i) }.padding(vertical = 9.dp),
-            )
-        }
-    }
+    Box(modifier) { LvTabs(labels, tab, onSel = onTab) }
 }
 
-/** Ganti panel dengan geser mendatar + pudar; arah mengikuti urutan tab. */
+/** Ganti panel: isi baru masuk dengan geser tipis + pudar, tanpa isi lama yang menumpuk di bawah tab; arah mengikuti urutan tab. */
 @Composable
 internal fun FavPanels(tab: Int, content: @Composable (Int) -> Unit) {
-    AnimatedContent(
-        targetState = tab, label = "favPanel",
-        transitionSpec = {
-            val dir = if (targetState > initialState) 1 else -1
-            (fadeIn(tween(260)) + slideInHorizontally(tween(300)) { it / 5 * dir }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { -it / 6 * dir })
-        },
-    ) { content(it) }
+    val dir = remember { intArrayOf(0, tab) }       // [arah geser, tab sebelumnya]
+    if (dir[1] != tab) { dir[0] = if (tab > dir[1]) 1 else -1; dir[1] = tab }
+    androidx.compose.runtime.key(tab) {
+        val a = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { a.animateTo(1f, tween(220)) }
+        Box(Modifier.graphicsLayer { alpha = a.value; translationX = dir[0] * (1f - a.value) * 32.dp.toPx() }) { content(tab) }
+    }
 }
 
 /** Muncul berurutan: pudar + naik sedikit, tertunda menurut [index] (maks ~0,3 dtk), sekali saat baris pertama tampil. */
