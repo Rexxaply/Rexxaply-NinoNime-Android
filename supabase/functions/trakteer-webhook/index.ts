@@ -41,7 +41,13 @@ Deno.serve(async (req) => {
   if (String(b.type ?? "tip") !== "tip") return json({ ok: true, skipped: "bukan tip" });
 
   const tx = String(b.transaction_id ?? b.order_id ?? "");
-  const price = rupiah(b.price);
+  // Trakteer menjual per satuan (Cendol = Rp5.000/unit) tetapi pendukung boleh mengetik nominal bebas (jumlah jadi pecahan, mis. 0.2 = Rp1.000).
+  // Belum pasti apakah `price` itu total atau harga satuan; bila persis sama dengan harga satuan, total = satuan × jumlah, selain itu `price` dianggap total.
+  // Satuan bisa diubah lewat secret TRAKTEER_UNIT_PRICE.
+  const UNIT = Number(Deno.env.get("TRAKTEER_UNIT_PRICE") ?? "5000") || 5000;
+  const qty = rupiah(b.quantity) || 1;
+  const raw = rupiah(b.price);
+  const price = Math.round(raw === UNIT ? UNIT * qty : raw);
   const code = keypass(b.supporter_message);
   // kode utuh tidak disimpan di log: pesan disamarkan dulu
   const safeMsg = code ? String(b.supporter_message).replace(KP, "TU-••••" + code.slice(-4)) : b.supporter_message;
