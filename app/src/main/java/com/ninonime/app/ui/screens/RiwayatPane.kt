@@ -52,6 +52,7 @@ import com.ninonime.app.ui.theme.NnIcons
  * Riwayat tontonan. Hapus SINGLE: ikon tong sampah di tiap baris. Hapus MULTI: tekan lama satu baris untuk masuk mode pilih,
  * ketuk baris lain untuk menambah/melepas, lalu "Hapus". Menghapus selalu minta konfirmasi.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun RiwayatPane() {
     LaunchedEffect(Unit) { WatchHistory.ensure() }
@@ -73,28 +74,59 @@ internal fun RiwayatPane() {
         Chip("Batal") { selecting = false; picked = emptySet() }
     } else Box(Modifier.height(10.dp))
 
+    var q by remember { mutableStateOf("") }
+    val shown = if (q.isBlank()) list else list.filter { it.title.contains(q.trim(), ignoreCase = true) }
+    val last = if (q.isBlank()) shown.firstOrNull() else null
+    val rest = if (last != null) shown.drop(1) else shown
+
     if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(NnIcons.get("clock", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
         Text("Belum ada riwayat tontonan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text("Episode yang kamu tonton akan muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
     } else LazyColumn(
         modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        itemsIndexed(list, key = { _, e -> e.animeId }) { i, e ->
-            HistoryRow(
-                Modifier.animateItem().appear(i), e, selecting, e.animeId in live,
-                onClick = { if (selecting) picked = if (e.animeId in live) live - e.animeId else live + e.animeId else open(e.anime, "fav") },
-                onLong = { if (!selecting) { selecting = true; picked = setOf(e.animeId) } },
-                onDelete = { ask = setOf(e.animeId) },
-            )
+        item(key = "search") { HistorySearch(q) { q = it } }
+        if (last != null) {
+            item(key = "h1") { Text("Terakhir dibuka", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 14.dp)) }
+            item(key = "last") {
+                LastCard(
+                    Modifier.animateItem(), last, selecting, last.animeId in live,
+                    onClick = { if (selecting) picked = if (last.animeId in live) live - last.animeId else live + last.animeId else open(last.anime, "fav") },
+                    onLong = { if (!selecting) { selecting = true; picked = setOf(last.animeId) } },
+                    onDelete = { ask = setOf(last.animeId) },
+                )
+            }
+            item(key = "sep") { Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(1.dp).background(Nn.Line)) }
+        }
+        item(key = "h2") {
+            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (q.isBlank()) "Bacaan sebelumnya" else "Hasil pencarian", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text("${rest.size} judul", fontSize = 13.sp, color = Nn.Mu)
+                if (q.isBlank()) Text(
+                    "Bersihkan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT,
+                    modifier = Modifier.padding(start = 16.dp).clip(RoundedCornerShape(6.dp)).combinedClickable(onClick = { ask = list.map { it.animeId }.toSet() }),
+                )
+            }
+        }
+        if (shown.isEmpty()) item(key = "none") { Text("Tidak ada yang cocok.", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp)) }
+        itemsIndexed(rest, key = { _, e -> e.animeId }) { i, e ->
+            Column(Modifier.animateItem()) {
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+                HistoryRow(
+                    Modifier.appear(i), e, selecting, e.animeId in live,
+                    onClick = { if (selecting) picked = if (e.animeId in live) live - e.animeId else live + e.animeId else open(e.anime, "fav") },
+                    onLong = { if (!selecting) { selecting = true; picked = setOf(e.animeId) } },
+                    onDelete = { ask = setOf(e.animeId) },
+                )
+            }
         }
     }
 
     ask?.let { ids ->
         AlertDialog(
             onDismissRequest = { ask = null }, containerColor = Nn.S2,
-            title = { Text(if (ids.size == 1) "Hapus dari riwayat?" else "Hapus ${ids.size} anime dari riwayat?", style = androidx.compose.material3.MaterialTheme.typography.titleMedium) },
+            title = { Text(if (ids.size == 1) "Hapus dari riwayat?" else if (ids.size == list.size) "Bersihkan semua riwayat?" else "Hapus ${ids.size} anime dari riwayat?", style = androidx.compose.material3.MaterialTheme.typography.titleMedium) },
             text = { Text("Riwayat tontonan dan penanda episode yang sudah ditonton untuk ${if (ids.size == 1) "anime ini" else "anime-anime ini"} akan hilang dari HP ini.", color = Nn.Soft, fontSize = 13.sp) },
             dismissButton = { TextButton({ ask = null }) { Text("Batal", color = Nn.Mu) } },
             confirmButton = { TextButton({ WatchHistory.remove(ids); ask = null; selecting = false; picked = emptySet() }) { Text("Hapus", color = Nn.RedT) } },
@@ -112,38 +144,122 @@ private fun Chip(text: String, danger: Boolean = false, enabled: Boolean = true,
     )
 }
 
+private fun ago(e: WatchEntry): String {
+    val h = ((System.currentTimeMillis() - e.at) / 3_600_000L).coerceAtLeast(0)
+    return if (h < 1) "baru saja" else agoText(h) + " lalu"
+}
+
+@Composable
+private fun HistorySearch(q: String, onChange: (String) -> Unit) {
+    androidx.compose.foundation.text.BasicTextField(
+        value = q, onValueChange = onChange, singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = Nn.Tx),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Nn.Red),
+        decorationBox = { inner ->
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
+                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text("Cari di riwayat", color = Nn.Mu, fontSize = 15.sp); inner() }
+            }
+        },
+    )
+}
+
+@Composable
+private fun Progress(e: WatchEntry) {
+    if (e.durMs <= 0) return
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
+        var go by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { go = true }
+        val pr by androidx.compose.animation.core.animateFloatAsState(if (go) e.progress.coerceAtLeast(.02f) else 0f, androidx.compose.animation.core.tween(700), label = "hp")
+        Box(Modifier.fillMaxWidth(pr).height(4.dp).clip(CircleShape).background(Nn.Red))
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PlayPill(text: String, big: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(Nn.Red).combinedClickable(onClick = onClick)
+            .padding(horizontal = if (big) 22.dp else 16.dp, vertical = if (big) 12.dp else 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(if (big) 18.dp else 15.dp))
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (big) 16.sp else 14.sp)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MoreMenu(onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.size(40.dp).clip(CircleShape).combinedClickable(onClick = { open = true }), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("dots", 2f), "Menu", tint = Nn.Soft, modifier = Modifier.size(22.dp))
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Nn.S2) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Hapus dari riwayat", color = Nn.RedT, fontSize = 14.sp) },
+                leadingIcon = { Icon(NnIcons.get("trash", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp)) },
+                onClick = { open = false; onDelete() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Pick(on: Boolean) = Box(
+    Modifier.size(24.dp).clip(CircleShape).background(if (on) Nn.Red else Color.Transparent).border(1.5.dp, if (on) Nn.Red else Nn.Mu, CircleShape),
+    contentAlignment = Alignment.Center,
+) { if (on) Icon(NnIcons.get("check", 2.6f), null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LastCard(modifier: Modifier, e: WatchEntry, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.width(112.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
+            CoverImage(e.cover, e.title, Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(e.title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 24.sp, modifier = Modifier.weight(1f))
+                if (selecting) Pick(on) else MoreMenu(onDelete)
+            }
+            Text("${e.category.name.lowercase().replaceFirstChar { it.uppercase() }} · ${ago(e)}", fontSize = 13.sp, color = Nn.Mu)
+            Text("Eps ${e.episode}", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Progress(e)
+            if (!selecting) Box(Modifier.padding(top = 6.dp)) { PlayPill("Lanjut nonton", true, onClick) }
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryRow(modifier: Modifier, e: WatchEntry, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit, onDelete: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0x29E0242B) else Nn.S1, androidx.compose.animation.core.tween(220), label = "hb")
-    val bd by androidx.compose.animation.animateColorAsState(if (on) Nn.Red else Nn.Line, androidx.compose.animation.core.tween(220), label = "hd")
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0x29E0242B) else Color.Transparent, androidx.compose.animation.core.tween(220), label = "hb")
     Row(
-        modifier.pressScale(src).fillMaxWidth().clip(shape).background(bg).border(1.dp, bd, shape)
-            .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = onLong).padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier.pressScale(src).fillMaxWidth().background(bg)
+            .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = onLong).padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(64.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+        Box(Modifier.width(70.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             CoverImage(e.cover, e.title, Modifier.fillMaxSize())
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(e.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val h = ((System.currentTimeMillis() - e.at) / 3_600_000L).coerceAtLeast(0)
-            Text("Episode ${e.episode} · ${if (h < 1) "baru saja" else agoText(h) + " lalu"}", fontSize = 12.sp, color = Nn.Mu)
-            if (e.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
-                var go by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { go = true }
-                val pr by androidx.compose.animation.core.animateFloatAsState(if (go) e.progress.coerceAtLeast(.02f) else 0f, androidx.compose.animation.core.tween(700), label = "hp")
-                Box(Modifier.fillMaxWidth(pr).height(4.dp).clip(CircleShape).background(Nn.Red))
-            }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${e.category.name.lowercase().replaceFirstChar { it.uppercase() }} · ${ago(e)}", fontSize = 13.sp, color = Nn.Mu, maxLines = 1)
+            Text("Eps ${e.episode}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Progress(e)
         }
-        if (selecting) Box(
-            Modifier.size(24.dp).clip(CircleShape).background(if (on) Nn.Red else Color.Transparent).border(1.5.dp, if (on) Nn.Red else Nn.Mu, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { if (on) Icon(NnIcons.get("check", 2.6f), null, tint = Color.White, modifier = Modifier.size(14.dp)) }
-        else Box(Modifier.size(38.dp).clip(CircleShape).combinedClickable(onClick = onDelete), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("trash", 2f), "Hapus dari riwayat", tint = Nn.Mu, modifier = Modifier.size(18.dp))
+        if (selecting) Pick(on) else {
+            PlayPill("Lanjut", false, onClick)
+            MoreMenu(onDelete)
         }
     }
 }

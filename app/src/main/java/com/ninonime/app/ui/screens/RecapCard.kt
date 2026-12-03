@@ -72,7 +72,11 @@ private fun watch(min: Int) = if (min >= 60) "${min / 60}j ${min % 60}m" else "$
 
 /** Kartu rekap bergaya Ninokuu dalam palet NinoNime: profil + streak, judul, dua angka besar, grafik, 3 anime teratas, genre, statistik, logo. */
 @Composable
-internal fun RecapCard(r: Exp.Recap) {
+internal fun RecapCard(r: Exp.Recap) =
+    androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RecapSerif)) { RecapCardBody(r) }
+
+@Composable
+private fun RecapCardBody(r: Exp.Recap) {
     val shape = RoundedCornerShape(30.dp)
     val stars = remember { val rnd = Random(11); List(40) { Triple(Offset(rnd.nextFloat(), rnd.nextFloat()), .6f + rnd.nextFloat() * 1.4f, .10f + rnd.nextFloat() * .4f) } }
     Column(
@@ -92,7 +96,7 @@ internal fun RecapCard(r: Exp.Recap) {
                 fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Soft, letterSpacing = 2.sp,
             )
             Text(
-                recapTitle(r.period), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp,
+                recapTitle(r.period), fontFamily = RecapDisplay, fontSize = 33.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 40.sp,
                 style = TextStyle(brush = Brush.horizontalGradient(listOf(Color.White, GoldL))),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -103,11 +107,11 @@ internal fun RecapCard(r: Exp.Recap) {
         BigStats(r)
         RecapChart(r)
         if (r.top.isNotEmpty()) {
-            Text("Paling sering ditonton", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
+            Text("Paling sering ditonton", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
             TopGrid(r.top.take(3))
         } else Text("Belum ada tontonan di periode ini. Tonton anime untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
         if (r.genres.isNotEmpty()) {
-            Text("Genre favorit", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
+            Text("Genre favorit", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.genres.take(3).forEachIndexed { i, g -> GenreChip(g.first, g.second, listOf(Nn.RedT, Nn.Gold, Color(0xFFF2F4F8))[i]) } }
         }
         StatsBar(r)
@@ -126,7 +130,7 @@ private fun RecapHeader() {
         LevelAvatar(p, lv.color, lv.lv, 58.dp, name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, Modifier.weight(1f), fontFamily = RecapDisplay, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val streak = Exp.daily?.streak ?: 0
                 Row(
                     Modifier.clip(CircleShape).background(Color(0x33F2B33D)).border(1.dp, Color(0x66F2B33D), CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -158,7 +162,7 @@ private fun BigStats(r: Exp.Recap) {
 @Composable
 private fun BigStat(n: String, a: String, b: String, brush: Brush, modifier: Modifier) =
     Column(modifier.padding(horizontal = 16.dp)) {
-        Text(n, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 44.sp, style = TextStyle(brush = brush), maxLines = 1)
+        Text(n, fontFamily = RecapDisplay, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 48.sp, style = TextStyle(brush = brush), maxLines = 1)
         Text(a, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, letterSpacing = 1.5.sp)
         Text(b, fontSize = 11.5.sp, color = Soft, maxLines = 1)
     }

@@ -105,6 +105,8 @@ private val SORTS = listOf("new" to "New Update", "saved" to "Terbaru disimpan",
 @Composable
 private fun KoleksiPane() {
     var reload by remember { mutableStateOf(0) }
+    // salinan di HP: skor, "Eps N", NEW & urutan langsung tampil tanpa menunggu server/sumber
+    remember { com.ninonime.app.data.LibraryDisk.restore() }
     // selalu segarkan saat dibuka (Simpan/lepas di Info ikut tercermin); daftar lama tetap tampil selagi memuat
     LaunchedEffect(reload) { Library.load() }
     val all = Library.items
@@ -112,10 +114,12 @@ private fun KoleksiPane() {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(all?.map { it.id }) {
         for (s in all.orEmpty()) {
-            if (AnimeCache.get(s.id)?.status?.isNotEmpty() == true) continue
+            val c = AnimeCache.get(s.id)
+            if (c != null && c.status.isNotEmpty() && (!c.airing || !com.ninonime.app.data.LibraryDisk.fresh.add(s.id))) continue      // yang sedang tayang disegarkan sekali per sesi
             runCatching { com.ninonime.app.data.source.SourceRegistry.info(s.id, s.category, s.sourceId, s.sourceKey) }.onSuccess { AnimeCache.put(it.copy(category = s.category, sourceId = s.sourceId.ifEmpty { it.sourceId })); tick++ }
             kotlinx.coroutines.delay(380)
         }
+        com.ninonime.app.data.LibraryDisk.save()
     }
     tick.let { }                                   // membaca tick supaya daftar disusun ulang tiap data baru masuk
     val f = FavStore.filter

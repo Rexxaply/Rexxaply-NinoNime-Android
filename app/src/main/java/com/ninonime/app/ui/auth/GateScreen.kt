@@ -171,6 +171,10 @@ fun GateScreen() {
                 Icon(NnIcons.get("wa", 2f), null, tint = Nn.Gold, modifier = Modifier.size(16.dp))
                 Text(if (waBusy) "Membuka…" else "Belum mempunyai keypass", color = Nn.Gold, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, textDecoration = TextDecoration.Underline)
             }
+            Text(
+                "Kirim pesan ke bot WhatsApp, lalu salin kode keypass yang dibalas bot di bawah pesan itu. Setelah itu kembali ke aplikasi dan tempel kodenya di kolom di atas.",
+                style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+            )
         }
         Spacer(Modifier.height(140.dp))
     }

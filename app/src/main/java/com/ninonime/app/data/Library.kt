@@ -24,7 +24,7 @@ object Library {
         private set
 
     suspend fun load() {
-        try { items = Social.savedList(); failed = false } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
+        try { items = Social.savedList(); failed = false; LibraryDisk.save() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
 
     /** Keadaan tayang item: dari data anime yang sedang dikenal (paling baru) → kolom tersimpan → null bila tak diketahui. */
@@ -33,9 +33,12 @@ object Library {
         return runCatching { AirState.valueOf(s.air) }.getOrNull()
     }
 
+    /** Isi awal dari salinan di HP (hanya bila belum ada data dari server). */
+    fun seed(l: List<SavedItem>) { if (items == null) items = l }
+
     fun setNotify(id: Int, on: Boolean) { items = items?.map { if (it.id == id) it.copy(notify = on) else it } }
-    fun remove(id: Int) { items = items?.filter { it.id != id } }
-    fun forget() { items = null; failed = false }
+    fun remove(id: Int) { items = items?.filter { it.id != id }; LibraryDisk.save() }
+    fun forget() { items = null; failed = false; LibraryDisk.forget() }
 }
 
 /** Satu baris Riwayat: episode terakhir yang dibuka suatu anime. [posMs]/[durMs] = posisi & panjang tontonan (0 = belum diketahui). */

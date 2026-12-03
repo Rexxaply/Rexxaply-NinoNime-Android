@@ -192,7 +192,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "hero") { Hero(cur, coverKey(id, from), top, off, intro) }
+                    item(key = "hero") { Hero(cur, coverKey(id, from), top, off, intro, !full) }
                     item(key = "cta") {
                         Column(Modifier.padding(horizontal = SIDE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             if (err != null) Text(
@@ -259,8 +259,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean) {
-    Box(Modifier.fillMaxWidth().clipToBounds()) {
+private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean, loading: Boolean = false) {
+    // tinggi hero dijaga mulus: selagi info lengkap dimuat, baris yang belum ada diberi penanda kosong supaya latar tidak "turun" saat data tiba
+    Box(Modifier.fillMaxWidth().clipToBounds().animateContentSize(tween(260))) {
         Backdrop(
             a, Modifier.matchParentSize().graphicsLayer {
                 val o = off()
@@ -281,6 +282,7 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
                 a.studios.firstOrNull()?.let { it to true }, a.type.ifEmpty { null }?.let { it to false },
                 statusName(a).ifEmpty { null }?.let { it to false }, fmtDate(a.from).ifEmpty { null }?.let { it to false },
             )
+            if (loading && parts.isEmpty()) Box(Modifier.padding(vertical = 1.dp).size(220.dp, 16.dp).clip(CircleShape).background(Color(0x14FFFFFF)))
             if (parts.isNotEmpty()) Text(
                 buildAnnotatedString {
                     parts.forEachIndexed { i, (t, studio) ->
@@ -290,6 +292,9 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
                 },
                 fontSize = 12.5.sp, color = Nn.Soft, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.anIn(160, intro),
             )
+            if (loading && a.genres.isEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(64, 78, 58).forEach { w -> Box(Modifier.size(w.dp, 25.dp).clip(CircleShape).background(Color(0x14FFFFFF))) }
+            }
             if (a.genres.isNotEmpty()) FlowRow(Modifier.anIn(220, intro), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 a.genres.take(5).forEach { g ->
                     Text(
