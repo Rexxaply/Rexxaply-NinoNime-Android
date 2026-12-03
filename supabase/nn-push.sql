@@ -1,5 +1,5 @@
 -- Notifikasi push (FCM): menyimpan token perangkat tiap akun. Jalankan sesudah nn-social.sql.
--- Pengiriman: Database Webhook pada INSERT tabel nn_notifications → Edge Function `nn-push` (supabase/functions/nn-push).
+-- Pengiriman: Rexxa Bot (lib/ninonime-episode.js) membaca nn_notifications yang belum terkirim lalu mengirim FCM.
 -- Semua yang masuk ke nn_notifications (episode baru, balasan, pengumuman, dst.) otomatis menjadi push.
 
 create table if not exists public.nn_push_tokens (
@@ -9,7 +9,7 @@ create table if not exists public.nn_push_tokens (
 );
 create index if not exists nn_push_tokens_user_idx on public.nn_push_tokens (user_id);
 alter table public.nn_push_tokens enable row level security;
--- tanpa policy: aplikasi hanya lewat fungsi di bawah; Edge Function memakai service_role
+-- tanpa policy: aplikasi hanya lewat fungsi di bawah; bot memakai fungsi nn_bot_* (nn-bot-notif.sql)
 
 -- satu perangkat = satu token; berpindah akun → token pindah ke akun yang sedang masuk
 create or replace function public.nn_push_register(p_token text)

@@ -1,7 +1,7 @@
--- Notifikasi episode baru (seperti chapter baru di Ninokuu): cron tiap 15 menit memeriksa anime yang loncengnya menyala.
--- Jalankan sesudah nn-social.sql dan nn-push.sql. Fungsi: supabase/functions/nn-cron.
--- Alur: nn-cron menghitung episode terbaru dari jadwal siaran (rumus yang sama dengan aplikasi) → bila ada yang baru, memanggil
--- nn_notify_episode() → baris masuk nn_notifications → Database Webhook → nn-push mengirim FCM ke HP.
+-- Notifikasi episode baru (seperti chapter baru di Ninokuu): Rexxa Bot memeriksa anime yang loncengnya menyala tiap beberapa menit.
+-- Jalankan sesudah nn-social.sql dan nn-push.sql, lalu nn-bot-notif.sql (fungsi untuk bot). Kode bot: lib/ninonime-episode.js di repo rexxa-bot.
+-- Alur: bot menghitung episode terbaru dari jadwal siaran (rumus yang sama dengan aplikasi) → nn_notify_episode() → baris masuk
+-- nn_notifications → bot mengirim FCM ke HP pemiliknya.
 
 create table if not exists public.nn_ep_notified (
   anime_id   bigint primary key,
