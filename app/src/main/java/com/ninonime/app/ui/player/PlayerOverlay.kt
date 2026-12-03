@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -122,6 +128,28 @@ fun PlayerOverlay() {
         val mini = mode == PlayerHost.Mode.MINI && !full
         val mw = maxWidth; val mh = maxHeight
 
+        // mini-player bisa digeser: offset relatif terhadap posisi bawaan (kanan-bawah), ditahan di dalam layar & menempel ke sisi terdekat saat dilepas
+        val dens = LocalDensity.current
+        val scope = rememberCoroutineScope()
+        val dxA = remember { Animatable(0f) }; val dyA = remember { Animatable(0f) }
+        val edge = with(dens) { 8.dp.toPx() }
+        val minDx = edge - with(dens) { tx.toPx() }; val maxDx = with(dens) { (mw - tw).toPx() } - edge - with(dens) { tx.toPx() }
+        val minDy = with(dens) { top.toPx() } - with(dens) { ty.toPx() }
+        val maxDy = with(dens) { (mh - th - MINI_BAR - navB).toPx() } - edge - with(dens) { ty.toPx() }
+        val dragMod = Modifier.pointerInput(minDx, maxDx, minDy, maxDy) {
+            detectDragGestures(
+                onDrag = { c, d ->
+                    c.consume()
+                    scope.launch { dxA.snapTo((dxA.value + d.x).coerceIn(minDx, maxDx)); dyA.snapTo((dyA.value + d.y).coerceIn(minDy, maxDy)) }
+                },
+                onDragEnd = {
+                    scope.launch { dxA.animateTo(if (dxA.value > (minDx + maxDx) / 2f) maxDx else minDx, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) }
+                },
+            )
+        }
+        val ox = if (mini) with(dens) { dxA.value.toDp() } else 0.dp
+        val oy = if (mini) with(dens) { dyA.value.toDp() } else 0.dp
+
         // halaman pemutar (di bawah video); menahan sentuhan supaya layar di belakangnya tidak ikut tersentuh
         if (mode == PlayerHost.Mode.FULL && !full) Box(Modifier.fillMaxSize().background(Nn.Bg).clickable(noRipple, null) {}) {
             if (wide) InfoPanel(Modifier.offset(x = tx + tw + 20.dp, y = top + 16.dp).width(mw - tw - 60.dp).height(mh - top - 16.dp - navB))
@@ -131,7 +159,7 @@ fun PlayerOverlay() {
 
         // permukaan video (selalu di posisi komposisi yang sama)
         Box(
-            Modifier.offset(x, y).size(w, h)
+            Modifier.offset(x + ox, y + oy).size(w, h)
                 .then(if (mini) Modifier.shadow(14.dp, RoundedCornerShape(14.dp, 14.dp, 0.dp, 0.dp)).clip(RoundedCornerShape(14.dp, 14.dp, 0.dp, 0.dp)) else Modifier)
                 .background(Color.Black),
         ) {
@@ -139,7 +167,7 @@ fun PlayerOverlay() {
             val err = PlayerHost.error
             when {
                 pip -> Unit
-                mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() })
+                mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true })
                     if (err != null) PlayerError(err) { serverSheet = true }
@@ -147,7 +175,7 @@ fun PlayerOverlay() {
             }
             if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
         }
-        if (mini) MiniBar(Modifier.offset(x, y + h).width(w))
+        if (mini) MiniBar(Modifier.offset(x + ox, y + oy + h).width(w), dragMod)
 
         // layar penuh milik halaman embed (video HTML5 di WebView)
         PlayerHost.webCustom?.let { v -> AndroidView(factory = { v }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
@@ -180,11 +208,11 @@ private fun VideoSurface() {
 
 /** Bilah di bawah mini-player: judul, putar/jeda, tutup. Ketuk judul = buka lagi halaman pemutar. */
 @Composable
-private fun MiniBar(modifier: Modifier) {
+private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     val a = PlayerHost.anime ?: return
     Row(
         modifier.height(MINI_BAR).shadow(14.dp, RoundedCornerShape(0.dp, 0.dp, 14.dp, 14.dp)).clip(RoundedCornerShape(0.dp, 0.dp, 14.dp, 14.dp))
-            .background(Nn.S2).clickable { PlayerHost.expand() }.padding(start = 10.dp, end = 2.dp),
+            .background(Nn.S2).clickable { PlayerHost.expand() }.then(drag).padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

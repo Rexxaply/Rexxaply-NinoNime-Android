@@ -136,6 +136,14 @@ class MainActivity : ComponentActivity() {
         requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         Supa.init(applicationContext)
+        // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
+        coil.Coil.setImageLoader(
+            coil.ImageLoader.Builder(applicationContext)
+                .respectCacheHeaders(false)
+                .diskCache { coil.disk.DiskCache.Builder().directory(applicationContext.cacheDir.resolve("img")).maxSizeBytes(200L * 1024 * 1024).build() }
+                .memoryCache { coil.memory.MemoryCache.Builder(applicationContext).maxSizePercent(0.2).build() }
+                .build(),
+        )
         com.ninonime.app.data.AnimeApi.init(applicationContext)
         com.ninonime.app.data.HomeStore.init(applicationContext)
         Account.loadCached()

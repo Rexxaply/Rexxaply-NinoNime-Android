@@ -17,7 +17,7 @@ import java.io.ByteArrayOutputStream
 object ProfilEdit {
     private const val MAX_BYTES = 10 * 1024 * 1024
 
-    /** Potong persegi dari tengah, kecilkan maks 512 px, simpan JPEG. */
+    /** Potong persegi dari tengah, kecilkan maks 256 px (hemat egress server), simpan JPEG. */
     private suspend fun squareJpeg(ctx: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
         val size = ctx.contentResolver.openInputStream(uri)?.use { it.available() } ?: 0
         if (size > MAX_BYTES) throw ApiError("Foto terlalu besar (maks 10 MB).")
@@ -29,8 +29,8 @@ object ProfilEdit {
             ?: throw ApiError("Foto tidak bisa dibaca.")
         val side = minOf(bmp.width, bmp.height)
         val crop = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-        val out = if (side > 512) Bitmap.createScaledBitmap(crop, 512, 512, true) else crop
-        ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        val out = if (side > 256) Bitmap.createScaledBitmap(crop, 256, 256, true) else crop
+        ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
     }
 
     /** Pilih foto → unggah → simpan jalurnya di profil → hapus foto lama. */

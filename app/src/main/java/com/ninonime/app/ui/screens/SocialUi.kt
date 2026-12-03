@@ -4,6 +4,7 @@ import android.widget.Toast
 import com.ninonime.app.ui.common.IosSmooth
 import com.ninonime.app.data.Account
 import coil.compose.AsyncImage
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.animateContentSize
@@ -381,8 +382,11 @@ fun ChatButton(modifier: Modifier = Modifier) {
 @Composable
 fun NotifBell(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    // titik merah lonceng & chat: diperbarui saat Beranda tampil lalu tiap 30 detik selama Beranda terbuka
-    LaunchedEffect(Unit) { while (true) { Social.refreshUnread(); delay(30_000) } }
+    // titik merah lonceng & chat: diperbarui saat Beranda tampil lalu tiap 60 detik, hanya selagi aplikasi terlihat (berhenti di latar belakang)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(60_000) } }
+    }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
         Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))
