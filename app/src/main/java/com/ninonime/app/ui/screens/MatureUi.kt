@@ -178,7 +178,15 @@ fun MatureFolderScreen(onBack: () -> Unit) {
                     if (got.isNotEmpty()) { MatureLatest.list = got; MatureLatest.at = System.currentTimeMillis(); value = got }
                 }
                 Title("Rilis terbaru", "Episode terbaru dulu")
-                Grid(latest.sortedBy { episodeSummary(it)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }, cols, "mnew")
+                // tampil 5 baris dulu; "Muat lagi" menambah 5 baris
+                var rowsShown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(5) }
+                val sorted = latest.sortedBy { episodeSummary(it)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
+                Grid(sorted.take(rowsShown * cols), cols, "mnew")
+                if (sorted.size > rowsShown * cols) Box(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+                        .clickable { rowsShown += 5 }.padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Muat lagi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx) }
 
                 val favs = MatureLib.favs.mapNotNull { MatureMode.byId(it) }
                 Title("Favorit 18+", "Tersimpan di HP ini, terpisah dari Favorit utama")
