@@ -208,6 +208,10 @@ object PlayerHost {
     fun seekTo(ms: Long) { exo?.seekTo(ms); posMs = ms }
     /** Lewati intro: maju 85 detik (panjang lagu pembuka TV pada umumnya). */
     fun skipIntro() = seekBy(85_000)
+    /** Bagian ending: ±100 detik terakhir (perkiraan; sumber tidak memberi penanda ending). Hanya untuk episode panjang (> 5 mnt). */
+    val inEnding get() = !isEmbed && durMs > 300_000 && posMs >= durMs - 100_000 && posMs < durMs - 1_500
+    /** Lewati ending: langsung ke episode berikutnya; bila ini episode terakhir, loncat ke akhir. */
+    fun skipEnding() { if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0)) }
     fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = episode < total

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -189,6 +190,7 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (PlayerHost.posMs < 240_000 && dur > 300_000) Pill(PIcons.get("skip"), "Lewati intro") { PlayerHost.skipIntro(); poke() }
+            if (PlayerHost.inEnding) Pill(PIcons.get("skip"), "Lewati ending") { PlayerHost.skipEnding(); poke() }
             Spacer(Modifier.weight(1f))
             Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
             if (PlayerHost.hasNext) Pill(PIcons.get("next"), "Ep ${PlayerHost.episode + 1}") { PlayerHost.next() }

@@ -377,8 +377,11 @@ private fun FullscreenEffect(act: Activity?) {
             if (showBar) ctl.show(WindowInsetsCompat.Type.statusBars()) else ctl.hide(WindowInsetsCompat.Type.statusBars())
         }
         apply()
+        // beberapa HP (ROM) mengabaikan show() yang dipanggil di frame yang sama dengan ketukan; ulangi sebentar lagi
+        val again = Runnable { apply() }
+        view.postDelayed(again, 60); view.postDelayed(again, 250); view.postDelayed(again, 600)
         val l = android.view.ViewTreeObserver.OnWindowFocusChangeListener { has -> if (has) apply() }
         view.viewTreeObserver.addOnWindowFocusChangeListener(l)
-        onDispose { if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(l) }
+        onDispose { view.removeCallbacks(again); if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(l) }
     }
 }
