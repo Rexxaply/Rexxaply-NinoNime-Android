@@ -92,8 +92,10 @@ fun sortSchedule(l: List<ScheduleItem>): List<ScheduleItem> =
 
 /** Sumber jadwal. Nilainya sama dengan [Anime.sourceId] sumber itu. */
 object ScheduleSources {
-    val anime: String get() = if (com.ninonime.app.BuildConfig.DEMO_DATA) SRC_DEMO else SRC_JIKAN
-    const val donghua = SRC_DEMO_DONGHUA
+    /** Diambil dari sumber terdaftar per kategori (sumber asli otomatis ikut); konstanta lama hanya cadangan. */
+    val anime: String get() = com.ninonime.app.data.source.SourceRegistry.forCategory(ContentCategory.ANIME)?.sourceId
+        ?: if (com.ninonime.app.BuildConfig.DEMO_DATA) SRC_DEMO else SRC_JIKAN
+    val donghua: String get() = com.ninonime.app.data.source.SourceRegistry.forCategory(ContentCategory.DONGHUA)?.sourceId ?: SRC_DEMO_DONGHUA
     val all: List<String> get() = listOf(anime, donghua)
     fun label(src: String) = if (src == donghua) "Donghua" else "Anime"
 }
@@ -167,7 +169,7 @@ object ScheduleCache {
             put("g", kotlinx.serialization.json.JsonArray(a.genres.map { kotlinx.serialization.json.JsonPrimitive(it) }))
             put("sd", kotlinx.serialization.json.JsonArray(a.studios.map { kotlinx.serialization.json.JsonPrimitive(it) }))
             a.bc?.let { put("bd", it.day); put("bt", it.time) }
-            put("fr", a.from); put("ca", a.category.name); put("so", a.sourceId)
+            put("fr", a.from); put("ca", a.category.name); put("so", a.sourceId); if (a.sourceKey.isNotEmpty()) put("sk", a.sourceKey)
             i.airTimeWib?.let { put("tw", it) }; i.airTimestampUtc?.let { put("ts", it) }; i.nextEpisode?.let { put("ne", it) }
         }
     }
@@ -181,7 +183,7 @@ object ScheduleCache {
             status = s("st").orEmpty(), airing = s("ai") == "true", type = s("ty").orEmpty(), year = n("y")?.toInt(), season = s("se").orEmpty(),
             members = n("mb")?.toLong() ?: 0L, genres = l("g"), studios = l("sd"),
             bc = s("bd")?.let { Broadcast(it, s("bt").orEmpty()) }, from = s("fr").orEmpty(),
-            category = runCatching { ContentCategory.valueOf(s("ca").orEmpty()) }.getOrDefault(ContentCategory.ANIME), sourceId = s("so").orEmpty(),
+            category = runCatching { ContentCategory.valueOf(s("ca").orEmpty()) }.getOrDefault(ContentCategory.ANIME), sourceId = s("so").orEmpty(), sourceKey = s("sk").orEmpty(),
         )
         return ScheduleItem(a, s("tw"), n("ts")?.toLong(), n("ne")?.toInt())
     }

@@ -147,13 +147,15 @@ internal object Sov {
     /** [w]x[h] = ukuran piksel asli gambar; dipakai sebagai batas tetap supaya tidak terpengaruh kerapatan layar. */
     fun load(ctx: Context, res: Int, w: Int, h: Int): AnimatedImageDrawable? {
         if (res == 0 || !supported) return null
-        return cache.getOrPut(res) {
-            runCatching {
-                (ImageDecoder.decodeDrawable(ImageDecoder.createSource(ctx.applicationContext.resources, res)) as? AnimatedImageDrawable)?.also {
-                    it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.setBounds(0, 0, w, h); it.start()
-                }
-            }.getOrNull()
-        }
+        // Hasil gagal (berkas raw kosong/rusak) juga disimpan, supaya tidak dicoba decode ulang tiap frame; pemanggil tinggal memakai cincin polos.
+        if (cache.containsKey(res)) return cache[res]
+        val d = runCatching {
+            (ImageDecoder.decodeDrawable(ImageDecoder.createSource(ctx.applicationContext.resources, res)) as? AnimatedImageDrawable)?.also {
+                it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.setBounds(0, 0, w, h); it.start()
+            }
+        }.getOrNull()
+        cache[res] = d
+        return d
     }
 
     /** Gambar potongan [sx0,sy0,sx1,sy1] dari drawable ke [dst], diregangkan memenuhi dst. */

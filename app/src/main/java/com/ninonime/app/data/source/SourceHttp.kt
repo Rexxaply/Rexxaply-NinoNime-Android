@@ -45,6 +45,44 @@ object SourceHttp {
             .build()
     }
 
+    /** Klien tanpa pengikut redirect, hanya untuk membaca header Location ([location]). Berbagi DNS, kolam, dan timeout dengan [client]. */
+    private val noRedirect: OkHttpClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
+    /**
+     * Alamat tujuan redirect (HTTP 301/302/303/307/308) dari [url] tanpa mengikutinya; null bila tidak ada redirect atau gagal.
+     * Dipakai sumber yang mendeteksi pindah domain. Alamat relatif diubah menjadi absolut.
+     */
+    suspend fun location(url: String, headers: Map<String, String> = emptyMap()): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val b = Request.Builder().url(url).header("User-Agent", UA)
+            headers.forEach { (k, v) -> b.header(k, v) }
+            noRedirect.newCall(b.build()).execute().use { r ->
+                if (r.code !in 300..399) null else r.header("Location")?.let { loc -> url.toHttpUrl().resolve(loc)?.toString() ?: loc }
+            }
+        }.getOrNull()
+    }
+
+    /** Host milik NinoNime / katalog resmi: gambarnya dimuat apa adanya (tanpa Referer & User-Agent tambahan). */
+    private val OWN_HOSTS = listOf("supabase.co", "workers.dev", "ninokuu.site", "jikan.moe", "myanimelist.net", "r2.dev", "r2.cloudflarestorage.com")
+    private fun isOwn(host: String) = OWN_HOSTS.any { host == it || host.endsWith(".$it") }
+
+    /**
+     * Klien untuk Coil: DNS DoH yang sama dengan [client]. Untuk gambar dari situs eksternal (sampul dari sumber) menambahkan
+     * User-Agent dan Referer `https://<host>/` bila belum ada, karena banyak situs menolak gambar tanpa Referer.
+     */
+    val imageClient: OkHttpClient by lazy {
+        client.newBuilder().addInterceptor { chain ->
+            val req = chain.request()
+            if (isOwn(req.url.host)) chain.proceed(req)
+            else {
+                val b = req.newBuilder()
+                if (req.header("User-Agent") == null) b.header("User-Agent", UA)
+                if (req.header("Referer") == null) b.header("Referer", "${req.url.scheme}://${req.url.host}/")
+                chain.proceed(b.build())
+            }
+        }.build()
+    }
+
     /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. */
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).header("User-Agent", UA)

@@ -84,7 +84,7 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
    Notifikasi episode: sekarang dihitung dari jadwal Jikan oleh Rexxa Bot (`lib/ninonime-episode.js` di repo rexxa-bot, SQL `supabase/nn-bot-notif.sql`).
    Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (pakai source_id + source_key dari nn_bot_ep_state,
    seperti komiku()/shinigami() di pengecek chapter Ninokuu) supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
-7. Peringatan pembaruan APK
+7. Peringatan pembaruan APK ✅ (`data/Updater.kt` + `update.json` di rilis, popup `ui/common/UpdateDialog.kt`, catatan versi `ui/common/WhatsNew.kt`)
 ## Aturan egress server (wajib)
 - Server Supabase Cloud berbatas egress (free 5 GB). Semua pemrosesan jalan di HP: kompres foto, stiker/WebP, cache gambar (Coil disk 200 MB, abaikan header cache).
 - Yang boleh lewat server: REST/RPC kecil, avatar (256 px JPEG q72), dan sampul anime (dari CDN sumber, bukan Supabase). Video/stream TIDAK PERNAH lewat Supabase.
