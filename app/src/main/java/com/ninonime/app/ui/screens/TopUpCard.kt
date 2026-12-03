@@ -145,7 +145,7 @@ internal fun TopUpCard() {
                 PayRow("DARI") { Text("Nama kamu, bebas.", fontSize = 13.sp, color = Nn.Tx) }
                 PayRow("EMAIL") { Text("Bebas.", fontSize = 13.sp, color = Nn.Tx) }
             } else {
-                PayRow("JUMLAH") { Text("Ketik di kolom Rp, kelipatan Rp1.000. Rp1.000 = 200 koin.", fontSize = 13.sp, color = Nn.Tx) }
+                PayRow("JUMLAH") { Text("Ubah jumlah cendol, 1 Cendol = Rp5.000", fontSize = 13.sp, color = Nn.Tx) }
             }
             PayRow("PESAN", hot = true) {
                 if (code == null) Text("Memuat ID kamu…", fontSize = 13.sp, color = Nn.Mu)
