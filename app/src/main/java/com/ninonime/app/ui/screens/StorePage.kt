@@ -6,6 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -71,7 +74,53 @@ internal fun StorePage() {
     if (Wallet.shop.isEmpty()) Text("Memuat store…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEach { f -> ShopTile(f, lv.color, lv.lv, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
+        items.forEach { f -> StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
     }
     Text("Item bertanda Trakteer tidak dijual dengan koin. Kirim dukungan lewat kartu Traktir NinoNime, lalu developer mengaktifkannya untuk akunmu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+}
+
+/** Satu paket di Store: pratinjau bingkai avatar, bubble chat, nameplate, dan label rank dengan tema yang sama. */
+@Composable
+private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, rank: String, busy: Boolean, onClick: () -> Unit) {
+    val owned = f.id in Wallet.owned
+    val using = Wallet.frame == f.id
+    val locked = f.premium && !owned
+    val price = f.price.takeIf { !f.premium && !owned }
+    val sub = if (f.premium) (if (owned) "Pendukung Trakteer" else "Khusus pendukung Trakteer") else if (owned) "Dimiliki" else "${f.price} koin"
+    val idx = Sov.themeOf(f.id).takeIf { it >= 0 } ?: Frames.tierOf(lv)
+    val p = Account.profile
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.padding(frameMargin(f.id, Frames.tierOf(lv), 56.dp)).size(64.dp).frameRing(f.id, rankColor, Frames.tierOf(lv)).padding(4.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+                    val ini = (p?.name?.takeIf { it.isNotBlank() } ?: Account.displayName).take(1).uppercase().ifEmpty { "?" }
+                    Text(ini, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                    p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxWidth().height(56.dp)) }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(f.name, style = MaterialTheme.typography.titleSmall)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = if (locked) Nn.Gold else Nn.Mu)
+            }
+            when {
+                using -> Text("Dipakai", color = Nn.Ok, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                locked -> {}
+                busy -> androidx.compose.material3.CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                owned -> DevBtn("Pakai", Nn.Gold, onClick)
+                price != null -> DevBtn("Beli · $price", if (Wallet.coins >= price) Nn.Gold else Nn.Mu, onClick)
+            }
+        }
+        // pratinjau tema yang sama untuk bubble chat, nameplate, dan label rank
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.chatFrame(idx).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("Halo semuanya!", fontSize = 13.sp, color = Nn.Tx)
+                Text("12.00", fontSize = 9.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val has = Sov.supported && Sov.nameplateRes(idx) != 0
+            Text("Kamu", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.nameplate(idx).padding(horizontal = if (has) 10.dp else 0.dp, vertical = if (has) 3.dp else 0.dp))
+            RankPlate(rank, idx, Modifier.weight(1f, fill = false).height(24.dp))
+        }
+    }
 }
