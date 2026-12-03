@@ -165,8 +165,11 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         com.ninonime.app.ui.player.Pip.onModeChanged(isInPictureInPictureMode)
+        // keluar dari PiP padahal aplikasi tidak tampil lagi = jendela PiP ditutup (tombol X) → jeda
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) com.ninonime.app.ui.player.PlayerHost.onBackground()
     }
-    override fun onStop() { super.onStop(); if (!isInPictureInPictureMode) com.ninonime.app.ui.player.PlayerHost.onBackground() }
+    // onStop saat PiP aktif = jendela PiP ditutup (X) atau layar mati; masuk PiP / kembali dari PiP tidak pernah menghentikan aktivitas
+    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
@@ -243,7 +246,7 @@ fun App() {
 
     // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
-    val barHide by animateFloatAsState(if (route == "admin" || inDetail || (route == Tab.Akun.route && AkunStore.page in setOf("level", "recap"))) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    val barHide by animateFloatAsState(if (route == "admin" || inDetail || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar

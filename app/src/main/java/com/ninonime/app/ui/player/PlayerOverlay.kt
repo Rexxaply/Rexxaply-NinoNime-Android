@@ -65,6 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.lerp as dpLerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -98,8 +101,10 @@ fun PlayerOverlay() {
     // sakelar 18+ dimatikan selagi memutar judul 18+ → pemutar ditutup seketika
     LaunchedEffect(MatureMode.show) { if (a.category == ContentCategory.MATURE && !MatureMode.show) PlayerHost.close() }
     FullscreenEffect(ctx.activity())
+    LaunchedEffect(PlayerHost.fullscreen) { if (!PlayerHost.fullscreen) PlayerHost.locked = false }
     BackHandler(enabled = mode == PlayerHost.Mode.FULL || PlayerHost.fullscreen) {
         when {
+            PlayerHost.locked -> Unit
             PlayerHost.webCustom != null -> PlayerHost.webCustomHide?.invoke()
             PlayerHost.fullscreen -> PlayerHost.fullscreen = false
             else -> PlayerHost.minimize()
@@ -114,54 +119,70 @@ fun PlayerOverlay() {
         val wide = isWideWindow()
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navB = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val miniW = min(260.dp, maxWidth * 0.56f)
-        val tx: Dp; val ty: Dp; val tw: Dp; val th: Dp
-        when {
-            full -> { tx = 0.dp; ty = 0.dp; tw = maxWidth; th = maxHeight }
-            mode == PlayerHost.Mode.FULL && wide -> { tw = maxWidth * 0.62f; th = tw * 9f / 16f; tx = 20.dp; ty = top + 16.dp }
-            mode == PlayerHost.Mode.FULL -> { tw = maxWidth; th = maxWidth * 9f / 16f; tx = 0.dp; ty = top }
-            else -> { tw = miniW; th = miniW * 9f / 16f; tx = maxWidth - miniW - 12.dp; ty = maxHeight - th - MINI_BAR - 104.dp - navB }
-        }
-        val spec = if (full) snap<Dp>() else spring<Dp>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
-        val x by animateDpAsState(tx, spec, label = "px"); val y by animateDpAsState(ty, spec, label = "py")
-        val w by animateDpAsState(tw, spec, label = "pw"); val h by animateDpAsState(th, spec, label = "ph")
-        val mini = mode == PlayerHost.Mode.MINI && !full
         val mw = maxWidth; val mh = maxHeight
+        val miniW = min(260.dp, mw * 0.56f); val miniH = miniW * 9f / 16f
+        // dua persegi tujuan: halaman pemutar (F) dan mini (M). p = 0 → F, p = 1 → M; saat diseret, p mengikuti jari (lihat pullToMinimize)
+        val fx: Dp; val fy: Dp; val fw: Dp; val fh: Dp
+        if (wide) { fw = mw * 0.62f; fh = fw * 9f / 16f; fx = 20.dp; fy = top + 16.dp } else { fw = mw; fh = mw * 9f / 16f; fx = 0.dp; fy = top }
+        val mx = mw - miniW - 12.dp; val my = mh - miniH - MINI_BAR - 104.dp - navB
+        val prog = remember { Animatable(if (mode == PlayerHost.Mode.MINI) 1f else 0f) }
+        LaunchedEffect(mode) { prog.animateTo(if (mode == PlayerHost.Mode.MINI) 1f else 0f, spring(1f, Spring.StiffnessMediumLow)) }
+        val fsA = remember { Animatable(if (full) 1f else 0f) }
+        LaunchedEffect(full) { if (full) fsA.snapTo(1f) else fsA.animateTo(0f, spring(1f, Spring.StiffnessMediumLow)) }
+        val p = prog.value; val fs = fsA.value
+        val x = dpLerp(dpLerp(fx, mx, p), 0.dp, fs); val y = dpLerp(dpLerp(fy, my, p), 0.dp, fs)
+        val w = dpLerp(dpLerp(fw, miniW, p), mw, fs); val h = dpLerp(dpLerp(fh, miniH, p), mh, fs)
+        val mini = mode == PlayerHost.Mode.MINI && !full
 
-        // mini-player bisa digeser: offset relatif terhadap posisi bawaan (kanan-bawah), ditahan di dalam layar & menempel ke sisi terdekat saat dilepas
+        // mini-player bisa digeser: offset relatif terhadap posisi bawaan (kanan-bawah); menempel ke sisi terdekat, atau menyelip ke samping
         val dens = LocalDensity.current
         val scope = rememberCoroutineScope()
         val dxA = remember { Animatable(0f) }; val dyA = remember { Animatable(0f) }
-        val edge = with(dens) { 8.dp.toPx() }
-        val minDx = edge - with(dens) { tx.toPx() }; val maxDx = with(dens) { (mw - tw).toPx() } - edge - with(dens) { tx.toPx() }
-        val minDy = with(dens) { top.toPx() } - with(dens) { ty.toPx() }
-        val maxDy = with(dens) { (mh - th - MINI_BAR - navB).toPx() } - edge - with(dens) { ty.toPx() }
-        val dragMod = Modifier.pointerInput(minDx, maxDx, minDy, maxDy) {
-            detectDragGestures(
-                onDrag = { c, d ->
-                    c.consume()
-                    scope.launch { dxA.snapTo((dxA.value + d.x).coerceIn(minDx, maxDx)); dyA.snapTo((dyA.value + d.y).coerceIn(minDy, maxDy)) }
-                },
-                onDragEnd = {
-                    scope.launch { dxA.animateTo(if (dxA.value > (minDx + maxDx) / 2f) maxDx else minDx, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) }
-                },
-            )
-        }
-        val ox = if (mini) with(dens) { dxA.value.toDp() } else 0.dp
-        val oy = if (mini) with(dens) { dyA.value.toDp() } else 0.dp
+        val edge = with(dens) { 8.dp.toPx() }; val tab = 28.dp
+        val mxPx = with(dens) { mx.toPx() }; val myPx = with(dens) { my.toPx() }
+        val bounds = MiniBounds(
+            minDx = edge - mxPx, maxDx = with(dens) { (mw - miniW).toPx() } - edge - mxPx,
+            minDy = with(dens) { top.toPx() } - myPx, maxDy = with(dens) { (mh - miniH - MINI_BAR - navB).toPx() } - edge - myPx,
+            w = with(dens) { miniW.toPx() },
+        )
+        fun dockDx(side: Int) = with(dens) { if (side > 0) (mw - tab).toPx() - mxPx else (tab - miniW).toPx() - mxPx }
+        val dock = PlayerHost.docked
+        // halaman pemutar dibuka lagi dari kondisi menyelip → kembalikan ke dalam layar agar mini berikutnya tidak di luar
+        LaunchedEffect(mode) { if (mode == PlayerHost.Mode.FULL) dxA.snapTo(dxA.value.coerceIn(bounds.minDx, bounds.maxDx)) }
+        val dragMod = Modifier.miniDrag(
+            bounds, dxA, dyA, scope,
+            onDock = { side -> PlayerHost.docked = side; scope.launch { dxA.animateTo(dockDx(side), spring(1f, Spring.StiffnessMediumLow)) } },
+            onExpand = { PlayerHost.expand() },
+        )
+        val ox = with(dens) { dxA.value.toDp() } * p
+        val oy = with(dens) { dyA.value.toDp() } * p
 
-        // halaman pemutar (di bawah video); menahan sentuhan supaya layar di belakangnya tidak ikut tersentuh
-        if (mode == PlayerHost.Mode.FULL && !full) Box(Modifier.fillMaxSize().background(Nn.Bg).clickable(noRipple, null) {}) {
-            if (wide) InfoPanel(Modifier.offset(x = tx + tw + 20.dp, y = top + 16.dp).width(mw - tw - 60.dp).height(mh - top - 16.dp - navB))
-            else InfoPanel(Modifier.offset(y = ty + th).fillMaxWidth().height(mh - ty - th))
+        // seret turun di video / judul (HP) atau di video (tablet) = mengecil ke mini mengikuti jari
+        val pull = if (mode == PlayerHost.Mode.FULL && !full) Modifier.pullToMinimize(
+            startArea = { o ->
+                val fyPx = with(dens) { fy.toPx() }; val fxPx = with(dens) { fx.toPx() }
+                val bottom = fyPx + with(dens) { fh.toPx() } + if (wide) 0f else with(dens) { 76.dp.toPx() }
+                o.y in fyPx..bottom && o.x >= fxPx && o.x <= fxPx + with(dens) { fw.toPx() }
+            },
+            travelPx = (myPx - with(dens) { fy.toPx() }) * 0.75f, prog = prog, scope = scope, onMinimize = { PlayerHost.minimize() },
+        ) else Modifier
+
+        Box(Modifier.fillMaxSize().then(pull)) {
+        // halaman pemutar (di bawah video); menahan sentuhan supaya layar di belakangnya tidak ikut tersentuh; memudar saat mengecil
+        if ((mode == PlayerHost.Mode.FULL || p > 0.001f) && !full) Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 1.3f).coerceIn(0f, 1f); translationY = p * 40.dp.toPx() }.background(Nn.Bg)
+                .then(if (mode == PlayerHost.Mode.FULL) Modifier.clickable(noRipple, null) {} else Modifier),
+        ) {
+            if (wide) InfoPanel(Modifier.offset(x = fx + fw + 20.dp, y = top + 16.dp).width(mw - fw - 60.dp).height(mh - top - 16.dp - navB))
+            else InfoPanel(Modifier.offset(y = fy + fh).fillMaxWidth().height(mh - fy - fh))
         }
         if (full) Box(Modifier.fillMaxSize().background(Color.Black).clickable(noRipple, null) {})
 
         // permukaan video (selalu di posisi komposisi yang sama)
+        val corner = 14.dp * p * (1f - fs)
+        val vShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomStart = 0.dp, bottomEnd = 0.dp)
         Box(
-            Modifier.offset(x + ox, y + oy).size(w, h)
-                .then(if (mini) Modifier.shadow(14.dp, RoundedCornerShape(14.dp, 14.dp, 0.dp, 0.dp)).clip(RoundedCornerShape(14.dp, 14.dp, 0.dp, 0.dp)) else Modifier)
-                .background(Color.Black),
+            Modifier.offset(x + ox, y + oy).size(w, h).shadow(14.dp * p * (1f - fs), vShape).clip(vShape).background(Color.Black),
         ) {
             VideoSurface()
             val err = PlayerHost.error
@@ -169,16 +190,33 @@ fun PlayerOverlay() {
                 pip -> Unit
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
-                    PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true })
-                    if (err != null) PlayerError(err) { serverSheet = true }
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true })
+                    }
+                    if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
             }
             if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
         }
-        if (mini) MiniBar(Modifier.offset(x + ox, y + oy + h).width(w), dragMod)
+        if (!full && (mini || p > 0.35f)) MiniBar(
+            Modifier.offset(x + ox, y + oy + h).width(w).graphicsLayer { alpha = ((p - 0.4f) * 1.7f).coerceIn(0f, 1f) }, dragMod,
+        )
+        // menyelip ke samping: hanya gagang kecil yang terlihat; ketuk = keluar lagi, video tetap berjalan
+        if (mini && dock != 0) Box(
+            Modifier.offset(x + ox, y + oy).size(w, h + MINI_BAR).clip(RoundedCornerShape(14.dp)).background(Nn.S2.copy(alpha = .82f))
+                .clickable(noRipple, null) {
+                    PlayerHost.docked = 0
+                    scope.launch { dxA.animateTo(if (dock > 0) bounds.maxDx else bounds.minDx, spring(0.8f, Spring.StiffnessMediumLow)) }
+                },
+        ) {
+            Box(Modifier.align(if (dock > 0) Alignment.CenterStart else Alignment.CenterEnd).width(tab).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("down", 2.6f), "Tampilkan pemutar", tint = Nn.Tx, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (dock > 0) 90f else -90f })
+            }
+        }
 
         // layar penuh milik halaman embed (video HTML5 di WebView)
         PlayerHost.webCustom?.let { v -> AndroidView(factory = { v }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
+        }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }

@@ -78,12 +78,16 @@ internal fun ProfilSection() {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("star", "Store", "Semua item berbayar · ${Wallet.coins} koin", "Buka") { AkunStore.page = "store" }
+        ProfRow("star", "Store", "Beli bingkai & gaya chat · ${Wallet.coins} koin", "Buka") { AkunStore.page = "store" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("star", "Bingkai avatar", frameLabel() + " · ${Wallet.coins} koin", "Atur") { AkunStore.page = "frame" }
+        ProfRow("star", "Bingkai avatar", "Custom avatar · " + frameLabel(), "Atur") { AkunStore.page = "frame" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("star", "Tampilan chat", "Bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
+        ProfRow("star", "Tampilan chat", "Custom chat · bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
     }
+    Text(
+        "Koin didapat dari bonus harian. Tukar di Store dengan bingkai avatar dan gaya chat (bubble, nameplate, label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
+    )
     if (askName) UsernameDialog(onDone = { askName = false })
 }
 

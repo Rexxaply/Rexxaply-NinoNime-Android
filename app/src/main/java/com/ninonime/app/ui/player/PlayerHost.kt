@@ -48,9 +48,13 @@ object PlayerHost {
 
     var mode by mutableStateOf(Mode.HIDDEN); private set
     var fullscreen by mutableStateOf(false)
+    /** Kunci layar penuh: semua sentuhan & tombol Kembali diabaikan sampai gembok dibuka. */
+    var locked by mutableStateOf(false)
     /** Kendali pemutar sedang tampil; di layar penuh bilah status ikut muncul/hilang bersamanya. */
     var controlsShown by mutableStateOf(true)
     var inPip by mutableStateOf(false)
+    /** Mini-player disembunyikan ke samping (-1 kiri, 1 kanan, 0 tidak): hanya gagangnya yang terlihat; video tetap berjalan. */
+    var docked by mutableIntStateOf(0)
 
     var anime by mutableStateOf<Anime?>(null); private set
     var episode by mutableIntStateOf(0); private set
@@ -123,7 +127,7 @@ object PlayerHost {
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
         saveProgress()
         anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
-        mode = Mode.FULL
+        mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); qualities = emptyList(); quality = 0
         posMs = 0; durMs = 0
         exo?.stop(); exo?.clearMediaItems()
@@ -191,11 +195,11 @@ object PlayerHost {
         loadJob?.cancel(); tickJob?.cancel()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
-        mode = Mode.HIDDEN; fullscreen = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
+        mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
         Pip.update()
     }
-    fun minimize() { if (mode == Mode.FULL) { fullscreen = false; mode = Mode.MINI } }
-    fun expand() { if (mode == Mode.MINI) mode = Mode.FULL }
+    fun minimize() { if (mode == Mode.FULL) { fullscreen = false; docked = 0; mode = Mode.MINI } }
+    fun expand() { if (mode == Mode.MINI) { docked = 0; mode = Mode.FULL } }
 
     // ---------------------------------------------------------------- kendali
     fun toggle() { val e = exo ?: return; if (e.isPlaying) e.pause() else { if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }

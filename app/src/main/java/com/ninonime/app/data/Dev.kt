@@ -74,15 +74,15 @@ object Dev {
     suspend fun restricted(): List<Restricted> = rows(Supa.rpc("nn_mod_restricted")).map { Restricted(it.s("user_id").orEmpty(), it.s("name") ?: "Pengguna", it.b("banned"), it.s("muted_until")) }
 
     // ---- pendukung Trakteer: bingkai premium & koin ----
-    data class Grant(val username: String, val frame: String, val createdAt: String?)
+    data class Grant(val who: String, val frame: String, val createdAt: String?)
 
     private fun msg(r: JsonElement?, ok: String): String {
         val o = r as? JsonObject
         return if (o?.b("ok") == true) ok else (o?.s("error") ?: "Gagal.")
     }
-    suspend fun grantFrame(username: String, frame: String, on: Boolean): String =
-        msg(Supa.rpc("nn_frame_grant", buildJsonObject { put("p_username", username.trim().removePrefix("@")); put("p_frame", frame); put("p_on", on) }), if (on) "Bingkai diberikan" else "Bingkai dicabut")
-    suspend fun grantCoins(username: String, amount: Int): String =
-        msg(Supa.rpc("nn_coin_grant", buildJsonObject { put("p_username", username.trim().removePrefix("@")); put("p_amount", amount) }), "Koin ditambahkan")
-    suspend fun grants(): List<Grant> = rows(Supa.rpc("nn_frame_grants")).map { Grant(it.s("username") ?: "?", it.s("frame_id").orEmpty(), it.s("created_at")) }
+    suspend fun grantFrame(email: String, frame: String, on: Boolean): String =
+        msg(Supa.rpc("nn_frame_grant", buildJsonObject { put("p_username", email.trim()); put("p_frame", frame); put("p_on", on) }), if (on) "Bingkai diberikan" else "Bingkai dicabut")
+    suspend fun grantCoins(email: String, amount: Int): String =
+        msg(Supa.rpc("nn_coin_grant", buildJsonObject { put("p_username", email.trim()); put("p_amount", amount) }), "Koin ditambahkan")
+    suspend fun grants(): List<Grant> = rows(Supa.rpc("nn_frame_grants")).map { Grant(it.s("email") ?: it.s("username") ?: "?", it.s("frame_id").orEmpty(), it.s("created_at")) }
 }

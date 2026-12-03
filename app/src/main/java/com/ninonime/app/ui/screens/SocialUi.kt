@@ -137,7 +137,7 @@ private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0) {
+fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0, lockRoom: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var room by remember(a.id) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
@@ -227,11 +227,12 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Komentar", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
-            val n = counts.values.sum()
+            val n = if (lockRoom) counts[room] ?: 0 else counts.values.sum()
             if (n > 0) Text("($n)", color = Nn.Mu, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
         val rooms = remember(totalEps, startRoom) { (0..maxOf(totalEps, startRoom)).toList() }
-        LazyRow(state = rememberLazyListState((room - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // lockRoom: ruang dikunci ke satu episode (pemutar) → deretan "Anime / Eps N" disembunyikan
+        if (!lockRoom) LazyRow(state = rememberLazyListState((room - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rooms, key = { it }) { r ->
                 val on = r == room
                 val shape = RoundedCornerShape(12.dp)

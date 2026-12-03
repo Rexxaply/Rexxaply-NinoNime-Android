@@ -49,6 +49,7 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Profile
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.Updater
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
@@ -57,7 +58,11 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
 /** Halaman turunan dari Akun (seperti #/p/<nama> di versi web): level, akun, ganti password, tentang, privasi, ketentuan. null = daftar Akun. */
-internal object AkunStore { var page by mutableStateOf<String?>(null) }
+internal object AkunStore {
+    var page by mutableStateOf<String?>(null)
+    /** Halaman tujuan saat Kembali dari Rekap: "level" bila dibuka dari Level & Rank, null (Akun) bila dari panel Tontonanmu. */
+    var recapBack: String? = "level"
+}
 
 /** Kerangka halaman turunan: judul + tombol kembali; tombol kembali sistem juga menutupnya. */
 @Composable
@@ -71,7 +76,8 @@ private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ()
             Text(title, style = MaterialTheme.typography.titleLarge)
         }
         content()
-        Spacer(Modifier.height(130.dp))
+        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -101,7 +107,9 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
     val back = { AkunStore.page = if (name == "pass") "akun" else null }
     when (name) {
         "level" -> PageFrameFixed("Level & Rank", back) { LevelPage() }
-        "recap" -> RecapPage { AkunStore.page = "level" }
+        "recap" -> RecapPage { AkunStore.page = AkunStore.recapBack }
+        "backup" -> PageFrameFixed("Backup data offline", back) { BackupPage() }
+        "restore" -> PageFrameFixed("Pulihkan data", back) { RestorePage() }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
         "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
@@ -238,6 +246,8 @@ private fun AboutPage() {
         }
     }
     Spacer(Modifier.height(12.dp))
+    UpdateBlock()
+    Spacer(Modifier.height(12.dp))
     Group {
         InfoRow("tv", "Data anime", "MyAnimeList lewat Jikan · jam tayang dalam WIB")
         Divider()
@@ -249,6 +259,35 @@ private fun AboutPage() {
         Text("NinoNime tidak menyimpan atau mengunggah video. Tombol tonton hanya membuka layanan resmi. Hak cipta tiap karya milik pemiliknya.", style = MaterialTheme.typography.bodySmall)
     }
     Text("Dibuat dengan ♥ oleh Rexxaply\n© 2026 NinoNime", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+}
+
+/** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol ke halaman unduhan). */
+@Composable
+private fun UpdateBlock() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val u = Updater.latest
+    if (u != null) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Red.copy(alpha = .55f), RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Pembaruan tersedia", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(u.kind, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Nn.RedT, modifier = Modifier.clip(CircleShape).background(Color(0x29E50914)).padding(horizontal = 10.dp, vertical = 3.dp))
+            }
+            Text("Versi ${u.version} · kamu memakai ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
+            for (n in u.notes.take(5)) Text("•  $n", style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
+            NnButton("Perbarui sekarang", {
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }, Modifier.fillMaxWidth())
+            Text("Unduh lalu pasang menimpa aplikasi ini. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+    Group {
+        InfoRow("refresh", if (busy) "Memeriksa…" else "Periksa pembaruan", "Versi ${BuildConfig.VERSION_NAME}") {
+            if (!busy) { busy = true; scope.launch { val m = Updater.check(manual = true); busy = false; if (m != null) Toast.makeText(ctx, m, Toast.LENGTH_LONG).show() } }
+        }
+    }
 }
 
 private const val DOC_UPDATED = "26 November 2026"

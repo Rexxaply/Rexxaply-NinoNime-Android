@@ -52,7 +52,7 @@ internal fun DevSupport() {
 
     DevHead("Pendukung Trakteer")
     DevCard {
-        NnField("Username pendukung", user, { user = it.lowercase().trim().take(21) }, placeholder = "username tanpa @")
+        NnField("Email pendukung", user, { user = it.trim().take(80) }, placeholder = "email akun pendukung", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
         Text("Pilih bingkai (★ = khusus Trakteer)", style = MaterialTheme.typography.labelMedium, color = Nn.Mu)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (frames.isEmpty()) Text("Memuat daftar bingkai…", style = MaterialTheme.typography.bodySmall)
@@ -63,22 +63,22 @@ internal fun DevSupport() {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DevBtn("Berikan bingkai", Nn.Gold) { if (user.isBlank()) toast("Isi username dulu") else run { Dev.grantFrame(user, frame, true) } }
-            DevBtn("Cabut", Nn.RedT) { if (user.isBlank()) toast("Isi username dulu") else run { Dev.grantFrame(user, frame, false) } }
+            DevBtn("Berikan bingkai", Nn.Gold) { if (!user.contains('@')) toast("Isi email yang valid dulu") else run { Dev.grantFrame(user, frame, true) } }
+            DevBtn("Cabut", Nn.RedT) { if (!user.contains('@')) toast("Isi email yang valid dulu") else run { Dev.grantFrame(user, frame, false) } }
         }
     }
     DevHead("Tambah koin")
     DevCard {
         NnField("Jumlah koin", coins, { coins = it.filter { c -> c.isDigit() || c == '-' }.take(6) }, placeholder = "contoh 500", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
-        DevBtn("Tambahkan ke @${user.ifBlank { "…" }}", Nn.Gold) {
+        DevBtn("Tambahkan ke ${user.ifBlank { "…" }}", Nn.Gold) {
             val n = coins.toIntOrNull()
-            if (user.isBlank() || n == null || n == 0) toast("Isi username dan jumlah koin") else run { Dev.grantCoins(user, n) }
+            if (!user.contains('@') || n == null || n == 0) toast("Isi email dan jumlah koin") else run { Dev.grantCoins(user, n) }
         }
         Text("Gunakan angka negatif untuk mengurangi. Pemberian dicatat di log koin server.", style = MaterialTheme.typography.bodySmall)
     }
     DevHead("Bingkai Trakteer terbaru")
     if (list.isEmpty()) DevCard { Text("Belum ada.", style = MaterialTheme.typography.bodySmall) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        list.forEach { g -> DevCard { Row { Text("@${g.username}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${nameOf(g.frame)} · ${fmtWhen(g.createdAt)}", fontSize = 12.sp, color = Nn.Mu) } } }
+        list.forEach { g -> DevCard { Row { Text(g.who, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${nameOf(g.frame)} · ${fmtWhen(g.createdAt)}", fontSize = 12.sp, color = Nn.Mu) } } }
     }
 }

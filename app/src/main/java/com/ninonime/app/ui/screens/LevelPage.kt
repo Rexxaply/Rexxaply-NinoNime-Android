@@ -212,7 +212,7 @@ private fun Summary() {
     // rekap tontonan (halaman sendiri, seperti rekap bacaan di Ninokuu)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp))
-            .clickable { AkunStore.page = "recap" }.padding(14.dp),
+            .clickable { AkunStore.recapBack = "level"; AkunStore.page = "recap" }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF4F8CFF), Color(0xFF2F6BE0)))), contentAlignment = Alignment.Center) {

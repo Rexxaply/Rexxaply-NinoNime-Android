@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.Updater
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -68,7 +69,7 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         ProfileCard { AkunStore.page = "level" }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("user", Nn.Gold, "Akun", "Username · email · password") { AkunStore.page = "akun" }
+            KpRow("user", Nn.Gold, "Akun", "Username · Store · bingkai avatar · tampilan chat · email · password") { AkunStore.page = "akun" }
         }
         if (Account.isAdmin) {
             Section("Developer")
@@ -91,6 +92,8 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
             KpRow("star", Nn.Gold, "Level & Rank", "${lvi.rank} · Lv ${lvi.lv} · dari akun Ninokuu") { AkunStore.page = "level" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("cal", Nn.Gold, "Rekap tontonan", "Mingguan · bulanan · tahunan · bagikan sebagai gambar") { AkunStore.recapBack = null; AkunStore.page = "recap" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.entries.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
         if (com.ninonime.app.ui.nav.isTablet()) {
@@ -111,29 +114,14 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             }
         }
         }
-        Section("Aplikasi")
-        var cekUpd by remember { mutableStateOf(false) }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)
-                .clickable(enabled = !cekUpd) {
-                    cekUpd = true
-                    scope.launch {
-                        val msg = com.ninonime.app.data.Updater.check(manual = true)
-                        cekUpd = false
-                        if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                    }
-                }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
-            Text(if (cekUpd) "Memeriksa…" else "Periksa pembaruan", style = MaterialTheme.typography.titleSmall)
-        }
-        BackupSection()
+        DataSection()
         Section("Dukungan")
         TrakteerCard()
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("info", Nn.Gold, "Tentang aplikasi", "Versi ${BuildConfig.VERSION_NAME}") { AkunStore.page = "about" }
+            KpRow("info", Nn.Gold, "Tentang aplikasi",
+                Updater.latest?.let { "Pembaruan ${it.version} tersedia · kamu memakai ${BuildConfig.VERSION_NAME}" } ?: "Versi ${BuildConfig.VERSION_NAME} · periksa pembaruan",
+                badge = Updater.latest != null) { AkunStore.page = "about" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("shield", Nn.Gold, "Kebijakan privasi", "") { AkunStore.page = "privacy" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
@@ -165,7 +153,7 @@ private fun Section(t: String) {
 
 
 @Composable
-private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, onClick: () -> Unit) {
+private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, badge: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -173,8 +161,10 @@ private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger:
         Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (danger) Nn.RedT else Nn.Tx)
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = if (badge) Nn.RedT else Color.Unspecified)
         }
+        if (badge) Text("BARU", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
+            modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         if (!danger) Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
 }

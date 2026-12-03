@@ -24,6 +24,10 @@ object Updater {
     var offer by mutableStateOf<UpdateInfo?>(null)
         private set
 
+    /** Rilis terbaru yang lebih baru dari aplikasi ini (tetap terisi walau banner ditutup); dipakai badge "Tentang aplikasi". */
+    var latest by mutableStateOf<UpdateInfo?>(null)
+        private set
+
     private fun nums(v: String) = Regex("""\d+""").findAll(v.substringBefore('-')).map { it.value.toInt() }.toList()
     /** true bila a lebih baru dari b (bandingkan angka versi; akhiran -dev diabaikan). */
     fun newer(a: String, b: String): Boolean {
@@ -75,8 +79,10 @@ object Updater {
         last = System.currentTimeMillis()
         val info = runCatching { withContext(Dispatchers.IO) { fetch() } }.getOrNull()
             ?: return if (manual) "Tidak bisa memeriksa pembaruan. Periksa koneksi internet." else null
-        if (!newer(info.version, BuildConfig.VERSION_NAME)) return if (manual) "Kamu sudah memakai versi terbaru (${BuildConfig.VERSION_NAME})." else null
-        if (!manual && later == info.version) return null
+        if (!newer(info.version, BuildConfig.VERSION_NAME)) { latest = null; return if (manual) "Kamu sudah memakai versi terbaru (${BuildConfig.VERSION_NAME})." else null }
+        latest = info
+        if (manual) return "Pembaruan ${info.version} tersedia."
+        if (later == info.version) return null
         offer = info
         return null
     }

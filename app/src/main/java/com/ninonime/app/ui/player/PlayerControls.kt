@@ -70,6 +70,7 @@ internal object PIcons {
         "server" to listOf("M4 5h16v5H4z", "M4 14h16v5H4z", "M7.5 7.5h.01", "M7.5 16.5h.01"),
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
+        "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
     )
     private val cache = HashMap<String, ImageVector>()
     fun get(name: String, w: Float = 2f): ImageVector = cache.getOrPut("$name/$w") {
@@ -121,6 +122,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         TopRow(full, onServer, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
+    if (full && PlayerHost.locked) { LockedLayer(); return }
     Box(Modifier.fillMaxSize().clickable(noRipple, null) { setShown(!shown); poke++ }) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
@@ -133,10 +135,30 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
                 BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
+                if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
+                    CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
+                }
             }
         }
         if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
+    }
+}
+
+/** Layar penuh terkunci: sentuhan apa pun tidak berefek selain memunculkan gembok sebentar; ketuk gembok = buka kunci. */
+@Composable
+private fun LockedLayer() {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(show) { if (show) { delay(2500); show = false } }
+    Box(Modifier.fillMaxSize().clickable(noRipple, null) { show = true }) {
+        AnimatedVisibility(show, modifier = Modifier.align(Alignment.CenterStart).padding(start = 22.dp), enter = fadeIn(), exit = fadeOut()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x99000000)).clickable { PlayerHost.locked = false }, contentAlignment = Alignment.Center) {
+                    Icon(NnIcons.get("lock", 2.4f), "Buka kunci", tint = Nn.Gold, modifier = Modifier.size(24.dp))
+                }
+                Text("Buka kunci", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
     }
 }
 
