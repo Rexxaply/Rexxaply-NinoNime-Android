@@ -141,12 +141,6 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
             )
         },
     ) {
-        flash?.let { (fwd, _) ->
-            Box(Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 56.dp)) {
-                Text(if (fwd) "+5 dtk" else "−5 dtk", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x66000000)).padding(horizontal = 14.dp, vertical = 8.dp))
-            }
-        }
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
                 TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
@@ -163,8 +157,44 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                 }
             }
         }
+        // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
+        flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
         if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
+    }
+}
+
+/**
+ * Animasi ketuk-2x ala pemutar modern: separuh layar yang diketuk menyala lembut (bentuk setengah lingkaran dari tepi dalam),
+ * tiga panah menyala berurutan ke arah lompatan, dan label "+5 dtk" muncul. Di mode halaman (bukan layar penuh) label naik ke atas
+ * supaya tidak tertutup tombol ±5 di tengah. Ulangan ketuk (penanda [n] berubah) memulai animasi dari awal.
+ */
+@Composable
+private fun SeekFlash(fwd: Boolean, n: Int, full: Boolean, modifier: Modifier) {
+    val t = remember(n) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(n) { t.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
+    val p = t.value
+    // masuk cepat (0–18 %), bertahan, lalu memudar (68–100 %)
+    val env = if (p < .18f) p / .18f else if (p < .68f) 1f else ((1f - p) / .32f).coerceIn(0f, 1f)
+    val shape = if (fwd) RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50) else RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+    Box(modifier.fillMaxHeight().fillMaxWidth(.5f).clip(shape).background(Color.White.copy(alpha = .16f * env)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(bottom = if (full) 0.dp else 56.dp).graphicsLayer { translationX = (if (fwd) 1 else -1) * 10.dp.toPx() * (1f - env) },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                repeat(3) { i ->
+                    // panah menyala berurutan menurut arah
+                    val k = if (fwd) i else 2 - i
+                    val a = ((p - k * .14f) / .2f).coerceIn(0f, 1f) * env
+                    Icon(
+                        NnIcons.get("chev", 2.6f), null, tint = Color.White.copy(alpha = a),
+                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (fwd) 0f else 180f },
+                    )
+                }
+            }
+            Text(if (fwd) "+5 dtk" else "−5 dtk", color = Color.White.copy(alpha = env), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
