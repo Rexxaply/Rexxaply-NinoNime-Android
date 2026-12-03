@@ -107,7 +107,7 @@ fun SideRail(
             .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(34.dp)
+        val shape = RoundedCornerShape(OUTER_R)
         var pos by remember { mutableStateOf(Offset.Zero) }
         val glass = Build.VERSION.SDK_INT >= 31
         Box(
@@ -141,8 +141,8 @@ fun SideRail(
                 if (current != null) Box(
                     Modifier.offset(y = y).height(TAB_H).fillMaxWidth()
                         .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
-                        .clip(RoundedCornerShape(24.dp)).background(Color(0x29E0242B))
-                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(24.dp)),
+                        .clip(RoundedCornerShape(INNER_R)).background(Color(0x29E0242B))
+                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(INNER_R)),
                 )
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                     for ((i, t) in tabs.withIndex()) {

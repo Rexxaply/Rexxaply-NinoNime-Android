@@ -79,6 +79,10 @@ enum class Tab(val route: String, val icon: String, val label: String) {
  * [collapsed] = bilah ringkas gaya Ninokuu (body.nav-min): kapsul menyempit jadi 1 tombol bulat berisi ikon tab aktif,
  * tab lain memudar & mengecil. Mengetuk tombol itu memanggil [onExpand]. Hanya transform/alpha yang dianimasikan.
  */
+/** Sudut konsentris: lengkung dalam = lengkung luar − jarak tepi (6dp), sehingga penanda tab sejajar dengan kapsul bilah. */
+internal val OUTER_R = 34.dp
+internal val INNER_R = OUTER_R - 6.dp
+
 @Composable
 fun BottomBar(
     current: Tab?, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier,
@@ -101,7 +105,7 @@ fun BottomBar(
         contentAlignment = Alignment.Center,
     ) {
         val full = minOf(maxWidth, 520.dp)
-        val shape = RoundedCornerShape(34.dp)
+        val shape = RoundedCornerShape(OUTER_R)
         var pillPos by remember { mutableStateOf(Offset.Zero) }
         val glass = Build.VERSION.SDK_INT >= 31                      // blur latar hanya ada di Android 12+; di bawahnya latar lebih pekat
         Box(
@@ -144,9 +148,9 @@ fun BottomBar(
                             .width(tw)
                             .fillMaxHeight()
                             .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(INNER_R))
                             .background(Color(0x29E0242B))
-                            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(24.dp)),
+                            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(INNER_R)),
                     )
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {

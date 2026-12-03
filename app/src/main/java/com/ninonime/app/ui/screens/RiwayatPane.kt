@@ -150,7 +150,7 @@ private fun ago(e: WatchEntry): String {
 }
 
 @Composable
-private fun HistorySearch(q: String, onChange: (String) -> Unit) {
+internal fun HistorySearch(q: String, hint: String = "Cari di riwayat", onChange: (String) -> Unit) {
     androidx.compose.foundation.text.BasicTextField(
         value = q, onValueChange = onChange, singleLine = true,
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = Nn.Tx),
@@ -161,7 +161,7 @@ private fun HistorySearch(q: String, onChange: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text("Cari di riwayat", color = Nn.Mu, fontSize = 15.sp); inner() }
+                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 15.sp); inner() }
             }
         },
     )

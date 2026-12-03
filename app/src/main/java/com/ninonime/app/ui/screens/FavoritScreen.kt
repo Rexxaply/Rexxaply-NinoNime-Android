@@ -135,7 +135,8 @@ private fun KoleksiPane() {
         }
     }
     val newCount = rows.count { it.ep?.rows?.firstOrNull()?.isNew == true }
-    val shown = rows.filter { matches(it.s, f) }.let { l ->
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val shown = rows.filter { matches(it.s, f) && (q.isBlank() || it.a.title.contains(q.trim(), true) || it.a.alt.contains(q.trim(), true)) }.let { l ->
         when (FavStore.sort) {
             "az" -> l.sortedBy { it.a.title.lowercase() }
             "score" -> l.sortedByDescending { it.a.score ?: -1.0 }
@@ -148,7 +149,8 @@ private fun KoleksiPane() {
     val tamat = group { it == AirState.TAMAT }
     val other = group { it == null || it == AirState.OTHER }
 
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+    Box(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp)) { HistorySearch(q, "Cari di koleksi") { q = it } }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
             Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             Text(
@@ -197,7 +199,7 @@ private fun KoleksiPane() {
         shown.isEmpty() -> Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(NnIcons.get("heart", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
             Text(
-                if (all.isEmpty()) "Belum ada anime yang disimpan." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
+                if (all.isEmpty()) "Belum ada anime yang disimpan." else if (q.isNotBlank()) "Tidak ada yang cocok dengan \"${q.trim()}\"." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
                 color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
             if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
