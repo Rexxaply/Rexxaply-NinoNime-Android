@@ -39,23 +39,27 @@ internal fun rememberFxTick(): Float {
 /** Label nama rank: pita WebP animasi (Sov) yang melebar mengikuti teks. Rank 1–3 polos, makin tinggi makin megah. */
 @Composable
 internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
-    val ti = tier.coerceIn(0, 7)
+    val ti = tier.coerceIn(0, Sov.COUNT - 1)
     val th = Sov.theme[ti]
     val ctx = LocalContext.current
     val t = rememberFxTick()
     BoxWithConstraints(modifier.height(40.dp), contentAlignment = Alignment.Center) {
         val h = maxHeight
+        // ukuran huruf mengecil bila tidak muat (mis. DRAGON EMPEROR di kartu profil), supaya tidak terpotong
+        val pad = h * .42f
+        val avail = if (maxWidth.value.isFinite() && maxWidth < 2000.dp) maxWidth - pad * 2 - h * .12f else 4000.dp
+        val fs = minOf(h.value * .38f, avail.value / (rank.length * .72f + .3f)).coerceAtLeast(7f)
         Box(
             Modifier.padding(horizontal = h * .06f).drawBehind {
                 if (t >= 2f) return@drawBehind
                 val d = Sov.load(ctx, Sov.labelRes(ti), 400, 100) ?: return@drawBehind
                 val k = size.height / (LB_H * .88f)
                 drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, LB_W, LB_H, LB_CAP, RectF(-10f * k, -6f * k, size.width + 10f * k, size.height + 6f * k), k) }
-            }.padding(horizontal = h * .55f),
+            }.padding(horizontal = pad),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                rank.uppercase(), fontSize = (h.value * .38f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (h.value * .03f).sp,
+                rank.uppercase(), fontSize = fs.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (fs * .06f).sp,
                 color = if (ti < 3) th.c3.copy(alpha = .9f) else Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             )
         }
@@ -65,7 +69,7 @@ internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
 /** Latar nama pengirim (rank 4 ke atas): 3-slice WebP animasi di belakang teks. Rank 1–3 tanpa latar. */
 @Composable
 internal fun Modifier.nameplate(tier: Int): Modifier {
-    val ti = tier.coerceIn(0, 7)
+    val ti = tier.coerceIn(0, Sov.COUNT - 1)
     if (!Sov.supported || Sov.nameplateRes(ti) == 0) return this
     val ctx = LocalContext.current
     val t = rememberFxTick()

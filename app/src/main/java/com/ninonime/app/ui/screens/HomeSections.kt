@@ -857,7 +857,7 @@ private fun LastWatchedSection() {
         items(l, key = { it.animeId }) { e ->
             Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+                    Modifier.fillMaxWidth().sharedCover(coverKey(e.animeId, "last"), 14.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
                         .clickable { open(e.anime, "last") },
                 ) {
                     com.ninonime.app.ui.common.CoverImage(e.cover, e.title, Modifier.fillMaxSize())

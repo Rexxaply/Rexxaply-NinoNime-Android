@@ -97,3 +97,8 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - Label rank (`RankPlate.kt`): `sov_lb_rN` 3-slice, teks digambar Compose. Nameplate nama pengirim: `sov_np_rN` (rank 4+).
 - Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label/nameplate; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.
 - Katalog toko: `supabase/nn-frame-sovereign.sql` (hapus 6 bingkai lama + isi 20 baru; harga usulan). Android < 9 memakai cincin polos berwarna rank.
+
+### Kostumisasi tampilan chat
+- `data/Style.kt` menyimpan pilihan bubble / nameplate / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
+- Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki). Nameplate hanya idx ≥ 3.
+- Gaya kustom hanya terlihat lokal (pesan sendiri + profil); pesan orang lain memakai gaya rank sampai server Ninokuu menyertakan pilihan gaya.

@@ -81,6 +81,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
         "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
+        "style" -> PageFrame("Tampilan chat", { AkunStore.page = "akun" }) { StylePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }
         "terms" -> PageFrame("Ketentuan pengguna", back) { DocPage(TERMS_INTRO, TERMS) }
@@ -114,7 +115,7 @@ internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback:
 
 @Composable
 internal fun RankPill(rank: String, color: Color) =
-    RankPlate(rank, com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0))
+    RankPlate(rank, com.ninonime.app.data.Style.labelOr(com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0)))
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =

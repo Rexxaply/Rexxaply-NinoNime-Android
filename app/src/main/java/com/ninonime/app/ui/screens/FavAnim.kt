@@ -34,7 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -50,22 +53,21 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun FavTabs(tab: Int, labels: List<String>, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(4.dp)) {
-        val w = maxWidth / labels.size
-        val x by animateDpAsState(w * tab, spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "tabX")
-        Box(
-            Modifier.offset(x = x).width(w).fillMaxHeight()
-                .shadow(14.dp, RoundedCornerShape(12.dp), ambientColor = Nn.Red, spotColor = Nn.Red).clip(RoundedCornerShape(12.dp)).background(Nn.Red),
-        )
-        Row {
-            labels.forEachIndexed { i, label ->
-                val c by animateColorAsState(if (tab == i) Color.White else Nn.Mu, tween(220), label = "tabC")
-                val sc by animateFloatAsState(if (tab == i) 1f else .94f, spring(stiffness = Spring.StiffnessMedium), label = "tabS")
-                Text(
-                    label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c, textAlign = TextAlign.Center,
-                    modifier = Modifier.width(w).graphicsLayer { scaleX = sc; scaleY = sc }.clip(RoundedCornerShape(12.dp)).clickable { onTab(i) }.padding(vertical = 9.dp),
-                )
-            }
+    val pos by animateFloatAsState(tab.toFloat(), spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "tabX")
+    Row(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(4.dp).drawBehind {
+            val w = size.width / labels.size; val r = 12.dp.toPx()
+            drawRoundRect(Nn.Red.copy(alpha = .28f), Offset(w * pos - 5.dp.toPx(), -5.dp.toPx()), Size(w + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(r + 5.dp.toPx()))   // cahaya lembut
+            drawRoundRect(Nn.Red, Offset(w * pos, 0f), Size(w, size.height), CornerRadius(r))
+        },
+    ) {
+        labels.forEachIndexed { i, label ->
+            val c by animateColorAsState(if (tab == i) Color.White else Nn.Mu, tween(220), label = "tabC")
+            val sc by animateFloatAsState(if (tab == i) 1f else .94f, spring(stiffness = Spring.StiffnessMedium), label = "tabS")
+            Text(
+                label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).graphicsLayer { scaleX = sc; scaleY = sc }.clip(RoundedCornerShape(12.dp)).clickable { onTab(i) }.padding(vertical = 9.dp),
+            )
         }
     }
 }

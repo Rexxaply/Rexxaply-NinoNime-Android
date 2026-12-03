@@ -49,11 +49,51 @@ internal object Sov {
         "sov_19" to R.raw.sov_av_s19,
         "sov_20" to R.raw.sov_av_s20,
     )
-    private val LABEL = intArrayOf(R.raw.sov_lb_r1, R.raw.sov_lb_r2, R.raw.sov_lb_r3, R.raw.sov_lb_r4, R.raw.sov_lb_r5, R.raw.sov_lb_r6, R.raw.sov_lb_r7, R.raw.sov_lb_r8)
-    private val CHAT_FRAME = intArrayOf(R.raw.sov_cf_r1, R.raw.sov_cf_r2, R.raw.sov_cf_r3, R.raw.sov_cf_r4, R.raw.sov_cf_r5, R.raw.sov_cf_r6, R.raw.sov_cf_r7, R.raw.sov_cf_r8)
-    private val CHAT_ORN = intArrayOf(0, 0, 0, R.raw.sov_co_r4, R.raw.sov_co_r5, R.raw.sov_co_r6, R.raw.sov_co_r7, R.raw.sov_co_r8)
-    private val CHAT_FX = intArrayOf(0, 0, 0, R.raw.sov_cx_r4, R.raw.sov_cx_r5, R.raw.sov_cx_r6, R.raw.sov_cx_r7, R.raw.sov_cx_r8)
-    private val NAMEPLATE = intArrayOf(0, 0, 0, R.raw.sov_np_r4, R.raw.sov_np_r5, R.raw.sov_np_r6, R.raw.sov_np_r7, R.raw.sov_np_r8)
+    private val LABEL = intArrayOf(
+        R.raw.sov_lb_r1, R.raw.sov_lb_r2, R.raw.sov_lb_r3, R.raw.sov_lb_r4,
+        R.raw.sov_lb_r5, R.raw.sov_lb_r6, R.raw.sov_lb_r7, R.raw.sov_lb_r8,
+        R.raw.sov_lb_s01, R.raw.sov_lb_s02, R.raw.sov_lb_s03, R.raw.sov_lb_s04,
+        R.raw.sov_lb_s05, R.raw.sov_lb_s06, R.raw.sov_lb_s07, R.raw.sov_lb_s08,
+        R.raw.sov_lb_s09, R.raw.sov_lb_s10, R.raw.sov_lb_s11, R.raw.sov_lb_s12,
+        R.raw.sov_lb_s13, R.raw.sov_lb_s14, R.raw.sov_lb_s15, R.raw.sov_lb_s16,
+        R.raw.sov_lb_s17, R.raw.sov_lb_s18, R.raw.sov_lb_s19, R.raw.sov_lb_s20,
+    )
+    private val CHAT_FRAME = intArrayOf(
+        R.raw.sov_cf_r1, R.raw.sov_cf_r2, R.raw.sov_cf_r3, R.raw.sov_cf_r4,
+        R.raw.sov_cf_r5, R.raw.sov_cf_r6, R.raw.sov_cf_r7, R.raw.sov_cf_r8,
+        R.raw.sov_cf_s01, R.raw.sov_cf_s02, R.raw.sov_cf_s03, R.raw.sov_cf_s04,
+        R.raw.sov_cf_s05, R.raw.sov_cf_s06, R.raw.sov_cf_s07, R.raw.sov_cf_s08,
+        R.raw.sov_cf_s09, R.raw.sov_cf_s10, R.raw.sov_cf_s11, R.raw.sov_cf_s12,
+        R.raw.sov_cf_s13, R.raw.sov_cf_s14, R.raw.sov_cf_s15, R.raw.sov_cf_s16,
+        R.raw.sov_cf_s17, R.raw.sov_cf_s18, R.raw.sov_cf_s19, R.raw.sov_cf_s20,
+    )
+    private val CHAT_ORN = intArrayOf(
+        0, 0, 0, R.raw.sov_co_r4,
+        R.raw.sov_co_r5, R.raw.sov_co_r6, R.raw.sov_co_r7, R.raw.sov_co_r8,
+        R.raw.sov_co_s01, R.raw.sov_co_s02, R.raw.sov_co_s03, R.raw.sov_co_s04,
+        R.raw.sov_co_s05, R.raw.sov_co_s06, R.raw.sov_co_s07, R.raw.sov_co_s08,
+        R.raw.sov_co_s09, R.raw.sov_co_s10, R.raw.sov_co_s11, R.raw.sov_co_s12,
+        R.raw.sov_co_s13, R.raw.sov_co_s14, R.raw.sov_co_s15, R.raw.sov_co_s16,
+        R.raw.sov_co_s17, R.raw.sov_co_s18, R.raw.sov_co_s19, R.raw.sov_co_s20,
+    )
+    private val CHAT_FX = intArrayOf(
+        0, 0, 0, R.raw.sov_cx_r4,
+        R.raw.sov_cx_r5, R.raw.sov_cx_r6, R.raw.sov_cx_r7, R.raw.sov_cx_r8,
+        R.raw.sov_cx_s01, R.raw.sov_cx_s02, R.raw.sov_cx_s03, R.raw.sov_cx_s04,
+        R.raw.sov_cx_s05, R.raw.sov_cx_s06, R.raw.sov_cx_s07, R.raw.sov_cx_s08,
+        R.raw.sov_cx_s09, R.raw.sov_cx_s10, R.raw.sov_cx_s11, R.raw.sov_cx_s12,
+        R.raw.sov_cx_s13, R.raw.sov_cx_s14, R.raw.sov_cx_s15, R.raw.sov_cx_s16,
+        R.raw.sov_cx_s17, R.raw.sov_cx_s18, R.raw.sov_cx_s19, R.raw.sov_cx_s20,
+    )
+    private val NAMEPLATE = intArrayOf(
+        0, 0, 0, R.raw.sov_np_r4,
+        R.raw.sov_np_r5, R.raw.sov_np_r6, R.raw.sov_np_r7, R.raw.sov_np_r8,
+        R.raw.sov_np_s01, R.raw.sov_np_s02, R.raw.sov_np_s03, R.raw.sov_np_s04,
+        R.raw.sov_np_s05, R.raw.sov_np_s06, R.raw.sov_np_s07, R.raw.sov_np_s08,
+        R.raw.sov_np_s09, R.raw.sov_np_s10, R.raw.sov_np_s11, R.raw.sov_np_s12,
+        R.raw.sov_np_s13, R.raw.sov_np_s14, R.raw.sov_np_s15, R.raw.sov_np_s16,
+        R.raw.sov_np_s17, R.raw.sov_np_s18, R.raw.sov_np_s19, R.raw.sov_np_s20,
+    )
     val theme = listOf(
         Th(0xFF5C4033, 0xFF8B6548, 0xFFD4A373, 0xFF1C1410, 0xFFFBBF24),
         Th(0xFF1E3A5F, 0xFF38BDF8, 0xFFE0F2FE, 0xFF0B1524, 0xFF06B6D4),
@@ -63,7 +103,32 @@ internal object Sov {
         Th(0xFF3B0764, 0xFFA855F7, 0xFFF5D0FE, 0xFF11071C, 0xFFC084FC),
         Th(0xFFB45309, 0xFFF2B33D, 0xFFFEF08A, 0xFF1A0D0A, 0xFFF43F5E),
         Th(0xFF18181B, 0xFFF2B33D, 0xFFFF5722, 0xFF140808, 0xFFE0242B),
+        Th(0xFF334155, 0xFFCBD5E1, 0xFF34D399, 0xFF0A1412, 0xFF10B981),
+        Th(0xFF450A0A, 0xFFE11D48, 0xFFFDA4AF, 0xFF160508, 0xFFBE123C),
+        Th(0xFF1E1B4B, 0xFF7E22CE, 0xFF2DD4BF, 0xFF0B0818, 0xFFA855F7),
+        Th(0xFF18181B, 0xFF6366F1, 0xFFE0E7FF, 0xFF0B0A14, 0xFF7C3AED),
+        Th(0xFF271313, 0xFFEA580C, 0xFFFEF08A, 0xFF180707, 0xFFDC2626),
+        Th(0xFF7F1D1D, 0xFFF2B33D, 0xFFFB923C, 0xFF1A0808, 0xFFE0242B),
+        Th(0xFFE2E8F0, 0xFFF2B33D, 0xFFFFFBEB, 0xFF131620, 0xFFFDE047),
+        Th(0xFF0F172A, 0xFF22D3EE, 0xFFFACC15, 0xFF07121E, 0xFF06B6D4),
+        Th(0xFF0C4A6E, 0xFF38BDF8, 0xFFF0F9FF, 0xFF07131F, 0xFF7DD3FC),
+        Th(0xFF92400E, 0xFFF2B33D, 0xFFE0F2FE, 0xFF17120A, 0xFFFDE047),
+        Th(0xFF1E3A8A, 0xFFF2B33D, 0xFFFEF08A, 0xFF12101A, 0xFFF59E0B),
+        Th(0xFF18181B, 0xFFF472B6, 0xFFF2B33D, 0xFF180D14, 0xFFEC4899),
+        Th(0xFF09090B, 0xFFF97316, 0xFFA855F7, 0xFF07060C, 0xFFEA580C),
+        Th(0xFF1E293B, 0xFF22D3EE, 0xFFEC4899, 0xFF08101C, 0xFF06B6D4),
+        Th(0xFF312E81, 0xFFEC4899, 0xFF38BDF8, 0xFF0E0B1C, 0xFFF59E0B),
+        Th(0xFF9A3412, 0xFFF2B33D, 0xFFFEF08A, 0xFF1A0B07, 0xFFF97316),
+        Th(0xFF881337, 0xFFFDA4AF, 0xFF38BDF8, 0xFF170910, 0xFFF43F5E),
+        Th(0xFF0C4A6E, 0xFF14B8A6, 0xFF99F6E4, 0xFF06131C, 0xFF0284C7),
+        Th(0xFF1E291B, 0xFF84CC16, 0xFFBEF264, 0xFF0B1208, 0xFF65A30D),
+        Th(0xFF1E1B4B, 0xFF818CF8, 0xFFF2B33D, 0xFF090818, 0xFF6366F1),
     )
+
+    /** 0..7 = tema rank, 8..27 = tema bingkai toko sov_01..sov_20. */
+    const val COUNT = 28
+    fun shopId(i: Int) = "sov_%02d".format(i - 7)
+    fun themeOf(frame: String): Int = if (frame.startsWith("sov_")) 7 + (frame.drop(4).toIntOrNull() ?: 0) else -1
 
     const val AV = 256f
     const val AV_HOLE = 60f
@@ -72,11 +137,11 @@ internal object Sov {
     /** Id bingkai toko (kolom id di nn_frame_shop). */
     val shopIds: Set<String> get() = AV_SHOP.keys
     fun avatarRes(frame: String, tier: Int): Int = AV_SHOP[frame] ?: AV_RANK[tier.coerceIn(0, 7)]
-    fun labelRes(tier: Int) = LABEL[tier.coerceIn(0, 7)]
-    fun chatFrameRes(tier: Int) = CHAT_FRAME[tier.coerceIn(0, 7)]
-    fun chatOrnRes(tier: Int) = CHAT_ORN[tier.coerceIn(0, 7)]
-    fun chatFxRes(tier: Int) = CHAT_FX[tier.coerceIn(0, 7)]
-    fun nameplateRes(tier: Int) = NAMEPLATE[tier.coerceIn(0, 7)]
+    fun labelRes(tier: Int) = LABEL[tier.coerceIn(0, COUNT - 1)]
+    fun chatFrameRes(tier: Int) = CHAT_FRAME[tier.coerceIn(0, COUNT - 1)]
+    fun chatOrnRes(tier: Int) = CHAT_ORN[tier.coerceIn(0, COUNT - 1)]
+    fun chatFxRes(tier: Int) = CHAT_FX[tier.coerceIn(0, COUNT - 1)]
+    fun nameplateRes(tier: Int) = NAMEPLATE[tier.coerceIn(0, COUNT - 1)]
 
     private val cache = HashMap<Int, AnimatedImageDrawable?>()
     /** [w]x[h] = ukuran piksel asli gambar; dipakai sebagai batas tetap supaya tidak terpengaruh kerapatan layar. */

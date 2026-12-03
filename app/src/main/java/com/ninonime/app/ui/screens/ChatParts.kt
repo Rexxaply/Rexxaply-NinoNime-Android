@@ -69,6 +69,7 @@ import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.StickerConfig
+import com.ninonime.app.data.Style
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -157,16 +158,21 @@ internal fun VerifiedDot(sz: Int = 13) {
 @Composable
 internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modifier) {
     val l = m.level
+    val tier = Frames.tierOf(l.lv)
+    // milik sendiri mengikuti kostumisasi (Akun → Tampilan chat), pesan orang lain mengikuti rank mereka
+    val npIdx = if (m.mine) Style.nameOr(tier) else tier
+    val lbIdx = if (m.mine) Style.labelOr(tier) else tier
+    val hasNp = Sov.supported && Sov.nameplateRes(npIdx) != 0
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             if (m.mine) "Kamu" else m.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (m.mine) Nn.Tx else l.color,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).nameplate(Frames.tierOf(l.lv)).padding(horizontal = if (Frames.tierOf(l.lv) >= 3 && Sov.supported) 8.dp else 0.dp, vertical = if (Frames.tierOf(l.lv) >= 3 && Sov.supported) 2.dp else 0.dp)
+            modifier = Modifier.weight(1f, fill = false).nameplate(npIdx).padding(horizontal = if (hasNp) 8.dp else 0.dp, vertical = if (hasNp) 2.dp else 0.dp)
                 .clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)
-        RankPlate(l.rank, Frames.tierOf(l.lv), Modifier.height(20.dp))
+        RankPlate(l.rank, lbIdx, Modifier.height(20.dp))
         Text("Lv. ${l.lv}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
     }
 }
@@ -334,7 +340,7 @@ internal fun ChatBubble(
                         Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else {
-                    val tier = Frames.tierOf(m.level.lv)
+                    val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else Frames.tierOf(m.level.lv)
                     val emph = when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); else -> null }
                     Column(
                         Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported && tier >= 5) 6.dp else 0.dp)

@@ -42,8 +42,9 @@ object Account {
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
         }
         Wallet.loadCached()
+        com.ninonime.app.data.Style.load()
     }
-    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget(); Wallet.clear() }
+    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code

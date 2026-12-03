@@ -79,6 +79,8 @@ internal fun ProfilSection() {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("star", "Bingkai avatar", frameLabel() + " · ${Wallet.coins} koin", "Atur") { AkunStore.page = "frame" }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("star", "Tampilan chat", "Bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
     }
     if (askName) UsernameDialog(onDone = { askName = false })
 }

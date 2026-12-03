@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun Modifier.chatFrame(tier: Int, emph: Color? = null): Modifier {
-    val ti = tier.coerceIn(0, 7)
+    val ti = tier.coerceIn(0, Sov.COUNT - 1)
     val th = Sov.theme[ti]
     val ctx = LocalContext.current
     val t = rememberFxTick()
