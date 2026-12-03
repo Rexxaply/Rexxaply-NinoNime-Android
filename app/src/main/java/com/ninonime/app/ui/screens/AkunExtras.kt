@@ -84,11 +84,9 @@ fun ProfileCard(onOpen: () -> Unit) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RankPill(lv.rank, lv.color)
-                Text(
-                    "Lv ${lv.lv}" + if (prog == null) " · level maksimal" else " · ${prog.second - prog.first} EXP lagi",
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                )
+                Text("Lv ${lv.lv}", style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
             }
+            if (prog != null) Text("${prog.second - prog.first} EXP lagi", style = MaterialTheme.typography.bodySmall, maxLines = 1)
             Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nn.S2)) {
                 Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(5.dp).clip(CircleShape).background(lv.color))
             }

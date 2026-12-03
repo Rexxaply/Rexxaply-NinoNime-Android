@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -81,6 +82,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
         "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
+        "store" -> PageFrame("Store", { AkunStore.page = "akun" }) { StorePage() }
         "style" -> PageFrame("Tampilan chat", { AkunStore.page = "akun" }) { StylePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }
@@ -97,18 +99,21 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
 @Composable
 internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback: String) {
     val tier = Frames.tierOf(lv); val fr = com.ninonime.app.data.Wallet.frame
-    Box(Modifier.padding(frameMargin(fr, tier, size)).size(size + 6.dp).frameRing(fr, color, tier)) {
-        Box(
-            Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2),
-            contentAlignment = Alignment.Center,
-        ) {
-            val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
-            Text(ini, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
-            p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxSize()) }
+    // lencana level digambar di luar bingkai (setelah bingkai) supaya angkanya tidak tertutup api/sayap bingkai
+    Box(Modifier.padding(frameMargin(fr, tier, size)).size(size + 6.dp)) {
+        Box(Modifier.fillMaxSize().frameRing(fr, color, tier)) {
+            Box(
+                Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2),
+                contentAlignment = Alignment.Center,
+            ) {
+                val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
+                Text(ini, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
+                p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxSize()) }
+            }
         }
         Text(
-            "$lv", fontSize = (size.value * .2f).coerceAtLeast(9f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
-            modifier = Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(color).padding(horizontal = 6.dp, vertical = 1.dp),
+            "$lv", fontSize = (size.value * .2f).coerceAtLeast(10f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).clip(CircleShape).background(color).border(1.5.dp, Nn.S1, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
         )
     }
 }

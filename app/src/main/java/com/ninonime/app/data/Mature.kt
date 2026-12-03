@@ -46,6 +46,9 @@ object MatureMode {
     fun accept() { confirmed = true; val a = pending; pending = null; a?.invoke() }
     fun cancel() { pending = null }
 
+    /** Daftar 18+ terakhir yang dimuat; dipakai sebagai nilai awal agar kartu tidak hilang sesaat saat kembali dari halaman lain. */
+    var lastLatest: List<Anime> = emptyList()
+
     /** Item MATURE hanya boleh muncul bila sakelar menyala. */
     fun visible(a: Anime) = a.category != ContentCategory.MATURE || show
 

@@ -522,8 +522,8 @@ private fun SeasonSection() {
 
     val dl = dong.orEmpty()
     // 18+: sumbernya hanya dipanggil saat sakelar menyala (SourceRegistry menolak bila mati); mati → daftar kosong seketika
-    val ml by androidx.compose.runtime.produceState(emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
-        value = if (com.ninonime.app.data.MatureMode.show) runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatest() }.getOrDefault(emptyList()) else emptyList()
+    val ml by androidx.compose.runtime.produceState(if (com.ninonime.app.data.MatureMode.show) com.ninonime.app.data.MatureMode.lastLatest else emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
+        value = if (com.ninonime.app.data.MatureMode.show) runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatest() }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) com.ninonime.app.data.MatureMode.lastLatest = it } else emptyList()
     }
     val eps = remember(list.size, dl.size, ml.size) { (list + dl + ml).associate { it.id to episodeSummary(it) } }
     fun ordered(l: List<Anime>): List<Anime> = when (sort) {

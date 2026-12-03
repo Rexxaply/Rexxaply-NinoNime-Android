@@ -78,6 +78,8 @@ internal fun ProfilSection() {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("star", "Store", "Semua item berbayar · ${Wallet.coins} koin", "Buka") { AkunStore.page = "store" }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("star", "Bingkai avatar", frameLabel() + " · ${Wallet.coins} koin", "Atur") { AkunStore.page = "frame" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("star", "Tampilan chat", "Bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
@@ -172,7 +174,7 @@ internal fun FramePage() {
 }
 
 @Composable
-private fun ShopTile(f: ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, busy: Boolean, onClick: () -> Unit) {
+internal fun ShopTile(f: ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, busy: Boolean, onClick: () -> Unit) {
     val owned = f.id in Wallet.owned
     val using = Wallet.frame == f.id
     val sub = if (f.premium) (if (owned) "Pendukung Trakteer" else "Khusus pendukung Trakteer") else "${f.price} koin"
