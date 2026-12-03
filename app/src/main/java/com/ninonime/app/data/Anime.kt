@@ -25,8 +25,8 @@ import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Dua kategori konten katalog; tiap item katalog menyimpan kategori & sumbernya ([Anime.category], [Anime.sourceId]). */
-enum class ContentCategory { ANIME, DONGHUA }
+/** Kategori konten katalog (MATURE = 18+, hanya tampil bila MatureMode.show); tiap item katalog menyimpan kategori & sumbernya ([Anime.category], [Anime.sourceId]). */
+enum class ContentCategory { ANIME, DONGHUA, MATURE }
 
 /** Id sumber data. Kosong = belum diketahui (item rintisan dari komentar/chat/notifikasi; [AnimeCache] melengkapinya). */
 const val SRC_JIKAN = "jikan"
@@ -493,7 +493,9 @@ private object Demo {
     val DONGHUA: List<Anime> = build(DONGHUA_TITLES, 910001, 5, ContentCategory.DONGHUA, SRC_DEMO_DONGHUA, DONGHUA_GENRES, DONGHUA_STUDIOS)
     private val ALL: List<Anime> = ANIME + DONGHUA
 
-    fun has(id: Int) = ALL.any { it.id == id }
+    /** Termasuk item demo 18+ (hanya untuk Info/episode/terkait; daftar & pencarian umum tetap memakai [ALL]). */
+    private val ANY: List<Anime> get() = ALL + MatureMode.DEMO
+    fun has(id: Int) = ANY.any { it.id == id }
     private fun page(l: List<Anime>, p: Int, n: Int = 12) = AnimePage(l.drop((p - 1) * n).take(n), p * n < l.size)
     private suspend fun lag() = delay(250)
 
@@ -539,7 +541,7 @@ private object Demo {
         return DONGHUA.filter { airState(it) == AirState.ONGOING }.mapNotNull { matchAir(it, day, timeKnown = it.id % 2 == 0) }
     }   // jadwal Jikan hanya berisi yang sedang tayang
 
-    suspend fun byId(id: Int): Anime? { lag(); return ALL.firstOrNull { it.id == id } }
+    suspend fun byId(id: Int): Anime? { lag(); return ANY.firstOrNull { it.id == id } }
     /** Pencarian per section: judul/judul alternatif mengandung [q] (kosong = semua), disaring jenis, paling populer dulu. */
     suspend fun searchIn(cat: ContentCategory, q: String, type: String, p: Int): AnimePage {
         lag()
@@ -554,7 +556,7 @@ private object Demo {
      */
     suspend fun episodes(id: Int): List<EpInfo> {
         lag()
-        val a = ALL.firstOrNull { it.id == id } ?: return emptyList()
+        val a = ANY.firstOrNull { it.id == id } ?: return emptyList()
         val n = when {
             a.status == "Finished Airing" -> a.eps ?: 0
             a.airing -> episodeSummary(a)?.rows?.firstOrNull()?.n ?: 0
@@ -568,7 +570,7 @@ private object Demo {
     }
     suspend fun related(id: Int): List<Anime> {
         lag()
-        val pool = if (DONGHUA.any { it.id == id }) DONGHUA else ANIME     // anime terkait = sekategori
+        val pool = when { MatureMode.has(id) -> MatureMode.DEMO; DONGHUA.any { it.id == id } -> DONGHUA; else -> ANIME }     // anime terkait = sekategori
         val i = pool.indexOfFirst { it.id == id }.coerceAtLeast(0)
         return (1..8).map { pool[(i + it * 3) % pool.size] }.filter { it.id != id }.distinctBy { it.id }.map { it.copy(synopsis = "", genres = emptyList()) }
     }

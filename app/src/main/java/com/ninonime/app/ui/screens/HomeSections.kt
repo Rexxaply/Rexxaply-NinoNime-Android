@@ -165,12 +165,15 @@ fun HomeSections() {
     ShelfSection("anime")
     SectionDivider()
     ShelfSection("donghua")
+    // Folder 18+: hanya bila sakelar "Tampilkan Konten 18+" di Akun menyala
+    if (com.ninonime.app.data.MatureMode.show) MatureFolderCard()
     SectionDivider()
     ShelfSection("end")
     SectionDivider()
     ShelfSection("movie")
     SectionDivider()
     GenreSection()
+    MatureGate()
 }
 
 /** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
@@ -433,12 +436,14 @@ private val SORTS = listOf(
     SortOpt("za", "Judul Z-A", "Urut abjad dari akhir", "za"),
 )
 
-/** Saringan New Update: Semua / Anime / Donghua. */
+/** Saringan New Update: Semua / Anime / Donghua (+ 18+ bila mode konten dewasa menyala). */
 private val FILTERS = listOf(
     SortOpt("all", "Semua", "Anime dan Donghua bercampur", "list"),
     SortOpt("anime", "Anime", "Hanya anime", "play"),
     SortOpt("donghua", "Donghua", "Hanya donghua (animasi Tiongkok)", "sparkle"),
 )
+private val FILTER_MATURE = SortOpt("mature", "18+", "Hanya konten dewasa", "lock")
+private fun filters() = if (com.ninonime.app.data.MatureMode.show) FILTERS + FILTER_MATURE else FILTERS
 
 private val NewFg = Color(0xFFE5484D)
 private val NewBg = Color(0x29E5484D)
@@ -473,7 +478,9 @@ private fun SeasonSection() {
     var grid by remember { mutableStateOf(HomeStore.seasonGrid) }
     var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
     var sheet by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(HomeStore.seasonFilter.takeIf { k -> FILTERS.any { it.key == k } } ?: "all") }
+    var filter by remember { mutableStateOf(HomeStore.seasonFilter.takeIf { k -> filters().any { it.key == k } } ?: "all") }
+    // sakelar 18+ dimatikan saat saringan 18+ aktif → kembali ke Semua
+    LaunchedEffect(com.ninonime.app.data.MatureMode.show) { if (!com.ninonime.app.data.MatureMode.show && filter == "mature") { filter = "all"; HomeStore.seasonFilter = "all" } }
     var fsheet by remember { mutableStateOf(false) }
     var dong by remember { mutableStateOf(HomeStore.donghuaSeason) }
     LaunchedEffect(Unit) { if (dong == null) runCatching { AnimeApi.donghuaNow() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
@@ -497,7 +504,7 @@ private fun SeasonSection() {
             // FlowRow: bila sempit (tiga tombol di kanan + saringan aktif), "Lihat Jadwal" turun ke baris bawah, tidak terpotong
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    SORTS.first { it.key == sort }.name + if (filter != "all") " · " + FILTERS.first { it.key == filter }.name else "",
+                    SORTS.first { it.key == sort }.name + if (filter != "all") " · " + (filters().firstOrNull { it.key == filter }?.name ?: "") else "",
                     style = MaterialTheme.typography.bodySmall, color = Nn.Mu, maxLines = 1, modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 Row(
@@ -509,13 +516,14 @@ private fun SeasonSection() {
                 }
             }
         }
-        SqBtn("filter", "Saring: Semua / Anime / Donghua", active = filter != "all") { fsheet = true }
+        SqBtn("filter", if (com.ninonime.app.data.MatureMode.show) "Saring: Semua / Anime / Donghua / 18+" else "Saring: Semua / Anime / Donghua", active = filter != "all") { fsheet = true }
         SqBtn("sort", "Urutkan") { sheet = true }
         SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
     }
 
     val dl = dong.orEmpty()
-    val eps = remember(list.size, dl.size) { (list + dl).associate { it.id to episodeSummary(it) } }
+    val ml = com.ninonime.app.data.MatureMode.latest()          // kosong bila sakelar 18+ mati
+    val eps = remember(list.size, dl.size, ml.size) { (list + dl + ml).associate { it.id to episodeSummary(it) } }
     fun ordered(l: List<Anime>): List<Anime> = when (sort) {
         "pop" -> l.sortedByDescending { it.members }
         "az" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
@@ -523,14 +531,17 @@ private fun SeasonSection() {
         else -> l.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
     }
     // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
-    val shown = when (filter) { "anime" -> ordered(list); "donghua" -> ordered(dl); else -> mixEven(ordered(list), ordered(dl)) }
+    val shown = when (filter) {
+        "anime" -> ordered(list); "donghua" -> ordered(dl); "mature" -> ordered(ml)
+        else -> mixEven(mixEven(ordered(list), ordered(dl)), ordered(ml))
+    }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
     val cols = gridCols()
     val per = if (grid) cols * 3 else 3
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
-    LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
+    LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && filter != "mature" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
@@ -553,7 +564,7 @@ private fun SeasonSection() {
             }
         }
     }
-    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua"))) {
+    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua" && filter != "mature"))) {
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
@@ -574,7 +585,7 @@ private fun SeasonSection() {
 
     if (sheet) OptionSheet("Urutkan", "New Update", SORTS, sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
     if (fsheet) OptionSheet(
-        "Saring", "New Update", FILTERS, filter,
+        "Saring", "New Update", filters(), filter,
         onPick = { filter = it; HomeStore.seasonFilter = it; blocks = 1; HomeStore.seasonBlocks = 1; fsheet = false }, onClose = { fsheet = false },
     )
 }
@@ -584,13 +595,15 @@ private fun SeasonSection() {
 internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null, showCat: Boolean = false, onOpen: () -> Unit = {}) {
     val open = LocalOpenAnime.current
     val decor = rememberCardDecor(coverKey(a.id, from))
-    Column(modifier.clickable { onOpen(); open(a, from) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // 18+ yang belum dikonfirmasi: tanya usia dulu, Info baru dibuka setelah disetujui
+    Column(modifier.clickable { if (a.category == ContentCategory.MATURE) com.ninonime.app.data.MatureMode.gate { onOpen(); open(a, from) } else { onOpen(); open(a, from) } }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, from)).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            CoverImage(a.cover, a.title, Modifier.fillMaxSize().matureBlur(a))
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             val top = ep?.rows?.firstOrNull()
             // daftar campuran (New Update, Tamat, Movie): penanda kecil di kanan bawah sampul untuk Donghua
             if (showCat && a.category == ContentCategory.DONGHUA) DonghuaTag(7.5f, Modifier.align(Alignment.BottomEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
+            if (a.category == ContentCategory.MATURE) MatureTag(7.5f, Modifier.align(Alignment.BottomEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             // NEW: tab kecil merah menempel di sudut kiri atas sampul (sudut luar ikut bulatan sampul)
             if (top?.isNew == true) Text(
                 "NEW", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false,
@@ -619,6 +632,7 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
                     if (ep?.tamat == true) Tag("END", Nn.Ok, EndBg, 6f, Modifier.padding(top = 1.dp))
                 }
             }
+            MatureVeil(a)
         }
         Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

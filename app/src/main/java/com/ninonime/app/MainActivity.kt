@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.AnimeApi.init(applicationContext)
         com.ninonime.app.data.HomeStore.init(applicationContext)
         Account.loadCached()
+        com.ninonime.app.data.MatureMode.load()
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
@@ -236,7 +237,7 @@ fun App() {
             },
             LocalOpenTab provides { r: String ->
                 // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>")
-                if (r == "chat" || r == "discuss" || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
+                if (r == "chat" || r == "discuss" || r == "mature" || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
@@ -278,6 +279,17 @@ fun App() {
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { DiscussListScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "mature",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) {
+                // Folder 18+: di layar lebar Info judul terbuka di panel kanan (dua panel), seperti "Lihat semua"
+                CompositionLocalProvider(LocalAnimScope provides this) {
+                    TwoPane("mature") { com.ninonime.app.ui.screens.MatureFolderScreen(onBack = { nav.popBackStack() }) }
+                }
+            }
             composable(
                 "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },

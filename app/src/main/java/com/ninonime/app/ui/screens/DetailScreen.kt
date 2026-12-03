@@ -169,6 +169,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         val cur = a
         when {
+            // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
+            (category == ContentCategory.MATURE || cur?.category == ContentCategory.MATURE) && !com.ninonime.app.data.MatureMode.show ->
+                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan di Akun untuk membukanya.") { onBack() }
             cur == null && err != null -> ErrorBox(err.orEmpty()) { kick++ }
             cur == null -> HeroSkeleton(top)
             else -> {
@@ -194,7 +197,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                                 modifier = Modifier.clickable { kick++ },
                             )
                             PlayButton("Tonton episode 1", Modifier.anIn(260, intro))
-                            SaveBar(cur, Modifier.anIn(280, intro))
+                            // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
+                            if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro))
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
@@ -230,7 +234,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE),
                         )
                     }
-                    item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE), startRoom = jump ?: 0) }
+                    // 18+: tanpa Komentar publik / Diskusi
+                    if (cur.category != ContentCategory.MATURE) item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE), startRoom = jump ?: 0) }
                     item(key = "related") { RelatedSection(related) { open(it, "rel") } }
                 }
             }

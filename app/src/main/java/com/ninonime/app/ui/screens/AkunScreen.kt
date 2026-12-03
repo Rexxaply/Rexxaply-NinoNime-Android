@@ -91,6 +91,8 @@ private fun AkunHome(onAdmin: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.entries.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
+        Section("Konten")
+        MatureToggleRow()
         if (com.ninonime.app.ui.nav.isTablet()) {
         Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -181,5 +183,27 @@ private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger:
 private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
     Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(19.dp))
+    }
+}
+
+/** Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang. */
+@Composable
+private fun MatureToggleRow() {
+    val on = com.ninonime.app.data.MatureMode.show
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { com.ninonime.app.data.MatureMode.set(!on) }.padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(NnIcons.get("lock", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Tampilkan Konten 18+", style = MaterialTheme.typography.titleSmall)
+            Text("Folder 18+ di Beranda dan judul 18+ di New Update. Usia dikonfirmasi tiap kali aplikasi dibuka.", style = MaterialTheme.typography.bodySmall)
+        }
+        androidx.compose.material3.Switch(
+            checked = on, onCheckedChange = { com.ninonime.app.data.MatureMode.set(it) },
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedTrackColor = Nn.Gold, checkedThumbColor = Nn.Bg, uncheckedTrackColor = Nn.S2, uncheckedThumbColor = Nn.Mu, uncheckedBorderColor = Nn.Line,
+            ),
+        )
     }
 }

@@ -292,14 +292,17 @@ internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat
     val decor = rememberCardDecor(coverKey(a.id, from))
     val st = statusName(a)
     Row(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(10.dp),
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
+            .clickable { if (a.category == ContentCategory.MATURE) com.ninonime.app.data.MatureMode.gate(onClick) else onClick() }.padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // sampul utuh (rasio 2:2,85) dengan sudut membulat; tidak ikut meregang mengikuti tinggi kartu, jadi tidak terpotong
         Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, from)).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
-            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            CoverImage(a.cover, a.title, Modifier.fillMaxSize().matureBlur(a))
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
             if (showCat && a.category == ContentCategory.DONGHUA) DonghuaTag(9f, Modifier.align(Alignment.BottomStart).padding(6.dp).graphicsLayer { alpha = decor.value })
+            if (a.category == ContentCategory.MATURE) MatureTag(9f, Modifier.align(Alignment.BottomStart).padding(6.dp).graphicsLayer { alpha = decor.value })
+            MatureVeil(a, small = false)
         }
         Column(Modifier.weight(1f).padding(top = 2.dp, end = 2.dp).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

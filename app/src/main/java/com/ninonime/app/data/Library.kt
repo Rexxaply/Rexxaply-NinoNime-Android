@@ -103,6 +103,7 @@ object WatchHistory {
 
     /** Catat episode yang dibuka/ditonton. [durMs] 0 = panjang belum diketahui. Anime ini naik ke paling atas Riwayat. */
     fun record(a: Anime, episode: Int, posMs: Long = 0, durMs: Long = 0, finished: Boolean = false) {
+        if (a.category == ContentCategory.MATURE) { MatureLib.open(a.id); return }      // 18+ punya riwayat lokal sendiri
         ensure()
         val e = WatchEntry(a.id, a.title, a.cover, a.category, a.sourceId, episode, posMs, durMs, System.currentTimeMillis())
         entries = (listOf(e) + entries.filter { it.animeId != a.id }).take(MAX)
