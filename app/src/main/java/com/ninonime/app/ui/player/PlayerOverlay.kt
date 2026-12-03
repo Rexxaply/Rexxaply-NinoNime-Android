@@ -173,8 +173,11 @@ fun PlayerOverlay() {
             Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 1.3f).coerceIn(0f, 1f); translationY = p * 40.dp.toPx() }.background(Nn.Bg)
                 .then(if (mode == PlayerHost.Mode.FULL) Modifier.clickable(noRipple, null) {} else Modifier),
         ) {
-            if (wide) InfoPanel(Modifier.offset(x = fx + fw + 20.dp, y = top + 16.dp).width(mw - fw - 60.dp).height(mh - top - 16.dp - navB))
-            else InfoPanel(Modifier.offset(y = fy + fh).fillMaxWidth().height(mh - fy - fh))
+            if (wide) {
+                // tablet: kiri = video + judul, tombol & lanjut otomatis di bawahnya; kanan = Episode / Komentar setinggi layar
+                InfoPanel(Modifier.offset(x = fx, y = fy + fh).width(fw).height(mh - fy - fh - navB), header = true, list = false)
+                InfoPanel(Modifier.offset(x = fx + fw + 24.dp, y = top).width(mw - fw - fx - 24.dp - 24.dp).height(mh - top - navB), header = false, list = true)
+            } else InfoPanel(Modifier.offset(y = fy + fh).fillMaxWidth().height(mh - fy - fh))
         }
         if (full) Box(Modifier.fillMaxSize().background(Color.Black).clickable(noRipple, null) {})
 
@@ -268,11 +271,13 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
 
 /** Isi halaman pemutar di bawah video (HP) atau di samping video (tablet): judul, pengaturan, daftar episode. */
 @Composable
-private fun InfoPanel(modifier: Modifier) {
+private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean = true) {
     val a = PlayerHost.anime ?: return
     var serverSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
-    Column(modifier.padding(horizontal = 18.dp)) {
+    // tablet memecahnya jadi dua: header (kiri, di bawah video) dan list (kanan); HP memakai keduanya dalam satu kolom
+    Column(modifier.padding(horizontal = if (header && list) 18.dp else 0.dp)) {
+        if (header) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -303,6 +308,8 @@ private fun InfoPanel(modifier: Modifier) {
                 colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedBorderColor = Nn.Line),
             )
         }
+        }
+        if (list) {
         var tab by remember(a.id) { mutableStateOf(0) }
         PlayerTabs(tab, { tab = it }, Modifier.padding(top = 16.dp, bottom = 10.dp))
         if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().weight(1f)) else {
@@ -323,6 +330,7 @@ private fun InfoPanel(modifier: Modifier) {
                     ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
                 }
             }
+        }
         }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
@@ -352,7 +360,7 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
 @Composable
 private fun FullscreenEffect(act: Activity?) {
     val fs = PlayerHost.fullscreen && PlayerHost.mode == PlayerHost.Mode.FULL
-    val showBar = fs && PlayerHost.controlsShown && !PlayerHost.isEmbed
+    val showBar = false   // layar penuh: bilah status tetap tersembunyi saat layar diketuk (hanya muncul sementara bila ditarik dari atas)
     DisposableEffect(fs, act) {
         if (act == null) return@DisposableEffect onDispose { }
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)

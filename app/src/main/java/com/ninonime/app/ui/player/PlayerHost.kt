@@ -130,6 +130,11 @@ object PlayerHost {
         mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); qualities = emptyList(); quality = 0
         posMs = 0; durMs = 0
+        // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
+        // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
+        // dan akan memakai resumeMs lama (0) bila diisi belakangan.
+        resumeMs = resumeAt(a, n)
+        WatchHistory.record(a, n, resumeMs, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n }?.durMs ?: 0)
         exo?.stop(); exo?.clearMediaItems()
         loadJob?.cancel()
         loading = true
@@ -142,9 +147,6 @@ object PlayerHost {
             val pref = Supa.prefs().getString("player_server", null)
             play(list.indexOfFirst { it.serverName == pref }.takeIf { it >= 0 } ?: 0, resume = true)
         }
-        // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan)
-        resumeMs = resumeAt(a, n)
-        WatchHistory.record(a, n, resumeMs, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n }?.durMs ?: 0)
         startTicker()
     }
 
@@ -152,7 +154,8 @@ object PlayerHost {
     fun resumeAt(a: Anime, n: Int): Long {
         WatchHistory.ensure()
         val e = WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n } ?: return 0
-        return if (e.durMs > 0 && e.posMs < e.durMs * 0.95) e.posMs else 0
+        // panjang episode bisa belum tercatat (0) bila sesi sebelumnya ditutup sebelum durasi diketahui: tetap lanjut dari posisi tersimpan
+        return if (e.posMs > 3_000 && (e.durMs <= 0 || e.posMs < e.durMs * 0.95)) e.posMs else 0
     }
 
     /** Pilih stream ke-[i] (lembar Server & Resolusi). */

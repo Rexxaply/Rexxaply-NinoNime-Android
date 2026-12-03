@@ -247,7 +247,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         } }
         else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3), state = state, modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Fixed(gridCols()), state = state, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topPad, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

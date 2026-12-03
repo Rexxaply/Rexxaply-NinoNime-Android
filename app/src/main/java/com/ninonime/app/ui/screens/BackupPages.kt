@@ -79,7 +79,7 @@ fun DataSection() {
     var ask by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf(cacheParts(ctx).let { it.first + it.second }) }
     Text("DATA & PENYIMPANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), letterSpacing = 1.2.sp)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(22.dp))) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         DataRow(NnIcons.get("cloud", 2f), "Backup data offline", "Simpan koleksi, riwayat, dan pengaturan ke file") { AkunStore.page = "backup" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         DataRow(NnIcons.get("refresh", 2f), "Pulihkan data", "Gabungkan dari file backup") { AkunStore.page = "restore" }
@@ -94,13 +94,12 @@ fun DataSection() {
 
 @Composable
 private fun DataRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    // ukuran sama dengan baris panel lain di Akun (KpRow): ikon 20dp tanpa kotak, padding 16dp
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Nn.Gold, modifier = Modifier.size(22.dp))
-        }
+        Icon(icon, null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(sub, style = MaterialTheme.typography.bodySmall)
