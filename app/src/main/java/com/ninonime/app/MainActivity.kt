@@ -93,6 +93,7 @@ import com.ninonime.app.ui.auth.AuthScreen
 import com.ninonime.app.ui.auth.GateScreen
 import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
+import com.ninonime.app.ui.screens.AkunStore
 import com.ninonime.app.ui.screens.DetailScreen
 import com.ninonime.app.ui.screens.ChatScreen
 import com.ninonime.app.ui.screens.DiscussListScreen
@@ -242,7 +243,7 @@ fun App() {
 
     // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
-    val barHide by animateFloatAsState(if (route == "admin" || inDetail) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    val barHide by animateFloatAsState(if (route == "admin" || inDetail || (route == Tab.Akun.route && AkunStore.page in setOf("level", "recap"))) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar

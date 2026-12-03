@@ -46,3 +46,23 @@ internal suspend fun shareImage(ctx: Context, bmp: Bitmap, text: String) {
     }
     ctx.startActivity(Intent.createChooser(send, "Bagikan rekap").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
+
+/** Tempel kartu di kanvas 1080x1920 (9:16) bertema merek NinoNime supaya pas untuk story. */
+internal suspend fun storyBitmap(card: Bitmap): Bitmap = withContext(Dispatchers.Default) {
+    val w = 1080; val h = 1920
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(out)
+    c.drawColor(0xFF0B1018.toInt())
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    p.shader = android.graphics.RadialGradient(0f, 0f, w * 1.1f, intArrayOf(0x66E0242B, 0x00E0242B), null, android.graphics.Shader.TileMode.CLAMP)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    p.shader = android.graphics.RadialGradient(w.toFloat(), h.toFloat(), w * 1.1f, intArrayOf(0x44F2B33D, 0x00F2B33D), null, android.graphics.Shader.TileMode.CLAMP)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    var tw = (w - 80).toFloat()
+    var th = card.height * tw / card.width
+    val maxH = (h - 160).toFloat()
+    if (th > maxH) { tw *= maxH / th; th = maxH }
+    val left = (w - tw) / 2f; val top = (h - th) / 2f
+    c.drawBitmap(card, null, android.graphics.RectF(left, top, left + tw, top + th), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+    out
+}

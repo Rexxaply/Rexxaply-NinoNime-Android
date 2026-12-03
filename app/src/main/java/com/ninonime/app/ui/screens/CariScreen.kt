@@ -144,18 +144,9 @@ fun CariScreen() {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
             Text("Cari", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for ((c, label) in listOf(ContentCategory.ANIME to "Anime", ContentCategory.DONGHUA to "Donghua")) {
-                    val on = cat == c
-                    Text(
-                        label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Nn.Red else Color.Transparent)
-                            .clickable { SearchStore.section = c }.padding(vertical = 9.dp),
-                    )
-                }
+            Box(Modifier.padding(top = 12.dp)) {
+                val secs = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA)
+                LvTabs(listOf("Anime", "Donghua"), secs.indexOf(cat).coerceAtLeast(0)) { SearchStore.section = secs[it] }
             }
             NnField(
                 "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.padding(top = 10.dp),
@@ -163,15 +154,8 @@ fun CariScreen() {
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search),
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((v, label) in typesOf(cat)) {
-                    val on = type == v
-                    Text(
-                        label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
-                        modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape)
-                            .clickable { SearchStore.type[cat] = v }.padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
-                }
+              Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                  MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
               }
               // ganti tampilan: daftar kartu ⇄ grid 3 kolom (sampul saja)
               Box(

@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,35 +65,68 @@ internal val ID = Locale("id", "ID")
 private val Orange = Color(0xFFFF8A3D)
 private val Ok = Color(0xFF5DD39E)
 
-/** Level & Rank: Ringkasan (streak, login, cara dapat EXP) · Riwayat EXP · Rekap tontonan · Tangga rank. EXP dipakai bersama Ninokuu. */
+/** Level & Rank: Ringkasan (streak, login, cara dapat EXP, jalan ke Rekap) · Riwayat EXP · Tangga rank. EXP dipakai bersama Ninokuu. */
 @Composable
 internal fun LevelPage() {
-    LaunchedEffect(Unit) { runCatching { Account.refreshProfile() }; runCatching { Exp.refresh() } }
+    LaunchedEffect(Unit) {
+        runCatching { Account.refreshProfile() }; runCatching { Exp.refresh() }
+        runCatching { Exp.history() }   // riwayat dimuat sejak halaman dibuka supaya tab Riwayat langsung tampil tanpa "Memuat"
+    }
     var tab by remember { mutableStateOf(0) }
-    LvTabs(listOf("Ringkasan", "Riwayat", "Rekap", "Tangga"), tab) { tab = it }
+    val dir = remember { intArrayOf(0, 0) }       // [arah geser, tab sebelumnya]
+    if (dir[1] != tab) { dir[0] = if (tab > dir[1]) 1 else -1; dir[1] = tab }
+    LvTabs(listOf("Ringkasan", "Riwayat", "Tangga"), tab) { tab = it }
     Spacer(Modifier.height(14.dp))
-    AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "lvTab") { t ->
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when (t) {
-                0 -> Summary()
-                1 -> History()
-                2 -> RecapPane()
-                else -> Ladder()
-            }
+    // isi baru hanya masuk (tanpa menumpuk isi lama): geser tipis dari arah tab + memudar masuk
+    androidx.compose.runtime.key(tab) {
+        val a = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { a.animateTo(1f, tween(200)) }
+        Column(
+            Modifier.graphicsLayer { alpha = a.value; translationX = dir[0] * (1f - a.value) * 28.dp.toPx() },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (tab) { 0 -> Summary(); 1 -> History(); else -> Ladder() }
         }
     }
 }
 
+/**
+ * Tab segmen dengan pil yang berubah bentuk (morph): saat pindah, sisi depan pil melaju lebih dulu dan sisi belakang menyusul,
+ * jadi pil memanjang lalu mengerut ke tab tujuan (pegas teredam, bisa dibalik di tengah jalan). [subs] = keterangan kecil di bawah judul tab.
+ */
 @Composable
-internal fun LvTabs(items: List<String>, sel: Int, onSel: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(4.dp)) {
-        items.forEachIndexed { i, label ->
-            val on = sel == i
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, label = "lvtab")
-            Text(
-                label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(bg).clickable { onSel(i) }.padding(vertical = 9.dp),
+internal fun LvTabs(items: List<String>, sel: Int, subs: List<String> = emptyList(), onSel: (Int) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val l = remember { androidx.compose.animation.core.Animatable(sel.toFloat()) }
+    val r = remember { androidx.compose.animation.core.Animatable(sel + 1f) }
+    LaunchedEffect(sel) {
+        val right = sel + 1f > r.value
+        launch { l.animateTo(sel.toFloat(), androidx.compose.animation.core.spring(.82f, if (right) 260f else 800f)) }
+        launch { r.animateTo(sel + 1f, androidx.compose.animation.core.spring(.82f, if (right) 800f else 260f)) }
+    }
+    val n = items.size
+    Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(4.dp)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width / n
+            drawRoundRect(
+                Nn.Red, topLeft = Offset(w * l.value, 0f), size = Size((w * (r.value - l.value)).coerceAtLeast(1f), size.height),
+                cornerRadius = CornerRadius(12.dp.toPx()),
             )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            items.forEachIndexed { i, label ->
+                val on = sel == i
+                val fg by animateColorAsState(if (on) Color.White else Nn.Mu, tween(160), label = "lvtabfg")
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(
+                        remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+                    ) { onSel(i) }.padding(vertical = if (subs.isEmpty()) 9.dp else 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = fg, textAlign = TextAlign.Center, maxLines = 1)
+                    subs.getOrNull(i)?.let { Text(it, fontSize = 10.5.sp, color = fg.copy(alpha = .8f), maxLines = 1) }
+                }
+            }
         }
     }
 }
@@ -174,6 +209,22 @@ private fun Summary() {
         Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
 
+    // rekap tontonan (halaman sendiri, seperti rekap bacaan di Ninokuu)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp))
+            .clickable { AkunStore.page = "recap" }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF4F8CFF), Color(0xFF2F6BE0)))), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("send", 2.2f), null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Rekap tontonan", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Mingguan, bulanan, tahunan · bagikan sebagai gambar", fontSize = 11.5.sp, color = Nn.Mu)
+        }
+        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+    }
+
     // cara dapat EXP
     SectionLabel("CARA DAPAT EXP")
     val t = Exp.today
@@ -243,10 +294,9 @@ private fun Way(icon: String, tint: Color, title: String, gain: String, sub: Str
 // ------------------------------------------------------------------------------------------------ Riwayat EXP
 @Composable
 private fun History() {
-    var list by remember { mutableStateOf<List<Exp.Entry>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { Exp.history() }.onSuccess { list = it }.onFailure { err = it.message ?: "Riwayat belum bisa dimuat."; list = emptyList() } }
-    val l = list
+    LaunchedEffect(Unit) { runCatching { Exp.history() }.onFailure { err = it.message ?: "Riwayat belum bisa dimuat."; if (Exp.historyCache == null) Exp.setHistoryEmpty() } }
+    val l = Exp.historyCache
     when {
         l == null -> Text("Memuat riwayat…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
         l.isEmpty() -> Text(err ?: "Belum ada EXP yang tercatat.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))

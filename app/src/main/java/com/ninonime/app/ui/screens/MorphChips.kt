@@ -1,0 +1,73 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.launch
+
+/**
+ * Deretan chip berlebar berbeda dengan pil merah yang berubah bentuk (morph) saat pindah: sisi depan melaju dulu, sisi belakang menyusul.
+ * Sama gayanya dengan [LvTabs]; letak tiap chip diukur supaya pil mengikuti lebar chip tujuan.
+ */
+@Composable
+internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) {
+    val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }      // indeks -> (x, lebar) dalam Row
+    val l = remember { Animatable(0f) }
+    val r = remember { Animatable(0f) }
+    val idx = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val target = pos[idx]
+    LaunchedEffect(idx, target) {
+        val (x, w) = target ?: return@LaunchedEffect
+        if (r.value <= 0f) { l.snapTo(x); r.snapTo(x + w); return@LaunchedEffect }
+        val right = x + w > r.value
+        launch { l.animateTo(x, spring(.82f, if (right) 260f else 800f)) }
+        launch { r.animateTo(x + w, spring(.82f, if (right) 800f else 260f)) }
+    }
+    Row(
+        modifier.drawBehind {
+            val line = 1.dp.toPx()
+            pos.values.forEach { (x, w) ->
+                drawRoundRect(Nn.S1, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+                drawRoundRect(Nn.Line, Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
+            }
+            if (r.value > l.value) drawRoundRect(Nn.Red, Offset(l.value, 0f), Size(r.value - l.value, size.height), CornerRadius(size.height / 2))
+        },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEachIndexed { i, (v, label) ->
+            val fg by animateColorAsState(if (v == selected) Color.White else Nn.Mu, tween(160), label = "chipfg")
+            Text(
+                label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = fg,
+                modifier = Modifier.onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(remember { MutableInteractionSource() }, null) { onSel(v) }.padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+    }
+}

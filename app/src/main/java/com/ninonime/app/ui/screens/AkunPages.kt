@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,11 +75,33 @@ private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ()
     }
 }
 
+/** Halaman dalam dengan judul tetap di atas (isi menggulir di bawahnya); dipakai Level & Rank dan Rekap, bilah bawah disembunyikan. */
+@Composable
+internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("back", 2.2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(22.dp))
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { trailing?.invoke() }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp)) {
+            content()
+            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.navigationBarsPadding())
+        }
+    }
+}
+
 @Composable
 internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
     val back = { AkunStore.page = if (name == "pass") "akun" else null }
     when (name) {
-        "level" -> PageFrame("Level & Rank", back) { LevelPage() }
+        "level" -> PageFrameFixed("Level & Rank", back) { LevelPage() }
+        "recap" -> RecapPage { AkunStore.page = "level" }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
         "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }

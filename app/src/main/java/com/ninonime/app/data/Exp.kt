@@ -70,6 +70,10 @@ object Exp {
     }
 
     /** Riwayat EXP gabungan Ninokuu + NinoNime (terbaru dulu). */
+    /** Riwayat terakhir yang sudah dimuat: tab Riwayat langsung menampilkannya lalu diperbarui diam-diam. */
+    var historyCache by mutableStateOf<List<Entry>?>(null); private set
+    fun setHistoryEmpty() { historyCache = emptyList() }
+
     suspend fun history(limit: Int = 120): List<Entry> {
         val id = Supa.session?.userId ?: return emptyList()
         val arr = Supa.rest("exp_log?user_id=eq.$id&select=kind,amount,note,created_at&order=created_at.desc&limit=$limit") as? JsonArray ?: return emptyList()
@@ -77,7 +81,7 @@ object Exp {
             val o = e as? JsonObject ?: return@mapNotNull null
             val at = runCatching { java.time.OffsetDateTime.parse(o.s("created_at")).toInstant().toEpochMilli() }.getOrDefault(0L)
             Entry(o.s("kind"), o.i("amount"), o.s("note"), at)
-        }
+        }.also { historyCache = it }
     }
 
     /** Rekap tontonan: "week" (7 hari), "month" (30 hari), "year" (12 bulan). */
