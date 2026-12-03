@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +55,11 @@ internal fun TopUpCard() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pick by remember { mutableStateOf(1) }
+    var custom by remember { mutableStateOf("") }          // jumlah rupiah ketikan sendiri; kosong = pakai paket
+    // jumlah efektif: ketikan (dibulatkan ke bawah ke kelipatan Rp1.000, maks Rp1.000.000) atau paket terpilih
+    val typed = custom.toLongOrNull()?.coerceAtMost(1_000_000L)?.let { (it / 1000 * 1000).toInt() }
+    val amount = if (custom.isEmpty()) PACKS[pick] else (typed ?: 0)
+    val valid = amount >= 1000
     var code by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -75,15 +85,32 @@ internal fun TopUpCard() {
         Text("Rp1.000 = 100 koin. Buat kode sekali pakai, salin, lalu tempel di pesan hadiah Trakteer. Koin masuk otomatis ke akunmu beberapa saat setelah bayar.", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PACKS.forEachIndexed { i, p ->
+                val on = custom.isEmpty() && pick == i
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (pick == i) Nn.Red.copy(alpha = .18f) else Nn.S2)
-                        .border(1.dp, if (pick == i) Nn.Red else Nn.Line, RoundedCornerShape(14.dp)).clickable { pick = i }.heightIn(min = 56.dp).padding(vertical = 8.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) Nn.Red.copy(alpha = .18f) else Nn.S2)
+                        .border(1.dp, if (on) Nn.Red else Nn.Line, RoundedCornerShape(14.dp)).clickable { pick = i; custom = "" }.heightIn(min = 56.dp).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Text("${p / 10}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
                     Text(rp(p).replace("Rp ", ""), fontSize = 11.sp, color = Nn.Mu)
                 }
             }
+        }
+        // jumlah lain: ketik sendiri
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).border(1.dp, if (custom.isNotEmpty()) Nn.Red else Nn.Line, RoundedCornerShape(12.dp))
+                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Rp", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Mu)
+            BasicTextField(
+                value = custom, onValueChange = { v -> custom = v.filter { it.isDigit() }.take(7).trimStart('0') },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(Nn.Gold),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner -> if (custom.isEmpty()) Text("Jumlah lain (kelipatan 1.000)", fontSize = 14.sp, color = Nn.Mu); inner() },
+            )
+            if (custom.isNotEmpty()) Text(if (valid) "= ${amount / 10} koin" else "min. Rp1.000", fontSize = 12.sp, color = if (valid) Nn.Gold else Nn.Red)
         }
         // langkah 1 & 2: kode
         if (code == null) {
@@ -109,14 +136,14 @@ internal fun TopUpCard() {
         }
         // langkah 3: aktif hanya setelah kode disalin
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Red).graphicsLayer { alpha = if (copied) 1f else .35f }
-                .clickable(enabled = copied) {
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Red).graphicsLayer { alpha = if (copied && valid) 1f else .35f }
+                .clickable(enabled = copied && valid) {
                     waiting = true
                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TRAKTEER_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center,
-        ) { Text("3 · Bayar ${rp(PACKS[pick])} di Trakteer", fontWeight = FontWeight.Bold, color = Color.White) }
+        ) { Text("3 · Bayar ${rp(amount)} di Trakteer", fontWeight = FontWeight.Bold, color = Color.White) }
         Text(
-            if (copied) "Di Trakteer, atur hadiah hingga totalnya ${rp(PACKS[pick])} dan tempel kode di kolom pesan. Hanya kelipatan Rp1.000 yang dihitung."
+            if (copied) "Di Trakteer, atur hadiah hingga totalnya ${rp(amount)} dan tempel kode di kolom pesan. Hanya kelipatan Rp1.000 yang dihitung."
             else "Tombol Trakteer aktif setelah kode disalin. Kode berlaku 3 hari dan hanya bisa dipakai sekali.",
             style = MaterialTheme.typography.bodySmall,
         )
