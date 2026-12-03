@@ -62,9 +62,19 @@ jobs:
           echo "SIGN_ARGS=-Pandroid.injected.signing.store.file=$F -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$A -Pandroid.injected.signing.key.password=$K" >> "$GITHUB_ENV"
 
       - name: Bangun APK
+        env:
+          FCM_ID_MAIN: ${{ vars.FCM_APP_ID_MAIN || secrets.FCM_APP_ID_MAIN }}
+          FCM_KEY_MAIN: ${{ vars.FCM_API_KEY_MAIN || secrets.FCM_API_KEY_MAIN }}
         run: |
+          # FCM untuk rilis global (com.ninonime.app): isi variabel atau secret repo FCM_APP_ID_MAIN (dan FCM_API_KEY_MAIN bila beda).
+          FCM_ARGS=""
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            [ -n "$FCM_ID_MAIN" ] && FCM_ARGS="$FCM_ARGS -PfcmAppId=$FCM_ID_MAIN"
+            [ -n "$FCM_KEY_MAIN" ] && FCM_ARGS="$FCM_ARGS -PfcmApiKey=$FCM_KEY_MAIN"
+            [ -z "$FCM_ID_MAIN" ] && echo "::warning::FCM_APP_ID_MAIN belum diisi: push di build main memakai App ID dev."
+          fi
           ./gradlew assembleDebug --no-daemon --stacktrace \
-            -PninoAppId="$APP_ID" -PninoAppName="$APP_NAME" -PninoVersionCode="$CODE" -PninoVersionName="$VER" $SIGN_ARGS
+            -PninoAppId="$APP_ID" -PninoAppName="$APP_NAME" -PninoVersionCode="$CODE" -PninoVersionName="$VER" $SIGN_ARGS $FCM_ARGS
           cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$OUT" | grep -E "SHA-256" || true
