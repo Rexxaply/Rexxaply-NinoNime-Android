@@ -238,7 +238,7 @@ private fun Summary() {
         Way("tv", Nn.Red, "Menonton anime", "+5 EXP", "Per 1 menit video benar-benar diputar",
             (t?.watch ?: 0) / (t?.watchCap ?: 60).toFloat(), "${t?.watch ?: 0}/${t?.watchCap ?: 60} menit hari ini")
         WayDiv()
-        Way("check", Ok, "Selesai 1 episode", "+10 EXP", "Sekali per episode · +2 koin",
+        Way("check", Ok, "Selesai 1 episode", "+10 EXP", "Sekali per episode · +5 koin",
             (t?.episode ?: 0) / (t?.episodeCap ?: 20).toFloat(), "${t?.episode ?: 0}/${t?.episodeCap ?: 20} hari ini")
         WayDiv()
         Way("heart", Color(0xFFFF6B9A), "Like episode", "+3 EXP", "Sekali per episode",

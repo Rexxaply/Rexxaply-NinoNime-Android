@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,8 +59,9 @@ internal fun StorePage() {
             Text("${Wallet.coins} koin", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
             Text("Satu item = bingkai avatar + bubble chat + nameplate + label rank bertema sama.", style = MaterialTheme.typography.bodySmall)
         }
-        DevBtn(if (Wallet.dailyReady) "Ambil +20" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
+        DevBtn(if (Wallet.dailyReady) "Ambil bonus" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
     }
+    TopUpCard()
     Row(Modifier.padding(top = 12.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Semua", "Koin", "Trakteer", "Dimiliki").forEachIndexed { i, t ->
             Text(
@@ -75,6 +77,22 @@ internal fun StorePage() {
     else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { f -> FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } } }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Cara dapat koin", style = MaterialTheme.typography.titleSmall)
+        for ((a, b) in listOf(
+            "Bonus harian" to "+30 · hari ke-7 beruntun +50 lagi",
+            "Selesai 1 episode" to "+5 · maks 75 per hari",
+            "Chat publik" to "+1 · maks 10 per hari",
+            "Komentar" to "+3 · maks 30 per hari",
+        )) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(a, style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
+            Text(b, style = MaterialTheme.typography.bodySmall, color = Nn.Gold)
+        }
+        Text("Login dan nonton rutin 2 minggu ≈ 700 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
     }
     Text("Item bertanda Trakteer tidak dijual dengan koin. Kirim dukungan lewat kartu Traktir NinoNime, lalu developer mengaktifkannya untuk akunmu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
 }

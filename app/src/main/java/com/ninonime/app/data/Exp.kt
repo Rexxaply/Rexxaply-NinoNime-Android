@@ -61,8 +61,9 @@ object Exp {
     /** Klaim login harian (sekali sehari untuk akun, berbagi dengan Ninokuu) + bonus koin harian NinoNime. */
     suspend fun claim(): Claim {
         val o = Supa.rpc("claim_daily") as? JsonObject ?: error("Klaim gagal.")
-        val coin = runCatching { (Supa.rpc("nn_coin_daily") as? JsonObject)?.b("ok") == true }.getOrDefault(false)
-        val c = Claim(o.i("gained"), o.i("bonus"), o.b("already"), o.i("day"), o.i("streak"), if (coin) 20 else 0)
+        val cr = runCatching { Supa.rpc("nn_coin_daily") as? JsonObject }.getOrNull()
+        val coin = if (cr?.b("ok") == true) (cr.i("added").takeIf { it > 0 } ?: 30) else 0
+        val c = Claim(o.i("gained"), o.i("bonus"), o.b("already"), o.i("day"), o.i("streak"), coin)
         lastClaim = c
         daily = Daily(o.i("streak"), o.i("best"), true, o.i("day").coerceAtLeast(1))
         runCatching { Account.refreshProfile() }; runCatching { Wallet.refresh() }

@@ -48,7 +48,14 @@ object Wallet {
     suspend fun daily(): String {
         val r = Supa.rpc("nn_coin_daily") as? JsonObject
         refresh()
-        return if (ok(r)) "+20 koin diterima" else err(r, "Gagal mengambil bonus.")
+        return if (ok(r)) "+${(r?.get("added") as? JsonPrimitive)?.intOrNull ?: 30} koin diterima" else err(r, "Gagal mengambil bonus.")
+    }
+
+    /** Kode top up sekali pakai (TU-XXXXXXXX) untuk ditempel di pesan hadiah Trakteer. */
+    suspend fun topupCode(): String {
+        val r = Supa.rpc("nn_topup_new_code") as? JsonObject
+        if (!ok(r)) throw IllegalStateException(err(r, "Gagal membuat kode top up."))
+        return (r?.get("code") as? JsonPrimitive)?.contentOrNull ?: throw IllegalStateException("Gagal membuat kode top up.")
     }
 
     suspend fun buy(id: String): String {

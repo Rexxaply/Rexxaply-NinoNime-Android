@@ -86,7 +86,7 @@ internal fun ProfilSection() {
         ProfRow("star", "Tampilan chat", "Custom chat · bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
     }
     Text(
-        "Koin didapat dari bonus harian. Tukar di Store dengan bingkai avatar dan gaya chat (bubble, nameplate, label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
+        "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat (bubble, nameplate, label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
     )
     if (askName) UsernameDialog(onDone = { askName = false })

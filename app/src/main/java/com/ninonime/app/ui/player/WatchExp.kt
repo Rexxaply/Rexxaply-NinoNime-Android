@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * EXP dari menonton: tiap 60 detik putar NYATA (video berjalan, bukan dijeda/buffer) → nn_watch_tick (+5 EXP);
- * posisi ≥ 90% durasi → nn_episode_done (+10 EXP, +2 koin) sekali per episode. Batas & anti-curang dicek server (nn-exp.sql).
+ * posisi ≥ 90% durasi → nn_episode_done (+10 EXP, +5 koin) sekali per episode. Batas & anti-curang dicek server (nn-exp.sql).
  * Stream embed (WebView) tidak terhitung karena aplikasi tidak bisa membaca apakah videonya benar-benar diputar. 18+ tidak dicatat.
  */
 internal object WatchExp {

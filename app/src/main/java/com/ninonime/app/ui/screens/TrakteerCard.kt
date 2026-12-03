@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
-private const val TRAKTEER_URL = "https://trakteer.id/reza-rexxa/gift"
+internal const val TRAKTEER_URL = "https://trakteer.id/reza-rexxa/gift"
 private val TkBrush = Brush.linearGradient(listOf(Color(0xFFF2B33D), Color(0xFFE0242B)))
 
 /** Kartu dukungan Trakteer (sama seperti Ninokuu): ketuk → lembar penjelasan → buka Trakteer di browser. */
