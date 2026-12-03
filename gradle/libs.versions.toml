@@ -14,6 +14,7 @@ coroutines = "1.9.0"
 media3 = "1.5.1"
 mlkitSubject = "16.0.0-beta1"
 firebaseMessaging = "25.1.3"
+jsoup = "1.18.3"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -38,6 +39,11 @@ media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = 
 media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+# pemutar: unduh lewat OkHttp (header khusus + DNS-over-HTTPS) — versi sama dengan media3 & okhttp di atas
+media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
+okhttp-dnsoverhttps = { module = "com.squareup.okhttp3:okhttp-dnsoverhttps", version.ref = "okhttp" }
+# pengurai HTML untuk sumber video (data/source/)
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 # hapus latar stiker ("Cut out object"); model diunduh Google Play services (±200 KB di APK)
 mlkit-subject-segmentation = { module = "com.google.android.gms:play-services-mlkit-subject-segmentation", version.ref = "mlkitSubject" }
 # notifikasi push (FCM); diinisialisasi manual dari gradle.properties, tanpa plugin google-services

@@ -153,7 +153,7 @@ object ScheduleCache {
     suspend fun refresh(src: String, force: Boolean, order: List<Int>): Boolean {
         val hadOld = has(src)
         return try {
-            val w = AnimeApi.scheduleWeek(src, force, order) { d, l -> if (!hadOld) put(src, d, l) }
+            val w = com.ninonime.app.data.source.SourceRegistry.scheduleWeek(src, force, order) { d, l -> if (!hadOld) put(src, d, l) }
             replace(src, w); true
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { false }

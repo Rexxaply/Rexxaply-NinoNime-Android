@@ -19,9 +19,11 @@ data class SavedState(val saved: Boolean = false, val notify: Boolean = false)
 data class SavedItem(
     val id: Int, val title: String, val cover: String, val notify: Boolean, val addedAt: Long,
     val category: ContentCategory = ContentCategory.ANIME, val sourceId: String = "", val air: String = "",
+    /** Kunci judul di sumbernya (supabase/nn-source-key.sql); kosong = memakai [id]. */
+    val sourceKey: String = "",
 ) {
     /** Dibuka ke Info anime lewat [AnimeCache] bila ada (data lengkap), kalau tidak dari kolom yang tersimpan. */
-    val anime get() = AnimeCache.get(id) ?: Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId)
+    val anime get() = AnimeCache.get(id) ?: Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey)
 }
 
 /** [kind] "chat" = sebutan/balasan di chat publik ([refId] = id pesannya); kosong = episode baru / balasan komentar. */
@@ -110,25 +112,29 @@ object Social {
         SavedItem(
             id, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.bool("notify"), it.str("added_at")?.let(::isoMs) ?: 0L,
             runCatching { ContentCategory.valueOf(it.str("category").orEmpty().uppercase()) }.getOrDefault(ContentCategory.ANIME),
-            it.str("source_id").orEmpty(), it.str("air").orEmpty(),
+            it.str("source_id").orEmpty(), it.str("air").orEmpty(), it.str("source_key").orEmpty(),
         )
     }
 
     /**
-     * Simpan / ubah lonceng. Kategori, sumber, dan keadaan tayang ikut dikirim; bila server belum menjalankan nn-favorit.sql
-     * (fungsi lama tidak mengenal ketiganya), diulang tanpa ketiganya supaya Simpan tetap bekerja.
+     * Simpan / ubah lonceng. Kategori, sumber, kunci sumber, dan keadaan tayang ikut dikirim (bot notifikasi memakai sumber + kuncinya
+     * untuk mengecek daftar episode asli). Server yang belum menjalankan nn-source-key.sql / nn-favorit.sql diulang dengan argumen
+     * yang lebih sedikit, supaya Simpan tetap bekerja.
      */
     suspend fun save(a: Anime, notify: Boolean? = null): SavedState {
-        fun args(extra: Boolean) = buildJsonObject {
+        fun args(extra: Boolean, key: Boolean = false) = buildJsonObject {
             put("p_anime", a.id); put("p_title", a.title); put("p_cover", a.cover)
             if (notify != null) put("p_notify", notify)
             if (extra) {
                 put("p_category", a.category.name); put("p_source", a.sourceId)
                 airState(a).takeIf { a.status.isNotEmpty() }?.let { put("p_air", it.name) }
+                if (key) put("p_source_key", com.ninonime.app.data.source.SourceRegistry.keyOf(a))
             }
         }
-        val r = try { Supa.rpc("nn_save_anime", args(true)) } catch (e: ApiError) {
-            if (e.status == 404 || e.status == 400) Supa.rpc("nn_save_anime", args(false)) else throw e
+        fun old(e: ApiError) = e.status == 404 || e.status == 400
+        val r = try { Supa.rpc("nn_save_anime", args(true, key = true)) } catch (e: ApiError) {
+            if (!old(e)) throw e
+            try { Supa.rpc("nn_save_anime", args(true)) } catch (e2: ApiError) { if (old(e2)) Supa.rpc("nn_save_anime", args(false)) else throw e2 }
         }
         return stateOf(r.obj())
     }

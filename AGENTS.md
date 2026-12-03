@@ -19,6 +19,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
   tersedia) dan pastikan tidak memakai API *deprecated* atau menambah pustaka baru tanpa izin.
 - **Jangan menulis ke database Supabase** dari agen. Perubahan skema → buat file SQL di `supabase/` untuk dijalankan Reza.
 - Jangan menaruh kunci rahasia di repo. Hanya kunci publik/anon Supabase (di `app/build.gradle.kts`).
+- Server: **Supabase Cloud** (`ocersqyrztzegwzjvvoh`) = server utama sejak 2026-12-03; tidak ada server cadangan (`FALLBACK_URL/KEY` kosong → logika cadangan di `Supa.kt` mati). Server lokal laptop (panel.ninokuu.site) hanya salinan lewat `sync.sh` Ninokuu; isi FALLBACK lagi bila sudah ada perangkat server cadangan. Pantau egress Cloud (paket gratis 5 GB/bln).
 - Akhiri pesan commit dengan baris atribusi bila alat AI yang dipakai mensyaratkannya.
 
 ## Build
@@ -42,7 +43,9 @@ app/src/main/java/com/ninonime/app/
   ui/nav/BottomBar.kt      bilah bawah melayang (5 tab) + enum Tab
   data/Supa.kt             Supabase: sesi (SharedPreferences), Auth, REST, RPC, terjemahan galat
   data/Account.kt          akses keypass, username, profil Ninokuu, nama tampilan, masuk/daftar
-  data/source/             kontrak interface & implementasi modular penyedia data/stream (tahap nanti)
+  data/source/             lapisan sumber: VideoSource (kontrak), SourceRegistry (pintu tunggal semua layar), SourceHttp (OkHttp DoH + Jsoup),
+                           DemoSources (Anime: katalog MyAnimeList/demo · Donghua demo · 18+ demo; stream uji Big Buck Bunny)
+  ui/player/               pemutar: PlayerHost (keadaan + ExoPlayer), PlayerOverlay (halaman/mini/layar penuh), PlayerControls, WebEmbed, Pip
   ui/common/Components.kt  NnField (kolom isian), NnButton, Shaker (getar)
   ui/auth/AuthScreen.kt    masuk / daftar (kartu berbalik) / lupa password, ketentuan
   ui/auth/GateScreen.kt    gerbang keypass + minta keypass lewat bot WhatsApp
@@ -50,7 +53,7 @@ app/src/main/java/com/ninonime/app/
 ~~~~
 Alur: belum masuk → AuthScreen (tanpa bilah bawah). Sudah masuk tanpa keypass → GateScreen di semua tab kecuali Akun.
 Teknologi: Compose Material3, Navigation Compose, Coil (gambar), OkHttp + kotlinx.serialization (Supabase REST &
-Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `gradle/libs.versions.toml`.
+Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed), Jsoup & okhttp-dnsoverhttps (sumber). Daftar versi pustaka: `gradle/libs.versions.toml`.
 
 ## Desain (ikuti versi web)
 - Latar `#0B1018`, permukaan `#141B27` / `#1C2533`, merah `#E0242B`, emas `#F2B33D`, teks `#F2F4F8`, redup `#A3ACBD`.
@@ -70,10 +73,15 @@ Jikan API), Media3 ExoPlayer (pemutar, tahap nanti). Daftar versi pustaka: `grad
    pemutar tahap 6 cukup memanggil `WatchHistory.record(anime, episode, posMs, durMs)`.)
    Panel developer 5 tab (Ringkasan, Pengumuman, Moderasi, Pendukung, Keypass): SQL `supabase/nn-dev.sql` (setelah nn-social.sql & nn-chat.sql).
    Profil (foto, ganti username, koin, bingkai rank/toko/Trakteer): SQL `supabase/nn-profil.sql` (setelah nn-dev.sql).
-6. Pemutar ExoPlayer: kontrol kustom (skip intro, ±5 dtk, server/resolusi, kecepatan, auto ending/next),
-   dukungan custom HTTP headers (OkHttpDataSource) & WebView fallback untuk stream embed,
-   melayang di dalam aplikasi, layar penuh, Picture-in-Picture dengan tombol
+6. Pemutar ExoPlayer + WebView fallback + lapisan sumber modular ✅
+   - Semua layar (Beranda, Jadwal, Cari, Folder 18+, Info, Favorit) membaca data lewat `SourceRegistry`; AnimeApi kini hanya mesin katalog Anime.
+     Tambah penyedia = kelas `VideoSource` baru di `data/source/` lalu daftarkan di `SourceRegistry.sources`. Item wajib membawa
+     `sourceId` (+ `sourceKey` bila kuncinya bukan `id`); `id: Int` tetap dipakai Komentar, Diskusi, Notifikasi, nn_saved.
+   - Isolasi 18+: sumber MATURE hanya bisa dicapai lewat `SourceRegistry` dan ditolak (tanpa panggilan sama sekali) selama sakelar mati.
+   - Pemutar global (`PlayerOverlay` di App): halaman pemutar, mini melayang, layar penuh miring, PiP dengan tombol; ExoPlayer memakai
+     OkHttp ber-DoH + header stream, stream `isEmbed` dibuka di WebView aman. Riwayat dicatat dari pemutar (`WatchHistory.record`, 18+ → MatureLib).
+   - SQL: `supabase/nn-source-key.sql` (kolom source_key di nn_saved, dibawa ke bot lewat nn_bot_ep_state).
    Notifikasi episode: sekarang dihitung dari jadwal Jikan oleh Rexxa Bot (`lib/ninonime-episode.js` di repo rexxa-bot, SQL `supabase/nn-bot-notif.sql`).
-   Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (seperti komiku()/shinigami() di pengecek chapter Ninokuu)
-   supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
+   Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (pakai source_id + source_key dari nn_bot_ep_state,
+   seperti komiku()/shinigami() di pengecek chapter Ninokuu) supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
 7. Peringatan pembaruan APK

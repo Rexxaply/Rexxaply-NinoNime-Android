@@ -1,5 +1,9 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.runtime.produceState
+import com.ninonime.app.data.source.SourceRegistry
+import kotlinx.coroutines.delay
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -159,11 +163,12 @@ fun MatureFolderScreen(onBack: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             NnField("", q, { q = it.take(60) }, placeholder = "Cari judul 18+", leading = "search")
             if (q.isNotBlank()) {
-                val r = MatureMode.search(q)
+                // lewat SourceRegistry (sumber 18+ tidak dipanggil bila sakelar mati); jeda singkat supaya tidak mencari tiap huruf
+                val r by produceState(emptyList<Anime>(), q) { delay(250); value = runCatching { SourceRegistry.matureSearch(q) }.getOrDefault(emptyList()) }
                 Title("Hasil pencarian", "${r.size} judul")
                 if (r.isEmpty()) Empty("Tidak ada judul 18+ yang cocok.") else Grid(r, cols, "msearch")
             } else {
-                val latest = MatureMode.latest()
+                val latest by produceState(emptyList<Anime>(), MatureMode.show) { value = runCatching { SourceRegistry.matureLatest() }.getOrDefault(emptyList()) }
                 Title("Rilis terbaru", "Episode terbaru dulu")
                 Grid(latest.sortedBy { episodeSummary(it)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }, cols, "mnew")
 
@@ -215,7 +220,6 @@ private fun Shelf(l: List<Anime>, from: String) = LazyRow(horizontalArrangement 
 internal fun MatureSaveBar(a: Anime, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     remember { MatureLib.ensure() }
-    LaunchedEffect(a.id) { MatureLib.open(a.id) }          // masuk Riwayat 18+ saat Info dibuka
     val saved = a.id in MatureLib.favs
     val shape = RoundedCornerShape(14.dp)
     Row(

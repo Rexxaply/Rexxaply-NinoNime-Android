@@ -20,7 +20,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.EpSummary
 import com.ninonime.app.data.episodeSummary
@@ -126,7 +125,7 @@ private fun KoleksiPane() {
     LaunchedEffect(all?.map { it.id }) {
         for (s in all.orEmpty()) {
             if (AnimeCache.get(s.id)?.status?.isNotEmpty() == true) continue
-            runCatching { AnimeApi.detail(s.id, s.category, s.sourceId) }.onSuccess { AnimeCache.put(it.copy(category = s.category, sourceId = s.sourceId.ifEmpty { it.sourceId })); tick++ }
+            runCatching { com.ninonime.app.data.source.SourceRegistry.info(s.id, s.category, s.sourceId, s.sourceKey) }.onSuccess { AnimeCache.put(it.copy(category = s.category, sourceId = s.sourceId.ifEmpty { it.sourceId })); tick++ }
             kotlinx.coroutines.delay(380)
         }
     }

@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.airLabel
 import com.ninonime.app.data.airShort
@@ -120,7 +119,7 @@ fun CariScreen() {
     LaunchedEffect(key, reload) {
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
-        runCatching { AnimeApi.searchIn(cat, applied, type, 1) }
+        runCatching { com.ninonime.app.data.source.SourceRegistry.searchIn(cat, applied, type, 1) }
             .onSuccess { items = it.items; hasNext = it.next; page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
             .onFailure { failed = true }
     }
@@ -132,7 +131,7 @@ fun CariScreen() {
         more = true; moreFailed = false
         scope.launch {
             try {
-                val r = AnimeApi.searchIn(cat, applied, type, page + 1)
+                val r = com.ninonime.app.data.source.SourceRegistry.searchIn(cat, applied, type, page + 1)
                 items = items.orEmpty() + r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
                 hasNext = r.next; page++
                 SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)

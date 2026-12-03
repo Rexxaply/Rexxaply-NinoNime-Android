@@ -41,10 +41,10 @@ object Library {
 /** Satu baris Riwayat: episode terakhir yang dibuka suatu anime. [posMs]/[durMs] = posisi & panjang tontonan (0 = belum diketahui). */
 data class WatchEntry(
     val animeId: Int, val title: String, val cover: String, val category: ContentCategory, val sourceId: String,
-    val episode: Int, val posMs: Long, val durMs: Long, val at: Long,
+    val episode: Int, val posMs: Long, val durMs: Long, val at: Long, val sourceKey: String = "",
 ) {
     val progress get() = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-    val anime get() = AnimeCache.get(animeId) ?: Anime(id = animeId, title = title, cover = cover, category = category, sourceId = sourceId)
+    val anime get() = AnimeCache.get(animeId) ?: Anime(id = animeId, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey)
 }
 
 /**
@@ -82,13 +82,14 @@ object WatchHistory {
         val id = l("id").toInt().takeIf { it != 0 } ?: return null
         return WatchEntry(
             id, s("t"), s("c"), runCatching { ContentCategory.valueOf(s("k")) }.getOrDefault(ContentCategory.ANIME), s("s"),
-            l("ep").toInt(), l("pos"), l("dur"), l("at"),
+            l("ep").toInt(), l("pos"), l("dur"), l("at"), s("sk"),
         )
     }
 
     private fun toJson(e: WatchEntry) = buildJsonObject {
         put("id", e.animeId); put("t", e.title); put("c", e.cover); put("k", e.category.name); put("s", e.sourceId)
         put("ep", e.episode); put("pos", e.posMs); put("dur", e.durMs); put("at", e.at)
+        if (e.sourceKey.isNotEmpty()) put("sk", e.sourceKey)
     }
 
     private fun save() {
@@ -101,11 +102,14 @@ object WatchHistory {
 
     fun watched(animeId: Int, ep: Int): Boolean { ensure(); return watchedEps[animeId]?.contains(ep) == true }
 
-    /** Catat episode yang dibuka/ditonton. [durMs] 0 = panjang belum diketahui. Anime ini naik ke paling atas Riwayat. */
+    /**
+     * Catat episode yang diputar (dipanggil pemutar saat episode mulai dan tiap beberapa detik). [durMs] 0 = panjang belum diketahui.
+     * Anime ini naik ke paling atas Riwayat. 18+ dialihkan ke Riwayat 18+ lokal ([MatureLib]), tidak pernah masuk Riwayat utama.
+     */
     fun record(a: Anime, episode: Int, posMs: Long = 0, durMs: Long = 0, finished: Boolean = false) {
-        if (a.category == ContentCategory.MATURE) { MatureLib.open(a.id); return }      // 18+ punya riwayat lokal sendiri
+        if (a.category == ContentCategory.MATURE) { MatureLib.open(a.id); return }
         ensure()
-        val e = WatchEntry(a.id, a.title, a.cover, a.category, a.sourceId, episode, posMs, durMs, System.currentTimeMillis())
+        val e = WatchEntry(a.id, a.title, a.cover, a.category, a.sourceId, episode, posMs, durMs, System.currentTimeMillis(), a.sourceKey)
         entries = (listOf(e) + entries.filter { it.animeId != a.id }).take(MAX)
         if (finished || (durMs > 0 && posMs >= durMs * 0.9)) watchedEps.getOrPut(a.id) { mutableSetOf() }.add(episode)
         save()

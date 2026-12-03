@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
-import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.Browse
 import com.ninonime.app.data.GENRE_LIST
 import com.ninonime.app.data.fmtDate
@@ -143,7 +142,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     LaunchedEffect(browse, kick) {
         if (loading || !more) return@LaunchedEffect
         loading = true; err = null
-        runCatching { AnimeApi.browse(browse, page) }
+        runCatching { com.ninonime.app.data.source.SourceRegistry.browse(browse, page) }
             .onSuccess { r -> r.items.forEach { n -> if (items.none { it.id == n.id }) items.add(n) }; more = r.next; page++ }
             .onFailure { err = it.message ?: "Gagal memuat." }
         loading = false

@@ -20,12 +20,12 @@ android {
         resValue("string", "app_name", prop("ninoAppName"))
         buildConfigField("boolean", "DEV", prop("ninoAppId").endsWith(".dev").toString())
         // Supabase yang sama dengan Ninokuu (hanya kunci publik/anon)
-        // Server utama: Supabase di laptop sendiri (sama dengan Ninokuu). Hanya kunci publik (publishable); kunci rahasia tidak pernah di sini.
-        buildConfigField("String", "SUPABASE_URL", "\"https://panel.ninokuu.site\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_uXYQxNec4Lp46GcWlm2phf_5vK4c5pC\"")
-        // Server cadangan (Supabase Cloud): dipakai otomatis bila server utama mati
-        buildConfigField("String", "FALLBACK_URL", "\"https://ocersqyrztzegwzjvvoh.supabase.co\"")
-        buildConfigField("String", "FALLBACK_KEY", "\"sb_publishable_RsXtbJpTDEISJ-q6pKeXdg_oiYaVQa9\"")
+        // Server utama: Supabase Cloud (laptop tidak lagi jadi server). Hanya kunci publik (publishable); kunci rahasia tidak pernah di sini.
+        buildConfigField("String", "SUPABASE_URL", "\"https://ocersqyrztzegwzjvvoh.supabase.co\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_RsXtbJpTDEISJ-q6pKeXdg_oiYaVQa9\"")
+        // Server cadangan: kosong = tidak ada. Isi lagi (mis. panel.ninokuu.site + kunci publishable lokal) bila sudah ada perangkat server cadangan.
+        buildConfigField("String", "FALLBACK_URL", "\"\"")
+        buildConfigField("String", "FALLBACK_KEY", "\"\"")
         buildConfigField("String", "SITE_URL", "\"https://ninokuu.site/ninonime/\"")
         // Versi demo: data anime & sampul contoh (seperti DEMO_DATA/DEMO_COVERS di versi web)
         buildConfigField("boolean", "DEMO_DATA", "true")
@@ -72,4 +72,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.subject.segmentation)
     implementation(libs.firebase.messaging)
+    // Tahap 6: pemutar (ExoPlayer + HLS + PlayerView) dan lapisan sumber (OkHttp ber-DoH, Jsoup)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.okhttp.dnsoverhttps)
+    implementation(libs.jsoup)
 }

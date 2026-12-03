@@ -1,0 +1,267 @@
+package com.ninonime.app.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
+
+/** Ikon khusus pemutar (garis 24×24, gaya sama dengan NnIcons). */
+internal object PIcons {
+    private val PATHS = mapOf(
+        "full" to listOf("M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5"),
+        "unfull" to listOf("M9 4v5H4", "M15 4v5h5", "M9 20v-5H4", "M15 20v-5h5"),
+        "pip" to listOf("M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5", "M14 14h7v6h-7z"),
+        "next" to listOf("M6 5l9 7-9 7z", "M18 5v14"),
+        "rew" to listOf("M4 12a8 8 0 1 0 2.3-5.6", "M4 4v4h4"),
+        "server" to listOf("M4 5h16v5H4z", "M4 14h16v5H4z", "M7.5 7.5h.01", "M7.5 16.5h.01"),
+        "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
+        "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
+    )
+    private val cache = HashMap<String, ImageVector>()
+    fun get(name: String, w: Float = 2f): ImageVector = cache.getOrPut("$name/$w") {
+        val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        PATHS[name].orEmpty().forEach { d ->
+            b.addPath(PathParser().parsePathString(d).toNodes(), stroke = SolidColor(Color.Black), strokeLineWidth = w, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        b.build()
+    }
+}
+
+internal fun fmtTime(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0); val h = s / 3600; val m = (s % 3600) / 60; val ss = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, ss) else "%02d:%02d".format(m, ss)
+}
+
+private val noRipple = MutableInteractionSource()
+
+@Composable
+private fun CtlBtn(icon: ImageVector, desc: String, size: Int = 40, iconSize: Int = 22, onClick: () -> Unit) =
+    Box(Modifier.size(size.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(iconSize.dp))
+    }
+
+/** Tombol mundur/maju 5 detik: panah melingkar + angka 5 (maju = dicerminkan). */
+@Composable
+private fun Seek5(forward: Boolean, onClick: () -> Unit) =
+    Box(Modifier.size(52.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(PIcons.get("rew"), if (forward) "Maju 5 detik" else "Mundur 5 detik", tint = Color.White,
+            modifier = Modifier.size(30.dp).graphicsLayer { scaleX = if (forward) -1f else 1f })
+        Text("5", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+
+/**
+ * Kendali di atas video (mode FULL & layar penuh). Ketuk video = tampil/sembunyi; hilang sendiri 3,5 dtk saat diputar.
+ * Stream embed hanya mendapat bilah atas (pemutar web punya kendalinya sendiri; layar di bawahnya tetap bisa disentuh).
+ */
+@Composable
+internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
+    val embed = PlayerHost.isEmbed
+    var shown by remember { mutableStateOf(true) }
+    var poke by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shown, poke, PlayerHost.playing) { if (shown && PlayerHost.playing) { delay(3500); shown = false } }
+    val full = PlayerHost.fullscreen
+
+    if (embed) {
+        TopRow(full, onServer, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
+        return
+    }
+    Box(Modifier.fillMaxSize().clickable(noRipple, null) { shown = !shown; poke++ }) {
+        AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
+                TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
+                        Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
+                }
+                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+        if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
+    }
+}
+
+@Composable
+private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
+    val a = PlayerHost.anime
+    Row(modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        CtlBtn(NnIcons.get(if (full) "back" else "down", 2.2f), if (full) "Keluar layar penuh" else "Perkecil") {
+            if (full) { PlayerHost.webCustomHide?.invoke(); PlayerHost.fullscreen = false } else PlayerHost.minimize()
+        }
+        if (full && a != null) Text(
+            "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+        ) else Spacer(Modifier.weight(1f))
+        CtlBtn(PIcons.get("server"), "Server & Resolusi", onClick = onServer)
+        if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
+        CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
+            if (full) PlayerHost.webCustomHide?.invoke()
+            PlayerHost.fullscreen = !full
+        }
+    }
+}
+
+@Composable
+private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) {
+    val dur = PlayerHost.durMs
+    var drag by remember { mutableStateOf<Float?>(null) }
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (PlayerHost.posMs < 240_000 && dur > 300_000) Pill(PIcons.get("skip"), "Lewati intro") { PlayerHost.skipIntro(); poke() }
+            Spacer(Modifier.weight(1f))
+            Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
+            if (PlayerHost.hasNext) Pill(PIcons.get("next"), "Ep ${PlayerHost.episode + 1}") { PlayerHost.next() }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val pos = drag?.let { (it * dur).toLong() } ?: PlayerHost.posMs
+            Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp)
+            Slider(
+                value = if (dur > 0) (drag ?: (PlayerHost.posMs.toFloat() / dur)).coerceIn(0f, 1f) else 0f,
+                onValueChange = { drag = it; poke() },
+                onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
+                enabled = dur > 0,
+                colors = SliderDefaults.colors(thumbColor = Nn.Red, activeTrackColor = Nn.Red, inactiveTrackColor = Color(0x55FFFFFF)),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).height(28.dp),
+            )
+            Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp)
+        }
+    }
+}
+
+@Composable
+private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+) {
+    Icon(icon, null, tint = Color.White, modifier = Modifier.size(15.dp))
+    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Galat pemutaran di atas video: coba lagi / pilih server lain. */
+@Composable
+internal fun PlayerError(msg: String, onServer: () -> Unit) = Column(
+    Modifier.fillMaxSize().background(Color(0xCC000000)).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Text(msg, color = Color.White, fontSize = 13.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(NnIcons.get("refresh"), "Coba lagi") { PlayerHost.retry() }
+        if (PlayerHost.streams.size > 1) Pill(PIcons.get("server"), "Server lain", onServer)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lembar Server & Resolusi, Kecepatan
+// ---------------------------------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NnSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(
+    onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+) { Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) { content() } }
+
+@Composable
+private fun SheetTitle(t: String, sub: String) = Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+    Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+    Text(sub, fontSize = 12.5.sp, color = Nn.Mu)
+}
+
+@Composable
+private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1)
+            .border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
+            if (sub != null) Text(sub, fontSize = 12.sp, color = Nn.Mu)
+        }
+        if (tag != null) Text(tag, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
+        if (on) Icon(NnIcons.get("check", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Server & Resolusi: semua stream episode ini (ExoPlayer & WebView), lalu resolusi stream adaptif bila ada. */
+@Composable
+internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    SheetTitle("Server & Resolusi", "Server gagal diputar akan otomatis diganti ke berikutnya")
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((PlayerHost.streams.size + PlayerHost.qualities.size) * 64 + 60).coerceAtMost(460).dp)) {
+        itemsIndexed(PlayerHost.streams) { i, s ->
+            Option(s.serverName, s.quality, i == PlayerHost.current, if (s.isEmbed) "WEB" else null) { PlayerHost.play(i); onDismiss() }
+        }
+        if (PlayerHost.qualities.isNotEmpty() && !PlayerHost.isEmbed) {
+            item { Text("Resolusi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
+            itemsIndexed(PlayerHost.qualities) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+        }
+    }
+}
+
+@Composable
+internal fun SpeedSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    SheetTitle("Kecepatan putar", "Berlaku untuk semua episode")
+    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+        Option(if (s == 1f) "Normal" else "${s}x", null, PlayerHost.speed == s) { PlayerHost.setSpeedTo(s); onDismiss() }
+    }
+}

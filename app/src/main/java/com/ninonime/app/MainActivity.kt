@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity() {
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)
+        com.ninonime.app.ui.player.PlayerHost.init(applicationContext)
+        com.ninonime.app.ui.player.Pip.attach(this)
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
@@ -149,6 +151,14 @@ class MainActivity : ComponentActivity() {
         takePush(intent)
         setContent { NinoNimeTheme { App(); com.ninonime.app.ui.common.UpdatePrompt() } }
     }
+    // pemutar: Home selagi memutar → Picture-in-Picture; jendela PiP ditutup / ke latar tanpa PiP → jeda & simpan posisi
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); com.ninonime.app.ui.player.Pip.onUserLeave() }
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        com.ninonime.app.ui.player.Pip.onModeChanged(isInPictureInPictureMode)
+    }
+    override fun onStop() { super.onStop(); if (!isInPictureInPictureMode) com.ninonime.app.ui.player.PlayerHost.onBackground() }
+    override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
     private fun takePush(i: android.content.Intent?) {
@@ -364,6 +374,8 @@ fun App() {
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
         )
         }
+        // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
+        com.ninonime.app.ui.player.PlayerOverlay()
         if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }
     }
 }

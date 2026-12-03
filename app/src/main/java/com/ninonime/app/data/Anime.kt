@@ -56,6 +56,8 @@ data class Anime(
     val members: Long = 0, val rating: String = "", val duration: String = "", val studios: List<String> = emptyList(),
     val genres: List<String> = emptyList(), val synopsis: String = "", val bc: Broadcast? = null, val trailer: String = "", val from: String = "",
     val category: ContentCategory = ContentCategory.ANIME, val sourceId: String = "",
+    /** Kunci item di sumbernya (URL/slug eksternal; kosong = memakai [id]). [id] tetap dipakai Komentar, Diskusi, Notifikasi & nn_saved. */
+    val sourceKey: String = "",
 )
 
 data class AnimePage(val items: List<Anime>, val next: Boolean)
@@ -78,7 +80,8 @@ val GENRE_LIST = listOf(
 data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new", val status: String = "", val minScore: Int = 0, val year: Int = 0)
 
 /** Satu episode dari Jikan (/anime/{id}/episodes): nomor, judul, tanggal tayang (ISO), penanda filler. */
-data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean)
+/** [key] = kunci episode di sumbernya untuk VideoSource.getStreams (kosong = dibentuk dari kunci anime + nomor, lihat SourceRegistry.episodeKey). */
+data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean, val key: String = "")
 
 /** Anime yang sudah pernah dimuat di daftar: halaman Info langsung menampilkan sampul & judul sambil data lengkap dimuat. */
 object AnimeCache {
@@ -87,7 +90,7 @@ object AnimeCache {
         if (a.id == 0) return
         val old = m[a.id]
         // item rintisan (sourceId kosong, mis. dari komentar) tidak menghapus kategori & sumber yang sudah diketahui
-        m[a.id] = if (old != null && a.sourceId.isEmpty() && old.sourceId.isNotEmpty()) a.copy(category = old.category, sourceId = old.sourceId) else a
+        m[a.id] = if (old != null && a.sourceId.isEmpty() && old.sourceId.isNotEmpty()) a.copy(category = old.category, sourceId = old.sourceId, sourceKey = old.sourceKey) else a
     }
     fun get(id: Int): Anime? = m[id]
 }
@@ -153,8 +156,9 @@ fun wibNow(): WibNow {
 }
 
 /**
- * Data anime dari Jikan (MyAnimeList) dengan antrean (±3 permintaan/detik) + cache di HP.
+ * Mesin katalog ANIME: Jikan (MyAnimeList) dengan antrean (±3 permintaan/detik) + cache di HP.
  * Mode demo (BuildConfig.DEMO_DATA): data contoh tanpa internet, seperti js/demo.js versi web.
+ * Layar TIDAK memanggil ini langsung: semuanya lewat data/source/SourceRegistry (sumber Anime memakai mesin ini; Donghua & 18+ punya sumber sendiri).
  */
 object AnimeApi {
     private const val JIKAN = "https://api.jikan.moe/v4"
@@ -247,37 +251,31 @@ object AnimeApi {
         val r = jget("/seasons/now?$SFW&limit=24&page=$page" + if (type.isNotEmpty()) "&filter=$type" else "", 60)
         return AnimePage(uniq(r.list()), r.hasNext())
     }
-    /** Seri TV yang sudah tamat, terbaru selesai lebih dulu (10 untuk Beranda). */
+    /** Seri TV anime yang sudah tamat, terbaru selesai lebih dulu (Donghua dicampur oleh SourceRegistry). */
     suspend fun finished(): List<Anime> {
-        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("end"), 1).items.take(10)       // demo: Anime + Donghua selang-seling
-        val d = Demo.donghuaShelf("end").take(5)
-        return mixEven(uniq(jget("/anime?$SFW&type=tv&status=complete&order_by=end_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10 - d.size), d)
+        if (BuildConfig.DEMO_DATA) return Demo.browseAnime(Browse("end"), 1).items.take(10)
+        return uniq(jget("/anime?$SFW&type=tv&status=complete&order_by=end_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
     }
-    /** Movie terbaru (10 untuk Beranda). */
+    /** Movie anime terbaru (Donghua dicampur oleh SourceRegistry). */
     suspend fun movies(): List<Anime> {
-        if (BuildConfig.DEMO_DATA) return Demo.browse(Browse("movie"), 1).items.take(10)     // demo: Anime + Donghua selang-seling
-        val d = Demo.donghuaShelf("movie").take(5)
-        return mixEven(uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10 - d.size), d)
+        if (BuildConfig.DEMO_DATA) return Demo.browseAnime(Browse("movie"), 1).items.take(10)
+        return uniq(jget("/anime?$SFW&type=movie&status=complete&order_by=start_date&sort=desc&min_score=6.5&limit=10", 360).list()).take(10)
     }
     /** Umur episode terbaru (jam); yang belum punya jadwal tayang diletakkan paling akhir. */
     internal fun updAge(a: Anime): Long = episodeSummary(a)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE
-    /** Rak "Anime" / "Donghua" di Beranda: 10 teratas per kategori, urut update episode terbaru. Donghua memakai katalog demo sampai penyedia sungguhan ada. */
-    suspend fun catalog(cat: ContentCategory): List<Anime> {
-        if (cat == ContentCategory.DONGHUA || BuildConfig.DEMO_DATA)
-            return Demo.browse(Browse(if (cat == ContentCategory.DONGHUA) "donghua" else "anime", sort = "upd"), 1).items.take(10)
+    /** Rak "Anime" di Beranda: 10 teratas, urut update episode terbaru. */
+    suspend fun catalog(): List<Anime> {
+        if (BuildConfig.DEMO_DATA) return Demo.browseAnime(Browse("anime", sort = "upd"), 1).items.take(10)
         return uniq(jget("/seasons/now?$SFW&filter=tv&limit=24", 60).list()).sortedBy { updAge(it) }.take(10)
     }
-    /** Donghua yang sedang tayang (untuk New Update). */
-    suspend fun donghuaNow(): List<Anime> = Demo.donghuaAiring()
-    /** Halaman kategori (20 per halaman). Musim ini diambil dari /seasons/now lalu diurutkan/disaring di HP (endpoint itu tidak punya urutan). */
+    /** Halaman kategori ANIME saja (20 per halaman). Musim ini diambil dari /seasons/now lalu diurutkan/disaring di HP (endpoint itu tidak punya urutan). */
     suspend fun browse(b: Browse, page: Int): AnimePage {
-        if (BuildConfig.DEMO_DATA || b.kind == "donghua") return Demo.browse(b, page)
+        if (BuildConfig.DEMO_DATA) return Demo.browseAnime(b, page)
         if (b.kind == "season") {
             val r = now(page)
             return AnimePage(localFilter(r.items, b), r.next)
         }
-        val mixed = b.kind == "end" || b.kind == "movie"       // Tamat & Movie: Anime + Donghua selang-seling
-        val q = StringBuilder("/anime?$SFW&limit=${if (mixed) 14 else 20}&page=$page")
+        val q = StringBuilder("/anime?$SFW&limit=20&page=$page")
         when (b.kind) {
             "genre" -> q.append("&genres=${b.genre}")
             "movie" -> q.append("&type=movie")
@@ -289,9 +287,7 @@ object AnimeApi {
         if (b.year > 0) q.append("&start_date=${b.year}-01-01&end_date=${b.year}-12-31")
         q.append(when (b.sort) { "pop" -> "&order_by=popularity&sort=asc"; "score" -> "&order_by=score&sort=desc"; "upd" -> "&status=airing&order_by=start_date&sort=desc"; "az" -> "&order_by=title&sort=asc"; else -> "&order_by=start_date&sort=desc" })
         val r = jget(q.toString(), 120)
-        if (!mixed) return AnimePage(uniq(r.list()), r.hasNext())
-        val dg = Demo.donghuaPage(b, page, 6)
-        return AnimePage(mixEven(uniq(r.list()), dg.items), r.hasNext() || dg.next)
+        return AnimePage(uniq(r.list()), r.hasNext())
     }
     internal fun localFilter(l: List<Anime>, b: Browse): List<Anime> {
         val f = l.filter { a ->
@@ -336,13 +332,8 @@ object AnimeApi {
      * diambil sekali lalu dipakai untuk dua hari WIB. Melempar galat bila ada satu saja yang gagal (pemanggil mempertahankan cache lama).
      * [onDay] dipanggil tiap hari selesai (dipakai menampilkan hari ini lebih dulu saat belum ada cache).
      */
-    suspend fun scheduleWeek(src: String, force: Boolean, order: List<Int>, onDay: (Int, List<ScheduleItem>) -> Unit): Map<Int, List<ScheduleItem>> {
+    suspend fun scheduleWeek(force: Boolean, order: List<Int>, onDay: (Int, List<ScheduleItem>) -> Unit): Map<Int, List<ScheduleItem>> {
         val out = LinkedHashMap<Int, List<ScheduleItem>>()
-        if (src == ScheduleSources.donghua) {
-            // Donghua sementara memakai data demo (sebagian berjam, sebagian tanpa jam) sampai penyedia sungguhan ada
-            for (d in order + DITUNDA) { val l = sortSchedule(Demo.donghuaSchedule(d)); out[d] = l; onDay(d, l) }
-            return out
-        }
         val jp = HashMap<Int, List<Anime>>()
         for (d in order) {
             val a = jp.getOrPut(d) { jpDay(d, force) }; val b = jp.getOrPut((d + 1) % 7) { jpDay((d + 1) % 7, force) }
@@ -367,11 +358,11 @@ object AnimeApi {
 
     /**
      * Pencarian per section (20 per halaman). [type] = "" (semua) | TV | Movie | OVA | ONA | Special. [q] kosong = daftar terpopuler.
-     * Anime: Jikan (demo: katalog demo). Donghua: katalog demo sampai penyedia sungguhan ada.
+     * Hanya ANIME: Jikan (demo: katalog demo). Donghua dicari lewat sumbernya sendiri (SourceRegistry).
      */
-    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage {
+    suspend fun searchIn(q: String, type: String, page: Int): AnimePage {
         val t = q.trim().take(60)
-        if (cat == ContentCategory.DONGHUA || BuildConfig.DEMO_DATA) return Demo.searchIn(cat, t, type, page)
+        if (BuildConfig.DEMO_DATA) return Demo.searchIn(ContentCategory.ANIME, t, type, page)
         val sb = StringBuilder("/anime?$SFW&limit=20&page=$page&order_by=members&sort=desc")
         if (t.isNotEmpty()) sb.append("&q=").append(java.net.URLEncoder.encode(t, "UTF-8"))
         if (type.isNotEmpty()) sb.append("&type=").append(type.lowercase())
@@ -423,8 +414,8 @@ object AnimeApi {
     }
 }
 
-/** Data contoh (versi demo): judul rekaan, tanpa internet. Sama dengan js/demo.js versi web. */
-private object Demo {
+/** Data contoh (versi demo): judul rekaan, tanpa internet. Sama dengan js/demo.js versi web. Dipakai sumber demo di data/source/. */
+internal object Demo {
     private val TITLES = listOf(
         "Pedang Langit Senja", "Akademi Sihir Kirana", "Detektif Kota Hujan", "Naga Terakhir di Utara", "Klub Memasak Tengah Malam",
         "Pilot Bintang Biru", "Ninja dari Desa Kabut", "Kafe di Ujung Waktu", "Ratu Es dan Pangeran Api", "Robot Penjaga Kebun",
@@ -522,16 +513,9 @@ private object Demo {
             else -> f.sortedByDescending { it.from }
         }
     }
-    /** Kategori demo. "donghua" = hanya Donghua; "end" & "movie" = Anime + Donghua selang-seling; lainnya hanya Anime. */
-    suspend fun browse(b: Browse, p: Int): AnimePage {
-        lag()
-        val parts = when (b.kind) { "donghua" -> listOf(DONGHUA); "end", "movie" -> listOf(ANIME, DONGHUA); else -> listOf(ANIME) }.map { refine(baseOf(it, b), b) }
-        return page(parts.reduce { x, y -> mixEven(x, y) }, p, 20)
-    }
-    /** Donghua untuk rak Tamat / Movie di Beranda saat sumber Anime-nya data asli. */
-    fun donghuaShelf(kind: String): List<Anime> = Browse(kind).let { refine(baseOf(DONGHUA, it), it) }
-    /** Sepotong Donghua (n per halaman) untuk halaman "Lihat semua" Tamat / Movie bila sumber Anime-nya data asli. */
-    fun donghuaPage(b: Browse, p: Int, n: Int): AnimePage = refine(baseOf(DONGHUA, b), b).let { AnimePage(it.drop((p - 1) * n).take(n), p * n < it.size) }
+    /** Halaman kategori satu katalog saja (tanpa campuran): dipakai sumber Anime & Donghua; campuran dibuat SourceRegistry. */
+    suspend fun browseAnime(b: Browse, p: Int): AnimePage { lag(); return page(refine(baseOf(ANIME, b), b), p, 20) }
+    suspend fun browseDonghua(b: Browse, p: Int): AnimePage { lag(); return page(refine(baseOf(DONGHUA, b), b), p, 20) }
     suspend fun donghuaAiring(): List<Anime> { lag(); return DONGHUA.filter { it.airing } }
     suspend fun jpDay(d: Int): List<Anime> { lag(); return ANIME.filter { it.airing && it.bc?.day == JP_DAYS[d] } }
     /** Donghua demo untuk Jadwal: id genap berjam (hari bisa bergeser ke WIB), id ganjil tanpa jam (hanya hari siaran) → menguji kedua tampilan kartu. */

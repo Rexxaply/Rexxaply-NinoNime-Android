@@ -81,7 +81,9 @@ import com.ninonime.app.BuildConfig
 import com.ninonime.app.R
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.data.source.SourceRegistry
+import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
@@ -136,13 +138,14 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
 
     LaunchedEffect(id, kick) {
         err = null
-        runCatching { AnimeApi.detail(id, category, sourceId) }
+        // semua lewat lapisan sumber (data/source/SourceRegistry): sumber judul ditentukan sourceId/kategori, kuncinya dari AnimeCache
+        runCatching { SourceRegistry.info(id, category, sourceId, AnimeCache.get(id)?.sourceKey.orEmpty()) }
             .onSuccess { a = it; full = true; AnimeCache.put(it) }
             .onFailure { err = it.message ?: "Gagal memuat info anime." }
-        if (!full) return@LaunchedEffect
-        launch { runCatching { AnimeApi.episodes(id) }.onSuccess { eps = it } }
-        launch { runCatching { AnimeApi.epThumbs(id) }.onSuccess { thumbs = it } }
-        launch { related = runCatching { AnimeApi.related(id, category) }.getOrDefault(emptyList()) }
+        val got = a?.takeIf { full } ?: return@LaunchedEffect
+        launch { runCatching { SourceRegistry.episodes(got) }.onSuccess { eps = it } }
+        launch { runCatching { SourceRegistry.thumbs(got) }.onSuccess { thumbs = it } }
+        launch { related = runCatching { SourceRegistry.related(got) }.getOrDefault(emptyList()) }
     }
 
     // animasi masuk bertahap (anIn, seperti web) hanya untuk isi yang tampil saat halaman baru dibuka; yang muncul belakangan (digulir) langsung tampil
@@ -196,7 +199,11 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                                 "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.clickable { kick++ },
                             )
-                            PlayButton("Tonton episode 1", Modifier.anIn(260, intro))
+                            // lanjut dari episode terakhir di Riwayat (18+: selalu dari episode 1, riwayatnya terpisah & tanpa posisi)
+                            val last = remember(cur.id, WatchHistory.entries) { WatchHistory.entries.firstOrNull { it.animeId == cur.id }?.episode?.takeIf { it in 1..total } }
+                            PlayButton(if (last != null) "Lanjutkan episode $last" else "Tonton episode 1", Modifier.anIn(260, intro), enabled = total > 0) {
+                                PlayerHost.open(cur, last ?: 1, total, epMap)
+                            }
                             // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
                             if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro))
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
@@ -220,12 +227,14 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) }
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) { PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                         else -> itemsIndexed(nums, key = { _, n -> "e$n" }) { i, n ->
-                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == total, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE))
+                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == total, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE)) {
+                                PlayerHost.open(cur, n, total, epMap)
+                            }
                         }
                     }
                     if (cur.studios.isNotEmpty()) item(key = "studio") {
@@ -387,10 +396,10 @@ private fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun PlayButton(label: String, modifier: Modifier = Modifier) {
+private fun PlayButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.fillMaxWidth().clip(shape).background(Nn.Red).clickable { /* membuka pemutar: tahap 6 */ }.padding(vertical = 14.dp),
+        modifier.fillMaxWidth().clip(shape).background(if (enabled) Nn.Red else Nn.S2).clickable(enabled = enabled, onClick = onClick).padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -431,13 +440,13 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier) {
+private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val fresh = ageH != null && ageH < 24
     val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
     val sub = listOf(t, airMs?.let { fmtDateMs(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ }.padding(8.dp),
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(118.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(11.dp)).background(Nn.S2)) {
@@ -476,10 +485,10 @@ private fun SmallTag(text: String, fg: Color, bg: Color, size: Float, modifier: 
 private fun NewTag(size: Float, modifier: Modifier = Modifier) = SmallTag("NEW", Color(0xFFE5484D), Color(0x29E5484D), size, modifier)
 
 @Composable
-private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier) {
+private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { /* membuka pemutar: tahap 6 */ },
+        modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay),
         contentAlignment = Alignment.Center,
     ) {
         Text("Eps $n", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)

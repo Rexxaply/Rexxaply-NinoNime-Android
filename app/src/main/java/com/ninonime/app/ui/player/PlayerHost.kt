@@ -1,0 +1,261 @@
+package com.ninonime.app.ui.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.Supa
+import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.SourceRegistry
+import com.ninonime.app.data.source.VideoStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Satu pilihan resolusi stream adaptif (HLS): [height] 0 = Otomatis. */
+data class QualityOpt(val label: String, val height: Int, val group: Int, val track: Int)
+
+/**
+ * Keadaan & kendali pemutar (satu untuk seluruh aplikasi). Pemutar digambar di atas semua layar oleh [PlayerOverlay]:
+ * [Mode.FULL] = halaman pemutar, [Mode.MINI] = jendela kecil melayang selagi menjelajah, [fullscreen] = layar penuh miring,
+ * [inPip] = Picture-in-Picture. Stream langsung diputar ExoPlayer (OkHttp ber-DoH + header sumber); stream embed di WebView.
+ */
+object PlayerHost {
+    enum class Mode { HIDDEN, FULL, MINI }
+
+    var mode by mutableStateOf(Mode.HIDDEN); private set
+    var fullscreen by mutableStateOf(false)
+    var inPip by mutableStateOf(false)
+
+    var anime by mutableStateOf<Anime?>(null); private set
+    var episode by mutableIntStateOf(0); private set
+    /** Jumlah episode yang sudah tayang (untuk daftar episode & lanjut otomatis). */
+    var total by mutableIntStateOf(0); private set
+    var epInfos by mutableStateOf<Map<Int, EpInfo>>(emptyMap()); private set
+
+    var streams by mutableStateOf<List<VideoStream>>(emptyList()); private set
+    var current by mutableIntStateOf(-1); private set
+    val stream: VideoStream? get() = streams.getOrNull(current)
+
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var playing by mutableStateOf(false); private set
+    var buffering by mutableStateOf(false); private set
+    var posMs by mutableLongStateOf(0L); private set
+    var durMs by mutableLongStateOf(0L); private set
+    var qualities by mutableStateOf<List<QualityOpt>>(emptyList()); private set
+    var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
+
+    var speed by mutableFloatStateOf(1f); private set
+    var autoNext by mutableStateOf(true); private set
+
+    /** Tampilan layar penuh milik halaman embed (WebChromeClient.onShowCustomView); null = tidak ada. */
+    var webCustom by mutableStateOf<android.view.View?>(null)
+    var webCustomHide: (() -> Unit)? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var loadJob: Job? = null
+    private var tickJob: Job? = null
+    private var tried = HashSet<Int>()
+    private var resumeMs = 0L
+    private var exo: ExoPlayer? = null
+    private lateinit var app: Context
+
+    val isEmbed get() = stream?.isEmbed == true
+    fun player(): ExoPlayer? = exo
+
+    fun init(ctx: Context) {
+        if (::app.isInitialized) return
+        app = ctx.applicationContext
+        val p = Supa.prefs()
+        speed = p.getFloat("player_speed", 1f)
+        autoNext = p.getBoolean("player_autonext", true)
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun engine(): ExoPlayer = exo ?: ExoPlayer.Builder(app).build().also { e ->
+        e.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
+            override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null }
+                if (state == Player.STATE_ENDED) onEnded()
+            }
+            override fun onPlayerError(err: PlaybackException) { failover("Server ini gagal diputar (${err.errorCodeName}).") }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e) }
+        })
+        e.setPlaybackSpeed(speed)
+        exo = e
+    }
+
+    // ---------------------------------------------------------------- buka / tutup
+    /**
+     * Putar episode [n] judul [a]. [total] = jumlah episode tayang, [eps] = daftar episode dari sumber (kunci stream).
+     * Dipanggil dari Info (tombol Tonton / daftar episode) dan dari pemutar sendiri (episode lain, lanjut otomatis).
+     */
+    fun open(a: Anime, n: Int, total: Int = this.total, eps: Map<Int, EpInfo> = if (anime?.id == a.id) epInfos else emptyMap()) {
+        if (a.category == ContentCategory.MATURE && !MatureMode.show) return
+        saveProgress()
+        anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
+        mode = Mode.FULL
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); qualities = emptyList(); quality = 0
+        posMs = 0; durMs = 0
+        exo?.stop(); exo?.clearMediaItems()
+        loadJob?.cancel()
+        loading = true
+        loadJob = scope.launch {
+            val l = runCatching { SourceRegistry.streams(a, n, eps[n]) }
+            loading = false
+            val list = l.getOrNull().orEmpty()
+            if (list.isEmpty()) { error = l.exceptionOrNull()?.message ?: "Belum ada server untuk episode ini."; return@launch }
+            streams = list
+            val pref = Supa.prefs().getString("player_server", null)
+            play(list.indexOfFirst { it.serverName == pref }.takeIf { it >= 0 } ?: 0, resume = true)
+        }
+        // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan)
+        resumeMs = resumeAt(a, n)
+        WatchHistory.record(a, n, resumeMs, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n }?.durMs ?: 0)
+        startTicker()
+    }
+
+    /** Posisi lanjut tonton episode ini (0 bila belum pernah / hampir selesai). */
+    fun resumeAt(a: Anime, n: Int): Long {
+        WatchHistory.ensure()
+        val e = WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n } ?: return 0
+        return if (e.durMs > 0 && e.posMs < e.durMs * 0.95) e.posMs else 0
+    }
+
+    /** Pilih stream ke-[i] (lembar Server & Resolusi). */
+    @OptIn(UnstableApi::class)
+    fun play(i: Int, resume: Boolean = false) {
+        if (anime == null) return
+        val s = streams.getOrNull(i) ?: return
+        val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
+        current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0
+        Supa.prefs().edit().putString("player_server", s.serverName).apply()
+        if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
+        val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
+        val ds = OkHttpDataSource.Factory(SourceHttp.client)
+            .setUserAgent(s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
+            .setDefaultRequestProperties(headers)
+        val item = MediaItem.Builder().setUri(s.url).apply {
+            val u = s.url.substringBefore('?').lowercase()
+            when {
+                u.endsWith(".m3u8") -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                u.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
+            }
+        }.build()
+        val e = engine()
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+        e.setMediaSource(DefaultMediaSourceFactory(app).setDataSourceFactory(ds).createMediaSource(item))
+        e.prepare()
+        if (keep > 0) e.seekTo(keep)
+        e.playWhenReady = true
+    }
+
+    /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
+    private fun failover(msg: String) {
+        val next = streams.indices.firstOrNull { it !in tried }
+        if (next != null) play(next, resume = false) else { error = msg; playing = false }
+    }
+    fun retry() { tried = HashSet(); val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
+
+    fun close() {
+        saveProgress()
+        loadJob?.cancel(); tickJob?.cancel()
+        exo?.stop(); exo?.clearMediaItems()
+        webCustomHide?.invoke(); webCustom = null
+        mode = Mode.HIDDEN; fullscreen = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
+        Pip.update()
+    }
+    fun minimize() { if (mode == Mode.FULL) { fullscreen = false; mode = Mode.MINI } }
+    fun expand() { if (mode == Mode.MINI) mode = Mode.FULL }
+
+    // ---------------------------------------------------------------- kendali
+    fun toggle() { val e = exo ?: return; if (e.isPlaying) e.pause() else { if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
+    fun pause() { exo?.pause() }
+    fun seekBy(ms: Long) { val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
+    fun seekTo(ms: Long) { exo?.seekTo(ms); posMs = ms }
+    /** Lewati intro: maju 85 detik (panjang lagu pembuka TV pada umumnya). */
+    fun skipIntro() = seekBy(85_000)
+    fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
+    fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
+    val hasNext get() = episode < total
+    fun next() { val a = anime ?: return; if (hasNext) open(a, episode + 1) }
+
+    fun setQuality(q: QualityOpt) {
+        val e = exo ?: return
+        val b = e.trackSelectionParameters.buildUpon()
+        if (q.height == 0) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        else e.currentTracks.groups.getOrNull(q.group)?.let { g -> b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, q.track)) }
+        e.trackSelectionParameters = b.build()
+        quality = q.height
+    }
+
+    private fun readQualities(e: ExoPlayer): List<QualityOpt> {
+        val out = ArrayList<QualityOpt>()
+        e.currentTracks.groups.forEachIndexed { gi, g ->
+            if (g.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
+            for (t in 0 until g.length) {
+                val h = g.getTrackFormat(t).height
+                if (h > 0 && g.isTrackSupported(t) && out.none { it.height == h }) out += QualityOpt("${h}p", h, gi, t)
+            }
+        }
+        if (out.size < 2) return emptyList()
+        return listOf(QualityOpt("Otomatis", 0, -1, -1)) + out.sortedByDescending { it.height }
+    }
+
+    // ---------------------------------------------------------------- riwayat & lanjut otomatis
+    private fun saveProgress(finished: Boolean = false) {
+        val a = anime ?: return
+        val e = exo
+        if (isEmbed || e == null || e.duration <= 0) return
+        WatchHistory.record(a, episode, e.currentPosition, e.duration, finished)
+    }
+
+    private fun startTicker() {
+        tickJob?.cancel()
+        tickJob = scope.launch {
+            var n = 0
+            while (isActive) {
+                exo?.let { e -> posMs = e.currentPosition.coerceAtLeast(0); if (e.duration > 0) durMs = e.duration }
+                if (++n % 10 == 0 && playing) saveProgress()      // tiap ±5 detik selagi diputar
+                delay(500)
+            }
+        }
+    }
+
+    private fun onEnded() {
+        saveProgress(finished = true)
+        playing = false
+        // lanjut otomatis setelah jeda singkat (masih bisa dibatalkan dengan memutar ulang / menutup)
+        if (autoNext && hasNext) scope.launch { delay(1500); if (exo?.playbackState == Player.STATE_ENDED && mode != Mode.HIDDEN) next() }
+    }
+
+    /** Aplikasi ke latar tanpa PiP (atau jendela PiP ditutup): jeda & simpan posisi. */
+    fun onBackground() { saveProgress(); exo?.pause() }
+    fun release() { saveProgress(); exo?.release(); exo = null }
+}

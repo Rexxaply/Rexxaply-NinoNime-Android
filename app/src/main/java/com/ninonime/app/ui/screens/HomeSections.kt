@@ -85,7 +85,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.mixEven
 import com.ninonime.app.data.EpRow
@@ -214,7 +213,7 @@ private fun HotSection() {
     var items by remember { mutableStateOf(HomeStore.hot) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (items == null) runCatching { AnimeApi.hot() }.onSuccess { items = it; HomeStore.hot = it }.onFailure { failed = true }
+        if (items == null) runCatching { com.ninonime.app.data.source.SourceRegistry.hot() }.onSuccess { items = it; HomeStore.hot = it }.onFailure { failed = true }
     }
     SecTitle("10 Hot Anime", "Musim ini")
     val l = items
@@ -483,13 +482,13 @@ private fun SeasonSection() {
     LaunchedEffect(com.ninonime.app.data.MatureMode.show) { if (!com.ninonime.app.data.MatureMode.show && filter == "mature") { filter = "all"; HomeStore.seasonFilter = "all" } }
     var fsheet by remember { mutableStateOf(false) }
     var dong by remember { mutableStateOf(HomeStore.donghuaSeason) }
-    LaunchedEffect(Unit) { if (dong == null) runCatching { AnimeApi.donghuaNow() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
+    LaunchedEffect(Unit) { if (dong == null) runCatching { com.ninonime.app.data.source.SourceRegistry.donghuaLatest() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
     val openTab = LocalOpenTab.current
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
         if (kick == 0 && list.isNotEmpty()) return@LaunchedEffect          // sudah ada dari kunjungan sebelumnya: tidak dimuat ulang
         loading = true; failed = false
-        runCatching { AnimeApi.now(page) }
+        runCatching { com.ninonime.app.data.source.SourceRegistry.season(page) }
             .onSuccess { r ->
                 r.items.forEach { n -> if (list.none { it.id == n.id }) { list.add(n); HomeStore.season.add(n) } }
                 more = r.next; page++; HomeStore.seasonMore = more; HomeStore.seasonPage = page
@@ -522,7 +521,10 @@ private fun SeasonSection() {
     }
 
     val dl = dong.orEmpty()
-    val ml = com.ninonime.app.data.MatureMode.latest()          // kosong bila sakelar 18+ mati
+    // 18+: sumbernya hanya dipanggil saat sakelar menyala (SourceRegistry menolak bila mati); mati → daftar kosong seketika
+    val ml by androidx.compose.runtime.produceState(emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
+        value = if (com.ninonime.app.data.MatureMode.show) runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatest() }.getOrDefault(emptyList()) else emptyList()
+    }
     val eps = remember(list.size, dl.size, ml.size) { (list + dl + ml).associate { it.id to episodeSummary(it) } }
     fun ordered(l: List<Anime>): List<Anime> = when (sort) {
         "pop" -> l.sortedByDescending { it.members }
@@ -688,12 +690,7 @@ private fun ShelfSection(kind: String) {
     var kick by remember { mutableStateOf(0) }
     LaunchedEffect(kick) {
         if (items == null) runCatching {
-            when (kind) {
-                "movie" -> AnimeApi.movies()
-                "end" -> AnimeApi.finished()
-                "anime" -> AnimeApi.catalog(ContentCategory.ANIME)
-                else -> AnimeApi.catalog(ContentCategory.DONGHUA)
-            }
+            com.ninonime.app.data.source.SourceRegistry.shelf(if (kind == "movie" || kind == "end" || kind == "anime") kind else "donghua")
         }.onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
     }
     val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; else -> "Donghua" }

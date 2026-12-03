@@ -1,0 +1,111 @@
+package com.ninonime.app.data.source
+
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
+import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.Browse
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.ScheduleItem
+import com.ninonime.app.data.mixEven
+
+/**
+ * Pintu tunggal semua layar ke data katalog & stream. Menambah penyedia baru = buat kelas [VideoSource] baru di folder ini lalu
+ * daftarkan di [sources] (atau ganti sumber demo kategori itu). Layar tidak perlu diubah.
+ *
+ * ISOLASI 18+: sumber [ContentCategory.MATURE] hanya bisa dicapai lewat [mature], yang mengembalikan null selama [MatureMode.show] mati.
+ * Jadi saat sakelar mati tidak ada satu pun panggilan (apalagi permintaan jaringan) ke sumber 18+, termasuk lewat [byId] / [of].
+ */
+object SourceRegistry {
+    private val sources: List<VideoSource> = listOf(DemoAnimeSource, DemoDonghuaSource, DemoMatureSource)
+
+    private fun allowed(s: VideoSource) = s.category != ContentCategory.MATURE || MatureMode.show
+
+    /** Sumber utama satu kategori (null untuk 18+ saat sakelar mati). */
+    fun forCategory(cat: ContentCategory): VideoSource? = sources.firstOrNull { it.category == cat }?.takeIf(::allowed)
+
+    /** Sumber dengan id / alias [id] (null bila tidak ada atau 18+ saat sakelar mati). */
+    fun byId(id: String): VideoSource? = if (id.isEmpty()) null
+    else sources.firstOrNull { it.sourceId == id || id in it.aliases }?.takeIf(::allowed)
+
+    /** Sumber sebuah item: menurut sourceId-nya, kalau tidak dikenal menurut kategorinya. */
+    fun of(a: Anime): VideoSource? = byId(a.sourceId) ?: forCategory(a.category)
+
+    private val anime get() = forCategory(ContentCategory.ANIME)!!
+    private val donghua get() = forCategory(ContentCategory.DONGHUA)!!
+    private val mature get() = forCategory(ContentCategory.MATURE)
+
+    /** Kunci item di sumbernya. */
+    fun keyOf(a: Anime) = a.sourceKey.ifEmpty { a.id.toString() }
+    /** Kunci episode [n]: dari daftar episode sumber bila ada, kalau tidak dibentuk dari kunci judul. */
+    fun episodeKey(a: Anime, n: Int, info: EpInfo?) = info?.key?.takeIf { it.isNotEmpty() } ?: demoEpKey(a.sourceId, keyOf(a), n)
+
+    private fun blocked(): Nothing = throw ApiError("Konten 18+ sedang dimatikan.")
+    private fun sourceFor(id: Int, cat: ContentCategory, sourceId: String): VideoSource {
+        if (cat == ContentCategory.MATURE && !MatureMode.show) blocked()
+        return byId(sourceId) ?: forCategory(cat) ?: blocked()
+    }
+
+    // ---------------------------------------------------------------- Beranda
+    suspend fun hot(): List<Anime> = anime.getHot()
+    /** "Musim ini" / New Update (Anime), berhalaman. */
+    suspend fun season(page: Int): AnimePage = anime.latestPage(page)
+    /** Donghua yang sedang tayang (New Update). */
+    suspend fun donghuaLatest(): List<Anime> = donghua.getLatest(1)
+    /** Rilis 18+ terbaru (New Update & Folder 18+); kosong TANPA memanggil sumber bila sakelar mati. */
+    suspend fun matureLatest(): List<Anime> = mature?.getLatest(1).orEmpty()
+
+    /** Rak Beranda: "anime", "donghua", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama). */
+    suspend fun shelf(kind: String): List<Anime> = when (kind) {
+        "anime" -> anime.shelf()
+        "donghua" -> donghua.shelf()
+        "end" -> mixEven(anime.getCompleted(1).take(10), donghua.getCompleted(1).take(10)).take(10)
+        "movie" -> mixEven(anime.getMovies(1).take(10), donghua.getMovies(1).take(10)).take(10)
+        else -> emptyList()
+    }
+
+    /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; lainnya Anime. */
+    suspend fun browse(b: Browse, page: Int): AnimePage = when (b.kind) {
+        "donghua" -> donghua.browse(b, page)
+        "end", "movie" -> {
+            val a = runCatching { anime.browse(b, page) }; val d = runCatching { donghua.browse(b, page) }
+            if (a.isFailure && d.isFailure) throw a.exceptionOrNull()!!
+            val x = a.getOrNull(); val y = d.getOrNull()
+            AnimePage(mixEven(x?.items.orEmpty(), y?.items.orEmpty()), x?.next == true || y?.next == true)
+        }
+        else -> anime.browse(b, page)
+    }
+
+    // ---------------------------------------------------------------- Pencarian & Jadwal
+    /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
+    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
+        if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
+
+    /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
+    suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()
+
+    /** Jadwal seminggu satu sumber ([src] = id sumber, lihat ScheduleSources). */
+    suspend fun scheduleWeek(src: String, force: Boolean, order: List<Int>, onDay: (Int, List<ScheduleItem>) -> Unit): Map<Int, List<ScheduleItem>> {
+        val s = byId(src)?.takeIf { it.category != ContentCategory.MATURE } ?: anime
+        return s.scheduleWeek(force, order, onDay)
+    }
+
+    // ---------------------------------------------------------------- Info & pemutar
+    /** Metadata satu judul. Item yang dihasilkan selalu membawa sumber & kuncinya. */
+    suspend fun info(id: Int, cat: ContentCategory, sourceId: String, sourceKey: String = ""): Anime {
+        val s = sourceFor(id, cat, sourceId)
+        val key = sourceKey.ifEmpty { id.toString() }
+        val a = s.getInfo(key)
+        if (a.category == ContentCategory.MATURE && !MatureMode.show) blocked()
+        return if (a.sourceId.isEmpty()) a.copy(sourceId = s.sourceId, sourceKey = a.sourceKey.ifEmpty { sourceKey }) else a.copy(sourceKey = a.sourceKey.ifEmpty { sourceKey })
+    }
+    suspend fun episodes(a: Anime): List<EpInfo> = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
+    suspend fun thumbs(a: Anime): Map<Int, String> = sourceFor(a.id, a.category, a.sourceId).episodeThumbs(keyOf(a))
+    suspend fun related(a: Anime): List<Anime> = sourceFor(a.id, a.category, a.sourceId).related(keyOf(a))
+
+    /** Stream episode [n] judul [a]: alamat langsung (ExoPlayer) lebih dulu, embed (WebView) di belakang. */
+    suspend fun streams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> =
+        sourceFor(a.id, a.category, a.sourceId).getStreams(episodeKey(a, n, info)).sortedBy { it.isEmbed }
+}
