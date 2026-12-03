@@ -400,6 +400,7 @@ fun App() {
         androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
         com.ninonime.app.ui.common.NnToastHost()
         com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
+        com.ninonime.app.ui.screens.TopUpWatchHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
         com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
         if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }
     }

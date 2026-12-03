@@ -20,7 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val PACKS = listOf(5_000, 10_000, 20_000, 50_000)
@@ -51,6 +55,7 @@ private fun rp(n: Int) = "Rp " + "%,d".format(n).replace(',', '.')
  * Top up koin lewat Trakteer: Rp1.000 = 100 koin. Satu tombol membuat kode sekali pakai, menyalinnya, lalu membuka Trakteer.
  * Koin masuk otomatis lewat webhook setelah pesan hadiah memuat kode itu.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TopUpCard() {
     val ctx = LocalContext.current
@@ -64,27 +69,36 @@ internal fun TopUpCard() {
     var code by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var waiting by remember { mutableStateOf(false) }
     fun copy(c: String) {
         (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("kode top up", c))
         copied = true
         NnToast.show("Kode disalin. Tempel di kolom Pesan Trakteer.")
     }
 
-    // setelah dibawa ke Trakteer: cek saldo tiap 5 detik (maks. 2 menit) supaya koin yang masuk langsung terlihat
-    LaunchedEffect(waiting) {
-        if (!waiting) return@LaunchedEffect
-        val before = Wallet.coins
-        repeat(24) {
-            delay(5_000)
-            runCatching { Wallet.refresh() }
-            if (Wallet.coins > before) { NnToast.show("Top up masuk: +${Wallet.coins - before} koin"); code = null; copied = false; waiting = false; return@LaunchedEffect }
-        }
-        waiting = false
-    }
+    // top up terdeteksi (TopUpWatch, tingkat aplikasi) -> kode lama sudah terpakai
+    LaunchedEffect(TopUpWatch.doneCount) { if (TopUpWatch.doneCount > 0) { code = null; copied = false } }
 
-    Column(
+    var open by remember { mutableStateOf(false) }
+    // kartu ringkas: tombol Top up membuka lembar berisi pilihan jumlah & cara bayar
+    Row(
         Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp)).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Top up koin", style = MaterialTheme.typography.titleSmall)
+            Text("Rp1.000 = 100 koin, masuk otomatis.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        }
+        Text(
+            "Top up", fontWeight = FontWeight.Bold, color = Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { open = true }.padding(horizontal = 22.dp, vertical = 12.dp),
+        )
+    }
+    if (open) ModalBottomSheet(
+        onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Nn.S1, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Top up koin", style = MaterialTheme.typography.titleSmall)
@@ -128,7 +142,6 @@ internal fun TopUpCard() {
             PayRow("JUMLAH") {
                 Text(if (valid) "Ketik ${rp(amount)} di kolom Rp · ${amount / 10} koin" else "Pilih atau ketik jumlah dulu", fontSize = 13.sp, color = if (valid) Nn.Tx else Nn.Mu)
             }
-            PayRow("NAMA") { Text("Nama kamu, bebas.", fontSize = 13.sp, color = Nn.Tx) }
             PayRow("PESAN", hot = true) {
                 if (code == null) Text("Kode dibuat saat tombol di bawah ditekan, lalu ditempel di sini.", fontSize = 13.sp, color = Nn.Tx)
                 else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +164,7 @@ internal fun TopUpCard() {
                         try {
                             val c = code ?: Wallet.topupCode().also { code = it }
                             copy(c)
-                            waiting = true
+                            TopUpWatch.start()
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TRAKTEER_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         } catch (e: Exception) { NnToast.show(e.message ?: "Gagal membuat kode.") }
                         busy = false
@@ -162,13 +175,12 @@ internal fun TopUpCard() {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
                 .clickable {
                     scope.launch {
-                        val before = Wallet.coins
-                        runCatching { Wallet.refresh() }
-                        NnToast.show(if (Wallet.coins > before) "Top up masuk: +${Wallet.coins - before} koin" else "Belum masuk. Coba lagi sebentar lagi.")
+                        if (!TopUpWatch.check()) NnToast.show("Belum masuk. Coba lagi sebentar lagi.")
                     }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center,
         ) { Text("Sudah bayar? Cek saldo", fontWeight = FontWeight.Bold, color = Nn.Gold) }
         Text("Kode berlaku 3 hari dan hanya bisa dipakai sekali. Hanya kelipatan Rp1.000 yang dihitung.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+    }
     }
 }
 
