@@ -89,7 +89,7 @@ fun rememberPhotoPicker(onReady: (PendingPhoto) -> Unit): PhotoPicker {
             busy.value = false
             val p = r.getOrNull()
             if (p != null) onReady(p)
-            else Toast.makeText(ctx, (r.exceptionOrNull() as? ApiError)?.message ?: "Foto tidak bisa dibuka.", Toast.LENGTH_SHORT).show()
+            else com.ninonime.app.ui.common.NnToast.show((r.exceptionOrNull() as? ApiError)?.message ?: "Foto tidak bisa dibuka.")
         }
     }
     return remember { PhotoPicker({ launcher.launch("image/*") }, busy) }

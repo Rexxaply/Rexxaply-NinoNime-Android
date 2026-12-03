@@ -231,7 +231,7 @@ fun ChatScreen(onBack: () -> Unit) {
             if (!loadOlder()) break
             idx = indexOf(id); tries++
         }
-        if (idx < 0) { Toast.makeText(ctx, "Pesan itu sudah tidak tersedia", Toast.LENGTH_SHORT).show(); return }
+        if (idx < 0) { com.ninonime.app.ui.common.NnToast.show("Pesan itu sudah tidak tersedia"); return }
         reveal(idx, 0.45f)
         flash = id
     }
@@ -309,14 +309,14 @@ fun ChatScreen(onBack: () -> Unit) {
             try {
                 val t = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
                 val e = Chat.send(body, reply?.id, sticker?.key, t, pic)
-                if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
+                if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
                 else {
                     if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null }
                     reply = null; newFrom = null; picked = null
                     runCatching { Chat.list(after = msgs.lastOrNull()?.id, limit = 100) }.onSuccess { merge(it) }
                     settle(); list.animateScrollToItem(0)
                 }
-            } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Pesan gagal dikirim.", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Pesan gagal dikirim.") }
             sending = false
         }
     }
@@ -379,13 +379,13 @@ fun ChatScreen(onBack: () -> Unit) {
                                     onSticker = { picked = null; stickerOpt = m.sticker },
                                     onPhoto = { picked = null; viewing = m.photo?.url },
                                     onReply = { startReply(m) },
-                                    onCopy = { clip.setText(AnnotatedString(m.body)); picked = null; Toast.makeText(ctx, "Disalin", Toast.LENGTH_SHORT).show() },
+                                    onCopy = { clip.setText(AnnotatedString(m.body)); picked = null; com.ninonime.app.ui.common.NnToast.show("Disalin") },
                                     onDelete = {
                                         picked = null
                                         scope.launch {
                                             runCatching { Chat.delete(m.id) }
                                                 .onSuccess { msgs.removeAll { x -> x.id == m.id } }
-                                                .onFailure { e -> Toast.makeText(ctx, e.message ?: "Gagal menghapus.", Toast.LENGTH_SHORT).show() }
+                                                .onFailure { e -> com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal menghapus.") }
                                         }
                                     },
                                     onQuote = { m.replyTo?.let { id -> scope.launch { jump(id) } } },

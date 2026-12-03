@@ -42,7 +42,7 @@ internal fun DevSupport() {
     var frame by rememberSaveable { mutableStateOf("sov_06") }
     var coins by rememberSaveable { mutableStateOf("") }
     var list by remember { mutableStateOf<List<Dev.Grant>>(emptyList()) }
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     suspend fun load() { runCatching { list = Dev.grants() } }
     LaunchedEffect(Unit) { load(); runCatching { com.ninonime.app.data.Wallet.refresh() } }
     // semua bingkai toko (nama dari katalog server); yang khusus Trakteer ditaruh paling depan

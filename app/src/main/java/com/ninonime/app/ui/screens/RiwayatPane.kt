@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -19,10 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,12 +128,13 @@ internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, 
     }
 
     ask?.let { ids ->
-        AlertDialog(
+        NnAlert(
+        danger = true,
             onDismissRequest = { ask = null }, containerColor = Nn.S2,
             title = { Text(if (ids.size == 1) "Hapus dari riwayat?" else if (ids.size == list.size) "Bersihkan semua riwayat?" else "Hapus ${ids.size} anime dari riwayat?", style = androidx.compose.material3.MaterialTheme.typography.titleMedium) },
             text = { Text("Riwayat tontonan dan penanda episode yang sudah ditonton untuk ${if (ids.size == 1) "anime ini" else "anime-anime ini"} akan hilang dari HP ini.", color = Nn.Soft, fontSize = 13.sp) },
-            dismissButton = { TextButton({ ask = null }) { Text("Batal", color = Nn.Mu) } },
-            confirmButton = { TextButton({ WatchHistory.remove(ids); ask = null; selecting = false; picked = emptySet() }) { Text("Hapus", color = Nn.RedT) } },
+            dismissButton = { NnTextButton({ ask = null }) { Text("Batal") } },
+            confirmButton = { NnTextButton({ WatchHistory.remove(ids); ask = null; selecting = false; picked = emptySet() }) { Text("Hapus") } },
         )
     }
 }
@@ -202,12 +204,8 @@ private fun MoreMenu(onDelete: () -> Unit) {
         Box(Modifier.size(40.dp).clip(CircleShape).combinedClickable(onClick = { open = true }), contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("dots", 2f), "Menu", tint = Nn.Soft, modifier = Modifier.size(22.dp))
         }
-        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = Nn.S2) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text("Hapus dari riwayat", color = Nn.RedT, fontSize = 14.sp) },
-                leadingIcon = { Icon(NnIcons.get("trash", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp)) },
-                onClick = { open = false; onDelete() },
-            )
+        com.ninonime.app.ui.common.NnMenu(open, { open = false }) {
+            com.ninonime.app.ui.common.NnMenuItem("Hapus dari riwayat", { open = false; onDelete() }, icon = "trash", danger = true)
         }
     }
 }

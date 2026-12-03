@@ -317,9 +317,9 @@ fun ThreadScreen(id: Long, onBack: () -> Unit) {
             runCatching { Social.deleteComment(c.id) }
                 .onSuccess {
                     Social.discussCache = null
-                    if (c.id == id) { Toast.makeText(ctx, "Diskusi dihapus", Toast.LENGTH_SHORT).show(); onBack() } else reload(false)
+                    if (c.id == id) { com.ninonime.app.ui.common.NnToast.show("Diskusi dihapus"); onBack() } else reload(false)
                 }
-                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menghapus.", Toast.LENGTH_SHORT).show() }
+                .onFailure { com.ninonime.app.ui.common.NnToast.show(it.message ?: "Gagal menghapus.") }
         }
     }
 
@@ -397,9 +397,9 @@ fun ThreadScreen(id: Long, onBack: () -> Unit) {
                     onSend = { text, photo ->
                         try {
                             val e = Social.addComment(cur.anime, cur.episode, text, t?.id ?: cur.c.id, photo)
-                            if (e != null) { Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show(); false }
+                            if (e != null) { com.ninonime.app.ui.common.NnToast.show(e); false }
                             else { target = null; Social.discussCache = null; reload(true); true }
-                        } catch (ex: Exception) { Toast.makeText(ctx, ex.message ?: "Balasan gagal dikirim.", Toast.LENGTH_LONG).show(); false }
+                        } catch (ex: Exception) { com.ninonime.app.ui.common.NnToast.show(ex.message ?: "Balasan gagal dikirim."); false }
                     },
                     autoFocus = focusTick > 0, prefix = t?.let { "@${it.name}" },
                 )

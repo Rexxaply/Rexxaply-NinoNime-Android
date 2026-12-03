@@ -49,7 +49,7 @@ internal fun StorePage() {
     var filter by remember { mutableStateOf(0) }
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     fun act(id: String, f: suspend () -> String) { if (busyId != null) return; busyId = id; scope.launch { try { toast(f()) } catch (e: Exception) { toast(e.message ?: "Gagal.") }; busyId = null } }
     LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
 

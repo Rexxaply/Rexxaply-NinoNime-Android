@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.auth
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -41,11 +44,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -239,7 +240,7 @@ private fun LoginPane(email: String, onEmail: (String) -> Unit, onRegister: () -
         if (err == null && !busy) {
             busy = true; focus.clearFocus()
             scope.launch {
-                try { Account.signIn(email, pw); Toast.makeText(ctx, "Berhasil masuk", Toast.LENGTH_SHORT).show() }
+                try { Account.signIn(email, pw); com.ninonime.app.ui.common.NnToast.show("Berhasil masuk") }
                 catch (e: ApiError) { err = e.message } catch (e: Exception) { err = e.message ?: "Gagal masuk." }
                 busy = false
             }
@@ -390,18 +391,16 @@ private fun RegisterPane(onLogin: () -> Unit, onSent: (String) -> Unit) {
     }
     if (terms) TermsDialog { terms = false }
     sent?.let { em ->
-        AlertDialog(
-            onDismissRequest = {}, containerColor = Nn.S2,
-            title = { Text("Email berhasil dikirim", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Kami mengirim tautan konfirmasi ke $em. Lihat di kotak masuk, atau cek folder spam kalau belum ada. Setelah dikonfirmasi, kembali ke sini lalu masuk.", style = MaterialTheme.typography.bodyMedium, color = Nn.Soft) },
-            confirmButton = { TextButton({ sent = null; onSent(em); user = ""; email = ""; pw = ""; agree = false }) { Text("Mengerti", color = Nn.Gold) } },
-        )
+        LaunchedEffect(em) {
+            com.ninonime.app.ui.common.NnToast.show("Email konfirmasi dikirim ke $em. Cek kotak masuk atau spam, lalu kembali dan masuk.")
+            sent = null; onSent(em); user = ""; email = ""; pw = ""; agree = false
+        }
     }
 }
 
 @Composable
 fun TermsDialog(onClose: () -> Unit) {
-    AlertDialog(
+    NnAlert(
         onDismissRequest = onClose, containerColor = Nn.S2,
         title = { Text("Ketentuan & Privasi", style = MaterialTheme.typography.titleMedium) },
         text = {
@@ -415,6 +414,6 @@ fun TermsDialog(onClose: () -> Unit) {
                 sec("Data & privasi", listOf("Email, username, dan data akunmu disimpan di server untuk login dan akses.", "Password disimpan terenkripsi, bukan teks asli.", "Daftar favorit hanya disimpan di perangkatmu."))
             }
         },
-        confirmButton = { TextButton(onClose) { Text("Tutup", color = Nn.Gold) } },
+        confirmButton = { NnTextButton(onClose) { Text("Tutup") } },
     )
 }

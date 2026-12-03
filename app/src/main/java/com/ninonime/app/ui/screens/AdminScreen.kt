@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,12 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +85,7 @@ fun AdminScreen(onBack: () -> Unit) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
 
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     fun copy(s: String, msg: String) { clip.setText(AnnotatedString(s)); toast(msg) }
     suspend fun loadList() { try { rows = Admin.keypasses(); listErr = null } catch (e: Exception) { listErr = e.message ?: "Gagal memuat daftar." } }
     suspend fun loadBots() { runCatching { bots = Admin.botKeys() } }
@@ -203,16 +204,17 @@ fun AdminScreen(onBack: () -> Unit) {
     }
 
     confirm?.let { c ->
-        AlertDialog(
+        NnAlert(
+        danger = true,
             onDismissRequest = { confirm = null }, containerColor = Nn.S2,
             title = { Text(c.title, style = MaterialTheme.typography.titleMedium) },
             text = { Text(c.msg, style = MaterialTheme.typography.bodyMedium) },
-            dismissButton = { TextButton({ confirm = null }) { Text("Batal", color = Nn.Mu) } },
+            dismissButton = { NnTextButton({ confirm = null }) { Text("Batal") } },
             confirmButton = {
-                TextButton({
+                NnTextButton({
                     confirm = null
                     scope.launch { try { c.action() } catch (e: Exception) { toast(e.message ?: "Gagal.") } }
-                }) { Text(c.ok, color = Nn.RedT) }
+                }) { Text(c.ok) }
             },
         )
     }

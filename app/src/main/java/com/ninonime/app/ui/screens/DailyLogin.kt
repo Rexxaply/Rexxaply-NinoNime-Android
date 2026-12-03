@@ -169,8 +169,8 @@ private fun LoginPopup(onClose: () -> Unit) {
                     busy = true
                     scope.launch {
                         runCatching { Exp.claim() }
-                            .onSuccess { if (it.already) Toast.makeText(ctx, "Sudah diklaim hari ini (lewat Ninokuu).", Toast.LENGTH_SHORT).show() }
-                            .onFailure { Toast.makeText(ctx, it.message ?: "Klaim gagal.", Toast.LENGTH_SHORT).show() }
+                            .onSuccess { if (it.already) com.ninonime.app.ui.common.NnToast.show("Sudah diklaim hari ini (lewat Ninokuu).") }
+                            .onFailure { com.ninonime.app.ui.common.NnToast.show(it.message ?: "Klaim gagal.") }
                         busy = false
                     }
                 }.padding(vertical = 15.dp),

@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -16,11 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +55,7 @@ internal fun ProfilSection() {
     var askName by remember { mutableStateOf(false) }
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) { busy = true; scope.launch { try { ProfilEdit.setAvatar(ctx, uri); toast("Foto profil diganti") } catch (e: Exception) { toast(e.message ?: "Gagal mengganti foto.") }; busy = false } }
     }
@@ -112,7 +113,7 @@ private fun UsernameDialog(onDone: () -> Unit) {
     var v by remember { mutableStateOf(Account.username.orEmpty()) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
+    NnAlert(
         onDismissRequest = { if (!busy) onDone() }, containerColor = Nn.S2,
         title = { Text("Ganti username", style = MaterialTheme.typography.titleMedium) },
         text = {
@@ -122,16 +123,16 @@ private fun UsernameDialog(onDone: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
             }
         },
-        dismissButton = { TextButton({ if (!busy) onDone() }) { Text("Batal", color = Nn.Mu) } },
+        dismissButton = { NnTextButton({ if (!busy) onDone() }) { Text("Batal") } },
         confirmButton = {
-            TextButton({
-                if (!Account.USER_RE.matches(v)) { err = "Format username belum sesuai."; return@TextButton }
+            NnTextButton({
+                if (!Account.USER_RE.matches(v)) { err = "Format username belum sesuai."; return@NnTextButton }
                 busy = true
                 scope.launch {
-                    try { ProfilEdit.changeUsername(v); Toast.makeText(ctx, "Username diganti", Toast.LENGTH_SHORT).show(); onDone() }
+                    try { ProfilEdit.changeUsername(v); com.ninonime.app.ui.common.NnToast.show("Username diganti"); onDone() }
                     catch (e: Exception) { err = e.message ?: "Gagal mengganti username."; busy = false }
                 }
-            }) { Text(if (busy) "Menyimpan…" else "Simpan", color = Nn.Gold) }
+            }) { Text(if (busy) "Menyimpan…" else "Simpan") }
         },
     )
 }
@@ -144,7 +145,7 @@ internal fun FramePage() {
     var busyId by remember { mutableStateOf<String?>(null) }
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     fun act(id: String, f: suspend () -> String) { if (busyId != null) return; busyId = id; scope.launch { try { toast(f()) } catch (e: Exception) { toast(e.message ?: "Gagal.") }; busyId = null } }
     LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
 

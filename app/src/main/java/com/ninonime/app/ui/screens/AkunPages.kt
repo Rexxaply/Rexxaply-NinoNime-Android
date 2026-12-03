@@ -217,7 +217,7 @@ private fun PassPage(onDone: () -> Unit) {
             if (err.isEmpty()) {
                 busy = true
                 scope.launch {
-                    try { Supa.updatePassword(a); Toast.makeText(ctx, "Password baru disimpan", Toast.LENGTH_SHORT).show(); onDone() }
+                    try { Supa.updatePassword(a); com.ninonime.app.ui.common.NnToast.show("Password baru disimpan"); onDone() }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { err = e.message ?: "Gagal menyimpan password." }
                     finally { busy = false }
@@ -285,7 +285,7 @@ private fun UpdateBlock() {
     }
     Group {
         InfoRow("refresh", if (busy) "Memeriksa…" else "Periksa pembaruan", "Versi ${BuildConfig.VERSION_NAME}") {
-            if (!busy) { busy = true; scope.launch { val m = Updater.check(manual = true); busy = false; if (m != null) Toast.makeText(ctx, m, Toast.LENGTH_LONG).show() } }
+            if (!busy) { busy = true; scope.launch { val m = Updater.check(manual = true); busy = false; if (m != null) com.ninonime.app.ui.common.NnToast.show(m) } }
         }
     }
 }

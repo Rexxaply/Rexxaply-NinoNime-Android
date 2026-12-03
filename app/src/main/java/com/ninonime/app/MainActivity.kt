@@ -223,7 +223,7 @@ fun App() {
     BackHandler(enabled = tab == Tab.Home) {
         val now = System.currentTimeMillis()
         if (now - armed.longValue < 2000) (ctx as? ComponentActivity)?.finish()
-        else { armed.longValue = now; Toast.makeText(ctx, "Tekan kembali sekali lagi untuk keluar", Toast.LENGTH_SHORT).show() }
+        else { armed.longValue = now; com.ninonime.app.ui.common.NnToast.show("Tekan kembali sekali lagi untuk keluar") }
     }
 
     // Bilah bawah ringkas (seperti Ninokuu): gulir ke bawah ±48 dp → mengecil jadi 1 tombol; ketuk tombol, diam ±2,5 dtk,
@@ -398,6 +398,7 @@ fun App() {
         com.ninonime.app.ui.player.PlayerOverlay()
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
         androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
+        com.ninonime.app.ui.common.NnToastHost()
         com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
         com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
         if (intro) com.ninonime.app.ui.common.IntroSplash(onReady = { introReady = true }) { intro = false; introReady = false }

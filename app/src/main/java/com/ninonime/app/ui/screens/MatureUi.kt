@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import androidx.compose.runtime.produceState
 import com.ninonime.app.data.source.SourceRegistry
 import kotlinx.coroutines.delay
@@ -29,11 +32,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,7 +94,7 @@ internal fun MatureTag(fs: Float, modifier: Modifier = Modifier) = Text(
 @Composable
 internal fun MatureGate() {
     if (MatureMode.pending == null) return
-    AlertDialog(
+    NnAlert(
         onDismissRequest = { MatureMode.cancel() },
         containerColor = Nn.S1,
         icon = { Icon(NnIcons.get("lock", 2f), null, tint = MatureRed, modifier = Modifier.size(26.dp)) },
@@ -105,8 +106,8 @@ internal fun MatureGate() {
                 style = MaterialTheme.typography.bodySmall,
             )
         },
-        dismissButton = { TextButton(onClick = { MatureMode.cancel() }) { Text("Batal", color = Nn.Mu) } },
-        confirmButton = { TextButton(onClick = { MatureMode.accept() }) { Text("Ya, Saya 18+", color = MatureRed, fontWeight = FontWeight.Bold) } },
+        dismissButton = { NnTextButton(onClick = { MatureMode.cancel() }) { Text("Batal") } },
+        confirmButton = { NnTextButton(onClick = { MatureMode.accept() }) { Text("Ya, Saya 18+") } },
     )
 }
 
@@ -243,7 +244,7 @@ internal fun MatureSaveBar(a: Anime, modifier: Modifier = Modifier) {
             .border(1.dp, if (saved) Nn.RedT.copy(alpha = 0.5f) else Nn.Line, shape)
             .clickable {
                 val on = MatureLib.toggleFav(a.id)
-                Toast.makeText(ctx, if (on) "Disimpan di Favorit 18+" else "Dihapus dari Favorit 18+", Toast.LENGTH_SHORT).show()
+                com.ninonime.app.ui.common.NnToast.show(if (on) "Disimpan di Favorit 18+" else "Dihapus dari Favorit 18+")
             }.padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {

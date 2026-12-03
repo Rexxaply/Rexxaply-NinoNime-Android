@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,11 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,26 +62,27 @@ internal fun KeypassSection(onKeypass: () -> Unit) {
                     Text(if (showKp) kp else "•".repeat(14), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
                 IconTap(if (showKp) "eyeOff" else "eye", if (showKp) Nn.Gold else Nn.Mu) { showKp = !showKp }
-                IconTap("copy", Nn.Mu) { clip.setText(AnnotatedString(kp)); Toast.makeText(ctx, "Keypass disalin", Toast.LENGTH_SHORT).show() }
+                IconTap("copy", Nn.Mu) { clip.setText(AnnotatedString(kp)); com.ninonime.app.ui.common.NnToast.show("Keypass disalin") }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpLine("trash", Nn.RedT, "Hapus keypass", "Lepas keypass dari akun ini", chev = false, danger = true) { askDel = true }
         }
     }
     if (hasKp) Text("Keypass ini terikat ke akunmu. Jangan dibagikan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-    if (askDel) AlertDialog(
+    if (askDel) NnAlert(
+        danger = true,
         onDismissRequest = { askDel = false }, containerColor = Nn.S2,
         title = { Text("Hapus keypass?", style = MaterialTheme.typography.titleMedium) },
         text = { Text("Keypass ini akan dihapus dari akunmu dan tidak bisa dipakai lagi. NinoNime akan terkunci sampai kamu memasukkan keypass baru (bisa diminta lagi lewat bot WhatsApp).", style = MaterialTheme.typography.bodyMedium) },
-        dismissButton = { TextButton({ askDel = false }) { Text("Batal", color = Nn.Mu) } },
+        dismissButton = { NnTextButton({ askDel = false }) { Text("Batal") } },
         confirmButton = {
-            TextButton({
+            NnTextButton({
                 askDel = false
                 scope.launch {
-                    try { Account.releaseKeypass(); Toast.makeText(ctx, "Keypass dihapus", Toast.LENGTH_SHORT).show() }
-                    catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal menghapus keypass.", Toast.LENGTH_SHORT).show() }
+                    try { Account.releaseKeypass(); com.ninonime.app.ui.common.NnToast.show("Keypass dihapus") }
+                    catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal menghapus keypass.") }
                 }
-            }) { Text("Hapus", color = Nn.RedT) }
+            }) { Text("Hapus") }
         },
     )
 }

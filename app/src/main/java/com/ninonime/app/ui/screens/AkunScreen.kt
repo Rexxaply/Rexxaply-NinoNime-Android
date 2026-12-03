@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,11 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,11 +139,12 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         Text("NinoNime versi ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(130.dp))
     }
-    if (askOut) AlertDialog(
+    if (askOut) NnAlert(
+        iconName = "out",
         onDismissRequest = { askOut = false }, containerColor = Nn.S2,
         title = { Text("Keluar dari akun?", style = MaterialTheme.typography.titleMedium) },
-        dismissButton = { TextButton({ askOut = false }) { Text("Batal", color = Nn.Mu) } },
-        confirmButton = { TextButton({ askOut = false; scope.launch { AkunStore.page = null; com.ninonime.app.data.Push.unregister(); Account.signOut(); Toast.makeText(ctx, "Kamu sudah keluar", Toast.LENGTH_SHORT).show() } }) { Text("Keluar", color = Nn.RedT) } },
+        dismissButton = { NnTextButton({ askOut = false }) { Text("Batal") } },
+        confirmButton = { NnTextButton({ askOut = false; scope.launch { AkunStore.page = null; com.ninonime.app.data.Push.unregister(); Account.signOut(); com.ninonime.app.ui.common.NnToast.show("Kamu sudah keluar") } }) { Text("Keluar") } },
     )
 }
 

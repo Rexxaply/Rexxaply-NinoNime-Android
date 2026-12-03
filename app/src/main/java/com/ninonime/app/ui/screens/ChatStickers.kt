@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -235,7 +238,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
                         busy = true
                         scope.launch {
                             val e = runCatching { Stickers.setFav(key, !i.fav) }.getOrElse { it.message ?: "Gagal, coba lagi." }
-                            if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
+                            if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
                             else { info = i.copy(fav = !i.fav); changed = true }
                             busy = false
                         }
@@ -248,8 +251,8 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
                         busy = true
                         scope.launch {
                             runCatching { Stickers.delete(key) }
-                                .onSuccess { Toast.makeText(ctx, "Stiker dihapus", Toast.LENGTH_SHORT).show(); onClose(true) }
-                                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menghapus.", Toast.LENGTH_SHORT).show() }
+                                .onSuccess { com.ninonime.app.ui.common.NnToast.show("Stiker dihapus"); onClose(true) }
+                                .onFailure { com.ninonime.app.ui.common.NnToast.show(it.message ?: "Gagal menghapus.") }
                             busy = false
                         }
                     }
@@ -258,21 +261,21 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
         }
     }
     editTags?.let { t ->
-        androidx.compose.material3.AlertDialog(
+        NnAlert(
             onDismissRequest = { editTags = null }, containerColor = Nn.S2,
             title = { Text("Kata kunci stiker", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = { NnField("", t, { if (it.length <= 80) editTags = it }, placeholder = "mis. Nino") },
             confirmButton = {
-                androidx.compose.material3.TextButton({
+                NnTextButton({
                     val v = t.trim(); editTags = null
                     scope.launch {
                         val e = runCatching { Stickers.setTags(key, v) }.getOrElse { it.message ?: "Gagal, coba lagi." }
-                        if (e != null) Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show()
-                        else { info = info?.copy(tags = v); changed = true; Toast.makeText(ctx, "Kata kunci disimpan", Toast.LENGTH_SHORT).show() }
+                        if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
+                        else { info = info?.copy(tags = v); changed = true; com.ninonime.app.ui.common.NnToast.show("Kata kunci disimpan") }
                     }
-                }) { Text("Simpan", color = Nn.Gold) }
+                }) { Text("Simpan") }
             },
-            dismissButton = { androidx.compose.material3.TextButton({ editTags = null }) { Text("Batal", color = Nn.Mu) } },
+            dismissButton = { NnTextButton({ editTags = null }) { Text("Batal") } },
         )
     }
 }

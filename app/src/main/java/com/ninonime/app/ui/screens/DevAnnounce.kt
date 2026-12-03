@@ -1,5 +1,8 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.common.NnAlert
+import com.ninonime.app.ui.common.NnTextButton
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,12 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +58,7 @@ internal fun DevAnnounce() {
     var err by remember { mutableStateOf<String?>(null) }
     var askSend by remember { mutableStateOf(false) }
     var askDel by remember { mutableStateOf<Announcement?>(null) }
-    fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+    fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
     suspend fun load() { try { list = Dev.announcements(); err = null } catch (e: Exception) { err = e.message ?: "Gagal memuat." } }
     LaunchedEffect(Unit) { load() }
 
@@ -95,13 +96,13 @@ internal fun DevAnnounce() {
             }
         }
     }
-    if (askSend) AlertDialog(
+    if (askSend) NnAlert(
         onDismissRequest = { askSend = false }, containerColor = Nn.S2,
         title = { Text("Kirim pengumuman?", style = MaterialTheme.typography.titleMedium) },
         text = { Text("“${title.trim()}”" + if (push) "\n\nNotifikasi akan masuk ke semua pengguna NinoNime dan tidak bisa dibatalkan sebagian (hanya bisa ditarik dari lonceng)." else "", style = MaterialTheme.typography.bodyMedium) },
-        dismissButton = { TextButton({ askSend = false }) { Text("Batal", color = Nn.Mu) } },
+        dismissButton = { NnTextButton({ askSend = false }) { Text("Batal") } },
         confirmButton = {
-            TextButton({
+            NnTextButton({
                 askSend = false; busy = true
                 scope.launch {
                     try {
@@ -111,16 +112,17 @@ internal fun DevAnnounce() {
                     } catch (e: Exception) { toast(e.message ?: "Gagal mengirim.") }
                     busy = false
                 }
-            }) { Text("Kirim", color = Nn.Gold) }
+            }) { Text("Kirim") }
         },
     )
     askDel?.let { a ->
-        AlertDialog(
+        NnAlert(
+        danger = true,
             onDismissRequest = { askDel = null }, containerColor = Nn.S2,
             title = { Text("Tarik pengumuman?", style = MaterialTheme.typography.titleMedium) },
             text = { Text("“${a.title}” hilang dari Chat publik dan dari lonceng semua pengguna.", style = MaterialTheme.typography.bodyMedium) },
-            dismissButton = { TextButton({ askDel = null }) { Text("Batal", color = Nn.Mu) } },
-            confirmButton = { TextButton({ askDel = null; scope.launch { try { Dev.withdraw(a.id); toast("Pengumuman ditarik"); load() } catch (e: Exception) { toast(e.message ?: "Gagal.") } } }) { Text("Tarik", color = Nn.RedT) } },
+            dismissButton = { NnTextButton({ askDel = null }) { Text("Batal") } },
+            confirmButton = { NnTextButton({ askDel = null; scope.launch { try { Dev.withdraw(a.id); toast("Pengumuman ditarik"); load() } catch (e: Exception) { toast(e.message ?: "Gagal.") } } }) { Text("Tarik") } },
         )
     }
 }

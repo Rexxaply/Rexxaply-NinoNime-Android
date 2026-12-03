@@ -45,6 +45,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.ninonime.app.ui.common.NnMenu
+import com.ninonime.app.ui.common.NnMenuItem
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.layout.onSizeChanged
@@ -210,11 +212,8 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(SORTS.first { it.first == FavStore.sort }.second) }
                     }, fontSize = 13.sp)
                 }
-                androidx.compose.material3.DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Nn.S2) {
-                    for ((k, label) in SORTS) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(label, fontWeight = if (FavStore.sort == k) FontWeight.Bold else FontWeight.Medium, color = if (FavStore.sort == k) Nn.Gold else Nn.Tx) },
-                        onClick = { FavStore.sort = k; sortMenu = false },
-                    )
+                NnMenu(sortMenu, { sortMenu = false }) {
+                    for ((k, label) in SORTS) NnMenuItem(label, { FavStore.sort = k }, icon = "sort", selected = FavStore.sort == k)
                 }
             }
         }

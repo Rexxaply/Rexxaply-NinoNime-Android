@@ -141,7 +141,7 @@ private fun CacheDialog(onClose: () -> Unit) {
                             l.memoryCache?.clear(); l.diskCache?.clear()
                             com.ninonime.app.data.AnimeApi.clearCache()
                         }
-                        Toast.makeText(ctx, "Cache dibersihkan", Toast.LENGTH_SHORT).show()
+                        com.ninonime.app.ui.common.NnToast.show("Cache dibersihkan")
                         onClose()
                     }
                 }
@@ -189,7 +189,7 @@ fun BackupPage() {
     var favN by remember { mutableIntStateOf(Library.items?.size ?: 0) }
     WatchHistory.ensure()
     LaunchedEffect(Unit) { runCatching { Library.load() }; favN = Library.items?.size ?: favN }
-    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+    fun toast(m: String) = com.ninonime.app.ui.common.NnToast.show(m)
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -235,7 +235,7 @@ fun RestorePage() {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+    fun toast(m: String) = com.ninonime.app.ui.common.NnToast.show(m)
 
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult

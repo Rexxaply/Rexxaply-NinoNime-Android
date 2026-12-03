@@ -27,9 +27,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import com.ninonime.app.ui.common.NnMenu
+import com.ninonime.app.ui.common.NnMenuItem
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -181,12 +181,9 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                             Text(SORT_OPTS.first { it.first == browse.sort }.second, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
                         }
-                        DropdownMenu(sortOpen, onDismissRequest = { sortOpen = false }, containerColor = Color(0xFF161D2B), shape = RoundedCornerShape(14.dp)) {
+                        NnMenu(sortOpen, { sortOpen = false }) {
                             SORT_OPTS.forEach { (k, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label, fontSize = 14.sp, fontWeight = if (k == browse.sort) FontWeight.Bold else FontWeight.Medium, color = if (k == browse.sort) Nn.RedT else Nn.Tx) },
-                                    onClick = { sortOpen = false; if (k != browse.sort) restart(browse.copy(sort = k)) },
-                                )
+                                NnMenuItem(label, { if (k != browse.sort) restart(browse.copy(sort = k)) }, icon = "sort", selected = k == browse.sort)
                             }
                         }
                     }

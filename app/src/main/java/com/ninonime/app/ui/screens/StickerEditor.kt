@@ -407,12 +407,12 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             if (Media.sizeOf(ctx, uri) > Media.MAX_SOURCE_BYTES) {
-                Toast.makeText(ctx, "Gambar terlalu besar, maksimal 30 MB.", Toast.LENGTH_SHORT).show(); return@launch
+                com.ninonime.app.ui.common.NnToast.show("Gambar terlalu besar, maksimal 30 MB."); return@launch
             }
             busy = "Memuat gambar…"
             val b = withContext(Dispatchers.IO) { Media.loadBitmap(ctx, uri, 1400) }
             busy = null
-            if (b == null) Toast.makeText(ctx, "Gambar tidak bisa dibuka.", Toast.LENGTH_SHORT).show() else { mode = Mode.Move; addImage(b) }
+            if (b == null) com.ninonime.app.ui.common.NnToast.show("Gambar tidak bisa dibuka.") else { mode = Mode.Move; addImage(b) }
         }
     }
     LaunchedEffect(Unit) { pick.launch("image/*") }
@@ -432,20 +432,20 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
 
     fun cutOutSelected() {
         val l = (selected as? ImageLayer) ?: (elements.lastOrNull { it is ImageLayer } as? ImageLayer)
-        if (l == null) { Toast.makeText(ctx, "Tambahkan gambar dulu.", Toast.LENGTH_SHORT).show(); return }
+        if (l == null) { com.ninonime.app.ui.common.NnToast.show("Tambahkan gambar dulu."); return }
         busy = "Menghapus latar…"
         scope.launch {
             try {
                 val old = l.bitmap
                 val fg = cutOut(old)
                 l.bitmap = fg; history.add(Op.Replaced(l, old)); selected = l
-            } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Hapus latar gagal.", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Hapus latar gagal.") }
             busy = null
         }
     }
 
     fun save() {
-        if (elements.none { it is Layer || (it is Stroke && !it.erase) }) { Toast.makeText(ctx, "Stiker masih kosong.", Toast.LENGTH_SHORT).show(); return }
+        if (elements.none { it is Layer || (it is Stroke && !it.erase) }) { com.ninonime.app.ui.common.NnToast.show("Stiker masih kosong."); return }
         val snapshot = elements.toList(); val sh = shape
         selected = null
         busy = "Menyimpan stiker…"
@@ -453,9 +453,9 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
             try {
                 val bytes = withContext(Dispatchers.Default) { encode(snapshot, sh) } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
                 val s = Stickers.create(bytes, wm, tags)
-                Toast.makeText(ctx, "Stiker tersimpan", Toast.LENGTH_SHORT).show()
+                com.ninonime.app.ui.common.NnToast.show("Stiker tersimpan")
                 onDone(s)
-            } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal membuat stiker.", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuat stiker.") }
             busy = null
         }
     }
@@ -645,7 +645,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
                     ((d as? BitmapDrawable)?.bitmap ?: d?.toBitmap())?.copy(Bitmap.Config.ARGB_8888, false)
                 }.getOrNull()
                 busy = null
-                if (b == null) Toast.makeText(ctx, "Stiker tidak bisa dimuat.", Toast.LENGTH_SHORT).show() else { mode = Mode.Move; addImage(b) }
+                if (b == null) com.ninonime.app.ui.common.NnToast.show("Stiker tidak bisa dimuat.") else { mode = Mode.Move; addImage(b) }
             }
         },
         onClose = { stickerPick = false }, canCreate = false,

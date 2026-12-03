@@ -79,7 +79,7 @@ internal fun RecapPage(onBack: () -> Unit) {
                 if (busy) return
                 busy = true
                 scope.launch {
-                    runCatching { action(storyBitmap(captureCard(layer))) }.onFailure { Toast.makeText(ctx, it.message ?: "Gagal membuat gambar rekap.", Toast.LENGTH_SHORT).show() }
+                    runCatching { action(storyBitmap(captureCard(layer))) }.onFailure { com.ninonime.app.ui.common.NnToast.show(it.message ?: "Gagal membuat gambar rekap.") }
                     busy = false
                 }
             }
@@ -88,7 +88,7 @@ internal fun RecapPage(onBack: () -> Unit) {
             RecapButton("Simpan ke galeri", "image", false, busy, Modifier.fillMaxWidth()) {
                 run { bmp ->
                     val ok = saveToGallery(ctx, bmp, "NinoNime-${label.replace(' ', '-')}")
-                    Toast.makeText(ctx, if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.", Toast.LENGTH_SHORT).show()
+                    com.ninonime.app.ui.common.NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.")
                 }
             }
             Text("Dibagikan sebagai gambar 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

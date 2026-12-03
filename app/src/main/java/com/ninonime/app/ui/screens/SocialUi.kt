@@ -101,8 +101,8 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
         if (busy) return
         busy = true
         scope.launch {
-            try { val s = block(); st = s; Toast.makeText(ctx, done(s), Toast.LENGTH_SHORT).show() }
-            catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Gagal menyimpan. Coba lagi.", Toast.LENGTH_LONG).show() }
+            try { val s = block(); st = s; com.ninonime.app.ui.common.NnToast.show(done(s)) }
+            catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal menyimpan. Coba lagi.") }
             busy = false
         }
     }
@@ -177,7 +177,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
     /** Kirim komentar utama ([to] null) atau balasan. true = terkirim. */
     suspend fun post(text: String, photo: PendingPhoto?, to: Comment?): Boolean = try {
         val e = Social.addComment(a, room, text, to?.id, photo)
-        if (e != null) { Toast.makeText(ctx, e, Toast.LENGTH_SHORT).show(); false }
+        if (e != null) { com.ninonime.app.ui.common.NnToast.show(e); false }
         else {
             val root = to?.rootId ?: to?.id
             if (root != null) {
@@ -187,7 +187,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
             } else kick++
             true
         }
-    } catch (e: Exception) { Toast.makeText(ctx, e.message ?: "Komentar gagal dikirim.", Toast.LENGTH_LONG).show(); false }
+    } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Komentar gagal dikirim."); false }
 
     fun delete(c: Comment) {
         scope.launch {
@@ -196,7 +196,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
                     val root = c.rootId
                     if (root != null) loadThread(root, open = root in opened) else kick++
                 }
-                .onFailure { Toast.makeText(ctx, it.message ?: "Gagal menghapus.", Toast.LENGTH_SHORT).show() }
+                .onFailure { com.ninonime.app.ui.common.NnToast.show(it.message ?: "Gagal menghapus.") }
         }
     }
 

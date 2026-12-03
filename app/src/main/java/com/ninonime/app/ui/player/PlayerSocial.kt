@@ -68,8 +68,8 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
                 liked = on; count = (count + if (on) 1 else -1).coerceAtLeast(0); busy = true
                 scope.launch {
                     runCatching { Exp.like(a, ep, on) }
-                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) Toast.makeText(ctx, "Like episode · +${it.gained} EXP", Toast.LENGTH_SHORT).show() }
-                        .onFailure { liked = !on; count = (count + if (on) -1 else 1).coerceAtLeast(0); Toast.makeText(ctx, it.message ?: "Like gagal.", Toast.LENGTH_SHORT).show() }
+                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) com.ninonime.app.ui.common.NnToast.show("Like episode · +${it.gained} EXP") }
+                        .onFailure { liked = !on; count = (count + if (on) -1 else 1).coerceAtLeast(0); com.ninonime.app.ui.common.NnToast.show(it.message ?: "Like gagal.") }
                     busy = false
                 }
             }

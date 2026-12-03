@@ -46,7 +46,7 @@ internal object WatchExp {
                 if (dur > 0 && PlayerHost.posMs >= dur * 0.9 && (ticks[k] ?: 0) >= 3 && done.add(k)) {
                     launch {
                         runCatching { Exp.episodeDone(a, ep) }.onSuccess { (exp, coin) ->
-                            if (exp > 0) Toast.makeText(app, "Episode selesai · +$exp EXP" + if (coin > 0) " · +$coin koin" else "", Toast.LENGTH_SHORT).show()
+                            if (exp > 0) com.ninonime.app.ui.common.NnToast.show("Episode selesai · +$exp EXP" + if (coin > 0) " · +$coin koin" else "")
                         }
                     }
                 }

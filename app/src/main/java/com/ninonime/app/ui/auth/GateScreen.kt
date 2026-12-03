@@ -100,7 +100,7 @@ fun GateScreen() {
             try {
                 Account.redeem(code)
                 msg = "Keypass benar. Membuka NinoNime…"; kind = 1; focus.clearFocus()
-                Toast.makeText(ctx, "NinoNime terbuka. Selamat menonton!", Toast.LENGTH_SHORT).show()
+                com.ninonime.app.ui.common.NnToast.show("NinoNime terbuka. Selamat menonton!")
             } catch (e: Exception) {
                 msg = e.message ?: "Keypass tidak valid."; kind = -1; busy = false
                 shaker.shake()
@@ -161,7 +161,7 @@ fun GateScreen() {
                         val text = "Kode aktivasi : $act\nEmail : $email\n\n⚠️ Jangan hapus atau ubah pesan ini. Langsung kirim saja."
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$WA_BOT?text=" + Uri.encode(text))))
                     } catch (e: Exception) {
-                        Toast.makeText(ctx, e.message ?: "Gagal membuka WhatsApp.", Toast.LENGTH_LONG).show()
+                        com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuka WhatsApp.")
                     }
                     delay(400); waBusy = false
                 }
