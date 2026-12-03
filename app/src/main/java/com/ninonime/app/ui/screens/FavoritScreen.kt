@@ -45,6 +45,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -74,6 +81,8 @@ internal object FavStore {
     var tab by mutableStateOf(0)
     var filter by mutableStateOf(0)       // 0 Semua, 1 Ongoing, 2 Tamat
     var sort by mutableStateOf("new")
+    var qK by mutableStateOf("")          // pencarian Koleksi
+    var qR by mutableStateOf("")          // pencarian Riwayat
 }
 
 private val FILTERS = listOf("Semua", "Ongoing", "Tamat")
@@ -91,12 +100,42 @@ private fun matches(s: SavedItem, f: Int): Boolean {
  */
 @Composable
 fun FavoritScreen() {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
-            Text("Favorit", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
-            FavTabs(FavStore.tab, listOf("Koleksi", "Riwayat"), { FavStore.tab = it }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var titleH by remember { mutableStateOf(0) }       // px: judul "Favorit" (ikut tergulir)
+    var pinH by remember { mutableStateOf(0) }         // px: tab + pencarian (tetap di atas)
+    // jarak gulir daftar yang sedang tampil (px); setelah item pertama lewat dianggap sangat jauh
+    val offset by remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (FavStore.tab == 0) { if (grid.firstVisibleItemIndex > 0) 100_000 else grid.firstVisibleItemScrollOffset }
+            else { if (list.firstVisibleItemIndex > 0) 100_000 else list.firstVisibleItemScrollOffset }
         }
-        FavPanels(FavStore.tab) { t -> Column(Modifier.fillMaxSize()) { if (t == 0) KoleksiPane() else RiwayatPane() } }
+    }
+    val collapse = offset.coerceIn(0, titleH)
+    // mode tetap: setelah judul habis tergulir, tab + pencarian memakai latar kaca; makin dalam daftar tergulir makin jelas
+    val glass = ((offset - titleH).toFloat() / with(dens) { 28.dp.toPx() }).coerceIn(0f, 1f)
+    val topPad = statusTop + with(dens) { (titleH + pinH).toDp() }
+
+    Box(Modifier.fillMaxSize()) {
+        FavPanels(FavStore.tab) { t -> Column(Modifier.fillMaxSize()) { if (t == 0) KoleksiPane(grid, topPad) else RiwayatPane(list, topPad) } }
+        // latar kaca di balik tab + pencarian
+        Box(
+            Modifier.fillMaxWidth().height(statusTop + with(dens) { pinH.toDp() }).graphicsLayer { alpha = glass }
+                .background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .94f), Nn.Bg.copy(alpha = .80f))))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .07f), Color.Transparent))),
+        ) { Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .16f), Color.Transparent)))) }
+        Column(Modifier.fillMaxWidth().statusBarsPadding().graphicsLayer { translationY = -collapse.toFloat() }) {
+            Column(Modifier.onSizeChanged { titleH = it.height }.padding(horizontal = 20.dp).padding(top = 18.dp).graphicsLayer { alpha = 1f - collapse.toFloat() / titleH.coerceAtLeast(1) }) {
+                Text("Favorit", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
+            }
+            Column(Modifier.onSizeChanged { pinH = it.height }.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FavTabs(FavStore.tab, listOf("Koleksi", "Riwayat"), { FavStore.tab = it }, Modifier.fillMaxWidth())
+                if (FavStore.tab == 0) HistorySearch(FavStore.qK, "Cari di koleksi") { FavStore.qK = it }
+                else HistorySearch(FavStore.qR, "Cari di riwayat") { FavStore.qR = it }
+            }
+        }
     }
 }
 
@@ -104,7 +143,7 @@ fun FavoritScreen() {
 private val SORTS = listOf("new" to "New Update", "saved" to "Terbaru disimpan", "az" to "Judul A–Z", "score" to "Skor tertinggi")
 
 @Composable
-private fun KoleksiPane() {
+private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridState, topPad: androidx.compose.ui.unit.Dp) {
     var reload by remember { mutableStateOf(0) }
     // salinan di HP: skor, "Eps N", NEW & urutan langsung tampil tanpa menunggu server/sumber
     remember { com.ninonime.app.data.LibraryDisk.restore() }
@@ -136,7 +175,7 @@ private fun KoleksiPane() {
         }
     }
     val newCount = rows.count { it.ep?.rows?.firstOrNull()?.isNew == true }
-    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val q = FavStore.qK
     val shown = rows.filter { matches(it.s, f) && (q.isBlank() || it.a.title.contains(q.trim(), true) || it.a.alt.contains(q.trim(), true)) }.let { l ->
         when (FavStore.sort) {
             "az" -> l.sortedBy { it.a.title.lowercase() }
@@ -150,10 +189,9 @@ private fun KoleksiPane() {
     val tamat = group { it == AirState.TAMAT }
     val other = group { it == null || it == AirState.OTHER }
 
-    Box(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp)) { HistorySearch(q, "Cari di koleksi") { q = it } }
     // judul + filter ikut tergulir bersama daftar; yang tetap hanya bilah tab & pencarian
     val head: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text("Koleksi", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
@@ -192,6 +230,7 @@ private fun KoleksiPane() {
             }
         }
     }
+    if (all == null || shown.isEmpty()) Spacer(Modifier.height(topPad))      // keadaan tanpa daftar: turun di bawah tab + pencarian
     when {
         all == null && Library.failed -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Koleksi belum bisa dimuat. Pastikan SQL supabase/nn-social.sql sudah dijalankan dan sinyalmu aktif.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -209,8 +248,8 @@ private fun KoleksiPane() {
             if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         } }
         else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 130.dp),
+            columns = GridCells.Fixed(3), state = state, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topPad, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "head", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.layout { m, c -> val p = m.measure(c.copy(maxWidth = c.maxWidth + 40.dp.roundToPx())); layout(c.maxWidth, p.height) { p.place(-20.dp.roundToPx(), 0) } }) { head() } }
