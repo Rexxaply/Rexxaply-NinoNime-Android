@@ -21,17 +21,19 @@ object Wallet {
     var owned by mutableStateOf<Set<String>>(emptySet())
     var shop by mutableStateOf<List<ShopFrame>>(emptyList())
     var dailyReady by mutableStateOf(false)
+    var premiumUntil by mutableStateOf("")   // "dd/MM/yyyy" bila bingkai pendukung masih aktif
     var loaded by mutableStateOf(false)
 
     private fun key() = "frame:" + (Supa.session?.userId ?: "-")
     fun loadCached() { frame = Supa.prefs().getString(key(), "rank") ?: "rank" }
-    fun clear() { coins = 0; frame = "rank"; owned = emptySet(); shop = emptyList(); dailyReady = false; loaded = false }
+    fun clear() { coins = 0; frame = "rank"; owned = emptySet(); shop = emptyList(); dailyReady = false; premiumUntil = ""; loaded = false }
 
     suspend fun refresh() {
         val o = Supa.rpc("nn_wallet_get") as? JsonObject ?: return
         coins = (o["coins"] as? JsonPrimitive)?.intOrNull ?: 0
         frame = (o["frame"] as? JsonPrimitive)?.contentOrNull ?: "rank"
         dailyReady = (o["daily_ready"] as? JsonPrimitive)?.contentOrNull == "true"
+        premiumUntil = (o["premium_until"] as? JsonPrimitive)?.contentOrNull?.take(10)?.split("-")?.takeIf { it.size == 3 }?.let { "${it[2]}/${it[1]}/${it[0]}" }.orEmpty()
         owned = (o["owned"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
         shop = (o["shop"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.map {
             ShopFrame((it["id"] as JsonPrimitive).content, (it["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),

@@ -94,7 +94,9 @@ internal fun StorePage() {
         }
         Text("Login dan nonton rutin 2 minggu ≈ 700 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
     }
-    Text("Item bertanda Trakteer tidak dijual dengan koin. Kirim dukungan lewat kartu Traktir NinoNime, lalu developer mengaktifkannya untuk akunmu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+    Text(
+        if (Wallet.premiumUntil.isNotEmpty()) "Bingkai Trakteer aktif sampai ${Wallet.premiumUntil}, lalu terkunci dan kembali ke bingkai rank."
+        else "Item bertanda Trakteer tidak dijual dengan koin. Sekali top up minimal Rp20.000 membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
 }
 
 /** Satu paket di Store: pratinjau bingkai avatar, bubble chat, nameplate, dan label rank dengan tema yang sama. */
@@ -104,7 +106,7 @@ private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.co
     val using = Wallet.frame == f.id
     val locked = f.premium && !owned
     val price = f.price.takeIf { !f.premium && !owned }
-    val sub = if (f.premium) (if (owned) "Pendukung Trakteer" else "Khusus pendukung Trakteer") else if (owned) "Dimiliki" else "${f.price} koin"
+    val sub = if (f.premium) (if (owned) (if (Wallet.premiumUntil.isNotEmpty()) "Aktif sampai ${Wallet.premiumUntil}" else "Pendukung Trakteer") else "Top up Rp20.000+ · 30 hari") else if (owned) "Dimiliki" else "${f.price} koin"
     val idx = Sov.themeOf(f.id).takeIf { it >= 0 } ?: Frames.tierOf(lv)
     val p = Account.profile
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
