@@ -1,0 +1,9 @@
+<html><body style="margin:0;background:transparent"><canvas id="c"></canvas>
+<script src="engine2.js"></script><script src="plate.js"></script>
+<script>
+RANK_CATALOG.forEach((t,i)=>t.fx=FX.rank[i]||[]);SPECIAL_CATALOG.forEach((t,i)=>t.fx=FX.spec[i]||[]);window.ALL={rank:RANK_CATALOG,spec:SPECIAL_CATALOG};
+window.SZ={label:[400,100],name:[520,120],chat:[560,210]};
+window.drawP=(kind,theme,level,p)=>{const [w,h]=SZ[kind];const c=document.getElementById('c');c.width=w;c.height=h;renderPlate(c.getContext('2d'),w,h,kind,theme,level,p);};
+window.lv=(isRank,i)=>isRank?(i<3?1:(i<5?2:3)):3;
+window.th=(isRank,i)=>isRank?RANK_CATALOG[i]:SPECIAL_CATALOG[i];
+</script></body></html>

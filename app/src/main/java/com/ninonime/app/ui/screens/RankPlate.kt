@@ -1,55 +1,78 @@
 package com.ninonime.app.ui.screens
 
+import android.graphics.RectF
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ninonime.app.R
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 
-/** Label nama rank: gambar papan per rank (dirender dari tools/render-labels, 640x160) dengan kilau yang menyapu pelan. Teks sudah ada di gambar. */
-private val LABELS = intArrayOf(
-    R.drawable.label_rank_1, R.drawable.label_rank_2, R.drawable.label_rank_3, R.drawable.label_rank_4,
-    R.drawable.label_rank_5, R.drawable.label_rank_6, R.drawable.label_rank_7, R.drawable.label_rank_8,
-)
+private const val LB_W = 400f; private const val LB_H = 100f; private const val LB_CAP = 60f
+private const val NP_W = 520f; private const val NP_H = 120f; private const val NP_CAP = 54f
 
+/** Detak sederhana supaya WebP animasi digambar ulang tiap frame. */
+@Composable
+internal fun rememberFxTick(): Float {
+    val t by rememberInfiniteTransition(label = "sovTick").animateFloat(0f, 1f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    return t
+}
+
+/** Label nama rank: pita WebP animasi (Sov) yang melebar mengikuti teks. Rank 1–3 polos, makin tinggi makin megah. */
 @Composable
 internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
-    val img = ImageBitmap.imageResource(LABELS[tier.coerceIn(0, 7)])
-    val t by rememberInfiniteTransition(label = "plate").animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "s")
-    Canvas(modifier.height(40.dp).aspectRatio(4f)) {
-        val w = size.width; val h = size.height
-        drawIntoCanvas { c ->
-            c.saveLayer(Rect(0f, 0f, w, h), Paint())
-            drawImage(img, dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Medium)
-            val q = (t * 1.6f).coerceAtMost(1f).let { if (t * 1.6f > 1f) -1f else it }   // jeda sebentar setelah menyapu
-            if (q >= 0f) {
-                val x = -w * .2f + w * 1.4f * q
-                drawRect(
-                    Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .5f), Color.Transparent), Offset(x - w * .08f, 0f), Offset(x + w * .08f, h * .5f)),
-                    blendMode = BlendMode.SrcAtop,
-                )
-            }
-            c.restore()
+    val ti = tier.coerceIn(0, 7)
+    val th = Sov.theme[ti]
+    val ctx = LocalContext.current
+    val t = rememberFxTick()
+    BoxWithConstraints(modifier.height(40.dp), contentAlignment = Alignment.Center) {
+        val h = maxHeight
+        Box(
+            Modifier.padding(horizontal = h * .06f).drawBehind {
+                if (t >= 2f) return@drawBehind
+                val d = Sov.load(ctx, Sov.labelRes(ti), 400, 100) ?: return@drawBehind
+                val k = size.height / (LB_H * .88f)
+                drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, LB_W, LB_H, LB_CAP, RectF(-10f * k, -6f * k, size.width + 10f * k, size.height + 6f * k), k) }
+            }.padding(horizontal = h * .55f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                rank.uppercase(), fontSize = (h.value * .38f).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (h.value * .03f).sp,
+                color = if (ti < 3) th.c3.copy(alpha = .9f) else Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+            )
         }
+    }
+}
+
+/** Latar nama pengirim (rank 4 ke atas): 3-slice WebP animasi di belakang teks. Rank 1–3 tanpa latar. */
+@Composable
+internal fun Modifier.nameplate(tier: Int): Modifier {
+    val ti = tier.coerceIn(0, 7)
+    if (!Sov.supported || Sov.nameplateRes(ti) == 0) return this
+    val ctx = LocalContext.current
+    val t = rememberFxTick()
+    return this.drawBehind {
+        if (t >= 2f) return@drawBehind
+        val d = Sov.load(ctx, Sov.nameplateRes(ti), 520, 120) ?: return@drawBehind
+        val k = size.height / (NP_H * .87f)
+        drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, NP_W, NP_H, NP_CAP, RectF(-14f * k, -8f * k, size.width + 14f * k, size.height + 8f * k), k) }
     }
 }

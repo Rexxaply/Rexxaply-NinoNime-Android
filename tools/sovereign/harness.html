@@ -1,0 +1,12 @@
+<html><body style="margin:0;background:transparent"><canvas id="c" width="512" height="512"></canvas>
+<script src="engine2.js"></script><script src="plate.js"></script>
+<script>
+RANK_CATALOG.forEach((t,i)=>t.fx=FX.rank[i]||[]);SPECIAL_CATALOG.forEach((t,i)=>t.fx=FX.spec[i]||[]);
+window.ALL = {rank: RANK_CATALOG, spec: SPECIAL_CATALOG};
+window.draw = (kind, idx, p, size, clean=true) => {
+  const c = document.getElementById('c'); c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const theme = kind==='rank' ? RANK_CATALOG[idx] : SPECIAL_CATALOG[idx];
+  renderAsset(ctx, size, size, {theme, type:'avatar'}, p, {bgMode:'transparent', cleanExport:clean, showAvatar:false});
+};
+</script></body></html>

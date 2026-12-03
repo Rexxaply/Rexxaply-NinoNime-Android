@@ -161,7 +161,8 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
         Text(
             if (m.mine) "Kamu" else m.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (m.mine) Nn.Tx else l.color,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
+            modifier = Modifier.weight(1f, fill = false).nameplate(Frames.tierOf(l.lv)).padding(horizontal = if (Frames.tierOf(l.lv) >= 3 && Sov.supported) 8.dp else 0.dp, vertical = if (Frames.tierOf(l.lv) >= 3 && Sov.supported) 2.dp else 0.dp)
+                .clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)
@@ -333,17 +334,11 @@ internal fun ChatBubble(
                         Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else {
-                    val shape = RoundedCornerShape(
-                        topStart = if (!mine && head) 6.dp else 18.dp, topEnd = if (mine && head) 6.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp,
-                    )
+                    val tier = Frames.tierOf(m.level.lv)
+                    val emph = when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); else -> null }
                     Column(
-                        Modifier.widthIn(max = 290.dp).clip(shape)
-                            .background(if (mine) Nn.Red.copy(alpha = 0.22f) else Nn.S1)
-                            .border(
-                                if (hit) 1.5.dp else 1.dp,
-                                when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); mine -> Nn.RedT.copy(alpha = 0.28f); else -> Nn.Line },
-                                shape,
-                            )
+                        Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported && tier >= 5) 6.dp else 0.dp)
+                            .chatFrame(tier, emph).clip(RoundedCornerShape(14.dp))
                             .clickable(onClick = onTap).padding(if (m.photo != null) 4.dp else 0.dp)
                             .padding(horizontal = if (m.photo != null) 0.dp else 12.dp, vertical = if (m.photo != null) 0.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),

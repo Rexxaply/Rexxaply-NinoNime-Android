@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -81,9 +81,9 @@ internal fun RiwayatPane() {
         modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(list, key = { it.animeId }) { e ->
+        itemsIndexed(list, key = { _, e -> e.animeId }) { i, e ->
             HistoryRow(
-                e, selecting, e.animeId in live,
+                Modifier.animateItem().appear(i), e, selecting, e.animeId in live,
                 onClick = { if (selecting) picked = if (e.animeId in live) live - e.animeId else live + e.animeId else open(e.anime, "fav") },
                 onLong = { if (!selecting) { selecting = true; picked = setOf(e.animeId) } },
                 onDelete = { ask = setOf(e.animeId) },
@@ -114,11 +114,14 @@ private fun Chip(text: String, danger: Boolean = false, enabled: Boolean = true,
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HistoryRow(e: WatchEntry, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryRow(modifier: Modifier, e: WatchEntry, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit, onDelete: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0x29E0242B) else Nn.S1, androidx.compose.animation.core.tween(220), label = "hb")
+    val bd by androidx.compose.animation.animateColorAsState(if (on) Nn.Red else Nn.Line, androidx.compose.animation.core.tween(220), label = "hd")
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLong).padding(10.dp),
+        modifier.pressScale(src).fillMaxWidth().clip(shape).background(bg).border(1.dp, bd, shape)
+            .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = onLong).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(64.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
@@ -129,7 +132,10 @@ private fun HistoryRow(e: WatchEntry, selecting: Boolean, on: Boolean, onClick: 
             val h = ((System.currentTimeMillis() - e.at) / 3_600_000L).coerceAtLeast(0)
             Text("Episode ${e.episode} · ${if (h < 1) "baru saja" else agoText(h) + " lalu"}", fontSize = 12.sp, color = Nn.Mu)
             if (e.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
-                Box(Modifier.fillMaxWidth(e.progress.coerceAtLeast(.02f)).height(4.dp).clip(CircleShape).background(Nn.Red))
+                var go by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { go = true }
+                val pr by androidx.compose.animation.core.animateFloatAsState(if (go) e.progress.coerceAtLeast(.02f) else 0f, androidx.compose.animation.core.tween(700), label = "hp")
+                Box(Modifier.fillMaxWidth(pr).height(4.dp).clip(CircleShape).background(Nn.Red))
             }
         }
         if (selecting) Box(

@@ -93,21 +93,9 @@ fun FavoritScreen() {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
             Text("Favorit", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                listOf("Koleksi", "Riwayat").forEachIndexed { i, label ->
-                    val on = FavStore.tab == i
-                    Text(
-                        label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Nn.Red else Color.Transparent)
-                            .clickable { FavStore.tab = i }.padding(vertical = 9.dp),
-                    )
-                }
-            }
+            FavTabs(FavStore.tab, listOf("Koleksi", "Riwayat"), { FavStore.tab = it }, Modifier.fillMaxWidth().padding(top = 12.dp))
         }
-        if (FavStore.tab == 0) KoleksiPane() else RiwayatPane()
+        FavPanels(FavStore.tab) { t -> Column(Modifier.fillMaxSize()) { if (t == 0) KoleksiPane() else RiwayatPane() } }
     }
 }
 

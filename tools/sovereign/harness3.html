@@ -1,0 +1,10 @@
+<html><body style="margin:0"><canvas id="c"></canvas>
+<script src="engine2.js"></script><script src="plate.js"></script><script src="plate2.js"></script>
+<script>
+RANK_CATALOG.forEach((t,i)=>t.fx=FX.rank[i]||[]);
+window.lvl=i=>i<3?1:(i<5?2:3);
+window.part=(kind,i,p)=>{const c=document.getElementById('c');const t=RANK_CATALOG[i],l=lvl(i);
+ if(kind==='label'||kind==='name'){const g=kind==='label'?LB:NP;c.width=g.w;c.height=g.h;renderBar(c.getContext('2d'),kind,t,l,p);}
+ else{c.width=CH.w;c.height=CH.h;renderChatPart(c.getContext('2d'),kind,t,l,p);}};
+window.themes=RANK_CATALOG.map(t=>({c1:t.c1,c2:t.c2,c3:t.c3,dark:t.dark,glow:t.glow}));
+</script></body></html>

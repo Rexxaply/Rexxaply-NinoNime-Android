@@ -89,3 +89,11 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - Server Supabase Cloud berbatas egress (free 5 GB). Semua pemrosesan jalan di HP: kompres foto, stiker/WebP, cache gambar (Coil disk 200 MB, abaikan header cache).
 - Yang boleh lewat server: REST/RPC kecil, avatar (256 px JPEG q72), dan sampul anime (dari CDN sumber, bukan Supabase). Video/stream TIDAK PERNAH lewat Supabase.
 - Polling hanya selagi aplikasi terlihat (lifecycle STARTED), minimal 60 detik. Dilarang menambah polling cepat, realtime berat, atau `select=*` pada tabel besar.
+
+## Bingkai Sovereign (WebP animasi, semua lokal, nol egress)
+- Semua bingkai lama (lukisan PNG, painter Kotlin, WebP Ninokuu/toko lama) sudah dihapus. Sekarang satu sistem: `ui/screens/Sov.kt` (pemuat + gambar 9-slice/3-slice) dengan WebP di `res/raw/sov_*`.
+- Avatar: `sov_av_r1..r8` (rank) dan `sov_av_s01..s20` (toko, id `sov_01..sov_20` di `nn_frame_shop`); kanvas 256, lubang foto r=60. `FrameUi.kt` (`frameRing`).
+- Bubble chat (`ChatFrame.kt`, `Modifier.chatFrame`): isi gradien warna rank (`Sov.theme`) + `sov_cx_rN` (partikel, menutup) + `sov_cf_rN` (bingkai 9-slice melar) + `sov_co_rN` (ornamen tetap). Rank 1–3 hanya bingkai tipis.
+- Label rank (`RankPlate.kt`): `sov_lb_rN` 3-slice, teks digambar Compose. Nameplate nama pengirim: `sov_np_rN` (rank 4+).
+- Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label/nameplate; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.
+- Katalog toko: `supabase/nn-frame-sovereign.sql` (hapus 6 bingkai lama + isi 20 baru; harga usulan). Android < 9 memakai cincin polos berwarna rank.
