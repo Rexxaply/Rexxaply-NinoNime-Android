@@ -106,12 +106,13 @@ object ClipExporter {
             outW = ow.toFloat(); outH = oh.toFloat()
         }
         if (watermark) {
-            // logo + tulisan NinoNime (drawable `logo`), transparan 50%, pojok kanan bawah; lebar ~22% bingkai keluaran
+            // logo + tulisan NinoNime (drawable `logo`), transparan 50%, pojok kanan bawah; lebar ~14% bingkai keluaran, jarak 4-5% dari tepi
             val raw = BitmapFactory.decodeResource(app.resources, R.drawable.logo)
             if (raw != null) {
-                val bw = (outW * 0.22f).toInt().coerceAtLeast(96)
+                val bw = (outW * 0.14f).toInt().coerceAtLeast(72)
                 val bmp = Bitmap.createScaledBitmap(raw, bw, (bw * raw.height / raw.width.toFloat()).toInt().coerceAtLeast(1), true)
-                val st = OverlaySettings.Builder().setAlphaScale(0.5f).setBackgroundFrameAnchor(0.95f, -0.92f).setOverlayFrameAnchor(1f, -1f).build()
+                    .let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }   // latar tetap transparan
+                val st = OverlaySettings.Builder().setAlphaScale(0.5f).setBackgroundFrameAnchor(0.92f, -0.90f).setOverlayFrameAnchor(1f, -1f).build()
                 fx += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(bmp, st)))
             }
         }

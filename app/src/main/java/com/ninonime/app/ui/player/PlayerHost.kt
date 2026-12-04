@@ -128,8 +128,9 @@ object PlayerHost {
         if (en - st < 3_000) st = (en - 3_000).coerceAtLeast(0)
         clipStartMs = st; clipEndMs = en
         clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs)
+        Pip.update()      // selama editor Clip terbuka PiP otomatis dimatikan
     }
-    fun closeClip() { clipSrc = null }
+    fun closeClip() { clipSrc = null; Pip.update() }
     fun player(): ExoPlayer? = exo
 
     fun init(ctx: Context) {

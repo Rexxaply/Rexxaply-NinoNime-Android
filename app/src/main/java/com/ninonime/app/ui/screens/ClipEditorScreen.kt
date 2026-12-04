@@ -305,7 +305,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                 Spacer(Modifier.height(10.dp))
                 NnButton("Edit lagi", { result = null; saved = false; note = null }, primary = false)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(72.dp).navigationBarsPadding())
         }
     }
 }
@@ -400,6 +400,17 @@ private fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to
             prepare(); playWhenReady = true
         }
     }
+    // keluar aplikasi / layar mati / PiP: pratinjau dijeda, dilanjutkan saat kembali (tidak berebut dengan PiP pemutar utama)
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val active = remember { booleanArrayOf(true) }
+    DisposableEffect(owner, exo) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { active[0] = false; exo.pause() }
+            else if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { active[0] = true; exo.play() }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
     DisposableEffect(exo) {
         val l = object : Player.Listener {
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) onSize((v.width * v.pixelWidthHeightRatio).toInt(), v.height) }
@@ -414,7 +425,7 @@ private fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to
                 delay(120)
                 val p = exo.currentPosition
                 if (p >= to || p < from - 800) exo.seekTo(from)
-                if (!exo.isPlaying && exo.playbackState == Player.STATE_READY) exo.play()
+                if (active[0] && !exo.isPlaying && exo.playbackState == Player.STATE_READY) exo.play()
             }
         }
     }
