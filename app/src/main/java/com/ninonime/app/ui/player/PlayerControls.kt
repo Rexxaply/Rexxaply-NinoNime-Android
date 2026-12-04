@@ -218,17 +218,17 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         }
         hud?.let { (side, v) ->
             Column(
-                Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp).width(60.dp).clip(RoundedCornerShape(18.dp))
+                Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp).width(38.dp).clip(RoundedCornerShape(12.dp))
                     // warna tidak hitam murni + garis tipis: tetap terlihat di atas bilah hitam (letterbox) di tepi video, jadi isinya tak tampak keluar dari latar
-                    .background(Color(0xE61B2030)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .background(Color(0xE61B2030)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Box(Modifier.width(6.dp).height(110.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF)), contentAlignment = Alignment.BottomCenter) {
+                Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(17.dp))
+                Box(Modifier.width(5.dp).height(76.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF)), contentAlignment = Alignment.BottomCenter) {
                     Box(Modifier.fillMaxWidth().fillMaxHeight(v).background(Nn.Gold))
                 }
                 Text(
-                    "${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    "${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier.fillMaxWidth(),
                 )

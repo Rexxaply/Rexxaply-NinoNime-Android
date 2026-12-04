@@ -139,6 +139,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     var kick by remember(id) { mutableIntStateOf(0) }
     var desc by remember { mutableStateOf(DetailPrefs.desc) }
     var grid by remember { mutableStateOf(DetailPrefs.grid) }
+    var epSearch by remember(id) { mutableStateOf(false) }      // kotak cari episode terbuka
+    var epQ by remember(id) { mutableStateOf("") }
 
     LaunchedEffect(id, kick) {
         err = null
@@ -190,7 +192,12 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 fun airOf(n: Int): Long? = epAirTime(cur, n, epMap[n]?.aired)
                 fun ageOf(n: Int): Long? = airOf(n)?.let { (now - it) / 3_600_000L }?.takeIf { it >= 0 }
                 fun freshOf(n: Int): Boolean = (ageOf(n) ?: Long.MAX_VALUE) < 24
-                val nums = remember(total, desc) { (1..total).toList().let { if (desc) it.asReversed() else it } }
+                // cari episode: angka = tepat episode itu ("1" hanya episode 1, "12" hanya episode 12); selain angka = potongan judul dari sumber
+                val nums = remember(total, desc, epQ, epMap) {
+                    val q = epQ.trim().lowercase().removePrefix("episode").removePrefix("eps").removePrefix("ep").trim()
+                    (1..total).toList().let { if (desc) it.asReversed() else it }
+                        .let { all -> if (q.isEmpty()) all else all.filter { n -> if (q.all { it.isDigit() }) n.toString() == q.trimStart('0') else epMap[n]?.title.orEmpty().lowercase().contains(q) } }
+                }
                 var synOpen by remember(id) { mutableStateOf(false) }
                 LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
@@ -222,12 +229,20 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SquareBtn("search", epSearch, "Cari episode") { epSearch = !epSearch; if (!epSearch) epQ = "" }
                                 SquareBtn(if (grid) "list" else "grid", false, if (grid) "Tampilan daftar" else "Tampilan kotak") { grid = !grid; DetailPrefs.grid = grid }
                                 SquareBtn("sort", desc, if (desc) "Urutan: terbaru dulu (ketuk untuk terlama dulu)" else "Urutan: terlama dulu (ketuk untuk terbaru dulu)") { desc = !desc; DetailPrefs.desc = desc }
                             }
                         }
                     }
+                    if (epSearch && total > 0) item(key = "esearch") {
+                        com.ninonime.app.ui.common.NnField(
+                            "", epQ, { if (it.length <= 40) epQ = it }, Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 2.dp),
+                            placeholder = "Cari episode: nomor atau judul",
+                        )
+                    }
                     when {
+                        total > 0 && nums.isEmpty() -> item(key = "enone") { Text("Episode \"${epQ.trim()}\" tidak ditemukan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
