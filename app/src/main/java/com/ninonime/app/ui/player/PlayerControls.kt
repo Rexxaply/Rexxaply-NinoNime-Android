@@ -179,7 +179,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                     } else {
                         val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
                         am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, kotlin.math.round(v * max).toInt(), 0)
-                        if (PlayerHost.muted && v > 0f) PlayerHost.setMuted(false)
+                        if (PlayerHost.muted && v > 0f) PlayerHost.mute(false)
                     }
                     hud = side to v; hudTick++
                 },
@@ -288,7 +288,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
             "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
-        if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.setMuted(!PlayerHost.muted) }
+        if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
         CtlBtn(PIcons.get("server"), "Server & Resolusi", onClick = onServer)
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {

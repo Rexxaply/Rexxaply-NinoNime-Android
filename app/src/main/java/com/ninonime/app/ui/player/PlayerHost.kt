@@ -55,7 +55,7 @@ object PlayerHost {
     var controlsShown by mutableStateOf(true)
     /** Senyap (hanya pemutar ini; volume sistem tidak berubah). Berlaku untuk ExoPlayer; stream embed memakai kendali web sendiri. */
     var muted by mutableStateOf(false); private set
-    fun setMuted(v: Boolean) { muted = v; exo?.volume = if (v) 0f else 1f }
+    fun mute(v: Boolean) { muted = v; exo?.volume = if (v) 0f else 1f }
     var inPip by mutableStateOf(false)
     /** Mini-player disembunyikan ke samping (-1 kiri, 1 kanan, 0 tidak): hanya gagangnya yang terlihat; video tetap berjalan. */
     var docked by mutableIntStateOf(0)
