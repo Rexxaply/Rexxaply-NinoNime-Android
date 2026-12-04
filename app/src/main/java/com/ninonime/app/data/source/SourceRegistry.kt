@@ -58,6 +58,17 @@ object SourceRegistry {
     suspend fun donghuaLatest(): List<Anime> = donghua.getLatest(1)
     /** Rilis 18+ terbaru (New Update & Folder 18+); kosong TANPA memanggil sumber bila sakelar mati. */
     suspend fun matureLatest(): List<Anime> = mature?.getLatest(1).orEmpty()
+    /** Halaman katalog 18+ (Semua) dengan penanda halaman berikutnya. */
+    suspend fun matureLatestPage(page: Int): AnimePage = mature?.latestPage(page) ?: AnimePage(emptyList(), false)
+    /** Kategori 18+ (mis. "hentai", "jav") berhalaman; kosong tanpa memanggil sumber saat sakelar mati. */
+    suspend fun matureCategory(slug: String, page: Int): AnimePage =
+        (mature as? NekopoiSource)?.categoryPageInfo(slug, page) ?: AnimePage(emptyList(), false)
+    /** JAV 18+ berhalaman. */
+    suspend fun matureMovies(page: Int): AnimePage =
+        (mature as? NekopoiSource)?.categoryPageInfo("jav", page) ?: AnimePage(emptyList(), false)
+    /** Genre 18+ berhalaman (genre = nama; sumber mengubahnya ke slug). */
+    suspend fun matureByGenre(genre: String, page: Int): AnimePage =
+        (mature as? NekopoiSource)?.genrePageInfo(genre, page) ?: AnimePage(emptyList(), false)
 
     /** Rak Beranda: "anime", "donghua", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama). */
     suspend fun shelf(kind: String): List<Anime> = when (kind) {

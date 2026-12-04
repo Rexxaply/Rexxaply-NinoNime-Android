@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,11 +37,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,14 +57,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.MatureLib
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private val MatureRed = Color(0xFFE5484D)
 
@@ -141,7 +149,24 @@ internal fun MatureFolderCard() {
 }
 
 /** Salinan "Rilis terbaru" Folder 18+ di memori. */
-private object MatureLatest { var list: List<Anime> = emptyList(); var at = 0L }
+private object MatureLatest { var list: List<Anime> = emptyList(); var at = 0L; var next = true }
+
+/** Genre populer Nekopoi untuk chip Folder 18+ (nama; sumber mengubahnya ke slug `/genres/<slug>/`). */
+private val MATURE_GENRES = listOf(
+    "Action", "Romance", "Big Oppai", "Milf", "Harem", "Schoolgirl", "Vanilla", "Yuri",
+)
+
+private fun matureChips(): List<Pair<String, String>> =
+    listOf("all" to "Semua", "hentai" to "Hentai", "jav" to "JAV") +
+        MATURE_GENRES.map { "genre:$it" to it }
+
+/** Satu halaman katalog 18+ sesuai chip: Semua (rilis terbaru), Hentai, JAV, atau genre. */
+private suspend fun loadMatureCatalogue(key: String, page: Int): AnimePage = when {
+    key == "hentai" -> SourceRegistry.matureCategory("hentai", page)
+    key == "jav" -> SourceRegistry.matureMovies(page)
+    key.startsWith("genre:") -> SourceRegistry.matureByGenre(key.removePrefix("genre:"), page)
+    else -> SourceRegistry.matureLatestPage(page)
+}
 
 /** Halaman Folder 18+: pencarian khusus 18+, rilis terbaru, Favorit & Riwayat 18+ (lokal). */
 @Composable
@@ -173,22 +198,98 @@ fun MatureFolderScreen(onBack: () -> Unit) {
                 Title("Hasil pencarian", "${r.size} judul")
                 if (r.isEmpty()) Empty("Tidak ada judul 18+ yang cocok.") else Grid(r, cols, "msearch")
             } else {
-                // daftar disimpan di memori: kembali dari Info langsung tampil (tanpa kosong lalu memuat ulang yang membuat halaman melompat)
-                val latest by produceState(MatureLatest.list, MatureMode.show) {
-                    if (MatureLatest.list.isNotEmpty() && System.currentTimeMillis() - MatureLatest.at < 3 * 60_000L) return@produceState
-                    val got = runCatching { SourceRegistry.matureLatest() }.getOrDefault(emptyList())
-                    if (got.isNotEmpty()) { MatureLatest.list = got; MatureLatest.at = System.currentTimeMillis(); value = got }
+                // Katalog 18+ berhalaman: Semua / Hentai / JAV / genre populer. Halaman pertama diingat di memori
+                // supaya kembali dari Info tidak memuat ulang; "Muat lagi" menambah halaman berikutnya.
+                val firstPage = remember { MatureLatest.list }
+                var cat by remember { mutableStateOf("all") }
+                val items = remember { androidx.compose.runtime.mutableStateListOf<Anime>().apply { addAll(firstPage) } }
+                var page by remember { mutableIntStateOf(if (firstPage.isNotEmpty()) 1 else 0) }
+                var hasMore by remember { mutableStateOf(if (firstPage.isNotEmpty()) MatureLatest.next else true) }
+                var loading by remember { mutableStateOf(firstPage.isEmpty()) }
+                var failed by remember { mutableStateOf(false) }
+                var loadingMore by remember { mutableStateOf(false) }
+                var moreFailed by remember { mutableStateOf(false) }
+                var reload by remember { mutableIntStateOf(0) }
+                val scope = rememberCoroutineScope()
+
+                LaunchedEffect(cat, reload) {
+                    if (!MatureMode.show) return@LaunchedEffect
+                    val useCache = cat == "all" && reload == 0 && items.isNotEmpty() &&
+                        System.currentTimeMillis() - MatureLatest.at < 3 * 60_000L
+                    if (useCache) return@LaunchedEffect
+                    loading = true; failed = false; moreFailed = false
+                    runCatching { loadMatureCatalogue(cat, 1) }
+                        .onSuccess { res ->
+                            items.clear(); items.addAll(res.items)
+                            page = 1; hasMore = res.next && res.items.isNotEmpty()
+                            if (cat == "all" && res.items.isNotEmpty()) {
+                                MatureLatest.list = res.items; MatureLatest.at = System.currentTimeMillis()
+                                MatureLatest.next = hasMore
+                            }
+                        }
+                        .onFailure { failed = true }
+                    loading = false
                 }
-                Title("Rilis terbaru", "Episode terbaru dulu")
-                // tampil 5 baris dulu; "Muat lagi" menambah 5 baris
-                var rowsShown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(5) }
-                val sorted = latest.sortedBy { episodeSummary(it)?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
-                Grid(sorted.take(rowsShown * cols), cols, "mnew")
-                if (sorted.size > rowsShown * cols) Box(
-                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
-                        .clickable { rowsShown += 5 }.padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Muat lagi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx) }
+                fun loadMore() {
+                    if (loadingMore || !hasMore) return
+                    loadingMore = true; moreFailed = false
+                    scope.launch {
+                        try {
+                            val res = loadMatureCatalogue(cat, page + 1)
+                            items.addAll(res.items.filter { n -> items.none { it.id == n.id } })
+                            page += 1
+                            hasMore = res.next && res.items.isNotEmpty()
+                        } catch (e: CancellationException) { throw e
+                        } catch (e: Exception) { moreFailed = true
+                        } finally { loadingMore = false }
+                    }
+                }
+
+                Title("Katalog 18+", "Semua, Hentai, JAV, atau genre")
+                Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    MorphChips(matureChips(), cat) { picked ->
+                        if (picked != cat) {
+                            cat = picked; items.clear(); failed = false
+                            // "Semua" yang masih segar dipulihkan dari memori (tanpa jaringan); chip lain mulai dari halaman 1.
+                            val cached = picked == "all" && MatureLatest.list.isNotEmpty() &&
+                                System.currentTimeMillis() - MatureLatest.at < 3 * 60_000L
+                            if (cached) { items.addAll(MatureLatest.list); page = 1; hasMore = MatureLatest.next; loading = false }
+                            else { page = 0; hasMore = true; loading = true }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                when {
+                    loading && items.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 26.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.2.dp, modifier = Modifier.size(24.dp))
+                    }
+                    failed && items.isEmpty() -> Column(
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Katalog belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp)
+                        NnButton("Coba lagi", { reload++ }, primary = false)
+                    }
+                    items.isEmpty() && !loading -> Empty("Belum ada judul untuk pilihan ini.")
+                    else -> {
+                        Grid(items, cols, "mcat")
+                        // tombol "Muat lagi" tepat di bawah grid katalog, sebelum Favorit 18+
+                        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                loadingMore -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                                moreFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Gagal memuat halaman berikutnya.", color = Nn.RedT, fontSize = 12.5.sp)
+                                    NnButton("Coba lagi", { loadMore() }, primary = false)
+                                }
+                                hasMore -> Text(
+                                    "Muat lagi", color = Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(CircleShape).border(1.dp, Nn.Gold.copy(alpha = .5f), CircleShape)
+                                        .clickable { loadMore() }.padding(horizontal = 22.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                    }
+                }
 
                 val favs = MatureLib.favs.mapNotNull { MatureMode.byId(it) ?: MetadataCache.get(it) }
                 Title("Favorit 18+", "Tersimpan di HP ini, terpisah dari Favorit utama")

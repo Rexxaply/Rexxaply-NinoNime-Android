@@ -315,16 +315,12 @@ object KuronimeSource : VideoSource {
     ): AnimePage {
         ensureMainUrl()
         val p = page.coerceAtLeast(1)
-        val url = "$mainUrl/anime/?page=$p&$params"
-        val doc = runCatching { SourceHttp.doc(url) }.getOrNull()
-        if (doc != null) {
-            val items = parseCards(doc, forcedStatus = forcedStatus, forcedType = forcedType, ranked = ranked)
-            if (items.isNotEmpty() || p == 1) return AnimePage(items, items.isNotEmpty() && hasNextPage(doc, items.size))
-        }
-        val wpUrl = "$mainUrl/anime/page/$p/?$params"
-        val wpDoc = runCatching { SourceHttp.doc(wpUrl) }.getOrNull() ?: return AnimePage(emptyList(), false)
-        val items = parseCards(wpDoc, forcedStatus = forcedStatus, forcedType = forcedType, ranked = ranked)
-        return AnimePage(items, items.isNotEmpty() && hasNextPage(wpDoc, items.size))
+        // Kuronime memakai paginasi berbasis path (tema WordPress): /anime/page/2/. Parameter "?page=2" DIABAIKAN
+        // dan justru mengembalikan halaman 1 lagi — itu sebabnya "Muat lagi" dulu mentok di item yang sama.
+        val url = if (p <= 1) "$mainUrl/anime/?$params" else "$mainUrl/anime/page/$p/?$params"
+        val doc = runCatching { SourceHttp.doc(url) }.getOrNull() ?: return AnimePage(emptyList(), false)
+        val items = parseCards(doc, forcedStatus = forcedStatus, forcedType = forcedType, ranked = ranked)
+        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc, items.size))
     }
 
     override suspend fun browse(b: Browse, page: Int): AnimePage {

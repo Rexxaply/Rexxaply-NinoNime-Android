@@ -75,8 +75,12 @@ object NekopoiSource : VideoSource {
     /** Genre dari pil `<a>`/`<span>` (dipertahankan per tag) atau teks yang dipisah koma/garis miring/bullet. */
     private fun parseGenres(node: Element?): List<String> {
         if (node == null) return emptyList()
+        // Utamakan tag: setiap <a>/<span> = satu genre (pil terpisah di Info).
         val tags = node.select("a, span").map { it.text().trim() }.filter { it.isNotEmpty() }
-        val raw = tags.ifEmpty { node.text().split(GENRE_SPLIT_RE) }
+        val raw = tags.ifEmpty {
+            // Teks polos: buang label "Genre:" lalu pecah pada pemisah yang lazim.
+            node.text().substringAfter(':', node.text()).split(GENRE_SPLIT_RE)
+        }
         return raw.flatMap { it.split(GENRE_SPLIT_RE) }
             .map { it.trim().trim(',', '|', '/', '•', '-') }
             .filter { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in GENERIC_GENRES }
@@ -199,10 +203,12 @@ object NekopoiSource : VideoSource {
 
     override suspend fun getLatest(page: Int): List<Anime> = fetchLatest(page).first
 
+    private fun hasNextPage(doc: Element): Boolean =
+        doc.selectFirst("a.next.page-numbers, nav.pagination a.next, .navigation a.next") != null
+
     override suspend fun latestPage(page: Int): AnimePage {
         val (items, doc) = fetchLatest(page)
-        val next = doc.selectFirst("nav.pagination a.next, .navigation a.next, a.next.page-numbers") != null
-        return AnimePage(items, items.isNotEmpty() && next)
+        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
     }
 
     override suspend fun getHot(): List<Anime> {
@@ -219,16 +225,46 @@ object NekopoiSource : VideoSource {
     /** Nekopoi tidak punya arsip "tamat" terpisah; aman mengembalikan kosong. */
     override suspend fun getCompleted(page: Int): List<Anime> = emptyList()
 
-    /** JAV berperilaku sebagai film sekali tayang. */
-    override suspend fun getMovies(page: Int): List<Anime> = getLatest(page).filter { it.type == "JAV" }
+    /** JAV berperilaku sebagai film sekali tayang (arsip kategori JAV, berhalaman). */
+    override suspend fun getMovies(page: Int): List<Anime> = categoryPage("jav", page)
 
-    override suspend fun getByGenre(genre: String, page: Int): List<Anime> {
+    /**
+     * Halaman kategori (mis. "hentai", "jav", "jav-cosplay", "2d-animation", "3d-hentai").
+     * Kategori memakai kartu pencarian yang sama (`a.nk-search-item`), jadi parseSearchItems dipakai lagi.
+     */
+    suspend fun categoryPage(slug: String, page: Int): List<Anime> = categoryPageInfo(slug, page).items
+
+    /** Seperti [categoryPage], tetapi sekaligus membawa penanda halaman berikutnya untuk tombol "Muat lagi". */
+    suspend fun categoryPageInfo(slug: String, page: Int): AnimePage {
+        val s = slug.trim().trim('/')
+        if (s.isEmpty()) return AnimePage(emptyList(), false)
+        val p = page.coerceAtLeast(1)
+        val base = "$MAIN_URL/category/$s/"
+        val url = if (p <= 1) base else "$base/page/$p/"
+        val forced = when {
+            s.contains("jav", true) -> "JAV"
+            s.contains("hentai", true) || s.contains("animation", true) -> "Hentai"
+            else -> ""
+        }
+        return archivePage(url) { items -> if (forced.isEmpty()) items else items.map { it.copy(type = forced) } }
+    }
+
+    override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genrePageInfo(genre, page).items
+
+    /** Seperti [getByGenre], tetapi sekaligus membawa penanda halaman berikutnya untuk tombol "Muat lagi". */
+    suspend fun genrePageInfo(genre: String, page: Int): AnimePage {
         val slug = genreToSlug(genre)
-        if (slug.isEmpty()) return emptyList()
+        if (slug.isEmpty()) return AnimePage(emptyList(), false)
         val p = page.coerceAtLeast(1)
         val url = if (p <= 1) "$MAIN_URL/genres/$slug/" else "$MAIN_URL/genres/$slug/page/$p/"
-        val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull() ?: return emptyList()
-        return parseSearchItems(doc)
+        return archivePage(url)
+    }
+
+    /** Satu halaman arsip berbentuk kartu pencarian + penanda `next` dari navigasi halaman. */
+    private suspend fun archivePage(url: String, map: (List<Anime>) -> List<Anime> = { it }): AnimePage {
+        val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull() ?: return AnimePage(emptyList(), false)
+        val items = map(parseSearchItems(doc))
+        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
     }
 
     override suspend fun search(query: String, page: Int): List<Anime> {
