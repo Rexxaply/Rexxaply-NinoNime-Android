@@ -64,6 +64,8 @@ object NekopoiSource : VideoSource {
     private val PASS_MD5_RE = Regex("""/pass_md5/([^/]+)/([^/\s"')]+)""")
     private val PAGE_QUALITY_RE = Regex("""\[(\d+)[Pp]\]""")
     private val URL_QUALITY_RE = Regex("""\b(2160|1440|1080|720|480|360|240)\b""")
+    private val PIXELDRAIN_RE = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+    private val DOWNLOAD_QUALITY_RE = Regex("""\[(2160|1440|1080|720|480|360|240)[Pp]\]""", RegexOption.IGNORE_CASE)
     private val GENRE_SPLIT_RE = Regex("""[,|/•\n\r]+""")
     private val GENERIC_GENRES = setOf("genre", "genres", "daftar genre")
 
@@ -593,6 +595,32 @@ object NekopoiSource : VideoSource {
         return direct.ifEmpty { listOf(fallbackStream(embedUrl, pageUrl)) }
     }
 
+    /**
+     * Blok unduhan `div.nk-download-row`: nama baris `.nk-download-name` membawa resolusi (mis. "... [720p]"),
+     * tautannya di `.nk-download-links a[href]`. Hanya Pixeldrain LANGSUNG (`pixeldrain.com/u/{id}` atau
+     * `/api/file/{id}`) yang diambil; shortener ber-CAPTCHA (`ouo.io`, safelink) dilewati. Hasil hanya di RAM
+     * (tanpa tulis disk/cache) dan berupa stream Direct untuk ExoPlayer.
+     */
+    private fun pixelDrainStreams(doc: Document): List<VideoStream> {
+        val out = ArrayList<VideoStream>()
+        val anchors = doc.select("div.nk-download-row a[href], div.nk-download-section a[href], a[href*=pixeldrain]")
+        for (a in anchors) {
+            val href = a.absUrl("href").ifEmpty { a.attr("href") }.trim()
+            val id = PIXELDRAIN_RE.find(href)?.groupValues?.getOrNull(1) ?: continue
+            val name = a.parents().firstOrNull { it.hasClass("nk-download-row") }
+                ?.selectFirst(".nk-download-name")?.text().orEmpty()
+            val quality = DOWNLOAD_QUALITY_RE.find(name)?.groupValues?.getOrNull(1)?.let { "${it}p" } ?: "Direct"
+            out += VideoStream(
+                serverName = "PixelDrain",
+                quality = quality,
+                url = "https://pixeldrain.com/api/file/$id",
+                headers = mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"),
+                isEmbed = false,
+            )
+        }
+        return out.distinctBy { it.url }
+    }
+
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         if (legacyDemo(episodeKey) != null) return DemoStreams.list
         val pageUrl = fixUrl(MAIN_URL, episodeKey)
@@ -623,9 +651,19 @@ object NekopoiSource : VideoSource {
             embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
         }
 
-        val results = (direct + extracted)
+        val pixel = pixelDrainStreams(doc)
+
+        val results = (pixel + direct + extracted)
             .distinctBy { it.url }
-            .sortedBy { it.isEmbed }
+            .sortedWith(
+                compareBy<VideoStream> {
+                    when {
+                        it.serverName == "PixelDrain" && !it.isEmbed -> 0   // Direct PixelDrain selalu paling atas
+                        !it.isEmbed -> 1
+                        else -> 2
+                    }
+                },
+            )
 
         if (results.isEmpty()) return listOf(fallbackStream(pageUrl, pageUrl))
 
