@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -161,7 +162,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         }.pointerInput(full) {
             if (!full) return@pointerInput
             var side = 1; var v = 0f
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { o ->
                     side = if (o.x < size.width / 2f) -1 else 1
                     v = if (side < 0) {
