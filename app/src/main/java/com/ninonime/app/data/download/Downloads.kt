@@ -44,6 +44,8 @@ object Downloads {
     class Job(
         val id: String, val animeId: Int, val title: String, val cover: String, val category: String, val sourceId: String, val sourceKey: String,
         val episode: Int, val epKey: String, var server: String, var resolution: String, var url: String, var headers: Map<String, String>,
+        /** Unduh batch: [url] kosong = belum di-resolve. Stream dipilih (lazy) tepat saat giliran episode ini, sesuai kualitas & server pilihan. */
+        val preferredQuality: String = "", val preferredServer: String = "", val batchId: String = "", val batchTotal: Int = 0,
     ) {
         var state by mutableStateOf(St.QUEUED)
         var done by mutableStateOf(0L)
@@ -104,7 +106,8 @@ object Downloads {
         jobs.forEach {
             arr.put(JSONObject().put("id", it.id).put("a", it.animeId).put("t", it.title).put("c", it.cover).put("cat", it.category).put("sid", it.sourceId).put("sk", it.sourceKey)
                 .put("e", it.episode).put("k", it.epKey).put("s", it.server).put("r", it.resolution).put("u", it.url)
-                .put("h", JSONObject(it.headers)).put("paused", it.state == St.PAUSED || it.state == St.ERROR))
+                .put("h", JSONObject(it.headers)).put("paused", it.state == St.PAUSED || it.state == St.ERROR)
+                .put("pq", it.preferredQuality).put("ps", it.preferredServer).put("bid", it.batchId).put("bt", it.batchTotal))
         }
         queueFile.writeText(arr.toString())
     }
@@ -128,7 +131,8 @@ object Downloads {
                     val o = arr.getJSONObject(i)
                     val h = HashMap<String, String>(); o.optJSONObject("h")?.let { hj -> hj.keys().forEach { k -> h[k] = hj.optString(k) } }
                     val j = Job(o.getString("id"), o.getInt("a"), o.getString("t"), o.optString("c"), o.optString("cat", "ANIME"), o.optString("sid"), o.optString("sk"),
-                        o.getInt("e"), o.optString("k"), o.optString("s"), o.optString("r"), o.getString("u"), h)
+                        o.getInt("e"), o.optString("k"), o.optString("s"), o.optString("r"), o.optString("u"), h,
+                        o.optString("pq"), o.optString("ps"), o.optString("bid"), o.optInt("bt"))
                     j.state = if (o.optBoolean("paused")) St.PAUSED else St.QUEUED
                     val part = partFile(j); j.done = if (part.exists()) part.length() else 0L
                     jobs.add(j)
@@ -175,6 +179,35 @@ object Downloads {
         jobs.add(j); saveJobs(); kick()
         return true
     }
+
+    /**
+     * Unduh batch: semua episode masuk antrean tanpa resolve URL (anti rate-limit & anti link kedaluwarsa); stream dipilih saat giliran
+     * tiap episode. [quality] = "1080p" / "720p" / "480p" / "360p" / "max"; [server] = "auto" atau "priority" (Filedon → PixelDrain → Blogger).
+     * [eps] = pasangan nomor episode dan kunci episode di sumber. Mengembalikan jumlah episode yang masuk antrean.
+     */
+    fun enqueueBatch(a: Anime, eps: List<Pair<Int, String>>, quality: String, server: String): Int {
+        if (!::app.isInitialized || a.category == ContentCategory.MATURE) return 0
+        val todo = eps.sortedBy { it.first }.filter { (n, _) -> item(a.id, n) == null && job(a.id, n) == null }
+        if (todo.isEmpty()) return 0
+        val bid = System.currentTimeMillis().toString(36)
+        todo.forEach { (n, key) ->
+            jobs.add(Job(bid + n, a.id, a.title, a.cover, a.category.name, a.sourceId, a.sourceKey, n, key, "", quality.let { if (it == "max") "Tertinggi" else it }, "", emptyMap(),
+                quality, server, bid, todo.size))
+        }
+        saveJobs(); kick()
+        return todo.size
+    }
+
+    /** Posisi episode di batch-nya: (urutan sekarang, jumlah total), untuk teks notifikasi "Eps 3 (3/12)". */
+    fun batchPos(j: Job): Pair<Int, Int>? {
+        if (j.batchId.isEmpty() || j.batchTotal <= 0) return null
+        val left = jobs.count { it.batchId == j.batchId && (it.state == St.QUEUED || it.state == St.RUNNING) }
+        return (j.batchTotal - left + 1).coerceIn(1, j.batchTotal) to j.batchTotal
+    }
+
+    fun pauseAll() { jobs.toList().forEach { pause(it) } }
+    fun resumeAll() { jobs.toList().forEach { resume(it) } }
+    fun cancelAll() { jobs.toList().forEach { cancel(it) } }
 
     fun pause(j: Job) {
         when (j.state) {
@@ -236,8 +269,43 @@ object Downloads {
         return true
     }
 
+    private val SRV_PRIORITY = listOf("filedon", "pixeldrain", "blogger")
+
+    /** Pilih stream Direct: resolusi terbesar yang tidak melebihi target (bila tak ada, yang tertinggi); lalu server menurut prioritas. */
+    private fun pick(list: List<VideoStream>, pq: String, ps: String): VideoStream? {
+        if (list.isEmpty()) return null
+        val target = if (pq == "max") Int.MAX_VALUE else resNum(pq).takeIf { it > 0 } ?: Int.MAX_VALUE
+        val res = list.map { resNum(it.quality) }.distinct()
+        val chosen = res.filter { it <= target }.maxOrNull() ?: (res.maxOrNull() ?: 0)
+        val same = list.filter { resNum(it.quality) == chosen }
+        if (ps != "priority") return same.first()
+        return same.minByOrNull { s -> SRV_PRIORITY.indexOfFirst { s.serverName.contains(it, true) }.let { i -> if (i < 0) 99 else i } }
+    }
+
+    /** Lazy resolve: getStreams() baru dipanggil saat episode ini mulai diunduh. Jeda singkat antar episode batch supaya aman dari Cloudflare 403. */
+    private suspend fun resolveLazy(j: Job) {
+        if (j.batchId.isNotEmpty()) delay(900)
+        val a = Anime(id = j.animeId, title = j.title, cover = j.cover, sourceId = j.sourceId, sourceKey = j.sourceKey,
+            category = runCatching { ContentCategory.valueOf(j.category) }.getOrDefault(ContentCategory.ANIME))
+        val list = runCatching { candidates(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey)) }.getOrElse { throw IOException("Gagal memuat server") }
+        val s = pick(list, j.preferredQuality, j.preferredServer) ?: throw IOException("Tidak ada server Direct")
+        j.url = s.url; j.headers = s.headers
+        j.server = s.serverName.replace(Regex("""\s+#\d+$"""), ""); j.resolution = s.quality.ifBlank { "Direct" }
+        saveJobs()
+    }
+
     private suspend fun download(j: Job) {
         j.state = St.RUNNING; j.err = ""; j.speed = 0
+        if (j.url.isEmpty()) {
+            // satu episode gagal resolve → exception: ditandai gagal oleh pekerja, batch lanjut ke episode berikutnya
+            resolveLazy(j)
+            val req = stopReq
+            if (req != null && req.first == j.id) {      // jeda / batal ditekan selagi resolve
+                stopReq = null
+                if (req.second == "pause") { j.state = St.PAUSED; saveJobs() } else { jobs.remove(j); saveJobs() }
+                throw Stop()
+            }
+        }
         val part = partFile(j)
         var attempts = 0
         var refreshed = false

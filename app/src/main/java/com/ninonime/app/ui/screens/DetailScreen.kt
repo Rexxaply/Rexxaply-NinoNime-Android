@@ -141,6 +141,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     var grid by remember { mutableStateOf(DetailPrefs.grid) }
     var epSearch by remember(id) { mutableStateOf(false) }      // kotak cari episode terbuka
     var epQ by remember(id) { mutableStateOf("") }
+    var batch by remember(id) { mutableStateOf(false) }                       // mode pilih banyak episode (Unduh Batch)
+    var sel by remember(id) { mutableStateOf<Set<Int>>(emptySet()) }
+    var askBatch by remember(id) { mutableStateOf(false) }
 
     LaunchedEffect(id, kick) {
         err = null
@@ -192,6 +195,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 fun airOf(n: Int): Long? = epAirTime(cur, n, epMap[n]?.aired)
                 fun ageOf(n: Int): Long? = airOf(n)?.let { (now - it) / 3_600_000L }?.takeIf { it >= 0 }
                 fun freshOf(n: Int): Boolean = (ageOf(n) ?: Long.MAX_VALUE) < 24
+                // episode yang sudah terunduh / sedang antre dilewati di mode batch
+                fun skipOf(n: Int): Boolean = com.ninonime.app.data.download.Downloads.item(cur.id, n) != null || com.ninonime.app.data.download.Downloads.job(cur.id, n) != null
+                fun toggleSel(n: Int) { if (!skipOf(n)) sel = if (n in sel) sel - n else sel + n }
                 // cari episode: angka = tepat episode itu ("1" hanya episode 1, "12" hanya episode 12); selain angka = potongan judul dari sumber
                 val nums = remember(total, desc, epQ, epMap) {
                     val q = epQ.trim().lowercase().removePrefix("episode").removePrefix("eps").removePrefix("ep").trim()
@@ -215,6 +221,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             PlayButton(if (last != null) "Lanjutkan episode $last" else "Tonton episode 1", Modifier.anIn(260, intro), enabled = total > 0) {
                                 PlayerHost.open(cur, last ?: 1, total, epMap)
                             }
+                            // Unduh Batch: nonaktif untuk konten 18+ (isolasi 18+ hanya di RAM)
+                            if (cur.category != ContentCategory.MATURE && total > 0) BatchButton(batch, Modifier.anIn(270, intro)) { batch = !batch; sel = emptySet() }
                             // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
                             if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro))
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
@@ -246,13 +254,13 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400)) { PlayerHost.open(cur, n, total, epMap) } }
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                         else -> itemsIndexed(nums, key = { _, n -> "e$n" }) { i, n ->
-                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == total, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE)) {
-                                PlayerHost.open(cur, n, total, epMap)
+                            EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == total, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE), batch = batch, picked = n in sel, skip = skipOf(n)) {
+                                if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap)
                             }
                         }
                     }
@@ -266,6 +274,17 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     if (cur.category != ContentCategory.MATURE) item(key = "comments") { CommentSection(cur, total, Modifier.padding(horizontal = SIDE), startRoom = jump ?: 0) }
                     item(key = "related") { RelatedSection(related) { open(it, "rel") } }
                 }
+                if (batch) {
+                    val pickable = (1..total).filter { !skipOf(it) }
+                    BatchBar(
+                        sel.size, pickable.isNotEmpty() && sel.size >= pickable.size,
+                        onAll = { sel = if (sel.size >= pickable.size) emptySet() else pickable.toSet() },
+                        onCancel = { batch = false; sel = emptySet() },
+                        onDownload = { askBatch = true },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+                if (askBatch) BatchDialog(cur, sel.sorted().map { it to (epMap[it]?.key.orEmpty()) }, { askBatch = false }) { askBatch = false; batch = false; sel = emptySet() }
             }
         }
         TopBar(a?.title.orEmpty(), barA, onBack)
@@ -471,7 +490,7 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier, onPlay: () -> Unit) {
+private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val fresh = ageH != null && ageH < 24
     val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
@@ -497,7 +516,7 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Lon
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!fresh && ageH != null) Text("${agoText(ageH)} lalu", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false)
-            EpDownloadButton(a, n, info, size = 32.dp)
+            if (batch) BatchMark(picked, skip) else EpDownloadButton(a, n, info, size = 32.dp)
             if (info?.filler == true) Text(
                 "Filler", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x26F2B33D)).padding(horizontal = 7.dp, vertical = 3.dp),
@@ -517,14 +536,15 @@ private fun SmallTag(text: String, fg: Color, bg: Color, size: Float, modifier: 
 private fun NewTag(size: Float, modifier: Modifier = Modifier) = SmallTag("NEW", Color(0xFFE5484D), Color(0x29E5484D), size, modifier)
 
 @Composable
-private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier, onPlay: () -> Unit) {
+private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay),
         contentAlignment = Alignment.Center,
     ) {
         Text("Eps $n", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
-        if (fresh) NewTag(8f, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp)) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
+        if (batch) BatchMark(picked, skip, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(18.dp))
+        else if (fresh) NewTag(8f, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp)) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
     }
 }
 

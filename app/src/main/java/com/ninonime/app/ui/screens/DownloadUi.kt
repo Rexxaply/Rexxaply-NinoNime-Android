@@ -206,6 +206,105 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Unduh batch: tombol di Info Anime, tanda pilih di tiap episode, bilah aksi bawah, dan dialog kualitas + server
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Tombol "Unduh Batch" di baris aksi Info Anime. Aktif = mode pilih banyak sedang menyala (ketuk lagi untuk keluar). */
+@Composable
+fun BatchButton(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+            .clickable(onClick = onClick).padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(PIcons.get("download", 2.2f), null, tint = if (on) Nn.RedT else Nn.Gold, modifier = Modifier.size(18.dp))
+        Text(if (on) "  Mode pilih episode aktif" else "  Unduh Batch", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
+    }
+}
+
+/** Kotak centang di baris / kotak episode saat mode batch. [skip] = sudah terunduh / di antrean (tidak bisa dipilih). */
+@Composable
+fun BatchMark(picked: Boolean, skip: Boolean, modifier: Modifier = Modifier) {
+    val bg by animateFloatAsState(if (picked || skip) 1f else 0f, tween(160), label = "bm")
+    Box(
+        modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(if (skip) Nn.Ok.copy(alpha = .25f * bg) else Nn.Red.copy(alpha = bg))
+            .border(1.5.dp, if (skip) Nn.Ok else if (picked) Nn.Red else Nn.Mu, RoundedCornerShape(7.dp)),
+        contentAlignment = Alignment.Center,
+    ) { if (picked || skip) Icon(NnIcons.get("check", 2.8f), null, tint = if (skip) Nn.Ok else Color.White, modifier = Modifier.size(15.dp)) }
+}
+
+/** Bilah aksi bawah mode batch: Pilih Semua, Batal, Unduh (N episode). */
+@Composable
+fun BatchBar(count: Int, allPicked: Boolean, onAll: () -> Unit, onCancel: () -> Unit, onDownload: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).clip(shape).background(Color(0xF2141B27)).border(1.dp, Nn.Line, shape).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (allPicked) "Lepas Semua" else "Pilih Semua", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
+                modifier = Modifier.weight(1f).clip(CircleShape).background(Nn.S2).clickable(onClick = onAll).padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("Batal", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
+                modifier = Modifier.weight(1f).clip(CircleShape).background(Nn.S2).clickable(onClick = onCancel).padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(CircleShape).background(if (count > 0) Nn.Red else Nn.S2).clickable(onClick = { if (count > 0) onDownload() else NnToast.show("Pilih episode dulu") }).padding(vertical = 13.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PIcons.get("download", 2.2f), null, tint = Color.White, modifier = Modifier.size(17.dp))
+            Text("  Unduh ($count episode)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+    }
+}
+
+private val BATCH_QUALITY = listOf("max" to "Tertinggi", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p")
+private val BATCH_SERVER = listOf("auto" to "Otomatis", "priority" to "Filedon → PixelDrain → Blogger")
+
+/** Satu dialog: kualitas target + server prioritas. Antrean dibuat tanpa resolve URL; stream dipilih saat giliran tiap episode. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BatchDialog(a: Anime, picked: List<Pair<Int, String>>, onDismiss: () -> Unit, onStarted: () -> Unit) {
+    var q by remember { mutableStateOf("max") }
+    var sv by remember { mutableStateOf("auto") }
+    @Composable
+    fun Opt(label: String, on: Boolean, onClick: () -> Unit) {
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+                .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.weight(1f))
+            if (on) Icon(NnIcons.get("check", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            Text("Unduh ${picked.size} episode", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+            Text("${a.title} · diunduh satu per satu", fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+            Text("Kualitas target", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+            BATCH_QUALITY.forEach { (k, l) -> Opt(l, q == k) { q = k } }
+            Text("Server prioritas", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+            BATCH_SERVER.forEach { (k, l) -> Opt(l, sv == k) { sv = k } }
+            Text("Bila resolusi persis tidak ada, dipilih yang terdekat di bawahnya (atau tertinggi yang tersedia). Episode tanpa server Direct dilewati.",
+                fontSize = 11.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 10.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp).clip(CircleShape).background(Nn.Red).clickable {
+                    val n = Downloads.enqueueBatch(a, picked, q, sv)
+                    NnToast.show(if (n > 0) "$n episode masuk antrean unduhan" else "Episode yang dipilih sudah diunduh atau ada di antrean")
+                    onStarted()
+                }.padding(vertical = 13.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) { Text("Mulai unduh", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Tab Unduhan di Favorit: antrean aktif + episode tersimpan per anime
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -229,6 +328,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     var askJob by remember { mutableStateOf<Downloads.Job?>(null) }
     var askItem by remember { mutableStateOf<Downloads.Item?>(null) }
     var askAnime by remember { mutableStateOf<List<Downloads.Item>?>(null) }
+    var askAll by remember { mutableStateOf(false) }
 
     if (jobs.isEmpty() && groups.isEmpty()) {
         Column(Modifier.fillMaxWidth().padding(top = topPad + 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,14 +340,25 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (jobs.isNotEmpty()) {
-            item(key = "qh") { Text("Sedang mengunduh · ${jobs.size} antrean", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp)) }
+            item(key = "qh") {
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Sedang mengunduh · ${jobs.size} antrean", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    val anyActive = jobs.any { it.state == Downloads.St.RUNNING || it.state == Downloads.St.QUEUED }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (anyActive) "Jeda Semua" else "Lanjutkan Semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
+                            modifier = Modifier.clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { if (anyActive) Downloads.pauseAll() else Downloads.resumeAll() }.padding(horizontal = 14.dp, vertical = 8.dp))
+                        Text("Batal Semua", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT,
+                            modifier = Modifier.clip(CircleShape).background(Nn.S1).border(1.dp, Nn.RedT.copy(alpha = .5f), CircleShape).clickable { askAll = true }.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                }
+            }
             items(jobs, key = { "j" + it.id }) { j ->
                 val shape = RoundedCornerShape(16.dp)
                 Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(j.cover, j.title, Modifier.fillMaxSize()) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Episode ${j.episode} · ${j.resolution} · ${j.server}", fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Episode ${j.episode}" + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${j.server}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Bar(j.fraction, if (j.state == Downloads.St.ERROR) Nn.RedT else if (j.state == Downloads.St.PAUSED) Nn.Mu else Nn.Red)
                         val info = when (j.state) {
                             Downloads.St.QUEUED -> "Menunggu antrean"
@@ -277,6 +388,12 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
         }
     }
 
+    if (askAll) NnAlert(
+        onDismissRequest = { askAll = false }, danger = true, title = { Text("Batalkan semua unduhan?") },
+        text = { Text("${jobs.size} antrean dihentikan dan file sementaranya dihapus. Episode yang sudah selesai tetap tersimpan.") },
+        confirmButton = { NnTextButton(onClick = { askAll = false; Downloads.cancelAll() }) { Text("Batalkan semua") } },
+        dismissButton = { NnTextButton(onClick = { askAll = false }) { Text("Kembali") } },
+    )
     askJob?.let { j -> NnAlert(
         onDismissRequest = { askJob = null }, danger = true, title = { Text("Batalkan unduhan?") },
         text = { Text("${j.title} · Episode ${j.episode} akan dihentikan dan file sementaranya dihapus.") },

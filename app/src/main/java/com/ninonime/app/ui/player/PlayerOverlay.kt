@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -284,7 +285,6 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
     val a = PlayerHost.anime ?: return
     var serverSheet by remember { mutableStateOf(false) }
     var resSheet by remember { mutableStateOf(false) }
-    var speedSheet by remember { mutableStateOf(false) }
     // tablet memecahnya jadi dua: header (kiri, di bawah video) dan list (kanan); HP memakai keduanya dalam satu kolom
     // tablet: kolom kiri (header saja, di bawah video) digulir penuh; HP tetap, karena daftar episode di bawahnya yang menggulir
     val scrollAll = header && !list
@@ -308,11 +308,11 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         }
         val syn = a.synopsis.ifBlank { com.ninonime.app.data.AnimeCache.get(a.id)?.synopsis.orEmpty() }.trim()
         if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (scrollAll) null else 170.dp)
+        // Server + Resolusi bersebelahan (Resolusi selebar isinya, Server memakai sisa lebar); Kecepatan ada di kendali pemutar
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EpisodeLike(a, PlayerHost.episode)
-            Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1.1f)) { serverSheet = true }
-            Chip(PIcons.get("res"), resLabel(), Modifier.weight(0.8f)) { resSheet = true }
-            Chip(PIcons.get("speed"), if (PlayerHost.speed == 1f) "Normal" else "${PlayerHost.speed}x", Modifier.weight(0.7f)) { speedSheet = true }
+            Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1f)) { serverSheet = true }
+            Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
@@ -355,7 +355,6 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
     }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
-    if (speedSheet) SpeedSheet { speedSheet = false }
 }
 
 /**

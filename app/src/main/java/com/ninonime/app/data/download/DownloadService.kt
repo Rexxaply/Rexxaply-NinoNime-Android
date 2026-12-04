@@ -66,8 +66,9 @@ class DownloadService : Service() {
         if (j == null) return b.setContentTitle("Unduhan").setContentText("Menyiapkan…").build()
         val pct = (j.fraction * 100).toInt()
         val sp = if (j.speed > 0) " · %.1f MB/s".format(Locale.US, j.speed / 1048576.0) else ""
-        b.setContentTitle("${j.title} · Eps ${j.episode}")
-            .setContentText("${j.resolution} · ${if (j.total > 0) "$pct%" else "menunggu"}$sp" + if (waiting > 1) " · +${waiting - 1} antrean" else "")
+        val bp = Downloads.batchPos(j)
+        b.setContentTitle(if (bp != null) "Mengunduh Eps ${j.episode} (${bp.first}/${bp.second})" else "${j.title} · Eps ${j.episode}")
+            .setContentText((if (bp != null) "${j.title} · " else "") + "${j.resolution.ifBlank { "…" }} · ${if (j.total > 0) "$pct%" else "menunggu"}$sp" + if (waiting > 1) " · +${waiting - 1} antrean" else "")
         if (j.total > 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
         return b.build()
     }
