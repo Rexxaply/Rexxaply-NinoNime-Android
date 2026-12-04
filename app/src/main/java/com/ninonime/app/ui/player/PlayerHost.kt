@@ -89,6 +89,8 @@ object PlayerHost {
     private var tried = HashSet<Int>()
     /** Indeks server (di [streams]) yang gagal / tak merespons / 404 pada episode ini: disembunyikan dari lembar Server dan dilewati failover. */
     var failed by mutableStateOf<Set<Int>>(emptySet()); private set
+    /** Pasangan WEB dari stream Direct yang sedang menyala: disembunyikan dari lembar Server, tetap ada di [streams] sebagai cadangan. */
+    var hiddenWeb by mutableStateOf<Set<Int>>(emptySet()); private set
     private var timeoutJob: Job? = null
     private var probeJob: Job? = null
     private val sniffDisabledEmbeds = HashSet<String>()
@@ -116,10 +118,12 @@ object PlayerHost {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); commitServerPref() }
+                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref() }
                 if (state == Player.STATE_ENDED) onEnded()
             }
             override fun onPlayerError(err: PlaybackException) { failover("Server ini gagal diputar (${err.errorCodeName}).") }
+            // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e) }
         })
         e.setPlaybackSpeed(speed)
@@ -136,7 +140,7 @@ object PlayerHost {
         saveProgress()
         anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); qualities = emptyList(); quality = 0
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -230,6 +234,7 @@ object PlayerHost {
             url = url,
             headers = headers,
             isEmbed = false,
+            pairUrl = embedKey,
         )
         val existingIdx = streams.indexOfFirst { !it.isEmbed && it.url == url }
         val targetIdx = if (existingIdx >= 0) existingIdx else {
@@ -254,13 +259,22 @@ object PlayerHost {
     /** Halaman utama embed [url] gagal dibuka (HTTP ≥ 400 / galat jaringan) → pindah ke server berikutnya. */
     internal fun embedFailed(url: String, msg: String) { if (stream?.url == url && isEmbed) failover(msg) }
 
+    private fun pairedWebIdx(i: Int): List<Int> {
+        val u = streams.getOrNull(i)?.takeIf { !it.isEmbed }?.pairUrl?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        return streams.indices.filter { streams[it].isEmbed && streams[it].url == u }
+    }
+    private fun hidePairedWeb() { val l = pairedWebIdx(current); if (l.isNotEmpty()) hiddenWeb = hiddenWeb + l }
+    private fun showPairedWeb(i: Int) { val l = pairedWebIdx(i); if (l.isNotEmpty()) hiddenWeb = hiddenWeb - l.toSet() }
+
     /** Server [i] belum siap dalam 12 detik (ExoPlayer belum READY / halaman embed belum termuat) → dianggap tak merespons, pindah ke berikutnya. */
     private fun startTimeout(i: Int) {
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
             delay(SERVER_TIMEOUT_MS)
             if (current != i || anime == null || i in failed) return@launch
-            exo?.stop()
+            val e = exo
+            if (e != null && !isEmbed && (e.playbackState == Player.STATE_READY || e.duration > 0 || e.bufferedPosition > 0)) return@launch      // sudah menjawab / siap (termasuk dijeda): jangan dibuang
+            e?.stop()
             failover("Server ini tidak merespons.")
         }
     }
@@ -278,14 +292,15 @@ object PlayerHost {
         probeJob?.cancel()
         probeJob = scope.launch(Dispatchers.IO) {
             val gate = kotlinx.coroutines.sync.Semaphore(4)
-            val results = list.mapIndexed { i, st ->
+            // hanya halaman embed (WEB): stream Direct bertoken sekali pakai / hasil sniff tidak boleh ditembak & dianggap mati
+            val results = list.mapIndexedNotNull { i, st -> if (!st.isEmbed) null else i to st }.map { (i, st) ->
                 i to async { gate.acquire(); try { probeOne(st) } finally { gate.release() } }
             }.map { (i, d) -> i to d.await() }
             val networkUp = results.any { it.second == Probe.ALIVE || it.second == Probe.DEAD }
             val dead = results.filter { it.second == Probe.DEAD || (networkUp && it.second == Probe.NET_FAIL) }.map { it.first }
             if (dead.isEmpty()) return@launch
             kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-                if (streams !== list || anime == null) return@withContext
+                if (anime == null || streams.size < list.size || streams.subList(0, list.size) != list) return@withContext      // stream hasil sniff boleh ditambahkan di belakang
                 val wasCurrent = current in dead && current !in failed
                 failed = failed + dead
                 if (wasCurrent) failover("Server ini tidak tersedia.")
@@ -311,23 +326,24 @@ object PlayerHost {
     private fun failover(msg: String) {
         pendingPref = null
         timeoutJob?.cancel()
-        if (current >= 0) failed = failed + current      // server ini mati: hilang dari pilihan & dilewati
+        if (current >= 0) { showPairedWeb(current); failed = failed + current }      // server ini mati: hilang dari pilihan & dilewati; WEB pasangannya muncul lagi
         val curUrl = stream?.url
         if (sniffFallbackIdx >= 0) {
             val fb = sniffFallbackIdx
             sniffFallbackIdx = -1
             if (curUrl != null) synchronized(this) { sniffFailedUrls.add(curUrl) }
-            if (fb in streams.indices) { playInternal(fb, resume = false, saveServerPref = false); timeoutJob?.cancel(); return }      // embed asal sudah pernah termuat: tanpa batas waktu baru
+            if (fb in streams.indices) { synchronized(this) { sniffDisabledEmbeds.remove(streams[fb].url) }      // token lama kedaluwarsa: sniffer boleh menangkap URL Direct yang segar
+                playInternal(fb, resume = false, saveServerPref = false); timeoutJob?.cancel(); return }      // embed asal sudah pernah termuat: tanpa batas waktu baru
         }
         val next = streams.indices.firstOrNull { it !in tried && it !in failed }
         if (next != null) play(next, resume = false) else { error = msg; playing = false }
     }
-    fun retry() { tried = HashSet(); failed = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
+    fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet()
+        failed = emptySet(); hiddenWeb = emptySet()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }

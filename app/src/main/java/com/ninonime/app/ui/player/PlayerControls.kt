@@ -337,7 +337,7 @@ private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null
 internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     SheetTitle("Server & Resolusi", "Server gagal diputar akan otomatis diganti ke berikutnya")
     // server yang mati disaring; indeks ASLI di streams tetap dipakai untuk play()
-    val alive = PlayerHost.streams.withIndex().filter { it.index !in PlayerHost.failed }
+    val alive = PlayerHost.streams.withIndex().filter { it.index !in PlayerHost.failed && (it.index !in PlayerHost.hiddenWeb || it.index == PlayerHost.current) }
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((alive.size + PlayerHost.qualities.size) * 64 + 60).coerceAtMost(460).dp)) {
         items(alive, key = { it.index }) { (i, s) ->
             Option(s.serverName, s.quality, i == PlayerHost.current, if (s.isEmbed) "WEB" else null) { PlayerHost.play(i); onDismiss() }

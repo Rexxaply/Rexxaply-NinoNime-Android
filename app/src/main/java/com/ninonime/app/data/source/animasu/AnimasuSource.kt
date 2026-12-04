@@ -949,24 +949,51 @@ object AnimasuSource : VideoSource {
         )
     }.getOrDefault(emptyList())
 
+    /** YourUpload (`/embed/<id>`): alamat berkas video langsung di halaman embed; butuh Referer yourupload.com. Gagal → kosong (jatuh ke WEB). */
+    private suspend fun extractYourUpload(url: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(url, mapOf("Referer" to "https://www.yourupload.com/"))
+        val file = Regex("""(?:file|src)\s*[:=]\s*["'](https?://[^"']+?\.(?:mp4|m3u8)[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&") ?: return emptyList()
+        listOf(VideoStream("YourUpload", "Direct", file, mapOf("Referer" to "https://www.yourupload.com/"), isEmbed = false))
+    }.getOrDefault(emptyList())
+
+    /** Blogger (`video.g?token=`): `play_url` di VIDEO_CONFIG halaman embed. */
+    private suspend fun extractBlogger(url: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(url, mapOf("Referer" to "$baseUrl/"))
+        val urls = Regex(""""play_url"\s*:\s*"([^"]+)"""").findAll(html).map {
+            it.groupValues[1].replace("\\u0026", "&").replace("\\u003d", "=").replace("\\/", "/")
+        }.filter { it.startsWith("http") }.toList()
+        urls.distinct().mapIndexed { i, u -> VideoStream("Blogger", if (urls.size > 1) "Opsi ${i + 1}" else "Direct", u, mapOf("Referer" to "https://www.blogger.com/"), isEmbed = false) }
+    }.getOrDefault(emptyList())
+
+    /** PixelDrain (`/u/<id>`): berkas langsung lewat API publik, tanpa memuat halaman. */
+    private fun extractPixelDrain(url: String): List<VideoStream> {
+        val id = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""").find(url)?.groupValues?.getOrNull(1) ?: return emptyList()
+        return listOf(VideoStream("PixelDrain", "Direct", "https://pixeldrain.com/api/file/$id", mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"), isEmbed = false))
+    }
+
     private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
-        val direct = when {
-            host.contains("ok.ru", true) -> extractOkru(url)
-            host.contains("dailymotion", true) -> extractDailymotion(url)
-            else -> emptyList()
-        }
-        if (direct.isNotEmpty()) return direct
-
-        return listOf(
-            VideoStream(
-                serverName = serverLabelFor(url),
-                quality = qualityOf(label).ifEmpty { "Web" },
-                url = url,
-                headers = mapOf("Referer" to "$baseUrl/"),
-                isEmbed = true,
-            ),
+        // ekstraksi ringan saja (batas 6 detik per mirror); host berproteksi Cloudflare/JS berat tetap lewat WEB + auto-sniff
+        val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
+            when {
+                host.contains("ok.ru", true) -> extractOkru(url)
+                host.contains("dailymotion", true) -> extractDailymotion(url)
+                host.contains("yourupload", true) -> extractYourUpload(url)
+                host.contains("blogger", true) -> extractBlogger(url)
+                host.contains("pixeldrain", true) -> extractPixelDrain(url)
+                else -> emptyList()
+            }
+        }.orEmpty()
+        val web = VideoStream(
+            serverName = serverLabelFor(url),
+            quality = qualityOf(label).ifEmpty { "Web" },
+            url = url,
+            headers = mapOf("Referer" to "$baseUrl/"),
+            isEmbed = true,
         )
+        // Direct dipasangkan dengan WEB asalnya: WEB disembunyikan saat Direct menyala, tetap jadi cadangan bila Direct gagal/kedaluwarsa
+        return if (direct.isNotEmpty()) direct.map { it.copy(pairUrl = url) } + web else listOf(web)
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {

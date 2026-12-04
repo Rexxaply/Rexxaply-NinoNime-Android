@@ -18,6 +18,8 @@ import java.time.DayOfWeek
 data class VideoStream(
     val serverName: String, val quality: String, val url: String,
     val headers: Map<String, String> = emptyMap(), val isEmbed: Boolean = false,
+    /** Stream Direct: alamat halaman embed (WEB) asalnya, dipasangkan supaya WEB disembunyikan saat Direct menyala dan jadi cadangan bila Direct gagal. */
+    val pairUrl: String = "",
 )
 
 /** Info lengkap satu judul dari sumbernya: metadata + daftar episode (dengan [EpInfo.key] untuk [VideoSource.getStreams]). */
