@@ -116,6 +116,7 @@ fun PlayerOverlay() {
         }
     }
     var serverSheet by remember { mutableStateOf(false) }
+    var resSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -201,7 +202,7 @@ fun PlayerOverlay() {
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
-                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true })
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true })
                     }
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
@@ -229,6 +230,7 @@ fun PlayerOverlay() {
         }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
+    if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
 }
 
@@ -281,6 +283,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
 private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean = true) {
     val a = PlayerHost.anime ?: return
     var serverSheet by remember { mutableStateOf(false) }
+    var resSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
     // tablet memecahnya jadi dua: header (kiri, di bawah video) dan list (kanan); HP memakai keduanya dalam satu kolom
     // tablet: kolom kiri (header saja, di bawah video) digulir penuh; HP tetap, karena daftar episode di bawahnya yang menggulir
@@ -299,6 +302,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
@@ -306,7 +310,8 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (scrollAll) null else 170.dp)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EpisodeLike(a, PlayerHost.episode)
-            Chip(PIcons.get("server"), PlayerHost.stream?.serverName ?: "Server", Modifier.weight(1f)) { serverSheet = true }
+            Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1.1f)) { serverSheet = true }
+            Chip(PIcons.get("res"), resLabel(), Modifier.weight(0.8f)) { resSheet = true }
             Chip(PIcons.get("speed"), if (PlayerHost.speed == 1f) "Normal" else "${PlayerHost.speed}x", Modifier.weight(0.7f)) { speedSheet = true }
         }
         Row(
@@ -349,6 +354,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
+    if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
 }
 

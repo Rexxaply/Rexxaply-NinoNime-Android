@@ -156,6 +156,14 @@ object PlayerHost {
         WatchHistory.record(a, n, resumeMs, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n }?.durMs ?: 0)
         exo?.stop(); exo?.clearMediaItems()
         loadJob?.cancel()
+        // episode sudah diunduh: putar file lokal (offline), tanpa permintaan jaringan; tidak mengubah server bawaan
+        com.ninonime.app.data.download.Downloads.fileFor(a.id, n)?.let { (f, rec) ->
+            loading = false
+            streams = listOf(VideoStream("Unduhan", rec.resolution.ifBlank { "Lokal" }, android.net.Uri.fromFile(f).toString()))
+            playInternal(0, resume = true, saveServerPref = false)
+            startTicker()
+            return
+        }
         loading = true
         loadJob = scope.launch {
             val l = runCatching { SourceRegistry.streams(a, n, eps[n]) }
@@ -211,7 +219,7 @@ object PlayerHost {
         }.build()
         val e = engine()
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
-        e.setMediaSource(DefaultMediaSourceFactory(app).setDataSourceFactory(ds).createMediaSource(item))
+        e.setMediaSource((if (s.url.startsWith("file:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
         e.playWhenReady = true

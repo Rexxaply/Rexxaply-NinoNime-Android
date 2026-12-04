@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -604,7 +605,10 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
     // 18+ yang belum dikonfirmasi: tanya usia dulu, Info baru dibuka setelah disetujui
     Column(modifier.clickable { if (a.category == ContentCategory.MATURE) com.ninonime.app.data.MatureMode.gate { onOpen(); open(a, from) } else { onOpen(); open(a, from) } }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().sharedCover(coverKey(a.id, from)).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-            CoverImage(a.cover, a.title, Modifier.fillMaxSize().matureBlur(a))
+            // Samehadaku: poster vertikal hasil background fetch langsung menggantikan cuplikan episode tanpa refresh
+            val posters by com.ninonime.app.data.source.samehadaku.SamehadakuSource.posterUpdates.collectAsState()
+            val cover = if (a.sourceId == "samehadaku") posters[a.sourceKey] ?: a.cover else a.cover
+            CoverImage(cover, a.title, Modifier.fillMaxSize().matureBlur(a))
             ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
             val top = ep?.rows?.firstOrNull()
             // daftar campuran (New Update, Tamat, Movie): penanda kecil di kanan bawah sampul untuk Donghua

@@ -79,6 +79,7 @@ object SamehadakuSource : VideoSource {
             val i = line.indexOf('\t')
             if (i > 0 && i < line.length - 1) posterCache.putIfAbsent(line.substring(0, i), line.substring(i + 1))
         }
+        _posterUpdates.value = HashMap(posterCache)
     }
 
     // ---------------------------------------------------------------- Cache poster vertikal (slug seri -> URL poster), permanen di disk
@@ -97,8 +98,15 @@ object SamehadakuSource : VideoSource {
         if (posterCache.put(seriesPath, url) != url) posterDirty = true
     }
 
+    private val _posterUpdates = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Cache poster vertikal (slug seri -> URL). Meng-emit tiap kali poster baru tersimpan, supaya kartu New Update langsung berganti dari cuplikan episode. */
+    val posterUpdates: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _posterUpdates
+
+    private fun publishPosters() { _posterUpdates.value = HashMap(posterCache) }
+
     private fun flushPosters() {
         if (!posterDirty) return
+        publishPosters()
         val prefs = posterPrefs ?: return
         posterDirty = false
         val body = posterCache.entries.take(POSTER_MAX).joinToString("\n") { "${it.key}\t${it.value}" }
@@ -127,8 +135,11 @@ object SamehadakuSource : VideoSource {
                     posterGate.withPermit {
                         runCatching {
                             val d = SourceHttp.doc("$baseUrl$path", mapOf("Referer" to "$baseUrl/"))
+                            // poster vertikal utama (.infoanime / .thumb img) dulu, og:image cadangan
+                            val main = imgAttr(d.selectFirst(".infoanime .thumb img, .infoanime img, .thumb img"), baseUrl)
                             val og = d.selectFirst("meta[property=og:image]")?.attr("content")?.trim().orEmpty()
-                            if (og.isNotEmpty()) rememberPoster(path, fixUrl(baseUrl, og))
+                            val pick = main.ifBlank { if (og.isNotEmpty()) fixUrl(baseUrl, og) else "" }
+                            if (pick.isNotEmpty()) { rememberPoster(path, pick); publishPosters() }
                         }
                         posterInflight.remove(path)
                     }
@@ -626,7 +637,7 @@ object SamehadakuSource : VideoSource {
     }
 
     /**
-     * Urutan: Filedon Direct -> Blogger Direct -> Direct lain (Ok.ru, YourUpload, PixelDrain, Dailymotion) ->
+     * Urutan: Filedon Direct (1080p->360p) -> PixelDrain Direct -> Blogger Direct -> Direct lain (Ok.ru, YourUpload, Dailymotion) ->
      * Filedon WEB -> Blogger WEB -> WEB lain -> Mega -> VidHide.
      */
     private fun streamRank(s: VideoStream): Int {
@@ -635,13 +646,13 @@ object SamehadakuSource : VideoSource {
         return base + when {
             n.contains("vidhide") -> 9
             n.contains("filedon") -> 0
-            n.contains("blogger") -> 1
-            n.contains("mega") -> if (s.isEmbed) 8 else 2
-            n.contains("ok.ru") || n.contains("okru") -> 2
-            n.contains("yourupload") -> 3
-            n.contains("pixeldrain") -> 4
-            n.contains("dailymotion") -> 5
-            else -> if (s.isEmbed) 5 else 6
+            n.contains("pixeldrain") -> if (s.isEmbed) 4 else 1
+            n.contains("blogger") -> 2
+            n.contains("mega") -> if (s.isEmbed) 8 else 3
+            n.contains("ok.ru") || n.contains("okru") -> 4
+            n.contains("yourupload") -> 5
+            n.contains("dailymotion") -> 6
+            else -> if (s.isEmbed) 5 else 7
         }
     }
 
@@ -751,6 +762,50 @@ object SamehadakuSource : VideoSource {
         return listOf(VideoStream("PixelDrain", "Direct", "https://pixeldrain.com/api/file/$id", mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"), isEmbed = false))
     }
 
+    private fun mp4Quality(label: String): String? = when (label.trim().uppercase(Locale.ROOT)) {
+        "FULLHD", "FULL HD", "1080P" -> "1080p"
+        "MP4HD", "HD", "720P" -> "720p"
+        "480P" -> "480p"; "360P" -> "360p"
+        else -> null
+    }
+
+    /**
+     * Blok unduhan `div.download-eps` yang judulnya `<p><b>MP4</b></p>` (MKV / x265 diabaikan): `ul > li` = `strong` (resolusi) +
+     * `.download-eps-links a`. Link bercoret (`line-through`, `<s>`, `<del>`) dilewati. Per baris diambil Filedon (lewat [extractFiledon],
+     * paralel terbatas) dan Pixeldrain (`/api/file/{id}`, tanpa request). Gofile, Acefile, Mediafire (RAR) diabaikan.
+     */
+    private suspend fun mp4DownloadStreams(doc: Document): List<VideoStream> {
+        val block = doc.select("div.download-eps").firstOrNull { it.selectFirst("p b")?.text()?.trim().equals("MP4", true) } ?: return emptyList()
+        fun struck(a: Element): Boolean = a.parents().plus(a).any { e ->
+            e.tagName() in setOf("s", "del", "strike") || e.attr("style").contains("line-through", true) || e.className().contains("line-through", true)
+        }
+        val filedon = ArrayList<Pair<String, String>>(); val pixel = ArrayList<Pair<String, String>>()
+        for (li in block.select("ul > li")) {
+            val q = mp4Quality(li.selectFirst("strong")?.text().orEmpty()) ?: continue
+            for (a in li.select(".download-eps-links a[href]")) {
+                if (struck(a)) continue
+                val href = a.absUrl("href").ifEmpty { a.attr("href") }.trim()
+                when {
+                    href.contains("filedon.co/", true) -> filedon += q to href
+                    href.contains("pixeldrain.com/", true) -> pixel += q to href
+                }
+            }
+        }
+        val gate = Semaphore(3)
+        val fd = coroutineScope {
+            filedon.distinctBy { it.second }.map { (q, u) ->
+                async {
+                    gate.withPermit {
+                        withTimeoutOrNull(8_000) { extractFiledon(u) }.orEmpty().firstOrNull { !it.url.contains(".m3u8", true) && it.quality != "HLS" }
+                            ?.copy(quality = q)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        val px = pixel.distinctBy { it.second }.mapNotNull { (q, u) -> extractPixelDrain(u).firstOrNull()?.copy(quality = q) }
+        return fd + px
+    }
+
     private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
         val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
@@ -809,9 +864,16 @@ object SamehadakuSource : VideoSource {
         if (embeds.isEmpty()) {
             return listOf(VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true))
         }
-        val results = coroutineScope { embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten() }
+        val (results, mp4) = coroutineScope {
+            val dl = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
+            val em = embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
+            em to dl.await()
+        }
         val seen = HashMap<String, Int>()
-        return results.distinctBy { it.url }
+        // Direct dari blok MP4 didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
+        val dlKeys = mp4.map { "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" }.toHashSet()
+        val merged = mp4 + results.filterNot { !it.isEmbed && "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" in dlKeys }
+        return merged.distinctBy { it.url }
             .sortedWith(compareBy({ streamRank(it) }, { -qualityRank(it.quality) }))
             .map { s ->
                 val k = "${s.serverName}|${s.quality}"

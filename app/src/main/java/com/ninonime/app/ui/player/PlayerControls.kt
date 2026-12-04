@@ -79,6 +79,7 @@ internal object PIcons {
         "server" to listOf("M4 5h16v5H4z", "M4 14h16v5H4z", "M7.5 7.5h.01", "M7.5 16.5h.01"),
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
+        "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 14v-4h2a1.5 1.5 0 0 1 0 3h-2"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
         "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
@@ -128,7 +129,7 @@ private fun releaseBrightness(act: android.app.Activity?) {
 }
 
 @Composable
-internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
+internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer) {
     val embed = PlayerHost.isEmbed
     val shown = PlayerHost.controlsShown
     fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
@@ -147,7 +148,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     }
 
     if (embed) {
-        TopRow(full, onServer, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
+        TopRow(full, onServer, onRes, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
@@ -202,7 +203,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
                     .then(if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
             ) {
-                TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
+                TopRow(full, onServer, onRes, Modifier.align(Alignment.TopCenter))
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
                     Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
@@ -293,7 +294,7 @@ private fun LockedLayer() {
 }
 
 @Composable
-private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
+private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, modifier: Modifier) {
     val a = PlayerHost.anime
     Row(modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CtlBtn(NnIcons.get(if (full) "back" else "down", 2.2f), if (full) "Keluar layar penuh" else "Perkecil") {
@@ -304,7 +305,8 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
-        CtlBtn(PIcons.get("server"), "Server & Resolusi", onClick = onServer)
+        CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
+        CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()
@@ -409,19 +411,73 @@ private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null
     }
 }
 
-/** Server & Resolusi: semua stream episode ini (ExoPlayer & WebView), lalu resolusi stream adaptif bila ada. */
+/** Satu server (nama + jenis Direct/WEB) beserta indeks stream-nya di [PlayerHost.streams], resolusi tertinggi dulu. */
+internal data class ServerGroup(val name: String, val web: Boolean, val indices: List<Int>)
+
+private val DUP_SUFFIX = Regex("""\s+#\d+$""")
+private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
+private fun resNum(q: String): Int = RES_NUM.find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+/** Server yang masih hidup, dikelompokkan per nama + jenis. Stream gagal dan pasangan WEB yang disembunyikan tidak ikut. */
+internal fun serverGroups(): List<ServerGroup> {
+    val st = PlayerHost.streams
+    val map = LinkedHashMap<String, MutableList<Int>>()
+    st.forEachIndexed { i, s ->
+        if (i in PlayerHost.failed || (i in PlayerHost.hiddenWeb && i != PlayerHost.current)) return@forEachIndexed
+        map.getOrPut(s.serverName.replace(DUP_SUFFIX, "") + "|" + s.isEmbed) { mutableListOf() }.add(i)
+    }
+    return map.values.map { v ->
+        val s = st[v[0]]
+        ServerGroup(s.serverName.replace(DUP_SUFFIX, ""), s.isEmbed, v.sortedByDescending { resNum(st[it].quality) })
+    }
+}
+
+internal fun currentGroup(): ServerGroup? = serverGroups().firstOrNull { PlayerHost.current in it.indices }
+internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web) " · WEB" else " · Direct" } ?: (PlayerHost.stream?.serverName ?: "Server")
+internal fun resLabel(): String {
+    val s = PlayerHost.stream ?: return "Resolusi"
+    if (s.isEmbed) return "Web"
+    val hq = PlayerHost.qualities.firstOrNull { it.height == PlayerHost.quality && it.height > 0 }
+    return hq?.label ?: s.quality.ifBlank { "Auto" }
+}
+
+/** Ganti server: resolusi yang sama dipertahankan bila ada, bila tidak resolusi tertinggi. Posisi tonton dibawa PlayerHost. */
+private fun switchServer(g: ServerGroup) {
+    val st = PlayerHost.streams
+    val cur = st.getOrNull(PlayerHost.current)?.quality
+    val target = g.indices.firstOrNull { st[it].quality == cur } ?: g.indices.first()
+    PlayerHost.play(target)
+}
+
+/** Server: satu baris per server unik (badge Direct / WEB). */
 @Composable
 internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
-    SheetTitle("Server & Resolusi", "Server gagal diputar akan otomatis diganti ke berikutnya")
-    // server yang mati disaring; indeks ASLI di streams tetap dipakai untuk play()
-    val alive = PlayerHost.streams.withIndex().filter { it.index !in PlayerHost.failed && (it.index !in PlayerHost.hiddenWeb || it.index == PlayerHost.current) }
-    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((alive.size + PlayerHost.qualities.size) * 64 + 60).coerceAtMost(460).dp)) {
-        items(alive, key = { it.index }) { (i, s) ->
-            Option(s.serverName, s.quality, i == PlayerHost.current, if (s.isEmbed) "WEB" else null) { PlayerHost.play(i); onDismiss() }
+    SheetTitle("Pilih Server", "Server gagal diputar akan otomatis diganti ke berikutnya")
+    val groups = serverGroups()
+    val cg = currentGroup()
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((groups.size * 64 + 20).coerceAtMost(460).dp)) {
+        itemsIndexed(groups, key = { _, g -> g.name + g.web }) { _, g ->
+            val sub = g.indices.map { PlayerHost.streams[it].quality }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            Option(g.name, sub.ifEmpty { null }, g == cg, if (g.web) "WEB" else "Direct") { if (g != cg) switchServer(g); onDismiss() }
         }
-        if (PlayerHost.qualities.isNotEmpty() && !PlayerHost.isEmbed) {
-            item { Text("Resolusi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
-            itemsIndexed(PlayerHost.qualities) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+    }
+}
+
+/** Resolusi: hanya milik server yang sedang aktif (stream per resolusi, atau pilihan adaptif HLS). */
+@Composable
+internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    SheetTitle("Pilih Resolusi", currentGroup()?.name ?: "Server aktif")
+    val g = currentGroup()
+    val hls = if (PlayerHost.isEmbed) emptyList() else PlayerHost.qualities
+    val rows = if (g == null) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((rows.size + hls.size) * 64 + 20).coerceAtMost(460).dp)) {
+        itemsIndexed(rows, key = { _, i -> i }) { _, i ->
+            val s = PlayerHost.streams[i]
+            Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
+        }
+        if (hls.isNotEmpty()) {
+            if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
+            itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
         }
     }
 }

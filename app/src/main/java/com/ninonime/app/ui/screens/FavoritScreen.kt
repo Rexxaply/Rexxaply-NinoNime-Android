@@ -121,7 +121,7 @@ fun FavoritScreen() {
     val topPad = statusTop + with(dens) { (titleH + pinH).toDp() }
 
     Box(Modifier.fillMaxSize()) {
-        FavPanels(FavStore.tab) { t -> Column(Modifier.fillMaxSize()) { if (t == 0) KoleksiPane(grid, topPad) else RiwayatPane(list, topPad) } }
+        FavPanels(FavStore.tab) { t -> Column(Modifier.fillMaxSize()) { when (t) { 0 -> KoleksiPane(grid, topPad); 1 -> RiwayatPane(list, topPad); else -> UnduhanPane(list, topPad) } } }
         // latar kaca di balik tab + pencarian
         Box(
             Modifier.fillMaxWidth().height(statusTop + with(dens) { pinH.toDp() }).graphicsLayer { alpha = glass }
@@ -133,9 +133,9 @@ fun FavoritScreen() {
                 Text("Favorit", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
             }
             Column(Modifier.onSizeChanged { pinH = it.height }.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FavTabs(FavStore.tab, listOf("Koleksi", "Riwayat"), { FavStore.tab = it }, Modifier.fillMaxWidth())
+                FavTabs(FavStore.tab, listOf("Koleksi", "Riwayat", "Unduhan"), { FavStore.tab = it }, Modifier.fillMaxWidth())
                 if (FavStore.tab == 0) HistorySearch(FavStore.qK, "Cari di koleksi") { FavStore.qK = it }
-                else HistorySearch(FavStore.qR, "Cari di riwayat") { FavStore.qR = it }
+                else if (FavStore.tab == 1) HistorySearch(FavStore.qR, "Cari di riwayat") { FavStore.qR = it }
             }
         }
     }

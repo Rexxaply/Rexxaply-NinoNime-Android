@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)
         com.ninonime.app.ui.player.PlayerHost.init(applicationContext)
+        com.ninonime.app.data.download.Downloads.init(applicationContext)
         com.ninonime.app.ui.player.Pip.attach(this)
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(

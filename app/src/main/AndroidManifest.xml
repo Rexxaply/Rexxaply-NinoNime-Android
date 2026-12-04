@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:allowBackup="false"
@@ -16,6 +18,9 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="subject_segment" />
+
+        <!-- unduhan episode (foreground service, progres di notifikasi) -->
+        <service android:name=".data.download.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <!-- notifikasi push dari server (FCM) -->
         <service android:name=".data.PushService" android:exported="false">

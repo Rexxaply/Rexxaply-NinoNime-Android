@@ -497,6 +497,7 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Lon
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!fresh && ageH != null) Text("${agoText(ageH)} lalu", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false)
+            EpDownloadButton(a, n, info, size = 32.dp)
             if (info?.filler == true) Text(
                 "Filler", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x26F2B33D)).padding(horizontal = 7.dp, vertical = 3.dp),
