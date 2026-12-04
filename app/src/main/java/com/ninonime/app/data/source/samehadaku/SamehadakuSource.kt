@@ -300,13 +300,27 @@ object SamehadakuSource : VideoSource {
 
     // ---------------------------------------------------------------- Katalog
 
-    /** Hot/Populer: widget "Top 10 minggu ini" di Beranda; cadangan: daftar urut populer. */
+    /** Ambil widget Top 10 dari satu dokumen (halaman /top10/ atau Beranda; markup sama). Urutan DOM = peringkat TOP 1..10. */
+    private fun parseTop10(d: Document): List<Anime> {
+        // PENTING: jangan pakai `[class*=topten]` dalam satu selector grup: `selectFirst` mengembalikan elemen PERTAMA di dokumen,
+        // dan tombol `button.topten-animesu-left` muncul sebelum `div.topten-animesu` (tanpa <li>) -> daftar kosong -> jatuh ke cadangan
+        // "populer sepanjang masa" yang isinya beda dari Top 10 minggu ini. Cari berurutan dari yang paling spesifik.
+        val scope = d.selectFirst("div.topten-animesu")
+            ?: d.selectFirst("div.top10-section .widgetseries")
+            ?: d.selectFirst("div[class*=topten]:has(li a[href*=/anime/])")
+        return scope?.select("li:has(a[href*=/anime/])")?.mapIndexedNotNull { i, li -> parseCard(li, popRank = i) }?.distinctBy { it.id }.orEmpty()
+    }
+
+    /**
+     * Hot/Populer: "Top 10 minggu ini". Sumber utama halaman resmi `/top10/` (daftar yang sama dengan tautan judul widget di Beranda,
+     * tidak ikut cache Beranda); cadangan widget di Beranda, lalu daftar populer. Tidak diurutkan ulang, maksimal 10.
+     */
     override suspend fun getHot(): List<Anime> {
-        val home = runCatching { SourceHttp.doc("$baseUrl/", mapOf("Referer" to "$baseUrl/")) }.getOrNull()
-        val top = home?.let { d ->
-            val scope = d.selectFirst("div.topten-animesu, .topten-animesu, [class*=topten]")
-            scope?.select("li")?.mapIndexedNotNull { i, li -> parseCard(li, popRank = i) }?.distinctBy { it.id }.orEmpty()
-        }.orEmpty()
+        var top: List<Anime> = emptyList()
+        for (path in listOf("/top10/", "/")) {
+            top = runCatching { SourceHttp.doc("$baseUrl$path", mapOf("Referer" to "$baseUrl/")) }.getOrNull()?.let(::parseTop10).orEmpty()
+            if (top.isNotEmpty()) break
+        }
         flushPosters()
         if (top.isNotEmpty()) return top.take(10)
         return listPage("/daftar-anime-2/", 1, mapOf("order" to "popular"), ranked = true).items.take(10)
