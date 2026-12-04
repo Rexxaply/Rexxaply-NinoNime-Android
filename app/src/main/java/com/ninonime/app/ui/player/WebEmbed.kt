@@ -222,6 +222,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
     val activeUa = remember { AtomicReference(ua) }
     val activeReferer = remember { AtomicReference(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value) }
     val sniffedInSession = remember { AtomicBoolean(false) }
+    val pageFailed = remember(s.url) { AtomicBoolean(false) }
 
     activeOrigin.set(origin)
     activeUa.set(ua)
@@ -260,6 +261,22 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     override fun onPageFinished(view: WebView, url: String?) {
                         super.onPageFinished(view, url)
                         view.evaluateJavascript(EmbedGuard.COSMETIC_AND_SCROLL_JS, null)
+                        if (!pageFailed.get()) PlayerHost.embedLoaded(s.url)      // halaman terbuka tanpa galat → server ini boleh jadi bawaan
+                    }
+
+                    // halaman utama embed gagal (HTTP 4xx/5xx atau galat jaringan) → pindah otomatis ke server berikutnya, bukan layar hitam bergaris 404
+                    override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, errorResponse: WebResourceResponse) {
+                        super.onReceivedHttpError(view, req, errorResponse)
+                        if (req.isForMainFrame && errorResponse.statusCode >= 400 && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka (HTTP ${errorResponse.statusCode}).")
+                        }
+                    }
+
+                    override fun onReceivedError(view: WebView, req: WebResourceRequest, error: android.webkit.WebResourceError) {
+                        super.onReceivedError(view, req, error)
+                        if (req.isForMainFrame && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka.")
+                        }
                     }
 
                     override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {

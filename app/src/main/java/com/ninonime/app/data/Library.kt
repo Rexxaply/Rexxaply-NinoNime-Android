@@ -72,7 +72,19 @@ data class WatchEntry(
     val episode: Int, val posMs: Long, val durMs: Long, val at: Long, val sourceKey: String = "",
 ) {
     val progress get() = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-    val anime get() = AnimeCache.get(animeId) ?: Anime(id = animeId, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey)
+    /** Item untuk dibuka ke Info: data lengkap dari [AnimeCache] bila ada, dilengkapi sumber & kunci judul yang tersimpan di riwayat; entri lama tanpa keduanya tetap membawa judul (dicocokkan ulang lewat judul). */
+    val anime get() = withStoredSource(AnimeCache.get(animeId), Anime(id = animeId, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey))
+}
+
+/** Gabungkan item cache dengan item rintisan dari penyimpanan (riwayat/favorit): sumber & kunci yang kosong di cache diisi dari rintisan. */
+fun withStoredSource(cached: Anime?, stub: Anime): Anime {
+    if (cached == null) return stub
+    val sameSource = cached.sourceId.isEmpty() || stub.sourceId.isEmpty() || cached.sourceId == stub.sourceId
+    return cached.copy(
+        title = cached.title.ifEmpty { stub.title }, cover = cached.cover.ifEmpty { stub.cover },
+        sourceId = cached.sourceId.ifEmpty { stub.sourceId },
+        sourceKey = if (cached.sourceKey.isEmpty() && sameSource) stub.sourceKey else cached.sourceKey,
+    )
 }
 
 /**

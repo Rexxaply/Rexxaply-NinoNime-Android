@@ -173,7 +173,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     val rows = remember(all, tick, metaV) {
         all.orEmpty().map { s ->
             val full = (com.ninonime.app.data.source.MetadataCache.get(s.id)?.takeIf { it.status.isNotEmpty() } ?: AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() })
-            val a = full ?: s.anime
+            val a = if (full != null) com.ninonime.app.data.withStoredSource(full, s.anime) else s.anime      // sumber & kunci judul tersimpan ikut terbawa ke Info
             Row(s, a, full?.let { episodeSummary(it) }, Library.airOf(s))
         }
     }

@@ -23,7 +23,7 @@ data class SavedItem(
     val sourceKey: String = "",
 ) {
     /** Dibuka ke Info anime lewat [AnimeCache] bila ada (data lengkap), kalau tidak dari kolom yang tersimpan. */
-    val anime get() = AnimeCache.get(id) ?: Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey)
+    val anime get() = withStoredSource(AnimeCache.get(id), Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey))
 }
 
 /** [kind] "chat" = sebutan/balasan di chat publik ([refId] = id pesannya); kosong = episode baru / balasan komentar. */

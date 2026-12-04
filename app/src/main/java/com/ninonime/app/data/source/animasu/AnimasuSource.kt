@@ -853,6 +853,21 @@ object AnimasuSource : VideoSource {
         return src?.takeIf { it.isNotBlank() }?.let(::fullEmbedUrl)
     }
 
+    /** Urutan server bawaan: host yang stabil di depan, VidHide (sering 404) paling belakang. */
+    private fun serverRank(name: String): Int {
+        val n = name.lowercase(Locale.ROOT)
+        return when {
+            n.contains("vidhide") -> 99
+            n.contains("ok.ru") || n.contains("okru") -> 0
+            n.contains("blogger") -> 1
+            n.contains("abyss") -> 2
+            n.contains("desustream") || n.contains("desu") -> 3
+            n.contains("mega") -> 4
+            n.contains("dailymotion") -> 5
+            else -> 10
+        }
+    }
+
     private fun serverLabelFor(url: String): String {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
             .removePrefix("www.")
@@ -999,7 +1014,7 @@ object AnimasuSource : VideoSource {
         val seen = HashMap<String, Int>()
         return results
             .distinctBy { it.url }
-            .sortedWith(compareBy({ it.isEmbed }, { -qualityRank(it.quality) }))
+            .sortedWith(compareBy({ it.isEmbed }, { serverRank(it.serverName) }, { -qualityRank(it.quality) }))
             .map { s ->
                 val key = "${s.serverName}|${s.quality}"
                 val count = (seen[key] ?: 0) + 1

@@ -111,7 +111,7 @@ object PlayerHost {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null }
+                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; commitServerPref() }
                 if (state == Player.STATE_ENDED) onEnded()
             }
             override fun onPlayerError(err: PlaybackException) { failover("Server ini gagal diputar (${err.errorCodeName}).") }
@@ -179,7 +179,8 @@ object PlayerHost {
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0
-        if (saveServerPref) Supa.prefs().edit().putString("player_server", s.serverName).apply()
+        // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
+        if (saveServerPref) pendingPref = s.serverName
         if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
         val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
         val ds = OkHttpDataSource.Factory(SourceHttp.client)
@@ -231,8 +232,23 @@ object PlayerHost {
         playInternal(targetIdx, resume = true, saveServerPref = false)
     }
 
+    /** Nama server yang menunggu terbukti jalan sebelum disimpan sebagai bawaan. */
+    private var pendingPref: String? = null
+    private fun commitServerPref() {
+        val n = pendingPref ?: return
+        pendingPref = null
+        Supa.prefs().edit().putString("player_server", n).apply()
+    }
+
+    /** Halaman embed [url] selesai dimuat tanpa galat → server ini sah menjadi bawaan. */
+    internal fun embedLoaded(url: String) { if (stream?.url == url) commitServerPref() }
+
+    /** Halaman utama embed [url] gagal dibuka (HTTP ≥ 400 / galat jaringan) → pindah ke server berikutnya. */
+    internal fun embedFailed(url: String, msg: String) { if (stream?.url == url && isEmbed) failover(msg) }
+
     /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
     private fun failover(msg: String) {
+        pendingPref = null
         val curUrl = stream?.url
         if (sniffFallbackIdx >= 0) {
             val fb = sniffFallbackIdx
