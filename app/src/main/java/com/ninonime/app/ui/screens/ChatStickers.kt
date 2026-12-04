@@ -83,8 +83,8 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var uploading by remember { mutableStateOf(false) }
     // stiker animasi: pilih berkas WebP animasi lalu unggah apa adanya (tanpa editor)
-    val pickAnim = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
+    fun uploadWebp(uri: android.net.Uri) {
+        scope.launch {
             uploading = true
             try {
                 val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -98,9 +98,14 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             finally { uploading = false }
         }
     }
-    // stiker animasi dari video (.mp4) seperti WhatsApp: dipotong & dipadatkan di HP, lalu diunggah
+    // satu tombol "Animasi": video (.mp4 dll.) → editor potong/bingkai, WebP animasi → diunggah apa adanya
     var videoUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> if (uri != null) videoUri = uri }
+    val pickAnim = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val t = ctx.contentResolver.getType(uri).orEmpty()
+            if (t.startsWith("video/")) videoUri = uri else uploadWebp(uri)
+        }
+    }
     var opt by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }   // kata yang sedang dipakai mencari (setelah jeda mengetik)
@@ -173,21 +178,11 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                     if (mineTab && canCreate && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) item(key = "anim") {
                         Column(
                             Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
-                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickAnim.launch("image/webp") },
+                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickAnim.launch(arrayOf("video/*", "image/webp")) },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
-                            Text(if (uploading) "Mengunggah…" else "WebP", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
-                        }
-                    }
-                    if (mineTab && canCreate && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) item(key = "video") {
-                        Column(
-                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
-                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickVideo.launch("video/*") },
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
-                            Text(if (uploading) "Mengunggah…" else "Dari video", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
+                            Text(if (uploading) "Mengunggah…" else "Animasi", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
                     items(l, key = { it.key }) { s ->

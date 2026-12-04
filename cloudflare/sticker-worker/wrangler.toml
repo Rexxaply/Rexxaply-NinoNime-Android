@@ -4,10 +4,10 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-# Supabase yang dipakai aplikasi (ganti ke alamat cloud saat pindah awal Desember)
-SUPABASE_URL = "https://panel.ninokuu.site"
+# Supabase yang dipakai aplikasi: Supabase Cloud (server utama sejak 2026-12-03)
+SUPABASE_URL = "https://ocersqyrztzegwzjvvoh.supabase.co"
 # Kunci publik (sama dengan di aplikasi) — bukan rahasia
-SUPABASE_ANON_KEY = "sb_publishable_uXYQxNec4Lp46GcWlm2phf_5vK4c5pC"
+SUPABASE_ANON_KEY = "sb_publishable_RsXtbJpTDEISJ-q6pKeXdg_oiYaVQa9"
 # Alamat publik bucket. Kosongkan bila belum memasang domain; stiker lalu dibaca lewat /s/ Worker ini.
 PUBLIC_BASE = "https://stiker.ninokuu.site"
 MAX_BYTES = "150000"
