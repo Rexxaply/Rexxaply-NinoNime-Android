@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -135,7 +136,9 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
     fun close() { handle?.cancel(); onClose() }
 
     Dialog(onDismissRequest = { if (!exporting) close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        val maxPh = if (wide) (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.62f).dp else 340.dp
+        Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = if (wide) 28.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).clip(CircleShape).clickable { close() }, contentAlignment = Alignment.Center) {
                     Icon(NnIcons.get("x", 2.2f), "Tutup", tint = Nn.Tx, modifier = Modifier.size(22.dp))
@@ -147,11 +150,11 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
             }
 
             val done = result
-            if (done == null) {
+            val playerPart: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                 FramedPlayer(
                     src.url, src.headers, s, e, aspect, zoom, cx, cy, srcW, srcH, !exporting,
                     onSize = { w, h -> if (w > 0 && h > 0 && (w != srcW || h != srcH)) { srcW = w; srcH = h } },
-                    onFrame = { z, x, y -> zoom = z; cx = x; cy = y },
+                    onFrame = { z, x, y -> zoom = z; cx = x; cy = y }, maxH = maxPh,
                 )
                 Text(
                     "Geser dan cubit di video untuk mengatur posisi dan zoom.", fontSize = 11.5.sp, color = Nn.Mu,
@@ -162,6 +165,8 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(8.dp)).clickable { resetFrame() }.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
 
+            }
+            val controlsPart: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "${fmtT(s)} - ${fmtT(e)} (${((e - s) / 1000f).let { if (it % 1f == 0f) it.toInt().toString() else "%.1f".format(it) }} dtk)",
@@ -287,9 +292,11 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         }.getOrElse { ex -> exporting = false; err = "Ekspor gagal: ${ex.message}"; null }
                     })
                 }
-            } else {
+            }
+            val resultPart: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+            done?.let { done ->
                 // hasil: pratinjau berulang pada rasio yang dipilih
-                FramedPlayer(android.net.Uri.fromFile(done).toString(), emptyMap(), 0L, 0L, aspect, 1f, 0.5f, 0.5f, 0, 0, false, onSize = { _, _ -> }, onFrame = { _, _, _ -> })
+                FramedPlayer(android.net.Uri.fromFile(done).toString(), emptyMap(), 0L, 0L, aspect, 1f, 0.5f, 0.5f, 0, 0, false, onSize = { _, _ -> }, onFrame = { _, _, _ -> }, maxH = maxPh)
                 Text("Clip siap · ${(done.length() / 1024)} KB", fontSize = 13.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NnButton(if (saved) "Tersimpan" else "Simpan ke Galeri", {
@@ -304,20 +311,33 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                 note?.let { Text(it, fontSize = 12.5.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) }
                 Spacer(Modifier.height(10.dp))
                 NnButton("Edit lagi", { result = null; saved = false; note = null }, primary = false)
+                                    }
             }
-            Spacer(Modifier.height(72.dp).navigationBarsPadding())
+            if (done == null && wide) {
+                // tablet / layar lebar: pratinjau di kiri (tetap terlihat), pengaturan di kanan yang digulir
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { playerPart(); Spacer(Modifier.height(24.dp)) }
+                    Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) { controlsPart(); Spacer(Modifier.height(32.dp)) }
+                }
+            } else {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().widthIn(max = if (wide) 560.dp else 4000.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()),
+                ) {
+                    if (done == null) { playerPart(); controlsPart() } else resultPart()
+                    Spacer(Modifier.height(72.dp).navigationBarsPadding())
+                }
+            }
         }
     }
 }
 
-/** Waktu dengan persepuluhan detik (MM:SS.d) untuk pemotongan presisi. */
 private fun fmtT(ms: Long): String = fmtTime(ms) + "." + ((ms % 1000) / 100)
 
 @Composable
-private fun Label(t: String) = Text(t, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+internal fun Label(t: String) = Text(t, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 
 @Composable
-private fun Opt(label: String, on: Boolean, enabled: Boolean, modifier: Modifier, small: Boolean = false, onClick: () -> Unit) {
+internal fun Opt(label: String, on: Boolean, enabled: Boolean, modifier: Modifier, small: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (small) 12.dp else 14.dp)
     Box(
         modifier.clip(shape).background(if (on) Nn.Red.copy(alpha = .18f) else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
@@ -344,15 +364,15 @@ private fun Stepper(title: String, enabled: Boolean, modifier: Modifier, minus: 
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun FramedPlayer(
+internal fun FramedPlayer(
     url: String, headers: Map<String, String>, from: Long, to: Long, aspect: Float, zoom: Float, cx: Float, cy: Float,
-    srcW: Int, srcH: Int, gestures: Boolean, onSize: (Int, Int) -> Unit, onFrame: (Float, Float, Float) -> Unit,
+    srcW: Int, srcH: Int, gestures: Boolean, onSize: (Int, Int) -> Unit, onFrame: (Float, Float, Float) -> Unit, maxH: Dp = 340.dp,
 ) {
     val density = LocalDensity.current
     val zS by rememberUpdatedState(zoom); val cxS by rememberUpdatedState(cx); val cyS by rememberUpdatedState(cy)
     val frameS by rememberUpdatedState(onFrame)
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val maxW = maxWidth; val maxH = 340.dp
+        val maxW = maxWidth
         var wDp: Dp = maxW; var hDp: Dp = maxW / aspect
         if (hDp > maxH) { hDp = maxH; wDp = maxH * aspect }
         val hasSize = srcW > 0 && srcH > 0
@@ -385,10 +405,10 @@ private fun FramedPlayer(
 /** Pemutar pratinjau berulang di rentang [from]..[to] (ms); header asli ikut dibawa untuk stream Direct. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit) {
+internal fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit) {
     val ctx = LocalContext.current
     val exo = remember(url) {
-        val msf = if (url.startsWith("file:")) DefaultMediaSourceFactory(ctx) else {
+        val msf = if (!url.startsWith("http")) DefaultMediaSourceFactory(ctx) else {
             val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
             DefaultMediaSourceFactory(ctx).setDataSourceFactory(
                 OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua).setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }),

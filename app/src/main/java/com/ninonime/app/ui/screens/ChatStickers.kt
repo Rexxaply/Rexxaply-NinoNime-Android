@@ -98,6 +98,9 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             finally { uploading = false }
         }
     }
+    // stiker animasi dari video (.mp4) seperti WhatsApp: dipotong & dipadatkan di HP, lalu diunggah
+    var videoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> if (uri != null) videoUri = uri }
     var opt by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }   // kata yang sedang dipakai mencari (setelah jeda mengetik)
@@ -116,12 +119,16 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
         catch (e: Exception) { err = e.message ?: "Stiker belum bisa dimuat." }
     }
 
+    // tablet / layar lebar: panel lebih lebar & tinggi, kotak stiker lebih besar (HP tetap 480 dp)
+    val cfgW = androidx.compose.ui.platform.LocalConfiguration.current
+    val wideSheet = cfgW.screenWidthDp >= 720
     ModalBottomSheet(
         onDismissRequest = onClose, containerColor = SHEET, scrimColor = SCRIM, dragHandle = null,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        sheetMaxWidth = if (wideSheet) 760.dp else 640.dp,
     ) {
-        Column(Modifier.fillMaxWidth().height(480.dp).navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 16.dp)) {
+        Column(Modifier.fillMaxWidth().height(if (wideSheet) maxOf(480f, cfgW.screenHeightDp * 0.68f).dp else 480.dp).navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 16.dp)) {
             if (only != null) Text(
                 "Stiker dari ${only.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
@@ -150,7 +157,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                     CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
                 }
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 76.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp),
+                    columns = GridCells.Adaptive(minSize = if (wideSheet) 100.dp else 76.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (mineTab && canCreate) item(key = "new") {
@@ -170,7 +177,17 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
-                            Text(if (uploading) "Mengunggah…" else "Animasi", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
+                            Text(if (uploading) "Mengunggah…" else "WebP", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                    if (mineTab && canCreate && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) item(key = "video") {
+                        Column(
+                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
+                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickVideo.launch("video/*") },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
+                            Text(if (uploading) "Mengunggah…" else "Dari video", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
                     items(l, key = { it.key }) { s ->
@@ -215,6 +232,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             }
         }
     }
+    videoUri?.let { u -> StickerVideoEditor(u, onDone = { videoUri = null; reload++ }, onClose = { videoUri = null }) }
     if (creating) StickerEditor(onDone = { creating = false; reload++ }, onClose = { creating = false })
     opt?.let { key ->
         StickerOptions(key, onSend = { s -> opt = null; onPick(s) }, onViewUser = null, onClose = { changed -> opt = null; if (changed) reload++ })

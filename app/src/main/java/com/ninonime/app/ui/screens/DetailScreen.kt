@@ -149,7 +149,12 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
         err = null
         // semua lewat lapisan sumber (data/source/SourceRegistry): sumber judul ditentukan sourceId/kategori, kuncinya dari AnimeCache
         runCatching { SourceRegistry.info(id, category, sourceId, AnimeCache.get(id)?.sourceKey.orEmpty()) }
-            .onSuccess { a = it; full = true; AnimeCache.put(it) }
+            .onSuccess {
+                // sampul dari kartu sudah ada di cache gambar; mengganti ke URL lain membuat poster kosong sesaat (kedip) saat pertama dibuka
+                val keep = a?.cover.orEmpty()
+                val v = if (keep.isNotEmpty() && it.cover != keep) it.copy(cover = keep) else it
+                a = v; full = true; AnimeCache.put(v)
+            }
             .onFailure { err = it.message ?: "Gagal memuat info anime." }
         val got = a?.takeIf { full } ?: return@LaunchedEffect
         launch { runCatching { SourceRegistry.episodes(got) }.onSuccess { eps = it } }
