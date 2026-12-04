@@ -80,6 +80,24 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
     var loadingMore by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var uploading by remember { mutableStateOf(false) }
+    // stiker animasi: pilih berkas WebP animasi lalu unggah apa adanya (tanpa editor)
+    val pickAnim = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            uploading = true
+            try {
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (com.ninonime.app.data.Media.sizeOf(ctx, uri) > Stickers.MAX_ANIM_BYTES) null
+                    else ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }
+                val msg = if (bytes == null) "Stiker animasi terlalu besar, maksimal 500 KB." else Stickers.checkAnimated(bytes)
+                if (msg != null) com.ninonime.app.ui.common.NnToast.show(msg)
+                else { Stickers.create(bytes!!, ""); reload++; com.ninonime.app.ui.common.NnToast.show("Stiker animasi ditambahkan") }
+            } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal mengunggah stiker.") }
+            finally { uploading = false }
+        }
+    }
     var opt by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }   // kata yang sedang dipakai mencari (setelah jeda mengetik)
@@ -143,6 +161,16 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                         ) {
                             Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
                             Text("Buat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                    if (mineTab && canCreate && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) item(key = "anim") {
+                        Column(
+                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
+                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickAnim.launch("image/webp") },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
+                            Text(if (uploading) "Mengunggah…" else "Animasi", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
                     items(l, key = { it.key }) { s ->

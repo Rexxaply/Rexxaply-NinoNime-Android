@@ -53,6 +53,9 @@ object PlayerHost {
     var locked by mutableStateOf(false)
     /** Kendali pemutar sedang tampil; di layar penuh bilah status ikut muncul/hilang bersamanya. */
     var controlsShown by mutableStateOf(true)
+    /** Senyap (hanya pemutar ini; volume sistem tidak berubah). Berlaku untuk ExoPlayer; stream embed memakai kendali web sendiri. */
+    var muted by mutableStateOf(false); private set
+    fun setMuted(v: Boolean) { muted = v; exo?.volume = if (v) 0f else 1f }
     var inPip by mutableStateOf(false)
     /** Mini-player disembunyikan ke samping (-1 kiri, 1 kanan, 0 tidak): hanya gagangnya yang terlihat; video tetap berjalan. */
     var docked by mutableIntStateOf(0)
@@ -127,6 +130,7 @@ object PlayerHost {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e) }
         })
         e.setPlaybackSpeed(speed)
+        e.volume = if (muted) 0f else 1f
         exo = e
     }
 

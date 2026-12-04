@@ -89,4 +89,17 @@ object Stickers {
         o?.str("error")?.let { Media.remove(key); throw ApiError(it) }
         return o?.let(::of)?.takeIf { it.key.isNotEmpty() } ?: throw ApiError("Gagal menyimpan stiker.")
     }
+
+    /** Batas stiker animasi (harus sama dengan MAX_ANIM_BYTES di Worker). */
+    const val MAX_ANIM_BYTES = 500_000
+
+    /** Periksa berkas WebP animasi pilihan pengguna. Mengembalikan pesan galat, atau null bila layak diunggah. */
+    fun checkAnimated(b: ByteArray): String? {
+        if (b.size > MAX_ANIM_BYTES) return "Stiker animasi terlalu besar, maksimal 500 KB."
+        if (!isAnimatedWebp(b.copyOf(minOf(b.size, 30)))) return "Pilih berkas WebP animasi (bukan gambar diam atau GIF)."
+        val w = 1 + ((b[24].toInt() and 0xFF) or ((b[25].toInt() and 0xFF) shl 8) or ((b[26].toInt() and 0xFF) shl 16))
+        val h = 1 + ((b[27].toInt() and 0xFF) or ((b[28].toInt() and 0xFF) shl 8) or ((b[29].toInt() and 0xFF) shl 16))
+        if (w > 512 || h > 512) return "Ukuran stiker animasi maksimal 512 x 512 piksel."
+        return null
+    }
 }

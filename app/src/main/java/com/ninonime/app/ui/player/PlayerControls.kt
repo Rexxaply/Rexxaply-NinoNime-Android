@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +79,9 @@ internal object PIcons {
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
+        "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
+        "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
+        "sun" to listOf("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"),
     )
     private val cache = HashMap<String, ImageVector>()
     fun get(name: String, w: Float = 2f): ImageVector = cache.getOrPut("$name/$w") {
@@ -122,6 +128,14 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     var poke by remember { mutableIntStateOf(0) }
     LaunchedEffect(shown, poke, PlayerHost.playing) { if (shown && PlayerHost.playing) { delay(3500); setShown(false) } }
     val full = PlayerHost.fullscreen
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val act = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
+    val am = remember(ctx) { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    var dimmed by remember { mutableStateOf(false) }
+    // kembalikan kecerahan sistem saat keluar layar penuh / pemutar ditutup
+    androidx.compose.runtime.DisposableEffect(full, act) {
+        onDispose { if (dimmed) act?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }; dimmed = false }
+    }
 
     if (embed) {
         TopRow(full, onServer, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
@@ -129,6 +143,10 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
     var flash by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }   // (maju?, penanda unik) untuk umpan balik ketuk-2x
+    // layar penuh: geser vertikal separuh kiri = kecerahan, separuh kanan = volume (HUD di sisi yang digeser)
+    var hud by remember { mutableStateOf<Pair<Int, Float>?>(null) }   // (-1 kecerahan | 1 volume, nilai 0..1)
+    var hudTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hudTick) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(flash) { if (flash != null) { delay(650); flash = null } }
     Box(
         Modifier.fillMaxSize().pointerInput(shown) {
@@ -140,10 +158,39 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                     flash = fwd to (flash?.second ?: 0) + 1
                 },
             )
+        }.pointerInput(full) {
+            if (!full) return@pointerInput
+            var side = 1; var v = 0f
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { o ->
+                    side = if (o.x < size.width / 2f) -1 else 1
+                    v = if (side < 0) {
+                        val cur = act?.window?.attributes?.screenBrightness ?: -1f
+                        if (cur >= 0f) cur else (android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+                    } else am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                },
+                onDragEnd = { hudTick++ }, onDragCancel = { hudTick++ },
+                onVerticalDrag = { change, dy ->
+                    change.consume()
+                    v = (v - dy / (size.height * 0.75f)).coerceIn(0f, 1f)
+                    if (side < 0) {
+                        act?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = v.coerceAtLeast(0.01f) } }; dimmed = true
+                    } else {
+                        val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, kotlin.math.round(v * max).toInt(), 0)
+                        if (PlayerHost.muted && v > 0f) PlayerHost.setMuted(false)
+                    }
+                    hud = side to v; hudTick++
+                },
+            )
         },
     ) {
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color(0x73000000))) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x73000000))
+                    // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
+                    .then(if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
+            ) {
                 TopRow(full, onServer, Modifier.align(Alignment.TopCenter))
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
@@ -156,6 +203,19 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
                 if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
                 }
+            }
+        }
+        hud?.let { (side, v) ->
+            Column(
+                Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 44.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Box(Modifier.width(6.dp).height(110.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF)), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(v).background(Nn.Gold))
+                }
+                Text("${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
@@ -227,6 +287,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, modifier: Modifier) {
             "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
+        if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.setMuted(!PlayerHost.muted) }
         CtlBtn(PIcons.get("server"), "Server & Resolusi", onClick = onServer)
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {

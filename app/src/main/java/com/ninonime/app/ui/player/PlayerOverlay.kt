@@ -128,7 +128,7 @@ fun PlayerOverlay() {
         val miniW = min(260.dp, mw * 0.56f); val miniH = miniW * 9f / 16f
         // dua persegi tujuan: halaman pemutar (F) dan mini (M). p = 0 → F, p = 1 → M; saat diseret, p mengikuti jari (lihat pullToMinimize)
         val fx: Dp; val fy: Dp; val fw: Dp; val fh: Dp
-        if (wide) { fw = mw * 0.62f; fh = fw * 9f / 16f; fx = 20.dp; fy = top + 16.dp } else { fw = mw; fh = mw * 9f / 16f; fx = 0.dp; fy = top }
+        if (wide) { fy = top + 16.dp; fh = min(mw * 0.62f * 9f / 16f, (mh - fy - navB - 150.dp).coerceAtLeast(180.dp)); fw = fh * 16f / 9f; fx = 20.dp } else { fw = mw; fh = mw * 9f / 16f; fx = 0.dp; fy = top }
         val mx = mw - miniW - 12.dp; val my = mh - miniH - MINI_BAR - 104.dp - navB
         val prog = remember { Animatable(if (mode == PlayerHost.Mode.MINI) 1f else 0f) }
         LaunchedEffect(mode) { prog.animateTo(if (mode == PlayerHost.Mode.MINI) 1f else 0f, spring(1f, Spring.StiffnessMediumLow)) }

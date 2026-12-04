@@ -23,6 +23,7 @@
  *   SUPABASE_ANON_KEY  kunci anon/publishable (publik, sama dengan di aplikasi)
  *   PUBLIC_BASE        alamat publik bucket, mis. https://stiker.ninokuu.site  (kosong = pakai /s/ dari Worker ini)
  *   MAX_BYTES          batas ukuran satu stiker (byte), bawaan 150000
+ *   MAX_ANIM_BYTES     batas ukuran stiker WebP animasi (kanvas maks 512 px), bawaan 500000
  *   MAX_PER_USER       batas jumlah stiker per pengguna, bawaan 300
  *   MAX_PHOTO_BYTES    batas ukuran satu foto (byte), bawaan 600000
  *   MAX_CHAT_PHOTOS    batas foto chat tersimpan per pengguna, bawaan 300 (foto lama terhapus oleh lifecycle 30 hari)
@@ -67,6 +68,16 @@ function isWebp(bytes) {
   return s(0, 4) === "RIFF" && s(8, 12) === "WEBP";
 }
 
+/** WebP animasi: kontainer VP8X dengan bendera animasi; kanvas maksimal 512 px. */
+function isAnimWebp(bytes) {
+  if (bytes.length < 30) return false;
+  const s = (a, b) => String.fromCharCode(...bytes.slice(a, b));
+  if (s(12, 16) !== "VP8X" || (bytes[20] & 0x02) === 0) return false;
+  const w = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+  const h = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+  return w <= 512 && h <= 512;
+}
+
 function publicUrl(env, url, key) {
   const base = (env.PUBLIC_BASE || "").replace(/\/+$/, "");
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
@@ -78,7 +89,7 @@ const KEY_OK = /^[uck]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
 function kindOf(url, env) {
   const kind = url.searchParams.get("kind") || "sticker";
   const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
-  if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
+  if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
   if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
   if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
   return null;
@@ -116,11 +127,13 @@ export default {
         if (!k) return fail(400, "Jenis unggahan tidak dikenal");
 
         const len = Number(request.headers.get("content-length") || 0);
-        if (len > k.max) return fail(413, `${k.what} terlalu besar`);
+        if (len > (k.anim || k.max)) return fail(413, `${k.what} terlalu besar`);
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length === 0) return fail(400, "Gambar kosong");
-        if (bytes.length > k.max) return fail(413, `${k.what} terlalu besar`);
+        if (bytes.length > (k.anim || k.max)) return fail(413, `${k.what} terlalu besar`);
         if (!isWebp(bytes)) return fail(415, "Format harus WebP");
+        // stiker animasi boleh sampai MAX_ANIM_BYTES; yang diam tetap dibatasi MAX_BYTES
+        if (bytes.length > k.max && !isAnimWebp(bytes)) return fail(413, `${k.what} terlalu besar`);
 
         const listed = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
         if (listed.objects.length >= k.count) return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
