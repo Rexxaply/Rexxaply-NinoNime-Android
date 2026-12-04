@@ -86,6 +86,9 @@ object PlayerHost {
     private var loadJob: Job? = null
     private var tickJob: Job? = null
     private var tried = HashSet<Int>()
+    private val sniffDisabledEmbeds = HashSet<String>()
+    private val sniffFailedUrls = HashSet<String>()
+    private var sniffFallbackIdx = -1
     private var resumeMs = 0L
     private var exo: ExoPlayer? = null
     private lateinit var app: Context
@@ -129,6 +132,8 @@ object PlayerHost {
         anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
         mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); qualities = emptyList(); quality = 0
+        synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
+        sniffFallbackIdx = -1
         posMs = 0; durMs = 0
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
@@ -158,23 +163,32 @@ object PlayerHost {
         return if (e.posMs > 3_000 && (e.durMs <= 0 || e.posMs < e.durMs * 0.95)) e.posMs else 0
     }
 
+    @Synchronized
+    internal fun canSniff(embedUrl: String, m3u8Url: String): Boolean =
+        embedUrl.isNotEmpty() && embedUrl !in sniffDisabledEmbeds && m3u8Url !in sniffFailedUrls
+
     /** Pilih stream ke-[i] (lembar Server & Resolusi). */
-    @OptIn(UnstableApi::class)
     fun play(i: Int, resume: Boolean = false) {
+        sniffFallbackIdx = -1
+        playInternal(i, resume = resume, saveServerPref = true)
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun playInternal(i: Int, resume: Boolean, saveServerPref: Boolean) {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0
-        Supa.prefs().edit().putString("player_server", s.serverName).apply()
+        if (saveServerPref) Supa.prefs().edit().putString("player_server", s.serverName).apply()
         if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
         val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
         val ds = OkHttpDataSource.Factory(SourceHttp.client)
             .setUserAgent(s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
             .setDefaultRequestProperties(headers)
         val item = MediaItem.Builder().setUri(s.url).apply {
-            val u = s.url.substringBefore('?').lowercase()
+            val u = s.url.substringBefore('?').substringBefore('#').lowercase()
             when {
-                u.endsWith(".m3u8") -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                u.endsWith(".m3u8") || s.url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
                 u.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
             }
         }.build()
@@ -186,18 +200,58 @@ object PlayerHost {
         e.playWhenReady = true
     }
 
+    /**
+     * Beralih otomatis dari [WebEmbed] ke ExoPlayer saat URL `.m3u8` asli tertangkap (harus dipanggil di utas utama).
+     * Bila stream hasil sniff gagal diputar ExoPlayer, [failover] kembali sekali ke halaman WebView tanpa memicu sniff ulang.
+     */
+    fun promoteSniffedStream(url: String, headers: Map<String, String>, fromEmbedUrl: String = stream?.url.orEmpty()) {
+        if (mode == Mode.HIDDEN || anime == null || !isEmbed) return
+        val originStream = stream ?: return
+        if (fromEmbedUrl.isNotEmpty() && originStream.url != fromEmbedUrl) return
+        val embedKey = originStream.url
+        synchronized(this) {
+            if (embedKey in sniffDisabledEmbeds || url in sniffFailedUrls) return
+            sniffDisabledEmbeds.add(embedKey)
+        }
+        webCustomHide?.invoke(); webCustom = null
+        val baseLabel = originStream.serverName.removeSuffix(" Web").removeSuffix(" (Web)").trim().ifEmpty { "Auto" }
+        val direct = VideoStream(
+            serverName = "$baseLabel (HLS)",
+            quality = "Otomatis",
+            url = url,
+            headers = headers,
+            isEmbed = false,
+        )
+        val existingIdx = streams.indexOfFirst { !it.isEmbed && it.url == url }
+        val targetIdx = if (existingIdx >= 0) existingIdx else {
+            streams = streams + direct
+            streams.lastIndex
+        }
+        sniffFallbackIdx = current
+        playInternal(targetIdx, resume = true, saveServerPref = false)
+    }
+
     /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
     private fun failover(msg: String) {
+        val curUrl = stream?.url
+        if (sniffFallbackIdx >= 0) {
+            val fb = sniffFallbackIdx
+            sniffFallbackIdx = -1
+            if (curUrl != null) synchronized(this) { sniffFailedUrls.add(curUrl) }
+            if (fb in streams.indices) { playInternal(fb, resume = false, saveServerPref = false); return }
+        }
         val next = streams.indices.firstOrNull { it !in tried }
         if (next != null) play(next, resume = false) else { error = msg; playing = false }
     }
-    fun retry() { tried = HashSet(); val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
+    fun retry() { tried = HashSet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
+        synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
+        sniffFallbackIdx = -1
         mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
         Pip.update()
     }

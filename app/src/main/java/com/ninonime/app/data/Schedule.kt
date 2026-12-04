@@ -52,11 +52,16 @@ enum class AirState { ONGOING, DITUNDA, TAMAT, OTHER }
  * DITUNDA = status ongoing tapi hari siarannya tidak ada, atau "segera tayang" padahal tanggal tayang perdananya sudah lewat
  * (MyAnimeList tidak punya status "ditunda" resmi, jadi ini perkiraan dari dua tanda itu) → masuk bagian Ditunda.
  */
+private val BROADCAST_SOURCES = setOf("", SRC_JIKAN, SRC_DEMO, SRC_DEMO_DONGHUA)
+
 fun airState(a: Anime): AirState {
     val st = statusName(a)
     if (st == "Tamat") return AirState.TAMAT
     val dayKnown = a.bc?.day?.let { JP_DAYS.indexOf(it) >= 0 } == true
-    if (st == "Ongoing") return if (dayKnown) AirState.ONGOING else AirState.DITUNDA
+    if (st == "Ongoing") {
+        if (dayKnown) return AirState.ONGOING
+        return if (a.sourceId in BROADCAST_SOURCES) AirState.DITUNDA else AirState.OTHER
+    }
     if (st == "Segera tayang") {
         val d = runCatching { LocalDate.parse(a.from.take(10)) }.getOrNull()
         if (d != null && d.isBefore(LocalDate.now(ZoneOffset.ofHours(7)))) return AirState.DITUNDA

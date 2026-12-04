@@ -9,6 +9,8 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.mixEven
+import com.ninonime.app.data.source.anichin.AnichinSource
+import com.ninonime.app.data.source.kuronime.KuronimeSource
 
 /**
  * Pintu tunggal semua layar ke data katalog & stream. Menambah penyedia baru = buat kelas [VideoSource] baru di folder ini lalu
@@ -18,7 +20,7 @@ import com.ninonime.app.data.mixEven
  * Jadi saat sakelar mati tidak ada satu pun panggilan (apalagi permintaan jaringan) ke sumber 18+, termasuk lewat [byId] / [of].
  */
 object SourceRegistry {
-    private val sources: List<VideoSource> = listOf(DemoAnimeSource, DemoDonghuaSource, DemoMatureSource)
+    private val sources: List<VideoSource> = listOf(KuronimeSource, AnichinSource, DemoMatureSource)
 
     private fun allowed(s: VideoSource) = s.category != ContentCategory.MATURE || MatureMode.show
 

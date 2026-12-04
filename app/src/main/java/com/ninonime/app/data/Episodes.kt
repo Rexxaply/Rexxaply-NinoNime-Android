@@ -45,7 +45,11 @@ fun episodeSummary(a: Anime, now: Long = System.currentTimeMillis()): EpSummary?
         fun ageOf(k: Int) = epAirMs(a, k)?.let { ((now - it) / 3_600_000L).takeIf { h -> h >= 0 } }
         return EpSummary(listOfNotNull(EpRow(total, ageOf(total)), if (total > 1) EpRow(total - 1, ageOf(total - 1)) else null), true)
     }
-    val bc = a.bc ?: return null
+    val bc = a.bc
+    if (bc == null) {
+        val ongoing = a.airing || a.status.contains("currently", true) || a.status.equals("Ongoing", true)
+        return if (ongoing && total != null) EpSummary(listOf(EpRow(total, null)), tamat = false) else null
+    }
     val first = firstAirMs(a.from, bc) ?: return null
     if (now < first) return null
     var n = ((now - first) / WEEK_MS).toInt() + 1

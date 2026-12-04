@@ -68,15 +68,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatMsg
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.UserHit
+import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.theme.Jakarta
@@ -437,7 +439,12 @@ fun ChatScreen(onBack: () -> Unit) {
             users = emptyList(); animes = emptyList()
             val t = token ?: return@LaunchedEffect
             if (t.kind == '@') { delay(200); users = runCatching { Chat.suggest(t.query) }.getOrDefault(emptyList()) }
-            else { delay(450); animes = runCatching { AnimeApi.search(t.query) }.getOrDefault(emptyList()) }
+            else if (t.query.trim().length >= 2) {
+                delay(450)
+                animes = runCatching {
+                    SourceRegistry.searchIn(ContentCategory.ANIME, t.query, "", 1).items.take(6).onEach(AnimeCache::put)
+                }.getOrDefault(emptyList())
+            }
         }
         val showUsers = token?.kind == '@' && users.isNotEmpty()
         val showAnime = token?.kind == '#' && animes.isNotEmpty()

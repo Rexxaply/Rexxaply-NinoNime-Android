@@ -28,7 +28,7 @@ android {
         buildConfigField("String", "FALLBACK_KEY", "\"\"")
         buildConfigField("String", "SITE_URL", "\"https://ninokuu.site/ninonime/\"")
         // Versi demo: data anime & sampul contoh (seperti DEMO_DATA/DEMO_COVERS di versi web)
-        buildConfigField("boolean", "DEMO_DATA", "true")
+        buildConfigField("boolean", "DEMO_DATA", "false")
         // FCM (push): nilai dari Firebase Console → Project settings → aplikasi Android (kosong = push mati). Bukan rahasia.
         for ((k, n) in listOf("FCM_APP_ID" to "fcmAppId", "FCM_API_KEY" to "fcmApiKey", "FCM_PROJECT_ID" to "fcmProjectId", "FCM_SENDER_ID" to "fcmSenderId"))
             buildConfigField("String", k, "\"" + (providers.gradleProperty(n).orNull ?: "") + "\"")
