@@ -63,22 +63,62 @@ object StickerVideo {
                 frames.forEach { it.recycle() }; throw e
             } finally { runCatching { r.release() } }
 
-            try {
-                // tangga ukuran/kualitas dari yang terbaik ke yang paling hemat; lalu frame dijarangkan
-                val ladder = listOf(512 to 60, 512 to 45, 448 to 45, 384 to 50, 384 to 38, 320 to 40, 256 to 45, 256 to 30, 192 to 35)
-                for (step in 1..2) {
-                    val use = if (step == 1) frames else frames.filterIndexed { i, _ -> i % 2 == 0 }
-                    val ms = (len / use.size).toInt().coerceAtLeast(20)
-                    for ((k, lq) in ladder.withIndex()) {
-                        coroutineContext.ensureActive()
-                        onProgress(0.8f + 0.2f * ((k + 1f) / ladder.size))
-                        val b = AnimWebp.encode(use, lq.first, ms, lq.second)
-                        if (b.size <= Stickers.MAX_ANIM_BYTES) return@withContext StickerClip(b, lq.first, use.size, ms)
-                    }
-                }
-                throw IllegalStateException("Potongan terlalu rumit untuk muat 500 KB. Coba potongan yang lebih pendek.")
-            } finally { frames.forEach { it.recycle() } }
+            pack(frames, len, onProgress)
         }
+
+    /** Padatkan [frames] (dan daur ulang) jadi WebP animasi sepanjang [len] ms yang muat di batas ukuran. */
+    private suspend fun pack(frames: List<Bitmap>, len: Long, onProgress: (Float) -> Unit): StickerClip {
+        try {
+            // tangga ukuran/kualitas dari yang terbaik ke yang paling hemat; lalu frame dijarangkan
+            val ladder = listOf(512 to 60, 512 to 45, 448 to 45, 384 to 50, 384 to 38, 320 to 40, 256 to 45, 256 to 30, 192 to 35)
+            for (step in 1..2) {
+                val use = if (step == 1) frames else frames.filterIndexed { i, _ -> i % 2 == 0 }
+                val ms = (len / use.size).toInt().coerceAtLeast(20)
+                for ((k, lq) in ladder.withIndex()) {
+                    coroutineContext.ensureActive()
+                    onProgress(0.8f + 0.2f * ((k + 1f) / ladder.size))
+                    val b = AnimWebp.encode(use, lq.first, ms, lq.second)
+                    if (b.size <= Stickers.MAX_ANIM_BYTES) return StickerClip(b, lq.first, use.size, ms)
+                }
+            }
+            throw IllegalStateException("Potongan terlalu rumit untuk muat 500 KB. Coba potongan yang lebih pendek.")
+        } finally { frames.forEach { it.recycle() } }
+    }
+
+    /**
+     * GIF / WebP animasi → stiker: dimainkan sekali dengan [android.graphics.drawable.AnimatedImageDrawable] lalu tiap ~100 ms
+     * digambar jadi frame (maks 6 detik), dipotong persegi di tengah, dan dipadatkan seperti video. Butuh Android 9+.
+     */
+    suspend fun fromAnimated(ctx: Context, uri: Uri, onProgress: (Float) -> Unit): StickerClip = withContext(Dispatchers.Default) {
+        if (android.os.Build.VERSION.SDK_INT < 28) throw IllegalStateException("Butuh Android 9 atau lebih baru.")
+        val d = android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { dec, info, _ ->
+            if (maxOf(info.size.width, info.size.height) > 1200) dec.setTargetSampleSize(2)
+        } as? android.graphics.drawable.AnimatedImageDrawable ?: throw IllegalStateException("Berkas ini bukan gambar bergerak.")
+        val w = d.intrinsicWidth.coerceAtLeast(1); val h = d.intrinsicHeight.coerceAtLeast(1)
+        var ended = false
+        d.registerAnimationCallback(object : android.graphics.drawable.Animatable2.AnimationCallback() { override fun onAnimationEnd(x: android.graphics.drawable.Drawable?) { ended = true } })
+        d.repeatCount = 0
+        d.setBounds(0, 0, w, h)
+        val frames = ArrayList<Bitmap>()
+        val t0 = android.os.SystemClock.uptimeMillis()
+        try {
+            d.start()
+            while (true) {
+                coroutineContext.ensureActive()
+                val el = android.os.SystemClock.uptimeMillis() - t0
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                Canvas(bmp).also { it.drawColor(android.graphics.Color.BLACK); d.draw(it) }
+                frames += squareCrop(bmp, 1f, 0.5f, 0.5f)
+                onProgress(0.8f * (el / MAX_MS.toFloat()).coerceIn(0f, 1f))
+                if (ended || el >= MAX_MS || frames.size >= 60) break
+                kotlinx.coroutines.delay(1000L / FPS)
+            }
+            d.stop()
+        } catch (e: Throwable) { frames.forEach { it.recycle() }; throw e }
+        val len = (android.os.SystemClock.uptimeMillis() - t0).coerceIn(MIN_MS, MAX_MS)
+        if (frames.size < 2) { frames.forEach { it.recycle() }; throw IllegalStateException("Gambar bergerak terlalu singkat.") }
+        pack(frames, len, onProgress)
+    }
 
     /** Potong persegi (zoom/pusat sama dengan pratinjau) lalu kecilkan ke [BASE]; hasil RGB_565 agar hemat memori. */
     private fun squareCrop(src: Bitmap, zoom: Float, cx: Float, cy: Float): Bitmap {

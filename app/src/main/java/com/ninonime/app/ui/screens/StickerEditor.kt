@@ -340,7 +340,7 @@ private enum class Mode { Move, Pen, Erase }
 private enum class Shape(val label: String) { Free("Bebas"), Square("Kotak"), Round("Bulat") }
 
 @Composable
-internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
+internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initial: android.net.Uri? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -404,8 +404,8 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
         }
     }
 
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
+    fun loadUri(uri: android.net.Uri) {
+        scope.launch {
             if (Media.sizeOf(ctx, uri) > Media.MAX_SOURCE_BYTES) {
                 com.ninonime.app.ui.common.NnToast.show("Gambar terlalu besar, maksimal 30 MB."); return@launch
             }
@@ -415,7 +415,8 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit) {
             if (b == null) com.ninonime.app.ui.common.NnToast.show("Gambar tidak bisa dibuka.") else { mode = Mode.Move; addImage(b) }
         }
     }
-    LaunchedEffect(Unit) { pick.launch("image/*") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) loadUri(uri) }
+    LaunchedEffect(Unit) { if (initial != null) loadUri(initial) else pick.launch("image/*") }
 
     fun hit(p: Offset, s: Float): Layer? {
         for (e in elements.asReversed()) {

@@ -82,28 +82,42 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
     var creating by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var uploading by remember { mutableStateOf(false) }
-    // stiker animasi: pilih berkas WebP animasi lalu unggah apa adanya (tanpa editor)
-    fun uploadWebp(uri: android.net.Uri) {
+    // satu tombol "Buat": foto → editor foto; video / GIF / WebP animasi → stiker animasi (video: editor potong & bingkai)
+    var videoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    fun makeAnimated(uri: android.net.Uri) {
         scope.launch {
             uploading = true
             try {
-                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    if (com.ninonime.app.data.Media.sizeOf(ctx, uri) > Stickers.MAX_ANIM_BYTES) null
-                    else ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                }
-                val msg = if (bytes == null) "Stiker animasi terlalu besar, maksimal 500 KB." else Stickers.checkAnimated(bytes)
-                if (msg != null) com.ninonime.app.ui.common.NnToast.show(msg)
-                else { Stickers.create(bytes!!, ""); reload++; com.ninonime.app.ui.common.NnToast.show("Stiker animasi ditambahkan") }
-            } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal mengunggah stiker.") }
+                val c = com.ninonime.app.data.StickerVideo.fromAnimated(ctx, uri) { }
+                Stickers.create(c.bytes, ""); reload++; com.ninonime.app.ui.common.NnToast.show("Stiker animasi ditambahkan")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Throwable) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuat stiker.") }
             finally { uploading = false }
         }
     }
-    // satu tombol "Animasi": video (.mp4 dll.) → editor potong/bingkai, WebP animasi → diunggah apa adanya
-    var videoUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    val pickAnim = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    val pickAny = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
             val t = ctx.contentResolver.getType(uri).orEmpty()
-            if (t.startsWith("video/")) videoUri = uri else uploadWebp(uri)
+            val animWebp = t == "image/webp" && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.use { ins -> ByteArray(30).also { ins.read(it) } }?.let { com.ninonime.app.data.isAnimatedWebp(it) } == true }.getOrDefault(false)
+            }
+            when {
+                t.startsWith("video/") -> videoUri = uri
+                t == "image/gif" || animWebp -> {
+                    // WebP animasi yang sudah layak (<= 500 KB, <= 512 px) diunggah apa adanya; selain itu dimainkan ulang & dipadatkan
+                    val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        if (animWebp && com.ninonime.app.data.Media.sizeOf(ctx, uri) <= Stickers.MAX_ANIM_BYTES) runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() else null
+                    }
+                    if (raw != null && Stickers.checkAnimated(raw) == null) {
+                        uploading = true
+                        try { Stickers.create(raw, ""); reload++; com.ninonime.app.ui.common.NnToast.show("Stiker animasi ditambahkan") }
+                        catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal mengunggah stiker.") }
+                        finally { uploading = false }
+                    } else makeAnimated(uri)
+                }
+                else -> { photoUri = uri; creating = true }
+            }
         }
     }
     var opt by remember { mutableStateOf<String?>(null) }
@@ -168,21 +182,11 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                     if (mineTab && canCreate) item(key = "new") {
                         Column(
                             Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
-                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable { creating = true },
+                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickAny.launch(arrayOf("image/*", "video/*")) },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
-                            Text("Buat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
-                        }
-                    }
-                    if (mineTab && canCreate && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) item(key = "anim") {
-                        Column(
-                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.Gold.copy(alpha = 0.08f))
-                                .border(1.dp, Nn.Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).clickable(enabled = !uploading) { pickAnim.launch(arrayOf("video/*", "image/webp")) },
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(NnIcons.get("plus", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(24.dp))
-                            Text(if (uploading) "Mengunggah…" else "Animasi", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
+                            Text(if (uploading) "Memproses…" else "Buat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
                     items(l, key = { it.key }) { s ->
@@ -228,7 +232,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
         }
     }
     videoUri?.let { u -> StickerVideoEditor(u, onDone = { videoUri = null; reload++ }, onClose = { videoUri = null }) }
-    if (creating) StickerEditor(onDone = { creating = false; reload++ }, onClose = { creating = false })
+    if (creating) StickerEditor(onDone = { creating = false; photoUri = null; reload++ }, onClose = { creating = false; photoUri = null }, initial = photoUri)
     opt?.let { key ->
         StickerOptions(key, onSend = { s -> opt = null; onPick(s) }, onViewUser = null, onClose = { changed -> opt = null; if (changed) reload++ })
     }
