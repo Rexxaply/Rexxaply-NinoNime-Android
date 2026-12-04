@@ -1,8 +1,10 @@
 package com.ninonime.app.data.source
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -66,6 +68,14 @@ object SourceHttp {
     private val OWN_HOSTS = listOf("supabase.co", "workers.dev", "ninokuu.site", "jikan.moe", "myanimelist.net", "r2.dev", "r2.cloudflarestorage.com")
     private fun isOwn(host: String) = OWN_HOSTS.any { host == it || host.endsWith(".$it") }
 
+    /** `i0.wp.com`..`i9.wp.com` (Jetpack CDN): Referer asli ada di segmen path pertama (mis. `/kuronime.sbs/...`). */
+    private val WP_CDN_RE = Regex("""^i\d\.wp\.com$""", RegexOption.IGNORE_CASE)
+    private fun wpCdnReferer(url: okhttp3.HttpUrl): String? {
+        if (!WP_CDN_RE.matches(url.host)) return null
+        val origin = url.pathSegments.firstOrNull { it.contains('.') } ?: return null
+        return "https://$origin/"
+    }
+
     /**
      * Klien untuk Coil: DNS DoH yang sama dengan [client]. Untuk gambar dari situs eksternal (sampul dari sumber) menambahkan
      * User-Agent dan Referer `https://<host>/` bila belum ada, karena banyak situs menolak gambar tanpa Referer.
@@ -77,7 +87,9 @@ object SourceHttp {
             else {
                 val b = req.newBuilder()
                 if (req.header("User-Agent") == null) b.header("User-Agent", UA)
-                if (req.header("Referer") == null) b.header("Referer", "${req.url.scheme}://${req.url.host}/")
+                if (req.header("Referer") == null) {
+                    b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
+                }
                 chain.proceed(b.build())
             }
         }.build()
@@ -95,4 +107,19 @@ object SourceHttp {
 
     /** GET lalu urai sebagai HTML (Jsoup), dengan alamat dasar untuk tautan relatif. */
     suspend fun doc(url: String, headers: Map<String, String> = emptyMap()): Document = Jsoup.parse(get(url, headers), url)
+
+    /** POST body JSON (Content-Type: application/json), balasan teks. Melempar galat bila HTTP bukan 2xx. */
+    suspend fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url)
+            .header("User-Agent", UA)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/plain, */*")
+            .post(json.toRequestBody(JSON_MT))
+        headers.forEach { (k, v) -> b.header(k, v) }
+        client.newCall(b.build()).execute().use { r ->
+            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+    }
+    private val JSON_MT = "application/json; charset=utf-8".toMediaType()
 }

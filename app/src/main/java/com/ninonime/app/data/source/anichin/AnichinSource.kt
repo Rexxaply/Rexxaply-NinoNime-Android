@@ -781,7 +781,7 @@ object AnichinSource : VideoSource {
                 else -> nameRaw.ifEmpty { "Otomatis" } to 400
             }
             out += VideoStream(
-                serverName = "Ok.ru $qLabel",
+                serverName = "Ok.ru",
                 quality = qLabel,
                 url = videoUrl,
                 headers = mapOf("Referer" to "https://ok.ru/", "Origin" to "https://ok.ru", "X-Rank" to qRank.toString()),

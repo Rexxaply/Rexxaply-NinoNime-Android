@@ -204,7 +204,7 @@ object PlayerHost {
      * Beralih otomatis dari [WebEmbed] ke ExoPlayer saat URL `.m3u8` asli tertangkap (harus dipanggil di utas utama).
      * Bila stream hasil sniff gagal diputar ExoPlayer, [failover] kembali sekali ke halaman WebView tanpa memicu sniff ulang.
      */
-    fun promoteSniffedStream(url: String, headers: Map<String, String>, fromEmbedUrl: String = stream?.url.orEmpty()) {
+    fun promoteSniffedStream(url: String, headers: Map<String, String>, fromEmbedUrl: String = stream?.url.orEmpty(), labelSuffix: String = "HLS") {
         if (mode == Mode.HIDDEN || anime == null || !isEmbed) return
         val originStream = stream ?: return
         if (fromEmbedUrl.isNotEmpty() && originStream.url != fromEmbedUrl) return
@@ -216,7 +216,7 @@ object PlayerHost {
         webCustomHide?.invoke(); webCustom = null
         val baseLabel = originStream.serverName.removeSuffix(" Web").removeSuffix(" (Web)").trim().ifEmpty { "Auto" }
         val direct = VideoStream(
-            serverName = "$baseLabel (HLS)",
+            serverName = "$baseLabel ($labelSuffix)",
             quality = "Otomatis",
             url = url,
             headers = headers,

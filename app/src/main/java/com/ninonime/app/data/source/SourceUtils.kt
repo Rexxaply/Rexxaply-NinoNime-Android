@@ -186,17 +186,46 @@ private fun skipComma(src: String, from: Int): Int? {
     return if (i < src.length && src[i] == ',') i + 1 else null
 }
 
-/** Ambil URL gambar yang valid dari elemen `<img>` (mengabaikan placeholder `data:`). */
+/** Placeholder gambar (bukan sampul asli): SVG `data:`, ikon putar, blank/loader, dsb. */
+private val IMG_PLACEHOLDER_RE = Regex(
+    """(?:^|/)(?:controls-play|blank|placeholder|loader|spinner|pixel|transparent|1x1)(?:[.\-_]|$)""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun usableImg(raw: String?): String? {
+    val v = raw?.trim().orEmpty()
+    if (v.isEmpty()) return null
+    if (v.startsWith("data:", ignoreCase = true)) return null
+    if (v.startsWith("about:", ignoreCase = true)) return null
+    if (IMG_PLACEHOLDER_RE.containsMatchIn(v.substringBefore('?'))) return null
+    return v
+}
+
+/**
+ * Ambil URL gambar yang valid dari elemen `<img>`.
+ * Urutan prioritas lazy-load: data-lazy-src, data-litespeed-src, data-src, data-original, data-cfsrc, data-bg, srcset pertama, lalu src.
+ * Placeholder (`data:`, ikon putar, blank/loader) dilewati. Bila seluruh atribut kosong/placeholder, coba `<noscript>` di sekitarnya.
+ */
 internal fun imgAttr(img: Element?, base: String): String {
     if (img == null) return ""
-    val candidates = listOf(
-        img.attr("data-src"),
-        img.attr("data-lazy-src"),
-        img.attr("data-original"),
-        img.attr("srcset").substringBefore(',').trim().substringBefore(' '),
-        img.attr("src"),
-    )
-    val picked = candidates.firstOrNull { it.isNotBlank() && !it.trim().startsWith("data:", ignoreCase = true) } ?: return ""
+    fun pick(el: Element): String? {
+        val srcset = el.attr("srcset").substringBefore(',').trim().substringBefore(' ')
+        val order = listOf(
+            el.attr("data-lazy-src"),
+            el.attr("data-litespeed-src"),
+            el.attr("data-src"),
+            el.attr("data-original"),
+            el.attr("data-cfsrc"),
+            el.attr("data-bg"),
+            srcset,
+            el.attr("src"),
+        )
+        return order.firstNotNullOfOrNull { usableImg(it) }
+    }
+    val picked = pick(img)
+        ?: img.nextElementSibling()?.takeIf { it.tagName().equals("noscript", true) }?.selectFirst("img")?.let { pick(it) }
+        ?: img.parent()?.selectFirst("noscript img")?.let { pick(it) }
+        ?: return ""
     return fixUrl(base, picked)
 }
 

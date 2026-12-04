@@ -28,17 +28,30 @@ import com.ninonime.app.data.source.parseLooseDateIso
 import com.ninonime.app.data.source.parseScheduleHeading
 import com.ninonime.app.data.source.stableId
 import com.ninonime.app.data.source.wibMapToDayOfWeek
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.time.DayOfWeek
+import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 object KuronimeSource : VideoSource {
     override val sourceId = "kuronime"
@@ -49,6 +62,8 @@ object KuronimeSource : VideoSource {
     private const val ID_OFFSET = 1_000_000_000
     private const val DEFAULT_MAIN_URL = "https://kuronime.sbs"
     private const val BACKUP_URL = "https://kuronime.net/api/anime/home_page_default?ref=single_page"
+    private const val SOURCES_API = "https://animeku.org/api/v9/sources"
+    private const val BLOG_PLAYER = "https://blog.animeku.org/player2.php?id="
     private const val MAIN_URL_CHECK_MS = 30 * 60 * 1000L
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
     private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
@@ -75,10 +90,15 @@ object KuronimeSource : VideoSource {
     private val SUB_INDO_TAIL_RE = Regex("""-(?:subtitle-indonesia|sub-indo).*$""", RegexOption.IGNORE_CASE)
     private val TITLE_CLEAN_RE = Regex("""\s*(?:Subtitle\s+Indonesia|Sub\s*Indo).*$""", RegexOption.IGNORE_CASE)
     private val TITLE_EP_TAIL_RE = Regex("""\s+Episode\s+\d+.*$""", RegexOption.IGNORE_CASE)
-    private val PIXELDRAIN_RE = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+    /** Angka rating bintang yang menempel di akhir judul kartu (mis. "Fool Night 8.35"). */
+    private val TITLE_TRAILING_SCORE_RE = Regex("""\s+\d{1,2}[.,]\d+\s*$""")
+    private val PIXELDRAIN_RE = Regex("""pixeldrain\.com/(?:u|e|api/file)/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
     private val QUALITY_RE = Regex("""\b(2160p|1440p|1080p|720p|480p|360p|240p)\b""", RegexOption.IGNORE_CASE)
     private val YEAR_RE = Regex("""\b(19\d{2}|20\d{2})\b""")
     private val DIGIT_RE = Regex("""(\d+)""")
+    private val TOKEN_RE = Regex("""_\w+\s*=\s*["']([A-Za-z0-9+/=]{32,})["']""")
+    private val GENERIC_GENRES = setOf("genres", "genre", "daftar genre", "donghua")
+    private val PASS_PHRASE = "3&!Z0M,VIZ;dZW=="
 
     private suspend fun ensureMainUrl() {
         if (System.currentTimeMillis() - mainUrlCheckedAt < MAIN_URL_CHECK_MS) return
@@ -123,6 +143,7 @@ object KuronimeSource : VideoSource {
         .replace(TITLE_CLEAN_RE, "")
         .replace(TITLE_EP_TAIL_RE, "")
         .replace(Regex("""^\s*Nonton\s+Anime\s+""", RegexOption.IGNORE_CASE), "")
+        .replace(TITLE_TRAILING_SCORE_RE, "")
         .trim()
 
     private fun normalizeType(raw: String): String {
@@ -165,16 +186,16 @@ object KuronimeSource : VideoSource {
         val seriesPath = episodeToAnimePath(href)
         if (seriesPath == "/anime/") return null
 
-        val rawTitle = wrap.selectFirst("div.bsuxtt h2, div.tt h2, div.tt, h2, h4")?.let { node ->
-            if (node.hasClass("tt") && node.ownText().isNotBlank()) node.ownText().trim() else node.text().trim()
-        }?.ifEmpty { null }
-            ?: a.attr("title").trim().ifEmpty { null }
+        val rawTitle = a.attr("title").trim().ifEmpty { null }
+            ?: wrap.selectFirst("div.bsuxtt h2, div.tt h2, div.tt h3, h2, h4")?.text()?.trim()?.ifEmpty { null }
+            ?: wrap.selectFirst("div.tt")?.let { n -> n.ownText().trim().ifEmpty { n.text().trim() } }?.ifEmpty { null }
             ?: return null
         val title = cleanTitle(rawTitle).ifEmpty { return null }
 
-        val img = a.selectFirst("div.limit img[itemprop=image], div.limit img, img[itemprop=image], img:not([src*=controls-play])")
-            ?: el.selectFirst("div.imgseries img, img:not([src*=controls-play])")
-        val cover = imgAttr(img, mainUrl)
+        // Sampul: lewati ikon putar/placeholder; ambil gambar pertama yang punya URL nyata (termasuk lazy-load & wp.com).
+        val cover = a.select("div.limit img, img[itemprop=image], img")
+            .asSequence().map { imgAttr(it, mainUrl) }.firstOrNull { it.isNotEmpty() }
+            ?: imgAttr(el.selectFirst("div.imgseries img"), mainUrl)
 
         val epText = wrap.selectFirst("div.bt div.ep, div.bt span.epx, .epx, .ep")?.text()?.trim().orEmpty()
         val epNum = DIGIT_RE.find(epText)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -189,7 +210,7 @@ object KuronimeSource : VideoSource {
             ?: wrap.selectFirst(".typez, .bt .type, span.type")?.text()?.trim().orEmpty()
         val type = normalizeType(typeRaw)
 
-        val scoreText = el.selectFirst(".scr, .numscore, .upscore .scr")?.text()?.trim()?.replace(',', '.').orEmpty()
+        val scoreText = wrap.selectFirst("div.rating i, .rating i, .scr, .numscore, .upscore .scr")?.text()?.trim()?.replace(',', '.').orEmpty()
         val score = Regex("""\d+(?:\.\d+)?""").find(scoreText)?.value?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
 
         return Anime(
@@ -475,6 +496,27 @@ object KuronimeSource : VideoSource {
         throw ApiError("Anime lama ini perlu dicari ulang di Kuronime.")
     }
 
+    /** Baca nilai baris info detail: `div.infodetail li > b` (markup kuronime.sbs) lalu `.spe`/`.infox` span "Label: nilai". */
+    private fun infoValueRaw(doc: Document, vararg labels: String): String {
+        for (li in doc.select("div.infodetail li")) {
+            val b = li.selectFirst("b") ?: continue
+            val label = b.text().trim().trimEnd(':', '：').trim()
+            if (labels.none { label.equals(it, ignoreCase = true) }) continue
+            val clone = li.clone()
+            clone.selectFirst("b")?.remove()
+            val txt = clone.text().trim().trimStart(':', '：').trim()
+            if (txt.isNotEmpty()) return txt
+        }
+        for (lb in labels) {
+            val el = doc.selectFirst(".spe span:contains($lb), .info-content .spe span:contains($lb), .infox span:contains($lb)") ?: continue
+            val txt = el.text().trim()
+            val value = if (txt.contains(':')) txt.substringAfter(':').trim()
+            else txt.replace(Regex("(?i)^${Regex.escape(lb)}\\s*"), "").trim()
+            if (value.isNotEmpty()) return value
+        }
+        return ""
+    }
+
     private suspend fun loadParsedDetail(sourceKey: String): CachedDetail {
         val effectiveKey = if (sourceKey.trim().all { it.isDigit() } && sourceKey.isNotBlank()) {
             resolveLegacyNumericKey(sourceKey)
@@ -522,11 +564,11 @@ object KuronimeSource : VideoSource {
             ?: throw ApiError("Judul anime tidak ditemukan.")
         val title = cleanTitle(rawTitle).ifEmpty { rawTitle }
 
-        val alt = doc.selectFirst(".alter, .infox span.alter")?.text()?.trim()
-            ?: doc.selectFirst(".spe span:contains(Judul Alternatif), .spe span:contains(Synonyms), .spe span:contains(English)")
-                ?.text()?.substringAfter(':')?.trim().orEmpty()
+        val alt = doc.selectFirst(".alter, .infox span.alter")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: infoValueRaw(doc, "Judul Alternatif", "Synonyms", "English", "Japanese").takeIf { it.isNotEmpty() }
+            ?: ""
 
-        val coverImg = doc.selectFirst("div.ime img, div.thumb img, .thumbook img")
+        val coverImg = doc.selectFirst("div.ime img, div.thumb img, .thumbook img, div.infodetail img")
         val cover = imgAttr(coverImg, mainUrl).ifEmpty {
             doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.let { fixUrl(mainUrl, it) }.orEmpty()
         }
@@ -542,27 +584,23 @@ object KuronimeSource : VideoSource {
             }.orEmpty()
         }
 
-        val genres = doc.select("div.genxed a, .infox a[href*=/genres/], .spe a[href*=/genres/]")
-            .ifEmpty { doc.select("a[href*=/genres/]") }
+        // Genre: hanya dari kontainer info (hindari menu "Genres"/"Daftar Genre" di navigasi).
+        val genres = doc.select(
+            "div.genxed a, div.infodetail a[href*=/genres/], div.infox a[href*=/genres/], div.spe a[href*=/genres/]",
+        )
             .map { it.text().trim() }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && it.lowercase(Locale.ROOT) !in GENERIC_GENRES }
             .distinct()
 
-        fun speValue(vararg labels: String): String {
-            for (lb in labels) {
-                val el = doc.selectFirst(".spe span:contains($lb), .info-content .spe span:contains($lb)") ?: continue
-                val txt = el.text().trim()
-                return if (txt.contains(':')) txt.substringAfter(':').trim() else txt.replace(Regex("(?i)^$lb\\s*"), "").trim()
-            }
-            return ""
-        }
+        fun speValue(vararg labels: String): String = infoValueRaw(doc, *labels)
 
         val statusRaw = speValue("Status")
         val (status, airing) = parseStatusPair(statusRaw, defaultOngoing = false)
 
         val type = normalizeType(speValue("Tipe", "Type").ifEmpty { doc.selectFirst(".typez")?.text().orEmpty() })
         val duration = speValue("Durasi", "Duration")
-        val studios = doc.select(".spe span:contains(Studio) a").map { it.text().trim() }.filter { it.isNotEmpty() }
+        val studios = doc.select("div.infodetail a[href*=/studio/], .spe span:contains(Studio) a")
+            .map { it.text().trim() }.filter { it.isNotEmpty() }
             .ifEmpty { speValue("Studio").split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 
         val seasonRaw = speValue("Season", "Musim")
@@ -574,14 +612,15 @@ object KuronimeSource : VideoSource {
             else -> ""
         }
 
-        val releasedRaw = speValue("Dirilis", "Rilis", "Released", "Tayang")
+        val releasedRaw = speValue("Released on", "Dirilis", "Rilis", "Released", "Tayang")
         val year = YEAR_RE.find("$seasonRaw $releasedRaw")?.groupValues?.getOrNull(1)?.toIntOrNull()
         val fromIso = parseLooseDateIso(releasedRaw.substringBefore(" to ").substringBefore(" s/d ").trim())
 
-        val scoreRaw = doc.selectFirst(".rating strong, [itemprop=ratingValue], .numscore, .upscore .scr")?.text()?.replace(',', '.').orEmpty()
+        val scoreRaw = (doc.selectFirst("meta[itemprop=ratingValue]")?.attr("content")
+            ?: doc.selectFirst(".rating strong, .numscore, .upscore .scr")?.text()).orEmpty().replace(',', '.')
         val score = Regex("""\d+(?:\.\d+)?""").find(scoreRaw)?.value?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
 
-        val plannedEps = DIGIT_RE.find(speValue("Total Episode", "Episode", "Episodes"))?.value?.toIntOrNull()
+        val plannedEps = DIGIT_RE.find(speValue("Jumlah Episode", "Total Episode", "Episode", "Episodes"))?.value?.toIntOrNull()
 
         // Daftar episode
         class RawEp(val href: String, val num: Int?, val title: String, val aired: String, val thumb: String)
@@ -743,6 +782,147 @@ object KuronimeSource : VideoSource {
         else -> 500
     }
 
+    // ---------------------------------------------------------------- Mirror AJAX (pintar.js: anon API + AES)
+
+    private class KuronimeSources(
+        val embed: JsonObject?,
+        val download: JsonObject?,
+        val filelions: String?,
+        val blog: String?,
+        val vip: String?,
+    )
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val h = hex.trim()
+        if (h.length < 2) return ByteArray(0)
+        val n = h.length / 2
+        val out = ByteArray(n)
+        for (i in 0 until n) {
+            val hi = Character.digit(h[i * 2], 16)
+            val lo = Character.digit(h[i * 2 + 1], 16)
+            if (hi < 0 || lo < 0) return ByteArray(0)
+            out[i] = ((hi shl 4) or lo).toByte()
+        }
+        return out
+    }
+
+    /** EVP_BytesToKey (MD5, 1 iterasi) seperti CryptoJS: cukup [keyLen] byte pertama. */
+    private fun evpBytesToKey(password: ByteArray, salt: ByteArray?, keyLen: Int): ByteArray {
+        val out = ByteArray(keyLen)
+        var produced = 0
+        var prev = ByteArray(0)
+        while (produced < keyLen) {
+            val md = MessageDigest.getInstance("MD5")
+            md.update(prev); md.update(password); if (salt != null) md.update(salt)
+            prev = md.digest()
+            val n = minOf(prev.size, keyLen - produced)
+            System.arraycopy(prev, 0, out, produced, n)
+            produced += n
+        }
+        return out
+    }
+
+    /** AES-256-CBC + PKCS7: kunci/iv dari passphrase+salt, iv eksplisit (hex) bila ada. */
+    private fun aesDecrypt(ctB64: String, ivHex: String?, saltHex: String?): String? = runCatching {
+        val salt = saltHex?.takeIf { it.isNotBlank() }?.let { hexToBytes(it) }?.takeIf { it.isNotEmpty() }
+        val derived = evpBytesToKey(PASS_PHRASE.toByteArray(Charsets.UTF_8), salt, 48)
+        val key = derived.copyOfRange(0, 32)
+        val iv = ivHex?.takeIf { it.isNotBlank() }?.let { hexToBytes(it) }?.takeIf { it.size == 16 }
+            ?: derived.copyOfRange(32, 48)
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+        String(cipher.doFinal(Base64.getDecoder().decode(ctB64)), Charsets.UTF_8)
+    }.getOrNull()
+
+    private suspend fun fetchSources(pageUrl: String, doc: Document): KuronimeSources? {
+        val token = doc.select("script").asSequence()
+            .mapNotNull { TOKEN_RE.find(it.data())?.groupValues?.getOrNull(1) }
+            .firstOrNull()
+            ?: TOKEN_RE.find(doc.html())?.groupValues?.getOrNull(1)
+            ?: return null
+        val body = """{"id":"${token.replace("\\", "\\\\").replace("\"", "\\\"")}"}"""
+        val resp = runCatching {
+            SourceHttp.postJson(
+                SOURCES_API, body,
+                mapOf("Referer" to pageUrl, "Origin" to mainUrl, "X-Requested-With" to "XMLHttpRequest"),
+            )
+        }.getOrNull() ?: return null
+        val root = runCatching { Json.parseToJsonElement(resp) as? JsonObject }.getOrNull() ?: return null
+        val status = ((root["status"] as? JsonPrimitive)?.contentOrNull ?: (root["statusCode"] as? JsonPrimitive)?.contentOrNull)?.toIntOrNull()
+        val blog = (root["blog"] as? JsonPrimitive)?.contentOrNull
+        val vip = (root["src"] as? JsonPrimitive)?.contentOrNull
+        if (status != null && status != 200) return null
+        val mirrorB64 = (root["mirror"] as? JsonPrimitive)?.contentOrNull ?: return KuronimeSources(null, null, null, blog, vip)
+        val env = runCatching {
+            Json.parseToJsonElement(String(Base64.getDecoder().decode(mirrorB64), Charsets.UTF_8)) as? JsonObject
+        }.getOrNull() ?: return KuronimeSources(null, null, null, blog, vip)
+        val ct = (env["ct"] as? JsonPrimitive)?.contentOrNull ?: return KuronimeSources(null, null, null, blog, vip)
+        val iv = (env["iv"] as? JsonPrimitive)?.contentOrNull
+        val salt = (env["s"] as? JsonPrimitive)?.contentOrNull
+        val plain = aesDecrypt(ct, iv, salt) ?: return KuronimeSources(null, null, null, blog, vip)
+        val mj = runCatching { Json.parseToJsonElement(plain) as? JsonObject }.getOrNull()
+            ?: return KuronimeSources(null, null, null, blog, vip)
+        return KuronimeSources(
+            embed = mj["embed"] as? JsonObject,
+            download = mj["download"] as? JsonObject,
+            filelions = (mj["filelions"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("http", true) },
+            blog = blog,
+            vip = vip,
+        )
+    }
+
+    private fun pixelDrainStreams(src: KuronimeSources): List<VideoStream> {
+        val out = ArrayList<VideoStream>()
+        for (groups in listOf(src.embed, src.download)) {
+            groups ?: continue
+            for ((groupName, groupEl) in groups) {
+                val group = groupEl as? JsonObject ?: continue
+                for ((name, urlEl) in group) {
+                    val url = (urlEl as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    if (url.isEmpty() || !"$groupName $name $url".contains("pixeldrain", ignoreCase = true)) continue
+                    val pdId = PIXELDRAIN_RE.find(url)?.groupValues?.getOrNull(1) ?: continue
+                    val q = QUALITY_RE.find("$groupName $name")?.groupValues?.get(1)?.lowercase(Locale.ROOT).orEmpty()
+                    out += VideoStream(
+                        serverName = "PixelDrain",
+                        quality = q.ifEmpty { "Otomatis" },
+                        url = "https://pixeldrain.com/api/file/$pdId",
+                        headers = mapOf("Referer" to "https://pixeldrain.com/"),
+                        isEmbed = false,
+                    )
+                }
+            }
+        }
+        return out.distinctBy { it.url }
+    }
+
+    private fun embedStreams(src: KuronimeSources, pageUrl: String): List<VideoStream> {
+        val out = ArrayList<VideoStream>()
+        fun add(label: String, q: String, url: String) {
+            if (!url.startsWith("http", ignoreCase = true)) return
+            if (out.size >= 8) return
+            out += VideoStream(
+                serverName = label.ifBlank { "Mirror" },
+                quality = q.ifEmpty { "Otomatis" },
+                url = url,
+                headers = mapOf("Referer" to pageUrl),
+                isEmbed = true,
+            )
+        }
+        src.filelions?.let { add("Filelions", "", it) }
+        src.embed?.forEach { (groupName, groupEl) ->
+            val group = groupEl as? JsonObject ?: return@forEach
+            group.forEach { (name, urlEl) ->
+                val url = (urlEl as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (url.contains("pixeldrain", ignoreCase = true)) return@forEach
+                val q = QUALITY_RE.find(name)?.groupValues?.get(1)?.lowercase(Locale.ROOT).orEmpty()
+                add(name.ifBlank { groupName }, q, url)
+            }
+        }
+        src.blog?.takeIf { it.isNotBlank() }?.let { add("Kuronime VIP", "", BLOG_PLAYER + it) }
+        src.vip?.let { add("Kuronime VIP", "", it) }
+        return out.distinctBy { it.url }
+    }
+
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         ensureMainUrl()
         val pageUrl = resolveEpisodeUrl(episodeKey)
@@ -757,12 +937,11 @@ object KuronimeSource : VideoSource {
                 href.contains("pixeldrain.com", ignoreCase = true) -> {
                     val pdId = PIXELDRAIN_RE.find(href)?.groupValues?.getOrNull(1) ?: return@forEach
                     val q = detectQualityHint(a)
-                    val label = if (q.isNotEmpty()) "PixelDrain $q" else "PixelDrain"
                     direct += VideoStream(
-                        serverName = label,
+                        serverName = "PixelDrain",
                         quality = q.ifEmpty { "Otomatis" },
                         url = "https://pixeldrain.com/api/file/$pdId",
-                        headers = mapOf("Referer" to href),
+                        headers = mapOf("Referer" to "https://pixeldrain.com/"),
                         isEmbed = false,
                     )
                 }
@@ -773,6 +952,10 @@ object KuronimeSource : VideoSource {
                 }
             }
         }
+
+        // Mirror AJAX (opsional; server VIP kadang sedang diperbaiki): PixelDrain & embed lain.
+        val sources = runCatching { fetchSources(pageUrl, doc) }.getOrNull()
+        if (sources != null) direct += pixelDrainStreams(sources)
 
         if (krakenCandidates.isNotEmpty()) {
             val kfStreams = coroutineScope {
@@ -805,6 +988,8 @@ object KuronimeSource : VideoSource {
             .distinctBy { it.url }
             .sortedByDescending { qualityRank(it.quality) }
 
+        val embeds = sources?.let { embedStreams(it, pageUrl) }.orEmpty()
+
         val webFallback = VideoStream(
             serverName = "Kuronime Web",
             quality = "Otomatis",
@@ -813,6 +998,6 @@ object KuronimeSource : VideoSource {
             isEmbed = true,
         )
 
-        return sortedDirect + webFallback
+        return sortedDirect + embeds + webFallback
     }
 }

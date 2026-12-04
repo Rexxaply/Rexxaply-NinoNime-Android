@@ -4,8 +4,10 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
+import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
@@ -62,11 +64,40 @@ object NekopoiSource : VideoSource {
     private val PASS_MD5_RE = Regex("""/pass_md5/([^/]+)/([^/\s"')]+)""")
     private val PAGE_QUALITY_RE = Regex("""\[(\d+)[Pp]\]""")
     private val URL_QUALITY_RE = Regex("""\b(2160|1440|1080|720|480|360|240)\b""")
+    private val GENRE_SPLIT_RE = Regex("""[,|/•\n\r]+""")
+    private val GENERIC_GENRES = setOf("genre", "genres", "daftar genre")
 
     private class CachedDetail(val at: Long, val detail: ContentDetail, val thumbs: Map<Int, String>)
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
 
     // ---------------------------------------------------------------- utilitas kartu
+
+    /** Genre dari pil `<a>`/`<span>` (dipertahankan per tag) atau teks yang dipisah koma/garis miring/bullet. */
+    private fun parseGenres(node: Element?): List<String> {
+        if (node == null) return emptyList()
+        val tags = node.select("a, span").map { it.text().trim() }.filter { it.isNotEmpty() }
+        val raw = tags.ifEmpty { node.text().split(GENRE_SPLIT_RE) }
+        return raw.flatMap { it.split(GENRE_SPLIT_RE) }
+            .map { it.trim().trim(',', '|', '/', '•', '-') }
+            .filter { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in GENERIC_GENRES }
+            .distinct()
+    }
+
+    /** Baris "Genre" pada daftar meta seri (agar studio/tanggal tidak ikut terbaca sebagai genre). */
+    private fun genreRow(doc: Element): Element? {
+        for (li in doc.select(".nk-series-meta-list li")) {
+            val label = li.selectFirst("b")?.text()?.trim()?.trimEnd(':', '：') ?: continue
+            if (label.equals("Genre", true) || label.equals("Genres", true)) return li
+        }
+        return null
+    }
+
+    /** Item lama ber-sourceId "demo-mature" (id numerik 920001+) tidak punya halaman di Nekopoi. */
+    private fun legacyDemo(key: String): Anime? {
+        val id = key.trim().toIntOrNull()
+            ?: key.split('|').lastOrNull()?.trim()?.toIntOrNull()
+        return id?.let { MatureMode.byId(it) }
+    }
 
     private fun styleImage(el: Element?): String {
         val style = el?.attr("style").orEmpty()
@@ -122,7 +153,10 @@ object NekopoiSource : VideoSource {
 
     private suspend fun fetchLatest(page: Int): Pair<List<Anime>, Document> {
         val p = page.coerceAtLeast(1)
-        val doc = SourceHttp.doc("$MAIN_URL/page/$p/", HEADERS)
+        // Halaman 1 = beranda (tanpa /page/1/ yang di-redirect 301).
+        val url = if (p <= 1) "$MAIN_URL/" else "$MAIN_URL/page/$p/"
+        val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull()
+            ?: return emptyList<Anime>() to org.jsoup.Jsoup.parse("<html></html>")
         val out = ArrayList<Anime>()
 
         // Hentai terbaru (2D/3D): kartu seri.
@@ -215,8 +249,7 @@ object NekopoiSource : VideoSource {
         val cover = styleImage(a.selectFirst("div.nk-search-thumb"))
         val path = canonicalPath(fixUrl(MAIN_URL, href))
         val type = if (path.startsWith("/hentai/")) "Hentai" else ""
-        val genres = a.selectFirst(".nk-search-genres")?.text().orEmpty()
-            .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val genres = parseGenres(a.selectFirst(".nk-search-genres"))
         val synopsis = a.selectFirst(".nk-search-desc")?.text()?.trim().orEmpty()
         makeAnime(href, title, cover, type, "Currently Airing", true, episodeNumber(title), genres, synopsis)
     }.distinctBy { it.id }
@@ -297,9 +330,7 @@ object NekopoiSource : VideoSource {
         val synopsis = if (synopsisParagraphs.isNotEmpty()) synopsisParagraphs.joinToString("\n\n")
         else doc.selectFirst("div.nk-post-body div.konten, div.nk-post-body p")?.text()?.trim().orEmpty()
 
-        val genres = doc.select(".nk-series-meta-list a[href*=genres]")
-            .mapNotNull { it.text().trim().ifBlank { null } }
-            .distinct()
+        val genres = parseGenres(genreRow(doc) ?: doc.selectFirst(".nk-genre-pills, .nk-genres"))
 
         val statusRaw = metaValue(doc, "Status")
         val finished = listOf("completed", "tamat", "finished", "end").any { statusRaw.contains(it, true) }
@@ -353,12 +384,19 @@ object NekopoiSource : VideoSource {
     }
 
     private suspend fun loadDetail(sourceKey: String): CachedDetail {
-        val reqPath = canonicalPath(sourceKey)
         val now = System.currentTimeMillis()
+        legacyDemo(sourceKey)?.let { demo ->
+            val key = sourceKey.trim().ifEmpty { demo.id.toString() }
+            val detail = ContentDetail(demo, listOf(EpInfo(1, demo.title, "", false, key)))
+            return CachedDetail(now, detail, emptyMap())
+        }
+
+        val reqPath = canonicalPath(sourceKey)
         detailCache[reqPath]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
 
         val pageUrl = fixUrl(MAIN_URL, sourceKey)
-        val doc = SourceHttp.doc(pageUrl, HEADERS)
+        val doc = runCatching { SourceHttp.doc(pageUrl, HEADERS) }.getOrNull()
+            ?: throw com.ninonime.app.data.ApiError("Halaman Nekopoi belum bisa dimuat.")
 
         var seriesDoc = doc
         var seriesPath = reqPath
@@ -520,8 +558,10 @@ object NekopoiSource : VideoSource {
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
+        if (legacyDemo(episodeKey) != null) return DemoStreams.list
         val pageUrl = fixUrl(MAIN_URL, episodeKey)
-        val doc = SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        val doc = runCatching { SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/")) }.getOrNull()
+            ?: return listOf(fallbackStream(pageUrl, pageUrl))
 
         val embeds = LinkedHashMap<String, String>()
         doc.select("div.nk-player-frame iframe, div.player-embed iframe, div.tab-content iframe, iframe[src]").forEach { iframe ->

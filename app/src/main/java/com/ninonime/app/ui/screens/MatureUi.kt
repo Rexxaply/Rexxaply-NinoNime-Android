@@ -5,6 +5,7 @@ import com.ninonime.app.ui.common.NnTextButton
 
 import androidx.compose.runtime.produceState
 import com.ninonime.app.data.source.SourceRegistry
+import com.ninonime.app.data.source.MetadataCache
 import kotlinx.coroutines.delay
 
 import android.widget.Toast
@@ -189,11 +190,11 @@ fun MatureFolderScreen(onBack: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Text("Muat lagi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx) }
 
-                val favs = MatureLib.favs.mapNotNull { MatureMode.byId(it) }
+                val favs = MatureLib.favs.mapNotNull { MatureMode.byId(it) ?: MetadataCache.get(it) }
                 Title("Favorit 18+", "Tersimpan di HP ini, terpisah dari Favorit utama")
                 if (favs.isEmpty()) Empty("Belum ada. Ketuk Simpan di halaman Info judul 18+.") else Shelf(favs, "mfav")
 
-                val hist = MatureLib.history.mapNotNull { (id, _) -> MatureMode.byId(id) }
+                val hist = MatureLib.history.mapNotNull { (id, _) -> MatureMode.byId(id) ?: MetadataCache.get(id) }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.weight(1f)) { Title("Riwayat 18+", "Judul yang terakhir dibuka") }
                     if (hist.isNotEmpty()) Text(

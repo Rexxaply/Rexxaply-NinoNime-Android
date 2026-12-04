@@ -3,6 +3,7 @@ package com.ninonime.app.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ninonime.app.data.source.MetadataCache
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -32,11 +33,14 @@ object MatureMode {
         private set
 
     /** Hanya membaca pilihan terakhir pengguna; sakelar tidak pernah berubah sendiri (tutup aplikasi, keluar akun, dll.). Yang direset tiap sesi hanya [confirmed]. */
-    fun load() { show = Supa.prefs().getBoolean(KEY, false); confirmed = false; pending = null }
+    fun load() {
+        show = Supa.prefs().getBoolean(KEY, false); confirmed = false; pending = null
+        if (!show) MetadataCache.clearMature()                // metadata 18+ tidak tersisa di RAM saat sakelar mati
+    }
 
     fun set(on: Boolean) {
         show = on
-        if (!on) { confirmed = false; pending = null }
+        if (!on) { confirmed = false; pending = null; MetadataCache.clearMature() }
         Supa.prefs().edit().putBoolean(KEY, on).commit()      // tulis seketika, supaya tidak hilang bila aplikasi dimatikan paksa
     }
 

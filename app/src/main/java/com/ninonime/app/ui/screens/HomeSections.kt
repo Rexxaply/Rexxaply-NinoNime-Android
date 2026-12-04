@@ -91,6 +91,7 @@ import com.ninonime.app.data.EpRow
 import com.ninonime.app.data.EpState
 import com.ninonime.app.data.EpSummary
 import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.ui.common.CoverImage
@@ -533,10 +534,13 @@ private fun SeasonSection() {
         else -> l.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
     }
     // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
-    val shown = when (filter) {
+    val baseShown = when (filter) {
         "anime" -> ordered(list); "donghua" -> ordered(dl); "mature" -> ordered(ml)
         else -> mixEven(mixEven(ordered(list), ordered(dl)), ordered(ml))
     }
+    // Kartu memakai metadata lengkap dari cache bila sudah ada; sisanya dilengkapi di latar belakang (maks. 2 permintaan).
+    val shown = MetadataCache.hydrate(baseShown)
+    LaunchedEffect(list.size, dl.size, ml.size) { MetadataCache.enrichInBackground(list + dl + ml) }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
     val cols = gridCols()
@@ -713,20 +717,22 @@ private fun ShelfSection(kind: String) {
         }
     }
     val l = items
+    LaunchedEffect(l?.size) { l?.let { MetadataCache.enrichInBackground(it) } }
     when {
         failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
         l == null -> Skeleton(300)
         l.isEmpty() -> Text("Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
-            val eps = remember(l) { l.associate { it.id to episodeSummary(it) } }
+            val shown = MetadataCache.hydrate(l)
+            val eps = remember(shown) { shown.associate { it.id to episodeSummary(it) } }
             val st = rememberLazyListState(HomeStore.shelfPage[kind] ?: 0)
             LaunchedEffect(st) { snapshotFlow { st.firstVisibleItemIndex }.collect { HomeStore.shelfPage[kind] = it } }
             LazyRow(
                 state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(l, key = { it.id }) { a ->
+                items(shown, key = { it.id }) { a ->
                     GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null, showCat = kind == "end" || kind == "movie")
                 }
             }

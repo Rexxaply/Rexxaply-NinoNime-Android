@@ -62,6 +62,10 @@ internal object EmbedGuard {
     )
     private val M3U8_RE = Regex("""\.m3u8(\?|#|$)""", RegexOption.IGNORE_CASE)
     private val DECOY_M3U8_RE = Regex("""test-streams\.mux\.dev|mux\.dev/""", RegexOption.IGNORE_CASE)
+    private val PIXELDRAIN_PAGE_RE = Regex("""pixeldrain\.com/(?:u|e)/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+    private val PIXELDRAIN_FILE_RE = Regex("""pixeldrain\.com/api/file/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
+    private val DIRECT_VIDEO_RE = Regex("""\.(?:mp4|webm|m4v)(\?|#|$)""", RegexOption.IGNORE_CASE)
+    private val DIRECT_PREVIEW_RE = Regex("""(?:preview|thumb|poster|sprite|vtt|storyboard|mux\.dev)""", RegexOption.IGNORE_CASE)
 
     fun isPlayerCdn(host: String?): Boolean {
         val h = host?.lowercase(Locale.ROOT)?.trim('.') ?: return false
@@ -85,6 +89,21 @@ internal object EmbedGuard {
     fun isSniffableHls(url: String, uri: Uri?): Boolean {
         if (url.isEmpty() || isAdRequest(uri)) return false
         return M3U8_RE.containsMatchIn(url) && !DECOY_M3U8_RE.containsMatchIn(url)
+    }
+
+    /**
+     * Alamat media langsung yang layak dipromosikan ke ExoPlayer dari dalam WebView:
+     * halaman/berkas PixelDrain (`/u/`, `/e/`, `/api/file/`) dan berkas `.mp4/.webm/.m4v`
+     * (mengabaikan pratinjau/thumbnail/storyboard/Mux). Null bila bukan media langsung.
+     */
+    fun directMediaUrl(url: String, uri: Uri? = null): String? {
+        if (url.isEmpty() || isAdRequest(uri)) return null
+        PIXELDRAIN_PAGE_RE.find(url)?.let { return "https://pixeldrain.com/api/file/${it.groupValues[1]}" }
+        if (PIXELDRAIN_FILE_RE.containsMatchIn(url)) return url
+        val clean = url.substringBefore('?').substringBefore('#')
+        if (!DIRECT_VIDEO_RE.containsMatchIn(clean)) return null
+        if (DIRECT_PREVIEW_RE.containsMatchIn(url) || DECOY_M3U8_RE.containsMatchIn(url)) return null
+        return url
     }
 
     /** Domain dasar situs dengan dukungan TLD ganda (3 label untuk .co.id/.my.id/.co.uk, 2 label untuk TLD biasa). */
@@ -121,11 +140,29 @@ internal object EmbedGuard {
                     (document.head || document.documentElement).appendChild(st);
                 }
 
+                // Pemutar mengisi seluruh layar WebView; banner "Server VIP…" & overlay loading tidak menutupi video.
+                var fillId = 'nn-player-fill-style';
+                if (!document.getElementById(fillId)) {
+                    var fs = document.createElement('style');
+                    fs.id = fillId;
+                    fs.textContent = [
+                        '#pembed, #embed_holder, .player-embed, .megavid { position: fixed !important; inset: 0 !important;',
+                        'width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important;',
+                        'background: #000 !important; z-index: 9990 !important; }',
+                        '#pembed iframe, #embed_holder iframe, #iframedc, .player-embed iframe, .megavid iframe {',
+                        'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;',
+                        'border: 0 !important; margin: 0 !important; }',
+                        '#vip-notice, #vip-error, .vip-notice, .vip-error, .loading, .loading-overlay,',
+                        '.player-loading, #loading { display: none !important; visibility: hidden !important; pointer-events: none !important; }'
+                    ].join(' ');
+                    (document.head || document.documentElement).appendChild(fs);
+                }
+
                 function cleanAndFocus() {
-                    var player = document.getElementById('play-asu')
+                    var player = document.getElementById('embed_holder')
                         || document.getElementById('pembed')
-                        || document.getElementById('embed_holder')
-                        || document.querySelector('.player-embed, .megavid');
+                        || document.querySelector('.player-embed, .megavid')
+                        || document.getElementById('play-asu');
 
                     if (player) {
                         var siteCssId = 'nn-site-chrome-style';
@@ -144,8 +181,9 @@ internal object EmbedGuard {
                         for (var i = 0; i < all.length; i++) {
                             var el = all[i];
                             if (el === player || el.contains(player) || player.contains(el)) continue;
+                            if (el.id === 'pembed' || el.id === 'embed_holder') continue;
                             var cs = window.getComputedStyle(el);
-                            if ((cs.position === 'fixed' || cs.position === 'sticky') && !el.querySelector('video')) {
+                            if ((cs.position === 'fixed' || cs.position === 'sticky') && !el.querySelector('video') && !el.querySelector('iframe')) {
                                 el.style.setProperty('display', 'none', 'important');
                             }
                         }
@@ -230,22 +268,34 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                         }
                         val reqUrl = req.url?.toString().orEmpty()
                         val embedUrl = activeStreamUrl.get()
-                        if (EmbedGuard.isSniffableHls(reqUrl, req.url) && PlayerHost.canSniff(embedUrl, reqUrl)) {
+                        val direct = EmbedGuard.directMediaUrl(reqUrl, req.url)
+                        val hls = if (direct == null && EmbedGuard.isSniffableHls(reqUrl, req.url)) reqUrl else null
+                        val target = direct ?: hls
+                        if (target != null && PlayerHost.canSniff(embedUrl, target)) {
                             if (sniffedInSession.compareAndSet(false, true)) {
                                 val reqHeaders = req.requestHeaders ?: emptyMap()
                                 fun hdr(name: String): String? = reqHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value
                                 val curOrig = activeOrigin.get()
                                 val outHeaders = LinkedHashMap<String, String>()
                                 outHeaders["User-Agent"] = hdr("User-Agent") ?: activeUa.get()
-                                val ref = hdr("Referer") ?: activeReferer.get()
-                                    ?: "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}/"
+                                val isPixelDrain = target.contains("pixeldrain.com", ignoreCase = true)
+                                val ref = if (isPixelDrain) "https://pixeldrain.com/" else {
+                                    hdr("Referer") ?: activeReferer.get()
+                                        ?: "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}/"
+                                }
                                 if (ref.isNotBlank()) outHeaders["Referer"] = ref
-                                hdr("Origin")?.takeIf { it.isNotBlank() }?.let { outHeaders["Origin"] = it }
+                                if (isPixelDrain) outHeaders["Origin"] = "https://pixeldrain.com"
+                                else hdr("Origin")?.takeIf { it.isNotBlank() }?.let { outHeaders["Origin"] = it }
                                 runCatching { CookieManager.getInstance().getCookie(reqUrl) }.getOrNull()
                                     ?.takeIf { it.isNotBlank() }?.let { outHeaders["Cookie"] = it }
 
+                                val label = when {
+                                    isPixelDrain -> "PixelDrain"
+                                    direct != null -> "Direct"
+                                    else -> "HLS"
+                                }
                                 mainHandler.post {
-                                    PlayerHost.promoteSniffedStream(reqUrl, outHeaders, fromEmbedUrl = embedUrl)
+                                    PlayerHost.promoteSniffedStream(target, outHeaders, fromEmbedUrl = embedUrl, labelSuffix = label)
                                 }
                             }
                         }

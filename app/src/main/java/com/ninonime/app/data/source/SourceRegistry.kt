@@ -102,7 +102,10 @@ object SourceRegistry {
         val key = sourceKey.ifEmpty { id.toString() }
         val a = s.getInfo(key)
         if (a.category == ContentCategory.MATURE && !MatureMode.show) blocked()
-        return if (a.sourceId.isEmpty()) a.copy(sourceId = s.sourceId, sourceKey = a.sourceKey.ifEmpty { sourceKey }) else a.copy(sourceKey = a.sourceKey.ifEmpty { sourceKey })
+        val item = if (a.sourceId.isEmpty()) a.copy(sourceId = s.sourceId, sourceKey = a.sourceKey.ifEmpty { sourceKey })
+        else a.copy(sourceKey = a.sourceKey.ifEmpty { sourceKey })
+        MetadataCache.put(item)
+        return item
     }
     suspend fun episodes(a: Anime): List<EpInfo> = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
     suspend fun thumbs(a: Anime): Map<Int, String> = sourceFor(a.id, a.category, a.sourceId).episodeThumbs(keyOf(a))
