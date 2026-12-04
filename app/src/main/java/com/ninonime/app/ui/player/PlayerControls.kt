@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -291,7 +292,7 @@ internal fun PlayerError(msg: String, onServer: () -> Unit) = Column(
     Text(msg, color = Color.White, fontSize = 13.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(NnIcons.get("refresh"), "Coba lagi") { PlayerHost.retry() }
-        if (PlayerHost.streams.size > 1) Pill(PIcons.get("server"), "Server lain", onServer)
+        if (PlayerHost.streams.indices.any { it !in PlayerHost.failed && it != PlayerHost.current }) Pill(PIcons.get("server"), "Server lain", onServer)
     }
 }
 
@@ -335,8 +336,10 @@ private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null
 @Composable
 internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     SheetTitle("Server & Resolusi", "Server gagal diputar akan otomatis diganti ke berikutnya")
-    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((PlayerHost.streams.size + PlayerHost.qualities.size) * 64 + 60).coerceAtMost(460).dp)) {
-        itemsIndexed(PlayerHost.streams) { i, s ->
+    // server yang mati disaring; indeks ASLI di streams tetap dipakai untuk play()
+    val alive = PlayerHost.streams.withIndex().filter { it.index !in PlayerHost.failed }
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((alive.size + PlayerHost.qualities.size) * 64 + 60).coerceAtMost(460).dp)) {
+        items(alive, key = { it.index }) { (i, s) ->
             Option(s.serverName, s.quality, i == PlayerHost.current, if (s.isEmbed) "WEB" else null) { PlayerHost.play(i); onDismiss() }
         }
         if (PlayerHost.qualities.isNotEmpty() && !PlayerHost.isEmbed) {
