@@ -3,12 +3,10 @@ package com.ninonime.app.data.clip
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.AbsoluteSizeSpan
-import android.text.style.ForegroundColorSpan
 import androidx.core.content.FileProvider
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -17,10 +15,11 @@ import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Crop
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.Presentation
-import androidx.media3.effect.TextOverlay
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
@@ -32,6 +31,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.google.common.collect.ImmutableList
+import com.ninonime.app.R
 import com.ninonime.app.data.source.SourceHttp
 import java.io.File
 
@@ -45,7 +45,13 @@ class ClipSource(
 )
 
 /**
- * Mesin ekspor Clip (Media3 Transformer): potong rentang, crop 9:16 (opsional), watermark teks (opsional).
+ * Tata letak keluaran: rasio [aspect] (lebar/tinggi), perbesaran [zoom] (>= 1) dan titik tengah bingkai [cx],[cy]
+ * (0..1 dari lebar/tinggi video sumber, sehingga bingkai bisa digeser). [srcW]x[srcH] = ukuran video sumber.
+ */
+class ClipLayout(val aspect: Float, val zoom: Float, val cx: Float, val cy: Float, val srcW: Int, val srcH: Int)
+
+/**
+ * Mesin ekspor Clip (Media3 Transformer): potong rentang, crop rasio bebas + geser/zoom, watermark logo (opsional).
  * Semua fungsi harus dipanggil dari utas utama. Hasil sementara di `cacheDir/clips/`.
  */
 @UnstableApi
@@ -74,7 +80,7 @@ object ClipExporter {
     }
 
     fun start(
-        ctx: Context, src: ClipSource, startMs: Long, endMs: Long, vertical: Boolean, watermark: String?,
+        ctx: Context, src: ClipSource, startMs: Long, endMs: Long, layout: ClipLayout, watermark: Boolean,
         onDone: (File) -> Unit, onError: (String) -> Unit,
     ): Handle {
         val app = ctx.applicationContext
@@ -85,16 +91,29 @@ object ClipExporter {
         val item = MediaItem.Builder().setUri(src.url).setClippingConfiguration(clip).build()
 
         val fx = ArrayList<Effect>()
-        // 9:16: potong tengah (center-crop) tanpa pita hitam
-        if (vertical) fx += Presentation.createForAspectRatio(9f / 16f, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
-        if (!watermark.isNullOrBlank()) {
-            val text = SpannableString(watermark).apply {
-                setSpan(ForegroundColorSpan(0xB3FFFFFF.toInt()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(AbsoluteSizeSpan(26, false), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val w = layout.srcW.coerceAtLeast(2).toFloat(); val h = layout.srcH.coerceAtLeast(2).toFloat()
+        val ar = layout.aspect.coerceIn(0.3f, 3.5f); val z = layout.zoom.coerceIn(1f, 5f)
+        // bingkai potong (px sumber): selebar mungkin pada rasio ar, dibagi zoom; posisi mengikuti cx/cy
+        val cw = minOf(w, h * ar) / z; val ch = cw / ar
+        val x0 = (layout.cx * w - cw / 2).coerceIn(0f, w - cw); val y0 = (layout.cy * h - ch / 2).coerceIn(0f, h - ch)
+        var outW = w; var outH = h
+        if (!(z <= 1.001f && Math.abs(cw - w) < 1f && Math.abs(ch - h) < 1f)) {
+            fx += Crop(x0 / w * 2 - 1, (x0 + cw) / w * 2 - 1, 1 - (y0 + ch) / h * 2, 1 - y0 / h * 2)
+            val long = maxOf(cw, ch).coerceIn(640f, 1280f)
+            outW = if (ar >= 1f) long else long * ar; outH = if (ar >= 1f) long / ar else long
+            val ow = (outW.toInt() / 2 * 2).coerceAtLeast(2); val oh = (outH.toInt() / 2 * 2).coerceAtLeast(2)
+            fx += Presentation.createForWidthAndHeight(ow, oh, Presentation.LAYOUT_SCALE_TO_FIT)
+            outW = ow.toFloat(); outH = oh.toFloat()
+        }
+        if (watermark) {
+            // logo + tulisan NinoNime (drawable `logo`), transparan 50%, pojok kanan bawah; lebar ~22% bingkai keluaran
+            val raw = BitmapFactory.decodeResource(app.resources, R.drawable.logo)
+            if (raw != null) {
+                val bw = (outW * 0.22f).toInt().coerceAtLeast(96)
+                val bmp = Bitmap.createScaledBitmap(raw, bw, (bw * raw.height / raw.width.toFloat()).toInt().coerceAtLeast(1), true)
+                val st = OverlaySettings.Builder().setAlphaScale(0.5f).setBackgroundFrameAnchor(0.95f, -0.92f).setOverlayFrameAnchor(1f, -1f).build()
+                fx += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(bmp, st)))
             }
-            // pojok kanan bawah, sedikit masuk dari tepi
-            val st = OverlaySettings.Builder().setBackgroundFrameAnchor(0.94f, -0.92f).setOverlayFrameAnchor(1f, -1f).build()
-            fx += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(TextOverlay.createStaticTextOverlay(text, st)))
         }
         val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), fx)).build()
 

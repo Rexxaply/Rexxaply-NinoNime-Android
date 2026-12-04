@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -419,16 +420,25 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
 private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> Unit, onDeleteAll: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val first = l.first()
-    Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // ketuk judul: daftar episode disembunyikan; ketuk lagi: ditampilkan (diingat per anime)
+    var hidden by androidx.compose.runtime.saveable.rememberSaveable(first.animeId) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { hidden = !hidden }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(54.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) { CoverImage(first.cover, first.title, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(first.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${l.size} episode · ${mbText(l.sumOf { it.bytes })}", fontSize = 12.sp, color = Nn.Mu)
             }
+            Icon(
+                NnIcons.get("down", 2.2f), if (hidden) "Tampilkan episode" else "Sembunyikan episode", tint = Nn.Mu,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (hidden) 0f else 180f },
+            )
             RoundAct(NnIcons.get("trash", 2f), "Hapus semua episode", Nn.RedT, onDeleteAll)
         }
-        l.forEach { e ->
+        androidx.compose.animation.AnimatedVisibility(
+            !hidden, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+        ) { Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { e ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).clickable { PlayerHost.open(e.toAnime(), e.episode, maxOf(e.episode, l.maxOf { it.episode })) }.padding(horizontal = 12.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -440,6 +450,6 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
                 }
                 Icon(NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDeleteEp(e) }.padding(7.dp))
             }
-        }
+        } } }
     }
 }
