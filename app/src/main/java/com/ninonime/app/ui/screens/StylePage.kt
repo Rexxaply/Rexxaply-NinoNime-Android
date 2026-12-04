@@ -72,25 +72,25 @@ private fun Section(title: String, kind: String, tier: Int, rank: String, allowN
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
         preview()
         // semua pilihan terlihat sekaligus (membungkus ke baris berikutnya), tanpa perlu menggeser ke samping
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Otomatis", cur < 0, Nn.Gold) { Style.set(kind, -1) }
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), maxItemsInEachRow = 2, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Otomatis", cur < 0, Nn.Gold, Modifier.weight(1f)) { Style.set(kind, -1) }
             for (i in 0 until Sov.COUNT) {
                 if (kind == "name" && Sov.nameplateRes(i) == 0) continue
                 val open = if (i < 8) i <= tier else Wallet.owned.contains(Sov.shopId(i))
                 val name = if (i < 8) Level.ladder[i].name else Wallet.shop.firstOrNull { it.id == Sov.shopId(i) }?.name ?: Sov.shopId(i)
-                Chip(name, cur == i, Sov.theme[i].c2, locked = !open) { if (open) Style.set(kind, i) }
+                Chip(name, cur == i, Sov.theme[i].c2, Modifier.weight(1f), locked = !open) { if (open) Style.set(kind, i) }
             }
         }
     }
 }
 
 @Composable
-private fun Chip(text: String, on: Boolean, dot: androidx.compose.ui.graphics.Color, locked: Boolean = false, onClick: () -> Unit) {
+private fun Chip(text: String, on: Boolean, dot: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, locked: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S2).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Nn.Red else Nn.S2).border(1.dp, if (on) Nn.Red else Nn.Line, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
-        Text(if (locked) "$text · terkunci" else text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (locked) Nn.Mu.copy(alpha = .6f) else if (on) androidx.compose.ui.graphics.Color.White else Nn.Soft, maxLines = 1)
+        Text(if (locked) "$text · terkunci" else text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (locked) Nn.Mu.copy(alpha = .6f) else if (on) androidx.compose.ui.graphics.Color.White else Nn.Soft, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
     }
 }

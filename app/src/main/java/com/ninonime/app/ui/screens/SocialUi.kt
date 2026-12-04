@@ -371,7 +371,7 @@ fun ChatButton(modifier: Modifier = Modifier) {
         Icon(NnIcons.get("msg", 2f), if (Chat.unread > 0) "Chat publik, ${Chat.unread} pesan belum dibaca" else "Chat publik", tint = Nn.Tx, modifier = Modifier.size(20.dp))
         // titik merah: ada pesan chat belum dibaca (diperbarui bersama lonceng, lihat NotifBell)
         if (Chat.unread > 0) Box(
-            Modifier.align(Alignment.TopEnd).padding(7.dp).size(if (Chat.unread > 9) 14.dp else 10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
+            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
         )
     }
 }
@@ -383,19 +383,20 @@ fun ChatButton(modifier: Modifier = Modifier) {
 @Composable
 fun NotifBell(modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    // titik merah lonceng & chat: diperbarui saat Beranda tampil lalu tiap 60 detik, hanya selagi aplikasi terlihat (berhenti di latar belakang)
+    // titik merah lonceng & chat: diperbarui saat Beranda tampil lalu tiap 30 detik, hanya selagi aplikasi terlihat (berhenti di latar belakang)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(60_000) } }
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(30_000) } }
     }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
         Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))
         if (Social.unread > 0) Box(
-            Modifier.align(Alignment.TopEnd).padding(7.dp).size(if (Social.unread > 9) 14.dp else 10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
+            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(10.dp).clip(CircleShape).background(Nn.Red).border(1.5.dp, Nn.S1, CircleShape),
         )
     }
-    if (open) NotifSheet { open = false }
+    val scope = rememberCoroutineScope()
+    if (open) NotifSheet { open = false; scope.launch { Social.refreshUnread() } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -427,7 +428,7 @@ private fun NotifSheet(onClose: () -> Unit) {
                 err != null -> Text(err.orEmpty(), color = Nn.RedT, style = MaterialTheme.typography.bodySmall)
                 l == null -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
                 l.isEmpty() -> Text(
-                    "Belum ada notifikasi. Nyalakan \"Beri tahu saya\" di halaman Info anime untuk dapat kabar episode baru.",
+                    "Belum ada notifikasi. Notifikasi dihapus otomatis setelah 2 minggu. Nyalakan \"Beri tahu saya\" di halaman Info anime untuk dapat kabar episode baru.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp),
                 )
                 else -> LazyColumn(Modifier.height((l.size.coerceAtMost(5) * 74).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -444,10 +445,10 @@ private fun NotifSheet(onClose: () -> Unit) {
                                 }.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (n.kind == "chat") Box(
+                            if (n.kind == "chat" || n.kind == "topup") Box(
                                 Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.Gold.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(NnIcons.get("msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
+                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
                             else CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
