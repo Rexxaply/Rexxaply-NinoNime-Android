@@ -202,9 +202,9 @@ internal fun MatureToggleRow() {
             val code = runCatching { com.ninonime.app.data.Wallet.topupCode() }.getOrNull()
             busy = false
             if (code == null) { com.ninonime.app.ui.common.NnToast.show("Kode ID Top Up belum bisa dimuat. Coba lagi."); return@launch }
-            val text = java.net.URLEncoder.encode("Halo Developer NinoNime, saya ingin mengaktifkan toggle 18+. Kode ID Top Up saya: $code", "UTF-8").replace("+", "%20")
-            val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/628115214446?text=$text"))) }.isSuccess
-            if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Hubungi developer di 628115214446.")
+            val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nID Code : ```$code```\n\n> ⚠️ Langsung kirim, jangan di hapus", "UTF-8").replace("+", "%20")
+            val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/6285190814446?text=$text"))) }.isSuccess
+            if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Kirim pesan ke bot di 6285190814446.")
         }
     }
 
