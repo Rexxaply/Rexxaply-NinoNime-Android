@@ -174,7 +174,9 @@ fun PlayerOverlay() {
 
         Box(Modifier.fillMaxSize().then(pull)) {
         // halaman pemutar (di bawah video); menahan sentuhan supaya layar di belakangnya tidak ikut tersentuh; memudar saat mengecil
-        if ((mode == PlayerHost.Mode.FULL || p > 0.001f) && !full) Box(
+        // Hanya ada di komposisi saat FULL atau selama masih terlihat memudar (alpha > 0 ⇒ p < 1/1.3). Dulu syaratnya p > 0.001, sehingga saat MINI (p = 1)
+        // seluruh halaman pemutar tetap terpasang dengan alpha 0: tak terlihat, tapi tombol Episode di dalamnya masih menangkap ketukan di atas navbar.
+        if ((mode == PlayerHost.Mode.FULL || (p > 0.001f && p < 0.76f)) && !full) Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 1.3f).coerceIn(0f, 1f); translationY = p * 40.dp.toPx() }.background(Nn.Bg)
                 .then(if (mode == PlayerHost.Mode.FULL) Modifier.clickable(noRipple, null) {} else Modifier),
         ) {
