@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -175,7 +176,8 @@ fun MatureFolderScreen(onBack: () -> Unit) {
     remember { MatureLib.ensure() }
     // sakelar dimatikan / konfirmasi hilang selagi di sini → keluar
     LaunchedEffect(MatureMode.show, MatureMode.confirmed) { if (!MatureMode.show || !MatureMode.confirmed) onBack() }
-    val cols = gridCols()
+    // tablet (>= 5 kolom): sampul diperkecil satu kolom; HP tetap seperti semula
+    val cols = gridCols().let { if (it >= 5) it + 1 else it }
 
     Column(Modifier.fillMaxSize().background(Nn.Bg)) {
         Row(
@@ -274,7 +276,7 @@ fun MatureFolderScreen(onBack: () -> Unit) {
                     else -> {
                         Grid(items, cols, "mcat")
                         // tombol "Muat lagi" tepat di bawah grid katalog, sebelum Favorit 18+
-                        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                             when {
                                 loadingMore -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                                 moreFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,7 +333,7 @@ private fun Grid(l: List<Anime>, cols: Int, from: String) = Column(verticalArran
 
 @Composable
 private fun Shelf(l: List<Anime>, from: String) = LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 4.dp)) {
-    items(l, key = { it.id }) { GridItem(it, episodeSummary(it), Modifier.width(112.dp), from = from) }
+    items(l, key = { it.id }) { GridItem(it, episodeSummary(it), Modifier.width(if (gridCols() >= 5) 100.dp else 112.dp), from = from) }
 }
 
 /** Pengganti tombol Simpan/lonceng di Info judul 18+: Favorit lokal saja (tidak ke nn_saved, tanpa notifikasi). */

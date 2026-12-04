@@ -524,9 +524,15 @@ private fun SeasonSection() {
 
     val dl = dong.orEmpty()
     // 18+: sumbernya hanya dipanggil saat sakelar menyala (SourceRegistry menolak bila mati); mati → daftar kosong seketika
-    val ml by androidx.compose.runtime.produceState(if (com.ninonime.app.data.MatureMode.show) com.ninonime.app.data.MatureMode.lastLatest else emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
+    val ml0 by androidx.compose.runtime.produceState(if (com.ninonime.app.data.MatureMode.show) com.ninonime.app.data.MatureMode.lastLatest else emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
         value = if (com.ninonime.app.data.MatureMode.show) runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatest() }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) com.ninonime.app.data.MatureMode.lastLatest = it } else emptyList()
     }
+    // halaman 18+ berikutnya (saringan 18+): ditambahkan di belakang halaman pertama, dimuat saat blok baru dibuka
+    val mExtra = remember { mutableStateListOf<Anime>() }
+    var mPage by remember { mutableStateOf(1) }
+    var mMore by remember { mutableStateOf(true) }
+    var mLoading by remember { mutableStateOf(false) }
+    val ml = remember(ml0, mExtra.size) { ml0 + mExtra.filter { e -> ml0.none { it.id == e.id } } }
     val eps = remember(list.size, dl.size, ml.size) { (list + dl + ml).associate { it.id to episodeSummary(it) } }
     fun ordered(l: List<Anime>): List<Anime> = when (sort) {
         "pop" -> l.sortedByDescending { it.members }
@@ -549,6 +555,18 @@ private fun SeasonSection() {
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
     LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && filter != "mature" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
+    LaunchedEffect(limit, ml0.size, mExtra.size, filter) {
+        if (filter == "mature" && com.ninonime.app.data.MatureMode.show && ml0.isNotEmpty() && shown.size < limit && mMore && !mLoading) {
+            mLoading = true
+            runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatestPage(mPage + 1) }
+                .onSuccess { r ->
+                    mExtra.addAll(r.items.filter { n -> ml0.none { it.id == n.id } && mExtra.none { it.id == n.id } })
+                    mPage++; mMore = r.next && r.items.isNotEmpty()
+                }
+                .onFailure { mMore = false }
+            mLoading = false
+        }
+    }
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
@@ -571,7 +589,7 @@ private fun SeasonSection() {
             }
         }
     }
-    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua" && filter != "mature"))) {
+    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua" && filter != "mature") || (filter == "mature" && mMore && ml0.isNotEmpty()))) {
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
@@ -586,7 +604,7 @@ private fun SeasonSection() {
 
     when {
         loading && list.isEmpty() -> Skeleton(260)
-        loading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
+        loading || mLoading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
         failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
     }
 

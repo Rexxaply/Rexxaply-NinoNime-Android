@@ -147,6 +147,12 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
             .onFailure { err = it.message ?: "Gagal memuat." }
         loading = false
     }
+    // metadata kartu detail (genre, sinopsis) dilengkapi seperti di Pencarian: cache langsung dipakai, sisanya diambil di latar belakang
+    var metaTick by remember { mutableStateOf(0) }
+    val shown = remember(items.size, metaTick) { com.ninonime.app.data.source.MetadataCache.hydrate(items.toList()) }
+    LaunchedEffect(items.size, CatPrefs.grid) {
+        if (!CatPrefs.grid && items.isNotEmpty()) com.ninonime.app.data.source.MetadataCache.enrichInBackground(items.toList()) { metaTick++ }
+    }
     // hampir sampai bawah → muat lagi
     LaunchedEffect(list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
@@ -206,7 +212,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 }
             }
             if (CatPrefs.grid) {
-                val rows = items.chunked(cols)
+                val rows = shown.chunked(cols)
                 itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
@@ -218,14 +224,14 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 }
             } else if (cols >= 5) {
                 // layar lebar: kartu detail dua per baris, bukan satu kartu melebar
-                val rows = items.chunked(2)
+                val rows = shown.chunked(2)
                 itemsIndexed(rows, key = { _, r -> "d" + r.first().id }) { i, row ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { a -> CatCard(a, Modifier.weight(1f), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") } }
                         repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-            } else itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
+            } else itemsIndexed(shown, key = { _, a -> a.id }) { i, a ->
                 CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") }
             }
             item(key = "foot") {
