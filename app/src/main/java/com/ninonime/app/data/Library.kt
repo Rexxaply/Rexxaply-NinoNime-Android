@@ -76,6 +76,17 @@ data class WatchEntry(
     val anime get() = withStoredSource(AnimeCache.get(animeId), Anime(id = animeId, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey))
 }
 
+/**
+ * Item rintisan dari penyimpanan HP (riwayat tonton, lalu favorit) untuk id [id]; null bila tidak ada. Dipakai saat halaman Info dipulihkan
+ * setelah aplikasi dimatikan sistem (AnimeCache di RAM kosong, tapi sumber & kunci judulnya masih tersimpan).
+ */
+fun storedAnime(id: Int): Anime? {
+    WatchHistory.ensure()
+    WatchHistory.entries.firstOrNull { it.animeId == id }?.let { return Anime(id = id, title = it.title, cover = it.cover, category = it.category, sourceId = it.sourceId, sourceKey = it.sourceKey) }
+    LibraryDisk.restore()      // daftar favorit di memori belum termuat setelah proses baru pulih → pulihkan salinan lokal di HP
+    return Library.items?.firstOrNull { it.id == id }?.let { Anime(id = id, title = it.title, cover = it.cover, category = it.category, sourceId = it.sourceId, sourceKey = it.sourceKey) }
+}
+
 /** Gabungkan item cache dengan item rintisan dari penyimpanan (riwayat/favorit): sumber & kunci yang kosong di cache diisi dari rintisan. */
 fun withStoredSource(cached: Anime?, stub: Anime): Anime {
     if (cached == null) return stub

@@ -638,6 +638,7 @@ object AnimasuSource : VideoSource {
 
     private suspend fun resolveLegacyNumericKey(rawKey: String): String {
         val id = rawKey.trim().toIntOrNull() ?: throw ApiError("Anime tidak ditemukan di Animasu.")
+        WatchHistory.ensure()
         val knownTitle = AnimeCache.get(id)?.title
             ?: Library.items?.firstOrNull { it.id == id }?.title
             ?: WatchHistory.entries.firstOrNull { it.animeId == id }?.title

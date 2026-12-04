@@ -126,6 +126,8 @@ private object DetailPrefs { var desc = false; var grid = false }
 @Composable
 fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCategory.ANIME, sourceId: String = "", onBack: () -> Unit) {
     val open = LocalOpenAnime.current
+    // halaman dipulihkan setelah aplikasi dimatikan sistem: cache RAM kosong → ambil sumber & kunci judul dari riwayat/favorit di HP
+    remember(id) { if (AnimeCache.get(id) == null) com.ninonime.app.data.storedAnime(id)?.let { AnimeCache.put(it) } }
     var a by remember(id) { mutableStateOf(AnimeCache.get(id)) }
     var full by remember(id) { mutableStateOf(false) }
     var err by remember(id) { mutableStateOf<String?>(null) }
