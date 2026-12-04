@@ -216,7 +216,7 @@ private fun HotSection() {
     LaunchedEffect(Unit) {
         if (items == null) runCatching { com.ninonime.app.data.source.SourceRegistry.hot() }.onSuccess { items = it; HomeStore.hot = it }.onFailure { failed = true }
     }
-    SecTitle("10 Hot Anime", "Musim ini")
+    SecTitle("Top 10 minggu ini")
     val l = items
     if (failed) { Text("Daftar belum bisa dimuat.", color = Nn.Mu, style = MaterialTheme.typography.bodySmall); return }
     if (l == null) { Skeleton(300); return }

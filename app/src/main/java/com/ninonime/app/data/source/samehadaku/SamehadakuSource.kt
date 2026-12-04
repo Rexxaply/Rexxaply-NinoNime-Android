@@ -26,7 +26,14 @@ import com.ninonime.app.data.source.parseLooseDateIso
 import com.ninonime.app.data.source.stableId
 import com.ninonime.app.data.source.wibMapToDayOfWeek
 import com.ninonime.app.data.wibDateOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -64,7 +71,72 @@ object SamehadakuSource : VideoSource {
     @Volatile private var baseUrl = BASE_URL
 
     /** Disediakan untuk keseragaman dengan sumber lain; Samehadaku tidak butuh cache disk, jadi hanya menyimpan tanda siap. */
-    fun init(@Suppress("UNUSED_PARAMETER") context: android.content.Context) { /* tidak ada status disk */ }
+    fun init(context: android.content.Context) {
+        if (posterPrefs != null) return
+        val prefs = context.applicationContext.getSharedPreferences("samehadaku_posters", android.content.Context.MODE_PRIVATE)
+        posterPrefs = prefs
+        prefs.getString("m", null)?.lineSequence()?.forEach { line ->
+            val i = line.indexOf('\t')
+            if (i > 0 && i < line.length - 1) posterCache.putIfAbsent(line.substring(0, i), line.substring(i + 1))
+        }
+    }
+
+    // ---------------------------------------------------------------- Cache poster vertikal (slug seri -> URL poster), permanen di disk
+
+    private val posterCache = ConcurrentHashMap<String, String>()
+    @Volatile private var posterPrefs: android.content.SharedPreferences? = null
+    @Volatile private var posterDirty = false
+    private val posterInflight = ConcurrentHashMap.newKeySet<String>()
+    private val posterGate = Semaphore(3)
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var posterSeedAt = 0L
+    private const val POSTER_MAX = 2500
+
+    private fun rememberPoster(seriesPath: String, url: String) {
+        if (seriesPath.isEmpty() || url.isBlank() || !url.startsWith("http")) return
+        if (posterCache.put(seriesPath, url) != url) posterDirty = true
+    }
+
+    private fun flushPosters() {
+        if (!posterDirty) return
+        val prefs = posterPrefs ?: return
+        posterDirty = false
+        val body = posterCache.entries.take(POSTER_MAX).joinToString("\n") { "${it.key}\t${it.value}" }
+        prefs.edit().putString("m", body).apply()
+    }
+
+    /** Satu permintaan daftar anime (terbaru diupdate, poster vertikal) untuk mengisi cache awal; hasil parse otomatis tercatat. */
+    private suspend fun seedPosters() {
+        val now = System.currentTimeMillis()
+        if (now - posterSeedAt < 10 * 60 * 1000L) return
+        posterSeedAt = now
+        runCatching {
+            val doc = SourceHttp.doc("$baseUrl/daftar-anime-2/?title=&status=&type=&order=update", mapOf("Referer" to "$baseUrl/"))
+            parseCards(doc)
+        }
+        flushPosters()
+    }
+
+    /** Item yang belum punya poster: ambil og:image halaman detail di latar belakang (maks 3 paralel), simpan ke cache. */
+    private fun fetchMissingPosters(items: List<Anime>) {
+        val missing = items.map { it.sourceKey }.filter { it.isNotEmpty() && !posterCache.containsKey(it) && posterInflight.add(it) }
+        if (missing.isEmpty()) return
+        bgScope.launch {
+            missing.map { path ->
+                async {
+                    posterGate.withPermit {
+                        runCatching {
+                            val d = SourceHttp.doc("$baseUrl$path", mapOf("Referer" to "$baseUrl/"))
+                            val og = d.selectFirst("meta[property=og:image]")?.attr("content")?.trim().orEmpty()
+                            if (og.isNotEmpty()) rememberPoster(path, fixUrl(baseUrl, og))
+                        }
+                        posterInflight.remove(path)
+                    }
+                }
+            }.awaitAll()
+            flushPosters()
+        }
+    }
 
     /** Dipakai tahap Remote Config nanti (domain berganti); abaikan nilai tidak valid. */
     fun useBaseUrl(url: String) {
@@ -161,7 +233,11 @@ object SamehadakuSource : VideoSource {
             .ifEmpty { el.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
         val title = cleanTitle(titleRaw).ifEmpty { return null }
 
-        val cover = imgAttr(el.selectFirst("img"), baseUrl)
+        val rawCover = imgAttr(el.selectFirst("img"), baseUrl)
+        // kartu poster (grid daftar/cari/jadwal, Top 10) = vertikal asli -> dicatat; baris Latest Episode = thumbnail episode 16:9 -> pakai poster dari cache
+        val isPosterCard = !el.`is`("li") || el.selectFirst("a.series") != null
+        if (isPosterCard) rememberPoster(seriesPath, rawCover)
+        val cover = if (isPosterCard) rawCover else posterCache[seriesPath] ?: rawCover
 
         val typeText = el.selectFirst(".type, .typez, .tipe")?.text()?.trim().orEmpty()
         val type = normalizeType(forcedType ?: typeText)
@@ -193,14 +269,21 @@ object SamehadakuSource : VideoSource {
         doc: Document, forcedStatus: String? = null, forcedType: String? = null, ranked: Boolean = false, scope: String? = null,
     ): List<Anime> {
         val root: Element = scope?.let { doc.selectFirst(it) } ?: doc
-        val els = root.select("div.animepost").ifEmpty { root.select("div.post-show ul li") }
+        val els = root.select("div.animepost, article.animepost").ifEmpty { root.select("div.post-show ul li") }
             .ifEmpty { root.select("main li:has(h2 a[href*=/anime/])") }
-            .ifEmpty { root.select("div.relat article, article.animepost, article") }
+            .ifEmpty { root.select("div.relat article, article") }
         return els.mapIndexedNotNull { i, el -> parseCard(el, forcedStatus, forcedType, if (ranked) i else -1) }.distinctBy { it.id }
     }
 
-    private fun hasNextPage(doc: Document): Boolean =
-        doc.selectFirst(".pagination a.next, a.next.page-numbers, .hpage a.r, .nav-links a.next, .pagination .arrow_pag:contains(Next)") != null
+    private val PAGE_OF_RE = Regex("""Page\s+(\d+)\s+of\s+(\d+)""", RegexOption.IGNORE_CASE)
+
+    /** Paginasi tema: `<div class="pagination"><span>Page 1 of 25</span> ... <a class="arrow_pag">` (panah ke halaman berikut). */
+    private fun hasNextPage(doc: Document): Boolean {
+        val pag = doc.selectFirst("div.pagination")
+        PAGE_OF_RE.find(pag?.text().orEmpty())?.let { return it.groupValues[1].toInt() < it.groupValues[2].toInt() }
+        if (pag?.selectFirst("a.arrow_pag:has(#nextpagination), a.next") != null) return true
+        return doc.selectFirst("a.next.page-numbers, .hpage a.r, .nav-links a.next") != null
+    }
 
     private fun pagePath(path: String, p: Int): String = if (p <= 1) path else "${path.trimEnd('/')}/page/$p/"
 
@@ -213,6 +296,7 @@ object SamehadakuSource : VideoSource {
             val scope = d.selectFirst("div.topten-animesu, .topten-animesu, [class*=topten]")
             scope?.select("li")?.mapIndexedNotNull { i, li -> parseCard(li, popRank = i) }?.distinctBy { it.id }.orEmpty()
         }.orEmpty()
+        flushPosters()
         if (top.isNotEmpty()) return top.take(10)
         return listPage("/daftar-anime-2/", 1, mapOf("order" to "popular"), ranked = true).items.take(10)
     }
@@ -228,17 +312,35 @@ object SamehadakuSource : VideoSource {
             if (err is ApiError && err.status == 404) return AnimePage(emptyList(), false)
             throw err
         }
-        return AnimePage(parseCards(doc, forcedStatus, forcedType, ranked), hasNextPage(doc))
+        val items = parseCards(doc, forcedStatus, forcedType, ranked)
+        flushPosters()
+        return AnimePage(items, hasNextPage(doc))
     }
 
-    override suspend fun latestPage(page: Int): AnimePage = listPage("/anime-terbaru/", page, forcedStatus = "Ongoing")
+    override suspend fun latestPage(page: Int): AnimePage {
+        // seed cache poster berjalan paralel dengan memuat New Update; tunggu paling lama 3,5 dtk supaya Beranda tidak tertahan
+        val res = coroutineScope {
+            val seed = if (page <= 1) async { withTimeoutOrNull(3500) { seedPosters() } } else null
+            val r = listPage("/anime-terbaru/", page, forcedStatus = "Ongoing")
+            seed?.await()
+            r
+        }
+        // sampul dari cache poster (terisi oleh seed / daftar lain); sisanya diambil di latar belakang
+        val items = res.items.map { a -> posterCache[a.sourceKey]?.let { a.copy(cover = it) } ?: a }
+        fetchMissingPosters(items)
+        return AnimePage(items, res.next)
+    }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
     override suspend fun shelf(): List<Anime> = getLatest(1).take(10)
 
-    override suspend fun getCompleted(page: Int): List<Anime> =
-        listPage("/daftar-anime-2/", page, mapOf("status" to "Completed", "order" to "update"), forcedStatus = "Completed").items
+    private fun listQuery(status: String, type: String, order: String, title: String = "") =
+        linkedMapOf("title" to title, "status" to status, "type" to type, "order" to order)
 
-    override suspend fun getMovies(page: Int): List<Anime> = listPage("/anime-movie/", page, forcedType = "Movie").items
+    override suspend fun getCompleted(page: Int): List<Anime> =
+        listPage("/daftar-anime-2/", page, listQuery("Finished Airing", "", "update"), forcedStatus = "Finished Airing").items
+
+    override suspend fun getMovies(page: Int): List<Anime> =
+        listPage("/daftar-anime-2/", page, listQuery("", "Movie", "title"), forcedType = "Movie").items
 
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genrePage(genre, page).items
 
@@ -248,8 +350,14 @@ object SamehadakuSource : VideoSource {
         return listPage("/genre/$slug/", page)
     }
 
+    private fun orderOf(sort: String) = when (sort) {
+        "pop", "score", "popular" -> "popular"; "az", "title" -> "title"; "za", "titlereverse" -> "titlereverse"
+        "new", "latest" -> "latest"; else -> "update"
+    }
+
     override suspend fun browse(b: Browse, page: Int): AnimePage {
-        val order = when (b.sort) { "pop", "score" -> "popular"; "az" -> "title"; "new" -> "latest"; else -> "update" }
+        val order = orderOf(b.sort)
+        val statusArg = when (b.status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
         val page0 = when (b.kind) {
             "genre" -> {
                 val name = GENRE_LIST.firstOrNull { it.id == b.genre }?.name.orEmpty()
@@ -257,14 +365,11 @@ object SamehadakuSource : VideoSource {
                 if (slug.isEmpty()) return AnimePage(emptyList(), false)
                 listPage("/genre/$slug/", page)
             }
-            "movie" -> listPage("/anime-movie/", page, forcedType = "Movie")
-            "end" -> listPage("/daftar-anime-2/", page, mapOf("status" to "Completed", "order" to order), forcedStatus = "Completed")
+            "movie" -> listPage("/daftar-anime-2/", page, listQuery(statusArg, "Movie", order), forcedType = "Movie")
+            "end" -> listPage("/daftar-anime-2/", page, listQuery("Finished Airing", "", order), forcedStatus = "Finished Airing")
             else -> if (b.sort == "pop" || b.sort == "score" || b.sort == "az" || b.status.isNotEmpty())
-                listPage("/daftar-anime-2/", page, buildMap {
-                    put("order", order)
-                    if (b.status == "on") put("status", "Currently Airing")
-                    if (b.status == "done") put("status", "Completed")
-                }, forcedStatus = if (b.status == "done") "Completed" else "Ongoing", ranked = b.sort == "pop")
+                listPage("/daftar-anime-2/", page, listQuery(statusArg, "", order),
+                    forcedStatus = when (b.status) { "done" -> "Finished Airing"; "on" -> "Ongoing"; else -> null }, ranked = b.sort == "pop")
             else latestPage(page)
         }
         var items = page0.items
@@ -283,22 +388,31 @@ object SamehadakuSource : VideoSource {
 
     override suspend fun search(query: String, page: Int): List<Anime> = searchPage(query, "", page).items
 
-    override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
+    override suspend fun searchPage(query: String, type: String, page: Int): AnimePage = searchFiltered(query, type, "", "popular", page)
+
+    /**
+     * Status ("" | on | done) & urutan (update | latest | popular | title | titlereverse) -> `/daftar-anime-2/?title=&status=&type=&order=`
+     * (form tema, juga mendukung `title` untuk kata kunci). Default (tanpa status, urut populer) + kata kunci tetap memakai `/?s=`.
+     */
+    override suspend fun searchFiltered(query: String, type: String, status: String, sort: String, page: Int): AnimePage {
         val q = query.trim()
         val p = page.coerceAtLeast(1)
-        val res = if (q.isEmpty()) listPage("/daftar-anime-2/", p, buildMap {
-            put("order", "popular"); if (type.isNotEmpty()) put("type", type)
-        }) else {
-            val enc = URLEncoder.encode(q, "UTF-8")
-            val url = if (p <= 1) "$baseUrl/?s=$enc" else "$baseUrl/page/$p/?s=$enc"
-            val doc = runCatching { SourceHttp.doc(url, mapOf("Referer" to "$baseUrl/")) }.getOrElse { err ->
-                if (err is ApiError && err.status == 404) return AnimePage(emptyList(), false)
-                throw err
-            }
-            AnimePage(parseCards(doc), hasNextPage(doc))
+        val order = orderOf(sort.ifEmpty { "popular" })
+        val statusArg = when (status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
+        val plain = q.isNotEmpty() && statusArg.isEmpty() && order == "popular"
+        if (!plain) {
+            val res = listPage("/daftar-anime-2/", p, listQuery(statusArg, type, order, q), ranked = order == "popular" && q.isEmpty())
+            return if (type.isEmpty()) res else AnimePage(res.items.filter { it.type.equals(type, true) }, res.next)
         }
-        val items = if (type.isEmpty()) res.items else res.items.filter { it.type.equals(type, true) }
-        return AnimePage(items, res.next)
+        val enc = URLEncoder.encode(q, "UTF-8")
+        val url = if (p <= 1) "$baseUrl/?s=$enc" else "$baseUrl/page/$p/?s=$enc"
+        val doc = runCatching { SourceHttp.doc(url, mapOf("Referer" to "$baseUrl/")) }.getOrElse { err ->
+            if (err is ApiError && err.status == 404) return AnimePage(emptyList(), false)
+            throw err
+        }
+        val items = parseCards(doc)
+        flushPosters()
+        return AnimePage(if (type.isEmpty()) items else items.filter { it.type.equals(type, true) }, hasNextPage(doc))
     }
 
     // ---------------------------------------------------------------- Jadwal
@@ -308,7 +422,9 @@ object SamehadakuSource : VideoSource {
     private fun scheduleItem(card: Element, day: Int): ScheduleItem? {
         val base = parseCard(card, forcedStatus = "Ongoing") ?: return null
         val anime = base.copy(bc = Broadcast(JP_DAYS[day], ""))
-        val m = CLOCK_RE.find(card.text())
+        // jam rilis (WIB) ada di `a.ltseps` ("00:00"); jangan cari di seluruh teks kartu karena skor "8.52" bisa terbaca sebagai jam
+        val clock = card.selectFirst(".ltseps, .data_tw")?.text().orEmpty()
+        val m = CLOCK_RE.find(clock)
         val air = m?.let {
             val min = it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
             hhmm(min) to wibDateOf(day).atStartOfDay(ZoneOffset.ofHours(7)).plusMinutes(min.toLong()).toInstant().toEpochMilli()
@@ -316,40 +432,25 @@ object SamehadakuSource : VideoSource {
         return ScheduleItem(anime, air?.first, air?.second, null)
     }
 
+    /**
+     * `/jadwal-rilis/` adalah halaman statis: ketujuh hari sudah ada di satu HTML, tiap hari satu `div.result-schedule` dengan atribut
+     * `x-show="activeDay === 'monday'"`; kartu `div.animepost` berisi `a.ltseps` (jam). Tak ada AJAX/REST.
+     */
     private suspend fun fetchFullSchedule(force: Boolean): Map<Int, List<ScheduleItem>> {
         if (!force) scheduleCached?.takeIf { System.currentTimeMillis() - scheduleCachedAt < SCHEDULE_CACHE_MS }?.let { return it }
         return scheduleLock.withLock {
             if (!force) scheduleCached?.takeIf { System.currentTimeMillis() - scheduleCachedAt < SCHEDULE_CACHE_MS }?.let { return@withLock it }
+            val doc = SourceHttp.doc("$baseUrl/jadwal-rilis/", mapOf("Referer" to "$baseUrl/"))
             val grouped = HashMap<Int, List<ScheduleItem>>()
-            val hdr = mapOf("Referer" to "$baseUrl/jadwal-rilis/")
-            // Jalur utama: AJAX tema (`action=schedule&days=monday`) per hari; jalur cadangan: halaman /jadwal-rilis/ per judul hari.
-            coroutineScope {
-                (0..6).map { d ->
-                    async {
-                        val html = runCatching {
-                            SourceHttp.get("$baseUrl/wp-admin/admin-ajax.php?action=schedule&type=schtml&days=${DAY_ARG[d]}", hdr)
-                        }.getOrNull().orEmpty()
-                        val doc = org.jsoup.Jsoup.parse(html, baseUrl)
-                        d to doc.select("div.animepost").mapNotNull { scheduleItem(it, d) }
-                    }
-                }.awaitAll().forEach { (d, l) -> grouped[d] = l }
+            for (box in doc.select("div.result-schedule")) {
+                val key = box.attr("x-show").lowercase(Locale.ROOT)
+                val d = DAY_ARG.indexOfFirst { key.contains("'$it'") || key.contains("\"$it\"") }.takeIf { it >= 0 } ?: continue
+                grouped[d] = box.select("div.animepost").mapNotNull { scheduleItem(it, d) }
             }
-            if (grouped.values.all { it.isEmpty() }) {
-                runCatching { SourceHttp.doc("$baseUrl/jadwal-rilis/", hdr) }.getOrNull()?.let { doc ->
-                    for (box in doc.select("section, div.schedulepage, div.bixbox, div.tab-pane")) {
-                        val head = box.selectFirst("h1, h2, h3")?.text()?.lowercase(Locale.ROOT).orEmpty()
-                        val d = when {
-                            "senin" in head || "monday" in head -> 1; "selasa" in head || "tuesday" in head -> 2
-                            "rabu" in head || "wednesday" in head -> 3; "kamis" in head || "thursday" in head -> 4
-                            "jumat" in head || "jum'at" in head || "friday" in head -> 5; "sabtu" in head || "saturday" in head -> 6
-                            "minggu" in head || "sunday" in head -> 0; else -> continue
-                        }
-                        grouped[d] = box.select("div.animepost").mapNotNull { scheduleItem(it, d) }
-                    }
-                }
-            }
+            flushPosters()
             val result = LinkedHashMap<Int, List<ScheduleItem>>()
             for (d in 0..DITUNDA) result[d] = sortSchedule(grouped[d].orEmpty().distinctBy { it.anime.id })
+            if (result.values.all { it.isEmpty() }) throw ApiError("Jadwal Samehadaku belum bisa dimuat.")
             scheduleCached = result
             scheduleCachedAt = System.currentTimeMillis()
             result
@@ -417,6 +518,8 @@ object SamehadakuSource : VideoSource {
 
         val cover = doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.let { fixUrl(baseUrl, it) }.orEmpty()
             .ifEmpty { imgAttr(doc.selectFirst("div[class*=aspect-] img"), baseUrl) }
+
+        rememberPoster(if (seriesPath.startsWith("/anime/")) seriesPath else reqPath, cover)
 
         val synopsis = synopsisOf(doc).ifEmpty { doc.selectFirst("meta[property=og:description]")?.attr("content")?.trim().orEmpty() }
 
@@ -522,17 +625,23 @@ object SamehadakuSource : VideoSource {
         return (IFRAME_SRC_RE.find(dec)?.groupValues?.getOrNull(1) ?: HTTP_URL_RE.find(dec)?.value)?.let(::fullEmbedUrl)
     }
 
-    private fun serverRank(name: String): Int {
-        val n = name.lowercase(Locale.ROOT)
-        return when {
-            n.contains("vidhide") -> 99
-            n.contains("ok.ru") || n.contains("okru") -> 0
+    /**
+     * Urutan: Filedon Direct -> Blogger Direct -> Direct lain (Ok.ru, YourUpload, PixelDrain, Dailymotion) ->
+     * Filedon WEB -> Blogger WEB -> WEB lain -> Mega -> VidHide.
+     */
+    private fun streamRank(s: VideoStream): Int {
+        val n = s.serverName.lowercase(Locale.ROOT)
+        val base = if (s.isEmbed) 10 else 0
+        return base + when {
+            n.contains("vidhide") -> 9
+            n.contains("filedon") -> 0
             n.contains("blogger") -> 1
-            n.contains("yourupload") -> 2
-            n.contains("pixeldrain") -> 3
-            n.contains("dailymotion") -> 4
-            n.contains("mega") -> 5
-            else -> 10
+            n.contains("mega") -> if (s.isEmbed) 8 else 2
+            n.contains("ok.ru") || n.contains("okru") -> 2
+            n.contains("yourupload") -> 3
+            n.contains("pixeldrain") -> 4
+            n.contains("dailymotion") -> 5
+            else -> if (s.isEmbed) 5 else 6
         }
     }
 
@@ -540,6 +649,7 @@ object SamehadakuSource : VideoSource {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("").removePrefix("www.")
         return when {
             host.contains("blogger", true) -> "Blogger"; host.contains("mega.nz", true) -> "Mega"
+            host.contains("filedon", true) -> "Filedon"
             host.contains("vidhide", true) -> "VidHide"; host.contains("ok.ru", true) -> "Ok.ru"
             host.contains("dailymotion", true) -> "Dailymotion"; host.contains("yourupload", true) -> "YourUpload"
             host.contains("pixeldrain", true) -> "PixelDrain"; host.isBlank() -> "Mirror"
@@ -588,12 +698,52 @@ object SamehadakuSource : VideoSource {
         listOf(VideoStream("YourUpload", "Direct", file, mapOf("Referer" to "https://www.yourupload.com/"), isEmbed = false))
     }.getOrDefault(emptyList())
 
+    /**
+     * Halaman `blogger.com/video.g?token=...` tak lagi punya `play_url`; URL video ada di atribut `data-p` pada `<c-wiz>` sebagai
+     * `["https://rrN---sn-xxx.googlevideo.com/videoplayback?expire\u003d..\u0026...",[itag]]` (HTML-escaped + `\u0026`/`\u003d`),
+     * serta salinan lain di dalam JSON `streamingData`. Kita hapus escape lalu ambil semua `googlevideo.com/videoplayback`, unik per itag.
+     * URL terikat IP peminta dan kedaluwarsa (`expire`), jadi diambil segar tiap kali.
+     */
     private suspend fun extractBlogger(url: String): List<VideoStream> = runCatching {
         val html = SourceHttp.get(url, mapOf("Referer" to "$baseUrl/"))
-        val urls = Regex(""""play_url"\s*:\s*"([^"]+)"""").findAll(html).map {
-            it.groupValues[1].replace("\\u0026", "&").replace("\\u003d", "=").replace("\\/", "/")
-        }.filter { it.startsWith("http") }.toList().distinct()
-        urls.mapIndexed { i, u -> VideoStream("Blogger", if (urls.size > 1) "Opsi ${i + 1}" else "Direct", u, mapOf("Referer" to "https://www.blogger.com/"), isEmbed = false) }
+        val text = html.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'")
+            .replace("\\u0026", "&").replace("\\u003d", "=").replace("\\u003D", "=").replace("\\/", "/")
+        val byItag = LinkedHashMap<Int, String>()
+        BLOGGER_URL_RE.findAll(text).forEach { m ->
+            val u = m.value.trimEnd('\\', ',', ']')
+            val itag = Regex("""[?&]itag=(\d+)""").find(u)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return@forEach
+            byItag.putIfAbsent(itag, u)
+        }
+        byItag.entries.map { (itag, u) ->
+            val q = when (itag) { 37, 137, 299 -> "1080p"; 22, 136, 298 -> "720p"; 59, 135, 44 -> "480p"; 18, 43, 134 -> "360p"; 17 -> "144p"; else -> "Direct" }
+            q to VideoStream("Blogger", q, u, mapOf("User-Agent" to SourceHttp.UA), isEmbed = false)
+        }.sortedByDescending { qualityRank(it.first) }.map { it.second }
+    }.getOrDefault(emptyList())
+
+    private val BLOGGER_URL_RE = Regex("""https://[^"\\\s<>]+?googlevideo\.com/videoplayback[^"\\\s<>]+""")
+
+    /**
+     * Filedon: `https://filedon.co/embed/<slug>` hanya mau dibuka dengan `Referer: https://v2.samehadaku.how/` (domain_whitelist).
+     * Halaman Inertia: `<div id="app" data-page="{json}">`; `props.url` = link R2 presigned (berlaku 1 jam), `props.files.name` memuat
+     * resolusi, `props.media.hls_url` bila ada HLS. Stream Direct tidak boleh membawa Referer (presigned), cukup User-Agent.
+     */
+    private suspend fun extractFiledon(url: String): List<VideoStream> = runCatching {
+        val slug = Regex("""filedon\.co/(?:embed|view)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val doc = SourceHttp.doc("https://filedon.co/embed/$slug", mapOf("Referer" to "$baseUrl/"))
+        val raw = doc.selectFirst("#app")?.attr("data-page").orEmpty()
+        if (raw.isEmpty()) return emptyList()
+        val props = (json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject)?.get("props") as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+        fun str(e: kotlinx.serialization.json.JsonElement?): String =
+            (e as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+        val fileUrl = str(props["url"])
+        val name = str((props["files"] as? kotlinx.serialization.json.JsonObject)?.get("name"))
+        val hls = str((props["media"] as? kotlinx.serialization.json.JsonObject)?.get("hls_url"))
+        val quality = qualityOf(name).ifEmpty { "Direct" }
+        val hdr = mapOf("User-Agent" to SourceHttp.UA)
+        buildList {
+            if (fileUrl.startsWith("http", true)) add(VideoStream("Filedon", quality, fileUrl, hdr, isEmbed = false))
+            if (hls.startsWith("http", true)) add(VideoStream("Filedon", "HLS", hls, hdr, isEmbed = false))
+        }
     }.getOrDefault(emptyList())
 
     private fun extractPixelDrain(url: String): List<VideoStream> {
@@ -610,6 +760,7 @@ object SamehadakuSource : VideoSource {
                 host.contains("yourupload", true) -> extractYourUpload(url)
                 host.contains("blogger", true) -> extractBlogger(url)
                 host.contains("pixeldrain", true) -> extractPixelDrain(url)
+                host.contains("filedon", true) -> extractFiledon(url)
                 else -> emptyList()
             }
         }.orEmpty()
@@ -661,7 +812,7 @@ object SamehadakuSource : VideoSource {
         val results = coroutineScope { embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten() }
         val seen = HashMap<String, Int>()
         return results.distinctBy { it.url }
-            .sortedWith(compareBy({ it.isEmbed }, { serverRank(it.serverName) }, { -qualityRank(it.quality) }))
+            .sortedWith(compareBy({ streamRank(it) }, { -qualityRank(it.quality) }))
             .map { s ->
                 val k = "${s.serverName}|${s.quality}"
                 val c = (seen[k] ?: 0) + 1

@@ -99,6 +99,11 @@ object SourceRegistry {
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
+    /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
+    suspend fun searchFiltered(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
+        if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
+
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
     suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()
 

@@ -335,6 +335,7 @@ object AnichinSource : VideoSource {
         val order = when (b.sort) {
             "pop", "score" -> "popular"
             "az" -> "title"
+            "za" -> "titlereverse"
             "new" -> "latest"
             else -> "update"
         }
@@ -406,6 +407,41 @@ object AnichinSource : VideoSource {
             else -> all.filter { it.type.isEmpty() || it.type.equals(type, true) }
         }
         return AnimePage(filtered, all.isNotEmpty() && hasNextPage(doc, all.size))
+    }
+
+    /**
+     * Saringan Status & Urutan untuk tab Cari (Donghua). Tanpa kata kunci: arsip `/seri/?status=ongoing|completed&type=..&order=update|latest|popular|title|titlereverse`.
+     * Dengan kata kunci (`/?s=` tak punya parameter itu): hasil disaring/diurutkan di aplikasi. Bila arsip kosong/gagal -> jatuh ke jalur itu juga.
+     */
+    override suspend fun searchFiltered(query: String, type: String, status: String, sort: String, page: Int): AnimePage {
+        val q = query.trim()
+        val order = when (sort) { "update", "latest", "popular", "title", "titlereverse" -> sort; else -> "popular" }
+        val defaults = status.isEmpty() && order == "popular"
+        if (defaults) return searchPage(query, type, page)
+        if (q.isEmpty()) {
+            val params = buildString {
+                if (status == "on") append("status=ongoing&") else if (status == "done") append("status=completed&")
+                if (type.isNotEmpty()) append("type=").append(type.lowercase(Locale.ROOT)).append('&')
+                append("order=").append(order)
+            }
+            val res = runCatching {
+                queryArchivePage(
+                    page, params, forcedStatus = when (status) { "on" -> "Ongoing"; "done" -> "Completed"; else -> null },
+                    forcedType = type.takeIf { it.isNotEmpty() }, ranked = order == "popular",
+                )
+            }.getOrNull()
+            if (res != null && res.items.isNotEmpty()) return res
+        }
+        val base = searchPage(query, type, page)
+        var l = base.items
+        if (status == "on") l = l.filter { it.airing }
+        if (status == "done") l = l.filter { !it.airing }
+        l = when (order) {
+            "title" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "titlereverse" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> l
+        }
+        return AnimePage(l, base.next)
     }
 
     // ---------------------------------------------------------------- Jadwal

@@ -76,6 +76,24 @@ interface VideoSource {
     }
 
     /**
+     * Pencarian/daftar dengan saringan jenis + status penayangan ("" | "on" | "done") + urutan
+     * ("update" | "latest" | "popular" | "title" | "titlereverse"). Bawaan: sumber yang tak punya parameter ini memakai [searchPage]
+     * lalu menyaring/mengurutkan hasil per halaman di sisi aplikasi.
+     */
+    suspend fun searchFiltered(query: String, type: String, status: String, sort: String, page: Int): AnimePage {
+        val res = searchPage(query, type, page)
+        var l = res.items
+        if (status == "on") l = l.filter { it.airing }
+        if (status == "done") l = l.filter { !it.airing }
+        l = when (sort) {
+            "title" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "titlereverse" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> l
+        }
+        return AnimePage(l, res.next)
+    }
+
+    /**
      * Jadwal seminggu dalam hari WIB 0 (Minggu)..6 + [DITUNDA], hari-hari di [order] dulu; [onDay] dipanggil tiap hari selesai.
      * Bawaan: dari [getSchedule] (hari Senin..Minggu → indeks WIB).
      */

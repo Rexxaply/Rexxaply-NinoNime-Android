@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -73,6 +75,8 @@ internal object SearchStore {
     var section by mutableStateOf(ContentCategory.ANIME)
     val query = mutableStateMapOf<ContentCategory, String>()
     val type = mutableStateMapOf<ContentCategory, String>()
+    val status = mutableStateMapOf<ContentCategory, String>()   // "" semua | on | done
+    val sort = mutableStateMapOf<ContentCategory, String>()     // update | latest | popular | title | titlereverse
     // false = daftar kartu, true = grid sampul saja; diingat walau aplikasi ditutup
     var grid by mutableStateOf(com.ninonime.app.data.Supa.prefs().getBoolean("cari_grid", false))
         private set
@@ -89,9 +93,14 @@ private fun typesOf(c: ContentCategory) =
     if (c == ContentCategory.ANIME) listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
     else listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "ONA" to "ONA")
 
-private class SearchKey(val cat: ContentCategory, val q: String, val type: String) {
-    override fun equals(other: Any?) = other is SearchKey && other.cat == cat && other.q == q && other.type == type
-    override fun hashCode() = (cat.hashCode() * 31 + q.hashCode()) * 31 + type.hashCode()
+private const val DEFAULT_SORT = "popular"
+private val STATUS_OPTS = listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed")
+private val SORT_OPTS = listOf("update" to "Update", "latest" to "Terbaru", "popular" to "Populer", "title" to "A-Z", "titlereverse" to "Z-A")
+private val PickRed = Color(0xFFE11D48)
+
+private class SearchKey(val cat: ContentCategory, val q: String, val type: String, val status: String, val sort: String) {
+    override fun equals(other: Any?) = other is SearchKey && other.cat == cat && other.q == q && other.type == type && other.status == status && other.sort == sort
+    override fun hashCode() = (((cat.hashCode() * 31 + q.hashCode()) * 31 + type.hashCode()) * 31 + status.hashCode()) * 31 + sort.hashCode()
 }
 
 /**
@@ -107,7 +116,10 @@ fun CariScreen() {
     // kata dipakai mencari setelah jeda mengetik; ganti section/jenis langsung berlaku
     var applied by remember(cat) { mutableStateOf(query.trim()) }
     LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(400); applied = query.trim() } }
-    val key = SearchKey(cat, applied, type)
+    val status = SearchStore.status[cat].orEmpty().let { v -> if (STATUS_OPTS.any { it.first == v }) v else "" }
+    val sort = SearchStore.sort[cat].orEmpty().let { v -> if (SORT_OPTS.any { it.first == v }) v else DEFAULT_SORT }
+    var filterOpen by remember { mutableStateOf(false) }
+    val key = SearchKey(cat, applied, type, status, sort)
 
     val saved = remember(key) { SearchStore.mem[key] }
     var items by remember(key) { mutableStateOf<List<Anime>?>(saved?.items) }
@@ -121,7 +133,7 @@ fun CariScreen() {
     LaunchedEffect(key, reload) {
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
-        runCatching { com.ninonime.app.data.source.SourceRegistry.searchIn(cat, applied, type, 1) }
+        runCatching { com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, 1) }
             .onSuccess { items = it.items; hasNext = it.next; page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
             .onFailure { failed = true }
     }
@@ -133,7 +145,7 @@ fun CariScreen() {
         more = true; moreFailed = false
         scope.launch {
             try {
-                val r = com.ninonime.app.data.source.SourceRegistry.searchIn(cat, applied, type, page + 1)
+                val r = com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, page + 1)
                 items = items.orEmpty() + r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
                 hasNext = r.next; page++
                 SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)
@@ -159,6 +171,12 @@ fun CariScreen() {
               Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                   MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
               }
+              // filter lengkap: Status Penayangan + Tipe + Urutkan (Terapkan / Reset)
+              val filterActive = status.isNotEmpty() || type.isNotEmpty() || sort != DEFAULT_SORT
+              Box(
+                  Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, if (filterActive) PickRed.copy(alpha = .7f) else Nn.Line, CircleShape).clickable { filterOpen = true },
+                  contentAlignment = Alignment.Center,
+              ) { Icon(NnIcons.get("filter", 2f), "Filter", tint = if (filterActive) PickRed else Nn.Soft, modifier = Modifier.size(18.dp)) }
               // ganti tampilan: daftar kartu ⇄ grid 3 kolom (sampul saja)
               Box(
                   Modifier.size(36.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { SearchStore.saveGrid(!SearchStore.grid) },
@@ -166,6 +184,10 @@ fun CariScreen() {
               ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
             }
         }
+        if (filterOpen) SearchFilterSheet(
+            cat, type, status, sort, onClose = { filterOpen = false },
+            onApply = { t, st, so -> SearchStore.type[cat] = t; SearchStore.status[cat] = st; SearchStore.sort[cat] = so; filterOpen = false },
+        )
         val l = items
         // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
         val hydrated = l?.let { MetadataCache.hydrate(it) }
@@ -196,7 +218,7 @@ fun CariScreen() {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
+                if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
                 val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
                 gridItems(shown, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
@@ -205,7 +227,7 @@ fun CariScreen() {
                 state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (applied.isEmpty()) item(key = "pop") { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
+                if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 items(hydrated ?: l.orEmpty(), key = { it.id }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
@@ -262,3 +284,45 @@ private fun ListFoot(hasNext: Boolean, loading: Boolean, failed: Boolean, onMore
 }
 
 private fun ContentCategory.label() = if (this == ContentCategory.ANIME) "anime" else "donghua"
+
+/** Lembar filter Cari: Status Penayangan, Tipe, Urutkan. Terapkan memakai semua pilihan sekaligus; Reset mengembalikan semuanya ke bawaan. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: String, sort0: String, onClose: () -> Unit, onApply: (String, String, String) -> Unit) {
+    var type by remember { mutableStateOf(type0) }
+    var status by remember { mutableStateOf(status0) }
+    var sort by remember { mutableStateOf(sort0) }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+            @Composable fun group(label: String, opts: List<Pair<String, String>>, sel: String, set: (String) -> Unit) {
+                Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    opts.forEach { (k, l) ->
+                        Text(
+                            l, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(if (sel == k) PickRed else Color(0xFF2A2E3D)).clickable { set(k) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                        )
+                    }
+                }
+            }
+            group("Status Penayangan", STATUS_OPTS, status) { status = it }
+            group("Tipe", typesOf(cat), type) { type = it }
+            group("Urutkan Berdasarkan", SORT_OPTS, sort) { sort = it }
+            Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { type = ""; status = ""; sort = DEFAULT_SORT },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Reset", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                Box(
+                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(PickRed).clickable { onApply(type, status, sort) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Terapkan", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+            }
+        }
+    }
+}
