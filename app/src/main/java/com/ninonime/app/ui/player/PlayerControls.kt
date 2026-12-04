@@ -219,7 +219,8 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         hud?.let { (side, v) ->
             Column(
                 Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp).width(60.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0x99000000)).padding(vertical = 12.dp),
+                    // warna tidak hitam murni + garis tipis: tetap terlihat di atas bilah hitam (letterbox) di tepi video, jadi isinya tak tampak keluar dari latar
+                    .background(Color(0xE61B2030)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(22.dp))
