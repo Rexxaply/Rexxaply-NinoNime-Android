@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -278,7 +279,7 @@ object PlayerHost {
         probeJob = scope.launch(Dispatchers.IO) {
             val gate = kotlinx.coroutines.sync.Semaphore(4)
             val results = list.mapIndexed { i, st ->
-                i to kotlinx.coroutines.async { gate.acquire(); try { probeOne(st) } finally { gate.release() } }
+                i to async { gate.acquire(); try { probeOne(st) } finally { gate.release() } }
             }.map { (i, d) -> i to d.await() }
             val networkUp = results.any { it.second == Probe.ALIVE || it.second == Probe.DEAD }
             val dead = results.filter { it.second == Probe.DEAD || (networkUp && it.second == Probe.NET_FAIL) }.map { it.first }
