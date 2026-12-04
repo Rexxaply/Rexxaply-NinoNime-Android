@@ -1,0 +1,563 @@
+package com.ninonime.app.data.source.nekopoi
+
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.ScheduleItem
+import com.ninonime.app.data.source.ContentDetail
+import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.VideoSource
+import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.canonicalPath
+import com.ninonime.app.data.source.canonicalSlug
+import com.ninonime.app.data.source.fixUrl
+import com.ninonime.app.data.source.genreToSlug
+import com.ninonime.app.data.source.imgAttr
+import com.ninonime.app.data.source.parseLooseDateIso
+import com.ninonime.app.data.source.stableId
+import com.ninonime.app.data.source.unpackJs
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import java.net.URLEncoder
+import java.time.DayOfWeek
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Sumber 18+ produksi dari Nekopoi (hentai 2D/3D + JAV). JANGAN dipanggil langsung: hanya lewat [SourceRegistry],
+ * yang menolak semua panggilan selama [com.ninonime.app.data.MatureMode.show] mati (tidak ada permintaan jaringan sama sekali).
+ *
+ * Semua permintaan memakai [SourceHttp] (DoH Cloudflare) + `Accept-Language: id-ID,id;q=0.9`, jadi tembus blokir DNS ISP.
+ * Alamat kanonis judul/episode disimpan di [Anime.sourceKey] / [EpInfo.key]; [Anime.id] = [stableId] atas slug kanonis itu.
+ */
+object NekopoiSource : VideoSource {
+    override val sourceId = "nekopoi"
+    override val name = "Nekopoi"
+    override val category = ContentCategory.MATURE
+    override val aliases = setOf("demo-mature")
+
+    private const val ID_OFFSET = 1_400_000_000
+    private const val MAIN_URL = "https://nekopoi.care"
+    private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
+
+    private val HEADERS = mapOf("Accept-Language" to "id-ID,id;q=0.9")
+
+    private val STYLE_URL_RE = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
+    private val DOC_TITLE_SUFFIX_RE = Regex("""\s*[-–—]\s*NekoPoi\s*$""", RegexOption.IGNORE_CASE)
+    private val EP_TAG_PREFIX_RE = Regex("""^\s*\[[^\]]*]\s*""")
+    private val SUB_INDO_SUFFIX_RE = Regex("""\s+Subtitle\s+Indonesia\s*$""", RegexOption.IGNORE_CASE)
+    private val EP_TAIL_RE = Regex("""-episode-\d+.*$""", RegexOption.IGNORE_CASE)
+    private val EP_NUMBER_RE = Regex("""(?:Episode|Ep)\s*(\d+)""", RegexOption.IGNORE_CASE)
+    private val URL_EP_NUMBER_RE = Regex("""-episode-(\d+)""", RegexOption.IGNORE_CASE)
+    private val DIGIT_RE = Regex("""(\d+)""")
+    private val HOST_RE = Regex("""^https?://([^/?#]+)""", RegexOption.IGNORE_CASE)
+    private val IMG_SRC_RE = Regex("""<img[^>]+src=["']([^"']+)""", RegexOption.IGNORE_CASE)
+
+    private val JW_SOURCE_RE = Regex("""sources\s*:\s*\[\s*\{\s*["']?file["']?\s*:\s*["']([^"']+)["']""")
+    private val M3U8_FILE_RE = Regex("""["']?file["']?\s*:\s*["'](https?://[^"']+\.m3u8[^"']*)["']""")
+    private val PASS_MD5_RE = Regex("""/pass_md5/([^/]+)/([^/\s"')]+)""")
+    private val PAGE_QUALITY_RE = Regex("""\[(\d+)[Pp]\]""")
+    private val URL_QUALITY_RE = Regex("""\b(2160|1440|1080|720|480|360|240)\b""")
+
+    private class CachedDetail(val at: Long, val detail: ContentDetail, val thumbs: Map<Int, String>)
+    private val detailCache = ConcurrentHashMap<String, CachedDetail>()
+
+    // ---------------------------------------------------------------- utilitas kartu
+
+    private fun styleImage(el: Element?): String {
+        val style = el?.attr("style").orEmpty()
+        val raw = STYLE_URL_RE.find(style)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        return if (raw.isEmpty()) "" else fixUrl(MAIN_URL, raw)
+    }
+
+    private fun cleanTitle(raw: String): String = raw
+        .replace(DOC_TITLE_SUFFIX_RE, "")
+        .replace(EP_TAG_PREFIX_RE, "")
+        .replace(SUB_INDO_SUFFIX_RE, "")
+        .trim()
+
+    private fun episodeNumber(raw: String): Int? =
+        EP_NUMBER_RE.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: URL_EP_NUMBER_RE.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+    private fun makeAnime(
+        href: String,
+        title: String,
+        cover: String,
+        type: String,
+        status: String,
+        airing: Boolean,
+        eps: Int?,
+        genres: List<String> = emptyList(),
+        synopsis: String = "",
+    ): Anime? {
+        if (href.isBlank()) return null
+        val path = canonicalPath(fixUrl(MAIN_URL, href))
+        val slug = canonicalSlug(path)
+        if (slug.isEmpty() || path == "/") return null
+        val clean = cleanTitle(title)
+        if (clean.isEmpty()) return null
+        return Anime(
+            id = stableId(ID_OFFSET, slug),
+            title = clean,
+            cover = cover,
+            eps = eps,
+            status = status,
+            airing = airing,
+            type = type,
+            genres = genres,
+            synopsis = synopsis,
+            rating = "18+",
+            category = ContentCategory.MATURE,
+            sourceId = sourceId,
+            sourceKey = path,
+        )
+    }
+
+    // ---------------------------------------------------------------- katalog
+
+    private suspend fun fetchLatest(page: Int): Pair<List<Anime>, Document> {
+        val p = page.coerceAtLeast(1)
+        val doc = SourceHttp.doc("$MAIN_URL/page/$p/", HEADERS)
+        val out = ArrayList<Anime>()
+
+        // Hentai terbaru (2D/3D): kartu seri.
+        doc.select("div.nk-hentai-grid ul li").forEach { li ->
+            val a = li.selectFirst("a.nk-series-link[href]") ?: return@forEach
+            val title = a.selectFirst("div.title")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
+            val cover = styleImage(a.selectFirst("div.nk-hentai-thumb"))
+            makeAnime(a.attr("href"), title, cover, "Hentai", "Currently Airing", true, null)?.let(out::add)
+        }
+
+        // Episode terbaru: kartu episode; tautan judul memakai halaman seri bila ada.
+        doc.select("#nk-episode-grid div.nk-post-card").forEach { card ->
+            val a = card.selectFirst("div.nk-post-meta h2 a[href]") ?: return@forEach
+            val rawTitle = a.text().trim()
+            val seriesA = card.selectFirst("div.nk-post-meta span a[href*=hentai]")
+            val href = seriesA?.attr("href")?.takeIf { it.isNotBlank() } ?: a.attr("href")
+            val path = canonicalPath(fixUrl(MAIN_URL, href))
+            val hentai = seriesA != null || path.startsWith("/hentai/")
+            val title = seriesA?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle
+            val cover = styleImage(card.selectFirst("div.nk-thumb-crop"))
+            val ep = episodeNumber(rawTitle)
+            makeAnime(
+                href = href, title = title, cover = cover,
+                type = if (hentai) "Hentai" else "JAV",
+                status = if (hentai) "Currently Airing" else "Finished Airing",
+                airing = true, eps = if (hentai) ep else 1,
+            )?.let(out::add)
+        }
+
+        // JAV terbaru: satu halaman per judul.
+        doc.select("div.nk-jav-grid ul li").forEach { li ->
+            val a = li.selectFirst("a[href]") ?: return@forEach
+            val title = li.selectFirst("div.nk-jav-meta h2")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
+            val cover = styleImage(li.selectFirst("div.nk-grid-thumb"))
+            makeAnime(a.attr("href"), title, cover, "JAV", "Finished Airing", true, 1)?.let(out::add)
+        }
+
+        return out.distinctBy { it.id } to doc
+    }
+
+    override suspend fun getLatest(page: Int): List<Anime> = fetchLatest(page).first
+
+    override suspend fun latestPage(page: Int): AnimePage {
+        val (items, doc) = fetchLatest(page)
+        val next = doc.selectFirst("nav.pagination a.next, .navigation a.next, a.next.page-numbers") != null
+        return AnimePage(items, items.isNotEmpty() && next)
+    }
+
+    override suspend fun getHot(): List<Anime> {
+        val doc = runCatching { SourceHttp.doc("$MAIN_URL/", HEADERS) }.getOrNull() ?: return emptyList()
+        val recommended = doc.select("div.nk-ticker ul li a.nk-series-link[href]").mapNotNull { a ->
+            val raw = a.attr("original-title")
+            val coverRaw = IMG_SRC_RE.find(raw)?.groupValues?.getOrNull(1).orEmpty()
+            val title = a.text().trim()
+            makeAnime(a.attr("href"), title, fixUrl(MAIN_URL, coverRaw), "Hentai", "Finished Airing", true, null)
+        }.distinctBy { it.id }.take(10)
+        return recommended.ifEmpty { getLatest(1).take(10) }
+    }
+
+    /** Nekopoi tidak punya arsip "tamat" terpisah; aman mengembalikan kosong. */
+    override suspend fun getCompleted(page: Int): List<Anime> = emptyList()
+
+    /** JAV berperilaku sebagai film sekali tayang. */
+    override suspend fun getMovies(page: Int): List<Anime> = getLatest(page).filter { it.type == "JAV" }
+
+    override suspend fun getByGenre(genre: String, page: Int): List<Anime> {
+        val slug = genreToSlug(genre)
+        if (slug.isEmpty()) return emptyList()
+        val p = page.coerceAtLeast(1)
+        val url = if (p <= 1) "$MAIN_URL/genres/$slug/" else "$MAIN_URL/genres/$slug/page/$p/"
+        val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull() ?: return emptyList()
+        return parseSearchItems(doc)
+    }
+
+    override suspend fun search(query: String, page: Int): List<Anime> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val encoded = URLEncoder.encode(q, "UTF-8")
+        val p = page.coerceAtLeast(1)
+        val doc = runCatching { SourceHttp.doc("$MAIN_URL/search/$encoded/page/$p/", HEADERS) }.getOrNull()
+            ?: return emptyList()
+        return parseSearchItems(doc)
+    }
+
+    private fun parseSearchItems(doc: Element): List<Anime> = doc.select("a.nk-search-item[href]").mapNotNull { a ->
+        val href = a.attr("href").trim()
+        if (href.isEmpty()) return@mapNotNull null
+        val title = a.selectFirst("div.nk-search-info h2")?.text()?.trim().orEmpty()
+        if (title.isEmpty()) return@mapNotNull null
+        val cover = styleImage(a.selectFirst("div.nk-search-thumb"))
+        val path = canonicalPath(fixUrl(MAIN_URL, href))
+        val type = if (path.startsWith("/hentai/")) "Hentai" else ""
+        val genres = a.selectFirst(".nk-search-genres")?.text().orEmpty()
+            .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val synopsis = a.selectFirst(".nk-search-desc")?.text()?.trim().orEmpty()
+        makeAnime(href, title, cover, type, "Currently Airing", true, episodeNumber(title), genres, synopsis)
+    }.distinctBy { it.id }
+
+    /** 18+ tidak pernah masuk Jadwal. */
+    override suspend fun getSchedule(): Map<DayOfWeek, List<ScheduleItem>> = emptyMap()
+
+    // ---------------------------------------------------------------- detail & episode
+
+    private fun parseEpisodeCards(doc: Element): List<Pair<EpInfo, String>> =
+        doc.select("div.nk-episode-grid ul li a.nk-episode-card").mapIndexedNotNull { idx, a ->
+            val href = a.attr("href").trim()
+            if (href.isEmpty()) return@mapIndexedNotNull null
+            val rawTitle = a.selectFirst(".nk-episode-card-title")?.text()?.trim().orEmpty()
+                .ifBlank { a.selectFirst("span.nk-episode-badge")?.text()?.trim().orEmpty() }
+            val key = canonicalPath(fixUrl(MAIN_URL, href))
+            val n = episodeNumber(rawTitle)
+                ?: episodeNumber(key)
+                ?: (idx + 1)
+            val aired = parseLooseDateIso(a.selectFirst(".nk-episode-card-date")?.text().orEmpty())
+            val thumb = styleImage(a.selectFirst(".nk-episode-card-thumb"))
+            EpInfo(n = n, title = cleanTitle(rawTitle).ifEmpty { "Episode $n" }, aired = aired, filler = false, key = key) to thumb
+        }
+
+    /**
+     * Kandidat URL seri dari URL episode: buang `-episode-N...` lalu kupas prefiks `uncensored-`, `4k-`, `hd-`, `uncut-`, `batch-`.
+     * Dipakai saat halaman episode tidak memuat daftar episode.
+     */
+    private fun deriveSeriesUrls(episodeUrl: String): List<String> {
+        val slug = episodeUrl.trim().substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+        val match = EP_TAIL_RE.find(slug) ?: return emptyList()
+        val candidates = ArrayList<String>()
+        var base = slug.substring(0, match.range.first)
+        candidates.add(base)
+        while (true) {
+            val prefix = listOf("uncensored-", "4k-", "hd-", "uncut-", "batch-")
+                .firstOrNull { base.startsWith(it, ignoreCase = true) } ?: break
+            base = base.substring(prefix.length)
+            candidates.add(base)
+        }
+        return candidates.filter { it.isNotBlank() }.distinct().map { "$MAIN_URL/$it/" }
+    }
+
+    private fun metaValue(doc: Document, vararg keys: String): String {
+        for (li in doc.select(".nk-series-meta-list li")) {
+            val label = li.selectFirst("b")?.text()?.trim()?.trimEnd(':') ?: continue
+            if (keys.any { label.equals(it, ignoreCase = true) }) {
+                val text = li.text().trim()
+                return if (text.contains(':')) text.substringAfter(':').trim() else ""
+            }
+        }
+        return ""
+    }
+
+    private fun detailTitle(doc: Document): String {
+        doc.selectFirst(".nk-series-synopsis b")?.text()?.trim()?.takeIf { it.isNotEmpty() }?.let { return cleanTitle(it) }
+        doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("Informasi Anime", true) }
+            ?.let { return cleanTitle(it) }
+        return cleanTitle(doc.title())
+    }
+
+    private fun buildDetail(
+        doc: Document,
+        seriesPath: String,
+        episodes: List<EpInfo>,
+    ): ContentDetail {
+        val title = detailTitle(doc)
+        val alt = metaValue(doc, "Judul Jepang", "Japanese Title")
+
+        val cover = styleImage(doc.selectFirst(".nk-series-poster"))
+            .ifEmpty { imgAttr(doc.selectFirst("div.nk-featured-img img"), MAIN_URL) }
+            .ifEmpty {
+                doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { fixUrl(MAIN_URL, it) }.orEmpty()
+            }
+
+        val synopsisParagraphs = doc.select(".nk-series-synopsis p").map { it.text().trim() }.filter { it.isNotEmpty() }
+        val synopsis = if (synopsisParagraphs.isNotEmpty()) synopsisParagraphs.joinToString("\n\n")
+        else doc.selectFirst("div.nk-post-body div.konten, div.nk-post-body p")?.text()?.trim().orEmpty()
+
+        val genres = doc.select(".nk-series-meta-list a[href*=genres]")
+            .mapNotNull { it.text().trim().ifBlank { null } }
+            .distinct()
+
+        val statusRaw = metaValue(doc, "Status")
+        val finished = listOf("completed", "tamat", "finished", "end").any { statusRaw.contains(it, true) }
+        val upcoming = listOf("upcoming", "not yet", "segera", "hiatus").any { statusRaw.contains(it, true) }
+        val status = when {
+            finished -> "Finished Airing"
+            upcoming -> "Not yet aired"
+            statusRaw.isNotEmpty() -> "Currently Airing"
+            episodes.size > 1 -> "Currently Airing"
+            else -> "Finished Airing"
+        }
+        val airing = status == "Currently Airing"
+
+        val type = metaValue(doc, "Jenis", "Tipe", "Type")
+            .ifEmpty { if (seriesPath.startsWith("/hentai/")) "Hentai" else "JAV" }
+
+        val airedRaw = metaValue(doc, "Tayang", "Released", "Tanggal rilis")
+        val fromIso = parseLooseDateIso(airedRaw)
+        val year = Regex("""\b(19\d{2}|20\d{2})\b""").find(airedRaw)?.value?.toIntOrNull()
+
+        val studios = metaValue(doc, "Produser", "Studio").split(',')
+            .map { it.trim() }.filter { it.isNotEmpty() }
+
+        val duration = metaValue(doc, "Durasi", "Duration")
+        val score = Regex("""\d+(?:\.\d+)?""").find(metaValue(doc, "Skor", "Score").replace(',', '.'))
+            ?.value?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
+        val plannedEps = DIGIT_RE.find(metaValue(doc, "Episode", "Episodes"))?.value?.toIntOrNull()
+
+        val anime = Anime(
+            id = stableId(ID_OFFSET, seriesPath),
+            title = title,
+            alt = alt,
+            cover = cover,
+            score = score,
+            eps = episodes.size.takeIf { it > 0 } ?: plannedEps,
+            status = status,
+            airing = airing,
+            type = type,
+            year = year,
+            rating = "18+",
+            duration = duration,
+            studios = studios,
+            genres = genres,
+            synopsis = synopsis,
+            from = fromIso,
+            category = ContentCategory.MATURE,
+            sourceId = sourceId,
+            sourceKey = seriesPath,
+        )
+        return ContentDetail(anime, episodes)
+    }
+
+    private suspend fun loadDetail(sourceKey: String): CachedDetail {
+        val reqPath = canonicalPath(sourceKey)
+        val now = System.currentTimeMillis()
+        detailCache[reqPath]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
+
+        val pageUrl = fixUrl(MAIN_URL, sourceKey)
+        val doc = SourceHttp.doc(pageUrl, HEADERS)
+
+        var seriesDoc = doc
+        var seriesPath = reqPath
+        var episodePairs = parseEpisodeCards(doc)
+
+        if (episodePairs.isEmpty()) {
+            val candidates = LinkedHashSet<String>()
+            doc.selectFirst("a.nk-player-series[href]")?.attr("href")?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { candidates += fixUrl(MAIN_URL, it) }
+            candidates += deriveSeriesUrls(pageUrl)
+            candidates -= pageUrl
+            for (candidate in candidates) {
+                if (canonicalPath(candidate) == reqPath) continue
+                val seriesPage = runCatching { SourceHttp.doc(candidate, HEADERS) }.getOrNull() ?: continue
+                val parsed = parseEpisodeCards(seriesPage)
+                if (parsed.isNotEmpty()) {
+                    seriesDoc = seriesPage
+                    seriesPath = canonicalPath(candidate)
+                    episodePairs = parsed
+                    break
+                }
+            }
+        }
+
+        if (episodePairs.isEmpty()) {
+            // Judul JAV / film satu halaman: satu "episode" yang menunjuk halaman itu sendiri.
+            val title = detailTitle(doc)
+            episodePairs = listOf(EpInfo(1, title, "", false, reqPath) to "")
+        }
+
+        val ordered = if (episodePairs.map { it.first.n }.distinct().size == episodePairs.size) {
+            episodePairs.sortedBy { it.first.n }
+        } else {
+            episodePairs
+        }
+        val episodes = ordered.map { it.first }.distinctBy { it.key }
+        val thumbs = HashMap<Int, String>()
+        ordered.forEach { (ep, thumb) -> if (thumb.isNotEmpty() && ep.n !in thumbs) thumbs[ep.n] = thumb }
+
+        val detail = buildDetail(seriesDoc, seriesPath, episodes)
+        val cached = CachedDetail(now, detail, thumbs)
+        detailCache[reqPath] = cached
+        if (seriesPath != reqPath) detailCache[seriesPath] = cached
+        return cached
+    }
+
+    override suspend fun getDetail(sourceKey: String): ContentDetail = loadDetail(sourceKey).detail
+
+    override suspend fun getInfo(sourceKey: String): Anime = loadDetail(sourceKey).detail.anime
+
+    override suspend fun getEpisodes(sourceKey: String): List<EpInfo> = loadDetail(sourceKey).detail.episodes
+
+    override suspend fun episodeThumbs(sourceKey: String): Map<Int, String> = loadDetail(sourceKey).thumbs
+
+    // ---------------------------------------------------------------- stream & extractor
+
+    private fun fullEmbedUrl(raw: String): String {
+        val u = raw.trim()
+        return when {
+            u.startsWith("//") -> "https:$u"
+            u.startsWith("http://", true) || u.startsWith("https://", true) -> u
+            u.isEmpty() -> ""
+            else -> fixUrl(MAIN_URL, u)
+        }
+    }
+
+    private fun hostOf(url: String): String =
+        HOST_RE.find(url)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT).orEmpty()
+
+    private fun hostLabel(url: String): String {
+        val host = hostOf(url).removePrefix("www.")
+        val label = when {
+            host.contains("vidara") -> "Vidara"
+            host.contains("playmogo") -> "Playmogo"
+            host.contains("streampoi") -> "Streampoi"
+            host.contains("dood") -> "Doodstream"
+            host.contains("filemoon") -> "Filemoon"
+            host.contains("streamtape") -> "Streamtape"
+            host.contains("mixdrop") -> "MixDrop"
+            host.contains("ok.ru") -> "Ok.ru"
+            else -> host.substringBefore('.').replaceFirstChar { it.titlecase(Locale.ROOT) }
+        }
+        return label.ifBlank { "Web" }
+    }
+
+    /** Playmogo/Dood: `/pass_md5/...` → alamat video langsung (ExoPlayer). */
+    private suspend fun extractPlaymogo(embedUrl: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        val passMd5 = PASS_MD5_RE.find(html) ?: return emptyList()
+        val embedOrigin = hostOf(embedUrl).let { if (it.isEmpty()) "" else "https://$it" }
+        val videoBase = runCatching {
+            SourceHttp.get("https://playmogo.com${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl)).trim()
+        }.getOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: runCatching {
+                SourceHttp.get("$embedOrigin${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl)).trim()
+            }.getOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: return emptyList()
+
+        val token = passMd5.groupValues[2]
+        val expiry = (System.currentTimeMillis() + 86_400_000L).toString()
+        val videoUrl = if (videoBase.endsWith("~")) "$videoBase$token?token=$token&expiry=$expiry" else videoBase
+        if (!videoUrl.startsWith("http", ignoreCase = true)) return emptyList()
+
+        val pageQuality = PAGE_QUALITY_RE.find(html)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val quality = if (pageQuality > 0) "${pageQuality}p"
+        else URL_QUALITY_RE.find(videoUrl)?.value?.let { "${it}p" } ?: "Otomatis"
+
+        listOf(
+            VideoStream(
+                serverName = "Playmogo",
+                quality = quality,
+                url = videoUrl,
+                headers = mapOf("Referer" to "https://playmogo.com", "Origin" to "https://playmogo.com"),
+                isEmbed = false,
+            ),
+        )
+    }.getOrDefault(emptyList())
+
+    /** Streampoi/XFileSharing: `sources: [{file: "...m3u8"}]` di HTML mentah atau JS terpaket. */
+    private suspend fun extractStreampoi(embedUrl: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        val texts = listOfNotNull(unpackJs(html), html)
+        val fileUrl = texts.firstNotNullOfOrNull { text ->
+            val t = text.replace("\\/", "/")
+            JW_SOURCE_RE.find(t)?.groupValues?.getOrNull(1)
+                ?: M3U8_FILE_RE.find(t)?.groupValues?.getOrNull(1)
+        } ?: return emptyList()
+
+        val full = fixUrl(embedUrl, fileUrl.replace("\\/", "/"))
+        if (!full.startsWith("http", ignoreCase = true)) return emptyList()
+
+        listOf(
+            VideoStream(
+                serverName = "Streampoi",
+                quality = "HLS",
+                url = full,
+                headers = mapOf("Referer" to embedUrl, "Origin" to "https://streampoi.com"),
+                isEmbed = false,
+            ),
+        )
+    }.getOrDefault(emptyList())
+
+    private fun fallbackStream(embedUrl: String, pageUrl: String): VideoStream = VideoStream(
+        serverName = hostLabel(embedUrl),
+        quality = "Web",
+        url = embedUrl,
+        headers = mapOf("Referer" to pageUrl),
+        isEmbed = true,
+    )
+
+    private suspend fun extractEmbed(embedUrl: String, pageUrl: String): List<VideoStream> {
+        val host = hostOf(embedUrl)
+        val direct = when {
+            host.contains("playmogo") || host.contains("dood") -> extractPlaymogo(embedUrl)
+            host.contains("streampoi") -> extractStreampoi(embedUrl)
+            else -> emptyList()
+        }
+        return direct.ifEmpty { listOf(fallbackStream(embedUrl, pageUrl)) }
+    }
+
+    override suspend fun getStreams(episodeKey: String): List<VideoStream> {
+        val pageUrl = fixUrl(MAIN_URL, episodeKey)
+        val doc = SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+
+        val embeds = LinkedHashMap<String, String>()
+        doc.select("div.nk-player-frame iframe, div.player-embed iframe, div.tab-content iframe, iframe[src]").forEach { iframe ->
+            val raw = iframe.attr("src").trim().takeIf { it.isNotEmpty() && !it.startsWith("about:", true) }
+                ?: iframe.attr("data-src").trim()
+            val url = fullEmbedUrl(raw)
+            if (url.isEmpty() || url.contains("discord.com") || url.contains("discordapp.com")) return@forEach
+            embeds.putIfAbsent(url, hostLabel(url))
+        }
+
+        val direct = doc.select("video source[src]").mapNotNull { source ->
+            val src = fullEmbedUrl(source.attr("src"))
+            if (src.isEmpty()) null else VideoStream(
+                serverName = name,
+                quality = URL_QUALITY_RE.find(src)?.value?.let { "${it}p" } ?: "Video",
+                url = src,
+                headers = mapOf("Referer" to "$MAIN_URL/"),
+                isEmbed = false,
+            )
+        }
+
+        val extracted = if (embeds.isEmpty()) emptyList() else coroutineScope {
+            embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
+        }
+
+        val results = (direct + extracted)
+            .distinctBy { it.url }
+            .sortedBy { it.isEmbed }
+
+        if (results.isEmpty()) return listOf(fallbackStream(pageUrl, pageUrl))
+
+        val seenNames = HashMap<String, Int>()
+        return results.map { s ->
+            val count = (seenNames[s.serverName] ?: 0) + 1
+            seenNames[s.serverName] = count
+            if (count == 1) s else s.copy(serverName = "${s.serverName} #$count")
+        }
+    }
+}
