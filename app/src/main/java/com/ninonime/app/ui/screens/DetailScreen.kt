@@ -48,6 +48,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -264,14 +266,17 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
 private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean, loading: Boolean = false) {
     // tinggi hero dijaga mulus: selagi info lengkap dimuat, baris yang belum ada diberi penanda kosong supaya latar tidak "turun" saat data tiba
     Box(Modifier.fillMaxWidth().clipToBounds().animateContentSize(tween(260))) {
+        // hanya gambar yang bergeser/membesar (parallax kuat: latar hanya bergerak ±15% dari kecepatan gulir); gradasi pelebur di bawah TIDAK ikut diskala,
+        // supaya ujung bawah hero selalu tepat menyatu dengan warna halaman (tanpa garis tepi)
         Backdrop(
             a, Modifier.matchParentSize().graphicsLayer {
                 val o = off()
-                translationY = o * 0.6f
-                val z = 1.22f + (o / 1400f).coerceIn(0f, 0.12f)
+                translationY = o * 0.85f
+                val z = 1.3f + (o / 900f).coerceIn(0f, 0.22f)
                 scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0.5f, 0f)
             },
         )
+        Box(Modifier.matchParentSize().background(HERO_FADE))
         Column(
             Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = top + 70.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -315,19 +320,23 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
     }
 }
 
-/** Sampul diminta dalam ukuran sangat kecil lalu direntangkan → buram alami di semua versi Android (tanpa RenderEffect). */
+/** Gradasi halus ke warna halaman: gelap merata di atas, lalu melebur lewat banyak titik berhenti (kurva mulus) sehingga tidak ada garis tepi. */
+private val HERO_FADE = Brush.verticalGradient(
+    0.00f to Color(0xA60B1018), 0.35f to Color(0xB80B1018), 0.55f to Color(0xC80B1018),
+    0.68f to Color(0xDB0B1018), 0.78f to Nn.Bg.copy(alpha = 0.92f), 0.88f to Nn.Bg.copy(alpha = 0.985f), 1.00f to Nn.Bg,
+)
+
+/** Sampul buram sungguhan: diminta kecil lalu diberi blur (Android 12+ lewat RenderEffect; di bawahnya tetap buram karena ukuran kecil). */
 @Composable
 private fun Backdrop(a: Anime, modifier: Modifier) {
     val ctx = LocalContext.current
     val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else a.cover.ifEmpty { null }
     Box(modifier.background(Nn.S1)) {
         if (model != null) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(model).size(24, 34).build(), contentDescription = null,
-            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Low,
+            model = ImageRequest.Builder(ctx).data(model).size(48, 68).build(), contentDescription = null,
+            modifier = Modifier.fillMaxSize().blur(22.dp, BlurredEdgeTreatment.Unbounded), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Low,
             colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) }),
         )
-        // gelapkan (±38% terang, seperti web) lalu melebur ke latar halaman di bagian bawah
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB80B1018), 0.55f to Color(0xC20B1018), 1f to Nn.Bg)))
     }
 }
 
