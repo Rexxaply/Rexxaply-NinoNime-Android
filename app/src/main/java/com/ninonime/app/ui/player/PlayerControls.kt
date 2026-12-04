@@ -120,6 +120,13 @@ private fun Seek5(forward: Boolean, onClick: () -> Unit) =
  * Kendali di atas video (mode FULL & layar penuh). Ketuk video = tampil/sembunyi; hilang sendiri 3,5 dtk saat diputar.
  * Stream embed hanya mendapat bilah atas (pemutar web punya kendalinya sendiri; layar di bawahnya tetap bisa disentuh).
  */
+/** Lepas pengaturan kecerahan khusus jendela (nilai -1 = ikuti sistem) supaya bilah status/pengaturan cepat bisa mengubahnya lagi. */
+private fun releaseBrightness(act: android.app.Activity?) {
+    val w = act?.window ?: return
+    if (w.attributes.screenBrightness != android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        w.attributes = w.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+}
+
 @Composable
 internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     val embed = PlayerHost.isEmbed
@@ -133,9 +140,10 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
     val act = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
     val am = remember(ctx) { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var dimmed by remember { mutableStateOf(false) }
-    // kembalikan kecerahan sistem saat keluar layar penuh / pemutar ditutup
+    // kembalikan kecerahan ke kendali sistem (bilah status bisa mengatur lagi) saat keluar layar penuh / pemutar ditutup
+    LaunchedEffect(full) { if (!full) releaseBrightness(act) }
     androidx.compose.runtime.DisposableEffect(full, act) {
-        onDispose { if (dimmed) act?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }; dimmed = false }
+        onDispose { releaseBrightness(act); dimmed = false }
     }
 
     if (embed) {
@@ -164,14 +172,16 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
             var side = 1; var v = 0f
             detectVerticalDragGestures(
                 onDragStart = { o ->
-                    side = if (o.x < size.width / 2f) -1 else 1
-                    v = if (side < 0) {
+                    // batas aman: tarikan dari tepi atas (bilah status) atau tepi bawah (navigasi) tidak mengubah kecerahan/volume
+                    side = if (o.y < 56.dp.toPx() || o.y > size.height - 32.dp.toPx()) 0 else if (o.x < size.width / 2f) -1 else 1
+                    v = if (side == 0) 0f else if (side < 0) {
                         val cur = act?.window?.attributes?.screenBrightness ?: -1f
                         if (cur >= 0f) cur else (android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
                     } else am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 },
                 onDragEnd = { hudTick++ }, onDragCancel = { hudTick++ },
                 onVerticalDrag = { change, dy ->
+                    if (side == 0) return@detectVerticalDragGestures
                     change.consume()
                     v = (v - dy / (size.height * 0.75f)).coerceIn(0f, 1f)
                     if (side < 0) {
@@ -208,15 +218,19 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit) {
         }
         hud?.let { (side, v) ->
             Column(
-                Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 44.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp).width(60.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x99000000)).padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(22.dp))
                 Box(Modifier.width(6.dp).height(110.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF)), contentAlignment = Alignment.BottomCenter) {
                     Box(Modifier.fillMaxWidth().fillMaxHeight(v).background(Nn.Gold))
                 }
-                Text("${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
