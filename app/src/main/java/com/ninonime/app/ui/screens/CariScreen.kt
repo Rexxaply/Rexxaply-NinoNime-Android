@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.airLabel
 import com.ninonime.app.data.airShort
@@ -101,7 +102,8 @@ private class SearchKey(val cat: ContentCategory, val q: String, val type: Strin
 fun CariScreen() {
     val cat = SearchStore.section
     val query = SearchStore.query[cat].orEmpty()
-    val type = SearchStore.type[cat].orEmpty()
+    val type = SearchStore.type[cat].orEmpty().let { t -> if (typesOf(cat).any { it.first == t }) t else "" }
+    LaunchedEffect(cat, type) { if (SearchStore.type[cat].orEmpty() != type) SearchStore.type[cat] = type }      // filter yang tak ada di tab ini kembali ke Semua
     // kata dipakai mencari setelah jeda mengetik; ganti section/jenis langsung berlaku
     var applied by remember(cat) { mutableStateOf(query.trim()) }
     LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(400); applied = query.trim() } }
@@ -165,6 +167,9 @@ fun CariScreen() {
             }
         }
         val l = items
+        // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
+        val hydrated = l?.let { MetadataCache.hydrate(it) }
+        LaunchedEffect(l?.size, SearchStore.grid) { if (l != null && !SearchStore.grid) MetadataCache.enrichInBackground(l) }
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
         val lState = androidx.compose.foundation.lazy.rememberLazyListState(p0.first, p0.second)
@@ -201,7 +206,7 @@ fun CariScreen() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text("Terpopuler", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items(l, key = { it.id }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                items(hydrated ?: l.orEmpty(), key = { it.id }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
         }

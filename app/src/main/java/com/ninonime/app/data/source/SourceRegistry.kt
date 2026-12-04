@@ -118,7 +118,15 @@ object SourceRegistry {
         MetadataCache.put(item)
         return item
     }
-    suspend fun episodes(a: Anime): List<EpInfo> = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
+    suspend fun episodes(a: Anime): List<EpInfo> {
+        val eps = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
+        // label episode "END/TAMAT/[FINAL]" lebih dipercaya daripada status Ongoing dari sumber; diperbarui di cache tanpa request tambahan
+        if (hasEndEpisodeMarker(eps) && (a.category != ContentCategory.MATURE || MatureMode.show)) {
+            val base = MetadataCache.get(a.id) ?: a
+            if (base.airing || !base.status.contains("finished", true)) MetadataCache.put(base.copy(airing = false, status = "Finished Airing"))
+        }
+        return eps
+    }
     suspend fun thumbs(a: Anime): Map<Int, String> = sourceFor(a.id, a.category, a.sourceId).episodeThumbs(keyOf(a))
     suspend fun related(a: Anime): List<Anime> = sourceFor(a.id, a.category, a.sourceId).related(keyOf(a))
 

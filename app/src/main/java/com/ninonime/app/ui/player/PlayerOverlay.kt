@@ -281,7 +281,13 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
     var serverSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
     // tablet memecahnya jadi dua: header (kiri, di bawah video) dan list (kanan); HP memakai keduanya dalam satu kolom
-    Column(modifier.padding(horizontal = if (header && list) 18.dp else 0.dp)) {
+    // tablet: kolom kiri (header saja, di bawah video) digulir penuh; HP tetap, karena daftar episode di bawahnya yang menggulir
+    val scrollAll = header && !list
+    Column(
+        modifier
+            .then(if (scrollAll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(start = if (header && list) 18.dp else 0.dp, end = if (header && list) 18.dp else 0.dp, bottom = if (scrollAll) 24.dp else 0.dp),
+    ) {
         if (header) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -295,7 +301,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
         val syn = a.synopsis.ifBlank { com.ninonime.app.data.AnimeCache.get(a.id)?.synopsis.orEmpty() }.trim()
-        if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (isWideWindow()) 300.dp else 170.dp)
+        if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (scrollAll) null else 170.dp)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EpisodeLike(a, PlayerHost.episode)
             Chip(PIcons.get("server"), PlayerHost.stream?.serverName ?: "Server", Modifier.weight(1f)) { serverSheet = true }
@@ -349,11 +355,11 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
  * Saat terbuka, tinggi dibatasi [maxOpen] dan isinya bisa digulir, supaya daftar episode di bawahnya tidak terdorong habis.
  */
 @Composable
-private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp) {
+private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp?) {
     var open by remember(key) { mutableStateOf(false) }
     var cut by remember(key, text) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).animateContentSize()) {
-        Box(if (open) Modifier.heightIn(max = maxOpen).verticalScroll(rememberScrollState()) else Modifier) {
+        Box(if (open && maxOpen != null) Modifier.heightIn(max = maxOpen).verticalScroll(rememberScrollState()) else Modifier) {
             Text(
                 text, fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu,
                 maxLines = if (open) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,

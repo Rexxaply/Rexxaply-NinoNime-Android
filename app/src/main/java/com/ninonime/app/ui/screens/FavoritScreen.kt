@@ -169,9 +169,10 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
 
     // satu baris data per anime: Anime lengkap bila sudah ada di cache, ringkasan episodenya, dan keadaan tayangnya
     class Row(val s: SavedItem, val a: Anime, val ep: EpSummary?, val air: AirState?)
-    val rows = remember(all, tick) {
+    val metaV = com.ninonime.app.data.source.MetadataCache.version      // status baru dari Info/Beranda/Cari langsung memindah grup
+    val rows = remember(all, tick, metaV) {
         all.orEmpty().map { s ->
-            val full = AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() }
+            val full = (com.ninonime.app.data.source.MetadataCache.get(s.id)?.takeIf { it.status.isNotEmpty() } ?: AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() })
             val a = full ?: s.anime
             Row(s, a, full?.let { episodeSummary(it) }, Library.airOf(s))
         }

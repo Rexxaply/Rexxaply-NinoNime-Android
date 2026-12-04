@@ -127,7 +127,7 @@ object Social {
             if (notify != null) put("p_notify", notify)
             if (extra) {
                 put("p_category", a.category.name); put("p_source", a.sourceId)
-                airState(a).takeIf { a.status.isNotEmpty() }?.let { put("p_air", it.name) }
+                Library.libraryAir(a)?.let { put("p_air", it.name) }
                 if (key) put("p_source_key", com.ninonime.app.data.source.SourceRegistry.keyOf(a))
             }
         }

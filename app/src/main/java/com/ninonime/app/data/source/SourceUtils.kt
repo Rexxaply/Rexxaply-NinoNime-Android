@@ -342,3 +342,18 @@ internal fun parseLooseDateIso(raw: String): String {
     }
     return ""
 }
+
+
+/**
+ * Penanda akhir episode yang jelas: kata utuh END / TAMAT ("[END]", "- END", "Episode 13 END"), "[FINAL]" / "(FINAL)", atau FINAL di ujung teks.
+ * "Final Battle", "Final Exam", Legend, Friend, Weekend, Ending, Endless tidak cocok.
+ */
+private val END_MARKER = Regex(
+    """(?<![\p{L}\p{N}])(end|tamat)(?![\p{L}\p{N}])|[\[(]\s*final\s*[\])]|(?<![\p{L}\p{N}])final\s*${'$'}""",
+    RegexOption.IGNORE_CASE,
+)
+
+fun hasEndEpisodeMarker(text: String): Boolean = END_MARKER.containsMatchIn(text)
+
+/** True bila ada episode yang labelnya menandai tamat (judul episode atau nomornya). */
+fun hasEndEpisodeMarker(episodes: List<com.ninonime.app.data.EpInfo>): Boolean = episodes.any { hasEndEpisodeMarker(it.title) }

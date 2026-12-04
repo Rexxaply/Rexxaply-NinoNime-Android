@@ -164,15 +164,16 @@ fun JadwalScreen() {
     val only = ScheduleStore.onlySaved
     val saved = ScheduleStore.savedIds
     val snap = ScheduleCache.items.toMap()
+    val metaV = com.ninonime.app.data.source.MetadataCache.version      // judul yang ketahuan Tamat belakangan ikut hilang dari Jadwal
     val states = ScheduleStore.state.toMap()
     // bagian Ditunda hanya ada bila ada isinya (setelah disaring Tersimpan)
     val hasDelayed = ScheduleSources.all.any { src -> snap["$src|$DITUNDA"].orEmpty().any { !only || saved?.contains(it.anime.id) == true } }
     val lastDay = if (hasDelayed) DITUNDA else ORDER.last()
-    val rows = remember(snap, states, only, saved, today, nowMs / 60_000, hasDelayed) {
+    val rows = remember(snap, states, only, saved, today, nowMs / 60_000, hasDelayed, metaV) {
         buildList<Row_> {
             for (d in ORDER + if (hasDelayed) listOf(DITUNDA) else emptyList()) {
                 // gabungan semua sumber untuk hari ini; null = belum ada satu pun sumber yang punya data hari ini
-                val raw = ScheduleSources.all.mapNotNull { snap["$it|$d"] }.takeIf { it.isNotEmpty() }?.flatten()?.distinctBy { it.anime.id }?.let { sortSchedule(it) }
+                val raw = ScheduleSources.all.mapNotNull { snap["$it|$d"] }.takeIf { it.isNotEmpty() }?.flatten()?.distinctBy { it.anime.id }?.filterNot { isFinished(it.anime) }?.let { sortSchedule(it) }
                 val l = raw?.filter { !only || saved?.contains(it.anime.id) == true }
                 add(Row_.Head(d, l?.size))
                 when {
@@ -209,6 +210,8 @@ fun JadwalScreen() {
         }
     }
     var jumping by remember { mutableStateOf<Int?>(null) }
+    var scrollToken by remember { mutableIntStateOf(0) }
+    var jumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pinned by remember { mutableStateOf<Int?>(null) }          // hari yang baru diketuk di bilah; dilepas begitu pengguna menggulir sendiri
     // hari yang terlihat = hari pemilik baris teratas; sudah mentok di dasar → hari terakhir (Minggu), walau bagiannya pendek dan judul Sabtu masih di atas
     val viewDay by remember(rows, lastDay) {
@@ -216,6 +219,10 @@ fun JadwalScreen() {
             if (list.firstVisibleItemIndex > 0 && !list.canScrollForward) lastDay
             else rows.getOrNull(list.firstVisibleItemIndex)?.day ?: today
         }
+    }
+    // jari mulai menggeser: batalkan lompatan, lepas kunci sorotan seketika
+    LaunchedEffect(list) {
+        list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) { jumpJob?.cancel(); scrollToken++; jumping = null; pinned = null } }
     }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress && jumping == null) pinned = null }
     // daftar hari hanya ada bila tidak sedang menampilkan pesan Tersimpan kosong / memuat / galat; selain itu bilah tidak perlu bergerak
@@ -236,7 +243,13 @@ fun JadwalScreen() {
     fun goDay(d: Int) {
         if (!listShown) return
         val i = headIndex[d] ?: return
-        scope.launch { jumping = d; list.animateScrollToItem(i); pinned = d; jumping = null }
+        jumpJob?.cancel()
+        val token = ++scrollToken
+        jumpJob = scope.launch {
+            jumping = d
+            try { list.animateScrollToItem(i); if (scrollToken == token) pinned = d }       // dibatalkan (jari menggeser / animasi diganti) → pinned tidak dipasang
+            finally { if (scrollToken == token) jumping = null }                              // hanya ketukan terbaru yang melepas kunci
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -481,4 +494,11 @@ private fun countdown(ts: Long, now: Long): String? {
     if (m <= 0) return null
     val d = m / 1440; val h = (m % 1440) / 60; val mm = m % 60
     return when { d > 0 -> "${d}hr ${h}j lagi"; h > 0 -> "${h}j ${mm}m lagi"; else -> "${mm}m lagi" }
+}
+
+
+/** Judul yang sudah tamat tidak ditampilkan di Jadwal: status dari sumber/MetadataCache (termasuk koreksi label episode END/Tamat). */
+private fun isFinished(a: com.ninonime.app.data.Anime): Boolean {
+    val m = com.ninonime.app.data.source.MetadataCache.get(a.id) ?: a
+    return m.status.contains("finished", true) || (!m.airing && m.status.contains("complet", true))
 }

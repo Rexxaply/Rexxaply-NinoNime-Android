@@ -246,7 +246,7 @@ object MetadataCache {
         score = list.score ?: full.score,
         eps = list.eps ?: full.eps,
         status = full.status.ifEmpty { list.status },
-        airing = full.airing || list.airing,
+        airing = if (full.status.contains("finished", true)) false else full.airing || list.airing,
         type = full.type.ifEmpty { list.type },
         year = full.year ?: list.year,
         season = full.season.ifEmpty { list.season },

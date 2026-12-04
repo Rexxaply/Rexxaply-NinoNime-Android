@@ -29,8 +29,33 @@ object Library {
 
     /** Keadaan tayang item: dari data anime yang sedang dikenal (paling baru) → kolom tersimpan → null bila tak diketahui. */
     fun airOf(s: SavedItem): AirState? {
-        AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() }?.let { return airState(it) }
-        return runCatching { AirState.valueOf(s.air) }.getOrNull()
+        (com.ninonime.app.data.source.MetadataCache.get(s.id)?.takeIf { it.status.isNotEmpty() || it.airing } ?: AnimeCache.get(s.id)?.takeIf { it.status.isNotEmpty() })
+            ?.let { libraryAir(it) }?.let { return it }
+        return libraryAir(s.air)
+    }
+
+    /** Pengelompokan Favorit: status dinormalkan (huruf besar-kecil & istilah sumber diabaikan); null hanya bila benar-benar tak diketahui. Beda dengan Jadwal, hari siaran tidak dipersyaratkan. */
+    fun libraryAir(a: Anime): AirState? {
+        if (airState(a) == AirState.TAMAT) return AirState.TAMAT
+        val byText = libraryAir(a.status)
+        return when {
+            byText == AirState.TAMAT -> AirState.TAMAT
+            a.airing -> AirState.ONGOING
+            byText != null -> byText
+            else -> airState(a).takeIf { it == AirState.DITUNDA }
+        }
+    }
+
+    fun libraryAir(raw: String): AirState? {
+        val t = raw.trim().lowercase()
+        return when {
+            t.isEmpty() -> null
+            t == "tamat" || listOf("complet", "finished", "selesai", "ended").any { t.contains(it) } -> AirState.TAMAT
+            t == "end" -> AirState.TAMAT
+            t == "ditunda" -> AirState.DITUNDA
+            listOf("ongoing", "airing", "currently", "berlangsung").any { t.contains(it) } -> AirState.ONGOING
+            else -> runCatching { AirState.valueOf(raw.trim().uppercase()) }.getOrNull()?.takeIf { it != AirState.OTHER }
+        }
     }
 
     /** Isi awal dari salinan di HP (hanya bila belum ada data dari server). */

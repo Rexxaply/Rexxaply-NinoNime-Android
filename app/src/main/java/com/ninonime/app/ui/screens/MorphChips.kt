@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -37,11 +38,13 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, plain: Boolean = false, onSel: (String) -> Unit) {
-    val pos = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }      // indeks -> (x, lebar) dalam Row
+    val pos = remember { mutableStateMapOf<String, Pair<Float, Float>>() }      // nilai chip -> (x, lebar) dalam Row; kunci usang dibuang saat daftar chip berubah
     val l = remember { Animatable(0f) }
     val r = remember { Animatable(0f) }
     val idx = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val target = pos[idx]
+    val keys = items.map { it.first }
+    val target = keys.getOrNull(idx)?.let { pos[it] }
+    LaunchedEffect(keys) { pos.keys.retainAll(keys.toSet()) }
     LaunchedEffect(idx, target) {
         val (x, w) = target ?: return@LaunchedEffect
         if (r.value <= 0f) { l.snapTo(x); r.snapTo(x + w); return@LaunchedEffect }
@@ -52,7 +55,7 @@ internal fun MorphChips(items: List<Pair<String, String>>, selected: String, mod
     Row(
         modifier.drawBehind {
             val line = 1.dp.toPx()
-            if (!plain) pos.values.forEach { (x, w) ->
+            if (!plain) items.forEach { (v0, _) -> val (x, w) = pos[v0] ?: return@forEach
                 drawRoundRect(Nn.S1, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
                 drawRoundRect(Nn.Line, Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
             }
@@ -60,14 +63,14 @@ internal fun MorphChips(items: List<Pair<String, String>>, selected: String, mod
         },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items.forEachIndexed { i, (v, label) ->
+        items.forEach { (v, label) -> key(v) {
             val fg by animateColorAsState(if (v == selected) Color.White else Nn.Mu, tween(160), label = "chipfg")
             Text(
                 label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = fg,
-                modifier = Modifier.onGloballyPositioned { pos[i] = it.positionInParent().x to it.size.width.toFloat() }
+                modifier = Modifier.onGloballyPositioned { pos[v] = it.positionInParent().x to it.size.width.toFloat() }
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .clickable(remember { MutableInteractionSource() }, null) { onSel(v) }.padding(horizontal = 14.dp, vertical = 7.dp),
             )
-        }
+        } }
     }
 }
