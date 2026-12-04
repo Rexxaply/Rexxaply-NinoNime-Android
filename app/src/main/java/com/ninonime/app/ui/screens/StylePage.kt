@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,13 +64,15 @@ internal fun StylePage() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Section(title: String, kind: String, tier: Int, rank: String, allowNone: Boolean, preview: @Composable () -> Unit) {
     val cur = when (kind) { "chat" -> Style.chat; "name" -> Style.name; else -> Style.label }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(bottom = 14.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
         preview()
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // semua pilihan terlihat sekaligus (membungkus ke baris berikutnya), tanpa perlu menggeser ke samping
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Otomatis", cur < 0, Nn.Gold) { Style.set(kind, -1) }
             for (i in 0 until Sov.COUNT) {
                 if (kind == "name" && Sov.nameplateRes(i) == 0) continue

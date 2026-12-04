@@ -181,7 +181,7 @@ private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
 
 /**
  * Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang.
- * Terkunci (disabled, mati) sampai developer memberi izin lewat Panel developer memakai Kode ID Top Up akun ini.
+ * Terkunci (disabled, mati) sampai developer memberi izin lewat Panel developer memakai ID Account akun ini.
  */
 @Composable
 internal fun MatureToggleRow() {
@@ -195,13 +195,13 @@ internal fun MatureToggleRow() {
     LaunchedEffect(loggedIn) { com.ninonime.app.data.MatureMode.syncAccess() }
 
     fun contact() {
-        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya Kode ID Top Up kamu tersedia"); return }
+        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya ID Account kamu tersedia"); return }
         if (busy) return
         scope.launch {
             busy = true
             val code = runCatching { com.ninonime.app.data.Wallet.topupCode() }.getOrNull()
             busy = false
-            if (code == null) { com.ninonime.app.ui.common.NnToast.show("Kode ID Top Up belum bisa dimuat. Coba lagi."); return@launch }
+            if (code == null) { com.ninonime.app.ui.common.NnToast.show("ID Account belum bisa dimuat. Coba lagi."); return@launch }
             val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nID Code : ```$code```\n\n> ⚠️ Langsung kirim, jangan di hapus", "UTF-8").replace("+", "%20")
             val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/6285190814446?text=$text"))) }.isSuccess
             if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Kirim pesan ke bot di 6285190814446.")
@@ -230,7 +230,7 @@ internal fun MatureToggleRow() {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Hubungi developer untuk mengaktifkan toggle ini", style = MaterialTheme.typography.bodySmall)
-                    if (!loggedIn) Text("Masuk dulu agar Kode ID Top Up kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+                    if (!loggedIn) Text("Masuk dulu agar ID Account kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
                 }
                 NnTextButton(onClick = { contact() }, enabled = !busy) { Text("Hubungi") }
             }

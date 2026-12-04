@@ -81,10 +81,10 @@ internal fun ProfilSection() {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("copy", "ID top up", topId ?: "Memuat…", "Salin") {
+        ProfRow("copy", "ID Account", topId ?: "Memuat…", "Salin") {
             topId?.let { id ->
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("ID top up", id))
-                toast("ID top up disalin")
+                toast("ID Account disalin")
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
