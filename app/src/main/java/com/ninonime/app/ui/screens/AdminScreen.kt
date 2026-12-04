@@ -103,7 +103,7 @@ fun AdminScreen(onBack: () -> Unit) {
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (tab == i) Nn.Gold.copy(alpha = .16f) else Nn.S1).clickable { tab = i }.padding(horizontal = 11.dp, vertical = 9.dp))
             }
         }
-        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> DevSupport() }
+        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> { DevSupport(); DevMature() } }
         if (tab == 4) Column {
         // ---- buat keypass ----
         Card {

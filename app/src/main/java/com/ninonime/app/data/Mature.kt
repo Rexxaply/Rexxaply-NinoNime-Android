@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -28,6 +29,35 @@ object MatureMode {
         private set
     var confirmed by mutableStateOf(false)
         private set
+    /**
+     * Izin 18+ dari developer (nn_my_mature_access). Tanpa izin, sakelar terkunci dan [show] dipaksa false.
+     * Nilai terakhir disimpan per akun di HP supaya tidak berkedip saat offline; server tetap sumber kebenaran.
+     */
+    var unlocked by mutableStateOf(false)
+        private set
+    private fun okKey() = "mature_ok:${Supa.session?.userId ?: "-"}"
+
+    /** Terapkan izin: dicabut / keluar akun → sakelar dimatikan seketika dan metadata 18+ dibuang dari RAM. */
+    private fun applyAccess(ok: Boolean) {
+        unlocked = ok
+        if (!ok && (show || confirmed || pending != null)) set(false)
+    }
+
+    /** Muat izin tersimpan akun yang sedang masuk (tanpa jaringan). */
+    private fun loadAccessCached() {
+        val ok = Supa.session != null && Supa.prefs().getBoolean(okKey(), false)
+        applyAccess(ok)
+    }
+
+    /** Tanya server; gagal jaringan → izin tersimpan dipertahankan. Belum masuk → terkunci. */
+    suspend fun syncAccess() {
+        if (Supa.session == null) { applyAccess(false); return }
+        val r = runCatching { Supa.rpc("nn_my_mature_access") as? JsonObject }.getOrNull() ?: run { loadAccessCached(); return }
+        val ok = (r["mature_unlocked"] as? JsonPrimitive)?.contentOrNull == "true"
+        Supa.prefs().edit().putBoolean(okKey(), ok).apply()
+        applyAccess(ok)
+    }
+
     /** Aksi yang menunggu konfirmasi usia; dialog tampil selama ini tidak null (lihat MatureGate di UI). */
     var pending by mutableStateOf<(() -> Unit)?>(null)
         private set
@@ -35,10 +65,12 @@ object MatureMode {
     /** Hanya membaca pilihan terakhir pengguna; sakelar tidak pernah berubah sendiri (tutup aplikasi, keluar akun, dll.). Yang direset tiap sesi hanya [confirmed]. */
     fun load() {
         show = Supa.prefs().getBoolean(KEY, false); confirmed = false; pending = null
+        loadAccessCached()                                    // tanpa izin → show dipaksa false
         if (!show) MetadataCache.clearMature()                // metadata 18+ tidak tersisa di RAM saat sakelar mati
     }
 
     fun set(on: Boolean) {
+        if (on && !unlocked) return                           // terkunci: hanya developer yang bisa membuka
         show = on
         if (!on) { confirmed = false; pending = null; MetadataCache.clearMature() }
         Supa.prefs().edit().putBoolean(KEY, on).commit()      // tulis seketika, supaya tidak hilang bila aplikasi dimatikan paksa

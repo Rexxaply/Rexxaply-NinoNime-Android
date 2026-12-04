@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
                 App(); com.ninonime.app.ui.common.UpdatePrompt()
                 val ready = com.ninonime.app.data.Updater.ready && com.ninonime.app.data.Updater.whatsNew == null
                 androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) askPush() }
+                androidx.compose.runtime.LaunchedEffect(com.ninonime.app.data.Supa.session?.userId) { com.ninonime.app.data.MatureMode.syncAccess() }      // izin 18+ per akun; keluar akun → terkunci
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,24 +179,61 @@ private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
     }
 }
 
-/** Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang. */
+/**
+ * Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang.
+ * Terkunci (disabled, mati) sampai developer memberi izin lewat Panel developer memakai Kode ID Top Up akun ini.
+ */
 @Composable
 internal fun MatureToggleRow() {
-    val on = com.ninonime.app.data.MatureMode.show
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { com.ninonime.app.data.MatureMode.set(!on) }.padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(NnIcons.get("lock", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Tampilkan Konten 18+", style = MaterialTheme.typography.titleSmall)
-            Text("Folder 18+ di Beranda dan judul 18+ di New Update. Usia dikonfirmasi tiap kali aplikasi dibuka.", style = MaterialTheme.typography.bodySmall)
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val unlocked = com.ninonime.app.data.MatureMode.unlocked
+    val on = com.ninonime.app.data.MatureMode.show && unlocked
+    val loggedIn = Supa.session != null
+    var busy by remember { mutableStateOf(false) }
+    // buka halaman Akun → cek izin terbaru (mis. developer baru mengaktifkan / mencabut)
+    LaunchedEffect(loggedIn) { com.ninonime.app.data.MatureMode.syncAccess() }
+
+    fun contact() {
+        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya Kode ID Top Up kamu tersedia"); return }
+        if (busy) return
+        scope.launch {
+            busy = true
+            val code = runCatching { com.ninonime.app.data.Wallet.topupCode() }.getOrNull()
+            busy = false
+            if (code == null) { com.ninonime.app.ui.common.NnToast.show("Kode ID Top Up belum bisa dimuat. Coba lagi."); return@launch }
+            val text = java.net.URLEncoder.encode("Halo Developer NinoNime, saya ingin mengaktifkan toggle 18+. Kode ID Top Up saya: $code", "UTF-8").replace("+", "%20")
+            val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/628115214446?text=$text"))) }.isSuccess
+            if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Hubungi developer di 628115214446.")
         }
-        androidx.compose.material3.Switch(
-            checked = on, onCheckedChange = { com.ninonime.app.data.MatureMode.set(it) },
-            colors = androidx.compose.material3.SwitchDefaults.colors(
-                checkedTrackColor = Nn.Gold, checkedThumbColor = Nn.Bg, uncheckedTrackColor = Nn.S2, uncheckedThumbColor = Nn.Mu, uncheckedBorderColor = Nn.Line,
-            ),
-        )
+    }
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+        Row(
+            Modifier.fillMaxWidth().then(if (unlocked) Modifier.clickable { com.ninonime.app.data.MatureMode.set(!on) } else Modifier).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(NnIcons.get("lock", 2f), null, tint = if (unlocked) Nn.Gold else Nn.Mu, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Tampilkan Konten 18+", style = MaterialTheme.typography.titleSmall)
+                Text("Folder 18+ di Beranda dan judul 18+ di New Update. Usia dikonfirmasi tiap kali aplikasi dibuka.", style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(
+                checked = on, onCheckedChange = { com.ninonime.app.data.MatureMode.set(it) }, enabled = unlocked,
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedTrackColor = Nn.Gold, checkedThumbColor = Nn.Bg, uncheckedTrackColor = Nn.S2, uncheckedThumbColor = Nn.Mu, uncheckedBorderColor = Nn.Line,
+                ),
+            )
+        }
+        if (!unlocked) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hubungi developer untuk mengaktifkan toggle ini", style = MaterialTheme.typography.bodySmall)
+                    if (!loggedIn) Text("Masuk dulu agar Kode ID Top Up kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+                }
+                NnTextButton(onClick = { contact() }, enabled = !busy) { Text("Hubungi") }
+            }
+        }
     }
 }
