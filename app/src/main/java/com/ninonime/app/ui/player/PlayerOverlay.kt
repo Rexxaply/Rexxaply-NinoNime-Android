@@ -233,6 +233,9 @@ fun PlayerOverlay() {
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
+    PlayerHost.clipSrc?.let { src ->
+        com.ninonime.app.ui.screens.ClipEditorScreen(src, PlayerHost.clipStartMs, PlayerHost.clipEndMs) { PlayerHost.closeClip() }
+    }
 }
 
 private val MINI_BAR = 46.dp
@@ -301,6 +304,9 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                     "Episode ${PlayerHost.episode}" + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+            if (PlayerHost.canClip) Box(Modifier.size(40.dp).clip(CircleShape).clickable { PlayerHost.openClip() }, contentAlignment = Alignment.Center) {
+                Icon(PIcons.get("clip", 2.2f), "Clip", tint = Nn.Tx, modifier = Modifier.size(20.dp))
             }
             com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }

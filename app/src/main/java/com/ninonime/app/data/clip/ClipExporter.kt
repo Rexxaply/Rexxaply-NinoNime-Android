@@ -1,0 +1,158 @@
+package com.ninonime.app.data.clip
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import androidx.core.content.FileProvider
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.Clock
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.TextOverlay
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultAssetLoaderFactory
+import androidx.media3.transformer.DefaultDecoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import com.google.common.collect.ImmutableList
+import com.ninonime.app.data.source.SourceHttp
+import java.io.File
+
+/** Sumber video untuk Clip: stream Direct (dengan header aslinya) atau file lokal (`file://`). */
+class ClipSource(
+    val url: String,
+    val headers: Map<String, String>,
+    val title: String,
+    val episode: Int,
+    val durMs: Long,
+)
+
+/**
+ * Mesin ekspor Clip (Media3 Transformer): potong rentang, crop 9:16 (opsional), watermark teks (opsional).
+ * Semua fungsi harus dipanggil dari utas utama. Hasil sementara di `cacheDir/clips/`.
+ */
+@UnstableApi
+object ClipExporter {
+    const val MIN_MS = 3_000L
+    const val MAX_MS = 60_000L
+    private const val KEEP_MS = 2 * 60 * 60 * 1000L
+
+    fun dir(ctx: Context): File = File(ctx.cacheDir, "clips").also { it.mkdirs() }
+
+    /** Hapus hasil lama (> 2 jam) supaya cache tidak menumpuk; [keep] tidak ikut dihapus. */
+    fun cleanOld(ctx: Context, keep: File? = null) {
+        val now = System.currentTimeMillis()
+        dir(ctx).listFiles()?.forEach { f -> if (f != keep && now - f.lastModified() > KEEP_MS) f.delete() }
+    }
+
+    class Handle internal constructor(private val t: Transformer) {
+        private val holder = ProgressHolder()
+        @Volatile internal var finished = false
+        /** 0f..1f; -1f bila belum diketahui. */
+        fun progress(): Float {
+            if (finished) return 1f
+            return if (t.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress / 100f else -1f
+        }
+        fun cancel() { if (!finished) runCatching { t.cancel() } }
+    }
+
+    fun start(
+        ctx: Context, src: ClipSource, startMs: Long, endMs: Long, vertical: Boolean, watermark: String?,
+        onDone: (File) -> Unit, onError: (String) -> Unit,
+    ): Handle {
+        val app = ctx.applicationContext
+        val out = File(dir(app), "clip_${System.currentTimeMillis()}.mp4")
+        cleanOld(app, out)
+
+        val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()
+        val item = MediaItem.Builder().setUri(src.url).setClippingConfiguration(clip).build()
+
+        val fx = ArrayList<Effect>()
+        // 9:16: potong tengah (center-crop) tanpa pita hitam
+        if (vertical) fx += Presentation.createForAspectRatio(9f / 16f, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+        if (!watermark.isNullOrBlank()) {
+            val text = SpannableString(watermark).apply {
+                setSpan(ForegroundColorSpan(0xB3FFFFFF.toInt()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(AbsoluteSizeSpan(26, false), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            // pojok kanan bawah, sedikit masuk dari tepi
+            val st = OverlaySettings.Builder().setBackgroundFrameAnchor(0.94f, -0.92f).setOverlayFrameAnchor(1f, -1f).build()
+            fx += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(TextOverlay.createStaticTextOverlay(text, st)))
+        }
+        val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), fx)).build()
+
+        // header asli (Referer / User-Agent) ikut dibawa lewat OkHttp yang sama dengan pemutar
+        val msf = if (src.url.startsWith("file:")) DefaultMediaSourceFactory(app) else {
+            val ua = src.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
+            val ds = OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua)
+                .setDefaultRequestProperties(src.headers.filterKeys { !it.equals("User-Agent", true) })
+            DefaultMediaSourceFactory(app).setDataSourceFactory(ds)
+        }
+        val loader = DefaultAssetLoaderFactory(app, DefaultDecoderFactory.Builder(app).build(), Clock.DEFAULT, msf, DataSourceBitmapLoader(app))
+
+        lateinit var handle: Handle
+        val t = Transformer.Builder(app)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .setAssetLoaderFactory(loader)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    handle.finished = true; onDone(out)
+                }
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    handle.finished = true; out.delete()
+                    onError(exportException.message ?: "Ekspor gagal.")
+                }
+            })
+            .build()
+        handle = Handle(t)
+        t.start(edited, out.absolutePath)
+        return handle
+    }
+
+    /** Salin ke Galeri: `Movies/NinoNime` lewat MediaStore (tanpa izin storage). Mengembalikan Uri hasil, atau null bila gagal. */
+    fun saveToGallery(ctx: Context, file: File, name: String): Uri? = runCatching {
+        val r = ctx.contentResolver
+        val cv = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "$name.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/NinoNime")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv) ?: return@runCatching null
+        try {
+            r.openOutputStream(uri)?.use { o -> file.inputStream().use { it.copyTo(o) } } ?: error("stream null")
+            r.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            uri
+        } catch (e: Exception) { r.delete(uri, null, null); throw e }
+    }.getOrNull()
+
+    /** Android Share Sheet untuk file hasil (FileProvider `${applicationId}.files`, folder `cacheDir/clips/`). */
+    fun share(ctx: Context, file: File) {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, "Bagikan clip").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(chooser)
+    }
+}

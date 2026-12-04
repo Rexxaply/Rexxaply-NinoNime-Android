@@ -104,6 +104,32 @@ object PlayerHost {
     private lateinit var app: Context
 
     val isEmbed get() = stream?.isEmbed == true
+
+    // ---- Clip: hanya stream Direct (bukan WEB, bukan HLS/DASH) atau file offline; tidak untuk 18+
+    var clipSrc by mutableStateOf<com.ninonime.app.data.clip.ClipSource?>(null); private set
+    var clipStartMs by mutableLongStateOf(0L); private set
+    var clipEndMs by mutableLongStateOf(0L); private set
+    val canClip: Boolean get() {
+        val s = stream ?: return false
+        val u = s.url.substringBefore('?').lowercase()
+        return anime?.category != ContentCategory.MATURE && !s.isEmbed && durMs > 0 &&
+            !u.endsWith(".m3u8") && !u.endsWith(".mpd") && !s.url.contains(".m3u8", true)
+    }
+    /** Pause, lalu buka Editor Clip di sekitar posisi sekarang (15 detik sebelumnya; di awal video: 15 detik ke depan). */
+    fun openClip() {
+        val a = anime ?: return
+        val s = stream ?: return
+        if (!canClip) return
+        exo?.pause()
+        val p = posMs.coerceIn(0, durMs)
+        var st = (p - 15_000).coerceAtLeast(0)
+        var en = p
+        if (en - st < 3_000) en = (st + 15_000).coerceAtMost(durMs)
+        if (en - st < 3_000) st = (en - 3_000).coerceAtLeast(0)
+        clipStartMs = st; clipEndMs = en
+        clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs)
+    }
+    fun closeClip() { clipSrc = null }
     fun player(): ExoPlayer? = exo
 
     fun init(ctx: Context) {
@@ -355,7 +381,7 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet()
+        failed = emptySet(); hiddenWeb = emptySet(); clipSrc = null
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }

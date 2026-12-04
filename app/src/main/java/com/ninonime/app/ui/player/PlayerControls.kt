@@ -80,6 +80,7 @@ internal object PIcons {
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
         "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 14v-4h2a1.5 1.5 0 0 1 0 3h-2"),
+        "clip" to listOf("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
         "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
@@ -307,6 +308,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, modif
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
         CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
         CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
+        if (PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()

@@ -77,6 +77,9 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)
+    // Clip Anime: potong / crop / watermark -> MP4 (versi sama dengan media3 di libs.versions.toml)
+    implementation("androidx.media3:media3-transformer:${libs.versions.media3.get()}")
+    implementation("androidx.media3:media3-effect:${libs.versions.media3.get()}")
     implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.jsoup)
 }
