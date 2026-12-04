@@ -69,6 +69,14 @@ object KuronimeSource : VideoSource {
     private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
 
     @Volatile private var mainUrl = DEFAULT_MAIN_URL
+    @Volatile private var pinnedByConfig = false
+
+    /** Remote Config (data/config): domain dari server; kosong = kembali ke bawaan + deteksi alihan otomatis. */
+    fun useBaseUrl(url: String) {
+        val clean = url.trim().trimEnd('/')
+        if (clean.startsWith("https://", true)) { mainUrl = clean; pinnedByConfig = true }
+        else if (clean.isEmpty() && pinnedByConfig) { pinnedByConfig = false; mainUrl = DEFAULT_MAIN_URL; mainUrlCheckedAt = 0L }
+    }
     @Volatile private var mainUrlCheckedAt = 0L
     private val mainUrlLock = Mutex()
 
@@ -101,6 +109,7 @@ object KuronimeSource : VideoSource {
     private val PASS_PHRASE = "3&!Z0M,VIZ;dZW=="
 
     private suspend fun ensureMainUrl() {
+        if (pinnedByConfig) return
         if (System.currentTimeMillis() - mainUrlCheckedAt < MAIN_URL_CHECK_MS) return
         mainUrlLock.withLock {
             if (System.currentTimeMillis() - mainUrlCheckedAt < MAIN_URL_CHECK_MS) return

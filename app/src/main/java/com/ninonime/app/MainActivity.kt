@@ -154,6 +154,9 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.source.MetadataCache.init(applicationContext)
         com.ninonime.app.data.source.animasu.AnimasuSource.init(applicationContext)
         com.ninonime.app.data.source.samehadaku.SamehadakuSource.init(applicationContext)
+        // config jarak jauh: cache HP langsung dipakai, pembaruan dari server di latar belakang (tidak menahan Beranda)
+        com.ninonime.app.data.config.RemoteConfig.init(applicationContext)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.ninonime.app.data.config.RemoteConfig.refresh() }
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)

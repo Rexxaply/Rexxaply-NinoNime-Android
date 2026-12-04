@@ -87,7 +87,7 @@ object AnimasuSource : VideoSource {
     /** Dipakai tahap Remote Config nanti; abaikan nilai yang tidak valid. */
     fun useBaseUrl(url: String) {
         val clean = url.trim().trimEnd('/')
-        if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) baseUrl = clean
+        if (clean.startsWith("https://", true)) baseUrl = clean else if (clean.isEmpty()) baseUrl = BASE_URL
     }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

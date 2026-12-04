@@ -98,12 +98,12 @@ fun AdminScreen(onBack: () -> Unit) {
         }
 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Ringkasan", "Pengumuman", "Moderasi", "Pendukung", "Keypass").forEachIndexed { i, l ->
+            listOf("Ringkasan", "Pengumuman", "Moderasi", "Pendukung", "Keypass", "Domain").forEachIndexed { i, l ->
                 Text(l, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Nn.Gold else Nn.Mu,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (tab == i) Nn.Gold.copy(alpha = .16f) else Nn.S1).clickable { tab = i }.padding(horizontal = 11.dp, vertical = 9.dp))
             }
         }
-        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> { DevSupport(); DevMature() } }
+        when (tab) { 0 -> DevOverview(); 1 -> DevAnnounce(); 2 -> DevModerate(); 3 -> { DevSupport(); DevMature() }; 5 -> DevConfig() }
         if (tab == 4) Column {
         // ---- buat keypass ----
         Card {

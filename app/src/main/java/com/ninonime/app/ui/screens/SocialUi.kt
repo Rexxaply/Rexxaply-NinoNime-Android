@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -219,7 +220,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
                 placeholder = when { tag != null -> "Tulis balasan…"; c.mine -> "Balas komentarmu…"; else -> "Balas ${c.name}…" },
                 onSend = { t, p -> post(t, p, c) },
                 onCancel = { replying = null }, autoFocus = true, prefix = tag,
-                modifier = Modifier.padding(start = indent.dp).bringIntoViewRequester(bring),
+                modifier = Modifier.padding(start = indent.dp).bringIntoViewRequester(bring).padding(bottom = 10.dp),
             )
         }
     }
@@ -245,12 +246,20 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
                 )
             }
         }
-        // kolom komentar utama (tetap di atas)
+        // kolom komentar utama (tetap di atas): saat difokus, digulir ke area terlihat dan berjarak 10dp di atas keyboard
+        val mainBring = remember { BringIntoViewRequester() }
+        var mainFocus by remember { mutableStateOf(false) }
+        val mainDensity = LocalDensity.current
+        val mainIme = WindowInsets.ime
+        LaunchedEffect(mainFocus) {
+            if (mainFocus) snapshotFlow { mainIme.getBottom(mainDensity) }.collectLatest { delay(80); runCatching { mainBring.bringIntoView() } }
+        }
         key(room) {
             CommentComposer(
                 placeholder = if (room == 0) "Tambahkan komentar…" else "Komentar untuk episode $room…",
                 onSend = { t, p -> post(t, p, null) },
                 leading = { Avatar(Account.displayName, Social.myAvatar, 36) },
+                modifier = Modifier.onFocusChanged { mainFocus = it.hasFocus }.bringIntoViewRequester(mainBring).padding(bottom = 10.dp),
             )
         }
         when {

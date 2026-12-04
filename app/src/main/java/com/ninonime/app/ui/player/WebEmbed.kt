@@ -75,7 +75,8 @@ internal object EmbedGuard {
     fun isAd(host: String?): Boolean {
         val h = host?.lowercase(Locale.ROOT)?.trim('.') ?: return false
         if (isPlayerCdn(h)) return false
-        return AD_HOSTS.any { h == it || h.endsWith(".$it") }
+        return AD_HOSTS.any { h == it || h.endsWith(".$it") } ||
+            com.ninonime.app.data.config.RemoteConfig.extraAdHosts().any { h == it || h.endsWith(".$it") }
     }
 
     fun isAdRequest(uri: Uri?): Boolean {

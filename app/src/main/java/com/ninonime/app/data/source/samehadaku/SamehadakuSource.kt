@@ -152,7 +152,7 @@ object SamehadakuSource : VideoSource {
     /** Dipakai tahap Remote Config nanti (domain berganti); abaikan nilai tidak valid. */
     fun useBaseUrl(url: String) {
         val clean = url.trim().trimEnd('/')
-        if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) baseUrl = clean
+        if (clean.startsWith("https://", true)) baseUrl = clean else if (clean.isEmpty()) baseUrl = BASE_URL
     }
 
     private class CachedDetail(val at: Long, val detail: ContentDetail, val related: List<Anime> = emptyList())
@@ -272,6 +272,7 @@ object SamehadakuSource : VideoSource {
             id = stableId(ID_OFFSET, seriesPath), title = title, cover = cover, score = score, eps = epNum,
             status = status, airing = airing, type = type,
             members = if (popRank >= 0) (100_000L - popRank * 500L).coerceAtLeast(1L) else 0L,
+            genres = el.select(".stooltip .genres a[rel=tag], .genres a[rel=tag]").map { it.text().trim() }.filter { it.isNotEmpty() }.distinct(),
             category = ContentCategory.ANIME, sourceId = sourceId, sourceKey = seriesPath,
         )
     }
@@ -369,10 +370,36 @@ object SamehadakuSource : VideoSource {
 
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genrePage(genre, page).items
 
-    private suspend fun genrePage(genre: String, page: Int): AnimePage {
+    private suspend fun genrePage(genre: String, page: Int): AnimePage = genreBrowse(genre, page, "", "", "update")
+
+    /**
+     * Daftar per genre. Cara utama = filter katalog yang sama dengan Pencarian (`/daftar-anime-2/?genre[]=slug` + status/tipe/urutan),
+     * jadi urutan & filter tetap bekerja DI ATAS genre. Hasil DIVERIFIKASI lewat genre di tooltip kartu: bila situs mengabaikan
+     * parameter genre (daftar umum/terbaru yang kembali), dicoba arsip `/genre/slug/`; kartu yang jelas bukan genre ini dibuang,
+     * sehingga daftar umum tidak pernah tampil sebagai hasil genre.
+     */
+    private suspend fun genreBrowse(genre: String, page: Int, status: String, type: String, order: String): AnimePage {
         val slug = genreToSlug(genre)
         if (slug.isEmpty()) return AnimePage(emptyList(), false)
-        return listPage("/genre/$slug/", page)
+        fun has(a: Anime) = a.genres.any { genreToSlug(it) == slug }
+        fun verified(r: AnimePage): AnimePage? {
+            val withG = r.items.filter { it.genres.isNotEmpty() }
+            if (withG.isEmpty()) return null                         // tak bisa diperiksa
+            return if (withG.count { has(it) } * 2 >= withG.size) AnimePage(r.items.filter { it.genres.isEmpty() || has(it) }, r.next) else null
+        }
+        val q = listQuery(status, type, order).apply { put("genre[]", slug) }
+        val viaCatalog = runCatching { listPage("/daftar-anime-2/", page, q) }.getOrNull()
+        if (viaCatalog != null && viaCatalog.items.isNotEmpty()) {
+            verified(viaCatalog)?.let { return it }
+            if (viaCatalog.items.none { it.genres.isNotEmpty() }) return viaCatalog   // tooltip genre tak ada: percaya filter server
+        }
+        val viaArchive = runCatching { listPage("/genre/$slug/", page) }.getOrNull()
+        if (viaArchive != null) {
+            verified(viaArchive)?.let { return it }
+            if (viaArchive.items.none { it.genres.isNotEmpty() }) return viaArchive
+        }
+        // kedua jalur mengembalikan daftar umum: lebih baik kosong daripada menyesatkan
+        return AnimePage(emptyList(), false)
     }
 
     private fun orderOf(sort: String) = when (sort) {
@@ -384,12 +411,7 @@ object SamehadakuSource : VideoSource {
         val order = orderOf(b.sort)
         val statusArg = when (b.status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
         val page0 = when (b.kind) {
-            "genre" -> {
-                val name = GENRE_LIST.firstOrNull { it.id == b.genre }?.name.orEmpty()
-                val slug = genreToSlug(name)
-                if (slug.isEmpty()) return AnimePage(emptyList(), false)
-                listPage("/genre/$slug/", page)
-            }
+            "genre" -> genreBrowse(GENRE_LIST.firstOrNull { it.id == b.genre }?.name.orEmpty(), page, statusArg, "", order)
             "movie" -> listPage("/daftar-anime-2/", page, listQuery(statusArg, "Movie", order), forcedType = "Movie")
             "end" -> listPage("/daftar-anime-2/", page, listQuery("Finished Airing", "", order), forcedStatus = "Finished Airing")
             else -> if (b.sort == "pop" || b.sort == "score" || b.sort == "az" || b.status.isNotEmpty())
@@ -610,6 +632,36 @@ object SamehadakuSource : VideoSource {
     }
 
     override suspend fun getDetail(sourceKey: String): ContentDetail = loadParsedDetail(sourceKey).detail
+
+    private val thumbCache = ConcurrentHashMap<String, Map<Int, String>>()
+
+    /**
+     * Thumbnail per episode dari blok "Tonton juga episode … lainnya" (`div.episode-lainnya .lstepsiode li`: `a[href*=-episode-]` + `img`)
+     * di halaman tonton. Cukup SATU halaman (episode terbaru): blok itu memuat semua episode seri. Dipanggil async dari Info;
+     * galat / blok tidak ada → kosong (daftar tetap memakai sampul anime).
+     */
+    override suspend fun episodeThumbs(sourceKey: String): Map<Int, String> {
+        val eps = runCatching { getEpisodes(sourceKey) }.getOrDefault(emptyList())
+        val sample = eps.maxByOrNull { it.n }?.takeIf { it.key.isNotEmpty() } ?: return emptyMap()
+        thumbCache[sample.key]?.let { return it }
+        val found = runCatching {
+            val doc = SourceHttp.doc(onCurrentDomain(sample.key), mapOf("Referer" to "$baseUrl/"))
+            val byPath = LinkedHashMap<String, String>()
+            doc.select("div.episode-lainnya .lstepsiode li, .episode-lainnya li").forEach { li ->
+                val a = li.selectFirst("a[href*=-episode-]") ?: return@forEach
+                val src = imgAttr(li.selectFirst("img"), baseUrl).takeIf { it.isNotBlank() } ?: return@forEach
+                byPath.putIfAbsent(canonicalPath(fixUrl(baseUrl, a.attr("href"))), src)
+            }
+            val out = HashMap<Int, String>()
+            for (e in eps) {
+                val t = byPath[canonicalPath(e.key)] ?: byPath.entries.firstOrNull { (k, _) -> EP_NUM_RE.find(k)?.groupValues?.getOrNull(1) == EP_NUM_RE.find(e.key)?.groupValues?.getOrNull(1) }?.value
+                if (!t.isNullOrBlank()) out[e.n] = t
+            }
+            out as Map<Int, String>
+        }.getOrDefault(emptyMap())
+        if (found.isNotEmpty()) thumbCache[sample.key] = found
+        return found
+    }
     override suspend fun getInfo(sourceKey: String): Anime = loadParsedDetail(sourceKey).detail.anime
     override suspend fun getEpisodes(sourceKey: String): List<EpInfo> = loadParsedDetail(sourceKey).detail.episodes
     override suspend fun related(sourceKey: String): List<Anime> = loadParsedDetail(sourceKey).related

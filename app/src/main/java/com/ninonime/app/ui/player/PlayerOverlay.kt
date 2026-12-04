@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -84,6 +86,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.ui.screens.isWideWindow
 import com.ninonime.app.ui.theme.Nn
@@ -186,7 +189,7 @@ fun PlayerOverlay() {
                 // tablet: kiri = video + judul, tombol & lanjut otomatis di bawahnya; kanan = Episode / Komentar setinggi layar
                 InfoPanel(Modifier.offset(x = fx, y = fy + fh).width(fw).height(mh - fy - fh - navB), header = true, list = false)
                 InfoPanel(Modifier.offset(x = fx + fw + 24.dp, y = top).width(mw - fw - fx - 24.dp - 24.dp).height(mh - top - navB), header = false, list = true)
-            } else InfoPanel(Modifier.offset(y = fy + fh).fillMaxWidth().height(mh - fy - fh))
+            } else InfoPanel(Modifier.offset(y = fy + fh).fillMaxWidth().height(mh - fy - fh), flat = true)
         }
         if (full) Box(Modifier.fillMaxSize().background(Color.Black).clickable(noRipple, null) {})
 
@@ -284,15 +287,17 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
 
 /** Isi halaman pemutar di bawah video (HP) atau di samping video (tablet): judul, pengaturan, daftar episode. */
 @Composable
-private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean = true) {
+private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean = true, flat: Boolean = false) {
     val a = PlayerHost.anime ?: return
     var serverSheet by remember { mutableStateOf(false) }
     var resSheet by remember { mutableStateOf(false) }
     // tablet memecahnya jadi dua: header (kiri, di bawah video) dan list (kanan); HP memakai keduanya dalam satu kolom
     // tablet: kolom kiri (header saja, di bawah video) digulir penuh; HP tetap, karena daftar episode di bawahnya yang menggulir
-    val scrollAll = header && !list
+    // HP (flat): seluruh isi (info, tab, episode / komentar) satu kolom yang menggulir bebas; video tetap di atas layar sebagai pemutar yang menempel
+    val scrollAll = (header && !list) || flat
     Column(
         modifier
+            .then(if (flat) Modifier.imePadding() else Modifier)
             .then(if (scrollAll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(start = if (header && list) 18.dp else 0.dp, end = if (header && list) 18.dp else 0.dp, bottom = if (scrollAll) 24.dp else 0.dp),
     ) {
@@ -338,29 +343,42 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         if (list) {
         var tab by remember(a.id) { mutableStateOf(0) }
         PlayerTabs(tab, { tab = it }, Modifier.padding(top = 16.dp, bottom = 10.dp))
-        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().weight(1f)) else {
+        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat) else if (flat) {
+            WatchHistory.ensure()
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..PlayerHost.total).chunked(5).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in row) EpCell(a, n, Modifier.weight(1f))
+                        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        } else {
             WatchHistory.ensure()
             LazyVerticalGrid(
                 GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items((1..PlayerHost.total).toList(), key = { it }) { n ->
-                    val on = n == PlayerHost.episode
-                    val seen = WatchHistory.watched(a.id, n)
-                    val shape = RoundedCornerShape(12.dp)
-                    Box(
-                        Modifier.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
-                            .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
-                            .clickable(enabled = !on) { PlayerHost.open(a, n) },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
-                }
+                items((1..PlayerHost.total).toList(), key = { it }) { n -> EpCell(a, n, Modifier) }
             }
         }
         }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
+}
+
+@Composable
+private fun EpCell(a: Anime, n: Int, mod: Modifier) {
+    val on = n == PlayerHost.episode
+    val seen = WatchHistory.watched(a.id, n)
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        mod.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
+            .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
+            .clickable(enabled = !on) { PlayerHost.open(a, n) },
+        contentAlignment = Alignment.Center,
+    ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
 }
 
 /**

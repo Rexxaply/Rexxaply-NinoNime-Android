@@ -65,6 +65,14 @@ object AnichinSource : VideoSource {
     private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
 
     @Volatile private var mainUrl = DEFAULT_MAIN_URL
+    @Volatile private var pinnedByConfig = false
+
+    /** Remote Config (data/config): domain dari server; kosong = kembali ke bawaan + deteksi alihan otomatis. */
+    fun useBaseUrl(url: String) {
+        val clean = url.trim().trimEnd('/')
+        if (clean.startsWith("https://", true)) { if (clean != mainUrl) archivePrefix = null; mainUrl = clean; pinnedByConfig = true }
+        else if (clean.isEmpty() && pinnedByConfig) { pinnedByConfig = false; mainUrl = DEFAULT_MAIN_URL; archivePrefix = null; mainUrlCheckedAt = 0L }
+    }
     @Volatile private var mainUrlCheckedAt = 0L
     private val mainUrlLock = Mutex()
 
@@ -100,6 +108,7 @@ object AnichinSource : VideoSource {
     private val M3U8_URL_RE = Regex("""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""", RegexOption.IGNORE_CASE)
 
     private suspend fun ensureMainUrl() {
+        if (pinnedByConfig) return
         if (System.currentTimeMillis() - mainUrlCheckedAt < MAIN_URL_CHECK_MS) return
         mainUrlLock.withLock {
             if (System.currentTimeMillis() - mainUrlCheckedAt < MAIN_URL_CHECK_MS) return
