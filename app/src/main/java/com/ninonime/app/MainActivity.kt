@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.HomeStore.init(applicationContext)
         com.ninonime.app.data.source.MetadataCache.init(applicationContext)
         com.ninonime.app.data.source.animasu.AnimasuSource.init(applicationContext)
+        com.ninonime.app.data.source.samehadaku.SamehadakuSource.init(applicationContext)
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)

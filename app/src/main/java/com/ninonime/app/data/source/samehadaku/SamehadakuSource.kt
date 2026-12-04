@@ -1,0 +1,672 @@
+package com.ninonime.app.data.source.samehadaku
+
+import android.util.Base64
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
+import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.Broadcast
+import com.ninonime.app.data.Browse
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.DITUNDA
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.GENRE_LIST
+import com.ninonime.app.data.JP_DAYS
+import com.ninonime.app.data.ScheduleItem
+import com.ninonime.app.data.hhmm
+import com.ninonime.app.data.sortSchedule
+import com.ninonime.app.data.source.ContentDetail
+import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.VideoSource
+import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.canonicalPath
+import com.ninonime.app.data.source.fixUrl
+import com.ninonime.app.data.source.genreToSlug
+import com.ninonime.app.data.source.imgAttr
+import com.ninonime.app.data.source.parseLooseDateIso
+import com.ninonime.app.data.source.stableId
+import com.ninonime.app.data.source.wibMapToDayOfWeek
+import com.ninonime.app.data.wibDateOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import java.net.URLEncoder
+import java.time.DayOfWeek
+import java.time.ZoneOffset
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Sumber Anime dari Samehadaku (WordPress). Penyedia UTAMA kategori Anime; [com.ninonime.app.data.source.animasu.AnimasuSource]
+ * dan Kuronime tetap terdaftar di belakangnya supaya Riwayat/Favorit lama (sourceId "animasu"/"kuronime") tetap terbuka.
+ *
+ * Kunci seri = path `/anime/<slug>/`; kunci episode = path episode `/<slug>-episode-N/`.
+ * Server episode: `div#server ... [data-post][data-nume][data-type]` -> POST `wp-admin/admin-ajax.php` (`action=player_ajax`),
+ * ditambah iframe langsung di halaman. Pola Direct-first + pairUrl sama dengan Animasu.
+ *
+ * Catatan verifikasi: selector Beranda (Top 10 & Latest Episode) dicocokkan ke HTML asli; selector daftar/detail/episode/jadwal/ajax
+ * diturunkan dari tema Samehadaku (halaman itu terlindung Cloudflare saat disusun) dan SANGAT TOLERAN (banyak selector cadangan).
+ */
+object SamehadakuSource : VideoSource {
+    override val sourceId = "samehadaku"
+    override val name = "Samehadaku"
+    override val category = ContentCategory.ANIME
+
+    const val BASE_URL = "https://v2.samehadaku.how"
+
+    private const val ID_OFFSET = 1_800_000_000
+    private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
+    private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
+
+    @Volatile private var baseUrl = BASE_URL
+
+    /** Disediakan untuk keseragaman dengan sumber lain; Samehadaku tidak butuh cache disk, jadi hanya menyimpan tanda siap. */
+    fun init(@Suppress("UNUSED_PARAMETER") context: android.content.Context) { /* tidak ada status disk */ }
+
+    /** Dipakai tahap Remote Config nanti (domain berganti); abaikan nilai tidak valid. */
+    fun useBaseUrl(url: String) {
+        val clean = url.trim().trimEnd('/')
+        if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) baseUrl = clean
+    }
+
+    private class CachedDetail(val at: Long, val detail: ContentDetail, val related: List<Anime> = emptyList())
+    private val detailCache = ConcurrentHashMap<String, CachedDetail>()
+    private val scheduleLock = Mutex()
+    @Volatile private var scheduleCachedAt = 0L
+    @Volatile private var scheduleCached: Map<Int, List<ScheduleItem>>? = null
+
+    private val SCORE_RE = Regex("""\d+(?:[.,]\d+)?""")
+    private val YEAR_RE = Regex("""\b(19\d{2}|20\d{2})\b""")
+    private val EP_NUM_RE = Regex("""episode[\s-]*(\d+)""", RegexOption.IGNORE_CASE)
+    private val EP_SLUG_TAIL_RE = Regex("""-episode-\d+.*$""", RegexOption.IGNORE_CASE)
+    private val QUALITY_RE = Regex("""\b(2160p|1440p|1080p|720p|480p|360p|240p)\b""", RegexOption.IGNORE_CASE)
+    private val IFRAME_SRC_RE = Regex("""<iframe[^>]+src=["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE)
+    private val HTTP_URL_RE = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
+    private val CLOCK_RE = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)\b""")
+    private val SH_URL_RE = Regex("""^https?://[^/]*samehadaku[^/]*(/.*)?$""", RegexOption.IGNORE_CASE)
+    private val TITLE_PREFIX_RE = Regex("""^\s*Nonton\s+(?:Anime\s+)?""", RegexOption.IGNORE_CASE)
+    private val TITLE_TAIL_RE = Regex("""\s*(?:Subtitle\s+Indonesia|Sub\s*Indo|Sub\s*Indonesia)\s*$""", RegexOption.IGNORE_CASE)
+    private val TITLE_EP_TAIL_RE = Regex("""\s+Episode\s+\d+.*$""", RegexOption.IGNORE_CASE)
+
+    // ---------------------------------------------------------------- Utilitas
+
+    private fun onCurrentDomain(url: String): String {
+        val full = fixUrl(baseUrl, url)
+        val m = SH_URL_RE.find(full) ?: return full
+        return baseUrl + (m.groupValues[1].ifBlank { "/" })
+    }
+
+    private fun cleanTitle(raw: String): String = raw
+        .replace(TITLE_PREFIX_RE, "").replace(TITLE_TAIL_RE, "").replace(TITLE_EP_TAIL_RE, "").trim()
+
+    /** Path seri `/anime/<slug>/` dari URL seri atau path telanjang; "" bila bukan halaman seri. */
+    private fun seriesPathOf(raw: String): String {
+        val clean = raw.trim()
+        if (clean.contains("/anime/", true)) {
+            val slug = clean.substringAfter("/anime/").substringBefore('/').substringBefore('?').trim('/')
+            if (slug.isNotEmpty()) return "/anime/$slug/"
+        }
+        return ""
+    }
+
+    private fun normalizeType(raw: String): String {
+        val t = raw.trim().lowercase(Locale.ROOT)
+        return when {
+            t.contains("movie") -> "Movie"
+            t == "tv" || t.contains("serial") -> "TV"
+            t.contains("ova") || t.contains("oad") -> "OVA"
+            t.contains("ona") -> "ONA"
+            t.contains("special") -> "Special"
+            t.contains("music") -> "Music"
+            else -> ""
+        }
+    }
+
+    private fun parseStatus(raw: String, default: Boolean): Pair<String, Boolean> {
+        val s = raw.lowercase(Locale.ROOT)
+        return when {
+            s.contains("complete") || s.contains("selesai") || s.contains("tamat") || s.contains("finished") -> "Finished Airing" to false
+            s.contains("upcoming") || s.contains("segera") || s.contains("not yet") -> "Not yet aired" to false
+            s.contains("ongoing") || s.contains("tayang") || s.contains("airing") -> "Currently Airing" to true
+            default -> "Currently Airing" to true
+            else -> "" to false
+        }
+    }
+
+    private fun qualityRank(q: String): Int = QUALITY_RE.find(q)?.groupValues?.get(1)?.dropLast(1)?.toIntOrNull() ?: 0
+    private fun qualityOf(label: String): String = QUALITY_RE.findAll(label).map { it.groupValues[1].lowercase(Locale.ROOT) }
+        .maxByOrNull { qualityRank(it) }.orEmpty()
+
+    // ---------------------------------------------------------------- Kartu
+
+    /**
+     * Kartu seri. Mengenali tiga bentuk: grid `.animepost` (daftar/genre/cari), baris `li` Latest Episode (`h2.entry-title a` ke seri,
+     * tautan gambar ke episode) dan kartu Top 10 (`a[href*=/anime/]` berisi gambar).
+     */
+    private fun parseCard(el: Element, forcedStatus: String? = null, forcedType: String? = null, popRank: Int = -1): Anime? {
+        val link = el.selectFirst("h2 a[href*=/anime/], .title a[href*=/anime/], a[href*=/anime/]")
+        var seriesPath = link?.attr("href")?.let(::seriesPathOf).orEmpty()
+        val epHref = el.selectFirst("div.thumb a[href], a[href*=-episode-]")?.attr("href").orEmpty()
+        if (seriesPath.isEmpty() && epHref.isNotEmpty()) {
+            val slug = canonicalPath(epHref).trim('/').replace(EP_SLUG_TAIL_RE, "")
+            if (slug.isNotEmpty()) seriesPath = "/anime/$slug/"
+        }
+        if (seriesPath.isEmpty()) return null
+
+        val titleRaw = el.selectFirst("h2.entry-title, .title h2, h2, .title, .entry-title")?.text()?.trim().orEmpty()
+            .ifEmpty { link?.attr("title")?.trim().orEmpty() }
+            .ifEmpty { el.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
+        val title = cleanTitle(titleRaw).ifEmpty { return null }
+
+        val cover = imgAttr(el.selectFirst("img"), baseUrl)
+
+        val typeText = el.selectFirst(".type, .typez, .tipe")?.text()?.trim().orEmpty()
+        val type = normalizeType(forcedType ?: typeText)
+        val score = el.selectFirst(".score, .rating")?.text()?.let { SCORE_RE.find(it)?.value?.replace(',', '.')?.toDoubleOrNull() }
+            ?.takeIf { it in 0.1..10.0 }
+            ?: el.text().takeIf { it.contains('★') }?.let { SCORE_RE.find(it.substringAfter('★'))?.value?.replace(',', '.')?.toDoubleOrNull() }
+                ?.takeIf { it in 0.1..10.0 }
+
+        val epText = el.select("span").map { it.text() }.firstOrNull { EP_NUM_RE.containsMatchIn(it) }.orEmpty()
+        val epNum = (EP_NUM_RE.find(epText) ?: EP_NUM_RE.find(epHref))?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+        val cardStatus = el.select(".data .type, .data .status").map { it.text().trim() }.firstOrNull { parseStatus(it, false).first.isNotEmpty() }
+        val (status, airing) = when {
+            forcedStatus != null -> parseStatus(forcedStatus, true)
+            cardStatus != null -> parseStatus(cardStatus, true)
+            type == "Movie" -> "Finished Airing" to false
+            else -> "Currently Airing" to true
+        }
+
+        return Anime(
+            id = stableId(ID_OFFSET, seriesPath), title = title, cover = cover, score = score, eps = epNum,
+            status = status, airing = airing, type = type,
+            members = if (popRank >= 0) (100_000L - popRank * 500L).coerceAtLeast(1L) else 0L,
+            category = ContentCategory.ANIME, sourceId = sourceId, sourceKey = seriesPath,
+        )
+    }
+
+    private fun parseCards(
+        doc: Document, forcedStatus: String? = null, forcedType: String? = null, ranked: Boolean = false, scope: String? = null,
+    ): List<Anime> {
+        val root: Element = scope?.let { doc.selectFirst(it) } ?: doc
+        val els = root.select("div.animepost").ifEmpty { root.select("div.post-show ul li") }
+            .ifEmpty { root.select("main li:has(h2 a[href*=/anime/])") }
+            .ifEmpty { root.select("div.relat article, article.animepost, article") }
+        return els.mapIndexedNotNull { i, el -> parseCard(el, forcedStatus, forcedType, if (ranked) i else -1) }.distinctBy { it.id }
+    }
+
+    private fun hasNextPage(doc: Document): Boolean =
+        doc.selectFirst(".pagination a.next, a.next.page-numbers, .hpage a.r, .nav-links a.next, .pagination .arrow_pag:contains(Next)") != null
+
+    private fun pagePath(path: String, p: Int): String = if (p <= 1) path else "${path.trimEnd('/')}/page/$p/"
+
+    // ---------------------------------------------------------------- Katalog
+
+    /** Hot/Populer: widget "Top 10 minggu ini" di Beranda; cadangan: daftar urut populer. */
+    override suspend fun getHot(): List<Anime> {
+        val home = runCatching { SourceHttp.doc("$baseUrl/", mapOf("Referer" to "$baseUrl/")) }.getOrNull()
+        val top = home?.let { d ->
+            val scope = d.selectFirst("div.topten-animesu, .topten-animesu, [class*=topten]")
+            scope?.select("li")?.mapIndexedNotNull { i, li -> parseCard(li, popRank = i) }?.distinctBy { it.id }.orEmpty()
+        }.orEmpty()
+        if (top.isNotEmpty()) return top.take(10)
+        return listPage("/daftar-anime-2/", 1, mapOf("order" to "popular"), ranked = true).items.take(10)
+    }
+
+    private suspend fun listPage(
+        path: String, page: Int, query: Map<String, String> = emptyMap(), forcedStatus: String? = null, forcedType: String? = null,
+        ranked: Boolean = false,
+    ): AnimePage {
+        val p = page.coerceAtLeast(1)
+        val qs = query.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
+        val url = "$baseUrl${pagePath(path, p)}" + if (qs.isNotEmpty()) "?$qs" else ""
+        val doc = runCatching { SourceHttp.doc(url, mapOf("Referer" to "$baseUrl/")) }.getOrElse { err ->
+            if (err is ApiError && err.status == 404) return AnimePage(emptyList(), false)
+            throw err
+        }
+        return AnimePage(parseCards(doc, forcedStatus, forcedType, ranked), hasNextPage(doc))
+    }
+
+    override suspend fun latestPage(page: Int): AnimePage = listPage("/anime-terbaru/", page, forcedStatus = "Ongoing")
+    override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
+    override suspend fun shelf(): List<Anime> = getLatest(1).take(10)
+
+    override suspend fun getCompleted(page: Int): List<Anime> =
+        listPage("/daftar-anime-2/", page, mapOf("status" to "Completed", "order" to "update"), forcedStatus = "Completed").items
+
+    override suspend fun getMovies(page: Int): List<Anime> = listPage("/anime-movie/", page, forcedType = "Movie").items
+
+    override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genrePage(genre, page).items
+
+    private suspend fun genrePage(genre: String, page: Int): AnimePage {
+        val slug = genreToSlug(genre)
+        if (slug.isEmpty()) return AnimePage(emptyList(), false)
+        return listPage("/genre/$slug/", page)
+    }
+
+    override suspend fun browse(b: Browse, page: Int): AnimePage {
+        val order = when (b.sort) { "pop", "score" -> "popular"; "az" -> "title"; "new" -> "latest"; else -> "update" }
+        val page0 = when (b.kind) {
+            "genre" -> {
+                val name = GENRE_LIST.firstOrNull { it.id == b.genre }?.name.orEmpty()
+                val slug = genreToSlug(name)
+                if (slug.isEmpty()) return AnimePage(emptyList(), false)
+                listPage("/genre/$slug/", page)
+            }
+            "movie" -> listPage("/anime-movie/", page, forcedType = "Movie")
+            "end" -> listPage("/daftar-anime-2/", page, mapOf("status" to "Completed", "order" to order), forcedStatus = "Completed")
+            else -> if (b.sort == "pop" || b.sort == "score" || b.sort == "az" || b.status.isNotEmpty())
+                listPage("/daftar-anime-2/", page, buildMap {
+                    put("order", order)
+                    if (b.status == "on") put("status", "Currently Airing")
+                    if (b.status == "done") put("status", "Completed")
+                }, forcedStatus = if (b.status == "done") "Completed" else "Ongoing", ranked = b.sort == "pop")
+            else latestPage(page)
+        }
+        var items = page0.items
+        if (b.kind == "genre") items = when (b.status) {
+            "on" -> items.filter { it.airing }
+            "done" -> items.filter { !it.airing && it.status.contains("finished", true) }
+            else -> items
+        }
+        items = items.filter { a ->
+            (b.minScore == 0 || (a.score ?: 0.0) >= b.minScore) && (b.year == 0 || a.year == null || a.year == b.year)
+        }.let { l -> if (b.sort == "score") l.sortedByDescending { it.score ?: 0.0 } else l }
+        return AnimePage(items, page0.next)
+    }
+
+    // ---------------------------------------------------------------- Pencarian
+
+    override suspend fun search(query: String, page: Int): List<Anime> = searchPage(query, "", page).items
+
+    override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
+        val q = query.trim()
+        val p = page.coerceAtLeast(1)
+        val res = if (q.isEmpty()) listPage("/daftar-anime-2/", p, buildMap {
+            put("order", "popular"); if (type.isNotEmpty()) put("type", type)
+        }) else {
+            val enc = URLEncoder.encode(q, "UTF-8")
+            val url = if (p <= 1) "$baseUrl/?s=$enc" else "$baseUrl/page/$p/?s=$enc"
+            val doc = runCatching { SourceHttp.doc(url, mapOf("Referer" to "$baseUrl/")) }.getOrElse { err ->
+                if (err is ApiError && err.status == 404) return AnimePage(emptyList(), false)
+                throw err
+            }
+            AnimePage(parseCards(doc), hasNextPage(doc))
+        }
+        val items = if (type.isEmpty()) res.items else res.items.filter { it.type.equals(type, true) }
+        return AnimePage(items, res.next)
+    }
+
+    // ---------------------------------------------------------------- Jadwal
+
+    private val DAY_ARG = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
+
+    private fun scheduleItem(card: Element, day: Int): ScheduleItem? {
+        val base = parseCard(card, forcedStatus = "Ongoing") ?: return null
+        val anime = base.copy(bc = Broadcast(JP_DAYS[day], ""))
+        val m = CLOCK_RE.find(card.text())
+        val air = m?.let {
+            val min = it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
+            hhmm(min) to wibDateOf(day).atStartOfDay(ZoneOffset.ofHours(7)).plusMinutes(min.toLong()).toInstant().toEpochMilli()
+        }
+        return ScheduleItem(anime, air?.first, air?.second, null)
+    }
+
+    private suspend fun fetchFullSchedule(force: Boolean): Map<Int, List<ScheduleItem>> {
+        if (!force) scheduleCached?.takeIf { System.currentTimeMillis() - scheduleCachedAt < SCHEDULE_CACHE_MS }?.let { return it }
+        return scheduleLock.withLock {
+            if (!force) scheduleCached?.takeIf { System.currentTimeMillis() - scheduleCachedAt < SCHEDULE_CACHE_MS }?.let { return@withLock it }
+            val grouped = HashMap<Int, List<ScheduleItem>>()
+            val hdr = mapOf("Referer" to "$baseUrl/jadwal-rilis/")
+            // Jalur utama: AJAX tema (`action=schedule&days=monday`) per hari; jalur cadangan: halaman /jadwal-rilis/ per judul hari.
+            coroutineScope {
+                (0..6).map { d ->
+                    async {
+                        val html = runCatching {
+                            SourceHttp.get("$baseUrl/wp-admin/admin-ajax.php?action=schedule&type=schtml&days=${DAY_ARG[d]}", hdr)
+                        }.getOrNull().orEmpty()
+                        val doc = org.jsoup.Jsoup.parse(html, baseUrl)
+                        d to doc.select("div.animepost").mapNotNull { scheduleItem(it, d) }
+                    }
+                }.awaitAll().forEach { (d, l) -> grouped[d] = l }
+            }
+            if (grouped.values.all { it.isEmpty() }) {
+                runCatching { SourceHttp.doc("$baseUrl/jadwal-rilis/", hdr) }.getOrNull()?.let { doc ->
+                    for (box in doc.select("section, div.schedulepage, div.bixbox, div.tab-pane")) {
+                        val head = box.selectFirst("h1, h2, h3")?.text()?.lowercase(Locale.ROOT).orEmpty()
+                        val d = when {
+                            "senin" in head || "monday" in head -> 1; "selasa" in head || "tuesday" in head -> 2
+                            "rabu" in head || "wednesday" in head -> 3; "kamis" in head || "thursday" in head -> 4
+                            "jumat" in head || "jum'at" in head || "friday" in head -> 5; "sabtu" in head || "saturday" in head -> 6
+                            "minggu" in head || "sunday" in head -> 0; else -> continue
+                        }
+                        grouped[d] = box.select("div.animepost").mapNotNull { scheduleItem(it, d) }
+                    }
+                }
+            }
+            val result = LinkedHashMap<Int, List<ScheduleItem>>()
+            for (d in 0..DITUNDA) result[d] = sortSchedule(grouped[d].orEmpty().distinctBy { it.anime.id })
+            scheduleCached = result
+            scheduleCachedAt = System.currentTimeMillis()
+            result
+        }
+    }
+
+    override suspend fun getSchedule(): Map<DayOfWeek, List<ScheduleItem>> = wibMapToDayOfWeek(fetchFullSchedule(false))
+
+    override suspend fun scheduleWeek(force: Boolean, order: List<Int>, onDay: (Int, List<ScheduleItem>) -> Unit): Map<Int, List<ScheduleItem>> {
+        val all = fetchFullSchedule(force)
+        val out = LinkedHashMap<Int, List<ScheduleItem>>()
+        for (d in order) { val l = all[d].orEmpty(); out[d] = l; onDay(d, l) }
+        out[DITUNDA] = all[DITUNDA].orEmpty(); onDay(DITUNDA, out[DITUNDA]!!)
+        return out
+    }
+
+    // ---------------------------------------------------------------- Detail & Episode
+
+    /** Baris "Detail Anime": `div.grid > div` berisi dua `span` (label, nilai). */
+    private fun infoValue(doc: Document, vararg labels: String): String {
+        for (row in doc.select("div.grid > div")) {
+            val sp = row.children().filter { it.tagName() == "span" }
+            if (sp.size < 2) continue
+            val label = sp[0].text().trim().trimEnd(':', '：').trim()
+            if (labels.none { label.equals(it, true) }) continue
+            val v = sp[1].text().trim()
+            if (v.isNotEmpty()) return v
+        }
+        return ""
+    }
+
+    private fun synopsisOf(doc: Document): String {
+        val ps = doc.select(".entry-content-single p").map { p ->
+            val c = p.clone()
+            c.select("br").forEach { it.replaceWith(org.jsoup.nodes.TextNode("\n")) }
+            c.wholeText().lines().joinToString("\n") { it.trim() }.trim()
+        }.filter { it.isNotEmpty() }
+        return ps.joinToString("\n\n")
+    }
+
+    private suspend fun loadParsedDetail(sourceKey: String): CachedDetail {
+        var reqPath = seriesPathOf(sourceKey)
+        if (reqPath.isEmpty()) {
+            val raw = sourceKey.trim()
+            if (raw.isNotEmpty() && raw.all { it.isDigit() }) throw ApiError("Anime lama ini perlu dicari ulang di Samehadaku.")
+            reqPath = canonicalPath(raw).let { p -> if (p.contains("-episode-")) p else "/anime/${p.trim('/')}/" }
+        }
+        val now = System.currentTimeMillis()
+        detailCache[reqPath]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
+
+        var doc = SourceHttp.doc("$baseUrl$reqPath", mapOf("Referer" to "$baseUrl/"))
+        var seriesPath = reqPath
+        if (!seriesPath.startsWith("/anime/")) { // dari halaman episode: ikuti tautan seri
+            val link = doc.selectFirst("a[href*=/anime/]")?.attr("href").orEmpty()
+            val resolved = seriesPathOf(link)
+            if (resolved.isNotEmpty()) {
+                seriesPath = resolved
+                runCatching { SourceHttp.doc("$baseUrl$seriesPath", mapOf("Referer" to "$baseUrl/")) }.getOrNull()?.let { doc = it }
+            }
+        }
+
+        val rawTitle = doc.selectFirst("h1")?.text()?.trim() ?: throw ApiError("Judul anime tidak ditemukan.")
+        val title = cleanTitle(rawTitle).ifEmpty { rawTitle }
+        val alt = infoValue(doc, "English", "Synonyms", "Japanese")
+
+        val cover = doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.let { fixUrl(baseUrl, it) }.orEmpty()
+            .ifEmpty { imgAttr(doc.selectFirst("div[class*=aspect-] img"), baseUrl) }
+
+        val synopsis = synopsisOf(doc).ifEmpty { doc.selectFirst("meta[property=og:description]")?.attr("content")?.trim().orEmpty() }
+
+        // genre di blok sinopsis saja (sidebar & rekomendasi juga punya tautan genre)
+        val genres = (doc.selectFirst(".entry-content-single")?.parent() ?: doc).select("a[href*=/genre/]")
+            .map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
+
+        val (status, airing) = parseStatus(infoValue(doc, "Status"), false)
+        val type = normalizeType(infoValue(doc, "Type", "Tipe", "Jenis")).ifEmpty { "TV" }
+        val duration = infoValue(doc, "Duration", "Durasi")
+        val studios = infoValue(doc, "Studio", "Studios").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val released = infoValue(doc, "Released", "Rilis", "Aired")
+        val seasonRaw = infoValue(doc, "Season", "Musim")
+        val year = YEAR_RE.find("$seasonRaw $released")?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val season = when {
+            seasonRaw.contains("winter", true) -> "winter"; seasonRaw.contains("spring", true) -> "spring"
+            seasonRaw.contains("summer", true) -> "summer"; seasonRaw.contains("fall", true) || seasonRaw.contains("autumn", true) -> "fall"
+            else -> ""
+        }
+        val scoreRaw = doc.selectFirst("span.font-extrabold, [itemprop=ratingValue]")?.let { it.attr("content").ifEmpty { it.text() } }.orEmpty().replace(',', '.')
+        val score = SCORE_RE.find(scoreRaw)?.value?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
+
+        class RawEp(val key: String, val num: Int?, val title: String, val date: String)
+        val rawEps = doc.select("h4 a[href*=-episode-]").mapNotNull { a ->
+            val href = fixUrl(baseUrl, a.attr("href"))
+            val num = EP_NUM_RE.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: EP_NUM_RE.find(a.text())?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val date = a.parent()?.parent()?.selectFirst("span")?.text()?.trim().orEmpty()
+            RawEp(canonicalPath(href), num, a.text().trim(), date)
+        }.distinctBy { it.key }.ifEmpty {
+            doc.select(".lstepsiode li, .listeps li, #episodelist li").mapNotNull { li ->
+                val a = li.selectFirst("a[href*=-episode-]") ?: return@mapNotNull null
+                val href = fixUrl(baseUrl, a.attr("href"))
+                RawEp(canonicalPath(href), EP_NUM_RE.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull(), a.text().trim(), "")
+            }.distinctBy { it.key }
+        }
+
+        val ordered = if (rawEps.any { it.num != null }) rawEps.sortedWith(compareBy(nullsLast()) { it.num }) else rawEps.asReversed()
+        val cleanOneBased = ordered.isNotEmpty() && ordered.all { it.num != null && it.num >= 1 } &&
+            ordered.map { it.num!! }.distinct().size == ordered.size && ordered.first().num == 1 && ordered.last().num == ordered.size
+        val episodes = ordered.mapIndexed { idx, r ->
+            val n = if (cleanOneBased) r.num!! else idx + 1
+            val shown = when {
+                !cleanOneBased && r.num != null && r.num != n -> "Ep. ${r.num}"
+                r.num != null -> "Episode ${r.num}"
+                else -> "Episode $n"
+            }
+            EpInfo(n = n, title = shown, aired = parseLooseDateIso(r.date), filler = false, key = r.key)
+        }
+
+        val effStatus = status.ifEmpty { if (episodes.isNotEmpty() && type == "Movie") "Finished Airing" else "Currently Airing" }
+        val effAiring = if (status.isEmpty()) effStatus == "Currently Airing" else airing
+        val anime = Anime(
+            id = stableId(ID_OFFSET, seriesPath), title = title, alt = alt, cover = cover, score = score, eps = episodes.size.takeIf { it > 0 },
+            status = effStatus, airing = effAiring, type = type, year = year, season = season, duration = duration, studios = studios,
+            genres = genres, synopsis = synopsis, from = parseLooseDateIso(released), category = ContentCategory.ANIME,
+            sourceId = sourceId, sourceKey = seriesPath,
+        )
+        val related = doc.select(".recom-section article.animepost").mapNotNull { parseCard(it) }.distinctBy { it.id }.filter { it.id != anime.id }
+        val cached = CachedDetail(System.currentTimeMillis(), ContentDetail(anime, episodes), related)
+        detailCache[seriesPath] = cached
+        if (reqPath != seriesPath) detailCache[reqPath] = cached
+        return cached
+    }
+
+    override suspend fun getDetail(sourceKey: String): ContentDetail = loadParsedDetail(sourceKey).detail
+    override suspend fun getInfo(sourceKey: String): Anime = loadParsedDetail(sourceKey).detail.anime
+    override suspend fun getEpisodes(sourceKey: String): List<EpInfo> = loadParsedDetail(sourceKey).detail.episodes
+    override suspend fun related(sourceKey: String): List<Anime> = loadParsedDetail(sourceKey).related
+
+    // ---------------------------------------------------------------- Stream
+
+    private suspend fun resolveEpisodeUrl(episodeKey: String): String {
+        if (episodeKey.contains('|')) {
+            val parts = episodeKey.split('|')
+            val epNum = parts.getOrNull(2)?.toIntOrNull() ?: 1
+            val eps = getEpisodes(parts.getOrNull(1).orEmpty())
+            val m = eps.firstOrNull { it.n == epNum } ?: eps.getOrNull(epNum - 1) ?: throw ApiError("Episode $epNum belum tersedia di Samehadaku.")
+            return onCurrentDomain(m.key)
+        }
+        val key = episodeKey.trim()
+        if (key.isNotEmpty() && key.all { it.isDigit() }) throw ApiError("Episode lama ini perlu dicari ulang di Samehadaku.")
+        return onCurrentDomain(key)
+    }
+
+    private fun unescapeHtml(raw: String) = raw.replace("&amp;", "&").replace("&#038;", "&").replace("&#39;", "'").replace("&#039;", "'").replace("&quot;", "\"")
+
+    private fun fullEmbedUrl(raw: String): String {
+        val u = unescapeHtml(raw.trim())
+        return when {
+            u.startsWith("//") -> "https:$u"
+            u.startsWith("http://", true) || u.startsWith("https://", true) -> u
+            else -> fixUrl(baseUrl, u)
+        }
+    }
+
+    /** `<iframe src=...>` / URL polos / base64 dari balasan ajax atau atribut `data-em`. */
+    private fun embedFrom(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        IFRAME_SRC_RE.find(t)?.groupValues?.getOrNull(1)?.let { return fullEmbedUrl(it) }
+        if (t.startsWith("http", true) || t.startsWith("//")) return fullEmbedUrl(t)
+        val dec = runCatching { String(Base64.decode(t, Base64.DEFAULT), Charsets.UTF_8).trim() }.getOrNull() ?: return null
+        return (IFRAME_SRC_RE.find(dec)?.groupValues?.getOrNull(1) ?: HTTP_URL_RE.find(dec)?.value)?.let(::fullEmbedUrl)
+    }
+
+    private fun serverRank(name: String): Int {
+        val n = name.lowercase(Locale.ROOT)
+        return when {
+            n.contains("vidhide") -> 99
+            n.contains("ok.ru") || n.contains("okru") -> 0
+            n.contains("blogger") -> 1
+            n.contains("yourupload") -> 2
+            n.contains("pixeldrain") -> 3
+            n.contains("dailymotion") -> 4
+            n.contains("mega") -> 5
+            else -> 10
+        }
+    }
+
+    private fun serverLabelFor(url: String): String {
+        val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("").removePrefix("www.")
+        return when {
+            host.contains("blogger", true) -> "Blogger"; host.contains("mega.nz", true) -> "Mega"
+            host.contains("vidhide", true) -> "VidHide"; host.contains("ok.ru", true) -> "Ok.ru"
+            host.contains("dailymotion", true) -> "Dailymotion"; host.contains("yourupload", true) -> "YourUpload"
+            host.contains("pixeldrain", true) -> "PixelDrain"; host.isBlank() -> "Mirror"
+            else -> host.substringBefore('.').replaceFirstChar { it.titlecase(Locale.ROOT) }
+        }
+    }
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private suspend fun extractOkru(url: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(url, mapOf("Referer" to "$baseUrl/"))
+        val opts = Regex("""data-options=["']([^"']+)["']""").find(html)?.groupValues?.getOrNull(1)?.replace("&quot;", "\"") ?: return emptyList()
+        val root = json.parseToJsonElement(opts) as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+        val fv = root["flashvars"] as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+        val metaRaw = fv["metadata"] ?: return emptyList()
+        val meta = (metaRaw as? kotlinx.serialization.json.JsonObject)
+            ?: (metaRaw as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }
+            ?: return emptyList()
+        val out = ArrayList<Pair<Int, VideoStream>>()
+        (meta["videos"] as? kotlinx.serialization.json.JsonArray)?.forEach { item ->
+            val o = item as? kotlinx.serialization.json.JsonObject ?: return@forEach
+            val nm = (o["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val u = (o["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
+            if (!u.startsWith("http", true)) return@forEach
+            val (q, r) = when (nm.lowercase(Locale.ROOT)) {
+                "ultra" -> "2160p" to 2160; "quad" -> "1440p" to 1440; "full" -> "1080p" to 1080; "hd" -> "720p" to 720
+                "sd" -> "480p" to 480; "low" -> "360p" to 360; "lowest", "mobile" -> "240p" to 240
+                else -> nm.ifEmpty { "Otomatis" } to 400
+            }
+            out += r to VideoStream("Ok.ru", q, u, mapOf("Referer" to "https://ok.ru/", "Origin" to "https://ok.ru"), isEmbed = false)
+        }
+        out.sortedByDescending { it.first }.map { it.second }
+    }.getOrDefault(emptyList())
+
+    private suspend fun extractDailymotion(url: String): List<VideoStream> = runCatching {
+        val id = Regex("""(?:video/|[?&]video=)([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val meta = SourceHttp.get("https://www.dailymotion.com/player/metadata/video/$id", mapOf("Referer" to url))
+        val m3u8 = Regex(""""url"\s*:\s*"(https:[^"]+\.m3u8[^"]*)"""").find(meta)?.groupValues?.getOrNull(1)?.replace("\\/", "/") ?: return emptyList()
+        listOf(VideoStream("Dailymotion", "Otomatis", m3u8, mapOf("Referer" to "https://www.dailymotion.com/", "Origin" to "https://www.dailymotion.com"), isEmbed = false))
+    }.getOrDefault(emptyList())
+
+    private suspend fun extractYourUpload(url: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(url, mapOf("Referer" to "https://www.yourupload.com/"))
+        val file = Regex("""(?:file|src)\s*[:=]\s*["'](https?://[^"']+?\.(?:mp4|m3u8)[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&") ?: return emptyList()
+        listOf(VideoStream("YourUpload", "Direct", file, mapOf("Referer" to "https://www.yourupload.com/"), isEmbed = false))
+    }.getOrDefault(emptyList())
+
+    private suspend fun extractBlogger(url: String): List<VideoStream> = runCatching {
+        val html = SourceHttp.get(url, mapOf("Referer" to "$baseUrl/"))
+        val urls = Regex(""""play_url"\s*:\s*"([^"]+)"""").findAll(html).map {
+            it.groupValues[1].replace("\\u0026", "&").replace("\\u003d", "=").replace("\\/", "/")
+        }.filter { it.startsWith("http") }.toList().distinct()
+        urls.mapIndexed { i, u -> VideoStream("Blogger", if (urls.size > 1) "Opsi ${i + 1}" else "Direct", u, mapOf("Referer" to "https://www.blogger.com/"), isEmbed = false) }
+    }.getOrDefault(emptyList())
+
+    private fun extractPixelDrain(url: String): List<VideoStream> {
+        val id = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""").find(url)?.groupValues?.getOrNull(1) ?: return emptyList()
+        return listOf(VideoStream("PixelDrain", "Direct", "https://pixeldrain.com/api/file/$id", mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"), isEmbed = false))
+    }
+
+    private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
+        val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
+        val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
+            when {
+                host.contains("ok.ru", true) -> extractOkru(url)
+                host.contains("dailymotion", true) -> extractDailymotion(url)
+                host.contains("yourupload", true) -> extractYourUpload(url)
+                host.contains("blogger", true) -> extractBlogger(url)
+                host.contains("pixeldrain", true) -> extractPixelDrain(url)
+                else -> emptyList()
+            }
+        }.orEmpty()
+        val web = VideoStream(serverLabelFor(url), qualityOf(label).ifEmpty { "Web" }, url, mapOf("Referer" to "$baseUrl/"), isEmbed = true)
+        return if (direct.isNotEmpty()) direct.map { it.copy(pairUrl = url) } + web else listOf(web)
+    }
+
+    override suspend fun getStreams(episodeKey: String): List<VideoStream> {
+        val pageUrl = resolveEpisodeUrl(episodeKey)
+        val hdr = mapOf("Referer" to "$baseUrl/")
+        val doc = SourceHttp.doc(pageUrl, hdr)
+
+        val embeds = LinkedHashMap<String, String>() // URL -> label
+        // 1) iframe langsung di halaman (pemutar bawaan)
+        doc.select("#embed_holder iframe, #pembed iframe, #player-frame-wrapper iframe").forEach { f ->
+            val src = f.attr("src").trim().ifEmpty { f.attr("data-src").trim() }
+            if (src.isNotEmpty() && !src.startsWith("about:", true) && !src.contains("disqus", true) && !src.contains("facebook", true)) {
+                embeds.putIfAbsent(fullEmbedUrl(src), "player")
+            }
+        }
+        // 2) pilihan server: atribut data-em (base64/iframe) atau ajax player_ajax
+        val opts = doc.select("div#server .east_player_option, .east_player_option[data-post], [data-post][data-nume]")
+        val endpoint = "$baseUrl/wp-admin/admin-ajax.php"
+        val fromAjax = coroutineScope {
+            opts.map { o ->
+                async {
+                    val label = o.text().trim().ifEmpty { "Mirror" }
+                    // Halaman asli: `data-embed` berisi `<iframe src=...>` langsung (tanpa ajax); `data-url` / `data-em` cadangan
+                    val em = o.attr("data-embed").trim().ifEmpty { o.attr("data-url").trim() }.ifEmpty { o.attr("data-em").trim() }
+                    val url = if (em.isNotEmpty()) embedFrom(em) else runCatching {
+                        val body = SourceHttp.postForm(endpoint, mapOf(
+                            "action" to "player_ajax", "post" to o.attr("data-post"),
+                            "nume" to o.attr("data-nume"), "type" to o.attr("data-type").ifEmpty { "schtml" },
+                        ), mapOf("Referer" to pageUrl, "Origin" to baseUrl))
+                        embedFrom(body)
+                    }.getOrNull()
+                    url?.let { it to label }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        fromAjax.forEach { (u, l) ->
+            val ex = embeds[u]
+            if (ex == null || (ex == "player" && l.isNotEmpty())) embeds[u] = l
+        }
+
+        if (embeds.isEmpty()) {
+            return listOf(VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true))
+        }
+        val results = coroutineScope { embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten() }
+        val seen = HashMap<String, Int>()
+        return results.distinctBy { it.url }
+            .sortedWith(compareBy({ it.isEmbed }, { serverRank(it.serverName) }, { -qualityRank(it.quality) }))
+            .map { s ->
+                val k = "${s.serverName}|${s.quality}"
+                val c = (seen[k] ?: 0) + 1
+                seen[k] = c
+                if (c == 1) s else s.copy(serverName = "${s.serverName} #$c")
+            }
+    }
+}

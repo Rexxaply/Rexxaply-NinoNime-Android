@@ -13,6 +13,7 @@ import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
+import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 
 /**
  * Pintu tunggal semua layar ke data katalog & stream. Menambah penyedia baru = buat kelas [VideoSource] baru di folder ini lalu
@@ -22,7 +23,7 @@ import com.ninonime.app.data.source.nekopoi.NekopoiSource
  * Jadi saat sakelar mati tidak ada satu pun panggilan (apalagi permintaan jaringan) ke sumber 18+, termasuk lewat [byId] / [of].
  */
 object SourceRegistry {
-    private val sources: List<VideoSource> = listOf(AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource)
+    private val sources: List<VideoSource> = listOf(SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource)
 
     private fun allowed(s: VideoSource) = s.category != ContentCategory.MATURE || MatureMode.show
 

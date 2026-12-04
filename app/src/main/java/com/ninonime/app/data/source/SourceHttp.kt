@@ -1,5 +1,6 @@
 package com.ninonime.app.data.source
 
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -107,6 +108,17 @@ object SourceHttp {
 
     /** GET lalu urai sebagai HTML (Jsoup), dengan alamat dasar untuk tautan relatif. */
     suspend fun doc(url: String, headers: Map<String, String> = emptyMap()): Document = Jsoup.parse(get(url, headers), url)
+
+    /** POST form (application/x-www-form-urlencoded), balasan teks (mis. `wp-admin/admin-ajax.php`). Melempar galat bila HTTP bukan 2xx. */
+    suspend fun postForm(url: String, fields: Map<String, String>, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+        val body = FormBody.Builder().also { f -> fields.forEach { (k, v) -> f.add(k, v) } }.build()
+        val b = Request.Builder().url(url).header("User-Agent", UA).header("X-Requested-With", "XMLHttpRequest").post(body)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        client.newCall(b.build()).execute().use { r ->
+            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+    }
 
     /** POST body JSON (Content-Type: application/json), balasan teks. Melempar galat bila HTTP bukan 2xx. */
     suspend fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
