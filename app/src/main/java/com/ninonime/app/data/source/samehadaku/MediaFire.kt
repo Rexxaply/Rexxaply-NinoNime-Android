@@ -24,6 +24,7 @@ internal object MediaFire {
     private val HEVC_RE = Regex("""x\.?265|hevc|h[._ -]?265""", RegexOption.IGNORE_CASE)
     private val ARCHIVE_HINT_RE = Regex("""\(\s*(?:rar|zip|7z|7zip)\s*\)""", RegexOption.IGNORE_CASE)
     private val DIRECT_RE = Regex("""^https?://download\d*\.mediafire\.com/\S+$""", RegexOption.IGNORE_CASE)
+    private val RAW_DIRECT_RE = Regex("""https?://download\d*\.mediafire\.com/[^"'\s<>\\]+""", RegexOption.IGNORE_CASE)
     private val KEY_QUERY_RE = Regex("""^[A-Za-z0-9]{6,24}""")
     private val ACCEPT_EXT = setOf("mp4", "mkv")
 
@@ -101,6 +102,14 @@ internal object MediaFire {
         return out.sortedWith(compareBy({ if (it.hevc) 1 else 0 }, { if (it.mkv) 1 else 0 }, { -(it.res.dropLast(1).toIntOrNull() ?: 0) }))
     }
 
+    /**
+     * Pilih tautan yang benar-benar diambil: [plain] pertama untuk H.264 (MP4/MKV biasa) DAN [hevc] pertama untuk x265, terpisah.
+     * Dulu daftar dipotong `take(6)` sesudah diurutkan MP4 → MKV → x265, jadi pada halaman yang punya 7 tautan MP4+MKV (seperti Tenki no Ko:
+     * 4 MP4 + 3 MKV) semua tautan x265 terbuang tanpa pernah dicoba.
+     */
+    fun pick(links: List<Link>, plain: Int = 4, hevc: Int = 3): List<Link> =
+        links.filter { !it.hevc }.take(plain) + links.filter { it.hevc }.take(hevc)
+
     private fun decodeBase64(s: String): String? {
         val t = s.trim()
         if (t.isEmpty()) return null
@@ -118,16 +127,25 @@ internal object MediaFire {
      */
     fun directFromHtml(html: String): String? {
         val doc = Jsoup.parse(html)
-        val btn = doc.selectFirst("a#downloadButton") ?: doc.selectFirst("a[data-scrambled-url]") ?: return null
-        val scrambled = btn.attr("data-scrambled-url").let { decodeBase64(it) }
-        val candidate = (scrambled?.takeIf { DIRECT_RE.matches(it) } ?: btn.attr("href").trim())
-        if (!DIRECT_RE.matches(candidate)) return null
-        return candidate.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+        fun clean(u: String) = u.trim().replace("&amp;", "&").replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+        // 1) tombol resmi: a#downloadButton / a[data-scrambled-url] (Base64) / href langsung
+        val btn = doc.selectFirst("a#downloadButton") ?: doc.selectFirst("[data-scrambled-url]")
+        if (btn != null) {
+            val scrambled = decodeBase64(btn.attr("data-scrambled-url"))
+            val cand = scrambled?.takeIf { DIRECT_RE.matches(it) } ?: btn.attr("href").trim()
+            if (DIRECT_RE.matches(cand)) return clean(cand)
+        }
+        // 2) markup berubah (id lain / tombol di tag lain): tautan unduh pertama ke download*.mediafire.com di atribut mana pun
+        doc.select("a[href]").map { it.attr("href").trim() }.firstOrNull { DIRECT_RE.matches(it) }?.let { return clean(it) }
+        doc.select("[data-scrambled-url]").mapNotNull { decodeBase64(it.attr("data-scrambled-url")) }.firstOrNull { DIRECT_RE.matches(it) }?.let { return clean(it) }
+        // 3) terakhir: cari mentah di seluruh HTML (skrip / JSON tertanam)
+        return RAW_DIRECT_RE.find(html)?.value?.let { clean(it) }?.takeIf { DIRECT_RE.matches(it) }
     }
 
     /** Nama file dari alamat langsung (segmen path terakhir, di-decode); cadangan: nama di halaman MediaFire. */
     fun fileName(directUrl: String, html: String? = null): String {
-        val seg = runCatching { URI(directUrl).rawPath.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
+        // tanpa java.net.URI: nama file bertanda kurung siku ([BD]…[x265]) yang belum di-encode membuat URI melempar galat
+        val seg = directUrl.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
         val dec = runCatching { URLDecoder.decode(seg, "UTF-8") }.getOrDefault(seg)
         if (dec.contains('.')) return dec
         val doc = html?.let { Jsoup.parse(it) }

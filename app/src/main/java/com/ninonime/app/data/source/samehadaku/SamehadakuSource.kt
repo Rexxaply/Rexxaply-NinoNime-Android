@@ -723,6 +723,9 @@ object SamehadakuSource : VideoSource {
             n.contains("blogger") -> 2
             n.contains("mega") -> if (s.isEmbed) 8 else 3
             n.contains("mediafire") -> if (s.isEmbed) 5 else 3     // Direct MediaFire: di bawah Filedon/PixelDrain/Blogger, sejajar Mega Direct
+            n.contains("krakenfiles") -> if (s.isEmbed) 5 else 3   // Direct Krakenfiles / Gofile: sejajar MediaFire
+            n.contains("gofile") -> if (s.isEmbed) 6 else 3
+            n.contains("acefile") -> if (s.isEmbed) 6 else 4       // Direct Acefile sedikit di bawahnya; Embed (WebView) cadangan
             n.contains("ok.ru") || n.contains("okru") -> 4
             n.contains("yourupload") -> 5
             n.contains("dailymotion") -> 6
@@ -846,7 +849,7 @@ object SamehadakuSource : VideoSource {
     /**
      * Blok unduhan `div.download-eps` yang judulnya `<p><b>MP4</b></p>` (MKV / x265 diabaikan): `ul > li` = `strong` (resolusi) +
      * `.download-eps-links a`. Link bercoret (`line-through`, `<s>`, `<del>`) dilewati. Per baris diambil Filedon (lewat [extractFiledon],
-     * paralel terbatas) dan Pixeldrain (`/api/file/{id}`, tanpa request). Gofile, Acefile, Mediafire (RAR) diabaikan.
+     * paralel terbatas) dan Pixeldrain (`/api/file/{id}`, tanpa request). Gofile/Krakenfiles/Acefile -> [hostedStreams]; MediaFire -> [mediafireStreams].
      */
     private suspend fun mp4DownloadStreams(doc: Document): List<VideoStream> {
         val block = doc.select("div.download-eps").firstOrNull { it.selectFirst("p b")?.text()?.trim().equals("MP4", true) } ?: return emptyList()
@@ -883,12 +886,12 @@ object SamehadakuSource : VideoSource {
     /**
      * MediaFire sebagai Direct Server. Tautan dibaca dari SEMUA blok `div.download-eps` (MP4, MKV, x265) lewat [MediaFire.parseLinks];
      * tautan shortener / folder / berlabel (RAR|ZIP|7Z) dilewati. Tiap halaman MediaFire diambil paralel dengan batas 5 detik per tautan
-     * (maks. 6 tautan, urut MP4 -> MKV -> x265 lalu resolusi tertinggi) sehingga tidak memperlambat daftar server. Hasil hanya bila halaman
+     * (maks. 7 tautan: 4 H.264 + 3 x265, urut MP4 -> MKV lalu resolusi tertinggi) sehingga tidak memperlambat daftar server. Hasil hanya bila halaman
      * punya `a#downloadButton` (atau `data-scrambled-url` Base64) ke `download*.mediafire.com` dan nama file .mp4/.mkv; file mati
      * (HTTP 404, tanpa tombol) atau arsip dilewati diam-diam.
      */
     private suspend fun mediafireStreams(doc: Document): List<VideoStream> {
-        val links = MediaFire.parseLinks(doc).take(6)
+        val links = MediaFire.pick(MediaFire.parseLinks(doc))      // H.264 maks. 4 + x265 maks. 3, dicoba bersamaan
         if (links.isEmpty()) return emptyList()
         val hdr = mapOf("User-Agent" to SourceHttp.UA, "Referer" to "https://www.mediafire.com/")
         return coroutineScope {
@@ -902,6 +905,62 @@ object SamehadakuSource : VideoSource {
                     }?.let { VideoStream("MediaFire", it.quality, it.url, hdr, isEmbed = false) }
                 }
             }.awaitAll().filterNotNull()
+        }
+    }
+
+    /**
+     * Klien sesi untuk ekstraktor Gofile/Krakenfiles/Acefile: klien bersama [SourceHttp.client] (DoH, timeout) ditambah penyimpan cookie
+     * di memori (Krakenfiles mengikat token form ke cookie sesi). Satu sesi per pemuatan daftar server; tidak ada yang disimpan ke disk.
+     */
+    private fun sessionNet(): DirectHosts.Net {
+        val jar = object : okhttp3.CookieJar {
+            private val store = java.util.concurrent.ConcurrentHashMap<String, List<okhttp3.Cookie>>()
+            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
+                val old = store[url.host].orEmpty().filter { o -> cookies.none { it.name == o.name } }
+                store[url.host] = old + cookies
+            }
+            override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> = store[url.host].orEmpty()
+        }
+        val client = SourceHttp.client.newBuilder().cookieJar(jar).build()
+        suspend fun exec(b: okhttp3.Request.Builder, headers: Map<String, String>): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            if (headers.keys.none { it.equals("User-Agent", true) }) b.header("User-Agent", SourceHttp.UA)
+            headers.forEach { (k, v) -> b.header(k, v) }
+            client.newCall(b.build()).execute().use { r ->
+                if (!r.isSuccessful) throw ApiError("Sumber membalas HTTP ${r.code}", r.code)
+                r.body?.string().orEmpty()
+            }
+        }
+        return object : DirectHosts.Net {
+            override suspend fun get(url: String, headers: Map<String, String>) = exec(okhttp3.Request.Builder().url(url), headers)
+            override suspend fun postForm(url: String, fields: Map<String, String>, headers: Map<String, String>): String {
+                val body = okhttp3.FormBody.Builder().also { f -> fields.forEach { (k, v) -> f.add(k, v) } }.build()
+                return exec(okhttp3.Request.Builder().url(url).post(body), headers)
+            }
+        }
+    }
+
+    /**
+     * Gofile, Krakenfiles, Acefile sebagai Direct Server dari blok unduhan (semua episode & Movie, semua blok MP4/MKV/x265; lihat
+     * [DirectHosts]). Per host maks. 3 tautan H.264 + 1 x265; semua dijalankan paralel (maks. 6 sekaligus) dengan batas waktu 5 detik
+     * per tautan (Gofile 6 detik: token tamu + daftar isi). Gagal/mati/butuh login/CAPTCHA = dilewati diam-diam. Acefile yang tak punya
+     * URL video tapi halaman pemutarnya valid jadi Embed (`isEmbed = true`); bila Direct berhasil, halaman pemutarnya jadi pasangan WEB.
+     */
+    private suspend fun hostedStreams(doc: Document): List<VideoStream> {
+        val items = DirectHosts.pick(DirectHosts.parse(doc))
+        if (items.isEmpty()) return emptyList()
+        val net = sessionNet()
+        val gofile = DirectHosts.Gofile(net)
+        val gate = Semaphore(6)
+        return coroutineScope {
+            items.map { it ->
+                async {
+                    gate.withPermit {
+                        val limit = if (it.host == DirectHosts.Host.GOFILE) 6_000L else 5_000L
+                        withTimeoutOrNull(limit) { runCatching { DirectHosts.extract(it, net, gofile) }.getOrDefault(emptyList()) }.orEmpty()
+                            .map { o -> VideoStream(it.host.label, o.quality, o.url, o.headers, o.isEmbed, o.pairUrl) }
+                    }
+                }
+            }.awaitAll().flatten()
         }
     }
 
@@ -961,21 +1020,23 @@ object SamehadakuSource : VideoSource {
         }
 
         if (embeds.isEmpty()) {
-            // Movie / episode yang server embed-nya tidak terdeteksi: pakai tautan blok unduhan (Filedon, PixelDrain, MediaFire) bila ada;
+            // Movie / episode yang server embed-nya tidak terdeteksi: pakai tautan blok unduhan (Filedon, PixelDrain, MediaFire, Gofile, Krakenfiles, Acefile) bila ada;
             // halaman Samehadaku (Web) tetap jadi cadangan terakhir.
             val web = VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true)
             val dl = coroutineScope {
                 val fd = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
                 val mf = async { runCatching { mediafireStreams(doc) }.getOrDefault(emptyList()) }
-                fd.await() + mf.await()
+                val hs = async { runCatching { hostedStreams(doc) }.getOrDefault(emptyList()) }
+                fd.await() + mf.await() + hs.await()
             }
             return if (dl.isEmpty()) listOf(web) else orderStreams(dl) + web
         }
         val (results, mp4) = coroutineScope {
             val dl = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
             val mf = async { runCatching { mediafireStreams(doc) }.getOrDefault(emptyList()) }
+            val hs = async { runCatching { hostedStreams(doc) }.getOrDefault(emptyList()) }
             val em = embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
-            em to (dl.await() + mf.await())
+            em to (dl.await() + mf.await() + hs.await())
         }
         // Direct dari blok unduhan didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
         val dlKeys = mp4.map { "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" }.toHashSet()
