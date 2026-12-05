@@ -453,6 +453,9 @@ object AnichinSource : VideoSource {
         return AnimePage(l, base.next)
     }
 
+    /** Kartu arsip/cari Anichin tidak membawa genre: kata kunci + genre lewat arsip genre, kunci daftar genre lebih dalam. */
+    override val cardsHaveGenres: Boolean get() = false
+
     override suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
         val order = when (sort) { "update", "latest", "popular", "title", "titlereverse" -> sort; else -> "popular" }
         val params = buildString {
@@ -461,10 +464,11 @@ object AnichinSource : VideoSource {
             if (type.isNotEmpty()) append("type=").append(type.lowercase(Locale.ROOT)).append('&')
             append("order=").append(order)
         }
-        val res = runCatching {
+        val res = try {
             queryArchivePage(page, params, forcedStatus = when (status) { "on" -> "Ongoing"; "done" -> "Completed"; else -> null },
                 forcedType = type.takeIf { it.isNotEmpty() }, ranked = order == "popular")
-        }.getOrNull()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { null }   // arsip gagal -> taksonomi /genres/slug/ (galatnya diteruskan ke pemanggil)
         if (res != null && res.items.isNotEmpty()) return res
         val g = genrePage(slug, page)
         var l = g.items

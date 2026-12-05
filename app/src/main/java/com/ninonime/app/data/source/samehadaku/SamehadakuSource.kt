@@ -170,9 +170,6 @@ object SamehadakuSource : VideoSource {
     private val HTTP_URL_RE = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
     private val CLOCK_RE = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)\b""")
     private val SH_URL_RE = Regex("""^https?://[^/]*samehadaku[^/]*(/.*)?$""", RegexOption.IGNORE_CASE)
-    private val TITLE_PREFIX_RE = Regex("""^\s*Nonton\s+(?:Anime\s+)?""", RegexOption.IGNORE_CASE)
-    private val TITLE_TAIL_RE = Regex("""\s*(?:Subtitle\s+Indonesia|Sub\s*Indo|Sub\s*Indonesia)\s*$""", RegexOption.IGNORE_CASE)
-    private val TITLE_EP_TAIL_RE = Regex("""\s+Episode\s+\d+.*$""", RegexOption.IGNORE_CASE)
 
     // ---------------------------------------------------------------- Utilitas
 
@@ -182,18 +179,11 @@ object SamehadakuSource : VideoSource {
         return baseUrl + (m.groupValues[1].ifBlank { "/" })
     }
 
-    private fun cleanTitle(raw: String): String = raw
-        .replace(TITLE_PREFIX_RE, "").replace(TITLE_TAIL_RE, "").replace(TITLE_EP_TAIL_RE, "").trim()
+    private fun cleanTitle(raw: String): String = SearchLogic.cleanTitle(raw)
 
     /** Path seri `/anime/<slug>/` dari URL seri atau path telanjang; "" bila bukan halaman seri. */
-    private fun seriesPathOf(raw: String): String {
-        val clean = raw.trim()
-        if (clean.contains("/anime/", true)) {
-            val slug = clean.substringAfter("/anime/").substringBefore('/').substringBefore('?').trim('/')
-            if (slug.isNotEmpty()) return "/anime/$slug/"
-        }
-        return ""
-    }
+    private fun seriesPathOf(raw: String): String = SearchLogic.seriesPathOfHref(raw)
+
 
     private fun normalizeType(raw: String): String {
         val t = raw.trim().lowercase(Locale.ROOT)
@@ -231,18 +221,17 @@ object SamehadakuSource : VideoSource {
      */
     private fun parseCard(el: Element, forcedStatus: String? = null, forcedType: String? = null, popRank: Int = -1): Anime? {
         val link = el.selectFirst("h2 a[href*=/anime/], .title a[href*=/anime/], a[href*=/anime/]")
-        var seriesPath = link?.attr("href")?.let(::seriesPathOf).orEmpty()
         val epHref = el.selectFirst("div.thumb a[href], a[href*=-episode-]")?.attr("href").orEmpty()
-        if (seriesPath.isEmpty() && epHref.isNotEmpty()) {
-            // hanya segmen terakhir (kartu BATCH: /batch/<slug>-episode-1-12-batch/ -> /anime/<slug>/, bukan /anime/batch/<slug>/ yang 404)
-            seriesPath = SearchLogic.seriesPathFromEpisodeHref(epHref)
-        }
-        if (seriesPath.isEmpty()) return null
+        // kartu seri (tautan /anime/ asli) atau postingan episode/batch (path seri TEBAKAN dari slug postingan; asal postingan dicatat
+        // untuk pemulihan detail). Tebakan yang sudah terbukti salah diganti alias ke path seri asli.
+        val cp = SearchLogic.cardPath(el) ?: return null
+        pathIndex.note(cp)
+        val seriesPath = pathIndex.aliasOf(cp.path).ifEmpty { cp.path }
 
         val titleRaw = el.selectFirst("h2.entry-title, .title h2, h2, .title, .entry-title")?.text()?.trim().orEmpty()
             .ifEmpty { link?.attr("title")?.trim().orEmpty() }
             .ifEmpty { el.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
-        val title = cleanTitle(titleRaw).ifEmpty { return null }
+        val title = cleanTitle(titleRaw).ifEmpty { link?.attr("title")?.let(::cleanTitle).orEmpty() }.ifEmpty { return null }
 
         val rawCover = imgAttr(el.selectFirst("img"), baseUrl)
         // kartu poster (grid daftar/cari/jadwal, Top 10) = vertikal asli -> dicatat; baris Latest Episode = thumbnail episode 16:9 -> pakai poster dari cache
@@ -292,14 +281,23 @@ object SamehadakuSource : VideoSource {
     /** Path seri yang terbukti HTTP 404 (hanya memori): disembunyikan dari hasil cari dan tidak dipilih saat deduplikasi judul. */
     private val deadSeries = SearchLogic.DeadSet()
 
+    /** Path seri asli vs TEBAKAN dari postingan + alias tebakan -> seri asli (memori, dibatasi). */
+    private val pathIndex = SearchLogic.PathIndex()
+
+    private fun health(a: Anime): Int =
+        SearchLogic.health(a.cover, a.eps, a.score, a.sourceKey, pathIndex.isGuess(a.sourceKey), deadSeries.contains(a.sourceKey))
+
+    override fun searchRank(a: Anime): Int = health(a)
+    override fun isDeadKey(key: String): Boolean = deadSeries.contains(key)
+
     /** Deduplikasi judul (abaikan tanda hubung/tanda baca/huruf besar) + buang entri 404; pilih entri bernilai tertinggi per judul. */
     private fun cleanResults(items: List<Anime>): List<Anime> = SearchLogic.dedupeByTitle(
-        items, titleOf = { it.title }, keyOf = { it.sourceKey }, isDead = { deadSeries.contains(it) },
-        rank = { a ->
-            (if (a.cover.isNotBlank() && !SearchLogic.isLandscapeThumb(a.cover)) 4 else 0) + (if (a.eps != null) 2 else 0) + (if (a.score != null) 1 else 0) +
-                (if (a.sourceKey.startsWith("/anime/batch/")) -8 else 0)
-        },
+        items.map(::withAlias), titleOf = { it.title }, keyOf = { it.sourceKey }, isDead = { deadSeries.contains(it) }, rank = ::health,
     )
+
+    /** Kartu bertebakan yang aliasnya sudah diketahui -> path & id seri asli (kartu kembar lalu menyatu lewat id/judul). */
+    private fun withAlias(a: Anime): Anime =
+        pathIndex.aliasOf(a.sourceKey).takeIf { it.isNotEmpty() && it != a.sourceKey }?.let { a.copy(id = stableId(ID_OFFSET, it), sourceKey = it) } ?: a
 
     /** Paginasi tema + kartu < [SearchLogic.MIN_FULL_PAGE] = halaman terakhir (lihat [SearchLogic.hasNext]). */
     private fun hasNextPage(doc: Document, cardCount: Int, page: Int): Boolean = SearchLogic.hasNext(doc, cardCount, page)
@@ -575,15 +573,28 @@ object SamehadakuSource : VideoSource {
         val now = System.currentTimeMillis()
         detailCache[reqPath]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
 
+        // path seri TEBAKAN (dari kartu postingan episode/batch) yang 404: pulihkan lewat halaman postingannya (tautan seri asli)
+        var viaOrigin = false
         var doc = try { SourceHttp.doc("$baseUrl$reqPath", mapOf("Referer" to "$baseUrl/")) }
-            catch (e: ApiError) { if (e.status == 404) deadSeries.add(reqPath); throw e }   // 404 terbukti -> disembunyikan dari hasil cari berikutnya
+            catch (e: ApiError) {
+                if (e.status != 404) throw e
+                val origin = pathIndex.originOf(reqPath)
+                if (origin.isEmpty()) { deadSeries.add(reqPath); throw e }   // 404 terbukti -> disembunyikan dari hasil cari berikutnya
+                viaOrigin = true
+                try { SourceHttp.doc("$baseUrl$origin", mapOf("Referer" to "$baseUrl/")) }
+                catch (e2: ApiError) { if (e2.status == 404) deadSeries.add(reqPath); throw e2 }
+            }
         var seriesPath = reqPath
-        if (!seriesPath.startsWith("/anime/")) { // dari halaman episode: ikuti tautan seri
-            val link = doc.selectFirst("a[href*=/anime/]")?.attr("href").orEmpty()
-            val resolved = seriesPathOf(link)
+        if (viaOrigin || !seriesPath.startsWith("/anime/")) { // dari halaman episode/batch: ikuti tautan seri
+            val resolved = SearchLogic.seriesLinkOf(doc)
+            if (viaOrigin && (resolved.isEmpty() || resolved == reqPath)) { deadSeries.add(reqPath); throw ApiError("Sumber membalas HTTP 404", 404) }
             if (resolved.isNotEmpty()) {
                 seriesPath = resolved
-                runCatching { SourceHttp.doc("$baseUrl$seriesPath", mapOf("Referer" to "$baseUrl/")) }.getOrNull()?.let { doc = it }
+                val series = try { SourceHttp.doc("$baseUrl$seriesPath", mapOf("Referer" to "$baseUrl/")) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { if (viaOrigin) throw e else null }
+                series?.let { doc = it }
+                if (viaOrigin) pathIndex.setAlias(reqPath, seriesPath)   // kartu tebakan berikutnya langsung memakai path seri asli
             }
         }
 

@@ -87,8 +87,12 @@ internal object SearchStore {
 
     /** Hasil + posisi gulir per pencarian: kembali dari Info anime menampilkan daftar yang sama seketika (tanpa memuat ulang / lompat ke atas). */
     class Mem(val items: List<Anime>, val page: Int, val next: Boolean)
-    val mem = HashMap<Any, Mem>()
-    val pos = HashMap<Any, Pair<Int, Int>>()
+    // dibatasi (LRU): kombinasi kata/filter/genre bisa banyak; hanya dipakai di utas UI
+    val mem = lru<Mem>(40)
+    val pos = lru<Pair<Int, Int>>(80)
+    private fun <V> lru(max: Int): LinkedHashMap<Any, V> = object : LinkedHashMap<Any, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, V>?): Boolean = size > max
+    }
 }
 
 /** Pilihan jenis per section. Pasangan = (nilai ke API, label). Donghua memakai jenis yang ada di katalognya. */
@@ -136,12 +140,28 @@ fun CariScreen() {
     var moreFailed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
+    /**
+     * Muat halaman logis [from]; dengan filter genre, jendela yang tak menyisakan item baru padahal server bilang masih ada dilewati otomatis
+     * (maks. [com.ninonime.app.data.source.GenreLogic.MAX_EMPTY_SKIPS] kali). Mengembalikan hasil + halaman logis terakhir yang dibaca.
+     */
+    suspend fun fetchSkippingEmpty(from: Int, have: () -> Set<Int>): Pair<com.ninonime.app.data.AnimePage, Int> {
+        var p = from
+        var r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, p)
+        var skips = 0
+        while (genres.isNotEmpty() && r.next && skips < com.ninonime.app.data.source.GenreLogic.MAX_EMPTY_SKIPS && r.items.none { it.id !in have() }) {
+            p++; skips++
+            r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, p)
+        }
+        return r to p
+    }
     LaunchedEffect(key, reload) {
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
-        runCatching { com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, 1) }
-            .onSuccess { items = it.items; hasNext = it.next && it.items.isNotEmpty(); page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
-            .onFailure { failed = true }
+        try {
+            val (r, p) = fetchSkippingEmpty(1) { emptySet() }
+            items = r.items; hasNext = r.next && (r.items.isNotEmpty() || genres.isNotEmpty()); page = p; SearchStore.mem[key] = SearchStore.Mem(r.items, p, r.next)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { failed = true }
     }
     val open = LocalOpenAnime.current
     // halaman berikutnya hanya dimuat saat tombol "Muat lagi" diketuk. State di atas terikat ke [key], jadi hasil yang telat datang
@@ -151,11 +171,19 @@ fun CariScreen() {
         more = true; moreFailed = false
         scope.launch {
             try {
-                val r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, page + 1)
-                val fresh = r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
-                items = items.orEmpty() + fresh
-                // halaman berikutnya yang tidak menambah item baru = sudah habis (tombol "Muat lagi" disembunyikan)
-                hasNext = r.next && fresh.isNotEmpty(); page++
+                val have = items.orEmpty().mapTo(HashSet()) { it.id }
+                val (r, p) = fetchSkippingEmpty(page + 1) { have }
+                // gabung LINTAS halaman: id sama dilewati, judul kembar tidak ditambah; kartu yang lebih sehat (seri asli vs tebakan
+                // dari postingan episode/batch) menggantikan kartu lama di posisinya
+                val src = com.ninonime.app.data.source.SourceRegistry.forCategory(cat)
+                val merged = com.ninonime.app.data.source.samehadaku.SearchLogic.mergePages(
+                    items.orEmpty(), r.items, { it.title }, { it.id }, { src?.searchRank(it) ?: 0 },
+                )
+                val fresh = merged.filter { it.id !in have }
+                items = merged
+                // tanpa genre: halaman yang tidak menambah item baru = habis. Dengan genre: jendela kosong sudah dilewati otomatis;
+                // masih kosong setelah itu tapi server bilang ada lagi -> "Muat lagi" tetap tampil (pengguna yang memutuskan)
+                hasNext = r.next && (fresh.isNotEmpty() || genres.isNotEmpty()); page = p
                 SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { moreFailed = true
@@ -218,7 +246,9 @@ fun CariScreen() {
         val metaV = MetadataCache.version
         val (l, hydrated) = remember(items, posters, metaV) {
             fun withPoster(a: Anime): Anime = if (a.sourceId == "samehadaku") posters[a.sourceKey]?.let { if (it != a.cover) a.copy(cover = it) else a } ?: a else a
-            val base = items?.map(::withPoster)
+            // kartu yang terbukti 404 (mis. setelah dibuka dan gagal) tidak ditampilkan lagi, termasuk di daftar yang dipulihkan dari ingatan
+            val src = com.ninonime.app.data.source.SourceRegistry.forCategory(cat)
+            val base = items?.filterNot { src?.isDeadKey(it.sourceKey) == true }?.map(::withPoster)
             // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
             base to base?.let { MetadataCache.hydrate(it).map(::withPoster) }
         }
@@ -253,6 +283,10 @@ fun CariScreen() {
             }
             l == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+            }
+            l.isEmpty() && hasNext && genres.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Belum ketemu di halaman awal untuk genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}.", color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center)
+                ListFoot(true, more, moreFailed) { loadMore() }
             }
             l.isEmpty() -> Text(
                 if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",

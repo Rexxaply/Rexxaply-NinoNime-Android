@@ -282,12 +282,14 @@ internal object DirectHosts {
         val hdr = mapOf("User-Agent" to UA, "Referer" to "https://krakenfiles.com/")
         val label = pageLabel(item, doc.selectFirst("title")?.text().orEmpty() + " " + doc.selectFirst(".coin-name h5, .file-name")?.text().orEmpty())
         if (token.isNotEmpty() && hash.isNotEmpty()) {
-            val url = runCatching {
+            // POST gagal (HTTP/JSON) -> cadangan <source>; pembatalan coroutine (batas waktu) tetap diteruskan
+            val url = try {
                 val r = net.postForm("https://krakenfiles.com/download/$hash", mapOf("token" to token),
                     mapOf("hash" to hash, "Referer" to view, "Origin" to "https://krakenfiles.com", "Accept" to "application/json, text/plain, */*"))
                 val o = json.parseToJsonElement(r).jsonObject
                 if (o["status"].str().let { it.isNotEmpty() && it != "ok" }) null else absolute(o["url"].str(), "https://krakenfiles.com/")
-            }.getOrNull()
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e
+            } catch (e: Exception) { null }
             if (!url.isNullOrEmpty()) return listOf(Out(url, label, hdr))
         }
         val src = doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }

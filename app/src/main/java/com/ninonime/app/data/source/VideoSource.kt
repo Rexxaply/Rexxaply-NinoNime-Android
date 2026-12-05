@@ -108,39 +108,78 @@ interface VideoSource {
     fun cleanGenreResults(items: List<Anime>): List<Anime> =
         com.ninonime.app.data.source.samehadaku.SearchLogic.dedupeByTitle(items, { it.title }, { it.sourceKey }, { if (it.eps != null) 1 else 0 }, { false })
 
+    /** Nilai "kesehatan" kartu hasil cari untuk memilih satu dari judul kembar lintas halaman (lebih tinggi = lebih layak tampil). */
+    fun searchRank(a: Anime): Int = 0
+
+    /** Path/kunci kartu yang sudah terbukti mati (404) di sumber ini: disembunyikan dari daftar Cari yang sedang tampil. */
+    fun isDeadKey(key: String): Boolean = false
+
+    /** false = kartu daftar/cari sumber ini tidak membawa genre (mis. Anichin): kata kunci + genre dicari lewat arsip genre & kunci daftar lebih dalam. */
+    val cardsHaveGenres: Boolean get() = true
+
     /**
-     * Cari/daftar dengan 1-2 genre (irisan). Tanpa kata kunci: daftar per genre pertama (server), genre kedua diiris lewat genre kartu
-     * (kartu tanpa genre -> kunci daftar genre kedua, di-cache); dengan kata kunci: hasil pencarian disaring genre. Tanpa permintaan per kartu.
+     * Cari/daftar dengan 1-2 genre (irisan), satu "jendela" beberapa halaman server per halaman logis [page], tanpa permintaan per kartu.
+     * - Tanpa kata kunci: daftar genre pertama (disaring server), genre kedua diiris lewat genre kartu; kartu tanpa genre -> himpunan kunci daftar
+     *   genre itu (di-cache, kedalaman terbatas).
+     * - Dengan kata kunci: sumber berkartu-genre -> hasil cari disaring genre; sumber tanpa genre kartu -> arsip genre pertama disaring judulnya.
+     * Halaman pertama jendela yang gagal = galat; halaman lain yang gagal (jaringan sesaat) tidak dianggap akhir daftar (next tetap true).
      */
     suspend fun searchGenres(query: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage {
-        val sel = com.ninonime.app.data.source.GenreLogic.normalize(genres)
+        val sel = GenreLogic.normalize(genres)
         if (sel.isEmpty()) return searchFiltered(query, type, status, sort, page)
         val q = query.trim()
-        val pages = com.ninonime.app.data.source.GenreLogic.window(page, sel.size, q.isNotEmpty())
+        val viaArchive = q.isNotEmpty() && !cardsHaveGenres
+        val pages = if (viaArchive) GenreLogic.window(page, GenreLogic.ARCHIVE_QUERY_PAGES) else GenreLogic.window(page, sel.size, q.isNotEmpty())
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
         val parts = coroutineScope {
             pages.map { p ->
                 async {
-                    runCatching { if (q.isEmpty()) genreListPage(sel[0], type, status, sort, p) else searchFiltered(q, type, status, sort, p) }
-                        .getOrElse { if (p == pages.first) throw it else AnimePage(emptyList(), false) }
+                    try {
+                        if (q.isEmpty() || viaArchive) genreListPage(sel[0], type, status, sort, p) else searchFiltered(q, type, status, sort, p)
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) { if (p == pages.first) throw e; failed.set(true); null }
                 }
             }.map { it.await() }
         }
-        val all = parts.flatMap { it.items }.distinctBy { it.sourceKey.ifEmpty { it.id.toString() } }
-        val unverified = if (q.isEmpty()) sel.drop(1) else sel
-        val keySets = if (all.any { it.genres.isEmpty() }) unverified.associateWith { genreKeys(it, sort) } else emptyMap()
-        val picked = com.ninonime.app.data.source.GenreLogic.intersect(all, sel, { it.genres }, { it.sourceKey }, unverified, keySets)
-        return AnimePage(cleanGenreResults(picked), parts.last().next)
+        val ok = parts.filterNotNull()
+        var all = ok.flatMap { it.items }.distinctBy { it.sourceKey.ifEmpty { it.id.toString() } }
+        if (viaArchive) all = all.filter { GenreLogic.titleMatches(it.title, q) }
+        // genre yang belum dijamin server: tanpa kata kunci / lewat arsip, genre pertama sudah disaring server
+        val unverified = if (q.isEmpty() || viaArchive) sel.drop(1) else sel
+        val keySets = if (unverified.isNotEmpty() && all.any { it.genres.isEmpty() }) unverified.associateWith { genreKeys(it, sort) } else emptyMap()
+        val picked = GenreLogic.intersect(all, sel, { it.genres }, { it.sourceKey }, unverified, keySets)
+        // halaman terakhir jendela gagal / galat di tengah: belum tentu habis -> biarkan "Muat lagi"
+        val next = (parts.last()?.next ?: false) || (failed.get() && ok.lastOrNull()?.next == true)
+        return AnimePage(cleanGenreResults(picked), next)
     }
 
+    /** Himpunan [Anime.sourceKey] daftar genre [slug] (urutan [sort]), kedalaman [GenreLogic.KEY_PAGES] / [GenreLogic.KEY_PAGES_CARDLESS], di-cache. */
     private suspend fun genreKeys(slug: String, sort: String): Set<String> {
-        val ck = "$sourceId|$slug"
-        GENRE_KEY_CACHE[ck]?.takeIf { System.currentTimeMillis() - it.first < 600_000 }?.let { return it.second }
-        val set = coroutineScope {
-            (1..4).map { p -> async { runCatching { genreListPage(slug, "", "", sort, p).items }.getOrDefault(emptyList()) } }
-                .flatMap { it.await() }.map { it.sourceKey }.toSet()
+        val ck = "$sourceId|$slug|$sort"
+        GENRE_KEY_CACHE.get(ck)?.let { return it }
+        val depth = if (cardsHaveGenres) GenreLogic.KEY_PAGES else GenreLogic.KEY_PAGES_CARDLESS
+        val keys = HashSet<String>()
+        var complete = true
+        var start = 1
+        while (start <= depth) {
+            val batch = start..minOf(depth, start + GenreLogic.KEY_BATCH - 1)
+            val res = coroutineScope {
+                batch.map { p ->
+                    async {
+                        try { genreListPage(slug, "", "", sort, p) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { null }
+                    }
+                }.map { it.await() }
+            }
+            res.forEach { r -> r?.items?.forEach { keys += it.sourceKey } }
+            if (res.any { it == null }) complete = false
+            if (res.any { it != null && (!it.next || it.items.isEmpty()) }) break   // daftar habis
+            start = batch.last + 1
         }
-        GENRE_KEY_CACHE[ck] = System.currentTimeMillis() to set
-        return set
+        // hasil sebagian karena galat jaringan tidak di-cache (dicoba lagi lain kali)
+        if (complete) GENRE_KEY_CACHE.put(ck, keys)
+        return keys
     }
 
     /**
@@ -171,4 +210,5 @@ interface VideoSource {
     }
 }
 
-private val GENRE_KEY_CACHE = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Set<String>>>()
+/** Kunci daftar genre per (sumber, genre, urutan): maks. 48 entri (LRU), umur 10 menit. */
+private val GENRE_KEY_CACHE = GenreLogic.TtlLru<String, Set<String>>(48, 600_000)
