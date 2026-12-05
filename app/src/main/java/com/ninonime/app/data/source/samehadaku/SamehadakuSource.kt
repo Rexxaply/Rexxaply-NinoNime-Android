@@ -973,7 +973,7 @@ object SamehadakuSource : VideoSource {
         if (items.isEmpty()) return
         val net = sessionNet()
         val gofile = DirectHosts.Gofile(net)
-        val gate = Semaphore(6)
+        val gate = Semaphore(10)   // Acefile kini dicoba hingga 11 berkas; berkas tanpa mirror selesai dalam 1 permintaan
         coroutineScope {
             items.map { it ->
                 async {

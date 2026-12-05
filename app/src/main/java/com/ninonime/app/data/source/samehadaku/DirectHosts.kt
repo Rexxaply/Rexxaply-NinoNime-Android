@@ -135,9 +135,20 @@ internal object DirectHosts {
         return ""
     }
 
-    /** Batasi per host: [plain] tautan H.264 pertama + [hevc] tautan x265 pertama, supaya waktu muat tetap pendek. */
+    /**
+     * Batasi per host: [plain] tautan H.264 pertama + [hevc] tautan x265 pertama, supaya waktu muat tetap pendek. Acefile memakai batas lebih
+     * longgar ([ACE_PLAIN] + [ACE_HEVC]): di episode lama hanya SEBAGIAN berkas yang punya mirror pemutar (mis. Sasaki to Pii-chan S1 Ep 1:
+     * cuma MKV 1080p dari 11 berkas), dan berkas tanpa mirror langsung selesai setelah SATU permintaan (`DUAR=false`). Dulu hanya 3 MP4 + 1 x265
+     * yang dicoba, persis yang semuanya terlindungi, sehingga MKV 1080p yang bisa diputar tak pernah disentuh.
+     */
     fun pick(items: List<Item>, plain: Int = 3, hevc: Int = 1): List<Item> =
-        Host.values().flatMap { h -> items.filter { it.host == h } .let { l -> l.filter { !it.hevc }.take(plain) + l.filter { it.hevc }.take(hevc) } }
+        Host.values().flatMap { h ->
+            val p = if (h == Host.ACE) ACE_PLAIN else plain
+            val x = if (h == Host.ACE) ACE_HEVC else hevc
+            items.filter { it.host == h }.let { l -> l.filter { !it.hevc }.take(p) + l.filter { it.hevc }.take(x) }
+        }
+    const val ACE_PLAIN = 8
+    const val ACE_HEVC = 3
 
     // ------------------------------------------------------------------ Gofile
 
@@ -329,6 +340,7 @@ internal object DirectHosts {
     private val ACE_ATOB_RE = Regex("""atob\(\s*["']([A-Za-z0-9+/=]{8,8192})["']\s*\)""")
     private val ACE_DUAR_RE = Regex("""DUAR\s*=\s*\[\s*\{\s*["']?id["']?\s*:\s*["']?(\d{1,20})""")
     private val ACE_NFCK_RE = Regex("""\bnfck\s*=\s*["']([0-9A-Za-z]{8,128})["']""")
+    private val ACE_NO_MIRROR_RE = Regex("""\bDUAR\s*=\s*false\b""")
     private val ACE_LOCAL_RE = Regex("""/local/\d{1,20}\?key=[0-9A-Za-z]{8,128}""")
     private const val ACE_REF = "https://acefile.co/"
 
@@ -369,6 +381,9 @@ internal object DirectHosts {
             return listOf(Out(video, item.quality, hdr, false, pairUrl = player),
                 Out(player, "Web", mapOf("Referer" to ACE_REF), true))
         }
+        // `DUAR=false` = file belum punya mirror pemutar ("VIDEO DILINDUNGI": harus disalin dulu dengan akun login) -> WEB pun hanya
+        // menampilkan halaman salin/login, jadi dilewati (tidak memenuhi daftar server dengan entri yang tak bisa diputar)
+        if (ACE_NO_MIRROR_RE.containsMatchIn(unpackAll(html))) return emptyList()
         val doc = Jsoup.parse(html, player)
         val text = doc.text()
         if (html.isBlank() || ACE_BLOCKED.containsMatchIn(text) || ACE_BLOCKED.containsMatchIn(html.take(4000).replace(Regex("""<script.*?</script>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), ""))) return emptyList()
