@@ -80,7 +80,7 @@ internal object PIcons {
         "server" to listOf("M4 5h16v5H4z", "M4 14h16v5H4z", "M7.5 7.5h.01", "M7.5 16.5h.01"),
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
-        "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 14v-4h2a1.5 1.5 0 0 1 0 3h-2"),
+        "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 10v4h1a2 2 0 0 0 2-2a2 2 0 0 0-2-2z"),
         "clip" to listOf("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"),
         "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
