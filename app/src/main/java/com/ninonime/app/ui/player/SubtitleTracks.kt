@@ -6,7 +6,7 @@ import java.util.Locale
  * Satu trek subtitle tanam (softsub, mis. di MKV / x265 / HLS) yang terdeteksi ExoPlayer.
  * [group] dan [track] = indeks grup trek TEXT di `currentTracks.groups` dan trek di dalam grup itu (dipakai TrackSelectionOverride).
  */
-internal data class SubOpt(val label: String, val group: Int, val track: Int, val lang: String)
+data class SubOpt(val label: String, val group: Int, val track: Int, val lang: String)
 
 /** Aturan murni (tanpa Android) untuk label dan pilihan bawaan trek subtitle, supaya mudah diuji. */
 internal object SubtitleLogic {

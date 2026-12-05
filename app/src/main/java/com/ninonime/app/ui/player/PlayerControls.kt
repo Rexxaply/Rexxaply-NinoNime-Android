@@ -150,7 +150,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     }
 
     if (embed) {
-        TopRow(full, onServer, onRes, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
+        TopRow(full, onServer, onRes, onCc, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
