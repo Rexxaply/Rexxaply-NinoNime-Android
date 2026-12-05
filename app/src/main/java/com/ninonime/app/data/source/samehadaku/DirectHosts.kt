@@ -548,6 +548,18 @@ internal object DirectHosts {
         return sb.toString()
     }
 
+    // ------------------------------------------------------------------ Isolasi galat per host
+
+    /**
+     * Jalankan [block] untuk SATU host/embed: galat apa pun (HTTP 404 file mati, jaringan, parsing) -> daftar kosong supaya server lain di
+     * episode yang sama tetap tampil. HANYA pembatalan coroutine ([kotlin.coroutines.cancellation.CancellationException], termasuk batas waktu
+     * `withTimeoutOrNull`) yang diteruskan. Tanpa ini, satu `async` yang melempar membatalkan seluruh `coroutineScope` pemuatan server.
+     */
+    suspend inline fun <T> guarded(block: () -> List<T>): List<T> =
+        try { block() }
+        catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+        catch (e: Exception) { emptyList() }
+
     // ------------------------------------------------------------------ Satu pintu
 
     /** Ekstrak satu [item]; galat jaringan dilempar (pemanggil membungkus dengan runCatching + batas waktu). */

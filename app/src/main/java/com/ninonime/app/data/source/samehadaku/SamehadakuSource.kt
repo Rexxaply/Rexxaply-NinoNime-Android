@@ -993,8 +993,7 @@ object SamehadakuSource : VideoSource {
     }
 
     /** Jalankan [block]; galat biasa -> daftar kosong, tetapi pembatalan coroutine (batas waktu / induk dibatalkan) TIDAK ditelan. */
-    private suspend inline fun <T> safeList(block: () -> List<T>): List<T> =
-        try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+    private suspend inline fun <T> safeList(block: () -> List<T>): List<T> = DirectHosts.guarded(block)
 
     private const val MEDIAFIRE_CAP_MS = 5_800L
 
@@ -1035,15 +1034,18 @@ object SamehadakuSource : VideoSource {
     private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
         val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
-            when {
-                host.endsWith("krakenfiles.com", true) -> extractKraken(url, label)
-                host.contains("ok.ru", true) -> extractOkru(url)
-                host.contains("dailymotion", true) -> extractDailymotion(url)
-                host.contains("yourupload", true) -> extractYourUpload(url)
-                host.contains("blogger", true) -> extractBlogger(url)
-                host.contains("pixeldrain", true) -> extractPixelDrain(url)
-                host.contains("filedon", true) -> extractFiledon(url)
-                else -> emptyList()
+            // satu embed yang gagal (mis. Krakenfiles 404 = file dihapus) tidak boleh membatalkan server lain: galat -> kosong -> tetap tampil sebagai WEB
+            DirectHosts.guarded {
+                when {
+                    host.endsWith("krakenfiles.com", true) -> extractKraken(url, label)
+                    host.contains("ok.ru", true) -> extractOkru(url)
+                    host.contains("dailymotion", true) -> extractDailymotion(url)
+                    host.contains("yourupload", true) -> extractYourUpload(url)
+                    host.contains("blogger", true) -> extractBlogger(url)
+                    host.contains("pixeldrain", true) -> extractPixelDrain(url)
+                    host.contains("filedon", true) -> extractFiledon(url)
+                    else -> emptyList()
+                }
             }
         }.orEmpty()
         val web = VideoStream(serverLabelFor(url), qualityOf(label).ifEmpty { "Web" }, url, mapOf("Referer" to "$baseUrl/"), isEmbed = true)
