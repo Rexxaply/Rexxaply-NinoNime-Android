@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -393,6 +394,61 @@ fun JadwalScreen() {
                         }
                     }
                 } }
+            }
+        }
+        // kepala sudah tergulung keluar (bilah hari menempel) → filter berubah jadi tombol melayang; ketuk untuk memilih Semua/Anime/Donghua & Semua/Tersimpan
+        val navSide = com.ninonime.app.ui.nav.NavPrefs.side(com.ninonime.app.ui.nav.isTablet())
+        val headerGone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+        var filterOpen by remember { mutableStateOf(false) }
+        LaunchedEffect(headerGone, listShown) { if (!headerGone || !listShown) filterOpen = false }
+        if (filterOpen) Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = .35f))
+                .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { filterOpen = false },
+        )
+        AnimatedVisibility(
+            visible = listShown && headerGone, enter = fadeIn(), exit = fadeOut(),
+            // jangan menimpa navigasi: bilah bawah → naik di atasnya (plus inset sistem); rel samping di kanan → pindah ke kiri bawah; rel kiri → tetap kanan
+            modifier = Modifier.align(if (navSide == com.ninonime.app.ui.nav.NavPos.RIGHT) Alignment.BottomStart else Alignment.BottomEnd)
+                .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (navSide == null) 124.dp else 24.dp),
+        ) {
+            Column(horizontalAlignment = if (navSide == com.ninonime.app.ui.nav.NavPos.RIGHT) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedVisibility(visible = filterOpen, enter = fadeIn(), exit = fadeOut()) {
+                    Column(
+                        Modifier.width(284.dp).clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp))
+                            .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { }       // ketukan di dalam kartu tidak menutupnya
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Filter jadwal", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.weight(1f))
+                            val dirty = kind != "all" || only
+                            Text(
+                                "Atur ulang", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (dirty) Nn.Gold else Nn.Mu,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = dirty) { ScheduleStore.saveKind("all"); ScheduleStore.onlySaved = false }.padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Jenis", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu)
+                            Box(Modifier.clip(CircleShape).background(Nn.S2).padding(3.dp)) {
+                                MorphChips(listOf("all" to "Semua", "anime" to "Anime", "donghua" to "Donghua"), kind, plain = true) { ScheduleStore.saveKind(it) }
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Tampilkan", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu)
+                            Box(Modifier.clip(CircleShape).background(Nn.S2).padding(3.dp)) {
+                                MorphChips(listOf("false" to "Semua", "true" to "Tersimpan"), only.toString(), plain = true) { ScheduleStore.onlySaved = it == "true" }
+                            }
+                        }
+                    }
+                }
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(if (filterOpen) Nn.Red else Nn.S1).clickable { filterOpen = !filterOpen },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(NnIcons.get(if (filterOpen) "x" else "filter", 2.2f), "Filter jadwal", tint = if (filterOpen) Color.White else Nn.Tx, modifier = Modifier.size(22.dp))
+                    // titik emas: ada filter yang aktif (bukan Semua)
+                    if (!filterOpen && (kind != "all" || only)) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Nn.Gold))
+                }
             }
         }
         // tombol "Hari ini": muncul bila hari ini tidak sedang terlihat; panah menunjuk arahnya
