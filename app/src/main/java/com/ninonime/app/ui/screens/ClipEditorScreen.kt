@@ -204,7 +204,11 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         val maxStart = (dur - (e - s)).coerceAtLeast(1)
                         Slider(
                             value = s.toFloat().coerceIn(0f, maxStart.toFloat()), valueRange = 0f..maxStart.toFloat(), enabled = !exporting,
-                            onValueChange = { v -> val len = e - s; val ns = v.toLong(); setRange(ns, ns + len) },
+                            onValueChange = { v ->
+                                // jendela trim ikut bergeser bersama klip: bar merah tetap di tempatnya, hanya nilai waktu (hasil potongan) yang berubah
+                                val len = e - s; val ns = v.toLong(); setRange(ns, ns + len, follow = false)
+                                wStart = (ns - 30_000L).coerceIn(0, (dur - win).coerceAtLeast(0))
+                            },
                             colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
                         )
                         // trim bar merah mulai–selesai
@@ -335,12 +339,13 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                // Dialog tidak selalu meneruskan inset bilah navigasi: beri ruang aman tetap supaya tab bar tidak terpotong gestur/tombol sistem
+                Spacer(Modifier.height(44.dp).navigationBarsPadding())
             }
 
             if (done != null) {
                 Column(Modifier.weight(1f).fillMaxWidth().widthIn(max = if (wide) 560.dp else 4000.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState())) {
-                    resultPart(); Spacer(Modifier.height(24.dp))
+                    resultPart(); Spacer(Modifier.height(72.dp).navigationBarsPadding())
                 }
             } else if (wide) {
                 // tablet: pratinjau tetap di kiri, panel 3 tab di kanan
