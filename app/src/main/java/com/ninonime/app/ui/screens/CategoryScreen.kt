@@ -109,6 +109,17 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     }
 }
 
+/** Jenis konten bawaan tiap halaman: Movie & Tamat campur Anime + Donghua (""), Donghua, selain itu Anime. */
+private fun defaultCat(kind: String) = when (kind) { "movie", "end" -> ""; "donghua" -> "donghua"; else -> "anime" }
+
+/** Keterangan kepala halaman menyesuaikan jenis konten yang dipilih di filter. */
+private fun catSub(base: String, cat: String, kind: String, name: String): String = when (cat) {
+    "" -> base
+    "anime" -> if (kind == "genre") "Anime bergenre $name pilihan dari MyAnimeList." else "Anime ($name) pilihan, update terbaru dulu."
+    "donghua" -> "Donghua (animasi Tiongkok) kategori $name."
+    else -> base
+}
+
 /**
  * Halaman kategori (genre / Movie / Tamat / Musim ini): kepala berwarna, pilihan urutan, tombol filter (Status, Skor minimal,
  * Tahun rilis), lalu daftar kartu yang dimuat bertahap saat digulir ke bawah. Kartu diketuk → Info anime (sampul ikut terbang).
@@ -171,7 +182,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item(key = "head") { CatHeader(look, name, onBack) }
+            item(key = "head") { CatHeader(look, name, onBack, catSub(look.sub, browse.cat, kind, name)) }
             item(key = "tools") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
@@ -193,7 +204,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                             }
                         }
                     }
-                    val active = browse.status.isNotEmpty() || browse.minScore > 0 || browse.year > 0
+                    val active = browse.status.isNotEmpty() || browse.minScore > 0 || browse.year > 0 || browse.cat.isNotEmpty()
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { CatPrefs.save(!CatPrefs.grid) },
@@ -240,7 +251,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         err != null -> Text("$err Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { err = null; kick++ })
                         loading && items.isEmpty() -> {}      // tanpa kotak kosong: kartu langsung masuk dari kanan begitu data tiba
                         loading -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
-                        items.isEmpty() -> Text("Tidak ada anime yang cocok dengan filter ini.", style = MaterialTheme.typography.bodySmall)
+                        items.isEmpty() -> Text("Tidak ada judul yang cocok dengan filter ini.", style = MaterialTheme.typography.bodySmall)
                         !more -> Text("Sudah sampai akhir.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -248,11 +259,11 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
         }
     }
 
-    if (filterOpen) FilterSheet(browse, onClose = { filterOpen = false }) { b -> filterOpen = false; if (b != browse) restart(b) }
+    if (filterOpen) FilterSheet(browse, kind, onClose = { filterOpen = false }) { b -> filterOpen = false; if (b != browse) restart(b) }
 }
 
 @Composable
-private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
+private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit, sub: String = look.sub) {
     Box(
         Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(look.a, look.b)))
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Nn.Bg)),
@@ -279,7 +290,7 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit) {
                 Column(Modifier.weight(1f).anIn(80)) {
                     Text("KATEGORI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, color = Color(0xD9FFFFFF))
                     Text(name, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(look.sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xE6FFFFFF), modifier = Modifier.padding(top = 2.dp))
+                    Text(sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xE6FFFFFF), modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -349,7 +360,9 @@ private fun Chip(t: String) = Text(
 /** Lembar filter (foto 3): Status, Skor minimal, Tahun rilis, tombol Terapkan. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FilterSheet(cur: Browse, onClose: () -> Unit, onApply: (Browse) -> Unit) {
+private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply: (Browse) -> Unit) {
+    val defCat = defaultCat(kind)
+    var cat by remember { mutableStateOf(cur.cat.ifEmpty { defCat }) }
     var status by remember { mutableStateOf(cur.status) }
     var score by remember { mutableStateOf(cur.minScore) }
     var year by remember { mutableStateOf(cur.year) }
@@ -360,7 +373,13 @@ private fun FilterSheet(cur: Browse, onClose: () -> Unit, onApply: (Browse) -> U
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
-            Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+            Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+            FilterLabel("Jenis konten")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (defCat.isEmpty()) PickChip("Semua", cat == "") { cat = "" }          // Movie & Tamat: campuran Anime + Donghua
+                PickChip("Anime", cat == "anime") { cat = "anime" }
+                PickChip("Donghua", cat == "donghua") { cat = "donghua" }
+            }
             FilterLabel("Status")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed").forEach { (k, l) -> PickChip(l, status == k) { status = k } }
@@ -377,7 +396,10 @@ private fun FilterSheet(cur: Browse, onClose: () -> Unit, onApply: (Browse) -> U
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(PickRed)
-                    .clickable { onApply(cur.copy(status = status, minScore = score, year = year)) },
+                    .clickable {
+                        val c = if (cat == defCat) "" else cat      // sama dengan bawaan halaman → "" (filter dianggap tidak aktif)
+                        onApply(cur.copy(cat = c, status = status, minScore = score, year = year))
+                    },
                 contentAlignment = Alignment.Center,
             ) { Text("Terapkan", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
         }

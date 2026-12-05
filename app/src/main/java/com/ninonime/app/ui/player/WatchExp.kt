@@ -34,7 +34,7 @@ internal object WatchExp {
             while (isActive) {
                 delay(1000)
                 val a = PlayerHost.anime ?: continue
-                if (Supa.session == null || a.category == ContentCategory.MATURE || PlayerHost.isEmbed) continue
+                if (Supa.session == null || a.category == ContentCategory.MATURE || PlayerHost.isEmbed || PlayerHost.isLocal) continue      // Folder Lokal: tanpa EXP/nn_watch_tick
                 val ep = PlayerHost.episode
                 val k = "${a.id}:$ep"
                 if (k != key) { key = k; secs = 0 }

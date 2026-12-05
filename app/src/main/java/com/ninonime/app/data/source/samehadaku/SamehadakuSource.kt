@@ -601,6 +601,12 @@ object SamehadakuSource : VideoSource {
                 val href = fixUrl(baseUrl, a.attr("href"))
                 RawEp(canonicalPath(href), EP_NUM_RE.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull(), a.text().trim(), "")
             }.distinctBy { it.key }
+        }.ifEmpty {
+            // Movie/OVA/BD: slug halaman tonton tidak memuat "-episode-" (mis. /tenki-no-ko-movie/), jadi semua selector di atas kosong.
+            // Ambil tautan apa pun di blok daftar episode; bila blok kosong tapi halaman detail sendiri memuat unduhan/pemutar -> 1 entri ke halaman ini.
+            EpisodeFallback.links(doc, baseUrl).map { RawEp(canonicalPath(it.href), null, it.text, it.date) }.ifEmpty {
+                if (EpisodeFallback.hasWatchable(doc)) listOf(RawEp(canonicalPath(seriesPath), null, "", "")) else emptyList()
+            }
         }
 
         val ordered = if (rawEps.any { it.num != null }) rawEps.sortedWith(compareBy(nullsLast()) { it.num }) else rawEps.asReversed()
@@ -611,6 +617,7 @@ object SamehadakuSource : VideoSource {
             val shown = when {
                 !cleanOneBased && r.num != null && r.num != n -> "Ep. ${r.num}"
                 r.num != null -> "Episode ${r.num}"
+                rawEps.size == 1 && r.num == null && type == "Movie" -> "Movie"
                 else -> "Episode $n"
             }
             EpInfo(n = n, title = shown, aired = parseLooseDateIso(r.date), filler = false, key = r.key)
@@ -988,4 +995,41 @@ object SamehadakuSource : VideoSource {
                 if (c == 1) s else s.copy(serverName = "${s.serverName} #$c")
             }
     }
+}
+
+/**
+ * Cadangan daftar episode untuk Movie/OVA/BD yang slug halaman tontonnya tanpa "-episode-" (mis. `/tenki-no-ko-movie/`).
+ * Hanya bergantung pada Jsoup agar bisa diuji di JVM.
+ */
+internal object EpisodeFallback {
+    class Link(val href: String, val text: String, val date: String)
+
+    private val BLOCKS = ".lstepsiode li, .listeps li, #episodelist li"
+    /** Awalan path yang jelas bukan halaman tonton. */
+    private val SKIP = listOf("/anime/", "/genre/", "/category/", "/tag/", "/page/", "/wp-", "/daftar-anime", "/jadwal", "/feed", "/author/", "/season/", "/studio/", "/producer/")
+
+    /** Tautan halaman tonton dari blok daftar episode, urutan DOM; satu tautan per `li`, sama-domain, bukan arsip/genre. */
+    fun links(doc: org.jsoup.nodes.Document, baseUrl: String): List<Link> {
+        val host = baseUrl.substringAfter("://").substringBefore('/').removePrefix("www.").lowercase()
+        val out = LinkedHashMap<String, Link>()
+        for (li in doc.select(BLOCKS)) {
+            val a = li.select("a[href]").firstOrNull { ok(fixUrl(baseUrl, it.attr("href")), host) } ?: continue
+            val href = fixUrl(baseUrl, a.attr("href"))
+            val text = li.select("a[href]").map { it.text().trim() }.maxByOrNull { it.length } ?: a.text().trim()
+            out.putIfAbsent(canonicalPath(href), Link(href, text, li.selectFirst(".date, span.date")?.text()?.trim().orEmpty()))
+        }
+        return out.values.toList()
+    }
+
+    private fun ok(url: String, host: String): Boolean {
+        if (url.isEmpty() || url.startsWith("javascript", true) || url.contains("#") && url.substringBefore('#').isEmpty()) return false
+        val h = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()
+        if (h != host) return false
+        val path = canonicalPath(url)
+        return path != "/" && SKIP.none { path.startsWith(it) }
+    }
+
+    /** Halaman ini sendiri sudah memuat blok unduhan atau pemutar (Movie yang detail dan tontonnya satu halaman). */
+    fun hasWatchable(doc: org.jsoup.nodes.Document): Boolean =
+        doc.selectFirst("div.download-eps, div.player-embed, .east_player_option, #embed_holder iframe, #pembed iframe, #player-frame-wrapper iframe") != null
 }

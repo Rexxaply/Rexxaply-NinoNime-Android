@@ -82,7 +82,14 @@ object SourceRegistry {
     }
 
     /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; lainnya Anime. */
-    suspend fun browse(b: Browse, page: Int): AnimePage = when (b.kind) {
+    suspend fun browse(b: Browse, page: Int): AnimePage = when (b.cat) {
+        // jenis konten dipilih di lembar filter: memaksa satu sumber (kind "anime"/"donghua" disesuaikan dengan sumbernya)
+        "anime" -> anime.browse(if (b.kind == "donghua") b.copy(kind = "anime") else b, page)
+        "donghua" -> donghua.browse(if (b.kind == "anime") b.copy(kind = "donghua") else b, page)
+        else -> browseDefault(b, page)
+    }
+
+    private suspend fun browseDefault(b: Browse, page: Int): AnimePage = when (b.kind) {
         "donghua" -> donghua.browse(b, page)
         "end", "movie" -> {
             val a = runCatching { anime.browse(b, page) }; val d = runCatching { donghua.browse(b, page) }

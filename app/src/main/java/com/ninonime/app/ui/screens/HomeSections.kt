@@ -437,14 +437,13 @@ private val SORTS = listOf(
     SortOpt("za", "Judul Z-A", "Urut abjad dari akhir", "za"),
 )
 
-/** Saringan New Update: Semua / Anime / Donghua (+ 18+ bila mode konten dewasa menyala). */
+/** Saringan New Update: Semua / Anime / Donghua. Konten 18+ TIDAK pernah muncul di sini; hanya ada di Folder 18+. */
 private val FILTERS = listOf(
     SortOpt("all", "Semua", "Anime dan Donghua bercampur", "list"),
     SortOpt("anime", "Anime", "Hanya anime", "play"),
     SortOpt("donghua", "Donghua", "Hanya donghua (animasi Tiongkok)", "sparkle"),
 )
-private val FILTER_MATURE = SortOpt("mature", "18+", "Hanya konten dewasa", "lock")
-private fun filters() = if (com.ninonime.app.data.MatureMode.show) FILTERS + FILTER_MATURE else FILTERS
+private fun filters() = FILTERS
 
 private val NewFg = Color(0xFFE5484D)
 private val NewBg = Color(0x29E5484D)
@@ -480,8 +479,6 @@ private fun SeasonSection() {
     var sort by remember { mutableStateOf(HomeStore.seasonSort.takeIf { k -> SORTS.any { it.key == k } } ?: "new") }
     var sheet by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(HomeStore.seasonFilter.takeIf { k -> filters().any { it.key == k } } ?: "all") }
-    // sakelar 18+ dimatikan saat saringan 18+ aktif → kembali ke Semua
-    LaunchedEffect(com.ninonime.app.data.MatureMode.show) { if (!com.ninonime.app.data.MatureMode.show && filter == "mature") { filter = "all"; HomeStore.seasonFilter = "all" } }
     var fsheet by remember { mutableStateOf(false) }
     var dong by remember { mutableStateOf(HomeStore.donghuaSeason) }
     LaunchedEffect(Unit) { if (dong == null) runCatching { com.ninonime.app.data.source.SourceRegistry.donghuaLatest() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
@@ -517,23 +514,13 @@ private fun SeasonSection() {
                 }
             }
         }
-        SqBtn("filter", if (com.ninonime.app.data.MatureMode.show) "Saring: Semua / Anime / Donghua / 18+" else "Saring: Semua / Anime / Donghua", active = filter != "all") { fsheet = true }
+        SqBtn("filter", "Saring: Semua / Anime / Donghua", active = filter != "all") { fsheet = true }
         SqBtn("sort", "Urutkan") { sheet = true }
         SqBtn(if (grid) "list" else "grid", if (grid) "Tampilan daftar" else "Tampilan grid") { grid = !grid; HomeStore.seasonGrid = grid }
     }
 
     val dl = dong.orEmpty()
-    // 18+: sumbernya hanya dipanggil saat sakelar menyala (SourceRegistry menolak bila mati); mati → daftar kosong seketika
-    val ml0 by androidx.compose.runtime.produceState(if (com.ninonime.app.data.MatureMode.show) com.ninonime.app.data.MatureMode.lastLatest else emptyList<Anime>(), com.ninonime.app.data.MatureMode.show) {
-        value = if (com.ninonime.app.data.MatureMode.show) runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatest() }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) com.ninonime.app.data.MatureMode.lastLatest = it } else emptyList()
-    }
-    // halaman 18+ berikutnya (saringan 18+): ditambahkan di belakang halaman pertama, dimuat saat blok baru dibuka
-    val mExtra = remember { mutableStateListOf<Anime>() }
-    var mPage by remember { mutableStateOf(1) }
-    var mMore by remember { mutableStateOf(true) }
-    var mLoading by remember { mutableStateOf(false) }
-    val ml = remember(ml0, mExtra.size) { ml0 + mExtra.filter { e -> ml0.none { it.id == e.id } } }
-    val eps = remember(list.size, dl.size, ml.size) { (list + dl + ml).associate { it.id to episodeSummary(it) } }
+    val eps = remember(list.size, dl.size) { (list + dl).associate { it.id to episodeSummary(it) } }
     fun ordered(l: List<Anime>): List<Anime> = when (sort) {
         "pop" -> l.sortedByDescending { it.members }
         "az" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
@@ -542,31 +529,19 @@ private fun SeasonSection() {
     }
     // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
     val baseShown = when (filter) {
-        "anime" -> ordered(list); "donghua" -> ordered(dl); "mature" -> ordered(ml)
-        else -> mixEven(mixEven(ordered(list), ordered(dl)), ordered(ml))
+        "anime" -> ordered(list); "donghua" -> ordered(dl)
+        else -> mixEven(ordered(list), ordered(dl))
     }
     // Kartu memakai metadata lengkap dari cache bila sudah ada; sisanya dilengkapi di latar belakang (maks. 2 permintaan).
     val shown = MetadataCache.hydrate(baseShown)
-    LaunchedEffect(list.size, dl.size, ml.size) { MetadataCache.enrichInBackground(list + dl + ml) }
+    LaunchedEffect(list.size, dl.size) { MetadataCache.enrichInBackground(list + dl) }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
     val cols = gridCols()
     val per = if (grid) cols * 3 else 3
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
-    LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && filter != "mature" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
-    LaunchedEffect(limit, ml0.size, mExtra.size, filter) {
-        if (filter == "mature" && com.ninonime.app.data.MatureMode.show && ml0.isNotEmpty() && shown.size < limit && mMore && !mLoading) {
-            mLoading = true
-            runCatching { com.ninonime.app.data.source.SourceRegistry.matureLatestPage(mPage + 1) }
-                .onSuccess { r ->
-                    mExtra.addAll(r.items.filter { n -> ml0.none { it.id == n.id } && mExtra.none { it.id == n.id } })
-                    mPage++; mMore = r.next && r.items.isNotEmpty()
-                }
-                .onFailure { mMore = false }
-            mLoading = false
-        }
-    }
+    LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
@@ -589,7 +564,7 @@ private fun SeasonSection() {
             }
         }
     }
-    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua" && filter != "mature") || (filter == "mature" && mMore && ml0.isNotEmpty()))) {
+    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua"))) {
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
@@ -604,7 +579,7 @@ private fun SeasonSection() {
 
     when {
         loading && list.isEmpty() -> Skeleton(260)
-        loading || mLoading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
+        loading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
         failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
     }
 

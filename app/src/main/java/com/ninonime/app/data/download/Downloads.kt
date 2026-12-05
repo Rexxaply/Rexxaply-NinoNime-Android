@@ -81,7 +81,14 @@ object Downloads {
 
     // ------------------------------------------------------------------------------------------------ penyimpanan
 
-    private fun baseDir(): File = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: app.filesDir, "NinoNime").apply { mkdirs() }
+    /**
+     * Folder unduhan aplikasi. Selalu memastikan `.nomedia` ada (dibuat bila hilang) supaya pemindai media Android tidak pernah
+     * mengindeks video unduhan → tidak muncul di Galeri / aplikasi pemutar lain. Berlaku juga untuk subfolder (.nomedia menurun).
+     */
+    private fun baseDir(): File = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: app.filesDir, "NinoNime").apply {
+        mkdirs()
+        runCatching { File(this, ".nomedia").let { if (!it.exists()) it.createNewFile() } }
+    }
     private val indexFile get() = File(app.filesDir, "downloads_index.json")
     private val queueFile get() = File(app.filesDir, "downloads_queue.json")
     private fun safe(s: String): String {

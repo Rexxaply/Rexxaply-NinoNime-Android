@@ -57,8 +57,15 @@ object ProfilEdit {
 
     /** Ganti username login. Melempar ApiError dengan pesan server bila ditolak. */
     suspend fun changeUsername(u: String) {
-        val r = Supa.rpc("nn_change_username", buildJsonObject { put("p_username", u.trim()) }) as? JsonObject
+        val r = Supa.rpc("nn_change_username", buildJsonObject { put("p_username", u.trim().lowercase()) }) as? JsonObject
         if ((r?.get("ok") as? JsonPrimitive)?.contentOrNull != "true") throw ApiError((r?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Gagal mengganti username.")
-        Account.saveUsername((r["username"] as? JsonPrimitive)?.contentOrNull ?: u.trim())
+        Account.saveUsername((r["username"] as? JsonPrimitive)?.contentOrNull ?: u.trim().lowercase())
+    }
+
+    /** Ganti nama tampilan NinoNime (kosong = hapus, kembali ke nama Ninokuu/username). Melempar ApiError dengan pesan server bila ditolak. */
+    suspend fun changeDisplayName(n: String) {
+        val r = Supa.rpc("nn_set_display_name", buildJsonObject { put("p_name", n.trim()) }) as? JsonObject
+        if ((r?.get("ok") as? JsonPrimitive)?.contentOrNull != "true") throw ApiError((r?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Gagal mengganti nama tampilan.")
+        Account.saveNnName((r["name"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull)
     }
 }

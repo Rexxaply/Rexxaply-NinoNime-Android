@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -38,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +67,8 @@ import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.download.Downloads
+import com.ninonime.app.data.download.LocalFolder
+import com.ninonime.app.data.download.LocalFolders
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.NnAlert
@@ -331,15 +337,75 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     var askAnime by remember { mutableStateOf<List<Downloads.Item>?>(null) }
     var askAll by remember { mutableStateOf(false) }
 
-    if (jobs.isEmpty() && groups.isEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(top = topPad + 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(PIcons.get("download", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
-            Text("Belum ada unduhan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Ketuk ikon unduh di daftar episode atau pemutar untuk menyimpan episode dan menontonnya offline.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        return
+    // Folder Lokal (SAF): pilih folder Penyimpanan Internal / SD Card; izin baca disimpan permanen, tanpa MANAGE_EXTERNAL_STORAGE
+    val ctx = LocalContext.current
+    LocalFolders.ensure(ctx)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null && !LocalFolders.add(uri)) NnToast.show("Folder ini tidak bisa diakses. Coba pilih folder lain.")
     }
+    LaunchedEffect(LocalFolders.folders.size) { LocalFolders.folders.toList().forEach { LocalFolders.load(it.uri) } }
+    var askUnlink by remember { mutableStateOf<LocalFolder?>(null) }
+
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "lfh") {
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Folder Lokal", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                if (LocalFolders.folders.isNotEmpty()) RoundAct(NnIcons.get("refresh", 2.2f), "Muat ulang folder") { LocalFolders.reloadAll() }
+                Text("Tambah Folder", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    modifier = Modifier.clip(CircleShape).background(Nn.Red).clickable { picker.launch(null) }.padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+        }
+        if (LocalFolders.folders.isEmpty()) item(key = "lfe") {
+            Text("Putar video di Penyimpanan Internal atau SD Card dengan pemutar NinoNime (subtitle, gestur, lanjut otomatis). Folder tidak disalin, dan melepasnya tidak menghapus file.",
+                fontSize = 12.5.sp, color = Nn.Mu)
+        }
+        LocalFolders.folders.toList().forEach { f ->
+            val closed = f.uri in LocalFolders.collapsed
+            val scan = LocalFolders.scans[f.uri]
+            item(key = "lf" + f.uri) {
+                val shape = RoundedCornerShape(16.dp)
+                Row(
+                    Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
+                        .clickable { if (closed) LocalFolders.collapsed.remove(f.uri) else LocalFolders.collapsed.add(f.uri) }.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(f.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(when { scan == null -> "Memindai…"; !scan.ok -> "Folder tidak bisa diakses lagi"; else -> "${scan.count} video" }, fontSize = 12.sp, color = if (scan != null && !scan.ok) Nn.RedT else Nn.Mu)
+                    }
+                    Icon(NnIcons.get("down", 2.2f), if (closed) "Tampilkan video" else "Sembunyikan video", tint = Nn.Mu, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (closed) 0f else 180f })
+                    RoundAct(NnIcons.get("x", 2.2f), "Lepas folder", Nn.RedT) { askUnlink = f }
+                }
+            }
+            if (!closed && scan != null && scan.ok) {
+                if (scan.count == 0) item(key = "lz" + f.uri) { Text("Tidak ada video (mp4, mkv, webm, mov, avi, m4v) di folder ini.", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp)) }
+                scan.dirs.forEach { d ->
+                    if (d.rel.isNotEmpty()) item(key = "ld" + f.uri + "|" + d.rel) {
+                        Text(d.rel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                    }
+                    items(d.videos.size, key = { "lv" + d.videos[it].uri }) { i ->
+                        val v = d.videos[i]
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).clickable { PlayerHost.openLocal(d.videos, i) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(NnIcons.get("play", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(15.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(v.title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (v.size > 0) Text(mbText(v.size), fontSize = 11.5.sp, color = Nn.Mu)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (jobs.isEmpty() && groups.isEmpty()) item(key = "empty") {
+            Column(Modifier.fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(PIcons.get("download", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
+                Text("Belum ada unduhan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Ketuk ikon unduh di daftar episode atau pemutar untuk menyimpan episode dan menontonnya offline.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
         if (jobs.isNotEmpty()) {
             item(key = "qh") {
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -389,6 +455,12 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
         }
     }
 
+    askUnlink?.let { f -> NnAlert(
+        onDismissRequest = { askUnlink = null }, title = { Text("Lepas folder?") },
+        text = { Text("\"${f.name}\" hanya dilepas dari daftar Folder Lokal. File video asli di HP tidak dihapus.") },
+        confirmButton = { NnTextButton(onClick = { askUnlink = null; LocalFolders.remove(f.uri) }) { Text("Lepas") } },
+        dismissButton = { NnTextButton(onClick = { askUnlink = null }) { Text("Batal") } },
+    ) }
     if (askAll) NnAlert(
         onDismissRequest = { askAll = false }, danger = true, title = { Text("Batalkan semua unduhan?") },
         text = { Text("${jobs.size} antrean dihentikan dan file sementaranya dihapus. Episode yang sudah selesai tetap tersimpan.") },

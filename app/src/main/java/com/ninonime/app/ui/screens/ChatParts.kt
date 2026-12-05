@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.MentionNames
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Social
@@ -86,7 +87,7 @@ internal val MENTION_RE = Regex("(?<![A-Za-z0-9_.@])@([A-Za-z][A-Za-z0-9_.]{2,19
  * Rentang yang bertumpuk dilewati; tag hanya yang dikirim bersama pesan (server sudah memastikan judulnya ada di teks).
  */
 internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (AnimeTag) -> Unit): AnnotatedString {
-    class Span(val start: Int, val end: Int, val tag: AnimeTag?, val self: Boolean)
+    class Span(val start: Int, val end: Int, val tag: AnimeTag?, val self: Boolean, val shown: String? = null)
     val spans = ArrayList<Span>()
     for (t in tags) {
         val needle = "#" + t.title
@@ -95,7 +96,9 @@ internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (A
     }
     for (m in MENTION_RE.findAll(body)) {
         val u = m.groupValues[1].lowercase()
-        spans += Span(m.range.first, m.range.last + 1, null, me != null && (u == me || u.trimEnd('.') == me))
+        // "@username" tampil sebagai "@Nama Tampilan" bila namanya sudah dimuat (MentionNames); isi pesan tetap "@username"
+        spans += Span(m.range.first, m.range.last + 1, null, me != null && (u == me || u.trimEnd('.') == me),
+            MentionNames.shown(m.groupValues[1])?.let { "@$it" })
     }
     spans.sortBy { it.start }
     return buildAnnotatedString {
@@ -110,7 +113,7 @@ internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (A
                     append(part)
                 }
             } else withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold, background = if (s.self) Nn.Gold.copy(alpha = 0.16f) else Color.Unspecified)) {
-                append(part)
+                append(s.shown ?: part)
             }
             at = s.end
         }
@@ -287,6 +290,7 @@ internal fun ChatBubble(
     var armed by remember { mutableStateOf(false) }
     val reply by rememberUpdatedState(onReply)
     val hit = mentions(m.body, me) && !mine
+    LaunchedEffect(m.body) { MentionNames.ensure(MENTION_RE.findAll(m.body).map { it.groupValues[1] }.toList()) }
 
     // sorotan singkat saat dilompati (dari notifikasi / kutipan balasan)
     val glow = remember { Animatable(0f) }

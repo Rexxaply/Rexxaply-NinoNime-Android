@@ -77,7 +77,9 @@ val GENRE_LIST = listOf(
  * Halaman kategori: [kind] = "genre" (pakai [genre]), "movie", "end" (seri tamat), "season" (musim ini).
  * Urutan: "new" terbaru, "pop" populer, "score" skor tertinggi, "az" judul A–Z. Filter: status "" / "on" / "done", skor minimal, tahun rilis.
  */
-data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new", val status: String = "", val minScore: Int = 0, val year: Int = 0)
+data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new", val status: String = "", val minScore: Int = 0, val year: Int = 0,
+                  /** Jenis konten pilihan pengguna di filter: "" = bawaan halaman (Movie/Tamat campur Anime+Donghua, lainnya Anime), "anime", "donghua". 18+ tidak ada di sini. */
+                  val cat: String = "")
 
 /** Satu episode dari Jikan (/anime/{id}/episodes): nomor, judul, tanggal tayang (ISO), penanda filler. */
 /** [key] = kunci episode di sumbernya untuk VideoSource.getStreams (kosong = dibentuk dari kunci anime + nomor, lihat SourceRegistry.episodeKey). */

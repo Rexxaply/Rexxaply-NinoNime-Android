@@ -24,6 +24,8 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.data.download.LocalFolders
+import com.ninonime.app.data.download.LocalVideo
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
@@ -65,6 +67,15 @@ object PlayerHost {
     /** Jumlah episode yang sudah tayang (untuk daftar episode & lanjut otomatis). */
     var total by mutableIntStateOf(0); private set
     var epInfos by mutableStateOf<Map<Int, EpInfo>>(emptyMap()); private set
+
+    /**
+     * Mode Folder Lokal: daftar video satu folder + indeks yang diputar (-1 = bukan mode lokal). Di mode ini [anime] hanyalah
+     * judul sintetis (nama file); tidak ada riwayat Supabase, komentar, like, unduhan, server/resolusi online, maupun nn_watch_tick.
+     */
+    var localList by mutableStateOf<List<LocalVideo>>(emptyList()); private set
+    var localIdx by mutableIntStateOf(-1); private set
+    val isLocal get() = localIdx >= 0
+    private const val LOCAL_ID = -7_000_001
 
     var streams by mutableStateOf<List<VideoStream>>(emptyList()); private set
     var current by mutableIntStateOf(-1); private set
@@ -121,6 +132,7 @@ object PlayerHost {
     var clipStartMs by mutableLongStateOf(0L); private set
     var clipEndMs by mutableLongStateOf(0L); private set
     val canClip: Boolean get() {
+        if (isLocal) return false
         val s = stream ?: return false
         val u = s.url.substringBefore('?').lowercase()
         return anime?.category != ContentCategory.MATURE && !s.isEmbed && durMs > 0 &&
@@ -163,7 +175,7 @@ object PlayerHost {
                 if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref() }
                 if (state == Player.STATE_ENDED) onEnded()
             }
-            override fun onPlayerError(err: PlaybackException) { failover("Server ini gagal diputar (${err.errorCodeName}).") }
+            override fun onPlayerError(err: PlaybackException) { failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e) }
@@ -181,6 +193,7 @@ object PlayerHost {
     fun open(a: Anime, n: Int, total: Int = this.total, eps: Map<Int, EpInfo> = if (anime?.id == a.id) epInfos else emptyMap()) {
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
         saveProgress()
+        localList = emptyList(); localIdx = -1      // keluar dari mode Folder Lokal
         anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
         mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
@@ -217,6 +230,30 @@ object PlayerHost {
         startTicker()
     }
 
+    /**
+     * Putar video lokal ke-[idx] dari [list] (satu folder, sudah terurut alami) lewat ExoPlayer & overlay yang sama dengan episode online.
+     * URI = content URI SAF; DefaultMediaSourceFactory membukanya lewat ContentResolver. Posisi lanjut disimpan lokal per URI.
+     */
+    fun openLocal(list: List<LocalVideo>, idx: Int) {
+        val v = list.getOrNull(idx) ?: return
+        saveProgress()
+        localList = list; localIdx = idx
+        anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
+        episode = idx + 1; total = list.size; epInfos = emptyMap()
+        mode = Mode.FULL; docked = 0
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
+        timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
+        synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
+        sniffFallbackIdx = -1
+        posMs = 0; durMs = 0
+        resumeMs = LocalFolders.resumePos(app, v.uri)
+        exo?.stop(); exo?.clearMediaItems()
+        loading = false
+        streams = listOf(VideoStream("Lokal", "File", v.uri))
+        playInternal(0, resume = true, saveServerPref = false)
+        startTicker()
+    }
+
     /** Posisi lanjut tonton episode ini (0 bila belum pernah / hampir selesai). */
     fun resumeAt(a: Anime, n: Int): Long {
         WatchHistory.ensure()
@@ -243,7 +280,7 @@ object PlayerHost {
         current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0; resetSubtitles()
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
-        startTimeout(i)
+        if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas 12 detik server online
         if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
         val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
         val ds = OkHttpDataSource.Factory(SourceHttp.client)
@@ -260,7 +297,7 @@ object PlayerHost {
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
-        e.setMediaSource((if (s.url.startsWith("file:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
+        e.setMediaSource((if (s.url.startsWith("file:") || s.url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
         e.playWhenReady = true
@@ -401,6 +438,7 @@ object PlayerHost {
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
+        localList = emptyList(); localIdx = -1
         mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
         Pip.update()
     }
@@ -420,8 +458,10 @@ object PlayerHost {
     fun skipEnding() { if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0)) }
     fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
-    val hasNext get() = episode < total
-    fun next() { val a = anime ?: return; if (hasNext) open(a, episode + 1) }
+    val hasNext get() = if (isLocal) localIdx < localList.lastIndex else episode < total
+    val hasPrev get() = isLocal && localIdx > 0
+    fun next() { if (isLocal) { if (hasNext) openLocal(localList, localIdx + 1); return }; val a = anime ?: return; if (hasNext) open(a, episode + 1) }
+    fun prev() { if (hasPrev) openLocal(localList, localIdx - 1) }
 
     fun setQuality(q: QualityOpt) {
         val e = exo ?: return
@@ -506,6 +546,10 @@ object PlayerHost {
         val a = anime ?: return
         val e = exo
         if (isEmbed || e == null || e.duration <= 0) return
+        if (isLocal) {      // lokal: hanya posisi lanjut di HP (per URI); selesai = hapus; tanpa riwayat Supabase
+            localList.getOrNull(localIdx)?.let { LocalFolders.saveResume(it.uri, if (finished) 0 else e.currentPosition, e.duration) }
+            return
+        }
         WatchHistory.record(a, episode, e.currentPosition, e.duration, finished)
     }
 

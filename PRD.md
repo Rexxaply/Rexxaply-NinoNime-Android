@@ -164,6 +164,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
     4. `nn-media-guard.sql` lalu `nn-media.sql` (`nn_cover_clean` + tabel `nn_cover_hosts`; `nn_notify_gate` + tabel `nn_notif_pair`; `nn_comment_add`/`nn_chat_add` memakainya)
     5. Deploy `username-login` (`supabase functions deploy username-login --no-verify-jwt`), uji login username, rilis APK baru
     6. `nn-security-batch3.sql` (L-1: `nn_wallet_get`, `nn_frame_set`, `nn_change_username`, `nn_comment_list`, `nn_comment_replies` dicabut dari anon; L-2: TRUNCATE/TRIGGER/REFERENCES dicabut dari anon+authenticated di semua tabel `nn_*`; L-3: `search_path` pada `nn_app_config_touch`)
+    6b. `nn-username-display.sql` (username hanya huruf kecil `^[a-z][a-z0-9_.]{2,19}$`; kolom baru `nn_profiles.display_name` = Nama Tampilan NinoNime; `nn_uname` → nama tampilan › nama Ninokuu › username; RPC `nn_set_display_name`, `nn_my_display_name`, `nn_user_names`; username berkapital lama dimigrasi: ditulis kecil, penulisan lamanya jadi nama tampilan bila belum ada nama Ninokuu)
     7. TERAKHIR: `nn-login-revoke.sql` (cabut `nn_login_email` dari anon/authenticated; APK lama kehilangan login username, login email tetap jalan)
 
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)

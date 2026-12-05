@@ -38,9 +38,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -295,7 +297,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Episode ${PlayerHost.episode}", fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
+            Text(if (PlayerHost.isLocal) "Folder Lokal" else "Episode ${PlayerHost.episode}", fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -327,21 +329,22 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             Column(Modifier.weight(1f)) {
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Episode ${PlayerHost.episode}" + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
+                    if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
+                    else "Episode ${PlayerHost.episode}" + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (PlayerHost.canClip) Box(Modifier.size(40.dp).clip(CircleShape).clickable { PlayerHost.openClip() }, contentAlignment = Alignment.Center) {
                 Icon(PIcons.get("clip", 2.2f), "Clip", tint = Nn.Tx, modifier = Modifier.size(20.dp))
             }
-            com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
+            if (!PlayerHost.isLocal) com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
         val syn = a.synopsis.ifBlank { com.ninonime.app.data.AnimeCache.get(a.id)?.synopsis.orEmpty() }.trim()
         if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (scrollAll) null else 170.dp)
         // Server + Resolusi bersebelahan (Resolusi selebar isinya, Server memakai sisa lebar); Kecepatan ada di kendali pemutar
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!PlayerHost.isLocal) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EpisodeLike(a, PlayerHost.episode)
             Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1f)) { serverSheet = true }
             Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
@@ -353,7 +356,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Lanjut otomatis", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text("Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = Nn.Mu)
+                Text(if (PlayerHost.isLocal) "Putar video berikutnya di folder saat selesai" else "Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = Nn.Mu)
             }
             Switch(
                 PlayerHost.autoNext, { PlayerHost.setAuto(it) },
@@ -361,7 +364,9 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             )
         }
         }
-        if (list) {
+        if (list && PlayerHost.isLocal) {
+            LocalPlaylist(flat, Modifier.padding(top = 16.dp).then(if (flat) Modifier else Modifier.weight(1f)))
+        } else if (list) {
         var tab by remember(a.id) { mutableStateOf(0) }
         PlayerTabs(tab, { tab = it }, Modifier.padding(top = 16.dp, bottom = 10.dp))
         if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat) else if (flat) {
@@ -387,6 +392,32 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
     }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
+}
+
+/** Daftar video satu folder (mode Folder Lokal) sebagai pengganti tab Episode/Komentar; ketuk = putar. */
+@Composable
+private fun LocalPlaylist(flat: Boolean, modifier: Modifier) {
+    val l = PlayerHost.localList
+    @Composable
+    fun RowItem(i: Int) {
+        val on = i == PlayerHost.localIdx
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            Modifier.fillMaxWidth().clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+                .clickable(enabled = !on) { PlayerHost.openLocal(l, i) }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Mu, modifier = Modifier.widthIn(min = 22.dp))
+            Text(l[i].title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        Text("Video di folder ini (${l.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, modifier = Modifier.padding(bottom = 8.dp))
+        if (flat) Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.indices.forEach { RowItem(it) } }
+        else LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(l.indices.toList(), key = { it }) { RowItem(it) }
+        }
+    }
 }
 
 @Composable

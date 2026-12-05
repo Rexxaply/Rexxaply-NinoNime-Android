@@ -101,6 +101,10 @@ internal object ScheduleStore {
     val state = mutableStateMapOf<String, String>()
     var notice by mutableStateOf<String?>(null)
     var onlySaved by mutableStateOf(false)
+    /** Saringan jenis: "all" | "anime" | "donghua". Diingat di HP (tetap ada walau aplikasi ditutup). */
+    var kind by mutableStateOf(com.ninonime.app.data.Supa.prefs().getString("jadwal_kind", "all").orEmpty().takeIf { it == "anime" || it == "donghua" } ?: "all")
+        private set
+    fun saveKind(k: String) { kind = k; com.ninonime.app.data.Supa.prefs().edit().putString("jadwal_kind", k).apply() }
     var savedIds by mutableStateOf<Set<Int>?>(null)
     var savedFailed by mutableStateOf(false)
     var scrolled = false
@@ -166,18 +170,21 @@ fun JadwalScreen() {
     val snap = ScheduleCache.items.toMap()
     val metaV = com.ninonime.app.data.source.MetadataCache.version      // judul yang ketahuan Tamat belakangan ikut hilang dari Jadwal
     val states = ScheduleStore.state.toMap()
-    // bagian Ditunda hanya ada bila ada isinya (setelah disaring Tersimpan)
-    val hasDelayed = ScheduleSources.all.any { src -> snap["$src|$DITUNDA"].orEmpty().any { !only || saved?.contains(it.anime.id) == true } }
+    // sumber yang ditampilkan menurut saringan jenis (Semua = Anime + Donghua); pengambilan data tetap untuk semua sumber
+    val kind = ScheduleStore.kind
+    val shownSrcs = when (kind) { "anime" -> listOf(ScheduleSources.anime); "donghua" -> listOf(ScheduleSources.donghua); else -> ScheduleSources.all }
+    // bagian Ditunda hanya ada bila ada isinya (setelah disaring Tersimpan & jenis)
+    val hasDelayed = shownSrcs.any { src -> snap["$src|$DITUNDA"].orEmpty().any { !only || saved?.contains(it.anime.id) == true } }
     val lastDay = if (hasDelayed) DITUNDA else ORDER.last()
-    val rows = remember(snap, states, only, saved, today, nowMs / 60_000, hasDelayed, metaV) {
+    val rows = remember(snap, states, only, saved, today, nowMs / 60_000, hasDelayed, metaV, kind) {
         buildList<Row_> {
             for (d in ORDER + if (hasDelayed) listOf(DITUNDA) else emptyList()) {
                 // gabungan semua sumber untuk hari ini; null = belum ada satu pun sumber yang punya data hari ini
-                val raw = ScheduleSources.all.mapNotNull { snap["$it|$d"] }.takeIf { it.isNotEmpty() }?.flatten()?.distinctBy { it.anime.id }?.filterNot { isFinished(it.anime) }?.let { sortSchedule(it) }
+                val raw = shownSrcs.mapNotNull { snap["$it|$d"] }.takeIf { it.isNotEmpty() }?.flatten()?.distinctBy { it.anime.id }?.filterNot { isFinished(it.anime) }?.let { sortSchedule(it) }
                 val l = raw?.filter { !only || saved?.contains(it.anime.id) == true }
                 add(Row_.Head(d, l?.size))
                 when {
-                    raw == null && states.values.none { it == "loading" } && states.values.any { it == "failed" } -> add(Row_.Failed(d))
+                    raw == null && shownSrcs.none { states[it] == "loading" } && shownSrcs.any { states[it] == "failed" } -> add(Row_.Failed(d))
                     raw == null -> add(Row_.Loading(d))
                     l!!.isEmpty() -> add(Row_.Empty(d))
                     else -> {
@@ -260,6 +267,10 @@ fun JadwalScreen() {
                 Box(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
                     MorphChips(listOf("false" to "Semua", "true" to "Tersimpan"), only.toString(), plain = true) { ScheduleStore.onlySaved = it == "true" }
                 }
+            }
+            // saringan jenis: Semua / Anime / Donghua
+            Box(Modifier.padding(start = 20.dp, top = 10.dp).clip(CircleShape).background(Nn.S1).padding(3.dp)) {
+                MorphChips(listOf("all" to "Semua", "anime" to "Anime", "donghua" to "Donghua"), kind, plain = true) { ScheduleStore.saveKind(it) }
             }
             // catatan tipis 1 baris (bergulir pelan karena kalimatnya lebih panjang dari lebar layar)
             Text(

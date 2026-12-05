@@ -53,6 +53,7 @@ internal fun ProfilSection() {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var askName by remember { mutableStateOf(false) }
+    var askDisplay by remember { mutableStateOf(false) }
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
@@ -81,6 +82,8 @@ internal fun ProfilSection() {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("user", "Nama tampilan", Account.nnName ?: "Belum diatur · tampil: ${Account.displayName}", "Ubah") { askDisplay = true }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("copy", "ID Account", topId ?: "Memuat…", "Salin") {
             topId?.let { id ->
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("ID top up", id))
@@ -99,6 +102,7 @@ internal fun ProfilSection() {
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
     )
     if (askName) UsernameDialog(onDone = { askName = false })
+    if (askDisplay) DisplayNameDialog(onDone = { askDisplay = false })
 }
 
 private fun frameLabel(): String = if (Wallet.frame == "rank") "Bingkai rank" else if (Wallet.frame.startsWith("rank:")) "Bingkai " + (com.ninonime.app.data.Level.ladder.getOrNull(effTier(Wallet.frame, 0))?.name ?: "rank") else Wallet.shop.firstOrNull { it.id == Wallet.frame }?.name ?: "Bingkai rank"
@@ -127,8 +131,8 @@ private fun UsernameDialog(onDone: () -> Unit) {
         title = { Text("Ganti username", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NnField("", v, { v = it.filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' }.take(20); err = null }, placeholder = "username", leading = "@")
-                Text(err ?: "3–20 karakter: huruf (besar/kecil), angka, titik, atau garis bawah; diawali huruf. Username dipakai untuk masuk dan hanya bisa diganti sekali tiap 7 hari.",
+                NnField("", v, { v = Account.cleanUsername(it); err = null }, placeholder = "username", leading = "@")
+                Text(err ?: "3–20 karakter: huruf kecil, angka, titik, atau garis bawah; diawali huruf. Username dipakai untuk masuk dan tag @, hanya bisa diganti sekali tiap 7 hari. Nama yang dilihat orang lain diatur di Nama tampilan.",
                     style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
             }
         },
@@ -140,6 +144,38 @@ private fun UsernameDialog(onDone: () -> Unit) {
                 scope.launch {
                     try { ProfilEdit.changeUsername(v); com.ninonime.app.ui.common.NnToast.show("Username diganti"); onDone() }
                     catch (e: Exception) { err = e.message ?: "Gagal mengganti username."; busy = false }
+                }
+            }) { Text(if (busy) "Menyimpan…" else "Simpan") }
+        },
+    )
+}
+
+/** Nama tampilan NinoNime: boleh huruf besar, spasi, emoji (2–24 karakter). Kosongkan untuk kembali ke nama Ninokuu / username. */
+@Composable
+private fun DisplayNameDialog(onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var v by remember { mutableStateOf(Account.nnName.orEmpty()) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    NnAlert(
+        onDismissRequest = { if (!busy) onDone() }, containerColor = Nn.S2,
+        title = { Text("Nama tampilan", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NnField("", v, { v = it.replace('\n', ' ').replace("@", "").take(24); err = null }, placeholder = Account.username ?: "nama tampilan")
+                Text(err ?: "2–24 karakter, boleh huruf besar dan spasi. Ini nama yang dilihat orang lain di chat, komentar, dan notifikasi. Kalau ada yang menandai @username-mu, yang tampil tetap nama tampilan ini. Kosongkan untuk memakai nama Ninokuu / username.",
+                    style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
+            }
+        },
+        dismissButton = { NnTextButton({ if (!busy) onDone() }) { Text("Batal") } },
+        confirmButton = {
+            NnTextButton({
+                val t = v.trim()
+                if (t.isNotEmpty() && t.length < 2) { err = "Nama tampilan minimal 2 karakter."; return@NnTextButton }
+                busy = true
+                scope.launch {
+                    try { ProfilEdit.changeDisplayName(t); com.ninonime.app.ui.common.NnToast.show("Nama tampilan disimpan"); onDone() }
+                    catch (e: Exception) { err = e.message ?: "Gagal menyimpan nama tampilan."; busy = false }
                 }
             }) { Text(if (busy) "Menyimpan…" else "Simpan") }
         },

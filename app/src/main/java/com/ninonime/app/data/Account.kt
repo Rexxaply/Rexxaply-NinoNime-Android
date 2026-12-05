@@ -25,6 +25,9 @@ object Account {
         private set
     var profile by mutableStateOf<Profile?>(null)
         private set
+    /** Nama tampilan NinoNime (nn_profiles.display_name); null = belum diatur. */
+    var nnName by mutableStateOf<String?>(null)
+        private set
     /** Admin NinoNime (tabel nn_admins): boleh membuka Panel developer. Dicek ke server tiap masuk. */
     var isAdmin by mutableStateOf(false)
         private set
@@ -37,6 +40,7 @@ object Account {
         access = if (p.contains(k("acc"))) p.getBoolean(k("acc"), false) else null
         keypass = p.getString(k("kp"), "").orEmpty()
         username = p.getString(k("user"), null)
+        nnName = p.getString(k("dn"), null)
         isAdmin = p.getBoolean(k("adm"), false)
         profile = p.getString(k("prof"), null)?.let { s ->
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
@@ -44,7 +48,7 @@ object Account {
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
     }
-    fun clear() { access = null; keypass = ""; username = null; profile = null; isAdmin = false; Library.forget(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -92,6 +96,19 @@ object Account {
         username = u; Supa.prefs().edit().putString(k("user"), u).apply()
     }
 
+    /** Simpan nama tampilan NinoNime di HP (null/kosong = dihapus). */
+    fun saveNnName(n: String?) {
+        nnName = n?.takeIf { it.isNotBlank() }
+        Supa.prefs().edit().apply { if (nnName == null) remove(k("dn")) else putString(k("dn"), nnName) }.apply()
+    }
+
+    /** Ambil nama tampilan NinoNime dari server (nn_my_display_name). Galat jaringan / fungsi belum terpasang: nilai lama dipakai. */
+    suspend fun refreshNnName() {
+        if (Supa.session == null) return
+        val r = runCatching { Supa.rpc("nn_my_display_name") }.getOrNull() ?: return
+        saveNnName((r as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)
+    }
+
     fun saveUsername(u: String) { username = u; Supa.prefs().edit().putString(k("user"), u).apply() }
 
     suspend fun refreshProfile() {
@@ -106,15 +123,19 @@ object Account {
         Profile(o.str("name"), o["exp"]?.jsonPrimitive?.longOrNull ?: 0, o.str("role"), o.bool("verified"),
             o.str("avatar_path")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) })
 
-    /** Nama tampilan: nama profil Ninokuu → username NinoNime → bagian depan email. */
+    /** Nama tampilan: nama tampilan NinoNime → nama profil Ninokuu → username NinoNime → bagian depan email. */
     val displayName: String
-        get() = profile?.name?.takeIf { it.isNotBlank() }
+        get() = nnName?.takeIf { it.isNotBlank() }
+            ?: profile?.name?.takeIf { it.isNotBlank() }
             ?: username?.takeIf { it.isNotBlank() }
             ?: Supa.session?.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
             ?: "kamu"
 
     // ---------- daftar / masuk ----------
-    val USER_RE = Regex("^[A-Za-z][A-Za-z0-9_.]{2,19}$")
+    /** Username: huruf kecil, angka, titik, garis bawah; diawali huruf; 3–20 karakter. */
+    val USER_RE = Regex("^[a-z][a-z0-9_.]{2,19}$")
+    /** Saring masukan username: huruf besar diturunkan, karakter selain a-z 0-9 _ . dibuang. */
+    fun cleanUsername(raw: String): String = raw.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' }.take(20)
 
     /** true = tersedia; pesan galat dari server bila tidak. */
     suspend fun usernameFree(u: String): Pair<Boolean, String?> {
@@ -147,6 +168,7 @@ object Account {
     suspend fun afterSignIn() {
         loadCached()
         claimUsername()
+        runCatching { refreshNnName() }
         runCatching { refreshAccess() }
         if (access == null) access = false      // belum pernah dicek & server tak terjangkau: tampilkan gerbang keypass
         runCatching { refreshProfile() }

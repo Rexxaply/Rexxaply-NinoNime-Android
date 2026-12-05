@@ -303,15 +303,18 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             if (full) { PlayerHost.webCustomHide?.invoke(); PlayerHost.fullscreen = false } else PlayerHost.minimize()
         }
         if (full && a != null) Text(
-            "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            if (PlayerHost.isLocal) a.title else "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
         // CC hanya muncul bila ExoPlayer melaporkan trek subtitle tanam; MP4 hardsub (0 trek) dan halaman embed tidak menampilkannya
         if (!PlayerHost.isEmbed && PlayerHost.subtitleTracks.isNotEmpty())
             CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) Nn.Gold else Color.White, onClick = onCc)
-        CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
-        CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
+        // Folder Lokal: Server/Resolusi online tidak relevan
+        if (!PlayerHost.isLocal) {
+            CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
+            CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
+        }
         if (PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
@@ -332,7 +335,8 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
             if (PlayerHost.inEnding) Pill(PIcons.get("skip"), "Lewati ending") { PlayerHost.skipEnding(); poke() }
             Spacer(Modifier.weight(1f))
             Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
-            if (PlayerHost.hasNext) Pill(PIcons.get("next"), "Ep ${PlayerHost.episode + 1}") { PlayerHost.next() }
+            if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
+            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else "Ep ${PlayerHost.episode + 1}") { PlayerHost.next(); poke() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val pos = drag?.let { (it * dur).toLong() } ?: PlayerHost.posMs
