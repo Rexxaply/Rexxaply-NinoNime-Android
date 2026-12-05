@@ -22,6 +22,8 @@ class PresenceBook(private val joinRef: String = "1") {
         data class Count(val n: Int) : Ev
         /** Channel ditutup / ditolak server: koneksi harus diulang. */
         data object Dead : Ev
+        /** Server membalas heartbeat [ref] (soket masih hidup dua arah). */
+        data class Beat(val ref: Int) : Ev
     }
 
     private val refs = HashMap<String, MutableSet<String>>()
@@ -35,7 +37,8 @@ class PresenceBook(private val joinRef: String = "1") {
         val payload = o["payload"] as? JsonObject
         return when (event) {
             "phx_reply" -> {
-                if ((o["ref"] as? JsonPrimitive)?.contentOrNull != joinRef) Ev.None
+                if ((o["topic"] as? JsonPrimitive)?.contentOrNull == "phoenix") Ev.Beat((o["ref"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0)
+                else if ((o["ref"] as? JsonPrimitive)?.contentOrNull != joinRef) Ev.None
                 else if ((payload?.get("status") as? JsonPrimitive)?.contentOrNull == "ok") Ev.Joined else Ev.Dead
             }
             "presence_state" -> {

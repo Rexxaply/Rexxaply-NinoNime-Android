@@ -279,11 +279,7 @@ fun ChatScreen(onBack: () -> Unit) {
 
     // tanda online tiap menit (angka cadangan bila presence realtime belum tersambung)
     LaunchedEffect(Unit) { while (true) { delay(60_000); Chat.ping() } }
-    // jumlah online realtime (Supabase Realtime Presence): hanya selagi layar chat terlihat; keluar / ke latar → untrack + soket ditutup otomatis
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(owner) {
-        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { ChatPresence.session() }
-    }
+    // jumlah online realtime: sesi presence dijalankan di level aplikasi (App di MainActivity); layar ini hanya menampilkan Chat.online
 
     // gulir ke atas → muat pesan lama (daftar terbalik: ujung atas = indeks terakhir)
     val nearTop by remember {

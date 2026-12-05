@@ -157,8 +157,8 @@ fun GateScreen() {
                 waBusy = true
                 scope.launch {
                     try {
-                        val (act, email) = Account.requestActivation()
-                        val text = "Kode aktivasi : ```$act```\nEmail : $email\n\n⚠️ Jangan hapus atau ubah pesan ini. Langsung kirim saja."
+                        val (act, _) = Account.requestActivation()      // email sengaja tidak ikut dikirim ke chat bot
+                        val text = "Kode aktivasi : ```$act```\n\n⚠️ Jangan hapus atau ubah pesan ini. Langsung kirim saja."
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$WA_BOT?text=" + Uri.encode(text))))
                     } catch (e: Exception) {
                         com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuka WhatsApp.")

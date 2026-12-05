@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object ChatPresence {
     private const val TOPIC = "realtime:nn-chat-online"
     private const val HEARTBEAT_MS = 25_000L
+    private const val ACK_MS = 10_000L      // heartbeat tanpa balasan sepanjang ini = soket dianggap mati → sambung ulang
 
     // soket panjang: tanpa batas baca/panggilan, keepalive tingkat OkHttp tambahan di luar heartbeat Phoenix
     private val client: OkHttpClient by lazy {
@@ -71,6 +72,7 @@ object ChatPresence {
         val refN = AtomicInteger(1)
         val closed = CompletableDeferred<Unit>()
         val joined = AtomicBoolean(false)
+        val lastAck = AtomicInteger(0)
         val ws = client.newWebSocket(Request.Builder().url(wsUrl()).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(PresenceBook.join(TOPIC, key, token, "1")) }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -80,6 +82,7 @@ object ChatPresence {
                         webSocket.send(PresenceBook.track(TOPIC, refN.incrementAndGet().toString(), java.time.Instant.now().toString()))
                     }
                     is PresenceBook.Ev.Count -> Chat.setOnlineLive(ev.n.coerceAtLeast(1))      // diri sendiri sudah pasti hadir
+                    is PresenceBook.Ev.Beat -> lastAck.set(ev.ref)
                     PresenceBook.Ev.Dead -> { webSocket.cancel(); closed.complete(Unit) }
                     PresenceBook.Ev.None -> {}
                 }
@@ -87,7 +90,16 @@ object ChatPresence {
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.complete(Unit) }
         })
-        val beat = launch { while (isActive) { delay(HEARTBEAT_MS); ws.send(PresenceBook.heartbeat(refN.incrementAndGet().toString())) } }
+        val beat = launch {
+            while (isActive) {
+                delay(HEARTBEAT_MS)
+                val r = refN.incrementAndGet()
+                if (!ws.send(PresenceBook.heartbeat(r.toString()))) { ws.cancel(); closed.complete(Unit); break }
+                delay(ACK_MS)
+                // tak ada balasan (jaringan berganti / soket setengah mati): tutup & sambung ulang, angka dikoreksi dari server
+                if (lastAck.get() < r) { ws.cancel(); closed.complete(Unit); break }
+            }
+        }
         try {
             closed.await()
         } finally {
