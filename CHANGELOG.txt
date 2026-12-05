@@ -1,0 +1,8 @@
+Baru: filter genre Anime & Donghua di Cari, bisa pilih sampai 2 genre
+Baru: status online teman di chat
+Genre Ecchi kini tersedia di daftar genre Anime
+Perbaikan: link Acefile, Mediafire, dan Krakenfiles kini lebih sering bisa diputar langsung
+Perbaikan: satu sumber video yang gagal tidak lagi menggagalkan seluruh episode
+Perbaikan: judul ganda dan kartu "Info lengkap belum bisa dimuat" di hasil pencarian
+Perbaikan: penyesuaian Clip Anime dan aplikasi tidak lagi tertutup sendiri saat memakai Clip Editor
+Perbaikan: tampilan Cari kembali ke atas saat pencarian baru, serta peningkatan stabilitas
