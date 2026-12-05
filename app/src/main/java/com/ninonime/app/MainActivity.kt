@@ -192,8 +192,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
     private fun takePush(i: android.content.Intent?) {
-        val id = i?.getIntExtra("push_anime", 0) ?: 0
-        if (id != 0) { com.ninonime.app.data.PushOpen.anime.intValue = id; i?.removeExtra("push_anime") }
+        // MainActivity bisa dipanggil aplikasi lain: terima HANYA bilangan bulat positif 1..999999999 (ID anime berformat
+        // sama dengan regex SQL ^[0-9]{1,9}$); tipe lain (string/URL/Parcelable), nol, negatif, atau Bundle rusak diabaikan.
+        val id = runCatching {
+            val v = i?.getIntExtra("push_anime", 0) ?: 0      // bukan Int / hilang → 0 (tanpa API deprecated)
+            if (v in 1..999_999_999) v else 0
+        }.getOrDefault(0)
+        runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
+        if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
     }
 }
 

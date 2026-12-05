@@ -135,6 +135,7 @@ export default {
         // stiker animasi boleh sampai MAX_ANIM_BYTES; yang diam tetap dibatasi MAX_BYTES
         if (bytes.length > k.max && !isAnimWebp(bytes)) return fail(413, `${k.what} terlalu besar`);
 
+        // (pemeriksaan awal murah; kepastian kuota ada pada cek ulang setelah put di bawah)
         const listed = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
         if (listed.objects.length >= k.count) return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
 
@@ -143,6 +144,15 @@ export default {
           httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { owner: uid },
         });
+
+        // Cek ULANG setelah simpan: pemeriksaan di atas (list lalu put) bisa dilewati unggahan paralel dari akun yang sama.
+        // Bila jumlah sekarang melebihi batas, buang berkas yang baru ini dan tolak. Bila beberapa unggahan paralel saling
+        // melihat kelebihan, semuanya ditolak (arah aman: tidak pernah melewati kuota); pengguna tinggal mengulang.
+        const after = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
+        if (after.objects.length > k.count) {
+          await env.STICKERS.delete(key);
+          return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
+        }
         return json({ key, url: publicUrl(env, url, key) }, 201);
       }
 

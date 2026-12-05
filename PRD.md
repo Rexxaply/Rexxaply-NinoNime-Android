@@ -155,6 +155,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 
 `nn-topup-2.sql` dan `nn-topup-id.sql` hanya dipakai bila ingin menjalankan terpisah; jangan keduanya plus `nn-topup-semua.sql`.
 
+13. `nn-mature-access.sql` -> `nn-mature-bot.sql` (aktivasi 18+ lewat Rexxa Bot). **Bot wajib mengirim `p_wa` = nomor WhatsApp pengirim**; nomor dinormalisasi (62…), dicatat di `nn_mature_bot_log`, dikunci ke akun (`activated_wa`), maks. 3 akun per nomor, 5 gagal/jam = kunci 1 jam; semua kegagalan memakai satu pesan yang sama.
+
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.
