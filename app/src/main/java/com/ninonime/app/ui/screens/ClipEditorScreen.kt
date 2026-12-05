@@ -174,13 +174,17 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     onSize = { w, h -> if (w > 0 && h > 0 && (w != srcW || h != srcH)) { srcW = w; srcH = h } },
                     onFrame = { z, x, y -> zoom = z; cx = x; cy = y }, maxH = liveMaxH, paused = paused,
                 )
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                // tombol Play/Pause dikunci di tepi kiri; teks waktu mengisi sisanya dengan angka selebar sama,
+                // jadi ikon tidak bergeser walau menit/detik berganti
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).clickable { paused = !paused }, contentAlignment = Alignment.Center) {
                         Icon(NnIcons.get(if (paused) "play" else "pause", 2f), if (paused) "Putar" else "Jeda", tint = Nn.Tx, modifier = Modifier.size(20.dp))
                     }
                     Text(
                         "${fmtT(s)} – ${fmtT(e)} · ${fmtDur(e - s)}",
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, modifier = Modifier.padding(start = 12.dp),
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
                 }
                 if (exporting) {
