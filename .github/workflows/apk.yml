@@ -75,12 +75,13 @@ jobs:
             P="${KS_PASS:-android}"; K="${KEY_PASS:-$P}"
             SIGN_ARGS="-Pandroid.injected.signing.store.file=$SIGN_FILE -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$SIGN_ALIAS -Pandroid.injected.signing.key.password=$K"
           fi
-          # FCM untuk rilis global (com.ninonime.app): isi variabel atau secret repo FCM_APP_ID_MAIN (dan FCM_API_KEY_MAIN bila beda).
+          # FCM untuk rilis global (com.ninonime.app): App ID bawaan di bawah; variabel atau secret repo FCM_APP_ID_MAIN (dan FCM_API_KEY_MAIN bila beda) menimpanya.
           FCM_ARGS=""
           if [ "$GITHUB_REF_NAME" = "main" ]; then
-            [ -n "$FCM_ID_MAIN" ] && FCM_ARGS="$FCM_ARGS -PfcmAppId=$FCM_ID_MAIN"
+            # App ID aplikasi Android com.ninonime.app di Firebase (bukan rahasia); variabel/secret FCM_APP_ID_MAIN menimpanya bila diisi
+            FCM_ID_MAIN="${FCM_ID_MAIN:-1:769688736215:android:c25fa2a27ab76b3c2e7b92}"
+            FCM_ARGS="$FCM_ARGS -PfcmAppId=$FCM_ID_MAIN"
             [ -n "$FCM_KEY_MAIN" ] && FCM_ARGS="$FCM_ARGS -PfcmApiKey=$FCM_KEY_MAIN"
-            [ -z "$FCM_ID_MAIN" ] && echo "::warning::FCM_APP_ID_MAIN belum diisi: push di build main memakai App ID dev."
           fi
           ./gradlew assembleDebug --no-daemon --stacktrace \
             -PninoAppId="$APP_ID" -PninoAppName="$APP_NAME" -PninoVersionCode="$CODE" -PninoVersionName="$VER" $SIGN_ARGS $FCM_ARGS

@@ -20,7 +20,7 @@ Aplikasi satu aktivitas (`MainActivity`) dengan 5 tab (`ui/nav/BottomBar.kt`, `e
 | Tablet (`ui/screens/TwoPane.kt`) | `isWideWindow()` = lebar >= 840dp dan tinggi >= 480dp: dua panel (daftar kiri, Info/detail kanan, `PaneStore.sel[route]`). `isTablet()` (lebar terkecil >= 600dp) membuka rotasi layar dan bilah samping (`SideRail`). Bilah bawah hilang saat panel kanan terbuka. |
 | Update APK (`data/Updater.kt`, `ui/common/UpdateDialog.kt`, `WhatsNew.kt`) | Cek rilis GitHub tiap 5 menit selagi terbuka. Utama: `https://github.com/<REPO>/releases/download/<tag>/update.json` (`version`, `notes[]`, maks 10 catatan); cadangan: API GitHub `releases/tags/<tag>`. Tag: `apk-dev` (dev) atau `apk-terbaru` (main). Popup update dan catatan versi memakai dialog `NnAlert` (gaya NinoNime v2). |
 
-Build dan rilis: lihat `AGENTS.md` dan `.github/workflows/apk.yml`. `dev` = `com.ninonime.dev`, `main` = `com.ninonime.app`. FCM `main` memakai variabel/secret repo `FCM_APP_ID_MAIN` (dan `FCM_API_KEY_MAIN` bila beda); kosong = peringatan di log dan memakai App ID dev.
+Build dan rilis: lihat `AGENTS.md` dan `.github/workflows/apk.yml`. `dev` = `com.ninonime.dev`, `main` = `com.ninonime.app`. FCM: `gradle.properties` berisi App ID `com.ninonime.dev`; build `main` memakai App ID `com.ninonime.app` yang tertanam di `apk.yml` (dapat ditimpa variabel/secret repo `FCM_APP_ID_MAIN`, dan `FCM_API_KEY_MAIN` bila beda).
 
 ---
 
