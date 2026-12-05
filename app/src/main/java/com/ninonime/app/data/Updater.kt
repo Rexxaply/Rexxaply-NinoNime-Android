@@ -77,7 +77,9 @@ object Updater {
 
     /** Info rilis terbaru. Utama: update.json di rilis (tautan unduhan, tanpa batas API); cadangan: API GitHub. */
     private fun fetch(): UpdateInfo? {
-        val apk = "https://github.com/$REPO/releases/download/$tag/$file"
+        // Versi utama: "Perbarui" membuka halaman rapi ninokuu.site/ninonime/update (unduhan APK tetap dari GitHub, seperti Ninokuu).
+        // Versi dev: langsung ke berkas APK dev di GitHub.
+        val apk = if (BuildConfig.DEV) "https://github.com/$REPO/releases/download/$tag/$file" else "https://ninokuu.site/ninonime/update/"
         runCatching {
             val o = JSONObject(get("https://github.com/$REPO/releases/download/$tag/update.json") ?: return@runCatching)
             val ver = o.optString("version").takeIf { it.isNotEmpty() } ?: return@runCatching
