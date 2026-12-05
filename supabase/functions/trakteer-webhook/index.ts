@@ -40,7 +40,9 @@ Deno.serve(async (req) => {
   try { b = await req.json(); } catch { return json({ ok: false, error: "JSON tidak valid" }, 400); }
   if (String(b.type ?? "tip") !== "tip") return json({ ok: true, skipped: "bukan tip" });
 
-  const tx = String(b.transaction_id ?? b.order_id ?? "");
+  const tx = String(b.transaction_id ?? b.order_id ?? "").trim();
+  // tanpa id transaksi tidak bisa dicegah dobel → tolak (bukan 200), supaya kelihatan di log Trakteer & Supabase
+  if (!tx) return json({ ok: false, error: "transaction_id kosong" }, 400);
   // Trakteer menjual per satuan (Cendol = Rp5.000/unit) tetapi pendukung boleh mengetik nominal bebas (jumlah jadi pecahan, mis. 0.2 = Rp1.000).
   // Belum pasti apakah `price` itu total atau harga satuan; bila persis sama dengan harga satuan, total = satuan × jumlah, selain itu `price` dianggap total.
   // Satuan bisa diubah lewat secret TRAKTEER_UNIT_PRICE.

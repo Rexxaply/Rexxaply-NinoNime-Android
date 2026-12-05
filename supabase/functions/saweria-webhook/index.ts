@@ -1,13 +1,16 @@
 // Edge Function: penerima webhook Saweria → top up koin (per Rp1: Rp5 = 1 koin). Akun dikenali dari ID TOP UP tetap per akun (TU-XXXXXXXX) di kolom Pesan.
 // Deploy:  supabase functions deploy saweria-webhook --no-verify-jwt   (Verify JWT = off)
 // Rahasia: SAWERIA_STREAM_KEY = stream key akun Saweria (dipakai memeriksa tanda tangan; JANGAN ditaruh di repo/chat)
-// Saweria: Dashboard → Integrasi → Webhook → URL = https://<project>.supabase.co/functions/v1/saweria-webhook
+//          SAWERIA_URL_TOKEN  = token acak buatanmu (lapisan kedua, dicocokkan dengan ?token= di URL webhook; kosong = semua ditolak)
+//          supabase secrets set SAWERIA_URL_TOKEN=$(openssl rand -hex 32)
+// Saweria: Dashboard → Integrasi → Webhook → URL = https://<project>.supabase.co/functions/v1/saweria-webhook?token=<SAWERIA_URL_TOKEN>
 // Tanda tangan: header Saweria-Callback-Signature = HMAC-SHA256 hex (kunci = stream key) atas gabungan tanpa pemisah:
 //   version + id + amount_raw + donator_name + donator_email   (sumber: paket komunitas saweria-webhook-express; pesan TIDAK ikut ditandatangani)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KEY = Deno.env.get("SAWERIA_STREAM_KEY") ?? "";
+const URL_TOKEN = Deno.env.get("SAWERIA_URL_TOKEN") ?? "";
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 
@@ -24,6 +27,18 @@ async function hmacHex(key: string, data: string) {
   return [...sig].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+async function sha256Hex(s: string) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  return [...h].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Token URL dibandingkan lewat hash SHA-256 (panjang selalu sama), jadi waktu cek tidak membocorkan isi maupun panjang token. */
+async function urlTokenOk(req: Request) {
+  if (!URL_TOKEN) return false;
+  const got = new URL(req.url).searchParams.get("token") ?? "";
+  return same(await sha256Hex(got), await sha256Hex(URL_TOKEN));
+}
+
 /** Kode top up sekali pakai dari pesan: TU- + 8 hex. */
 const KP = /\bTU-[0-9A-Fa-f]{8}\b/;
 function keypass(msg: unknown): string {
@@ -32,6 +47,9 @@ function keypass(msg: unknown): string {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "POST saja" }, 405);
+  // lapisan 1: token di URL (env belum diatur atau tidak cocok → tolak)
+  if (!(await urlTokenOk(req))) return json({ ok: false, error: "token salah" }, 401);
+  // lapisan 2: tanda tangan Saweria
   if (!KEY) return json({ ok: false, error: "SAWERIA_STREAM_KEY belum diatur" }, 500);
   const got = (req.headers.get("saweria-callback-signature") ?? "").toLowerCase();
   if (!got) return json({ ok: false, error: "tanda tangan tidak ada" }, 403);

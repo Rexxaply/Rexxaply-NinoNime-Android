@@ -158,7 +158,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.
-- `saweria-webhook`: header `Saweria-Callback-Signature` = HMAC-SHA256 hex dengan kunci `SAWERIA_STREAM_KEY` (secret Supabase) atas `version + id + amount_raw + donator_name + donator_email` (digabung tanpa pemisah; `message` tidak ikut ditandatangani). Transaksi diberi awalan `saweria:<id>`. Memanggil `nn_topup_credit(p_provider = 'saweria')`.
+- `saweria-webhook`: dua lapis. (1) `?token=` di URL webhook harus sama dengan secret `SAWERIA_URL_TOKEN` (dibandingkan constant-time; env kosong/tidak cocok = 401). (2) Header `Saweria-Callback-Signature` = HMAC-SHA256 hex dengan kunci `SAWERIA_STREAM_KEY` (secret Supabase) atas `version + id + amount_raw + donator_name + donator_email` (digabung tanpa pemisah; `message` tidak ikut ditandatangani). Transaksi diberi awalan `saweria:<id>`. Memanggil `nn_topup_credit(p_provider = 'saweria')`.
 - Keduanya memakai service role di dalam fungsi; log mentah menyamarkan kode (`TU-••••xxxx`).
 
 ### 5.3 Alur top up
@@ -210,7 +210,7 @@ Perubahan di sini butuh izin eksplisit Reza (lihat batas lingkup di `AGENTS.md`)
 1. WebView embed: uji `EmbedGuard` terhadap sumber asli (redirect, popup, skema aneh, iklan baru); tidak ada `@JavascriptInterface`.
 2. Header stream (Referer/User-Agent) dan penyimpanan kredensial/token sumber: jangan ada di repo atau log.
 3. Isolasi 18+ ujung ke ujung (bagian 4), termasuk cache gambar dan notifikasi bot (saat ini bot hanya mengambil kategori ANIME).
-4. Webhook: tanda tangan Saweria wajib valid; Trakteer perlu verifikasi token/IP bila tersedia; idempotensi per transaksi; rate limit; kunci `SAWERIA_STREAM_KEY` pernah tampil di chat, **ganti (regenerate) dan perbarui secret**.
+4. Webhook: tanda tangan Saweria wajib valid; Trakteer perlu verifikasi token/IP bila tersedia; idempotensi per transaksi; rate limit; kunci `SAWERIA_STREAM_KEY` pernah tampil di chat, jadi webhook Saweria kini juga wajib `?token=` (`SAWERIA_URL_TOKEN`); Trakteer tanpa `transaction_id` dibalas 400, bukan 200.
 5. RPC `security definer`: tinjau tiap fungsi (cek `auth.uid()`, `search_path`, `grant`/`revoke`), terutama `nn_topup_credit`, `nn_bot_*`, `nn_wallet_*`, fungsi panel developer.
 6. Egress Supabase Cloud (paket gratis 5 GB/bulan) dan kebijakan polling (`TopUpWatch`, `Updater`).
 7. Uji yang belum dilakukan: Trakteer `quantity` pecahan (apakah `price` total atau satuan), top up >= Rp20.000 membuka bingkai premium 30 hari, build `main` memakai App ID FCM `com.ninonime.app`.
