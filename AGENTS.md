@@ -30,7 +30,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
   - Cek cepat Kotlin: `./gradlew compileDebugKotlin`
   - Build APK penuh: `./gradlew assembleDebug`
 - Identitas & versi dari properti Gradle (`gradle.properties`, ditimpa workflow dengan `-P`):
-  `ninoAppId`, `ninoAppName`, `ninoVersionCode`, `ninoVersionName`. Versi mayor.minor di berkas `VERSION`.
+  `ninoAppId`, `ninoAppName`, `ninoVersionCode`, `ninoVersionName`. Berkas `VERSION`: build `main` memakai isinya apa adanya (naikkan sebelum tiap rilis supaya pop-up pembaruan muncul), build `dev` memakai mayor.minor + nomor build.
 - Tanda tangan: secret `ANDROID_KEYSTORE_B64` (kunci SAMA dengan APK lama → bisa dipasang menimpa).
   versionCode = 1000 + nomor build (selalu lebih besar dari APK lama).
 

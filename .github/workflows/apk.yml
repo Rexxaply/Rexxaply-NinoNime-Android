@@ -2,7 +2,8 @@
 #   push ke dev  → "NinoNime Dev" (com.ninonime.dev), rilis pra-rilis "apk-dev"     berkas ninonime-dev.apk
 #   push ke main → "NinoNime"     (com.ninonime.app), rilis          "apk-terbaru" berkas ninonime.apk
 #   manual: tab Actions → Build APK → Run workflow (pilih cabang)
-# Nomor versi: <VERSION mayor.minor>.<nomor build>[-dev]; versionCode = 1000 + nomor build (selalu lebih besar dari
+# Nomor versi: main = isi berkas VERSION apa adanya (naikkan VERSION sebelum tiap rilis agar pop-up pembaruan muncul);
+#   dev = <VERSION mayor.minor>.<nomor build>-dev. versionCode = 1000 + nomor build (selalu lebih besar dari
 # APK lama versi Capacitor, jadi bisa dipasang menimpanya).
 # TANDA TANGAN: kunci tetap dari secret ANDROID_KEYSTORE_B64 (sama dengan repo NinoNime lama) → update tanpa hapus-pasang.
 # Opsional: ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS (bawaan: android / androiddebugkey).
@@ -33,7 +34,7 @@ jobs:
           BASE="$(cut -d. -f1,2 VERSION)"
           if [ "$GITHUB_REF_NAME" = "main" ]; then
             echo "APP_ID=com.ninonime.app" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime" >> "$GITHUB_ENV"
-            echo "VER=$BASE.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"; echo "TAG=apk-terbaru" >> "$GITHUB_ENV"; echo "OUT=ninonime.apk" >> "$GITHUB_ENV"
+            echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"; echo "TAG=apk-terbaru" >> "$GITHUB_ENV"; echo "OUT=ninonime.apk" >> "$GITHUB_ENV"
           else
             echo "APP_ID=com.ninonime.dev" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime Dev" >> "$GITHUB_ENV"
             echo "VER=$BASE.$GITHUB_RUN_NUMBER-dev" >> "$GITHUB_ENV"; echo "TAG=apk-dev" >> "$GITHUB_ENV"; echo "OUT=ninonime-dev.apk" >> "$GITHUB_ENV"
