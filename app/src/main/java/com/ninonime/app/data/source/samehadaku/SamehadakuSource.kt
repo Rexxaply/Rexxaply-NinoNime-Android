@@ -1004,29 +1004,63 @@ object SamehadakuSource : VideoSource {
 internal object EpisodeFallback {
     class Link(val href: String, val text: String, val date: String)
 
+    /** Tema lama: satu `li` per episode. */
     private val BLOCKS = ".lstepsiode li, .listeps li, #episodelist li"
+    /** Wadah daftar episode di tema lain: semua tautan di dalamnya dipakai. */
+    private val CONTAINERS = ".lstepsiode, .listeps, #episodelist, .epsright, .lchx, .epsleft"
     /** Awalan path yang jelas bukan halaman tonton. */
     private val SKIP = listOf("/anime/", "/genre/", "/category/", "/tag/", "/page/", "/wp-", "/daftar-anime", "/jadwal", "/feed", "/author/", "/season/", "/studio/", "/producer/")
+    private val HEADING = Regex("""^\s*(list|daftar)\s+episode""", RegexOption.IGNORE_CASE)
 
-    /** Tautan halaman tonton dari blok daftar episode, urutan DOM; satu tautan per `li`, sama-domain, bukan arsip/genre. */
+    /**
+     * Tautan halaman tonton dari daftar episode, urutan DOM, satu per path. Sumber (berurutan, hasil digabung tanpa duplikat):
+     * `li` tema lama, wadah [CONTAINERS], dan kartu bertajuk "List Episode …" / "Daftar Episode …" (tema Tailwind baru: `h4 a`).
+     * Host Samehadaku lain (mis. samehadaku.how vs v2.samehadaku.how) TIDAK dibuang: path-nya dipindah ke [baseUrl].
+     */
     fun links(doc: org.jsoup.nodes.Document, baseUrl: String): List<Link> {
-        val host = baseUrl.substringAfter("://").substringBefore('/').removePrefix("www.").lowercase()
+        val host = hostOf(baseUrl)
         val out = LinkedHashMap<String, Link>()
+        fun add(a: org.jsoup.nodes.Element, scope: org.jsoup.nodes.Element, text: String, date: String) {
+            val href = rewrite(fixUrl(baseUrl, a.attr("href")), baseUrl, host) ?: return
+            val key = canonicalPath(href)
+            val old = out[key]
+            if (old == null) out[key] = Link(href, text, date)
+            else if (text.length > old.text.length || (old.date.isEmpty() && date.isNotEmpty()))
+                out[key] = Link(old.href, if (text.length > old.text.length) text else old.text, old.date.ifEmpty { date })
+        }
+        // 1) tema lama: satu li = satu episode
         for (li in doc.select(BLOCKS)) {
-            val a = li.select("a[href]").firstOrNull { ok(fixUrl(baseUrl, it.attr("href")), host) } ?: continue
-            val href = fixUrl(baseUrl, a.attr("href"))
+            val a = li.select("a[href]").firstOrNull { rewrite(fixUrl(baseUrl, it.attr("href")), baseUrl, host) != null } ?: continue
             val text = li.select("a[href]").map { it.text().trim() }.maxByOrNull { it.length } ?: a.text().trim()
-            out.putIfAbsent(canonicalPath(href), Link(href, text, li.selectFirst(".date, span.date")?.text()?.trim().orEmpty()))
+            add(a, li, text, li.selectFirst(".date, span.date")?.text()?.trim().orEmpty())
+        }
+        // 2) wadah daftar episode + 3) kartu "List Episode ..." (heading h2-h4 lalu elemen induknya)
+        val scopes = doc.select(CONTAINERS).toList() + doc.select("h2, h3, h4").filter { HEADING.containsMatchIn(it.text()) }.mapNotNull { it.parent() }
+        for (sc in scopes) for (a in sc.select("a[href]")) {
+            val text = a.text().trim()
+            if (text.isEmpty()) continue
+            // tanggal: span terdekat di baris/kartu episode ini (naik maks. 3 tingkat)
+            var date = ""
+            var n: org.jsoup.nodes.Element? = a.parent()
+            var up = 0
+            while (n != null && n !== sc && up < 3 && date.isEmpty()) { date = n.selectFirst("span.date, .date, span")?.text()?.trim().orEmpty(); n = n.parent(); up++ }
+            add(a, sc, text, date)
         }
         return out.values.toList()
     }
 
-    private fun ok(url: String, host: String): Boolean {
-        if (url.isEmpty() || url.startsWith("javascript", true) || url.contains("#") && url.substringBefore('#').isEmpty()) return false
-        val h = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()
-        if (h != host) return false
+    private fun hostOf(url: String) = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()
+
+    /** URL halaman tonton di [baseUrl]; null bila bukan tautan episode (kosong, javascript, host asing, arsip/genre, beranda). */
+    private fun rewrite(url: String, baseUrl: String, host: String): String? {
+        if (url.isEmpty() || url.startsWith("javascript", true)) return null
+        val h = hostOf(url)
         val path = canonicalPath(url)
-        return path != "/" && SKIP.none { path.startsWith(it) }
+        if (path == "/" || SKIP.any { path.startsWith(it) }) return null
+        if (h == host) return url
+        // domain/subdomain Samehadaku lain: tulis ulang host ke baseUrl
+        if (h.contains("samehadaku")) return baseUrl.trimEnd('/') + path
+        return null
     }
 
     /** Halaman ini sendiri sudah memuat blok unduhan atau pemutar (Movie yang detail dan tontonnya satu halaman). */

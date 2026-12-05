@@ -736,7 +736,7 @@ private fun TextSheet(init: TextDraft, onDone: (TextDraft) -> Unit, onCancel: ()
                     modifier = Modifier.clip(CircleShape).background(Nn.Red).clickable { onDone(TextDraft(text, color, font, style, outColor, outW)) }.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 90.dp), contentAlignment = Alignment.Center) {
                 val bg = style == 1
                 val lum = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
                 val fg = if (bg) (if (lum > 0.59f) Color.Black else Color.White) else color
@@ -764,33 +764,36 @@ private fun TextSheet(init: TextDraft, onDone: (TextDraft) -> Unit, onCancel: ()
                     },
                 )
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FONT_DEFS.forEachIndexed { i, f ->
-                    Pill(f.name, font == i, StickerFonts.families[i]) { font = i }
+            // kontrol bisa digulir (garis tepi + keyboard membuat ruang sempit); pratinjau tetap kebagian ruang
+            Column(Modifier.weight(1.6f, fill = false).verticalScroll(rememberScrollState())) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FONT_DEFS.forEachIndexed { i, f ->
+                        Pill(f.name, font == i, StickerFonts.families[i]) { font = i }
+                    }
                 }
-            }
-            Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                STYLES.forEachIndexed { i, name -> Pill(name, style == i, null) { style = i } }
-            }
-            // garis tepi sendiri: warna (atau otomatis) dan tebalnya
-            if (style == 2) {
-                Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Garis", fontSize = 12.sp, color = Nn.Mu)
-                    Pill("Otomatis", outColor == 0, null) { outColor = 0 }
-                    ColorBar(if (outColor != 0) Color(outColor) else if (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue > 0.59f) Color.Black else Color.White,
-                        { outColor = it.toArgb() }, Modifier.weight(1f))
+                Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    STYLES.forEachIndexed { i, name -> Pill(name, style == i, null) { style = i } }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Tebal garis", fontSize = 12.sp, color = Nn.Mu)
-                    Slider(
-                        outW, { outW = it }, valueRange = 0f..30f, modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
-                    )
-                    Text(if (outW <= 0.5f) "Mati" else "${outW.toInt()}", fontSize = 12.sp, color = Nn.Mu)
+                // garis tepi sendiri: warna (atau otomatis) dan tebalnya
+                if (style == 2) {
+                    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Garis", fontSize = 12.sp, color = Nn.Mu)
+                        Pill("Otomatis", outColor == 0, null) { outColor = 0 }
+                        ColorBar(if (outColor != 0) Color(outColor) else if (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue > 0.59f) Color.Black else Color.White,
+                            { outColor = it.toArgb() }, Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Tebal garis", fontSize = 12.sp, color = Nn.Mu)
+                        Slider(
+                            outW, { outW = it }, valueRange = 0f..30f, modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
+                        )
+                        Text(if (outW <= 0.5f) "Mati" else "${outW.toInt()}", fontSize = 12.sp, color = Nn.Mu)
+                    }
                 }
+                Text("Warna huruf", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 2.dp))
+                ColorBar(color, { color = it }, Modifier.padding(bottom = 6.dp))
             }
-            Text("Warna huruf", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 2.dp))
-            ColorBar(color, { color = it }, Modifier.padding(bottom = 6.dp))
         }
     }
 }

@@ -91,7 +91,7 @@ internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, 
 
         }
         if (last != null) {
-            item(key = "h1") { Text("Terakhir dibuka", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 14.dp)) }
+            item(key = "h1") { Text("Terakhir ditonton", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 14.dp)) }
             item(key = "last") {
                 LastCard(
                     Modifier.animateItem(), last, selecting, last.animeId in live,
