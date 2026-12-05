@@ -9,6 +9,8 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.GENRE_LIST
 import com.ninonime.app.data.ScheduleItem
 import java.time.DayOfWeek
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Satu stream yang bisa diputar.
@@ -115,9 +117,9 @@ interface VideoSource {
         if (sel.isEmpty()) return searchFiltered(query, type, status, sort, page)
         val q = query.trim()
         val pages = com.ninonime.app.data.source.GenreLogic.window(page, sel.size, q.isNotEmpty())
-        val parts = kotlinx.coroutines.coroutineScope {
+        val parts = coroutineScope {
             pages.map { p ->
-                kotlinx.coroutines.async {
+                async {
                     runCatching { if (q.isEmpty()) genreListPage(sel[0], type, status, sort, p) else searchFiltered(q, type, status, sort, p) }
                         .getOrElse { if (p == pages.first) throw it else AnimePage(emptyList(), false) }
                 }
@@ -133,8 +135,8 @@ interface VideoSource {
     private suspend fun genreKeys(slug: String, sort: String): Set<String> {
         val ck = "$sourceId|$slug"
         GENRE_KEY_CACHE[ck]?.takeIf { System.currentTimeMillis() - it.first < 600_000 }?.let { return it.second }
-        val set = kotlinx.coroutines.coroutineScope {
-            (1..4).map { p -> kotlinx.coroutines.async { runCatching { genreListPage(slug, "", "", sort, p).items }.getOrDefault(emptyList()) } }
+        val set = coroutineScope {
+            (1..4).map { p -> async { runCatching { genreListPage(slug, "", "", sort, p).items }.getOrDefault(emptyList()) } }
                 .flatMap { it.await() }.map { it.sourceKey }.toSet()
         }
         GENRE_KEY_CACHE[ck] = System.currentTimeMillis() to set
