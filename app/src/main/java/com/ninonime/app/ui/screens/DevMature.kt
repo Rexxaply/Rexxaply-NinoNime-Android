@@ -18,7 +18,7 @@ import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-/** Panel developer › Akses Toggle 18+: aktifkan / cabut izin toggle 18+ sebuah akun lewat Kode ID Top Up miliknya. */
+/** Panel developer › Akses Toggle 18+: aktifkan / cabut izin toggle 18+ sebuah akun lewat ID Account miliknya. */
 @Composable
 internal fun DevMature() {
     val scope = rememberCoroutineScope()

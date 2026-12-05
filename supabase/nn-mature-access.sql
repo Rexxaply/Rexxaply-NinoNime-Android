@@ -1,5 +1,5 @@
 -- NinoNime · Izin toggle 18+ per akun. Toggle "Tampilkan Konten 18+" di Akun terkunci sampai developer mengaktifkannya
--- lewat Panel developer (tab Pendukung → Akses Toggle 18+) memakai Kode ID Top Up (TU-XXXXXXXX) milik pengguna.
+-- lewat Panel developer (tab Pendukung → Akses Toggle 18+) memakai ID Account (TU-XXXXXXXX) milik pengguna.
 -- Jalankan SEKALI di Supabase SQL Editor (aman diulang). Butuh nn-topup-id.sql (nn_topup_id) dan nn_is_admin().
 
 -- Tabel terpisah (pola sama dengan nn_topup_id): pengguna tidak punya hak tulis sama sekali; status dibaca lewat RPC.
@@ -28,15 +28,15 @@ $$;
 revoke all on function public.nn_my_mature_access() from public, anon;
 grant execute on function public.nn_my_mature_access() to authenticated;
 
--- Khusus admin: aktifkan / cabut izin berdasarkan Kode ID Top Up (huruf besar-kecil & spasi diabaikan).
+-- Khusus admin: aktifkan / cabut izin berdasarkan ID Account (huruf besar-kecil & spasi diabaikan).
 create or replace function public.nn_admin_set_mature_access(p_topup_code text, p_enabled boolean)
 returns json language plpgsql security definer set search_path = public as $$
 declare v_uid uuid; v_name text; v_code text := upper(btrim(coalesce(p_topup_code, '')));
 begin
   if not public.nn_is_admin() then raise exception 'Khusus admin.'; end if;
-  if v_code = '' then return json_build_object('ok', false, 'error', 'Kode ID Top Up kosong.'); end if;
+  if v_code = '' then return json_build_object('ok', false, 'error', 'ID Account kosong.'); end if;
   select user_id into v_uid from public.nn_topup_id where code = v_code;
-  if v_uid is null then return json_build_object('ok', false, 'error', 'Kode ID Top Up tidak ditemukan.'); end if;
+  if v_uid is null then return json_build_object('ok', false, 'error', 'ID Account tidak ditemukan.'); end if;
   -- mencabut (false) menandai revoked_by_admin = true (bot tak bisa menghidupkan lagi); mengaktifkan (true) oleh admin menghapus tanda itu
   insert into public.nn_mature_access (user_id, mature_unlocked, updated_at, updated_by, revoked_by_admin, revoked_at)
     values (v_uid, coalesce(p_enabled, false), now(), auth.uid(), not coalesce(p_enabled, false), case when coalesce(p_enabled, false) then null else now() end)

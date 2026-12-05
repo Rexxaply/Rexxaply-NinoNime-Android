@@ -1,5 +1,5 @@
 -- NinoNime · Aktivasi toggle 18+ otomatis lewat Rexxa Bot (WhatsApp), sama seperti keypass.
--- Pengguna menekan "Hubungi" di Akun → WhatsApp terbuka ke bot dengan Kode ID Top Up → bot memanggil fungsi ini → akses 18+ aktif.
+-- Pengguna menekan "Hubungi" di Akun → WhatsApp terbuka ke bot dengan ID Account → bot memanggil fungsi ini → akses 18+ aktif.
 -- Jalankan SEKALI di Supabase SQL Editor (aman diulang). Butuh nn-mature-access.sql dan nn-bot-notif.sql (nn_bot_ok).
 --
 -- HARDENING (Batch 2):
@@ -16,7 +16,7 @@ alter table public.nn_mature_access add column if not exists activated_wa text;
 -- Batch 3 · M-2 — KEBIJAKAN AKTIVASI 18+
 --  • Akun yang DICABUT ADMIN (revoked_by_admin = true) tidak bisa diaktifkan ulang oleh bot; hanya admin
 --    (nn_admin_set_mature_access(kode, true) di Panel developer) yang bisa membukanya lagi.
---  • Selain itu kebijakan TETAP TERBUKA seperti sebelumnya: pemilik Kode ID Top Up yang mengirim dari nomor WhatsApp-nya
+--  • Selain itu kebijakan TETAP TERBUKA seperti sebelumnya: pemilik ID Account yang mengirim dari nomor WhatsApp-nya
 --    boleh mengaktifkan sendiri (belum ada syarat donasi / persetujuan admin). Bila nanti ingin lebih ketat, ubah di
 --    fungsi nn_bot_mature_access di bawah (cek "-- KEBIJAKAN").
 alter table public.nn_mature_access add column if not exists revoked_by_admin boolean not null default false;
@@ -56,7 +56,7 @@ declare
   v_uid uuid; v_name text; v_was boolean; v_bound text; v_revoked boolean;
   v_code text := upper(btrim(coalesce(p_topup_code, '')));
   v_wa text := public.nn_wa_norm(p_wa);
-  v_msg constant text := 'Aktivasi gagal. Periksa Kode ID Top Up dan nomor pengirim.';   -- SAMA untuk semua penyebab gagal
+  v_msg constant text := 'Aktivasi gagal. Periksa ID Account dan nomor pengirim.';   -- SAMA untuk semua penyebab gagal
 begin
   if not public.nn_bot_ok(p_key) then return json_build_object('ok', false, 'error', 'Kunci bot tidak valid.'); end if;
   if v_wa is null then return json_build_object('ok', false, 'error', v_msg); end if;

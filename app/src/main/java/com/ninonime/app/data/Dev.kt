@@ -84,7 +84,7 @@ object Dev {
         msg(Supa.rpc("nn_frame_grant", buildJsonObject { put("p_username", email.trim()); put("p_frame", frame); put("p_on", on) }), if (on) "Bingkai diberikan" else "Bingkai dicabut")
     suspend fun grantCoins(email: String, amount: Int): String =
         msg(Supa.rpc("nn_coin_grant", buildJsonObject { put("p_username", email.trim()); put("p_amount", amount) }), "Koin ditambahkan")
-    /** Akses toggle 18+: cari akun lewat Kode ID Top Up (TU-XXXXXXXX), aktifkan / cabut. Mengembalikan pesan untuk ditampilkan. */
+    /** Akses toggle 18+: cari akun lewat ID Account (TU-XXXXXXXX), aktifkan / cabut. Mengembalikan pesan untuk ditampilkan. */
     suspend fun setMatureAccess(topupCode: String, enabled: Boolean): String {
         val o = Supa.rpc("nn_admin_set_mature_access", buildJsonObject { put("p_topup_code", topupCode.trim()); put("p_enabled", enabled) }) as? JsonObject
         if (o?.b("ok") != true) return o?.s("error") ?: "Gagal."
