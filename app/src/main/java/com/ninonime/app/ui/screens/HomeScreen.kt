@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,28 +79,42 @@ fun HomeScreen() {
     LaunchedEffect(Unit) { while (true) { delay(60_000); hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) } }
 
     // posisi gulir diingat (juga di HomeStore): pindah ke Jadwal lalu kembali tetap di tempat yang sama
-    val scroll = rememberScrollState(com.ninonime.app.data.HomeStore.homeScroll)
-    LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { com.ninonime.app.data.HomeStore.homeScroll = it } }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ChatButton(); NotifBell() }
-        }
-        Spacer(Modifier.height(22.dp))
-        Text(
-            buildAnnotatedString {
-                append(greeting(hour)); append(", ")
-                withStyle(SpanStyle(color = Nn.Gold)) { append(Account.displayName) }
-            },
-            style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Spacer(Modifier.height(24.dp))
-        HomeSections()
-        DiscussHomeSection()
-        Spacer(Modifier.height(120.dp))
+    val st = rememberLazyListState(com.ninonime.app.data.HomeStore.homeIndex, com.ninonime.app.data.HomeStore.homeOffset)
+    LaunchedEffect(st) {
+        snapshotFlow { st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset }
+            .collect { (i, o) -> com.ninonime.app.data.HomeStore.homeIndex = i; com.ninonime.app.data.HomeStore.homeOffset = o }
     }
+    LaunchedEffect(st) { snapshotFlow { st.isScrollInProgress }.collect { com.ninonime.app.data.HomeStore.homeScrolling = it } }
+    LaunchedEffect(Unit) { com.ninonime.app.data.WatchHistory.ensure() }
+    LaunchedEffect(Unit) { prefetchShelves() }
+    // daftar lazy: hanya bagian yang dekat layar yang dibuat & digambar (lihat homeSections)
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(), state = st,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+    ) {
+        item(key = "head", contentType = "head") {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ChatButton(); NotifBell() }
+                }
+                Spacer(Modifier.height(22.dp))
+                Text(
+                    buildAnnotatedString {
+                        append(greeting(hour)); append(", ")
+                        withStyle(SpanStyle(color = Nn.Gold)) { append(Account.displayName) }
+                    },
+                    style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+        homeSections()
+        item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
+    }
+    MatureGate()      // dialog 18+ selalu terpasang (di luar daftar lazy)
 }

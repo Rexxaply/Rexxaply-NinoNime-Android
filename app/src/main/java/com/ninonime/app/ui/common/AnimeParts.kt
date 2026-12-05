@@ -65,12 +65,12 @@ fun CoverImage(url: String, title: String, modifier: Modifier = Modifier) {
  * filter kualitas tinggi (sampul diperbesar/zoom di carousel). Bila versi besar gagal dimuat, otomatis kembali ke URL asli.
  */
 @Composable
-fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier) {
+fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier, maxW: Int = 900) {
     if (BuildConfig.DEMO_DATA || url.isBlank()) { CoverImage(url, title, modifier); return }
     val hd = remember(url) { com.ninonime.app.data.source.hdCoverUrl(url) }
     var useHd by remember(url) { mutableStateOf(hd != url) }
     val req = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-        .data(if (useHd) hd else url).size(coil.size.Size(900, 1280)).crossfade(false).build()
+        .data(if (useHd) hd else url).size(maxW.coerceIn(360, 900).let { w -> coil.size.Size(w, w * 64 / 45) }).crossfade(false).build()
     AsyncImage(
         req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
         filterQuality = androidx.compose.ui.graphics.FilterQuality.High,

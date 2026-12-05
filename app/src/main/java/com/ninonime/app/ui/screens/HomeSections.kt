@@ -114,6 +114,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
@@ -154,27 +155,40 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
  * Isi Beranda: 10 Hot Anime (khusus Anime), New Update (Anime + Donghua, bisa disaring), rak Anime, rak Donghua,
  * Tamat & Movie (Anime + Donghua selang-seling), Genre Pilihan. Paling atas: Terakhir Ditonton (hanya bila sudah ada riwayat).
  */
-@Composable
-fun HomeSections() {
+// Tiap bagian = satu item daftar lazy: bagian yang jauh dari layar tidak dibuat/digambar dan sampulnya belum dimuat (ringan untuk
+// HP kelas menengah seperti MediaTek G99). Isi & posisi tiap bagian sudah disimpan di HomeStore, jadi dibuat ulang tanpa memuat ulang.
+// Dialog 18+ (MatureGate) dipasang di HomeScreen, di luar daftar, supaya selalu ada.
+fun LazyListScope.homeSections() {
     // Terakhir Ditonton: hanya ada bila sudah ada riwayat tontonan; kosong = tidak tampil sama sekali (tanpa pembatas)
-    androidx.compose.runtime.LaunchedEffect(Unit) { com.ninonime.app.data.WatchHistory.ensure() }
-    if (com.ninonime.app.data.WatchHistory.entries.isNotEmpty()) { LastWatchedSection(); SectionDivider() }
-    HotSection()
-    SectionDivider()
-    SeasonSection()
-    SectionDivider()
-    ShelfSection("anime")
-    SectionDivider()
-    ShelfSection("donghua")
-    // Folder 18+: hanya bila sakelar "Tampilkan Konten 18+" di Akun menyala
-    if (com.ninonime.app.data.MatureMode.show) MatureFolderCard()
-    SectionDivider()
-    ShelfSection("end")
-    SectionDivider()
-    ShelfSection("movie")
-    SectionDivider()
-    GenreSection()
-    MatureGate()
+    item(key = "last", contentType = "last") {
+        if (com.ninonime.app.data.WatchHistory.entries.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
+    }
+    item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
+    item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
+    item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }
+    item(key = "shelf_donghua", contentType = "shelf") {
+        Column {
+            ShelfSection("donghua")
+            // Folder 18+: hanya bila sakelar "Tampilkan Konten 18+" di Akun menyala
+            if (com.ninonime.app.data.MatureMode.show) MatureFolderCard()
+            SectionDivider()
+        }
+    }
+    item(key = "shelf_end", contentType = "shelf") { Column { ShelfSection("end"); SectionDivider() } }
+    item(key = "shelf_movie", contentType = "shelf") { Column { ShelfSection("movie"); SectionDivider() } }
+    item(key = "genre", contentType = "genre") { Column { GenreSection() } }
+}
+
+/**
+ * Muat isi rak di belakang layar (satu per satu, setelah bagian atas tampil) supaya saat digulir ke bawah isinya sudah siap,
+ * tanpa membuat & menggambar raknya lebih awal.
+ */
+suspend fun prefetchShelves() {
+    delay(1200)
+    for (kind in listOf("anime", "donghua", "end", "movie")) {
+        if (HomeStore.shelf[kind] != null) continue
+        runCatching { com.ninonime.app.data.source.SourceRegistry.shelf(kind) }.onSuccess { if (HomeStore.shelf[kind] == null) HomeStore.shelf[kind] = it }
+    }
 }
 
 /** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
@@ -255,13 +269,13 @@ private fun HotCarousel(l: List<Anime>, from: String = "hot", loop: Boolean = tr
         if (loop) LaunchedEffect(pager) {
             while (true) {
                 delay(3500)
-                if (vis && !dr && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = HOT_SLIDE)
+                if (vis && !dr && !HomeStore.homeScrolling && !pager.isScrollInProgress && SystemClock.uptimeMillis() > pauseUntil) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = HOT_SLIDE)
             }
         }
 
         HorizontalPager(
             pager, contentPadding = PaddingValues(horizontal = pad), pageSize = PageSize.Fixed(cw), pageSpacing = 10.dp,
-            modifier = Modifier.fillMaxWidth(), beyondViewportPageCount = 2,
+            modifier = Modifier.fillMaxWidth(), beyondViewportPageCount = 1,
         ) { page ->
             HotCard(page, page % n, l[page % n], pager, cw, from) {
                 pauseUntil = SystemClock.uptimeMillis() + 6000
@@ -322,8 +336,8 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
         ) {
             Box(Modifier.fillMaxSize()) {
                 com.ninonime.app.ui.common.HdCoverImage(
-                    a.cover, a.title,
-                    Modifier.fillMaxSize().graphicsLayer {
+                    a.cover, a.title, maxW = (stepPx * CARD_ZOOM * 1.08f).roundToInt(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
                         translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
                         val z = zoom.value
                         scaleX = z; scaleY = z
@@ -379,7 +393,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
  * sama dengan kurva (pendekatan logistik untuk ekor normal).
  */
 private fun DrawScope.softShadow(color: Color, alpha: Float, blur: Float, dy: Float, corner: Float) {
-    val steps = 14
+    val steps = 8
     var prev = 0f
     for (n in steps downTo 0) {
         val e = blur * n / steps

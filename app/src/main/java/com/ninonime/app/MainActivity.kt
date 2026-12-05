@@ -126,7 +126,7 @@ import com.ninonime.app.ui.common.dismissKeyboardOnTap
 class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
-        super.onStart(); com.ninonime.app.data.Updater.onForeground()
+        super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
     }
     /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
     private fun askPush() {
@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) com.ninonime.app.ui.player.PlayerHost.onBackground()
     }
     // onStop saat PiP aktif = jendela PiP ditutup (X) atau layar mati; masuk PiP / kembali dari PiP tidak pernah menghentikan aktivitas
-    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground() }
+    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
