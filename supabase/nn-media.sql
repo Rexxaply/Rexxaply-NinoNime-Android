@@ -1,5 +1,5 @@
 -- NinoNime: foto di chat publik & komentar anime.
--- Jalankan di SQL Editor Supabase SETELAH nn-social.sql, nn-chat.sql dan nn-chat2.sql. Aman dijalankan ulang.
+-- Jalankan di SQL Editor Supabase SETELAH nn-social.sql, nn-chat.sql, nn-chat2.sql dan nn-media-guard.sql (Batch 3). Aman dijalankan ulang.
 -- Berkas foto TIDAK disimpan di Supabase: ada di Cloudflare R2 (Worker ninonime-stickers).
 --   c/<id-pengguna>/<uuid>.webp = foto chat (hapus otomatis 30 hari lewat lifecycle rule R2)
 --   k/<id-pengguna>/<uuid>.webp = foto komentar
@@ -109,15 +109,18 @@ begin
     where np.user_id is not null and lower(np.username) in (v_u, rtrim(v_u, '.'))
     order by (lower(np.username) = v_u) desc limit 1;
     if v_t is not null and not (v_t = any (v_sent)) and cardinality(v_sent) <= 5 then
-      insert into public.nn_notifications (user_id, title, body, kind, ref_id)
-      values (v_t, left(v_name || ' menyebutmu di chat publik', 200), left(v_preview, 500), 'chat', v_id);
-      v_sent := v_sent || v_t;
+      -- Batch 3 · M-4: pembatas per pasangan (pengirim, penerima); bila kena batas, notifikasi dilewati (pesan tetap terkirim)
+      if public.nn_notify_gate(auth.uid(), v_t) then
+        insert into public.nn_notifications (user_id, title, body, kind, ref_id)
+        values (v_t, left(v_name || ' menyebutmu di chat publik', 200), left(v_preview, 500), 'chat', v_id);
+      end if;
+      v_sent := v_sent || v_t;      -- tetap dianggap "sudah diurus" supaya balasan tidak mengulang notifikasi
     end if;
     v_t := null;
   end loop;
 
   -- 2) balasan → "X membalas pesanmu di chat publik" (kalau belum dapat notifikasi sebutan)
-  if p_reply is not null and v_owner is not null and not (v_owner = any (v_sent)) then
+  if p_reply is not null and v_owner is not null and not (v_owner = any (v_sent)) and public.nn_notify_gate(auth.uid(), v_owner) then
     insert into public.nn_notifications (user_id, title, body, kind, ref_id)
     values (v_owner, left(v_name || ' membalas pesanmu di chat publik', 200), left(v_preview, 500), 'chat', v_id);
   end if;
@@ -177,6 +180,9 @@ create or replace function public.nn_comment_add(
   p_image text default null, p_iw int default null, p_ih int default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare v_id bigint; v_last timestamptz; v_hour int; v_owner uuid; v_name text; v_root bigint;
+  -- Batch 3 · M-3: sampul hanya https dari host yang diizinkan (selain itu dibuang); judul dibersihkan dari karakter kontrol
+  v_cover text := public.nn_cover_clean(p_cover);
+  v_title text := nullif(btrim(left(regexp_replace(coalesce(p_title, ''), '[[:cntrl:]]', '', 'g'), 300)), '');
 begin
   if auth.uid() is null then raise exception 'login'; end if;
   if not exists (select 1 from public.nn_keypass k where k.user_id = auth.uid() and not k.revoked) then
@@ -198,22 +204,23 @@ begin
     if not found then p_reply := null; v_root := null; end if;
   end if;
   insert into public.nn_comments (user_id, anime_id, episode, body, anime_title, anime_cover, reply_to, root_id, image_key, image_w, image_h)
-  values (auth.uid(), p_anime, coalesce(p_episode, 0), left(btrim(coalesce(p_body, '')), 300), left(p_title, 300), left(p_cover, 1000), p_reply, v_root,
+  values (auth.uid(), p_anime, coalesce(p_episode, 0), left(btrim(coalesce(p_body, '')), 300), v_title, v_cover, p_reply, v_root,
           p_image, case when p_image is not null then least(greatest(coalesce(p_iw, 0), 0), 10000) end,
           case when p_image is not null then least(greatest(coalesce(p_ih, 0), 0), 10000) end)
   returning id into v_id;
-  -- judul & sampul terbaru dipakai semua komentar ruang itu (komentar lama ikut tampil rapi di Beranda)
-  if p_title is not null then
-    update public.nn_comments set anime_title = left(p_title, 300), anime_cover = coalesce(left(p_cover, 1000), anime_cover)
-    where anime_id = p_anime and anime_title is distinct from left(p_title, 300);
+  -- judul & sampul terbaru dipakai komentar LAMA MILIK SENDIRI di ruang itu. Komentar milik orang lain TIDAK disentuh
+  -- (Batch 3 · M-3: dulu komentar baru bisa menimpa judul/sampul komentar orang lain pada anime yang sama).
+  if v_title is not null then
+    update public.nn_comments set anime_title = v_title, anime_cover = coalesce(v_cover, anime_cover)
+    where anime_id = p_anime and user_id = auth.uid() and anime_title is distinct from v_title;
   end if;
   -- beri tahu pemilik komentar yang dibalas
-  if p_reply is not null and v_owner is not null and v_owner <> auth.uid() then
+  if p_reply is not null and v_owner is not null and v_owner <> auth.uid() and public.nn_notify_gate(auth.uid(), v_owner) then
     v_name := public.nn_uname(auth.uid());
     insert into public.nn_notifications (user_id, title, body, anime_id, cover)
     values (v_owner, left(coalesce(v_name, 'Seseorang') || ' membalas komentarmu', 200),
-            left(coalesce(p_title, 'Anime') || case when coalesce(p_episode, 0) > 0 then ' · Eps ' || p_episode else '' end || ': ' || coalesce(nullif(btrim(coalesce(p_body, '')), ''), 'Mengirim foto'), 500),
-            p_anime, left(p_cover, 1000));
+            left(coalesce(v_title, 'Anime') || case when coalesce(p_episode, 0) > 0 then ' · Eps ' || p_episode else '' end || ': ' || coalesce(nullif(btrim(coalesce(p_body, '')), ''), 'Mengirim foto'), 500),
+            p_anime, v_cover);
   end if;
   return json_build_object('id', v_id);
 end;

@@ -13,6 +13,18 @@
 
 alter table public.nn_mature_access add column if not exists activated_wa text;
 
+-- Batch 3 · M-2 — KEBIJAKAN AKTIVASI 18+
+--  • Akun yang DICABUT ADMIN (revoked_by_admin = true) tidak bisa diaktifkan ulang oleh bot; hanya admin
+--    (nn_admin_set_mature_access(kode, true) di Panel developer) yang bisa membukanya lagi.
+--  • Selain itu kebijakan TETAP TERBUKA seperti sebelumnya: pemilik Kode ID Top Up yang mengirim dari nomor WhatsApp-nya
+--    boleh mengaktifkan sendiri (belum ada syarat donasi / persetujuan admin). Bila nanti ingin lebih ketat, ubah di
+--    fungsi nn_bot_mature_access di bawah (cek "-- KEBIJAKAN").
+alter table public.nn_mature_access add column if not exists revoked_by_admin boolean not null default false;
+alter table public.nn_mature_access add column if not exists revoked_at timestamptz;
+-- Data lama: baris yang dimatikan oleh admin (updated_by terisi, mature_unlocked = false) ditandai dicabut.
+update public.nn_mature_access set revoked_by_admin = true, revoked_at = coalesce(revoked_at, updated_at)
+  where not mature_unlocked and updated_by is not null and not revoked_by_admin;
+
 create table if not exists public.nn_mature_bot_log (
   id bigserial primary key,
   wa text not null,                    -- nomor pengirim ternormalisasi (62…)
@@ -41,7 +53,7 @@ revoke all on function public.nn_wa_norm(text) from public, anon, authenticated;
 create or replace function public.nn_bot_mature_access(p_key text, p_topup_code text, p_wa text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare
-  v_uid uuid; v_name text; v_was boolean; v_bound text;
+  v_uid uuid; v_name text; v_was boolean; v_bound text; v_revoked boolean;
   v_code text := upper(btrim(coalesce(p_topup_code, '')));
   v_wa text := public.nn_wa_norm(p_wa);
   v_msg constant text := 'Aktivasi gagal. Periksa Kode ID Top Up dan nomor pengirim.';   -- SAMA untuk semua penyebab gagal
@@ -64,7 +76,12 @@ begin
     return json_build_object('ok', false, 'error', v_msg);
   end if;
 
-  select mature_unlocked, activated_wa into v_was, v_bound from public.nn_mature_access where user_id = v_uid;
+  select mature_unlocked, activated_wa, revoked_by_admin into v_was, v_bound, v_revoked from public.nn_mature_access where user_id = v_uid;
+  -- KEBIJAKAN: dicabut admin → bot tidak boleh mengaktifkan ulang (pesan gagal sama, tidak membocorkan alasan)
+  if coalesce(v_revoked, false) then
+    insert into public.nn_mature_bot_log (wa, user_id, ok, reason) values (v_wa, v_uid, false, 'revoked');
+    return json_build_object('ok', false, 'error', v_msg);
+  end if;
   if v_bound is not null and v_bound <> v_wa then
     insert into public.nn_mature_bot_log (wa, user_id, ok, reason) values (v_wa, v_uid, false, 'wa_mismatch');
     return json_build_object('ok', false, 'error', v_msg);

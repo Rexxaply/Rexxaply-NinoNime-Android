@@ -8,7 +8,7 @@ create table if not exists public.app_config (
   updated_at timestamptz not null default now()
 );
 
-create or replace function public.nn_app_config_touch() returns trigger language plpgsql as $$
+create or replace function public.nn_app_config_touch() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at := now(); return new; end;
 $$;
 drop trigger if exists app_config_touch on public.app_config;

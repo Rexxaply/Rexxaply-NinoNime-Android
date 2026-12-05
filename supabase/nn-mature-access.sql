@@ -9,6 +9,9 @@ create table if not exists public.nn_mature_access (
   updated_at timestamptz not null default now(),
   updated_by uuid
 );
+-- Batch 3 · M-2: penanda "dicabut admin". Bot WhatsApp TIDAK boleh mengaktifkan ulang akun yang dicabut admin (nn-mature-bot.sql).
+alter table public.nn_mature_access add column if not exists revoked_by_admin boolean not null default false;
+alter table public.nn_mature_access add column if not exists revoked_at timestamptz;
 alter table public.nn_mature_access enable row level security;
 revoke all on table public.nn_mature_access from anon, authenticated;
 
@@ -34,9 +37,11 @@ begin
   if v_code = '' then return json_build_object('ok', false, 'error', 'Kode ID Top Up kosong.'); end if;
   select user_id into v_uid from public.nn_topup_id where code = v_code;
   if v_uid is null then return json_build_object('ok', false, 'error', 'Kode ID Top Up tidak ditemukan.'); end if;
-  insert into public.nn_mature_access (user_id, mature_unlocked, updated_at, updated_by)
-    values (v_uid, coalesce(p_enabled, false), now(), auth.uid())
-    on conflict (user_id) do update set mature_unlocked = excluded.mature_unlocked, updated_at = now(), updated_by = auth.uid();
+  -- mencabut (false) menandai revoked_by_admin = true (bot tak bisa menghidupkan lagi); mengaktifkan (true) oleh admin menghapus tanda itu
+  insert into public.nn_mature_access (user_id, mature_unlocked, updated_at, updated_by, revoked_by_admin, revoked_at)
+    values (v_uid, coalesce(p_enabled, false), now(), auth.uid(), not coalesce(p_enabled, false), case when coalesce(p_enabled, false) then null else now() end)
+    on conflict (user_id) do update set mature_unlocked = excluded.mature_unlocked, updated_at = now(), updated_by = auth.uid(),
+      revoked_by_admin = excluded.revoked_by_admin, revoked_at = excluded.revoked_at;
   select username into v_name from public.nn_profiles where user_id = v_uid limit 1;
   return json_build_object('ok', true, 'username', coalesce(v_name, 'pengguna'), 'display_name', coalesce(v_name, 'pengguna'), 'mature_unlocked', coalesce(p_enabled, false));
 end;

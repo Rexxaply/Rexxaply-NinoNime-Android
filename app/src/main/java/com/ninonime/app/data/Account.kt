@@ -125,15 +125,16 @@ object Account {
         val r = Supa.rpc("nn_reserve_username", buildJsonObject { put("p_username", u); put("p_email", email.lowercase()) }).obj()
         if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Username sudah dipakai. Coba yang lain.")
     }
-    /** Masuk dengan username ATAU email. */
+    /** Masuk dengan username ATAU email. Username diproses di server (Edge Function), email tidak pernah diminta ke server. */
     suspend fun signIn(userOrEmail: String, password: String) {
         val v = userOrEmail.trim()
-        var email = v
-        if (!v.contains('@')) {
-            email = Supa.rpc("nn_login_email", buildJsonObject { put("p_username", v.lowercase()) }).obj()?.str("email").orEmpty()
-            if (email.isEmpty()) throw ApiError("Username/email atau password salah.", 400)
-        }
-        try { Supa.signIn(email, password) } catch (e: ApiError) {
+        try {
+            if (v.contains('@')) Supa.signIn(v, password) else Supa.signInUsername(v, password)
+        } catch (e: ApiError) {
+            // 429 = terlalu banyak percobaan: pesan dari server sudah menyebut menit tunggu
+            if (e.status == 429) throw e
+            // fungsi belum terpasang di server (404) → arahkan masuk lewat email
+            if (e.status == 404 && !v.contains('@')) throw ApiError("Masuk dengan username belum tersedia. Masuk memakai email dulu.")
             if (e.status in listOf(400, 401, 422)) {
                 if (Regex("confirm|konfirm", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty()))
                     throw ApiError("Email belum dikonfirmasi. Cek kotak masuk atau spam.")

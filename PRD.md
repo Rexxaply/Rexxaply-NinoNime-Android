@@ -157,10 +157,20 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 
 13. `nn-mature-access.sql` -> `nn-mature-bot.sql` (aktivasi 18+ lewat Rexxa Bot). **Bot wajib mengirim `p_wa` = nomor WhatsApp pengirim**; nomor dinormalisasi (62…), dicatat di `nn_mature_bot_log`, dikunci ke akun (`activated_wa`), maks. 3 akun per nomor, 5 gagal/jam = kunci 1 jam; semua kegagalan memakai satu pesan yang sama.
 
+14. **Audit Pra-Launch (Batch 3)**, urutan jalan:
+    1. `nn-login-guard.sql` (tabel `nn_login_log`, `nn_login_allowed`, `nn_login_record`; hanya `service_role`)
+    2. `nn-reserve-hardening.sql` (`nn_reserve_username` TTL 15 menit, satu reservasi aktif per email, batas per email/IP, total 20000; `nn_claim_username` menerima reservasi s.d. 3 hari lewat TTL)
+    3. `nn-mature-access.sql` lalu `nn-mature-bot.sql` (kolom `revoked_by_admin`; bot tidak bisa mengaktifkan ulang akun yang dicabut admin)
+    4. `nn-media-guard.sql` lalu `nn-media.sql` (`nn_cover_clean` + tabel `nn_cover_hosts`; `nn_notify_gate` + tabel `nn_notif_pair`; `nn_comment_add`/`nn_chat_add` memakainya)
+    5. Deploy `username-login` (`supabase functions deploy username-login --no-verify-jwt`), uji login username, rilis APK baru
+    6. `nn-security-batch3.sql` (L-1: `nn_wallet_get`, `nn_frame_set`, `nn_change_username`, `nn_comment_list`, `nn_comment_replies` dicabut dari anon; L-2: TRUNCATE/TRIGGER/REFERENCES dicabut dari anon+authenticated di semua tabel `nn_*`; L-3: `search_path` pada `nn_app_config_touch`)
+    7. TERAKHIR: `nn-login-revoke.sql` (cabut `nn_login_email` dari anon/authenticated; APK lama kehilangan login username, login email tetap jalan)
+
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.
 - `saweria-webhook`: dua lapis. (1) `?token=` di URL webhook harus sama dengan secret `SAWERIA_URL_TOKEN` (dibandingkan constant-time; env kosong/tidak cocok = 401). (2) Header `Saweria-Callback-Signature` = HMAC-SHA256 hex dengan kunci `SAWERIA_STREAM_KEY` (secret Supabase) atas `version + id + amount_raw + donator_name + donator_email` (digabung tanpa pemisah; `message` tidak ikut ditandatangani). Transaksi diberi awalan `saweria:<id>`. Memanggil `nn_topup_credit(p_provider = 'saweria')`.
+- `username-login`: login username di server. Username (regex `^[a-z][a-z0-9_.]{2,19}$`) -> email lewat `nn_login_email` (service role) -> GoTrue password grant; jawaban sukses = jawaban GoTrue (memuat email pemilik akun sendiri, sama dengan login email). Gagal selalu `400 invalid_credentials` yang sama (username tak ada = password salah; GoTrue tetap dipanggil dengan email palsu agar waktu jawab mirip); `429` + `retry_after` bila kena batas (20 gagal/IP, 8 gagal/username, 5 gagal/IP+username per 15 menit; IP disimpan sebagai hash SHA-256 + garam `NN_LOGIN_PEPPER` opsional). Klien: `Supa.signInUsername`, dipakai `Account.signIn` untuk input tanpa `@`.
 - Keduanya memakai service role di dalam fungsi; log mentah menyamarkan kode (`TU-••••xxxx`).
 
 ### 5.3 Alur top up

@@ -233,6 +233,14 @@ object Supa {
     suspend fun signIn(email: String, password: String) {
         setSession(auth("/token?grant_type=password", buildJsonObject { put("email", email.trim()); put("password", password) }) as? JsonObject)
     }
+    /**
+     * Masuk memakai USERNAME lewat Edge Function `username-login`: username → email dipetakan di server, alamat email
+     * tidak pernah dikirim ke aplikasi sebelum password benar. Jawabannya sama bentuknya dengan jawaban GoTrue.
+     */
+    suspend fun signInUsername(username: String, password: String) {
+        val body = buildJsonObject { put("username", username.trim().lowercase()); put("password", password) }
+        setSession(call("POST", "/functions/v1/username-login", body) as? JsonObject)
+    }
     /** true = perlu konfirmasi email dulu; false = langsung masuk. */
     suspend fun signUp(email: String, password: String, username: String): Boolean {
         val r = auth("/signup?redirect_to=" + enc(VERIFY_URL), buildJsonObject {
