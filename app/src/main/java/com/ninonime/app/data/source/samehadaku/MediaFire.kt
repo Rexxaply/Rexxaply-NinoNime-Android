@@ -28,6 +28,17 @@ internal object MediaFire {
     private val KEY_QUERY_RE = Regex("""^[A-Za-z0-9]{6,24}""")
     private val ACCEPT_EXT = setOf("mp4", "mkv")
 
+    private val ARCHIVE_EXT = setOf("rar", "zip", "7z", "tar", "gz")
+
+    /** Ekstensi dari slug path `/file/{id}/{nama.ext}/file` (huruf kecil, di-decode); kosong bila tidak ada / bukan bentuk itu. */
+    internal fun slugExt(href: String): String {
+        val path = runCatching { URI(href.trim()).rawPath.orEmpty() }.getOrDefault("")
+        val seg = path.split('/').filter { it.isNotEmpty() }
+        val name = if (seg.size >= 3 && (seg[0] == "file" || seg[0] == "file_premium" || seg[0] == "download")) seg[2] else return ""
+        val dec = runCatching { URLDecoder.decode(name, "UTF-8") }.getOrDefault(name)
+        return dec.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.length in 2..4 && it.all { c -> c.isLetterOrDigit() } }.orEmpty()
+    }
+
     /** Label baris (`<strong>`) -> resolusi: FULLHD/MP4HD dll. diterjemahkan; kosong bila tidak dikenali. */
     fun resolutionOf(label: String): String {
         val t = label.trim().uppercase(Locale.ROOT)
@@ -77,8 +88,14 @@ internal object MediaFire {
         val seen = HashSet<String>()
         fun add(a: Element, res: String, heading: String) {
             if (struck(a)) return
-            if (ARCHIVE_HINT_RE.containsMatchIn(a.text()) || ARCHIVE_HINT_RE.containsMatchIn(a.attr("title"))) return
             val href = a.absUrl("href").ifEmpty { a.attr("href") }
+            // Ekstensi pada slug URL adalah bukti paling jujur: .rar/.zip/.7z = arsip (lewati); .mp4/.mkv = video walau situs melabelinya "(RAR)"
+            // (Samehadaku menempelkan label "Mediafire (RAR)" pada SEMUA tautan, termasuk yang berkas MKV). Label hanya dipakai bila slug tanpa ekstensi.
+            when (slugExt(href)) {
+                in ARCHIVE_EXT -> return
+                in ACCEPT_EXT -> {}
+                else -> if (ARCHIVE_HINT_RE.containsMatchIn(a.text()) || ARCHIVE_HINT_RE.containsMatchIn(a.attr("title"))) return
+            }
             val (url, direct) = classify(href) ?: return
             if (!seen.add(url)) return
             val h = heading.uppercase(Locale.ROOT)

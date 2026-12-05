@@ -51,4 +51,51 @@ internal object SearchLogic {
         val n = PAGE_NUM_RE.find(href)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] }.toIntOrNull() }
         return n == null || page <= 0 || n > page
     }
+
+    // ------------------------------------------------------------------ Deduplikasi judul & entri 404
+
+    private val EP_TAIL_RE = Regex("""-episode-\d+.*$""", RegexOption.IGNORE_CASE)
+    private val NON_ALNUM_RE = Regex("""[^\p{L}\p{N}]+""")
+
+    /**
+     * Path seri `/anime/{slug}/` dari tautan EPISODE / BATCH: hanya segmen path TERAKHIR yang dipakai, jadi
+     * `/batch/sasaki-to-pii-chan-episode-1-12-batch/` -> `/anime/sasaki-to-pii-chan/` (dulu menjadi `/anime/batch/sasaki-to-pii-chan/` = 404).
+     * Kosong bila slug tidak bisa diturunkan.
+     */
+    fun seriesPathFromEpisodeHref(href: String): String {
+        val path = href.trim().substringBefore('#').substringBefore('?').replace(Regex("^(?:https?:)?//[^/]+", RegexOption.IGNORE_CASE), "")
+        val last = path.trim('/').substringAfterLast('/')
+        val slug = last.replace(EP_TAIL_RE, "").trim('-')
+        return if (slug.isEmpty() || slug.contains("..")) "" else "/anime/$slug/"
+    }
+
+    /** Kunci judul untuk membandingkan: huruf kecil, tanpa tanda baca/tanda hubung/spasi ganda ("Sasaki to Pii-chan" == "sasaki to pii  chan"). */
+    fun titleKey(title: String): String =
+        java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT).replace(NON_ALNUM_RE, "")
+
+    /**
+     * Buang judul kembar (kunci [titleKey] sama) dan entri yang sudah terbukti 404 ([isDead] atas [keyOf]). Dari tiap grup dipilih entri
+     * terbaik: bukan 404, lalu [rank] tertinggi (mis. poster vertikal, jumlah episode, skor); sisanya urutan pertama. Urutan hasil = urutan
+     * kemunculan grup. Judul kosong tidak digabung. Bila SEMUA entri satu grup terbukti 404, grup itu dibuang.
+     */
+    fun <T> dedupeByTitle(items: List<T>, titleOf: (T) -> String, keyOf: (T) -> String, rank: (T) -> Int, isDead: (String) -> Boolean): List<T> {
+        val order = LinkedHashMap<String, MutableList<T>>()
+        var uniq = 0
+        for (it in items) {
+            if (isDead(keyOf(it))) continue
+            val k = titleKey(titleOf(it)).ifEmpty { "\u0000${uniq++}" }
+            order.getOrPut(k) { ArrayList() } += it
+        }
+        return order.values.map { g -> g.withIndex().maxWithOrNull(compareBy({ rank(it.value) }, { -it.index }))!!.value }
+    }
+
+    /** Cache memori ringan untuk path seri yang terbukti HTTP 404 (dibatasi [max] entri; yang terlama dibuang). Aman dipakai lintas thread. */
+    class DeadSet(private val max: Int = 300) {
+        private val set = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+        fun add(key: String) { if (key.isBlank()) return; synchronized(set) { set.remove(key); set.add(key); while (set.size > max) set.remove(set.first()) } }
+        fun contains(key: String): Boolean = set.contains(key)
+        fun remove(key: String) { set.remove(key) }
+        val size: Int get() = set.size
+    }
 }

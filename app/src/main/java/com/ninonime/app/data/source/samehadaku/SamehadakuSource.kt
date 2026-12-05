@@ -234,8 +234,8 @@ object SamehadakuSource : VideoSource {
         var seriesPath = link?.attr("href")?.let(::seriesPathOf).orEmpty()
         val epHref = el.selectFirst("div.thumb a[href], a[href*=-episode-]")?.attr("href").orEmpty()
         if (seriesPath.isEmpty() && epHref.isNotEmpty()) {
-            val slug = canonicalPath(epHref).trim('/').replace(EP_SLUG_TAIL_RE, "")
-            if (slug.isNotEmpty()) seriesPath = "/anime/$slug/"
+            // hanya segmen terakhir (kartu BATCH: /batch/<slug>-episode-1-12-batch/ -> /anime/<slug>/, bukan /anime/batch/<slug>/ yang 404)
+            seriesPath = SearchLogic.seriesPathFromEpisodeHref(epHref)
         }
         if (seriesPath.isEmpty()) return null
 
@@ -288,6 +288,18 @@ object SamehadakuSource : VideoSource {
             .ifEmpty { root.select("div.relat article, article") }
         return els.mapIndexedNotNull { i, el -> parseCard(el, forcedStatus, forcedType, if (ranked) i else -1) }.distinctBy { it.id }
     }
+
+    /** Path seri yang terbukti HTTP 404 (hanya memori): disembunyikan dari hasil cari dan tidak dipilih saat deduplikasi judul. */
+    private val deadSeries = SearchLogic.DeadSet()
+
+    /** Deduplikasi judul (abaikan tanda hubung/tanda baca/huruf besar) + buang entri 404; pilih entri bernilai tertinggi per judul. */
+    private fun cleanResults(items: List<Anime>): List<Anime> = SearchLogic.dedupeByTitle(
+        items, titleOf = { it.title }, keyOf = { it.sourceKey }, isDead = { deadSeries.contains(it) },
+        rank = { a ->
+            (if (a.cover.isNotBlank() && !SearchLogic.isLandscapeThumb(a.cover)) 4 else 0) + (if (a.eps != null) 2 else 0) + (if (a.score != null) 1 else 0) +
+                (if (a.sourceKey.startsWith("/anime/batch/")) -8 else 0)
+        },
+    )
 
     /** Paginasi tema + kartu < [SearchLogic.MIN_FULL_PAGE] = halaman terakhir (lihat [SearchLogic.hasNext]). */
     private fun hasNextPage(doc: Document, cardCount: Int, page: Int): Boolean = SearchLogic.hasNext(doc, cardCount, page)
@@ -454,7 +466,8 @@ object SamehadakuSource : VideoSource {
         val plain = q.isNotEmpty() && statusArg.isEmpty() && order == "popular"
         if (!plain) {
             val res = listPage("/daftar-anime-2/", p, listQuery(statusArg, type, order, q), ranked = order == "popular" && q.isEmpty())
-            return if (type.isEmpty()) res else AnimePage(res.items.filter { it.type.equals(type, true) }, res.next)
+            val clean = if (q.isEmpty()) res.items.filterNot { deadSeries.contains(it.sourceKey) } else cleanResults(res.items)
+            return if (type.isEmpty()) AnimePage(clean, res.next) else AnimePage(clean.filter { it.type.equals(type, true) }, res.next)
         }
         val enc = URLEncoder.encode(q, "UTF-8")
         val url = if (p <= 1) "$baseUrl/?s=$enc" else "$baseUrl/page/$p/?s=$enc"
@@ -464,7 +477,7 @@ object SamehadakuSource : VideoSource {
         }
         val items = parseCards(doc)
         flushPosters()
-        val shown = withPosters(items)
+        val shown = withPosters(cleanResults(items))
         return AnimePage(if (type.isEmpty()) shown else shown.filter { it.type.equals(type, true) }, hasNextPage(doc, items.size, p))
     }
 
@@ -554,7 +567,8 @@ object SamehadakuSource : VideoSource {
         val now = System.currentTimeMillis()
         detailCache[reqPath]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
 
-        var doc = SourceHttp.doc("$baseUrl$reqPath", mapOf("Referer" to "$baseUrl/"))
+        var doc = try { SourceHttp.doc("$baseUrl$reqPath", mapOf("Referer" to "$baseUrl/")) }
+            catch (e: ApiError) { if (e.status == 404) deadSeries.add(reqPath); throw e }   // 404 terbukti -> disembunyikan dari hasil cari berikutnya
         var seriesPath = reqPath
         if (!seriesPath.startsWith("/anime/")) { // dari halaman episode: ikuti tautan seri
             val link = doc.selectFirst("a[href*=/anime/]")?.attr("href").orEmpty()
@@ -905,10 +919,11 @@ object SamehadakuSource : VideoSource {
                 async {
                     // [emit] dipanggil begitu SATU tautan selesai, supaya batas waktu total [fallbackStreams] tidak membuang yang sudah jadi
                     withTimeoutOrNull(5_000) {
-                        runCatching {
+                        try {
                             val html = if (l.direct) null else SourceHttp.get(l.url, mapOf("Referer" to "https://www.mediafire.com/"))
                             MediaFire.resolve(l, html)
-                        }.getOrNull()
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }   // batas waktu / pembatalan tidak ditelan
+                        catch (e: Exception) { null }                                       // 404 / galat jaringan = tautan dilewati
                     }?.let { emit(listOf(VideoStream("MediaFire", it.quality, it.url, hdr, isEmbed = false))) }
                 }
             }.awaitAll()
@@ -964,7 +979,11 @@ object SamehadakuSource : VideoSource {
                 async {
                     gate.withPermit {
                         val limit = if (it.host == DirectHosts.Host.GOFILE) 6_000L else 5_000L
-                        val res = withTimeoutOrNull(limit) { runCatching { DirectHosts.extract(it, net, gofile) }.getOrDefault(emptyList()) }.orEmpty()
+                        val res = withTimeoutOrNull(limit) {
+                            try { DirectHosts.extract(it, net, gofile) }
+                            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) { emptyList() }
+                        }.orEmpty()
                             .map { o -> VideoStream(it.host.label, o.quality, o.url, o.headers, o.isEmbed, o.pairUrl) }
                         if (res.isNotEmpty()) emit(res)
                     }
@@ -973,29 +992,51 @@ object SamehadakuSource : VideoSource {
         }
     }
 
-    /** Batas total jalur cadangan (MediaFire + Gofile/Krakenfiles/Acefile). Lewat batas ini yang sudah jadi tetap dipakai, sisanya dibuang. */
+    /** Jalankan [block]; galat biasa -> daftar kosong, tetapi pembatalan coroutine (batas waktu / induk dibatalkan) TIDAK ditelan. */
+    private suspend inline fun <T> safeList(block: () -> List<T>): List<T> =
+        try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+
+    private const val MEDIAFIRE_CAP_MS = 5_800L
+
+    /** MediaFire selalu dicoba (jalur utama): hasil tiap tautan dikumpulkan begitu selesai, batas total [MEDIAFIRE_CAP_MS]. */
+    private suspend fun mediafireAll(doc: Document): List<VideoStream> {
+        val sink = java.util.concurrent.CopyOnWriteArrayList<VideoStream>()
+        withTimeoutOrNull(MEDIAFIRE_CAP_MS) { safeList { mediafireStreams(doc) { sink.addAll(it) }; emptyList<VideoStream>() } }
+        return sink.toList()
+    }
+
+    /** Batas total jalur cadangan (Gofile/Krakenfiles/Acefile; MediaFire kini jalur utama). Lewat batas ini yang sudah jadi tetap dipakai, sisanya dibuang. */
     private const val FALLBACK_CAP_MS = 5_800L
 
     /**
      * Jalur CADANGAN: hanya dipanggil bila jalur utama (embed + blok MP4 Filedon/PixelDrain/...) belum menghasilkan satu pun Direct.
-     * MediaFire dan host-host [DirectHosts] jalan paralel di bawah satu batas [FALLBACK_CAP_MS]; hasil tiap tautan dikumpulkan begitu selesai,
+     * Host-host [DirectHosts] jalan paralel di bawah satu batas [FALLBACK_CAP_MS]; hasil tiap tautan dikumpulkan begitu selesai,
      * jadi saat batas waktu tercapai yang sudah selesai tetap dikembalikan.
      */
     private suspend fun fallbackStreams(doc: Document): List<VideoStream> {
         val sink = java.util.concurrent.CopyOnWriteArrayList<VideoStream>()
         withTimeoutOrNull(FALLBACK_CAP_MS) {
             coroutineScope {
-                launch { runCatching { mediafireStreams(doc) { sink.addAll(it) } } }
-                launch { runCatching { hostedStreams(doc) { sink.addAll(it) } } }
+                launch { safeList { hostedStreams(doc) { sink.addAll(it) }; emptyList<VideoStream>() } }
             }
         }
         return sink.toList()
+    }
+
+    /** Embed Krakenfiles (`/embed-video/{hash}`) -> Direct lewat ekstraktor blok unduhan; kosong bila bukan id valid / file sudah dihapus. */
+    private suspend fun extractKraken(url: String, label: String): List<VideoStream> {
+        val item = DirectHosts.classify(url)?.takeIf { it.first == DirectHosts.Host.KRAKEN }
+            ?.let { DirectHosts.Item(it.first, it.second, qualityOf(label), false, false) } ?: return emptyList()
+        val net = sessionNet()
+        return DirectHosts.extract(item, net, DirectHosts.Gofile(net))
+            .map { o -> VideoStream(item.host.label, o.quality, o.url, o.headers, o.isEmbed, o.pairUrl) }
     }
 
     private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
         val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
             when {
+                host.endsWith("krakenfiles.com", true) -> extractKraken(url, label)
                 host.contains("ok.ru", true) -> extractOkru(url)
                 host.contains("dailymotion", true) -> extractDailymotion(url)
                 host.contains("yourupload", true) -> extractYourUpload(url)
@@ -1052,18 +1093,23 @@ object SamehadakuSource : VideoSource {
             // halaman Samehadaku (Web) tetap jadi cadangan terakhir.
             val web = VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true)
             // Fast Path: blok MP4 (Filedon/PixelDrain) sudah memberi Direct -> selesai; kalau tidak, jalur cadangan (MediaFire + host lain) dengan batas waktu total
-            val main = runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList())
-            val dl = if (main.any { !it.isEmbed }) main else main + fallbackStreams(doc)
+            val (main, mf) = coroutineScope {
+                val m = async { safeList { mp4DownloadStreams(doc) } }
+                val f = async { mediafireAll(doc) }
+                m.await() to f.await()
+            }
+            val dl = (if (main.any { !it.isEmbed }) main else main + fallbackStreams(doc)) + mf
             return if (dl.isEmpty()) listOf(web) else orderStreams(dl) + web
         }
         // Fast Path: jalur utama = embed + blok MP4. Bila sudah ada >= 1 Direct (isEmbed == false) dari keduanya, MediaFire / Gofile / Krakenfiles /
         // Acefile TIDAK dijalankan sama sekali (waktu muat episode biasa kembali ke detik, bukan puluhan detik).
-        val (results, main) = coroutineScope {
-            val dl = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
+        val (results, main, mf) = coroutineScope {
+            val dl = async { safeList { mp4DownloadStreams(doc) } }
+            val mfd = async { mediafireAll(doc) }   // murah: tautan arsip (.rar/.zip/.7z) disaring tanpa jaringan; hanya MP4/MKV sungguhan yang diambil
             val em = embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
-            em to dl.await()
+            Triple(em, dl.await(), mfd.await())
         }
-        val mp4 = if (main.any { !it.isEmbed } || results.any { !it.isEmbed }) main else main + fallbackStreams(doc)
+        val mp4 = (if (main.any { !it.isEmbed } || results.any { !it.isEmbed }) main else main + fallbackStreams(doc)) + mf
         // Direct dari blok unduhan didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
         val dlKeys = mp4.map { "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" }.toHashSet()
         val merged = mp4 + results.filterNot { !it.isEmbed && "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" in dlKeys }

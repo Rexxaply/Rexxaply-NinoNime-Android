@@ -57,7 +57,7 @@ internal object DirectHosts {
     /**
      * Menilai satu `href`. Hanya tiga host yang diterima; shortener/safelink (ouo.io dll.), folder tanpa id, dan arsip (slug berakhiran
      * -rar/-zip/-7z) ditolak. Mengembalikan (host, alamat baku) atau null. Alamat baku: `https://gofile.io/d/{id}`,
-     * `https://krakenfiles.com/view/{hash}/file.html`, `https://acefile.co/f/{id}`.
+     * `https://krakenfiles.com/view/{hash}/file.html` (juga menerima `/embed-video/{hash}`), `https://acefile.co/f/{id}`.
      */
     fun classify(href: String): Pair<Host, String>? {
         val u = runCatching { URI(href.trim()) }.getOrNull() ?: return null
@@ -67,7 +67,7 @@ internal object DirectHosts {
         val seg = u.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
         return when (host) {
             "gofile.io" -> if (seg.size >= 2 && seg[0] == "d" && ID_RE.matches(seg[1])) Host.GOFILE to "https://gofile.io/d/${seg[1]}" else null
-            "krakenfiles.com" -> if (seg.size >= 2 && seg[0] == "view" && ID_RE.matches(seg[1])) Host.KRAKEN to "https://krakenfiles.com/view/${seg[1]}/file.html" else null
+            "krakenfiles.com" -> if (seg.size >= 2 && (seg[0] == "view" || seg[0] == "embed-video") && ID_RE.matches(seg[1])) Host.KRAKEN to "https://krakenfiles.com/view/${seg[1]}/file.html" else null
             "acefile.co" -> {
                 val id = if (seg.size >= 2 && (seg[0] == "f" || seg[0] == "player")) seg[1] else return null
                 if (!ID_RE.matches(id)) return null
@@ -326,29 +326,100 @@ internal object DirectHosts {
     fun acePlayerUrl(url: String): String? =
         Regex("""acefile\.co/(?:f|player)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)?.let { "https://acefile.co/player/$it" }
 
+    private val ACE_ATOB_RE = Regex("""atob\(\s*["']([A-Za-z0-9+/=]{8,8192})["']\s*\)""")
+    private val ACE_DUAR_RE = Regex("""DUAR\s*=\s*\[\s*\{\s*["']?id["']?\s*:\s*["']?(\d{1,20})""")
+    private val ACE_NFCK_RE = Regex("""\bnfck\s*=\s*["']([0-9A-Za-z]{8,128})["']""")
+    private val ACE_LOCAL_RE = Regex("""/local/\d{1,20}\?key=[0-9A-Za-z]{8,128}""")
+    private const val ACE_REF = "https://acefile.co/"
+
+    private fun isAceHost(u: String): Boolean {
+        val h = runCatching { URI(u).host?.lowercase(Locale.ROOT) }.getOrNull() ?: return false
+        return h == "acefile.co" || h.endsWith(".acefile.co")
+    }
+
     /**
-     * Acefile: halaman `/player/{id}`; teks HTML + hasil bongkar `eval(function(p,a,c,k,e,d)...)` (maks. 3 lapis) dicari URL video
-     * (`.mp4/.mkv/.m3u8/.webm`, atau `file:`/`src:`). Berhasil = Direct (+ halaman pemutar sebagai pasangan WEB). Halaman valid tanpa URL
-     * video = hanya Embed ke `/player/{id}`. 404/HTTP galat, hilang, perlu login/CAPTCHA, atau diblokir = kosong (dilewati diam-diam).
+     * Acefile: halaman `/player/{id}` hanya berisi kerangka; URL iframe pemutar (`/local/{id mirror}?key=...`) diisi oleh script ber-packer
+     * (`DUAR=[{"id":"..."}]` + `nfck="..."`), lalu halaman `/local/...` (JW Player) memuat `sources: JSON.parse(atob("..."))` berisi
+     * `/service/play/{id}/{hash}/` TANPA ekstensi (dialihkan ke Google Drive, berkas MKV/MP4, mendukung Range). Urutan: cari URL video di halaman
+     * pemutar -> ikuti iframe `/local/...` (maks. 2 lompatan, hanya host acefile.co) -> ambil sumbernya. Berhasil = Direct (+ halaman pemutar
+     * sebagai pasangan WEB). Halaman valid tanpa URL video = hanya Embed ke `/player/{id}`. 404/HTTP galat, hilang, perlu login/CAPTCHA, atau
+     * diblokir = kosong (dilewati diam-diam).
      */
     suspend fun acefile(net: Net, item: Item): List<Out> {
         val player = acePlayerUrl(item.url) ?: return emptyList()
-        val html = net.get(player, mapOf("Referer" to "https://acefile.co/", "User-Agent" to UA))
-        val unpacked = unpackAll(html)
-        val doc = Jsoup.parse(html, player)
-        val video = findVideo(unpacked, doc)
-        if (video != null) {
-            val hdr = mapOf("User-Agent" to UA, "Referer" to "https://acefile.co/")
-            return listOf(Out(video, item.quality, hdr, false, pairUrl = player),
-                Out(player, "Web", mapOf("Referer" to "https://acefile.co/"), true))
+        val html = net.get(player, mapOf("Referer" to ACE_REF, "User-Agent" to UA))
+        var video = aceVideoFrom(html, player)
+        if (video == null) {
+            var page = html; var base = player
+            val seen = hashSetOf(player)
+            for (hop in 0 until 2) {
+                val next = aceFrameUrl(unpackAll(page), Jsoup.parse(page, base), base) ?: break
+                if (!seen.add(next)) break
+                // galat jaringan pada lompatan = berhenti (jatuh ke Embed); pembatalan coroutine (batas waktu) tetap diteruskan
+                val body = try { net.get(next, mapOf("Referer" to base, "User-Agent" to UA)) }
+                    catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+                    catch (e: Exception) { break }
+                page = body; base = next
+                video = aceVideoFrom(body, next)
+                if (video != null) break
+            }
         }
+        if (video != null) {
+            val hdr = mapOf("User-Agent" to UA, "Referer" to ACE_REF)
+            return listOf(Out(video, item.quality, hdr, false, pairUrl = player),
+                Out(player, "Web", mapOf("Referer" to ACE_REF), true))
+        }
+        val doc = Jsoup.parse(html, player)
         val text = doc.text()
         if (html.isBlank() || ACE_BLOCKED.containsMatchIn(text) || ACE_BLOCKED.containsMatchIn(html.take(4000).replace(Regex("""<script.*?</script>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), ""))) return emptyList()
-        return listOf(Out(player, item.quality, mapOf("Referer" to "https://acefile.co/"), true))
+        return listOf(Out(player, item.quality, mapOf("Referer" to ACE_REF), true))
     }
 
-    private fun findVideo(js: String, doc: Document): String? {
-        doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }.firstOrNull { it.startsWith("http", true) || it.startsWith("//") }?.let { absolute(it) }?.takeIf { it.isNotEmpty() }?.let { return it }
+    /** URL video dari satu halaman Acefile: sumber `atob(...)` JW Player dulu, lalu pencarian umum di teks + hasil bongkar packer. */
+    internal fun aceVideoFrom(html: String, base: String): String? {
+        val text = unpackAll(html)
+        aceAtobSources(text, base).firstOrNull()?.let { return it }
+        return findVideo(text, Jsoup.parse(html, base), base)
+    }
+
+    /**
+     * Daftar `file` dari `atob("<base64 JSON>")` bentuk JW Player (`[{"file":"\/service\/play\/ID\/HASH\/","label":"HD","default":true}]`), sudah
+     * mutlak terhadap [base]; yang `default` didahulukan. Isi atob yang bukan JSON berisi `file`/`src` (mis. URL API Google) diabaikan.
+     */
+    internal fun aceAtobSources(text: String, base: String): List<String> {
+        val out = ArrayList<Pair<Boolean, String>>()
+        for (m in ACE_ATOB_RE.findAll(text)) {
+            val dec = runCatching { String(java.util.Base64.getDecoder().decode(m.groupValues[1]), Charsets.UTF_8) }.getOrNull() ?: continue
+            if (dec.length > 8192 || !(dec.startsWith("[") || dec.startsWith("{"))) continue
+            val el = runCatching { Json.parseToJsonElement(dec) }.getOrNull() ?: continue
+            val list = (el as? kotlinx.serialization.json.JsonArray)?.toList() ?: listOf(el)
+            for (o in list.take(16)) {
+                val obj = o as? JsonObject ?: continue
+                val f = (obj["file"] ?: obj["src"]).str()
+                val abs = absolute(f, base)
+                if (abs.isEmpty()) continue
+                val def = (obj["default"] as? JsonPrimitive)?.contentOrNull == "true"
+                out += def to abs
+            }
+        }
+        return out.sortedBy { if (it.first) 0 else 1 }.map { it.second }
+    }
+
+    /** URL iframe pemutar Acefile (`/local/...` atau `/p/...`, hanya host acefile.co): dari atribut HTML bila terisi, selain itu dihitung dari script. */
+    internal fun aceFrameUrl(text: String, doc: Document, base: String): String? {
+        val cand = ArrayList<String>()
+        doc.select("li.linkserver[data-holder=local][data-video]").forEach { cand += it.attr("data-video") }
+        doc.select("iframe[src]").forEach { cand += it.attr("src") }
+        ACE_LOCAL_RE.find(text)?.let { cand += it.value }
+        val id = ACE_DUAR_RE.find(text)?.groupValues?.get(1)
+        val key = ACE_NFCK_RE.find(text)?.groupValues?.get(1)
+        if (id != null && key != null) cand += "/local/$id?key=$key"
+        return cand.map { absolute(it, base) }
+            .firstOrNull { u -> u.isNotEmpty() && isAceHost(u) && runCatching { URI(u).path.orEmpty() }.getOrDefault("").let { it.startsWith("/local/") || it.startsWith("/p/") } }
+    }
+
+    private fun findVideo(js: String, doc: Document, base: String? = null): String? {
+        doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }.firstOrNull { it.startsWith("http", true) || it.startsWith("//") }?.let { absolute(it, base) }?.takeIf { it.isNotEmpty() }?.let { return it }
         val cands = ArrayList<String>()
         ACE_VIDEO_RE.findAll(js).forEach { cands += it.value }
         ACE_FILE_KEY_RE.findAll(js).forEach { m -> m.groupValues[1].let { if (it.contains(".mp4", true) || it.contains(".m3u8", true) || it.contains(".mkv", true) || it.contains(".webm", true)) cands += it } }
@@ -356,7 +427,7 @@ internal object DirectHosts {
             .filter { it.startsWith("http", true) || it.startsWith("//") }
             .filterNot { it.contains("/ads/", true) || it.contains("doubleclick", true) || it.contains("preview", true) && it.contains(".jpg", true) }
             .sortedBy { if (it.contains(".m3u8", true)) 1 else 0 }   // berkas langsung lebih disukai daripada HLS
-            .map { absolute(it) }.firstOrNull { it.isNotEmpty() }
+            .map { absolute(it, base) }.firstOrNull { it.isNotEmpty() }
     }
 
     private const val ALPHA = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
