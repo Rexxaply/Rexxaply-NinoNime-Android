@@ -246,7 +246,9 @@ object SamehadakuSource : VideoSource {
 
         val rawCover = imgAttr(el.selectFirst("img"), baseUrl)
         // kartu poster (grid daftar/cari/jadwal, Top 10) = vertikal asli -> dicatat; baris Latest Episode = thumbnail episode 16:9 -> pakai poster dari cache
-        val isPosterCard = !el.`is`("li") || el.selectFirst("a.series") != null
+        // Hasil pencarian `/?s=` ikut memuat POST EPISODE: gambarnya cuplikan landscape `-300x170` -> bukan poster. Dulu ikut dicatat ke cache
+        // poster permanen (mencemari Beranda juga); sekarang dilewati dan diganti poster vertikal seri dari cache / latar belakang.
+        val isPosterCard = (!el.`is`("li") || el.selectFirst("a.series") != null) && !SearchLogic.isLandscapeThumb(rawCover)
         if (isPosterCard) rememberPoster(seriesPath, rawCover)
         val cover = if (isPosterCard) rawCover else posterCache[seriesPath] ?: rawCover
 
@@ -287,15 +289,8 @@ object SamehadakuSource : VideoSource {
         return els.mapIndexedNotNull { i, el -> parseCard(el, forcedStatus, forcedType, if (ranked) i else -1) }.distinctBy { it.id }
     }
 
-    private val PAGE_OF_RE = Regex("""Page\s+(\d+)\s+of\s+(\d+)""", RegexOption.IGNORE_CASE)
-
-    /** Paginasi tema: `<div class="pagination"><span>Page 1 of 25</span> ... <a class="arrow_pag">` (panah ke halaman berikut). */
-    private fun hasNextPage(doc: Document): Boolean {
-        val pag = doc.selectFirst("div.pagination")
-        PAGE_OF_RE.find(pag?.text().orEmpty())?.let { return it.groupValues[1].toInt() < it.groupValues[2].toInt() }
-        if (pag?.selectFirst("a.arrow_pag:has(#nextpagination), a.next") != null) return true
-        return doc.selectFirst("a.next.page-numbers, .hpage a.r, .nav-links a.next") != null
-    }
+    /** Paginasi tema + kartu < [SearchLogic.MIN_FULL_PAGE] = halaman terakhir (lihat [SearchLogic.hasNext]). */
+    private fun hasNextPage(doc: Document, cardCount: Int, page: Int): Boolean = SearchLogic.hasNext(doc, cardCount, page)
 
     private fun pagePath(path: String, p: Int): String = if (p <= 1) path else "${path.trimEnd('/')}/page/$p/"
 
@@ -327,6 +322,16 @@ object SamehadakuSource : VideoSource {
         return listPage("/daftar-anime-2/", 1, mapOf("order" to "popular"), ranked = true).items.take(10)
     }
 
+    /**
+     * Poster vertikal seri untuk daftar/hasil cari seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya (mis. hasil cari berupa
+     * cuplikan episode) diambil di LATAR BELAKANG (maks. 3 paralel, tanpa menahan hasil); layar mengganti sampul lewat [posterUpdates].
+     */
+    private fun withPosters(items: List<Anime>): List<Anime> {
+        val out = items.map { a -> posterCache[a.sourceKey]?.takeIf { SearchLogic.isLandscapeThumb(a.cover) || a.cover.isBlank() }?.let { a.copy(cover = it) } ?: a }
+        fetchMissingPosters(out.filter { SearchLogic.isLandscapeThumb(it.cover) || it.cover.isBlank() })
+        return out
+    }
+
     private suspend fun listPage(
         path: String, page: Int, query: Map<String, String> = emptyMap(), forcedStatus: String? = null, forcedType: String? = null,
         ranked: Boolean = false,
@@ -340,7 +345,7 @@ object SamehadakuSource : VideoSource {
         }
         val items = parseCards(doc, forcedStatus, forcedType, ranked)
         flushPosters()
-        return AnimePage(items, hasNextPage(doc))
+        return AnimePage(withPosters(items), hasNextPage(doc, items.size, p))
     }
 
     override suspend fun latestPage(page: Int): AnimePage {
@@ -459,7 +464,8 @@ object SamehadakuSource : VideoSource {
         }
         val items = parseCards(doc)
         flushPosters()
-        return AnimePage(if (type.isEmpty()) items else items.filter { it.type.equals(type, true) }, hasNextPage(doc))
+        val shown = withPosters(items)
+        return AnimePage(if (type.isEmpty()) shown else shown.filter { it.type.equals(type, true) }, hasNextPage(doc, items.size, p))
     }
 
     // ---------------------------------------------------------------- Jadwal

@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -134,7 +135,7 @@ fun CariScreen() {
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
         runCatching { com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, 1) }
-            .onSuccess { items = it.items; hasNext = it.next; page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
+            .onSuccess { items = it.items; hasNext = it.next && it.items.isNotEmpty(); page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
             .onFailure { failed = true }
     }
     val open = LocalOpenAnime.current
@@ -146,8 +147,10 @@ fun CariScreen() {
         scope.launch {
             try {
                 val r = com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, page + 1)
-                items = items.orEmpty() + r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
-                hasNext = r.next; page++
+                val fresh = r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
+                items = items.orEmpty() + fresh
+                // halaman berikutnya yang tidak menambah item baru = sudah habis (tombol "Muat lagi" disembunyikan)
+                hasNext = r.next && fresh.isNotEmpty(); page++
                 SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { moreFailed = true
@@ -188,9 +191,12 @@ fun CariScreen() {
             cat, type, status, sort, onClose = { filterOpen = false },
             onApply = { t, st, so -> SearchStore.type[cat] = t; SearchStore.status[cat] = st; SearchStore.sort[cat] = so; filterOpen = false },
         )
-        val l = items
+        // Samehadaku: poster vertikal hasil latar belakang (cache poster seri) menggantikan cuplikan episode landscape tanpa muat ulang, seperti Beranda
+        val posters by com.ninonime.app.data.source.samehadaku.SamehadakuSource.posterUpdates.collectAsState()
+        fun withPoster(a: Anime): Anime = if (a.sourceId == "samehadaku") posters[a.sourceKey]?.let { if (it != a.cover) a.copy(cover = it) else a } ?: a else a
+        val l = items?.map(::withPoster)
         // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
-        val hydrated = l?.let { MetadataCache.hydrate(it) }
+        val hydrated = l?.let { MetadataCache.hydrate(it).map(::withPoster) }
         LaunchedEffect(l?.size, SearchStore.grid) { if (l != null && !SearchStore.grid) MetadataCache.enrichInBackground(l) }
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
