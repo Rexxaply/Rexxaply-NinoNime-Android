@@ -114,10 +114,10 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
     var paused by remember { mutableStateOf(false) }
     var precise by remember { mutableStateOf(false) }     // bagian lipat "Atur Presisi"
 
-    val aspect = when (ratioKey) {
+    val aspect = safeAspect(when (ratioKey) {
         "9:16" -> 9f / 16f; "1:1" -> 1f; "4:5" -> 4f / 5f; "free" -> freeRatio
-        else -> srcW.toFloat() / srcH.coerceAtLeast(1)
-    }
+        else -> srcW.coerceAtLeast(1).toFloat() / srcH.coerceAtLeast(1)
+    })
     fun resetFrame() { zoom = 1f; cx = 0.5f; cy = 0.5f }
     fun setRange(a: Long, b: Long, follow: Boolean = true) {
         s = a; e = b
@@ -134,7 +134,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
         err = null; progress = 0f; exporting = true
         handle = runCatching {
             ClipExporter.start(
-                ctx, src, s, e, ClipLayout(aspect, zoom, cx, cy, srcW, srcH), wm,
+                ctx, src, s, e, ClipLayout(aspect, safeZoom(zoom), safeUnit(cx), safeUnit(cy), srcW.coerceAtLeast(1), srcH.coerceAtLeast(1)), wm,
                 onDone = { f -> exporting = false; handle = null; saved = false; result = f },
                 onError = { m -> exporting = false; handle = null; err = "Ekspor gagal: $m" },
             )
@@ -172,7 +172,8 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                 FramedPlayer(
                     src.url, src.headers, s, e, aspect, zoom, cx, cy, srcW, srcH, !exporting,
                     onSize = { w, h -> if (w > 0 && h > 0 && (w != srcW || h != srcH)) { srcW = w; srcH = h } },
-                    onFrame = { z, x, y -> zoom = z; cx = x; cy = y }, maxH = liveMaxH, paused = paused,
+                    onFrame = { z, x, y -> zoom = safeZoom(z); cx = safeUnit(x); cy = safeUnit(y) }, maxH = liveMaxH, paused = paused,
+                    onError = { m -> if (err == null) err = m },
                 )
                 // tombol Play/Pause dikunci di tepi kiri; teks waktu mengisi sisanya dengan angka selebar sama,
                 // jadi ikon tidak bergeser walau menit/detik berganti
@@ -266,16 +267,16 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(Triple("orig", "Asli", ""), Triple("9:16", "9:16", "Reels/TikTok"), Triple("1:1", "1:1", ""), Triple("4:5", "4:5", ""), Triple("free", "Bebas", "")).forEach { (k, l, sub) ->
                                 RatioChip(l, sub, ratioKey == k, !exporting, Modifier.weight(1f)) {
-                                    if (k == "free" && ratioKey != "free") freeRatio = aspect
+                                    if (k == "free" && ratioKey != "free") freeRatio = safeAspect(aspect)
                                     if (k != ratioKey) { ratioKey = k; resetFrame() }
                                 }
                             }
                         }
                         if (ratioKey == "free") {
-                            Label("Rasio bebas: ${"%.2f".format(freeRatio)} : 1 (lebar : tinggi)")
+                            Label("Rasio bebas: ${"%.2f".format(safeAspect(freeRatio))} : 1 (lebar : tinggi)")
                             Slider(
-                                value = freeRatio, valueRange = 0.4f..2.4f, enabled = !exporting,
-                                onValueChange = { freeRatio = it; zoom = zoom.coerceAtLeast(1f) },
+                                value = safeAspect(freeRatio), valueRange = MIN_ASPECT..2.4f, enabled = !exporting,
+                                onValueChange = { freeRatio = safeAspect(it); zoom = safeZoom(zoom) },
                                 colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
                             )
                         }
@@ -429,94 +430,150 @@ private fun Stepper(title: String, enabled: Boolean, modifier: Modifier, minus: 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun FramedPlayer(
-    url: String, headers: Map<String, String>, from: Long, to: Long, aspect: Float, zoom: Float, cx: Float, cy: Float,
+    url: String, headers: Map<String, String>, from: Long, to: Long, aspectIn: Float, zoomIn: Float, cxIn: Float, cyIn: Float,
     srcW: Int, srcH: Int, gestures: Boolean, onSize: (Int, Int) -> Unit, onFrame: (Float, Float, Float) -> Unit, maxH: Dp = 340.dp, paused: Boolean = false,
+    onError: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
+    // semua masukan disterilkan: tak pernah <= 0, NaN, atau tak hingga (slider rasio bebas bisa melaju cepat)
+    val aspect = safeAspect(aspectIn); val zoom = safeZoom(zoomIn); val cx = safeUnit(cxIn); val cy = safeUnit(cyIn)
     val zS by rememberUpdatedState(zoom); val cxS by rememberUpdatedState(cx); val cyS by rememberUpdatedState(cy)
     val frameS by rememberUpdatedState(onFrame)
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val maxW = maxWidth
+        val maxW = if (maxWidth.value.isFinite() && maxWidth.value >= 1f) maxWidth else 320.dp
+        val maxHs = if (maxH.value.isFinite() && maxH.value >= 1f) maxH else 340.dp
         var wDp: Dp = maxW; var hDp: Dp = maxW / aspect
-        if (hDp > maxH) { hDp = maxH; wDp = maxH * aspect }
+        if (hDp > maxHs) { hDp = maxHs; wDp = maxHs * aspect }
+        wDp = wDp.coerceAtLeast(1.dp); hDp = hDp.coerceAtLeast(1.dp)
         val hasSize = srcW > 0 && srcH > 0
-        val sw = (if (hasSize) srcW else 16).toFloat(); val sh = (if (hasSize) srcH else 9).toFloat()
+        val sw = (if (hasSize) srcW else 16).toFloat().coerceAtLeast(1f); val sh = (if (hasSize) srcH else 9).toFloat().coerceAtLeast(1f)
         // ukuran bingkai (piksel sumber) pada zoom 1, lalu skala dp per piksel sumber
-        val cw1 = minOf(sw, sh * aspect)
+        val cw1 = minOf(sw, sh * aspect).coerceAtLeast(1f)
         val k = wDp * (zoom / cw1)                  // dp per px sumber
-        val vw = k * sw; val vh = k * sh
+        val vw = (k * sw).coerceAtLeast(1.dp); val vh = (k * sh).coerceAtLeast(1.dp)
         val halfX = (cw1 / zoom / sw) / 2f; val halfY = (cw1 / zoom / aspect / sh) / 2f
-        val ccx = cx.coerceIn(halfX, 1f - halfX); val ccy = cy.coerceIn(halfY, 1f - halfY)
+        val ccx = cx.coerceInSafe(halfX, 1f - halfX); val ccy = cy.coerceInSafe(halfY, 1f - halfY)
+        // ukuran lapisan video dibuat TETAP (tak bergantung rasio/zoom); bingkai hanya digeser/diskala lewat graphicsLayer,
+        // sehingga permukaan decoder tidak diubah ukurannya tiap frame saat slider digeser (memicu galat MediaCodec di MediaTek)
+        val baseW = 320.dp; val baseH = (baseW * (sh / sw)).coerceAtLeast(1.dp)
         Box(
             Modifier.size(wDp, hDp).clip(RoundedCornerShape(14.dp)).background(Color.Black).clipToBounds()
                 .then(if (!gestures || !hasSize) Modifier else Modifier.pointerInput(aspect, srcW, srcH, wDp) {
                     detectTransformGestures { _, pan, zc, _ ->
-                        val nz = (zS * zc).coerceIn(1f, 4f)
-                        val kPx = with(density) { (wDp * (nz / cw1)).toPx() }       // px layar per px sumber
+                        if (!zc.isFinite() || zc <= 0f || !pan.x.isFinite() || !pan.y.isFinite()) return@detectTransformGestures
+                        val nz = safeZoom(zS * zc)
+                        val kPx = with(density) { (wDp * (nz / cw1)).toPx() }.coerceAtLeast(0.01f)       // px layar per px sumber
                         val hx = (cw1 / nz / sw) / 2f; val hy = (cw1 / nz / aspect / sh) / 2f
-                        frameS(nz, (cxS - pan.x / (kPx * sw)).coerceIn(hx, 1f - hx), (cyS - pan.y / (kPx * sh)).coerceIn(hy, 1f - hy))
+                        frameS(nz, (cxS - pan.x / (kPx * sw)).coerceInSafe(hx, 1f - hx), (cyS - pan.y / (kPx * sh)).coerceInSafe(hy, 1f - hy))
                     }
                 }),
             contentAlignment = Alignment.Center,
         ) {
-            if (hasSize) Box(Modifier.requiredSize(vw, vh).offset { IntOffset(((0.5f - ccx) * vw.toPx()).toInt(), ((0.5f - ccy) * vh.toPx()).toInt()) }) {
-                LoopPlayer(url, headers, from, to, onSize, paused)
-            } else LoopPlayer(url, headers, from, to, onSize, paused)
+            if (hasSize) {
+                val sc = (vw.value / baseW.value).let { if (it.isFinite() && it > 0f) it else 1f }
+                val offX = ((0.5f - ccx) * with(density) { vw.toPx() }).let { if (it.isFinite()) it else 0f }
+                val offY = ((0.5f - ccy) * with(density) { vh.toPx() }).let { if (it.isFinite()) it else 0f }
+                Box(Modifier.requiredSize(baseW, baseH).graphicsLayer { scaleX = sc; scaleY = sc; translationX = offX; translationY = offY }) {
+                    LoopPlayer(url, headers, from, to, onSize, paused, stretch = true, onError = onError)
+                }
+            } else LoopPlayer(url, headers, from, to, onSize, paused, onError = onError)
         }
     }
 }
 
-/** Pemutar pratinjau berulang di rentang [from]..[to] (ms); header asli ikut dibawa untuk stream Direct. */
+internal const val MIN_ASPECT = 0.4f
+internal const val MAX_ASPECT = 2.5f
+internal fun safeAspect(v: Float): Float = if (v.isNaN() || v.isInfinite() || v <= 0f) 1f else v.coerceIn(MIN_ASPECT, MAX_ASPECT)
+internal fun safeZoom(v: Float): Float = if (v.isNaN() || v.isInfinite()) 1f else v.coerceIn(1f, 4f)
+internal fun safeUnit(v: Float): Float = if (v.isNaN() || v.isInfinite()) 0.5f else v.coerceIn(0f, 1f)
+/** coerceIn yang tidak melempar bila rentang terbalik (galat pembulatan Float, mis. 0.5000001 > 0.4999999): rentang kosong → titik tengah. */
+internal fun Float.coerceInSafe(lo: Float, hi: Float): Float = if (lo.isNaN() || hi.isNaN() || lo > hi) 0.5f else coerceIn(lo, hi)
+
+/**
+ * Pemutar pratinjau berulang di rentang [from]..[to] (ms); header asli ikut dibawa untuk stream Direct.
+ * [stretch] = lapisan TextureView berukuran tetap yang meregang penuh (bingkai diatur lewat graphicsLayer di FramedPlayer);
+ * selain itu PlayerView FIT (mis. hasil ekspor). Pembuatan decoder ditunda sebentar agar decoder pemutar utama sempat dilepas,
+ * dan semua kegagalan dilaporkan lewat [onError] tanpa melempar (tidak force close).
+ */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean = false) {
+internal fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean = false, stretch: Boolean = false, onError: (String) -> Unit = {}) {
+    var go by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) { delay(350); go = true }       // beri waktu pemutar utama melepas decoder 1080p-nya (MediaTek hanya punya sedikit)
+    if (!go) { Box(Modifier.fillMaxSize().background(Color.Black)); return }
+    LoopPlayerImpl(url, headers, from, to, onSize, paused, stretch, onError)
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun LoopPlayerImpl(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean, stretch: Boolean, onError: (String) -> Unit) {
     val ctx = LocalContext.current
     val pausedS by rememberUpdatedState(paused)
+    val onErrorS by rememberUpdatedState(onError)
+    val onSizeS by rememberUpdatedState(onSize)
     val exo = remember(url) {
-        val msf = if (!url.startsWith("http")) DefaultMediaSourceFactory(ctx) else {
-            val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
-            DefaultMediaSourceFactory(ctx).setDataSourceFactory(
-                OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua).setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }),
-            )
-        }
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(msf).build().apply {
-            setMediaItem(MediaItem.fromUri(url)); repeatMode = if (to <= 0L) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            if (from > 0) seekTo(from)
-            prepare(); playWhenReady = !paused
-        }
+        runCatching {
+            val msf = if (!url.startsWith("http")) DefaultMediaSourceFactory(ctx) else {
+                val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
+                DefaultMediaSourceFactory(ctx).setDataSourceFactory(
+                    OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua).setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }),
+                )
+            }
+            ExoPlayer.Builder(ctx).setMediaSourceFactory(msf).build().apply {
+                setMediaItem(MediaItem.fromUri(url)); repeatMode = if (to <= 0L) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                if (from > 0) seekTo(from)
+                prepare(); playWhenReady = !paused
+            }
+        }.getOrNull()
+    }
+    if (exo == null) {
+        LaunchedEffect(url) { onErrorS("Pratinjau tidak bisa dibuka di perangkat ini. Ekspor tetap bisa dicoba.") }
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        return
     }
     // keluar aplikasi / layar mati / PiP: pratinjau dijeda, dilanjutkan saat kembali (tidak berebut dengan PiP pemutar utama)
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     val active = remember { booleanArrayOf(true) }
     DisposableEffect(owner, exo) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
-            if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { active[0] = false; exo.pause() }
-            else if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { active[0] = true; if (!pausedS) exo.play() }
+            runCatching {
+                if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { active[0] = false; exo.pause() }
+                else if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { active[0] = true; if (!pausedS) exo.play() }
+            }
         }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     DisposableEffect(exo) {
         val l = object : Player.Listener {
-            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) onSize((v.width * v.pixelWidthHeightRatio).toInt(), v.height) }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) onSizeS((v.width * v.pixelWidthHeightRatio).toInt().coerceAtLeast(1), v.height) }
+            // decoder kedua gagal dibuka (mis. MediaTek kehabisan decoder keras): lapor, jangan crash
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onErrorS("Pratinjau gagal diputar (${error.errorCodeName}). Ekspor tetap bisa dicoba.") }
         }
         exo.addListener(l)
-        onDispose { exo.removeListener(l); exo.release() }
+        onDispose { exo.removeListener(l); runCatching { exo.release() } }
     }
-    LaunchedEffect(paused, exo) { if (paused) exo.pause() else if (active[0]) exo.play() }
+    LaunchedEffect(paused, exo) { runCatching { if (paused) exo.pause() else if (active[0]) exo.play() } }
     if (to > 0L) {
-        LaunchedEffect(from, to) { exo.seekTo(from) }
+        LaunchedEffect(from, to) { runCatching { exo.seekTo(from) } }
         LaunchedEffect(exo, from, to) {
             while (true) {
                 delay(120)
-                val p = exo.currentPosition
-                if (p >= to || p < from - 800) exo.seekTo(from)
-                if (active[0] && !pausedS && !exo.isPlaying && exo.playbackState == Player.STATE_READY) exo.play()
+                runCatching {
+                    val p = exo.currentPosition
+                    if (p >= to || p < from - 800) exo.seekTo(from)
+                    if (active[0] && !pausedS && !exo.isPlaying && exo.playbackState == Player.STATE_READY) exo.play()
+                }
             }
         }
     }
-    AndroidView(
+    if (stretch) AndroidView(
+        factory = { c -> android.view.TextureView(c).also { tv -> runCatching { exo.setVideoTextureView(tv) } } },
+        onRelease = { tv -> runCatching { exo.clearVideoTextureView(tv) } },
+        modifier = Modifier.fillMaxSize(),
+    ) else AndroidView(
         factory = { c -> PlayerView(c).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; this.player = exo } },
+        onRelease = { v -> v.player = null },
         modifier = Modifier.fillMaxSize(),
     )
 }

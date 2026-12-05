@@ -1,0 +1,97 @@
+package com.ninonime.app.data
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * Protokol Supabase Realtime (Phoenix, vsn 1.0.0) untuk Presence, murni tanpa Android/jaringan supaya bisa diuji di JVM.
+ * Buku ini mencatat siapa yang hadir di satu channel: kunci presence (id pengguna / id perangkat tamu) → kumpulan `phx_ref` sesinya.
+ * Satu kunci dihitung SATU walau punya beberapa sesi (dua perangkat / dua koneksi), jadi tidak terhitung ganda.
+ */
+class PresenceBook(private val joinRef: String = "1") {
+    sealed interface Ev {
+        data object None : Ev
+        /** Server menerima join: saatnya mengirim `track`. */
+        data object Joined : Ev
+        /** Daftar hadir berubah; [n] = jumlah kunci yang hadir. */
+        data class Count(val n: Int) : Ev
+        /** Channel ditutup / ditolak server: koneksi harus diulang. */
+        data object Dead : Ev
+    }
+
+    private val refs = HashMap<String, MutableSet<String>>()
+    val count get() = refs.size
+
+    fun reset() { refs.clear() }
+
+    fun handle(text: String): Ev {
+        val o = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return Ev.None
+        val event = (o["event"] as? JsonPrimitive)?.contentOrNull ?: return Ev.None
+        val payload = o["payload"] as? JsonObject
+        return when (event) {
+            "phx_reply" -> {
+                if ((o["ref"] as? JsonPrimitive)?.contentOrNull != joinRef) Ev.None
+                else if ((payload?.get("status") as? JsonPrimitive)?.contentOrNull == "ok") Ev.Joined else Ev.Dead
+            }
+            "presence_state" -> {
+                refs.clear()
+                payload?.forEach { (k, v) -> addMetas(k, v) }
+                Ev.Count(count)
+            }
+            "presence_diff" -> {
+                (payload?.get("joins") as? JsonObject)?.forEach { (k, v) -> addMetas(k, v) }
+                (payload?.get("leaves") as? JsonObject)?.forEach { (k, v) -> removeMetas(k, v) }
+                Ev.Count(count)
+            }
+            "phx_close", "phx_error" -> Ev.Dead
+            else -> Ev.None
+        }
+    }
+
+    private fun metaRefs(v: Any?): List<String> =
+        ((v as? JsonObject)?.get("metas") as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("phx_ref") as? JsonPrimitive)?.contentOrNull }
+
+    // sesi tanpa phx_ref tetap dihitung hadir (diberi penanda sendiri) supaya server yang tak mengirim ref tidak membuat angka 0
+    private fun addMetas(key: String, v: Any?) {
+        val r = metaRefs(v).ifEmpty { listOf("-") }
+        refs.getOrPut(key) { HashSet() }.addAll(r)
+    }
+
+    private fun removeMetas(key: String, v: Any?) {
+        val set = refs[key] ?: return
+        val r = metaRefs(v)
+        if (r.isEmpty()) set.clear() else set.removeAll(r.toSet())
+        if (set.isEmpty()) refs.remove(key)
+    }
+
+    companion object {
+        private fun msg(topic: String, event: String, payload: JsonObject, ref: String?, joinRef: String? = null) = buildJsonObject {
+            put("topic", topic); put("event", event); put("payload", payload)
+            if (ref != null) put("ref", ref)
+            if (joinRef != null) put("join_ref", joinRef)
+        }.toString()
+
+        fun join(topic: String, key: String, token: String, ref: String) = msg(topic, "phx_join", buildJsonObject {
+            put("config", buildJsonObject {
+                put("broadcast", buildJsonObject { put("ack", false); put("self", false) })
+                put("presence", buildJsonObject { put("key", key) })
+                put("private", false)
+            })
+            put("access_token", token)
+        }, ref, ref)
+
+        fun track(topic: String, ref: String, onlineAt: String) = msg(topic, "presence", buildJsonObject {
+            put("type", "presence"); put("event", "track")
+            put("payload", buildJsonObject { put("online_at", onlineAt) })
+        }, ref)
+
+        fun untrack(topic: String, ref: String) = msg(topic, "presence", buildJsonObject { put("type", "presence"); put("event", "untrack") }, ref)
+        fun leave(topic: String, ref: String) = msg(topic, "phx_leave", JsonObject(emptyMap()), ref)
+        fun heartbeat(ref: String) = msg("phoenix", "heartbeat", JsonObject(emptyMap()), ref)
+    }
+}

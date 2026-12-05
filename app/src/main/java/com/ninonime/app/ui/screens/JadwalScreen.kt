@@ -182,7 +182,7 @@ fun JadwalScreen() {
     val kind = ScheduleStore.kind
     val shownSrcs = when (kind) { "anime" -> listOf(ScheduleSources.anime); "donghua" -> listOf(ScheduleSources.donghua); else -> ScheduleSources.all }
     // bagian Ditunda hanya ada bila ada isinya (setelah disaring Tersimpan & jenis)
-    val hasDelayed = shownSrcs.any { src -> snap["$src|$DITUNDA"].orEmpty().any { !only || saved?.contains(it.anime.id) == true } }
+    val hasDelayed = remember(snap, kind, only, saved) { shownSrcs.any { src -> snap["$src|$DITUNDA"].orEmpty().any { !only || saved?.contains(it.anime.id) == true } } }
     val lastDay = if (hasDelayed) DITUNDA else ORDER.last()
     val rows = remember(snap, states, only, saved, today, nowMs / 60_000, hasDelayed, metaV, kind) {
         buildList<Row_> {
@@ -365,30 +365,30 @@ fun JadwalScreen() {
                     rows.forEach { r ->
                         when (r) {
                             // pemisah hari: setinggi bilah menempel (judul di dasarnya) agar saat sampai di puncak persis menimpa judul di bilah; Senin tanpa pemisah (sudah di bilah)
-                            is Row_.Head -> item(key = r.key) {
+                            is Row_.Head -> item(key = r.key, contentType = "head") {
                                 if (r === rows.first()) Spacer(Modifier.height(0.dp))
                                 else Box(
                                     Modifier.fillMaxWidth().then(if (stickyPx > 0) Modifier.height(with(density) { stickyPx.toDp() }) else Modifier),
                                     contentAlignment = Alignment.BottomStart,
                                 ) { DayHead(r.day, dates[r.day]?.dayOfMonth ?: 0, dates[r.day]?.monthValue ?: 1, r.count, r.day == today) }
                             }
-                            is Row_.Loading -> item(key = r.key) {
+                            is Row_.Loading -> item(key = r.key, contentType = "loading") {
                                 Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                                 }
                             }
-                            is Row_.Failed -> item(key = r.key) {
+                            is Row_.Failed -> item(key = r.key, contentType = "failed") {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Jadwal ${DAYS_ID[r.day]} belum bisa dimuat.", color = Nn.RedT, fontSize = 12.5.sp)
                                     NnButton("Coba lagi", { scope.launch { load(ScheduleSources.all.filter { ScheduleStore.state[it] == "failed" }.ifEmpty { ScheduleSources.all }, force = true) } }, primary = false)
                                 }
                             }
-                            is Row_.Empty -> item(key = r.key) {
+                            is Row_.Empty -> item(key = r.key, contentType = "empty") {
                                 Text("Tidak ada tayangan.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp))
                             }
-                            is Row_.Group -> item(key = r.key) { GroupLabel(r.label) }
-                            is Row_.Now -> item(key = r.key) { NowLine(hhmm(wib.min)) }
-                            is Row_.Item -> item(key = r.key) {
+                            is Row_.Group -> item(key = r.key, contentType = "group") { GroupLabel(r.label) }
+                            is Row_.Now -> item(key = r.key, contentType = "now") { NowLine(hhmm(wib.min)) }
+                            is Row_.Item -> item(key = r.key, contentType = "row") {
                                 TimelineRow(r.it, nowMs, today = r.day == today, delayed = r.day == DITUNDA, last = r.last) { open(r.it.anime, "jad") }
                             }
                         }

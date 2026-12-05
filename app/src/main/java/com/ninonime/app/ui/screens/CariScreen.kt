@@ -193,10 +193,14 @@ fun CariScreen() {
         )
         // Samehadaku: poster vertikal hasil latar belakang (cache poster seri) menggantikan cuplikan episode landscape tanpa muat ulang, seperti Beranda
         val posters by com.ninonime.app.data.source.samehadaku.SamehadakuSource.posterUpdates.collectAsState()
-        fun withPoster(a: Anime): Anime = if (a.sourceId == "samehadaku") posters[a.sourceKey]?.let { if (it != a.cover) a.copy(cover = it) else a } ?: a else a
-        val l = items?.map(::withPoster)
-        // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
-        val hydrated = l?.let { MetadataCache.hydrate(it).map(::withPoster) }
+        // dihitung ulang hanya bila hasil / poster / metadata berubah (bukan tiap rekomposisi, mis. saat layar dibuka kembali dari tab lain)
+        val metaV = MetadataCache.version
+        val (l, hydrated) = remember(items, posters, metaV) {
+            fun withPoster(a: Anime): Anime = if (a.sourceId == "samehadaku") posters[a.sourceKey]?.let { if (it != a.cover) a.copy(cover = it) else a } ?: a else a
+            val base = items?.map(::withPoster)
+            // metadata kartu daftar dilengkapi seperti Beranda: yang sudah ada di cache langsung dipakai, sisanya diambil di latar belakang
+            base to base?.let { MetadataCache.hydrate(it).map(::withPoster) }
+        }
         LaunchedEffect(l?.size, SearchStore.grid) { if (l != null && !SearchStore.grid) MetadataCache.enrichInBackground(l) }
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
@@ -210,6 +214,15 @@ fun CariScreen() {
             onDispose {
                 SearchStore.pos[key] = if (SearchStore.grid) gState.firstVisibleItemIndex to gState.firstVisibleItemScrollOffset
                 else lState.firstVisibleItemIndex to lState.firstVisibleItemScrollOffset
+            }
+        }
+        // ganti filter / section / kata → daftar baru mulai dari paling atas. Kedua state gulir hidup lebih lama daripada [key], jadi tanpa ini posisi lama
+        // terbawa ke hasil baru. Tidak berlaku saat layar baru dibuka (kembali dari tab lain / Info anime): di sana posisi dipulihkan dari SearchStore.pos.
+        val shownKey = remember { mutableStateOf(key) }
+        LaunchedEffect(key) {
+            if (shownKey.value != key) {
+                shownKey.value = key
+                gState.scrollToItem(0); lState.scrollToItem(0)
             }
         }
         when {
@@ -232,14 +245,14 @@ fun CariScreen() {
                 if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
                 val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
-                gridItems(shown, key = { it.id }) { a -> CoverCell(a) { open(a, "cari-g") } }
+                gridItems(shown, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             } else LazyColumn(
                 state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items(hydrated ?: l.orEmpty(), key = { it.id }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                items(hydrated ?: l.orEmpty(), key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
         }

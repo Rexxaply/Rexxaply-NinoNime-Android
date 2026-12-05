@@ -521,19 +521,23 @@ private fun SeasonSection() {
 
     val dl = dong.orEmpty()
     val eps = remember(list.size, dl.size) { (list + dl).associate { it.id to episodeSummary(it) } }
-    fun ordered(l: List<Anime>): List<Anime> = when (sort) {
-        "pop" -> l.sortedByDescending { it.members }
-        "az" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-        "za" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
-        else -> l.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
+    // urut + gabung + lengkapi metadata hanya dihitung ulang bila bahannya berubah (bukan tiap rekomposisi, mis. saat pindah tab atau gulir)
+    val metaV = MetadataCache.version      // dibaca di sini supaya metadata baru dari cache memicu hitung ulang
+    val shown = remember(list.size, dl, sort, filter, eps, metaV) {      // list hanya bertambah di belakang (size cukup sebagai kunci)
+        fun ordered(l: List<Anime>): List<Anime> = when (sort) {
+            "pop" -> l.sortedByDescending { it.members }
+            "az" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "za" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> l.sortedBy { eps[it.id]?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }
+        }
+        // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
+        val baseShown = when (filter) {
+            "anime" -> ordered(list); "donghua" -> ordered(dl)
+            else -> mixEven(ordered(list), ordered(dl))
+        }
+        // Kartu memakai metadata lengkap dari cache bila sudah ada; sisanya dilengkapi di latar belakang (maks. 2 permintaan).
+        MetadataCache.hydrate(baseShown)
     }
-    // Semua = Anime & Donghua selang-seling (urutan pilihan berlaku di tiap kategori); saringan memilih salah satunya
-    val baseShown = when (filter) {
-        "anime" -> ordered(list); "donghua" -> ordered(dl)
-        else -> mixEven(ordered(list), ordered(dl))
-    }
-    // Kartu memakai metadata lengkap dari cache bila sudah ada; sisanya dilengkapi di latar belakang (maks. 2 permintaan).
-    val shown = MetadataCache.hydrate(baseShown)
     LaunchedEffect(list.size, dl.size) { MetadataCache.enrichInBackground(list + dl) }
     // dibuka per blok 3 baris (grid: 9 kartu, detail: 3 anime); tiap ketuk "Tampilkan lebih banyak" menambah 3 baris lagi
     var blocks by remember { mutableStateOf(HomeStore.seasonBlocks) }
@@ -721,7 +725,8 @@ private fun ShelfSection(kind: String) {
         l.isEmpty() -> Text("Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
-            val shown = MetadataCache.hydrate(l)
+            val metaV = MetadataCache.version
+            val shown = remember(l, metaV) { MetadataCache.hydrate(l) }
             val eps = remember(shown) { shown.associate { it.id to episodeSummary(it) } }
             val st = rememberLazyListState(HomeStore.shelfPage[kind] ?: 0)
             LaunchedEffect(st) { snapshotFlow { st.firstVisibleItemIndex }.collect { HomeStore.shelfPage[kind] = it } }
@@ -747,7 +752,7 @@ private fun GenreSection() {
         Text("Genre Pilihan", style = BigTitle)
         Text("Jelajahi sesuai selera", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
     }
-    val rows = GENRE_LIST.withIndex().groupBy { it.index % 2 }.values.map { r -> r.map { it.value } }
+    val rows = remember { GENRE_LIST.withIndex().groupBy { it.index % 2 }.values.map { r -> r.map { it.value } } }
     Column(Modifier.fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

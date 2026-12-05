@@ -41,6 +41,10 @@ object Chat {
     /** Jumlah pengguna yang membuka chat dalam 2 menit terakhir. */
     var online by mutableIntStateOf(0)
         private set
+    @Volatile private var presenceLive = false
+
+    /** Angka dari Realtime Presence ([ChatPresence]); null = presence tidak tersambung → kembali memakai angka RPC (ping tiap menit). */
+    fun setOnlineLive(n: Int?) { if (n == null) { presenceLive = false } else { presenceLive = true; if (online != n) online = n } }
 
     /** Pesan tujuan dari notifikasi ("X menyebutmu…"): layar chat membuka & menyorot pesan ini. */
     var jumpTo: Long? = null
@@ -103,12 +107,12 @@ object Chat {
     suspend fun open(): ChatOpen {
         val o = Supa.rpc("nn_chat_open").obj()
         val r = ChatOpen(o?.lng("last_read") ?: 0L, o?.int("unread") ?: 0, o?.int("online") ?: 0)
-        online = r.online
+        if (!presenceLive) online = r.online
         return r
     }
 
     /** Tanda "masih di chat" (tiap ±1 menit). */
-    suspend fun ping() { runCatching { Supa.rpc("nn_chat_ping").obj()?.int("online") }.getOrNull()?.let { online = it } }
+    suspend fun ping() { runCatching { Supa.rpc("nn_chat_ping").obj()?.int("online") }.getOrNull()?.let { if (!presenceLive) online = it } }
 
     /** Sudah dibaca sampai pesan [id]. */
     suspend fun mark(id: Long) { runCatching { Supa.rpc("nn_chat_mark", buildJsonObject { put("p_id", id) }) } }

@@ -177,20 +177,31 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             Row(s, a, full?.let { episodeSummary(it) }, Library.airOf(s))
         }
     }
-    val newCount = rows.count { it.ep?.rows?.firstOrNull()?.isNew == true }
+    val newCount = remember(rows) { rows.count { it.ep?.rows?.firstOrNull()?.isNew == true } }
     val q = FavStore.qK
-    val shown = rows.filter { matches(it.s, f) && (q.isBlank() || it.a.title.contains(q.trim(), true) || it.a.alt.contains(q.trim(), true)) }.let { l ->
-        when (FavStore.sort) {
-            "az" -> l.sortedBy { it.a.title.lowercase() }
-            "score" -> l.sortedByDescending { it.a.score ?: -1.0 }
-            "saved" -> l.sortedByDescending { it.s.addedAt }
-            else -> l.sortedBy { it.ep?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }        // rilis terbaru dulu, yang tak diketahui di akhir
+    val sortKey = FavStore.sort
+    // saring + urut + kelompok hanya dihitung ulang bila bahannya berubah (bukan tiap rekomposisi)
+    class Grouped(val shown: List<Row>, val ongoing: List<Row>, val tamat: List<Row>, val other: List<Row>)
+    val g = remember(rows, f, q, sortKey) {
+        val shown = rows.filter { matches(it.s, f) && (q.isBlank() || it.a.title.contains(q.trim(), true) || it.a.alt.contains(q.trim(), true)) }.let { l ->
+            when (sortKey) {
+                "az" -> l.sortedBy { it.a.title.lowercase() }
+                "score" -> l.sortedByDescending { it.a.score ?: -1.0 }
+                "saved" -> l.sortedByDescending { it.s.addedAt }
+                else -> l.sortedBy { it.ep?.rows?.firstOrNull()?.ageH ?: Long.MAX_VALUE }        // rilis terbaru dulu, yang tak diketahui di akhir
+            }
         }
+        Grouped(
+            shown,
+            shown.filter { it.air == AirState.ONGOING || it.air == AirState.DITUNDA },
+            shown.filter { it.air == AirState.TAMAT },
+            shown.filter { it.air == null || it.air == AirState.OTHER },
+        )
     }
-    fun group(pred: (AirState?) -> Boolean) = shown.filter { pred(it.air) }
-    val ongoing = group { it == AirState.ONGOING || it == AirState.DITUNDA }
-    val tamat = group { it == AirState.TAMAT }
-    val other = group { it == null || it == AirState.OTHER }
+    val shown = g.shown
+    val ongoing = g.ongoing
+    val tamat = g.tamat
+    val other = g.other
 
     // judul + filter ikut tergulir bersama daftar; yang tetap hanya bilah tab & pencarian
     val head: @Composable () -> Unit = {
@@ -257,7 +268,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
                 item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
-                gridItems(l, key = { "$key-${it.s.id}" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
+                gridItems(l, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
             }
             section("ongoing", "Ongoing", ongoing)
             section("tamat", "Tamat", tamat)

@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,7 @@ import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatMsg
+import com.ninonime.app.data.ChatPresence
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.PendingPhoto
@@ -275,8 +277,13 @@ fun ChatScreen(onBack: () -> Unit) {
         }
     }
 
-    // tanda online tiap menit
+    // tanda online tiap menit (angka cadangan bila presence realtime belum tersambung)
     LaunchedEffect(Unit) { while (true) { delay(60_000); Chat.ping() } }
+    // jumlah online realtime (Supabase Realtime Presence): hanya selagi layar chat terlihat; keluar / ke latar → untrack + soket ditutup otomatis
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { ChatPresence.session() }
+    }
 
     // gulir ke atas → muat pesan lama (daftar terbalik: ujung atas = indeks terakhir)
     val nearTop by remember {

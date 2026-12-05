@@ -11,6 +11,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -313,8 +314,11 @@ fun App() {
         ) {
             for (t in Tab.entries) composable(
                 t.route,
-                exitTransition = { when { isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); else -> fadeOut() } },
-                popEnterTransition = { when { isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); else -> fadeIn() } },
+                // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
+                enterTransition = { if (isTab(initialState.destination.route)) fadeIn(tween(TAB_IN, easing = LinearEasing)) else fadeIn() },
+                exitTransition = { when { isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
+                popEnterTransition = { when { isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
+                popExitTransition = { if (isTab(targetState.destination.route)) fadeOut(tween(TAB_OUT, easing = LinearEasing)) else fadeOut() },
             ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
                     t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
@@ -435,6 +439,10 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
 
 // Seperti versi web: halaman berganti hampir seketika, yang bergerak hanya poster yang terbang (400 ms, lihat SharedCover.kt).
 private const val FLY_FADE = 140
+/** Pindah tab: layar baru memudar masuk 120 ms, layar lama memudar keluar 80 ms (cukup untuk tidak "kedip", tanpa menumpuk dua layar berat lama-lama). */
+private const val TAB_IN = 120
+private const val TAB_OUT = 80
+private fun isTab(route: String?) = route != null && Tab.entries.any { it.route == route }
 /**
  * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
  * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.

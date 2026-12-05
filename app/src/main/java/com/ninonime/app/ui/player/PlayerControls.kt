@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -329,10 +330,13 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
 private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
+    // posisi berdetak tiap 0,5 dtk: dibaca lewat derivedStateOf supaya yang berubah hanya dua boolean ini
+    val showIntro by remember { derivedStateOf { PlayerHost.showSkipIntro } }
+    val showEnding by remember { derivedStateOf { PlayerHost.inEnding } }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (PlayerHost.posMs < 240_000 && dur > 300_000) Pill(PIcons.get("skip"), "Lewati intro") { PlayerHost.skipIntro(); poke() }
-            if (PlayerHost.inEnding) Pill(PIcons.get("skip"), "Lewati ending") { PlayerHost.skipEnding(); poke() }
+            if (showIntro) Pill(PIcons.get("skip"), "Lewati Intro") { PlayerHost.skipIntro(); poke() }
+            if (showEnding) Pill(PIcons.get("skip"), "Lewati Ending") { PlayerHost.skipEnding(); poke() }
             Spacer(Modifier.weight(1f))
             Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
             if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }

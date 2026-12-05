@@ -21,7 +21,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.AniSkipClient
 import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.SkipRules
+import com.ninonime.app.data.SkipTimes
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.download.LocalFolders
@@ -86,6 +89,13 @@ object PlayerHost {
     var playing by mutableStateOf(false); private set
     var buffering by mutableStateOf(false); private set
     var posMs by mutableLongStateOf(0L); private set
+    /** Penanda Intro/Ending dari AniSkip untuk episode ini (null = belum ada / gagal; objek kosong = AniSkip tak punya datanya). */
+    var skipTimes by mutableStateOf<SkipTimes?>(null); private set
+    private var skipLoading by mutableStateOf(false)
+    /** Tombol manual "Lewati Intro" (tanpa data AniSkip) hanya sekali per episode. */
+    private var introUsed by mutableStateOf(false)
+    private var skipKey: Pair<Int, Int>? = null
+    private var skipJob: Job? = null
     var durMs by mutableLongStateOf(0L); private set
     var qualities by mutableStateOf<List<QualityOpt>>(emptyList()); private set
     var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
@@ -144,6 +154,7 @@ object PlayerHost {
         val s = stream ?: return
         if (!canClip) return
         exo?.pause()
+        holdVideoForClip(true)      // lepas decoder video pemutar utama: Editor Clip butuh decoder keras sendiri (chipset MediaTek terbatas)
         val p = posMs.coerceIn(0, durMs)
         var st = (p - 15_000).coerceAtLeast(0)
         var en = p
@@ -153,7 +164,18 @@ object PlayerHost {
         clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs)
         Pip.update()      // selama editor Clip terbuka PiP otomatis dimatikan
     }
-    fun closeClip() { clipSrc = null; Pip.update() }
+    fun closeClip() { clipSrc = null; holdVideoForClip(false); Pip.update() }
+
+    /** Matikan/hidupkan trek video pemutar utama (decoder dilepas selama Editor Clip terbuka). Suara/posisi/pilihan kualitas tetap. */
+    @OptIn(UnstableApi::class)
+    private fun holdVideoForClip(hold: Boolean) {
+        val e = exo ?: return
+        runCatching {
+            e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, hold).build()
+            if (!hold) { e.seekTo(e.currentPosition); e.pause() }      // bangunkan decoder & gambar di posisi terakhir; tetap jeda
+        }
+    }
     fun player(): ExoPlayer? = exo
 
     fun init(ctx: Context) {
@@ -172,7 +194,7 @@ object PlayerHost {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref() }
+                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes() }
                 if (state == Player.STATE_ENDED) onEnded()
             }
             override fun onPlayerError(err: PlaybackException) { failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
@@ -200,7 +222,7 @@ object PlayerHost {
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
-        posMs = 0; durMs = 0
+        posMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
         // dan akan memakai resumeMs lama (0) bila diisi belakangan.
@@ -248,7 +270,7 @@ object PlayerHost {
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
-        posMs = 0; durMs = 0
+        posMs = 0; durMs = 0; resetSkip()
         resumeMs = LocalFolders.resumePos(app, v.uri)
         exo?.stop(); exo?.clearMediaItems()
         loading = false
@@ -436,13 +458,14 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet(); clipSrc = null; resetSubtitles()
+        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; resetSubtitles()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
         localList = emptyList(); localIdx = -1
         mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
+        resetSkip()
         Pip.update()
     }
     fun minimize() { if (mode == Mode.FULL) { fullscreen = false; docked = 0; mode = Mode.MINI } }
@@ -453,12 +476,51 @@ object PlayerHost {
     fun pause() { exo?.pause() }
     fun seekBy(ms: Long) { val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
     fun seekTo(ms: Long) { exo?.seekTo(ms); posMs = ms }
-    /** Lewati intro: maju 85 detik (panjang lagu pembuka TV pada umumnya). */
-    fun skipIntro() = seekBy(85_000)
-    /** Bagian ending: ±100 detik terakhir (perkiraan; sumber tidak memberi penanda ending). Hanya untuk episode panjang (> 5 mnt). */
-    val inEnding get() = !isEmbed && durMs > 300_000 && posMs >= durMs - 100_000 && posMs < durMs - 1_500
-    /** Lewati ending: langsung ke episode berikutnya; bila ini episode terakhir, loncat ke akhir. */
-    fun skipEnding() { if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0)) }
+    // ---------------------------------------------------------------- Lewati Intro / Ending
+    private fun resetSkip() { skipJob?.cancel(); skipKey = null; skipTimes = null; skipLoading = false; introUsed = false }
+
+    /** Hanya episode online (bukan file lokal / 18+ / embed WebView) yang punya tombol lewati. */
+    private val skipEligible get() = !isLocal && !isEmbed && anime?.category != ContentCategory.MATURE
+
+    /**
+     * Muat penanda AniSkip sekali per (malId, episode), setelah panjang video diketahui. Hanya kategori Anime dengan malId sah (Donghua / tanpa
+     * malId langsung memakai fallback manual). Gagal diam-diam: tidak mengubah pemutaran dan tidak diulang selama episode yang sama masih terbuka.
+     */
+    private fun loadSkipTimes() {
+        val a = anime ?: return
+        if (isLocal || a.category != ContentCategory.ANIME || a.id <= 0 || durMs <= 0) return
+        val key = a.id to episode
+        if (skipKey == key) return
+        skipKey = key
+        AniSkipClient.cached(a.id, episode)?.let { skipTimes = it; skipLoading = false; return }
+        skipLoading = true
+        skipJob?.cancel()
+        skipJob = scope.launch {
+            val t = AniSkipClient.fetch(a.id, episode, (durMs + 500) / 1000)
+            if (skipKey == key) { skipTimes = t; skipLoading = false }
+        }
+    }
+
+    /** Tombol "Lewati Intro": rentang `op` AniSkip, atau (tanpa data) 6 menit pertama sampai dipakai sekali. */
+    val showSkipIntro get() = skipEligible && SkipRules.showIntro(skipTimes, skipLoading, introUsed, posMs, durMs)
+    /** Lewati intro: lompat ke akhir `op`; tanpa data maju 85 detik (panjang lagu pembuka TV pada umumnya) dan tombol hilang. */
+    fun skipIntro() {
+        val op = skipTimes?.op
+        if (op != null) { seekTo(if (durMs > 0) op.endMs.coerceAtMost(durMs) else op.endMs); return }
+        introUsed = true
+        seekBy(SkipRules.FALLBACK_JUMP_MS)
+    }
+    /** Perkiraan lama (tanpa data `ed`): ±100 detik terakhir, hanya episode panjang (> 5 mnt). */
+    private val inEndingGuess get() = durMs > 300_000 && posMs >= durMs - 100_000 && posMs < durMs - 1_500
+    /** Tombol "Lewati Ending": rentang `ed` AniSkip bila ada, selain itu perkiraan lama. */
+    val inEnding get() = skipEligible && (SkipRules.showEnding(skipTimes, posMs) ?: inEndingGuess)
+    /** Lewati ending: ke akhir `ed`; bila rentangnya menyentuh akhir video → episode berikutnya (atau ke ujung bila tidak ada). */
+    fun skipEnding() {
+        val ed = skipTimes?.ed
+        val target = ed?.let { SkipRules.endingTarget(it, durMs) }
+        if (ed != null && target != null) { seekTo(target); return }
+        if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0))
+    }
     fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = if (isLocal) localIdx < localList.lastIndex else episode < total
