@@ -111,6 +111,11 @@ object SourceRegistry {
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
 
+    /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
+    suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
+        if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false)
+
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
     suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()
 

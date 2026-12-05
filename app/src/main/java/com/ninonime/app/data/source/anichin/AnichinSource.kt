@@ -453,6 +453,27 @@ object AnichinSource : VideoSource {
         return AnimePage(l, base.next)
     }
 
+    override suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
+        val order = when (sort) { "update", "latest", "popular", "title", "titlereverse" -> sort; else -> "popular" }
+        val params = buildString {
+            append("genre[]=").append(slug).append('&')
+            if (status == "on") append("status=ongoing&") else if (status == "done") append("status=completed&")
+            if (type.isNotEmpty()) append("type=").append(type.lowercase(Locale.ROOT)).append('&')
+            append("order=").append(order)
+        }
+        val res = runCatching {
+            queryArchivePage(page, params, forcedStatus = when (status) { "on" -> "Ongoing"; "done" -> "Completed"; else -> null },
+                forcedType = type.takeIf { it.isNotEmpty() }, ranked = order == "popular")
+        }.getOrNull()
+        if (res != null && res.items.isNotEmpty()) return res
+        val g = genrePage(slug, page)
+        var l = g.items
+        if (type.isNotEmpty()) l = l.filter { it.type.equals(type, true) }
+        if (status == "on") l = l.filter { it.airing }
+        if (status == "done") l = l.filter { !it.airing }
+        return AnimePage(l, g.next)
+    }
+
     // ---------------------------------------------------------------- Jadwal
 
     private suspend fun fetchFullSchedule(force: Boolean): Map<Int, List<ScheduleItem>> {

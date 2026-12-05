@@ -481,6 +481,14 @@ object SamehadakuSource : VideoSource {
         return AnimePage(if (type.isEmpty()) shown else shown.filter { it.type.equals(type, true) }, hasNextPage(doc, items.size, p))
     }
 
+    override suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
+        val statusArg = when (status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
+        val res = genreBrowse(slug, page, statusArg, type, orderOf(sort.ifEmpty { "popular" }))
+        return AnimePage(if (type.isEmpty()) res.items else res.items.filter { it.type.equals(type, true) }, res.next)
+    }
+
+    override fun cleanGenreResults(items: List<Anime>): List<Anime> = cleanResults(items)
+
     // ---------------------------------------------------------------- Jadwal
 
     private val DAY_ARG = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")

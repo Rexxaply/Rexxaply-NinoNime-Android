@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,7 @@ internal object SearchStore {
     val query = mutableStateMapOf<ContentCategory, String>()
     val type = mutableStateMapOf<ContentCategory, String>()
     val status = mutableStateMapOf<ContentCategory, String>()   // "" semua | on | done
+    val genres = mutableStateMapOf<ContentCategory, List<String>>()   // 0..2 slug genre per section (irisan)
     val sort = mutableStateMapOf<ContentCategory, String>()     // update | latest | popular | title | titlereverse
     // false = daftar kartu, true = grid sampul saja; diingat walau aplikasi ditutup
     var grid by mutableStateOf(com.ninonime.app.data.Supa.prefs().getBoolean("cari_grid", false))
@@ -99,9 +101,9 @@ private val STATUS_OPTS = listOf("" to "Semua", "on" to "Ongoing", "done" to "Co
 private val SORT_OPTS = listOf("update" to "Update", "latest" to "Terbaru", "popular" to "Populer", "title" to "A-Z", "titlereverse" to "Z-A")
 private val PickRed = Color(0xFFE11D48)
 
-private class SearchKey(val cat: ContentCategory, val q: String, val type: String, val status: String, val sort: String) {
-    override fun equals(other: Any?) = other is SearchKey && other.cat == cat && other.q == q && other.type == type && other.status == status && other.sort == sort
-    override fun hashCode() = (((cat.hashCode() * 31 + q.hashCode()) * 31 + type.hashCode()) * 31 + status.hashCode()) * 31 + sort.hashCode()
+private class SearchKey(val cat: ContentCategory, val q: String, val type: String, val status: String, val sort: String, val genres: List<String> = emptyList()) {
+    override fun equals(other: Any?) = other is SearchKey && other.cat == cat && other.q == q && other.type == type && other.status == status && other.sort == sort && other.genres == genres
+    override fun hashCode() = ((((cat.hashCode() * 31 + q.hashCode()) * 31 + type.hashCode()) * 31 + status.hashCode()) * 31 + sort.hashCode()) * 31 + genres.hashCode()
 }
 
 /**
@@ -120,7 +122,10 @@ fun CariScreen() {
     val status = SearchStore.status[cat].orEmpty().let { v -> if (STATUS_OPTS.any { it.first == v }) v else "" }
     val sort = SearchStore.sort[cat].orEmpty().let { v -> if (SORT_OPTS.any { it.first == v }) v else DEFAULT_SORT }
     var filterOpen by remember { mutableStateOf(false) }
-    val key = SearchKey(cat, applied, type, status, sort)
+    var genreOpen by remember { mutableStateOf(false) }
+    val genres = com.ninonime.app.data.source.GenreLogic.normalize(SearchStore.genres[cat].orEmpty())
+    val genreNames = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(cat == ContentCategory.DONGHUA).toMap() }
+    val key = SearchKey(cat, applied, type, status, sort, genres)
 
     val saved = remember(key) { SearchStore.mem[key] }
     var items by remember(key) { mutableStateOf<List<Anime>?>(saved?.items) }
@@ -134,7 +139,7 @@ fun CariScreen() {
     LaunchedEffect(key, reload) {
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
-        runCatching { com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, 1) }
+        runCatching { com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, 1) }
             .onSuccess { items = it.items; hasNext = it.next && it.items.isNotEmpty(); page = 1; SearchStore.mem[key] = SearchStore.Mem(it.items, 1, it.next) }
             .onFailure { failed = true }
     }
@@ -146,7 +151,7 @@ fun CariScreen() {
         more = true; moreFailed = false
         scope.launch {
             try {
-                val r = com.ninonime.app.data.source.SourceRegistry.searchFiltered(cat, applied, type, status, sort, page + 1)
+                val r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, page + 1)
                 val fresh = r.items.filter { n -> items.orEmpty().none { it.id == n.id } }
                 items = items.orEmpty() + fresh
                 // halaman berikutnya yang tidak menambah item baru = sudah habis (tombol "Muat lagi" disembunyikan)
@@ -172,7 +177,19 @@ fun CariScreen() {
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                  MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                      MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
+                      val label = com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)
+                      Text(
+                          label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = if (genres.isNotEmpty()) Color.White else Nn.Soft,
+                          modifier = Modifier.clip(CircleShape).background(if (genres.isNotEmpty()) PickRed else Nn.S1)
+                              .border(1.dp, if (genres.isNotEmpty()) PickRed else Nn.Line, CircleShape).clickable { genreOpen = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                      )
+                      if (genres.size == 2) Icon(
+                          NnIcons.get("x", 2f), "Hapus genre", tint = Nn.Soft,
+                          modifier = Modifier.size(28.dp).clip(CircleShape).background(Nn.S1).clickable { SearchStore.genres[cat] = emptyList() }.padding(6.dp),
+                      )
+                  }
               }
               // filter lengkap: Status Penayangan + Tipe + Urutkan (Terapkan / Reset)
               val filterActive = status.isNotEmpty() || type.isNotEmpty() || sort != DEFAULT_SORT
@@ -187,6 +204,10 @@ fun CariScreen() {
               ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
             }
         }
+        if (genreOpen) GenreSheet(
+            cat, genres, onClose = { genreOpen = false },
+            onChange = { SearchStore.genres[cat] = it },
+        )
         if (filterOpen) SearchFilterSheet(
             cat, type, status, sort, onClose = { filterOpen = false },
             onApply = { t, st, so -> SearchStore.type[cat] = t; SearchStore.status[cat] = st; SearchStore.sort[cat] = so; filterOpen = false },
@@ -234,7 +255,7 @@ fun CariScreen() {
                 CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
             }
             l.isEmpty() -> Text(
-                if (applied.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",
+                if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
@@ -350,3 +371,50 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
         }
     }
 }
+
+/** Lembar pilih genre (maks. [com.ninonime.app.data.source.GenreLogic.MAX]); daftar mengikuti tab Anime/Donghua dan tak pernah memuat genre 18+. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: () -> Unit, onChange: (List<String>) -> Unit) {
+    val all = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(cat == ContentCategory.DONGHUA) }
+    val max = com.ninonime.app.data.source.GenreLogic.MAX
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Genre ${cat.label().replaceFirstChar { it.uppercase() }}", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text("Maks. $max genre (${selected.size}/$max)", fontSize = 12.5.sp, color = if (selected.size >= max) Nn.Gold else Nn.Mu)
+            }
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 14.dp).height(300.dp).verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                all.forEach { (slug, name) ->
+                    val on = slug in selected
+                    val blocked = !on && selected.size >= max
+                    Text(
+                        name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        color = if (blocked) Color(0xFF6B7186) else Color.White,
+                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D))
+                            .then(if (blocked) Modifier else Modifier.clickable { onChange(com.ninonime.app.data.source.GenreLogic.toggle(selected, slug)) })
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { onChange(emptyList()) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                Box(
+                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(PickRed).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Selesai", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+            }
+        }
+    }
+}
+

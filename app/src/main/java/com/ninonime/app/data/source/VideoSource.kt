@@ -93,6 +93,54 @@ interface VideoSource {
         return AnimePage(l, res.next)
     }
 
+    /** Satu halaman daftar per genre ([slug]) + saringan status/jenis/urutan. Bawaan: [getByGenre] disaring di aplikasi; sumber boleh menimpa. */
+    suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
+        var l = getByGenre(slug, page)
+        if (type.isNotEmpty()) l = l.filter { it.type.equals(type, true) }
+        if (status == "on") l = l.filter { it.airing }
+        if (status == "done") l = l.filter { !it.airing }
+        return AnimePage(l, l.isNotEmpty())
+    }
+
+    /** Pembersihan akhir hasil genre (deduplikasi judul + buang 404). Sumber boleh menimpa dengan penyaringnya sendiri. */
+    fun cleanGenreResults(items: List<Anime>): List<Anime> =
+        com.ninonime.app.data.source.samehadaku.SearchLogic.dedupeByTitle(items, { it.title }, { it.sourceKey }, { if (it.eps != null) 1 else 0 }, { false })
+
+    /**
+     * Cari/daftar dengan 1-2 genre (irisan). Tanpa kata kunci: daftar per genre pertama (server), genre kedua diiris lewat genre kartu
+     * (kartu tanpa genre -> kunci daftar genre kedua, di-cache); dengan kata kunci: hasil pencarian disaring genre. Tanpa permintaan per kartu.
+     */
+    suspend fun searchGenres(query: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage {
+        val sel = com.ninonime.app.data.source.GenreLogic.normalize(genres)
+        if (sel.isEmpty()) return searchFiltered(query, type, status, sort, page)
+        val q = query.trim()
+        val pages = com.ninonime.app.data.source.GenreLogic.window(page, sel.size, q.isNotEmpty())
+        val parts = kotlinx.coroutines.coroutineScope {
+            pages.map { p ->
+                kotlinx.coroutines.async {
+                    runCatching { if (q.isEmpty()) genreListPage(sel[0], type, status, sort, p) else searchFiltered(q, type, status, sort, p) }
+                        .getOrElse { if (p == pages.first) throw it else AnimePage(emptyList(), false) }
+                }
+            }.map { it.await() }
+        }
+        val all = parts.flatMap { it.items }.distinctBy { it.sourceKey.ifEmpty { it.id.toString() } }
+        val unverified = if (q.isEmpty()) sel.drop(1) else sel
+        val keySets = if (all.any { it.genres.isEmpty() }) unverified.associateWith { genreKeys(it, sort) } else emptyMap()
+        val picked = com.ninonime.app.data.source.GenreLogic.intersect(all, sel, { it.genres }, { it.sourceKey }, unverified, keySets)
+        return AnimePage(cleanGenreResults(picked), parts.last().next)
+    }
+
+    private suspend fun genreKeys(slug: String, sort: String): Set<String> {
+        val ck = "$sourceId|$slug"
+        GENRE_KEY_CACHE[ck]?.takeIf { System.currentTimeMillis() - it.first < 600_000 }?.let { return it.second }
+        val set = kotlinx.coroutines.coroutineScope {
+            (1..4).map { p -> kotlinx.coroutines.async { runCatching { genreListPage(slug, "", "", sort, p).items }.getOrDefault(emptyList()) } }
+                .flatMap { it.await() }.map { it.sourceKey }.toSet()
+        }
+        GENRE_KEY_CACHE[ck] = System.currentTimeMillis() to set
+        return set
+    }
+
     /**
      * Jadwal seminggu dalam hari WIB 0 (Minggu)..6 + [DITUNDA], hari-hari di [order] dulu; [onDay] dipanggil tiap hari selesai.
      * Bawaan: dari [getSchedule] (hari Senin..Minggu → indeks WIB).
@@ -120,3 +168,5 @@ interface VideoSource {
         fun wibOf(d: DayOfWeek): Int = d.value % 7
     }
 }
+
+private val GENRE_KEY_CACHE = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Set<String>>>()
