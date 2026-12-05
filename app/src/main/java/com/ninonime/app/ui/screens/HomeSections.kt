@@ -337,7 +337,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
             Box(Modifier.fillMaxSize()) {
                 com.ninonime.app.ui.common.HdCoverImage(
                     a.cover, a.title, maxW = (stepPx * CARD_ZOOM * 1.08f).roundToInt(),
-                    Modifier.fillMaxSize().graphicsLayer {
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
                         translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
                         val z = zoom.value
                         scaleX = z; scaleY = z
