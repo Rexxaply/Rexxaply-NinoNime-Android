@@ -321,7 +321,7 @@ private fun HotCard(page: Int, rank: Int, a: Anime, pager: PagerState, cw: Dp, f
                 .border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
             Box(Modifier.fillMaxSize()) {
-                CoverImage(
+                com.ninonime.app.ui.common.HdCoverImage(
                     a.cover, a.title,
                     Modifier.fillMaxSize().graphicsLayer {
                         translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx

@@ -11,6 +11,8 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import com.ninonime.app.R
 import android.graphics.drawable.BitmapDrawable
 import android.text.Layout
 import android.text.StaticLayout
@@ -85,6 +87,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -162,18 +165,34 @@ private class ImageLayer(bitmap: Bitmap, fit: Float) : Layer() {
     }
 }
 
-/** Huruf pilihan untuk teks. */
-private val FONTS = listOf(
-    "Tebal" to Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD),
-    "Meme" to Typeface.create("sans-serif-condensed", Typeface.BOLD),
-    "Klasik" to Typeface.create(Typeface.SERIF, Typeface.BOLD),
-    "Mesin" to Typeface.create(Typeface.MONOSPACE, Typeface.BOLD),
-    "Tulisan" to Typeface.create("cursive", Typeface.BOLD),
+/**
+ * Huruf pilihan untuk teks. File font DISERTAKAN di aplikasi (res/font, lisensi OFL), jadi tampilannya sama di semua HP dan
+ * pratinjau berganti benar-benar. "Meme" = Anton, font yang sama dengan stiker meme Rexxa Bot (putih bergaris hitam).
+ */
+private class FontDef(val name: String, val res: Int)
+private val FONT_DEFS = listOf(
+    FontDef("Tebal", R.font.poppins_bold), FontDef("Meme", R.font.anton_regular), FontDef("Klasik", R.font.abril_fatface),
+    FontDef("Mesin", R.font.space_mono_bold), FontDef("Tulisan", R.font.pacifico), FontDef("Komik", R.font.bangers),
+    FontDef("Bebas", R.font.bebas_neue), FontDef("Spidol", R.font.permanent_marker), FontDef("Lobster", R.font.lobster),
 )
+private object StickerFonts {
+    private var app: android.content.Context? = null
+    private val cache = HashMap<Int, Typeface>()
+    fun init(c: android.content.Context) { app = c.applicationContext }
+    fun typeface(i: Int): Typeface {
+        val k = i.coerceIn(0, FONT_DEFS.lastIndex)
+        cache[k]?.let { return it }
+        val t = app?.let { runCatching { ResourcesCompat.getFont(it, FONT_DEFS[k].res) }.getOrNull() } ?: return Typeface.DEFAULT_BOLD
+        cache[k] = t
+        return t
+    }
+    val families: List<FontFamily> by lazy { FONT_DEFS.map { FontFamily(Font(it.res)) } }
+}
 private val STYLES = listOf("Polos", "Latar", "Garis")
 
 /** Teks; diukur sekali pada kanvas acuan 1000 px lalu diskalakan. [style]: 0 polos, 1 berlatar, 2 bergaris tepi. */
-private class TextLayer(text: String, color: Int, font: Int, style: Int) : Layer() {
+/** [outColor] 0 = warna garis otomatis (kontras dengan huruf); [outW] = tebal garis pada kanvas acuan 1000 px (0 = tanpa garis). */
+private class TextLayer(text: String, color: Int, font: Int, style: Int, outColor: Int = 0, outW: Float = 14f) : Layer() {
     var text by mutableStateOf(text)
         private set
     var color by mutableIntStateOf(color)
@@ -181,6 +200,10 @@ private class TextLayer(text: String, color: Int, font: Int, style: Int) : Layer
     var font by mutableIntStateOf(font)
         private set
     var style by mutableIntStateOf(style)
+        private set
+    var outColor by mutableIntStateOf(outColor)
+        private set
+    var outW by mutableFloatStateOf(outW)
         private set
     private var fill: StaticLayout? = null
     private var outline: StaticLayout? = null
@@ -191,8 +214,8 @@ private class TextLayer(text: String, color: Int, font: Int, style: Int) : Layer
 
     init { build() }
 
-    fun set(text: String, color: Int, font: Int, style: Int) {
-        this.text = text; this.color = color; this.font = font; this.style = style; build()
+    fun set(text: String, color: Int, font: Int, style: Int, outColor: Int = this.outColor, outW: Float = this.outW) {
+        this.text = text; this.color = color; this.font = font; this.style = style; this.outColor = outColor; this.outW = outW; build()
     }
 
     /** Warna teks di atas latar: hitam untuk latar terang, putih untuk latar gelap. */
@@ -203,27 +226,27 @@ private class TextLayer(text: String, color: Int, font: Int, style: Int) : Layer
 
     private fun build() {
         val boxed = style == 1
-        val outlined = style == 2
+        val outlined = style == 2 && outW > 0.5f
         val ink = color
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = 92f
-        p.typeface = FONTS[font].second
+        p.typeface = StickerFonts.typeface(font)
         p.color = if (boxed) onBg(ink) else ink
         val width = (text.split('\n').maxOf { p.measureText(it) } + 4f).coerceIn(10f, 860f).toInt()
         fill = StaticLayout.Builder.obtain(text, 0, text.length, p, width).setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build()
         outline = if (outlined) {
             val o = TextPaint(p)
             o.style = Paint.Style.STROKE
-            o.strokeWidth = 14f
+            o.strokeWidth = outW
             o.strokeJoin = Paint.Join.ROUND
-            o.color = onBg(ink)
+            o.color = if (outColor != 0) outColor else onBg(ink)
             StaticLayout.Builder.obtain(text, 0, text.length, o, width).setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build()
         } else null
         lw = width.toFloat(); lh = fill!!.height.toFloat()
         version++
     }
 
-    private val pad get() = if (style == 1) 34f else 12f
+    private val pad get() = if (style == 1) 34f else if (style == 2) maxOf(12f, outW / 2f + 6f) else 12f
     override val bw get() = (lw + pad * 2) / 1000f
     override val bh get() = (lh + pad * 2) / 1000f
 
@@ -277,7 +300,7 @@ private sealed class Op {
     class Moved(val e: Element, val from: Int) : Op()
     class Replaced(val layer: ImageLayer, val old: Bitmap) : Op()
     class Corner(val layer: ImageLayer, val old: Float) : Op()
-    class Edited(val layer: TextLayer, val text: String, val color: Int, val font: Int, val style: Int) : Op()
+    class Edited(val layer: TextLayer, val text: String, val color: Int, val font: Int, val style: Int, val outColor: Int, val outW: Float) : Op()
 }
 
 /** Gambar semua elemen ke kanvas bersisi [s] px. Penghapus memakai CLEAR di dalam lapisan terpisah. */
@@ -400,7 +423,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
             is Op.Moved -> { elements.remove(op.e); elements.add(op.from.coerceIn(0, elements.size), op.e) }
             is Op.Replaced -> op.layer.bitmap = op.old
             is Op.Corner -> op.layer.corner = op.old
-            is Op.Edited -> op.layer.set(op.text, op.color, op.font, op.style)
+            is Op.Edited -> op.layer.set(op.text, op.color, op.font, op.style, op.outColor, op.outW)
         }
     }
 
@@ -622,11 +645,11 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
     if (newText || editingText != null) {
         val l = editingText
         TextSheet(
-            init = l?.let { TextDraft(it.text, Color(it.color), it.font, it.style) } ?: TextDraft("", Color.White, 0, 1),
+            init = l?.let { TextDraft(it.text, Color(it.color), it.font, it.style, it.outColor, it.outW) } ?: TextDraft("", Color.White, 0, 1, 0, 14f),
             onDone = { d ->
                 if (d.text.isNotBlank()) {
-                    if (l == null) add(TextLayer(d.text.trim(), d.color.toArgb(), d.font, d.style).apply { cy = 0.2f })
-                    else { history.add(Op.Edited(l, l.text, l.color, l.font, l.style)); l.set(d.text.trim(), d.color.toArgb(), d.font, d.style) }
+                    if (l == null) add(TextLayer(d.text.trim(), d.color.toArgb(), d.font, d.style, d.outColor, d.outW).apply { cy = 0.2f })
+                    else { history.add(Op.Edited(l, l.text, l.color, l.font, l.style, l.outColor, l.outW)); l.set(d.text.trim(), d.color.toArgb(), d.font, d.style, d.outColor, d.outW) }
                 }
                 newText = false; editingText = null
             },
@@ -688,7 +711,7 @@ private fun encode(elements: List<Element>, shape: Shape): ByteArray? {
     return null
 }
 
-private class TextDraft(val text: String, val color: Color, val font: Int, val style: Int)
+private class TextDraft(val text: String, val color: Color, val font: Int, val style: Int, val outColor: Int, val outW: Float)
 
 /** Lembar penulis teks: huruf, gaya (polos/latar/garis), warna. Pratinjau langsung memakai huruf & warnanya. */
 @Composable
@@ -697,6 +720,10 @@ private fun TextSheet(init: TextDraft, onDone: (TextDraft) -> Unit, onCancel: ()
     var color by remember { mutableStateOf(init.color) }
     var font by remember { mutableIntStateOf(init.font) }
     var style by remember { mutableIntStateOf(init.style) }
+    var outColor by remember { mutableIntStateOf(init.outColor) }
+    var outW by remember { mutableFloatStateOf(init.outW) }
+    val ctx = LocalContext.current
+    remember { StickerFonts.init(ctx) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -706,37 +733,63 @@ private fun TextSheet(init: TextDraft, onDone: (TextDraft) -> Unit, onCancel: ()
                 Spacer(Modifier.weight(1f))
                 Text(
                     "Selesai", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                    modifier = Modifier.clip(CircleShape).background(Nn.Red).clickable { onDone(TextDraft(text, color, font, style)) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                    modifier = Modifier.clip(CircleShape).background(Nn.Red).clickable { onDone(TextDraft(text, color, font, style, outColor, outW)) }.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val bg = style == 1
                 val lum = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
                 val fg = if (bg) (if (lum > 0.59f) Color.Black else Color.White) else color
+                val fam = StickerFonts.families[font.coerceIn(0, FONT_DEFS.lastIndex)]
+                val outCol = if (outColor != 0) Color(outColor) else if (lum > 0.59f) Color.Black else Color.White
+                val outPx = with(androidx.compose.ui.platform.LocalDensity.current) { (outW * 30f / 92f).sp.toPx() }
                 BasicTextField(
                     value = text, onValueChange = { if (it.length <= 80) text = it },
-                    textStyle = TextStyle(fontFamily = FontFamily(FONTS[font].second), fontSize = 30.sp, color = fg, textAlign = TextAlign.Center),
+                    textStyle = TextStyle(fontFamily = fam, fontWeight = FontWeight.Normal, fontSize = 30.sp, color = fg, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(Nn.Gold),
                     modifier = Modifier.focusRequester(focus)
                         .then(if (bg) Modifier.clip(RoundedCornerShape(12.dp)).background(color) else Modifier)
-                        .then(if (style == 2) Modifier.border(1.dp, Nn.Line, RoundedCornerShape(12.dp)) else Modifier)
+                        .then(if (style == 2 && outW <= 0.5f) Modifier.border(1.dp, Nn.Line, RoundedCornerShape(12.dp)) else Modifier)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.Center) {
-                            if (text.isEmpty()) Text("Tulis teks", fontSize = 30.sp, color = fg.copy(alpha = 0.45f), fontFamily = FontFamily(FONTS[font].second))
+                            // garis tepi: salinan teks bergaris di belakang huruf, persis seperti yang digambar ke stiker
+                            if (style == 2 && outW > 0.5f && text.isNotEmpty()) Text(
+                                text, color = outCol, fontFamily = fam, fontWeight = FontWeight.Normal, fontSize = 30.sp, textAlign = TextAlign.Center,
+                                style = TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = outPx, join = androidx.compose.ui.graphics.StrokeJoin.Round)),
+                            )
+                            if (text.isEmpty()) Text("Tulis teks", fontSize = 30.sp, color = fg.copy(alpha = 0.45f), fontFamily = fam, fontWeight = FontWeight.Normal)
                             inner()
                         }
                     },
                 )
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FONTS.forEachIndexed { i, (name, tf) ->
-                    Pill(name, font == i, FontFamily(tf)) { font = i }
+                FONT_DEFS.forEachIndexed { i, f ->
+                    Pill(f.name, font == i, StickerFonts.families[i]) { font = i }
                 }
             }
             Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 STYLES.forEachIndexed { i, name -> Pill(name, style == i, null) { style = i } }
             }
+            // garis tepi sendiri: warna (atau otomatis) dan tebalnya
+            if (style == 2) {
+                Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Garis", fontSize = 12.sp, color = Nn.Mu)
+                    Pill("Otomatis", outColor == 0, null) { outColor = 0 }
+                    ColorBar(if (outColor != 0) Color(outColor) else if (0.299f * color.red + 0.587f * color.green + 0.114f * color.blue > 0.59f) Color.Black else Color.White,
+                        { outColor = it.toArgb() }, Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Tebal garis", fontSize = 12.sp, color = Nn.Mu)
+                    Slider(
+                        outW, { outW = it }, valueRange = 0f..30f, modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
+                    )
+                    Text(if (outW <= 0.5f) "Mati" else "${outW.toInt()}", fontSize = 12.sp, color = Nn.Mu)
+                }
+            }
+            Text("Warna huruf", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 2.dp))
             ColorBar(color, { color = it }, Modifier.padding(bottom = 6.dp))
         }
     }
@@ -745,7 +798,7 @@ private fun TextSheet(init: TextDraft, onDone: (TextDraft) -> Unit, onCancel: ()
 @Composable
 private fun Pill(label: String, on: Boolean, family: FontFamily?, onClick: () -> Unit) {
     Text(
-        label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = family, color = if (on) Color.White else Nn.Mu,
+        label, fontSize = 13.sp, fontWeight = if (family != null) FontWeight.Normal else FontWeight.SemiBold, fontFamily = family, color = if (on) Color.White else Nn.Mu,
         modifier = Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, CircleShape)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
     )

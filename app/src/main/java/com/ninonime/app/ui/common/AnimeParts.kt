@@ -17,6 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +58,24 @@ fun CoverImage(url: String, title: String, modifier: Modifier = Modifier) {
     else Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
         Text(title.trim().take(1).uppercase().ifEmpty { "?" }, color = Nn.Mu, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
     }
+}
+
+/**
+ * Sampul resolusi tinggi untuk kartu besar: mencoba versi asli/besar ([hdCoverUrl]) dengan ukuran decode sampai 900×1280 dan
+ * filter kualitas tinggi (sampul diperbesar/zoom di carousel). Bila versi besar gagal dimuat, otomatis kembali ke URL asli.
+ */
+@Composable
+fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier) {
+    if (BuildConfig.DEMO_DATA || url.isBlank()) { CoverImage(url, title, modifier); return }
+    val hd = remember(url) { com.ninonime.app.data.source.hdCoverUrl(url) }
+    var useHd by remember(url) { mutableStateOf(hd != url) }
+    val req = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+        .data(if (useHd) hd else url).size(coil.size.Size(900, 1280)).crossfade(false).build()
+    AsyncImage(
+        req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+        onError = { if (useHd) useHd = false },
+    )
 }
 
 /** Foto profil pengguna: selalu memuat URL aslinya (tidak ikut diganti sampul demo pada build DEMO_DATA). */
