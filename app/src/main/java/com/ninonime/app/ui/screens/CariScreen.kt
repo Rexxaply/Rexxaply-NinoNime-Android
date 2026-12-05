@@ -201,6 +201,11 @@ fun CariScreen() {
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
         val lState = androidx.compose.foundation.lazy.rememberLazyListState(p0.first, p0.second)
+        // mulai menggulir hasil → keyboard tertutup supaya daftar terlihat lega
+        val dismissKb = com.ninonime.app.ui.common.rememberKeyboardDismiss()
+        LaunchedEffect(gState, lState) {
+            androidx.compose.runtime.snapshotFlow { gState.isScrollInProgress || lState.isScrollInProgress }.collect { if (it) dismissKb() }
+        }
         androidx.compose.runtime.DisposableEffect(key) {
             onDispose {
                 SearchStore.pos[key] = if (SearchStore.grid) gState.firstVisibleItemIndex to gState.firstVisibleItemScrollOffset

@@ -119,6 +119,7 @@ import android.net.Uri
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.theme.NinoNimeTheme
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.common.dismissKeyboardOnTap
 
 class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
@@ -276,7 +277,7 @@ fun App() {
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val side = NavPrefs.side(com.ninonime.app.ui.nav.isTablet())
-    Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll)) {
+    Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll).dismissKeyboardOnTap()) {
         // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
         if (!intro || introReady) {
             val pushId = com.ninonime.app.data.PushOpen.anime.intValue

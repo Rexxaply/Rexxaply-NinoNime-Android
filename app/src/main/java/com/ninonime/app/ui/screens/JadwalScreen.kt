@@ -59,6 +59,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.AIR_WINDOW_MS
@@ -114,6 +117,9 @@ internal object ScheduleStore {
 }
 
 /** Satu baris pada daftar seminggu. [day] = hari (Minggu = 0) pemilik baris, dipakai menentukan chip yang menyala. */
+private const val TOP_KEY = "jadwal_top"
+private const val STICKY_KEY = "jadwal_sticky"
+
 private sealed class Row_(val key: String, val day: Int) {
     class Head(day: Int, val count: Int?) : Row_("h$day", day)
     class Loading(day: Int) : Row_("l$day", day)
@@ -206,6 +212,8 @@ fun JadwalScreen() {
         }
     }
     val headIndex = remember(rows) { rows.withIndex().filter { it.value is Row_.Head }.associate { it.value.day to it.index } }
+    // indeks LazyColumn: 0 = kepala (judul/saringan/catatan), 1 = bilah hari yang menempel, lalu baris jadwal; Senin langsung ke puncak (kepala ikut terlihat)
+    fun jumpIndex(d: Int): Int? = headIndex[d]?.let { if (it == 0) 0 else it + 2 }
 
     val list = rememberLazyListState(ScheduleStore.index, ScheduleStore.offset)
     LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { ScheduleStore.index = it.first; ScheduleStore.offset = it.second } }
@@ -214,18 +222,27 @@ fun JadwalScreen() {
     LaunchedEffect(headIndex.size, todayLoaded) {
         if (!ScheduleStore.scrolled && todayLoaded) {
             ScheduleStore.scrolled = true
-            headIndex[today]?.let { list.scrollToItem(it) }
+            jumpIndex(today)?.let { list.scrollToItem(it) }
         }
     }
     var jumping by remember { mutableStateOf<Int?>(null) }
     var scrollToken by remember { mutableIntStateOf(0) }
     var jumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pinned by remember { mutableStateOf<Int?>(null) }          // hari yang baru diketuk di bilah; dilepas begitu pengguna menggulir sendiri
-    // hari yang terlihat = hari pemilik baris teratas; sudah mentok di dasar → hari terakhir (Minggu), walau bagiannya pendek dan judul Sabtu masih di atas
+    // hari yang terlihat = hari pemilik baris pertama di bawah bilah yang menempel. Judul hari di daftar setinggi bilah itu sendiri, jadi begitu judul
+    // tepat tertutup bilah, bilah sudah menampilkan hari yang sama (serah-terima mulus); selama judul masih menyembul, bilah masih memegang hari sebelumnya.
     val viewDay by remember(rows, lastDay) {
         derivedStateOf {
-            if (list.firstVisibleItemIndex > 0 && !list.canScrollForward) lastDay
-            else rows.getOrNull(list.firstVisibleItemIndex)?.day ?: today
+            val vis = list.layoutInfo.visibleItemsInfo
+            val st = vis.firstOrNull { it.key == STICKY_KEY }
+            if (st != null && vis.any { it.index >= 2 } && !list.canScrollForward && list.canScrollBackward) lastDay
+            else {
+                val bottom = if (st == null) 0 else maxOf(0, st.offset) + st.size
+                val c = vis.firstOrNull { it.index >= 2 && it.offset + it.size > bottom }
+                val i = (c?.index ?: 2) - 2
+                val r = rows.getOrNull(i)
+                if (r is Row_.Head && i > 0) rows[i - 1].day else r?.day ?: today
+            }
         }
     }
     // jari mulai menggeser: batalkan lompatan, lepas kunci sorotan seketika
@@ -242,15 +259,17 @@ fun JadwalScreen() {
         if (prevMode != (only to listShown)) {
             prevMode = only to listShown
             pinned = null
-            if (listShown) headIndex[today]?.let { list.scrollToItem(it) }
+            if (listShown) jumpIndex(today)?.let { list.scrollToItem(it) }
         }
     }
     val todayAt = headIndex[today] ?: 0
+    var stickyPx by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val open = LocalOpenAnime.current
 
     fun goDay(d: Int) {
         if (!listShown) return
-        val i = headIndex[d] ?: return
+        val i = jumpIndex(d) ?: return
         jumpJob?.cancel()
         val token = ++scrollToken
         jumpJob = scope.launch {
@@ -263,9 +282,9 @@ fun JadwalScreen() {
     // tablet / layar lebar (>= 600dp) atau landscape: kepala dan bilah hari diringkas supaya daftar jadwal lebih lega; HP portrait tetap
     val cfg = LocalConfiguration.current
     val compact = cfg.screenWidthDp >= 600 || cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            // ---- kepala: judul + Semua/Tersimpan, lalu bilah hari ----
+    // kepala (ikut tergulung): judul + Semua/Tersimpan, saringan jenis, catatan berjalan
+    val headerBlock: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = if (compact) 6.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 22.sp else 26.sp, lineHeight = if (compact) 26.sp else 30.sp), modifier = Modifier.weight(1f))
                 // layar lebar: saringan jenis ikut satu baris dengan judul (hemat satu baris tinggi)
@@ -279,7 +298,6 @@ fun JadwalScreen() {
                     MorphChips(listOf("false" to "Semua", "true" to "Tersimpan"), only.toString(), plain = true) { ScheduleStore.onlySaved = it == "true" }
                 }
             }
-            // saringan jenis: Semua / Anime / Donghua
             if (!compact) Box(Modifier.padding(start = 20.dp, top = 10.dp).clip(CircleShape).background(Nn.S1).padding(3.dp)) {
                 MorphChips(listOf("all" to "Semua", "anime" to "Anime", "donghua" to "Donghua"), kind, plain = true) { ScheduleStore.saveKind(it) }
             }
@@ -289,37 +307,70 @@ fun JadwalScreen() {
                 fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (compact) 2.dp else 4.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, velocity = 28.dp),
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f), compact) { goDay(d) }
-                if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f), compact) { goDay(DITUNDA) }
-            }
             ScheduleStore.notice?.let { msg ->
                 Text(
                     msg, fontSize = 12.sp, color = Nn.Soft, maxLines = 2,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S1)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S1)
                         .clickable { ScheduleStore.notice = null }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
+        }
+    }
+    val dayBar: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f), compact) { goDay(d) }
+            if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f), compact) { goDay(DITUNDA) }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        // daftar dimulai di bawah bilah status; kepala yang tergulung keluar terpotong rapi di tepi itu
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             when {
-                only && ScheduleStore.savedFailed -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Daftar tersimpan belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    NnButton("Coba lagi", { ScheduleStore.savedFailed = false; ScheduleStore.savedIds = null; reload++ }, primary = false)
+                only && ScheduleStore.savedFailed -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    headerBlock(); dayBar()
+                    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Daftar tersimpan belum bisa dimuat.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        NnButton("Coba lagi", { ScheduleStore.savedFailed = false; ScheduleStore.savedIds = null; reload++ }, primary = false)
+                    }
                 }
-                only && saved != null && saved.isEmpty() -> Text(
-                    "Belum ada anime tersimpan. Ketuk Simpan di halaman Info, nanti jadwalnya muncul di sini.", color = Nn.Mu, fontSize = 13.sp,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
-                )
-                only && saved == null -> Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                only && saved != null && saved.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    headerBlock(); dayBar()
+                    Text(
+                        "Belum ada anime tersimpan. Ketuk Simpan di halaman Info, nanti jadwalnya muncul di sini.", color = Nn.Mu, fontSize = 13.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
+                    )
+                }
+                only && saved == null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    headerBlock(); dayBar()
+                    Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                    }
                 }
                 else -> PullToRefreshBox(
                     isRefreshing = refreshing,
                     onRefresh = { scope.launch { refreshing = true; load(ScheduleSources.all, force = true); refreshing = false } },
                     modifier = Modifier.fillMaxSize(),
                 ) { LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
+                    // ikut tergulung naik
+                    item(key = TOP_KEY) { headerBlock() }
+                    // menempel: bilah hari + garis merah + judul hari aktif, latar solid supaya daftar di belakangnya tidak tembus
+                    stickyHeader(key = STICKY_KEY) {
+                        Column(Modifier.fillMaxWidth().background(Nn.Bg).onSizeChanged { stickyPx = it.height }) {
+                            dayBar()
+                            val hr = rows.firstOrNull { it is Row_.Head && it.day == viewDay } as? Row_.Head
+                            DayHead(viewDay, dates[viewDay]?.dayOfMonth ?: 0, dates[viewDay]?.monthValue ?: 1, hr?.count, viewDay == today)
+                        }
+                    }
                     rows.forEach { r ->
                         when (r) {
-                            is Row_.Head -> stickyHeader(key = r.key) { DayHead(r.day, dates[r.day]?.dayOfMonth ?: 0, dates[r.day]?.monthValue ?: 1, r.count, r.day == today) }
+                            // pemisah hari: setinggi bilah menempel (judul di dasarnya) agar saat sampai di puncak persis menimpa judul di bilah; Senin tanpa pemisah (sudah di bilah)
+                            is Row_.Head -> item(key = r.key) {
+                                if (r === rows.first()) Spacer(Modifier.height(0.dp))
+                                else Box(
+                                    Modifier.fillMaxWidth().then(if (stickyPx > 0) Modifier.height(with(density) { stickyPx.toDp() }) else Modifier),
+                                    contentAlignment = Alignment.BottomStart,
+                                ) { DayHead(r.day, dates[r.day]?.dayOfMonth ?: 0, dates[r.day]?.monthValue ?: 1, r.count, r.day == today) }
+                            }
                             is Row_.Loading -> item(key = r.key) {
                                 Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
@@ -349,7 +400,7 @@ fun JadwalScreen() {
             visible = listShown && sel != today && jumping == null, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp),
         ) {
-            val up = list.firstVisibleItemIndex > todayAt
+            val up = (headIndex[sel] ?: 0) > todayAt
             Row(
                 Modifier.clip(CircleShape).background(Nn.Red).clickable { goDay(today) }.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

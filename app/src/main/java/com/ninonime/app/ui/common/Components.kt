@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,6 +47,26 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.theme.Jakarta
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+
+/** Tutup keyboard & lepas fokus. Dipakai juga saat daftar mulai digulir. */
+@Composable
+fun rememberKeyboardDismiss(): () -> Unit {
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    return {
+        fm.clearFocus()
+        runCatching { (view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0) }
+    }
+}
+
+/**
+ * Ketuk area kosong = tutup keyboard + lepas fokus. Dipasang di wadah paling luar: ketukan yang sudah dipakai anak (kolom teks, tombol, kartu, chip)
+ * sudah dikonsumsi anak itu sehingga tidak sampai ke sini, dan geseran/gulir bukan ketukan, jadi tidak ada yang tertelan.
+ */
+fun Modifier.dismissKeyboardOnTap(): Modifier = composed {
+    val dismiss = rememberKeyboardDismiss()
+    pointerInput(Unit) { detectTapGestures(onTap = { dismiss() }) }
+}
 
 /** Kolom isian bergaya NinoNime: label kecil di atas, kotak gelap membulat, garis emas saat fokus. */
 @Composable
