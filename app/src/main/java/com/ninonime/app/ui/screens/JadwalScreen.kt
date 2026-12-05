@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.AIR_WINDOW_MS
@@ -259,28 +260,38 @@ fun JadwalScreen() {
         }
     }
 
+    // tablet / layar lebar (>= 600dp) atau landscape: kepala dan bilah hari diringkas supaya daftar jadwal lebih lega; HP portrait tetap
+    val cfg = LocalConfiguration.current
+    val compact = cfg.screenWidthDp >= 600 || cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // ---- kepala: judul + Semua/Tersimpan, lalu bilah hari ----
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 30.sp), modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = if (compact) 6.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Jadwal", style = MaterialTheme.typography.headlineSmall.copy(fontSize = if (compact) 22.sp else 26.sp, lineHeight = if (compact) 26.sp else 30.sp), modifier = Modifier.weight(1f))
+                // layar lebar: saringan jenis ikut satu baris dengan judul (hemat satu baris tinggi)
+                if (compact) {
+                    Box(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
+                        MorphChips(listOf("all" to "Semua", "anime" to "Anime", "donghua" to "Donghua"), kind, plain = true) { ScheduleStore.saveKind(it) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 Box(Modifier.clip(CircleShape).background(Nn.S1).padding(3.dp)) {
                     MorphChips(listOf("false" to "Semua", "true" to "Tersimpan"), only.toString(), plain = true) { ScheduleStore.onlySaved = it == "true" }
                 }
             }
             // saringan jenis: Semua / Anime / Donghua
-            Box(Modifier.padding(start = 20.dp, top = 10.dp).clip(CircleShape).background(Nn.S1).padding(3.dp)) {
+            if (!compact) Box(Modifier.padding(start = 20.dp, top = 10.dp).clip(CircleShape).background(Nn.S1).padding(3.dp)) {
                 MorphChips(listOf("all" to "Semua", "anime" to "Anime", "donghua" to "Donghua"), kind, plain = true) { ScheduleStore.saveKind(it) }
             }
             // catatan tipis 1 baris (bergulir pelan karena kalimatnya lebih panjang dari lebar layar)
             Text(
                 "Jadwal merupakan estimasi rilis berdasarkan update minggu lalu dan dapat berubah sewaktu-waktu.",
                 fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, velocity = 28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (compact) 2.dp else 4.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, velocity = 28.dp),
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f)) { goDay(d) }
-                if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f)) { goDay(DITUNDA) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f), compact) { goDay(d) }
+                if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f), compact) { goDay(DITUNDA) }
             }
             ScheduleStore.notice?.let { msg ->
                 Text(
@@ -351,8 +362,22 @@ fun JadwalScreen() {
 }
 
 @Composable
-private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
+    val fg = if (on) Color.White else Nn.Tx
+    if (compact) {
+        // layar lebar: satu baris "Sen 30" (+ titik emas kecil bila hari ini), tinggi ±34dp
+        Row(
+            modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(vertical = 7.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)
+            if (date != null) Text(date.toString(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+            else Icon(NnIcons.get("pause", 2f), null, tint = fg, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+            if (isToday) Box(Modifier.padding(start = 4.dp).size(5.dp).clip(CircleShape).background(if (on) Color.White else Nn.Gold))
+        }
+        return
+    }
     Column(
         modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
