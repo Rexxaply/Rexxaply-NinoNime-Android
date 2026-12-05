@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,9 @@ private fun recapRange(period: String): String {
         else -> { val s = t.minusDays((t.dayOfWeek.value - 1).toLong()); "${s.dayOfMonth} ${s.month.getDisplayName(DateStyle.SHORT, ID)} - ${t.dayOfMonth} ${t.month.getDisplayName(DateStyle.SHORT, ID)} ${t.year}" }
     }
 }
+
+/** Format ringkas tanpa spasi agar muat di 12 kolom grafik tahunan. */
+private fun watchShort(min: Int) = if (min >= 60) "${min / 60}j${min % 60}m" else "${min}m"
 
 private fun watch(min: Int) = if (min >= 60) "${min / 60}j ${min % 60}m" else "${min}m"
 
@@ -178,17 +182,17 @@ private fun RecapChart(r: Exp.Recap) {
     val slots: List<Slot> = when (r.period) {
         "week" -> { val mon = today.minusDays((today.dayOfWeek.value - 1).toLong()); List(7) { i ->
             val v = r.series.getOrNull(i)?.v ?: 0; Slot(v, if (v > 0) watch(v) else null, days[i], "${mon.plusDays(i.toLong()).dayOfMonth}") } }
-        "year" -> List(12) { i -> Slot(r.series.getOrNull(i)?.v ?: 0, null, months[i], null) }
-        else -> r.series.mapIndexed { i, b -> Slot(b.v, null, if (i == 0 || i == r.series.lastIndex) "${i + 1}" else "", null) }
+        "year" -> List(12) { i -> val v = r.series.getOrNull(i)?.v ?: 0; Slot(v, if (v > 0) watchShort(v) else null, months[i], null) }
+        else -> r.series.mapIndexed { i, b -> Slot(b.v, if (b.v > 0) watchShort(b.v) else null, if (i == 0 || i == r.series.lastIndex) "${i + 1}" else "", null) }
     }
     val max = (slots.maxOfOrNull { it.v } ?: 0).coerceAtLeast(1)
-    val chartH = 120
+    val chartH = 56
     val gap = if (slots.size > 14) 2.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().height((chartH + 18).dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
             slots.forEach { s ->
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                    if (s.top != null) Text(s.top, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1, softWrap = false)
+                    if (s.top != null) Text(s.top, Modifier.wrapContentWidth(unbounded = true), fontSize = if (r.period == "week") 10.5.sp else 9.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.height(3.dp))
                     val h = if (s.v > 0) (chartH * s.v / max.toFloat()).coerceAtLeast(8f) else 3f
                     Box(
