@@ -103,6 +103,11 @@ object HomeStore {
     @Volatile var seasonPage: Int = 1
     @Volatile var seasonMore: Boolean = true
     @Volatile var homeScroll: Int = 0
+    /** Posisi gulir Beranda (daftar lazy): item pertama yang terlihat + geserannya. */
+    @Volatile var homeIndex: Int = 0
+    @Volatile var homeOffset: Int = 0
+    /** Beranda sedang digulir: carousel Top 10 menunda geser otomatis supaya tidak berebut frame di HP kelas menengah. */
+    @Volatile var homeScrolling: Boolean = false
 
     var seasonGrid: Boolean
         get() = sp?.getBoolean("season_grid", false) ?: false
