@@ -117,6 +117,7 @@ object WatchHistory {
         val k = key()
         if (loadedFor == k) return
         loadedFor = k
+        if (Supa.session != null) WatchSync.onForeground(force = true)       // akun baru masuk / berganti: ambil riwayat dari perangkat lain
         val raw = Supa.prefs().getString(k, null)
         val root = runCatching { Json.parseToJsonElement(raw.orEmpty()) as? JsonObject }.getOrNull()
         entries = (root?.get("e") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::entryOf) }
@@ -162,8 +163,10 @@ object WatchHistory {
         ensure()
         val e = WatchEntry(a.id, a.title, a.cover, a.category, a.sourceId, episode, posMs, durMs, System.currentTimeMillis(), a.sourceKey)
         entries = (listOf(e) + entries.filter { it.animeId != a.id }).take(MAX)
-        if (finished || (durMs > 0 && posMs >= durMs * 0.9)) watchedEps.getOrPut(a.id) { mutableSetOf() }.add(episode)
+        val epsChanged = (finished || (durMs > 0 && posMs >= durMs * 0.9)) && watchedEps.getOrPut(a.id) { mutableSetOf() }.add(episode)
         save()
+        WatchSync.touch(a.id, epsChanged)       // sinkron antar perangkat: dikumpulkan & dikirim tertunda (lihat WatchSync)
+        if (finished) WatchSync.flushNow()
     }
 
     /** Hapus riwayat beberapa anime sekaligus (hapus satu = satu id). Tanda "sudah ditonton" episodenya ikut hilang. */
@@ -172,9 +175,34 @@ object WatchHistory {
         entries = entries.filter { it.animeId !in ids }
         ids.forEach { watchedEps.remove(it) }
         save()
+        WatchSync.deleted(ids)
     }
 
     fun clear() { remove(entries.map { it.animeId }.toSet()) }
+
+    // ---------- sinkron antar perangkat (lihat WatchSync) ----------
+    /** Salinan netral untuk sinkron; 18+ tidak pernah ikut. Dipanggil di thread utama. */
+    fun syncRows(): List<SyncRow> {
+        ensure()
+        return entries.filter { it.category != ContentCategory.MATURE }.map {
+            SyncRow(it.animeId, it.category.name, it.sourceId, it.sourceKey, it.title, it.cover, it.episode, it.posMs, it.durMs, it.at, watchedEps[it.animeId]?.toSet().orEmpty())
+        }
+    }
+
+    /** Terapkan hasil gabungan dari server. Entri lokal yang lebih baru dari baris masuk dipertahankan (pemutar bisa mencatat di sela-selanya). Tidak memicu kirim ulang. */
+    fun applySync(rows: List<SyncRow>, removed: Set<Int>) {
+        ensure()
+        val cur = entries.associateBy { it.animeId }.toMutableMap()
+        removed.forEach { cur.remove(it); watchedEps.remove(it) }
+        for (r in rows) {
+            val cat = runCatching { ContentCategory.valueOf(r.category) }.getOrNull()?.takeIf { it != ContentCategory.MATURE } ?: continue
+            val old = cur[r.animeId]
+            if (old == null || r.at >= old.at) cur[r.animeId] = WatchEntry(r.animeId, r.title, r.cover, cat, r.sourceId, r.episode, r.posMs, r.durMs, r.at, r.sourceKey)
+            if (r.eps.isNotEmpty()) watchedEps.getOrPut(r.animeId) { mutableSetOf() }.addAll(r.eps)
+        }
+        entries = cur.values.sortedByDescending { it.at }.take(MAX)
+        save()
+    }
 
     // ---------- backup / pulihkan ----------
     fun exportJson(): JsonObject { ensure(); return buildJsonObject {
@@ -195,6 +223,7 @@ object WatchHistory {
             watchedEps.getOrPut(i) { mutableSetOf() }.addAll((v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull })
         }
         save()
+        WatchSync.touchMany(incoming.filter { it.category != ContentCategory.MATURE }.map { it.animeId })
         return n
     }
 }
