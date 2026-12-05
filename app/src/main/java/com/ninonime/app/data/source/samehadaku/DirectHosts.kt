@@ -439,13 +439,30 @@ internal object DirectHosts {
         return null
     }
 
-    /** Bongkar satu lapis `p,a,c,k,e,d`; null bila tidak ada pola packer. */
+    /** Batas panjang hasil satu lapis bongkar (karakter): payload kecil + kata kamus panjang tidak bisa dilipatgandakan sampai kehabisan memori. */
+    private const val UNPACK_MAX = 2 * 1024 * 1024
+    /** Batas panjang satu kata kamus packer (karakter); packer asli hanya berisi potongan pendek seperti nama variabel, host, path. */
+    private const val PACK_WORD_MAX = 4 * 1024
+
+    /**
+     * Bongkar satu lapis `p,a,c,k,e,d`; null bila tidak ada pola packer, ada kata kamus lebih dari [PACK_WORD_MAX], atau hasilnya melewati
+     * [UNPACK_MAX] (dihentikan di tengah jalan, sebelum memori terpakai lebih jauh).
+     */
     fun unpack(src: String): String? {
         val p = findPacked(src) ?: return null
-        return WORD_RE.replace(p.payload) { w ->
-            val k = unbase(w.value, p.base)
-            p.words.getOrNull(k)?.takeIf { k >= 0 && it.isNotEmpty() } ?: w.value
+        if (p.words.any { it.length > PACK_WORD_MAX }) return null
+        val pay = p.payload
+        val out = StringBuilder(minOf(pay.length + 16, UNPACK_MAX))
+        var last = 0
+        for (m in WORD_RE.findAll(pay)) {
+            out.append(pay, last, m.range.first)
+            val k = unbase(m.value, p.base)
+            out.append(p.words.getOrNull(k)?.takeIf { k >= 0 && it.isNotEmpty() } ?: m.value)
+            last = m.range.last + 1
+            if (out.length > UNPACK_MAX) return null
         }
+        out.append(pay, last, pay.length)
+        return if (out.length > UNPACK_MAX) null else out.toString()
     }
     private val WORD_RE = Regex("""\b\w+\b""")
 
