@@ -1,3 +1,5 @@
+-- PENTING: versi terbaru nn_uname / nn_change_username / nn_set_display_name / nn_reserve_username / nn_username_free ada di
+--   nn-name-guard.sql. Bila file ini dijalankan ulang, jalankan nn-name-guard.sql lagi sesudahnya.
 -- Username hanya huruf kecil / angka / titik / garis bawah + "Nama Tampilan" NinoNime (kolom baru nn_profiles.display_name).
 --   • username  : kunci unik untuk masuk dan tag (@username). Format ^[a-z][a-z0-9_.]{2,19}$
 --   • nama tampilan : nama yang dilihat orang lain di chat, komentar, dan notifikasi (2–24 karakter, boleh huruf besar, spasi, emoji).

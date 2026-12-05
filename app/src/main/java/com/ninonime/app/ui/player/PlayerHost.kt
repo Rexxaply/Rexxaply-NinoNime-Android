@@ -219,6 +219,9 @@ object PlayerHost {
         loading = true
         loadJob = scope.launch {
             val l = runCatching { SourceRegistry.streams(a, n, eps[n]) }
+            // job ini dibatalkan (episode lain / video lokal sudah dibuka): runCatching ikut menangkap pembatalannya, jadi berhenti di sini
+            // tanpa menyentuh loading/error milik pemutaran yang baru
+            if (l.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
             loading = false
             val list = l.getOrNull().orEmpty()
             if (list.isEmpty()) { error = l.exceptionOrNull()?.message ?: "Belum ada server untuk episode ini."; return@launch }

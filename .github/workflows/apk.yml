@@ -59,13 +59,22 @@ jobs:
           fi
           echo "Sidik jari kunci (harus SAMA di setiap build):"
           keytool -list -v -keystore "$F" -storepass "$P" -alias "$A" | grep -E "SHA256:"
-          echo "SIGN_ARGS=-Pandroid.injected.signing.store.file=$F -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$A -Pandroid.injected.signing.key.password=$K" >> "$GITHUB_ENV"
+          # hanya lokasi berkas & alias (bukan rahasia) yang diteruskan lewat GITHUB_ENV; kata sandi dioper lewat env: di langkah build saja
+          echo "SIGN_FILE=$F" >> "$GITHUB_ENV"
+          echo "SIGN_ALIAS=$A" >> "$GITHUB_ENV"
 
       - name: Bangun APK
         env:
           FCM_ID_MAIN: ${{ vars.FCM_APP_ID_MAIN || secrets.FCM_APP_ID_MAIN }}
           FCM_KEY_MAIN: ${{ vars.FCM_API_KEY_MAIN || secrets.FCM_API_KEY_MAIN }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
+          SIGN_ARGS=""
+          if [ -n "$SIGN_FILE" ]; then
+            P="${KS_PASS:-android}"; K="${KEY_PASS:-$P}"
+            SIGN_ARGS="-Pandroid.injected.signing.store.file=$SIGN_FILE -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$SIGN_ALIAS -Pandroid.injected.signing.key.password=$K"
+          fi
           # FCM untuk rilis global (com.ninonime.app): isi variabel atau secret repo FCM_APP_ID_MAIN (dan FCM_API_KEY_MAIN bila beda).
           FCM_ARGS=""
           if [ "$GITHUB_REF_NAME" = "main" ]; then
@@ -78,6 +87,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$OUT" | grep -E "SHA-256" || true
+          if [ -n "$SIGN_FILE" ]; then rm -f "$SIGN_FILE"; fi      # berkas keystore tidak dibiarkan untuk langkah berikutnya
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

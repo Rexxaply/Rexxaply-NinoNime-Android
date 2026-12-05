@@ -929,12 +929,13 @@ object SamehadakuSource : VideoSource {
             override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> = store[url.host].orEmpty()
         }
         val client = SourceHttp.client.newBuilder().cookieJar(jar).build()
-        suspend fun exec(b: okhttp3.Request.Builder, headers: Map<String, String>): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        // lewat SourceHttp.await: batas waktu pemanggil (withTimeoutOrNull) benar-benar memutus sambungan yang macet
+        suspend fun exec(b: okhttp3.Request.Builder, headers: Map<String, String>): String {
             if (headers.keys.none { it.equals("User-Agent", true) }) b.header("User-Agent", SourceHttp.UA)
             headers.forEach { (k, v) -> b.header(k, v) }
-            client.newCall(b.build()).execute().use { r ->
+            return SourceHttp.await(client.newCall(b.build())) { r ->
                 if (!r.isSuccessful) throw ApiError("Sumber membalas HTTP ${r.code}", r.code)
-                r.body?.string().orEmpty()
+                with(SourceHttp) { r.textCapped() }
             }
         }
         return object : DirectHosts.Net {

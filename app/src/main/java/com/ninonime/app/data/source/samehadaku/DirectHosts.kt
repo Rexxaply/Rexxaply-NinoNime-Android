@@ -200,7 +200,7 @@ internal object DirectHosts {
                     val name = file.first
                     val fmt = label(item.res.ifEmpty { RES_RE.find(name)?.value?.lowercase(Locale.ROOT).orEmpty() },
                         item.mkv || name.substringAfterLast('.', "").equals("mkv", true), item.hevc || HEVC_RE.containsMatchIn(name))
-                    return listOf(Out(file.second, fmt, headersFor(tk)))
+                    return listOf(Out(file.second, fmt, headersFor(tk, file.second)))
                 }
                 // status ok tapi tanpa video (folder arsip / kosong) atau error: tidak ada gunanya mencoba token lain bila JSON valid & ok
                 if (runCatching { json.parseToJsonElement(body).jsonObject["status"].str() == "ok" }.getOrDefault(false)) return emptyList()
@@ -209,8 +209,22 @@ internal object DirectHosts {
         }
 
         companion object {
-            /** Header ExoPlayer/unduhan: tautan Gofile menolak (302 ke halaman web) tanpa cookie `accountToken`. */
-            fun headersFor(token: String) = mapOf("User-Agent" to UA, "Cookie" to "accountToken=$token", "Referer" to "https://gofile.io/")
+            /**
+             * Header ExoPlayer/unduhan: tautan Gofile menolak (302 ke halaman web) tanpa cookie `accountToken`. Cookie HANYA ditempel bila
+             * [url] tujuan ada di `gofile.io` (atau subdomainnya, mis. `store1.gofile.io`), supaya token tidak terkirim ke host lain.
+             */
+            fun headersFor(token: String, url: String): Map<String, String> {
+                val base = mapOf("User-Agent" to UA, "Referer" to "https://gofile.io/")
+                return if (isGofileHost(url)) base + ("Cookie" to "accountToken=$token") else base
+            }
+
+            /** true bila host [url] = `gofile.io` atau `*.gofile.io` (skema http/https). */
+            fun isGofileHost(url: String): Boolean {
+                val u = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+                if (u.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return false
+                val h = u.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+                return h == "gofile.io" || h.endsWith(".gofile.io")
+            }
 
             /** `sha256("UA::bahasa::tokenAkun::jam/4::5d4f7g8sd45fsd")` - token situs Gofile yang dibangkitkan skrip halamannya. */
             fun websiteToken(ua: String, lang: String, accountToken: String, bucket: Long): String =
@@ -249,9 +263,10 @@ internal object DirectHosts {
         val view = item.url
         val html = net.get(view, mapOf("Referer" to "https://krakenfiles.com/"))
         val doc = Jsoup.parse(html, view)
-        val hash = doc.selectFirst("[data-file-hash]")?.attr("data-file-hash")?.trim().orEmpty()
-            .ifEmpty { Regex("""/download/([A-Za-z0-9_-]+)""").find(doc.selectFirst("form#dl-form, form[action*=/download/]")?.attr("action").orEmpty())?.groupValues?.get(1).orEmpty() }
-            .ifEmpty { item.url.substringAfter("/view/").substringBefore('/') }
+        // hash dipakai di path POST: hanya diterima bila berformat id biasa (huruf/angka/-/_, 4–40 karakter), selain itu cadangan berikutnya
+        val hash = doc.selectFirst("[data-file-hash]")?.attr("data-file-hash")?.trim().orEmpty().takeIf { ID_RE.matches(it) }
+            ?: Regex("""/download/([A-Za-z0-9_-]+)""").find(doc.selectFirst("form#dl-form, form[action*=/download/]")?.attr("action").orEmpty())?.groupValues?.get(1)?.takeIf { ID_RE.matches(it) }
+            ?: item.url.substringAfter("/view/").substringBefore('/').takeIf { ID_RE.matches(it) }.orEmpty()
         val token = doc.selectFirst("input[name=token]")?.attr("value")?.trim().orEmpty()
         val hdr = mapOf("User-Agent" to UA, "Referer" to "https://krakenfiles.com/")
         val label = pageLabel(item, doc.selectFirst("title")?.text().orEmpty() + " " + doc.selectFirst(".coin-name h5, .file-name")?.text().orEmpty())
@@ -260,19 +275,34 @@ internal object DirectHosts {
                 val r = net.postForm("https://krakenfiles.com/download/$hash", mapOf("token" to token),
                     mapOf("hash" to hash, "Referer" to view, "Origin" to "https://krakenfiles.com", "Accept" to "application/json, text/plain, */*"))
                 val o = json.parseToJsonElement(r).jsonObject
-                if (o["status"].str().let { it.isNotEmpty() && it != "ok" }) null else o["url"].str().let(::absolute)
+                if (o["status"].str().let { it.isNotEmpty() && it != "ok" }) null else absolute(o["url"].str(), "https://krakenfiles.com/")
             }.getOrNull()
             if (!url.isNullOrEmpty()) return listOf(Out(url, label, hdr))
         }
         val src = doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }
             .firstOrNull { it.isNotEmpty() && (it.contains(".mp4", true) || it.contains(".mkv", true) || it.contains("play-video") || it.contains(".m3u8", true)) }
-        return if (src != null) listOf(Out(absolute(src), label, hdr)) else emptyList()
+        return absolute(src.orEmpty(), view).takeIf { it.isNotEmpty() }?.let { listOf(Out(it, label, hdr)) } ?: emptyList()
     }
 
-    private fun absolute(u: String): String = when {
-        u.startsWith("//") -> "https:$u"
-        u.startsWith("http://", true) -> "https://" + u.substring(7)
-        else -> u
+    /**
+     * Alamat absolut https dari [u]: `//host/..` dan `http://` dijadikan https, alamat relatif (`/download/..`, `file.mp4`) diselesaikan
+     * terhadap [base]. Kosong bila [u] kosong / tidak bisa diurai / skemanya bukan http(s) (mis. `javascript:`, `data:`).
+     */
+    internal fun absolute(u: String, base: String? = null): String {
+        val t = u.trim()
+        if (t.isEmpty()) return ""
+        // sudah absolut: cukup naikkan ke https (tanpa mengurai ketat, supaya URL dengan karakter tak lazim tetap lolos)
+        if (t.startsWith("//")) return "https:$t"
+        if (t.startsWith("https://", true)) return t
+        if (t.startsWith("http://", true)) return "https://" + t.substring(7)
+        // skema lain (javascript:, data:, intent:, ...) ditolak
+        val colon = t.indexOf(':')
+        if (colon >= 0 && t.indexOfAny(charArrayOf('/', '?', '#')).let { it < 0 || colon < it }) return ""
+        val r = base?.let { b -> runCatching { URI(b).resolve(t) }.getOrNull() } ?: return ""
+        val sc = r.scheme?.lowercase(Locale.ROOT)
+        if ((sc != "http" && sc != "https") || r.host.isNullOrEmpty()) return ""
+        val out = r.toString()
+        return if (sc == "http") "https" + out.substring(4) else out
     }
 
     /** Label dari item; format/resolusi yang belum ada diisi dari nama file di judul halaman. */
@@ -288,8 +318,9 @@ internal object DirectHosts {
         """file\s+(?:not\s+found|has\s+been\s+(?:deleted|removed))|(?:has|been)\s+(?:been\s+)?(?:deleted|removed|blocked)|\bnot\s+found\b|please\s+(?:log\s*in|sign\s*in)|g-recaptcha|h-captcha|cf-turnstile|just\s+a\s+moment|access\s+denied""",
         RegexOption.IGNORE_CASE,
     )
-    private val ACE_VIDEO_RE = Regex("""https?:(?:\\?/){2}[^"'\s<>\\]+?\.(?:mp4|mkv|m3u8|webm)(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
-    private val ACE_FILE_KEY_RE = Regex("""(?:file|src|source|video_url)["']?\s*[:=]\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    // panjang tiap URL / nilai dibatasi supaya pencarian di teks raksasa tanpa pemisah tidak menjadi kuadratik
+    private val ACE_VIDEO_RE = Regex("""https?:(?:\\?/){2}[^"'\s<>\\]{1,2048}?\.(?:mp4|mkv|m3u8|webm)(?:\?[^"'\s<>\\]{0,1024})?""", RegexOption.IGNORE_CASE)
+    private val ACE_FILE_KEY_RE = Regex("""(?:file|src|source|video_url)["']?\s*[:=]\s*["']([^"']{1,2048})["']""", RegexOption.IGNORE_CASE)
 
     /** `https://acefile.co/f/{id}/nama` atau `/player/{id}` -> `https://acefile.co/player/{id}`. */
     fun acePlayerUrl(url: String): String? =
@@ -317,7 +348,7 @@ internal object DirectHosts {
     }
 
     private fun findVideo(js: String, doc: Document): String? {
-        doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }.firstOrNull { it.startsWith("http", true) || it.startsWith("//") }?.let { return absolute(it) }
+        doc.select("video source[src], source[src], video[src]").map { it.attr("src").trim() }.firstOrNull { it.startsWith("http", true) || it.startsWith("//") }?.let { absolute(it) }?.takeIf { it.isNotEmpty() }?.let { return it }
         val cands = ArrayList<String>()
         ACE_VIDEO_RE.findAll(js).forEach { cands += it.value }
         ACE_FILE_KEY_RE.findAll(js).forEach { m -> m.groupValues[1].let { if (it.contains(".mp4", true) || it.contains(".m3u8", true) || it.contains(".mkv", true) || it.contains(".webm", true)) cands += it } }
@@ -325,13 +356,9 @@ internal object DirectHosts {
             .filter { it.startsWith("http", true) || it.startsWith("//") }
             .filterNot { it.contains("/ads/", true) || it.contains("doubleclick", true) || it.contains("preview", true) && it.contains(".jpg", true) }
             .sortedBy { if (it.contains(".m3u8", true)) 1 else 0 }   // berkas langsung lebih disukai daripada HLS
-            .firstOrNull()?.let(::absolute)
+            .map { absolute(it) }.firstOrNull { it.isNotEmpty() }
     }
 
-    private val PACKED_RE = Regex(
-        """\}\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(['"])((?:\\.|(?!\5).)*)\5\s*\.split\(\s*['"]\|['"]\s*\)""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
     private const val ALPHA = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
     private fun unbase(s: String, base: Int): Int {
@@ -340,17 +367,87 @@ internal object DirectHosts {
         return n
     }
 
+    /** Batas teks yang dipindai unpacker (karakter); halaman lebih panjang dari ini hanya dipindai bagian awalnya. */
+    private const val PACK_SCAN_MAX = 3_000_000
+
+    /** Hasil pindai pola packer: payload (sudah di-unescape), basis, dan daftar kata. */
+    internal data class Packed(val payload: String, val base: Int, val words: List<String>)
+
+    /**
+     * Cari pola `}('payload', basis, jumlah, 'k|a|t|a'.split('|'))` dengan PEMINDAI MANUAL (tanpa regex backtracking): tiap literal
+     * string dibaca sekali dari kiri ke kanan, jadi waktunya linear terhadap panjang teks dan tidak ada rekursi (aman dari ReDoS dan
+     * StackOverflowError walau payload ratusan KB atau penuh garis miring terbalik). Total karakter yang dipindai dibatasi beberapa kali
+     * panjang teks; lewat batas = dianggap tidak ada pola.
+     */
+    internal fun findPacked(src0: String): Packed? {
+        val src = if (src0.length > PACK_SCAN_MAX) src0.substring(0, PACK_SCAN_MAX) else src0
+        val n = src.length
+        var budget = 4L * n + 10_000          // jumlah langkah maksimum untuk SEMUA percobaan
+        fun ws(i0: Int): Int { var i = i0; while (i < n && src[i].isWhitespace()) i++; return i }
+        /** Baca literal string berkutip mulai [i0] (karakter kutip). Mengembalikan (isi sudah di-unescape, indeks sesudah kutip penutup). */
+        fun lit(i0: Int): Pair<String, Int>? {
+            if (i0 >= n) return null
+            val q = src[i0]
+            if (q != '\'' && q != '"') return null
+            val sb = StringBuilder()
+            var i = i0 + 1
+            while (i < n) {
+                if (--budget < 0) return null
+                val c = src[i]
+                when {
+                    c == '\\' && i + 1 < n -> {
+                        val d = src[i + 1]
+                        // \' \" \\ -> karakternya sendiri; escape lain dibiarkan apa adanya (sama seperti eval JS untuk kata-kata payload)
+                        if (d == '\'' || d == '"' || d == '\\') sb.append(d) else sb.append(c).append(d)
+                        i += 2
+                    }
+                    c == q -> return sb.toString() to i + 1
+                    else -> { sb.append(c); i++ }
+                }
+            }
+            return null
+        }
+        fun num(i0: Int): Pair<Int, Int>? {
+            var i = i0; val st = i
+            while (i < n && src[i].isDigit() && i - st < 9) i++
+            if (i == st) return null
+            return src.substring(st, i).toInt() to i
+        }
+        fun expect(i0: Int, s: String): Int? = if (src.startsWith(s, i0)) i0 + s.length else null
+
+        var from = 0
+        while (budget > 0) {
+            val brace = src.indexOf('}', from)
+            if (brace < 0) return null
+            from = brace + 1
+            var i = ws(brace + 1)
+            i = expect(i, "(") ?: continue
+            val (payload, a1) = lit(ws(i)) ?: continue
+            i = expect(ws(a1), ",") ?: continue
+            val (base, a2) = num(ws(i)) ?: continue
+            i = expect(ws(a2), ",") ?: continue
+            val (_, a3) = num(ws(i)) ?: continue
+            i = expect(ws(a3), ",") ?: continue
+            val (words, a4) = lit(ws(i)) ?: continue
+            i = expect(ws(a4), ".split(") ?: continue
+            val (sep, a5) = lit(ws(i)) ?: continue
+            if (sep != "|") continue
+            if (expect(ws(a5), ")") == null) continue
+            if (base !in 2..62) continue
+            return Packed(payload, base, words.split('|'))
+        }
+        return null
+    }
+
     /** Bongkar satu lapis `p,a,c,k,e,d`; null bila tidak ada pola packer. */
     fun unpack(src: String): String? {
-        val m = PACKED_RE.find(src) ?: return null
-        val payload = m.groupValues[2].replace("\\'", "'").replace("\\\"", "\"").replace("\\\\", "\\")
-        val base = m.groupValues[3].toIntOrNull()?.takeIf { it in 2..62 } ?: return null
-        val words = m.groupValues[6].split('|')
-        return Regex("""\b\w+\b""").replace(payload) { w ->
-            val k = unbase(w.value, base)
-            words.getOrNull(k)?.takeIf { k >= 0 && it.isNotEmpty() } ?: w.value
+        val p = findPacked(src) ?: return null
+        return WORD_RE.replace(p.payload) { w ->
+            val k = unbase(w.value, p.base)
+            p.words.getOrNull(k)?.takeIf { k >= 0 && it.isNotEmpty() } ?: w.value
         }
     }
+    private val WORD_RE = Regex("""\b\w+\b""")
 
     /** Teks asli + semua lapis hasil bongkar (maks. 3), digabung untuk dicari URL video. */
     fun unpackAll(html: String): String {

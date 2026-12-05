@@ -1,16 +1,19 @@
 package com.ninonime.app.data.source
 
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.dnsoverhttps.DnsOverHttps
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
@@ -45,6 +48,19 @@ object SourceHttp {
             .callTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true).followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // [await] memakai antrean OkHttp (bawaan 5 per host): dinaikkan supaya ekstraktor paralel ke satu host tidak saling menunggu
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 })
+            // OkHttp hanya membuang header Authorization saat redirect pindah host; header Cookie yang DITEMPEL pemanggil (mis. token
+            // Gofile di header stream) ikut terbawa. Di sini dibuang bila host tujuan redirect berbeda dari host permintaan asal.
+            // Cookie dari CookieJar untuk host baru tidak ikut terbuang (isinya berbeda dari Cookie asal).
+            .addNetworkInterceptor { chain ->
+                val req = chain.request()
+                val orig = chain.call().request()
+                val c = req.header("Cookie")
+                if (c != null && !req.url.host.equals(orig.url.host, true) && c == orig.header("Cookie"))
+                    chain.proceed(req.newBuilder().removeHeader("Cookie").build())
+                else chain.proceed(req)
+            }
             .build()
     }
 
@@ -55,15 +71,13 @@ object SourceHttp {
      * Alamat tujuan redirect (HTTP 301/302/303/307/308) dari [url] tanpa mengikutinya; null bila tidak ada redirect atau gagal.
      * Dipakai sumber yang mendeteksi pindah domain. Alamat relatif diubah menjadi absolut.
      */
-    suspend fun location(url: String, headers: Map<String, String> = emptyMap()): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val b = Request.Builder().url(url).header("User-Agent", UA)
-            headers.forEach { (k, v) -> b.header(k, v) }
-            noRedirect.newCall(b.build()).execute().use { r ->
-                if (r.code !in 300..399) null else r.header("Location")?.let { loc -> url.toHttpUrl().resolve(loc)?.toString() ?: loc }
-            }
-        }.getOrNull()
-    }
+    suspend fun location(url: String, headers: Map<String, String> = emptyMap()): String? = runCatching {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        await(noRedirect.newCall(b.build())) { r ->
+            if (r.code !in 300..399) null else r.header("Location")?.let { loc -> url.toHttpUrl().resolve(loc)?.toString() ?: loc }
+        }
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
 
     /** Host milik NinoNime / katalog resmi: gambarnya dimuat apa adanya (tanpa Referer & User-Agent tambahan). */
     private val OWN_HOSTS = listOf("supabase.co", "workers.dev", "ninokuu.site", "jikan.moe", "myanimelist.net", "r2.dev", "r2.cloudflarestorage.com")
@@ -96,42 +110,65 @@ object SourceHttp {
         }.build()
     }
 
-    /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. */
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    /** Batas isi respons teks (HTML/JSON) yang mau dibaca: server yang mengirim file biner besar tidak membuat aplikasi kehabisan memori. */
+    const val MAX_TEXT_BYTES: Long = 5L * 1024 * 1024
+
+    /**
+     * Jalankan [call] tanpa memblokir coroutine dan BISA DIBATALKAN: begitu coroutine pemanggil dibatalkan (mis. `withTimeoutOrNull`
+     * habis), `call.cancel()` dipanggil sehingga sambungan yang macet (connect/baca) langsung diputus, bukan ditunggu sampai timeout OkHttp.
+     * [read] dijalankan di utas OkHttp selagi respons terbuka (isi ikut terputus bila dibatalkan), lalu respons selalu ditutup.
+     */
+    suspend fun <T> await(call: Call, read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            // setelah dibatalkan, resume diabaikan oleh coroutine (tidak ada hasil yang bocor ke pemanggil)
+            override fun onFailure(call: Call, e: IOException) { cont.resumeWith(Result.failure(e)) }
+            override fun onResponse(call: Call, response: Response) { cont.resumeWith(runCatching { response.use(read) }) }
+        })
+    }
+
+    /** Isi respons sebagai teks, maksimal [max] byte; lebih dari itu dianggap bukan halaman/JSON dan dilempar sebagai galat. */
+    fun Response.textCapped(max: Long = MAX_TEXT_BYTES): String {
+        val b = body ?: return ""
+        if (b.contentLength() > max) throw IOException("Respons terlalu besar (${b.contentLength()} byte)")
+        val src = b.source()
+        if (src.request(max + 1)) throw IOException("Respons terlalu besar (> $max byte)")
+        val cs = b.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        return src.buffer.readString(cs).removePrefix("\uFEFF")
+    }
+
+    private fun Response.okText(): String {
+        if (!isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP $code", code)
+        return textCapped()
+    }
+
+    /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. Bisa dibatalkan (lihat [await]). */
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url).header("User-Agent", UA)
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
-            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
-            r.body?.string().orEmpty()
-        }
+        return await(client.newCall(b.build())) { it.okText() }
     }
 
     /** GET lalu urai sebagai HTML (Jsoup), dengan alamat dasar untuk tautan relatif. */
     suspend fun doc(url: String, headers: Map<String, String> = emptyMap()): Document = Jsoup.parse(get(url, headers), url)
 
     /** POST form (application/x-www-form-urlencoded), balasan teks (mis. `wp-admin/admin-ajax.php`). Melempar galat bila HTTP bukan 2xx. */
-    suspend fun postForm(url: String, fields: Map<String, String>, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    suspend fun postForm(url: String, fields: Map<String, String>, headers: Map<String, String> = emptyMap()): String {
         val body = FormBody.Builder().also { f -> fields.forEach { (k, v) -> f.add(k, v) } }.build()
         val b = Request.Builder().url(url).header("User-Agent", UA).header("X-Requested-With", "XMLHttpRequest").post(body)
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
-            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
-            r.body?.string().orEmpty()
-        }
+        return await(client.newCall(b.build())) { it.okText() }
     }
 
     /** POST body JSON (Content-Type: application/json), balasan teks. Melempar galat bila HTTP bukan 2xx. */
-    suspend fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    suspend fun postJson(url: String, json: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url)
             .header("User-Agent", UA)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json, text/plain, */*")
             .post(json.toRequestBody(JSON_MT))
         headers.forEach { (k, v) -> b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
-            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
-            r.body?.string().orEmpty()
-        }
+        return await(client.newCall(b.build())) { it.okText() }
     }
     private val JSON_MT = "application/json; charset=utf-8".toMediaType()
 }

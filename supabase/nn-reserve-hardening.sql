@@ -1,3 +1,5 @@
+-- PENTING: versi terbaru nn_uname / nn_change_username / nn_set_display_name / nn_reserve_username / nn_username_free ada di
+--   nn-name-guard.sql. Bila file ini dijalankan ulang, jalankan nn-name-guard.sql lagi sesudahnya.
 -- NinoNime · Hardening reservasi username (Batch 3 · M-1). Jalankan SEKALI di Supabase SQL Editor (aman diulang).
 --
 -- Masalah lama: nn_reserve_username bisa dipanggil siapa saja (anon) dengan email orang lain:
