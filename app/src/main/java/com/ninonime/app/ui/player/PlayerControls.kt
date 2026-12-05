@@ -81,6 +81,7 @@ internal object PIcons {
         "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
         "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 14v-4h2a1.5 1.5 0 0 1 0 3h-2"),
         "clip" to listOf("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"),
+        "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
         "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
@@ -104,9 +105,9 @@ internal fun fmtTime(ms: Long): String {
 private val noRipple = MutableInteractionSource()
 
 @Composable
-private fun CtlBtn(icon: ImageVector, desc: String, size: Int = 40, iconSize: Int = 22, onClick: () -> Unit) =
+private fun CtlBtn(icon: ImageVector, desc: String, size: Int = 40, iconSize: Int = 22, tint: Color = Color.White, onClick: () -> Unit) =
     Box(Modifier.size(size.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(iconSize.dp))
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(iconSize.dp))
     }
 
 /** Tombol mundur/maju 5 detik: panah melingkar + angka 5 (maju = dicerminkan). */
@@ -130,7 +131,7 @@ private fun releaseBrightness(act: android.app.Activity?) {
 }
 
 @Composable
-internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer) {
+internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer, onCc: () -> Unit = {}) {
     val embed = PlayerHost.isEmbed
     val shown = PlayerHost.controlsShown
     fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
@@ -204,7 +205,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
                     .then(if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
             ) {
-                TopRow(full, onServer, onRes, Modifier.align(Alignment.TopCenter))
+                TopRow(full, onServer, onRes, onCc, Modifier.align(Alignment.TopCenter))
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
                     Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
@@ -295,7 +296,7 @@ private fun LockedLayer() {
 }
 
 @Composable
-private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, modifier: Modifier) {
+private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, modifier: Modifier) {
     val a = PlayerHost.anime
     Row(modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CtlBtn(NnIcons.get(if (full) "back" else "down", 2.2f), if (full) "Keluar layar penuh" else "Perkecil") {
@@ -306,6 +307,9 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, modif
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
+        // CC hanya muncul bila ExoPlayer melaporkan trek subtitle tanam; MP4 hardsub (0 trek) dan halaman embed tidak menampilkannya
+        if (!PlayerHost.isEmbed && PlayerHost.subtitleTracks.isNotEmpty())
+            CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) Nn.Gold else Color.White, onClick = onCc)
         CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
         CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         if (PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
@@ -481,6 +485,17 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
             if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
             itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
         }
+    }
+}
+
+/** Pilihan trek subtitle tanam: "Nonaktif" + tiap trek. Dipilih lewat [PlayerHost.selectSubtitle] (TrackSelectionOverride / setTrackTypeDisabled). */
+@Composable
+internal fun SubtitleSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    SheetTitle("Subtitle", "Berlaku untuk video ini; pilihan \"Nonaktif\" diingat untuk episode berikutnya")
+    val tracks = PlayerHost.subtitleTracks
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((tracks.size + 1) * 64 + 20).coerceAtMost(460).dp)) {
+        item { Option("Nonaktif", null, PlayerHost.subtitle < 0) { PlayerHost.selectSubtitle(-1); onDismiss() } }
+        itemsIndexed(tracks) { i, t -> Option(t.label, null, PlayerHost.subtitle == i) { PlayerHost.selectSubtitle(i); onDismiss() } }
     }
 }
 

@@ -79,6 +79,17 @@ object PlayerHost {
     var qualities by mutableStateOf<List<QualityOpt>>(emptyList()); private set
     var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
 
+    /**
+     * Trek subtitle tanam (softsub MKV / x265 / HLS) yang dilaporkan ExoPlayer lewat onTracksChanged. Kosong = tidak ada trek
+     * (mis. MP4 hardsub) → tombol CC disembunyikan. [subtitle] = indeks trek aktif di [subtitleTracks]; -1 = subtitle nonaktif.
+     */
+    var subtitleTracks by mutableStateOf<List<SubOpt>>(emptyList()); private set
+    var subtitle by mutableIntStateOf(-1); private set
+    /** Pilihan bawaan sudah dipasang untuk media yang sedang diputar (agar onTracksChanged berikutnya tidak menimpa pilihan pengguna). */
+    private var subAuto = false
+    /** Pengguna pernah mematikan subtitle lewat tombol CC → tetap mati di episode berikutnya sampai ia memilih trek lagi. */
+    private var subOff = false
+
     var speed by mutableFloatStateOf(1f); private set
     var autoNext by mutableStateOf(true); private set
 
@@ -139,6 +150,7 @@ object PlayerHost {
         val p = Supa.prefs()
         speed = p.getFloat("player_speed", 1f)
         autoNext = p.getBoolean("player_autonext", true)
+        subOff = p.getBoolean("player_sub_off", false)
         WatchExp.start(app)
     }
 
@@ -154,7 +166,7 @@ object PlayerHost {
             override fun onPlayerError(err: PlaybackException) { failover("Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e) }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e) }
         })
         e.setPlaybackSpeed(speed)
         e.volume = if (muted) 0f else 1f
@@ -171,7 +183,7 @@ object PlayerHost {
         saveProgress()
         anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -228,7 +240,7 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
-        current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0
+        current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0; resetSubtitles()
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
         startTimeout(i)
@@ -245,7 +257,9 @@ object PlayerHost {
             }
         }.build()
         val e = engine()
-        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+        // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
         e.setMediaSource((if (s.url.startsWith("file:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
@@ -382,7 +396,7 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet(); clipSrc = null
+        failed = emptySet(); hiddenWeb = emptySet(); clipSrc = null; resetSubtitles()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
@@ -416,6 +430,62 @@ object PlayerHost {
         else e.currentTracks.groups.getOrNull(q.group)?.let { g -> b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, q.track)) }
         e.trackSelectionParameters = b.build()
         quality = q.height
+    }
+
+    // ---------------------------------------------------------------- subtitle (CC)
+    private fun resetSubtitles() { subtitleTracks = emptyList(); subtitle = -1; subAuto = false }
+
+    /**
+     * Dipanggil dari onTracksChanged: baca semua trek TEXT yang didukung. Pertama kali ada trek untuk media ini (dan pengguna belum
+     * mematikan CC) trek bawaan dipasang: berbahasa Indonesia (id/in/ind) bila ada, jika tidak trek pertama. Setelah itu [subtitle]
+     * hanya mengikuti trek yang benar-benar terpilih di ExoPlayer, jadi pilihan pengguna tidak ditimpa.
+     */
+    private fun syncSubtitles(e: ExoPlayer) {
+        val raw = ArrayList<Triple<Int, Int, androidx.media3.common.Format>>()
+        var sel = -1
+        e.currentTracks.groups.forEachIndexed { gi, g ->
+            if (g.type != C.TRACK_TYPE_TEXT) return@forEachIndexed
+            for (t in 0 until g.length) {
+                if (!g.isTrackSupported(t)) continue
+                val f = g.getTrackFormat(t)
+                // teks siaran CEA-608/708 yang kadang muncul di HLS/TS bukan subtitle anime: jangan memunculkan tombol CC karenanya
+                if (f.sampleMimeType == MimeTypes.APPLICATION_CEA608 || f.sampleMimeType == MimeTypes.APPLICATION_CEA708) continue
+                raw += Triple(gi, t, f)
+                if (g.isTrackSelected(t)) sel = raw.lastIndex
+            }
+        }
+        val labels = SubtitleLogic.uniqueLabels(raw.mapIndexed { i, (_, _, f) -> SubtitleLogic.label(f.label, f.language, i + 1) })
+        val list = raw.mapIndexed { i, (gi, t, f) -> SubOpt(labels[i], gi, t, f.language.orEmpty()) }
+        if (list != subtitleTracks) subtitleTracks = list
+        if (list.isEmpty()) { subtitle = -1; return }
+        if (!subAuto) {
+            subAuto = true
+            if (!subOff) { val pick = SubtitleLogic.pickDefault(list); applySubtitle(e, list[pick]); sel = pick }
+        }
+        subtitle = if (subOff) -1 else sel
+    }
+
+    private fun applySubtitle(e: ExoPlayer, o: SubOpt) {
+        val g = e.currentTracks.groups.getOrNull(o.group)?.takeIf { it.type == C.TRACK_TYPE_TEXT } ?: return
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, o.track)).build()
+    }
+
+    /** Pilih trek subtitle [i] dari [subtitleTracks], atau -1 untuk mematikan subtitle. Pilihan "mati" diingat untuk episode berikutnya. */
+    fun selectSubtitle(i: Int) {
+        val e = exo ?: return
+        if (i < 0) {
+            subOff = true
+            e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            subtitle = -1
+        } else {
+            val o = subtitleTracks.getOrNull(i) ?: return
+            subOff = false
+            applySubtitle(e, o)
+            subtitle = i
+        }
+        Supa.prefs().edit().putBoolean("player_sub_off", subOff).apply()
     }
 
     private fun readQualities(e: ExoPlayer): List<QualityOpt> {

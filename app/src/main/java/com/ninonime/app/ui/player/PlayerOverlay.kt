@@ -83,7 +83,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
@@ -122,6 +124,9 @@ fun PlayerOverlay() {
     var serverSheet by remember { mutableStateOf(false) }
     var resSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
+    var ccSheet by remember { mutableStateOf(false) }
+    // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
+    LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pip = PlayerHost.inPip
@@ -206,7 +211,7 @@ fun PlayerOverlay() {
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
-                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true })
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true })
                     }
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
@@ -236,6 +241,8 @@ fun PlayerOverlay() {
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
+    // video berganti / trek hilang selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
+    if (ccSheet && PlayerHost.subtitleTracks.isNotEmpty()) SubtitleSheet { ccSheet = false }
     PlayerHost.clipSrc?.let { src ->
         com.ninonime.app.ui.screens.ClipEditorScreen(src, PlayerHost.clipStartMs, PlayerHost.clipEndMs) { PlayerHost.closeClip() }
     }
@@ -255,9 +262,23 @@ private fun VideoSurface() {
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 keepScreenOn = true
+                // subtitle tanam: putih tebal + garis tepi hitam tanpa latar (terbaca di adegan terang maupun gelap); ukuran font bawaan berkas
+                // (ASS/SSA bisa sangat besar) diabaikan supaya ukurannya seragam
+                subtitleView?.apply {
+                    setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)))
+                    setApplyEmbeddedFontSizes(false)
+                    setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.1f)
+                    setBottomPaddingFraction(0.06f)
+                }
             }
         },
-        update = { v -> PlayerHost.current; v.player = PlayerHost.player() },
+        update = { v ->
+            PlayerHost.current; v.player = PlayerHost.player()
+            // kendali bawah (seekbar + tombol) menutupi tepi bawah video saat tampil: subtitle diangkat setinggi bilah itu, lalu turun lagi saat kendali hilang
+            val lift = if (PlayerHost.controlsShown && PlayerHost.mode == PlayerHost.Mode.FULL && !PlayerHost.inPip) (68 * v.resources.displayMetrics.density).toInt() else 0
+            v.subtitleView?.let { if (it.paddingBottom != lift) it.setPadding(0, 0, 0, lift) }
+        },
         onRelease = { v -> v.player = null },
         modifier = Modifier.fillMaxSize(),
     )

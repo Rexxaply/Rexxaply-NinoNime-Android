@@ -703,8 +703,8 @@ object SamehadakuSource : VideoSource {
     }
 
     /**
-     * Urutan: Filedon Direct (1080p->360p) -> PixelDrain Direct -> Blogger Direct -> Direct lain (Ok.ru, YourUpload, Dailymotion) ->
-     * Filedon WEB -> Blogger WEB -> WEB lain -> Mega -> VidHide.
+     * Urutan: Filedon Direct (1080p->360p) -> PixelDrain Direct -> Blogger Direct -> MediaFire/Mega Direct -> Direct lain (Ok.ru, YourUpload,
+     * Dailymotion) -> Filedon WEB -> Blogger WEB -> WEB lain -> Mega -> VidHide. Di satu server, H.264 mendahului x265 (lihat [orderStreams]).
      */
     private fun streamRank(s: VideoStream): Int {
         val n = s.serverName.lowercase(Locale.ROOT)
@@ -715,6 +715,7 @@ object SamehadakuSource : VideoSource {
             n.contains("pixeldrain") -> if (s.isEmbed) 4 else 1
             n.contains("blogger") -> 2
             n.contains("mega") -> if (s.isEmbed) 8 else 3
+            n.contains("mediafire") -> if (s.isEmbed) 5 else 3     // Direct MediaFire: di bawah Filedon/PixelDrain/Blogger, sejajar Mega Direct
             n.contains("ok.ru") || n.contains("okru") -> 4
             n.contains("yourupload") -> 5
             n.contains("dailymotion") -> 6
@@ -872,6 +873,31 @@ object SamehadakuSource : VideoSource {
         return fd + px
     }
 
+    /**
+     * MediaFire sebagai Direct Server. Tautan dibaca dari SEMUA blok `div.download-eps` (MP4, MKV, x265) lewat [MediaFire.parseLinks];
+     * tautan shortener / folder / berlabel (RAR|ZIP|7Z) dilewati. Tiap halaman MediaFire diambil paralel dengan batas 5 detik per tautan
+     * (maks. 6 tautan, urut MP4 -> MKV -> x265 lalu resolusi tertinggi) sehingga tidak memperlambat daftar server. Hasil hanya bila halaman
+     * punya `a#downloadButton` (atau `data-scrambled-url` Base64) ke `download*.mediafire.com` dan nama file .mp4/.mkv; file mati
+     * (HTTP 404, tanpa tombol) atau arsip dilewati diam-diam.
+     */
+    private suspend fun mediafireStreams(doc: Document): List<VideoStream> {
+        val links = MediaFire.parseLinks(doc).take(6)
+        if (links.isEmpty()) return emptyList()
+        val hdr = mapOf("User-Agent" to SourceHttp.UA, "Referer" to "https://www.mediafire.com/")
+        return coroutineScope {
+            links.map { l ->
+                async {
+                    withTimeoutOrNull(5_000) {
+                        runCatching {
+                            val html = if (l.direct) null else SourceHttp.get(l.url, mapOf("Referer" to "https://www.mediafire.com/"))
+                            MediaFire.resolve(l, html)
+                        }.getOrNull()
+                    }?.let { VideoStream("MediaFire", it.quality, it.url, hdr, isEmbed = false) }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
     private suspend fun extractOrEmbed(url: String, label: String): List<VideoStream> {
         val host = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
         val direct = kotlinx.coroutines.withTimeoutOrNull(6_000) {
@@ -928,19 +954,33 @@ object SamehadakuSource : VideoSource {
         }
 
         if (embeds.isEmpty()) {
-            return listOf(VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true))
+            // Movie / episode yang server embed-nya tidak terdeteksi: pakai tautan blok unduhan (Filedon, PixelDrain, MediaFire) bila ada;
+            // halaman Samehadaku (Web) tetap jadi cadangan terakhir.
+            val web = VideoStream("Samehadaku Web", "Web", pageUrl, hdr, isEmbed = true)
+            val dl = coroutineScope {
+                val fd = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
+                val mf = async { runCatching { mediafireStreams(doc) }.getOrDefault(emptyList()) }
+                fd.await() + mf.await()
+            }
+            return if (dl.isEmpty()) listOf(web) else orderStreams(dl) + web
         }
         val (results, mp4) = coroutineScope {
             val dl = async { runCatching { mp4DownloadStreams(doc) }.getOrDefault(emptyList()) }
+            val mf = async { runCatching { mediafireStreams(doc) }.getOrDefault(emptyList()) }
             val em = embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
-            em to dl.await()
+            em to (dl.await() + mf.await())
         }
-        val seen = HashMap<String, Int>()
-        // Direct dari blok MP4 didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
+        // Direct dari blok unduhan didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
         val dlKeys = mp4.map { "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" }.toHashSet()
         val merged = mp4 + results.filterNot { !it.isEmbed && "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" in dlKeys }
-        return merged.distinctBy { it.url }
-            .sortedWith(compareBy({ streamRank(it) }, { -qualityRank(it.quality) }))
+        return orderStreams(merged)
+    }
+
+    /** Hapus URL kembar, urutkan (server -> H.264 sebelum x265 -> resolusi tinggi dulu), beri nomor "#2" pada server+resolusi kembar. */
+    private fun orderStreams(all: List<VideoStream>): List<VideoStream> {
+        val seen = HashMap<String, Int>()
+        return all.distinctBy { it.url }
+            .sortedWith(compareBy({ streamRank(it) }, { if (it.quality.contains("x265", true)) 1 else 0 }, { -qualityRank(it.quality) }))
             .map { s ->
                 val k = "${s.serverName}|${s.quality}"
                 val c = (seen[k] ?: 0) + 1
