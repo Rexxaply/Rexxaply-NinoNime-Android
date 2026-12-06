@@ -45,6 +45,13 @@ internal object DramaFetch {
     suspend fun section(shelf: DramaShelf, page: Int): String = notReady("section(${shelf.key})")
 
     /**
+     * Mentah daftar genre untuk "Genre Pilihan" di Hub Drama. Satu permintaan; hasilnya di-cache selama sesi oleh UI.
+     * @return teks mentah halaman/respons yang memuat genre (mis. menu genre di beranda sumber); penguraian di [DramaParse.genres].
+     * @throws com.ninonime.app.data.ApiError bila gagal; [DramaSource.genres] lalu memakai daftar bawaan `GenreLogic.DRAMA`.
+     */
+    suspend fun genres(): String = notReady("genres")
+
+    /**
      * Daftar per genre.
      * @param genre nama genre tampil (mis. "Drama", "Thriller"); ubah ke slug sumber bila perlu.
      * @param page nomor halaman mulai 1.

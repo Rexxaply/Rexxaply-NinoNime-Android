@@ -67,6 +67,15 @@ internal object DramaParse {
     fun section(shelf: DramaShelf, raw: String): AnimePage = notReady("section(${shelf.key})")
 
     /**
+     * Uraikan daftar genre ([DramaFetch.genres]).
+     * @param raw teks mentah dari sumber.
+     * @return [DramaGenre] urut seperti di sumber, tanpa kembar dan TANPA genre dewasa (`GenreLogic.isAdult`). Kosong = UI memakai daftar bawaan.
+     *  `name` harus nama yang juga dikenali [DramaFetch.byGenre] (ubah ke slug sumber di sana bila perlu).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun genres(raw: String): List<DramaGenre> = notReady("genres")
+
+    /**
      * Uraikan halaman detail satu judul.
      * @param html isi halaman detail.
      * @param sourceKey kunci judul (sama dengan `Anime.sourceKey`).

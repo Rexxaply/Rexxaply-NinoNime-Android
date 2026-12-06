@@ -104,6 +104,8 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.")
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
     "drama" -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
+    DramaShelf.GENRE -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "tag", "Drama dan film bergenre $name.")
+    DramaShelf.SEARCH -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "search", "Drama dan film yang cocok dengan pencarianmu.")
     else -> DramaShelf.fromKind(kind)?.let { CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", it.sub + ".") } ?: run {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
         val c = Color(0xFFB4232A)       // satu warna untuk semua genre: merah aplikasi
@@ -133,9 +135,11 @@ private fun catSub(base: String, cat: String, kind: String, name: String): Strin
 fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     // "Lihat semua" Drama dari Beranda → Hub Drama (rak-rak); grid tiap rak memakai kind "drama-<key>" di halaman ini juga
     if (kind == DramaShelf.HUB) { DramaHubScreen(onBack); return }
-    val memKey = "$kind/$genre"
+    // grid genre/pencarian Drama: genre atau kata kunci dibawa di `name`; ikut kunci cache supaya hasil tiap genre/kata tidak saling menimpa
+    val q = if (DramaShelf.isQueryKind(kind)) name else ""
+    val memKey = if (q.isEmpty()) "$kind/$genre" else "$kind/$genre/$q"
     val saved = CatStore.mem[memKey]
-    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new")) }
+    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new", q = q)) }
     val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
     var page by remember { mutableStateOf(saved?.page ?: 1) }
     var more by remember { mutableStateOf(saved?.more ?: true) }
@@ -188,7 +192,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item(key = "head") { CatHeader(look, name, onBack, catSub(look.sub, browse.cat, kind, name)) }
+            item(key = "head") { CatHeader(look, when (kind) { DramaShelf.GENRE -> "Genre: $name"; DramaShelf.SEARCH -> "Hasil: \"$name\""; else -> name }, onBack, catSub(look.sub, browse.cat, kind, name)) }
             item(key = "tools") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),

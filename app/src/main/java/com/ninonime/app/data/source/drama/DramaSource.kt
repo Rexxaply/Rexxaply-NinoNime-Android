@@ -66,11 +66,28 @@ object DramaSource : VideoSource {
     suspend fun latestMovies(page: Int = 1) = section(DramaShelf.LATEST_MOVIES, page)
 
     /**
-     * Halaman "Lihat semua": `drama-<key>` → rak itu; "drama" (lama) → Series Terbaru. Saringan Status/Skor/Tahun dari filter diterapkan
-     * di sini per halaman (sumber contoh/nyata tak perlu mendukungnya); urutan "az"/"score" mengurutkan per halaman, lainnya mengikuti urutan rak.
+     * Genre untuk "Genre Pilihan" di Hub. Mode contoh atau sumber gagal/kosong → daftar bawaan `GenreLogic.DRAMA` (tanpa genre dewasa).
+     * Sumber nyata melengkapi lewat [DramaFetch.genres] → [DramaParse.genres].
+     */
+    suspend fun genres(): List<DramaGenre> {
+        val fallback = com.ninonime.app.data.source.GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
+        if (!live) return fallback
+        return runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList())
+            .filterNot { com.ninonime.app.data.source.GenreLogic.isAdult(it.slug) || com.ninonime.app.data.source.GenreLogic.isAdult(it.name) }
+            .distinctBy { it.name.lowercase() }.ifEmpty { fallback }
+    }
+
+    /**
+     * Halaman "Lihat semua": `drama-<key>` → rak itu; `drama-genre` → judul bergenre `b.q`; `drama-search` → hasil cari `b.q`;
+     * "drama" (lama) → Series Terbaru. Saringan Status/Skor/Tahun dari filter diterapkan di sini per halaman (sumber contoh/nyata
+     * tak perlu mendukungnya); urutan "az"/"score" mengurutkan per halaman, lainnya mengikuti urutan sumber.
      */
     override suspend fun browse(b: com.ninonime.app.data.Browse, page: Int): AnimePage {
-        val r = section(DramaShelf.fromKind(b.kind) ?: DramaShelf.LATEST_SERIES, page)
+        val r = when (b.kind) {
+            DramaShelf.GENRE -> pick({ slice(DramaMock.byGenre(b.q), page) }) { DramaFetch.byGenre(b.q, page) }
+            DramaShelf.SEARCH -> searchPage(b.q, "", page)
+            else -> section(DramaShelf.fromKind(b.kind) ?: DramaShelf.LATEST_SERIES, page)
+        }
         val l = r.items.filter { a ->
             (b.status.isEmpty() || (b.status == "on") == a.airing) && (b.minScore <= 0 || (a.score ?: 0.0) >= b.minScore) && (b.year <= 0 || a.year == b.year)
         }

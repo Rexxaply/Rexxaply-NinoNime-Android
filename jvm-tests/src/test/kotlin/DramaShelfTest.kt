@@ -39,4 +39,27 @@ class DramaShelfTest {
     }
 
     @Test fun bannerLimaJudul() = assertEquals(5, DramaShelf.BANNER)
+
+    @Test fun kindGenreDanPencarian() {
+        assertEquals("drama-genre", DramaShelf.GENRE)
+        assertEquals("drama-search", DramaShelf.SEARCH)
+        assertTrue(DramaShelf.isQueryKind(DramaShelf.GENRE)); assertTrue(DramaShelf.isQueryKind(DramaShelf.SEARCH))
+        assertTrue(DramaShelf.isDramaKind(DramaShelf.GENRE)); assertTrue(DramaShelf.isDramaKind(DramaShelf.SEARCH))
+        // bukan rak: tidak boleh dipetakan ke DramaShelf
+        assertNull(DramaShelf.fromKind(DramaShelf.GENRE)); assertNull(DramaShelf.fromKind(DramaShelf.SEARCH))
+    }
+
+    @Test fun kindRak_bukanKindKueri() {
+        DramaShelf.values().forEach { assertFalse(DramaShelf.isQueryKind(it.kind), it.name) }
+        assertFalse(DramaShelf.isQueryKind("drama")); assertFalse(DramaShelf.isQueryKind("genre")); assertFalse(DramaShelf.isQueryKind(""))
+    }
+
+    @Test fun kindGenreSearch_tidakBentrokDenganKeyRak() {
+        val keys = DramaShelf.values().map { it.key }
+        assertFalse("genre" in keys); assertFalse("search" in keys)
+    }
+
+    @Test fun kindKueriMirip_ditolak() {
+        listOf("drama-genres", "drama-search ", "Drama-Genre", "drama_genre", "genre-drama").forEach { assertFalse(DramaShelf.isDramaKind(it), it) }
+    }
 }

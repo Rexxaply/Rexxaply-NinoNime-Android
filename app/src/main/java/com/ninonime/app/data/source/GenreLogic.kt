@@ -35,7 +35,7 @@ object GenreLogic {
 
     /** Genre kategori DRAMA (seri non-anime & film). Tanpa genre 18+. */
     val DRAMA: List<Pair<String, String>> = listOf(
-        "action" to "Action", "comedy" to "Comedy", "crime" to "Crime", "drama" to "Drama", "family" to "Family", "fantasy" to "Fantasy",
+        "action" to "Action", "adventure" to "Adventure", "comedy" to "Comedy", "crime" to "Crime", "drama" to "Drama", "family" to "Family", "fantasy" to "Fantasy",
         "historical" to "Historical", "horror" to "Horror", "legal" to "Legal", "medical" to "Medical", "mystery" to "Mystery",
         "romance" to "Romance", "sci-fi" to "Sci-Fi", "slice-of-life" to "Slice of Life", "thriller" to "Thriller",
     )

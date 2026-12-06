@@ -61,7 +61,7 @@ object Library {
     /** Isi awal dari salinan di HP (hanya bila belum ada data dari server). */
     fun seed(l: List<SavedItem>) { if (items == null) items = l }
 
-    fun setNotify(id: Int, on: Boolean) { items = items?.map { if (it.id == id) it.copy(notify = on) else it } }
+    fun setNotify(id: Int, on: Boolean) { items = items?.map { if (it.id == id) it.copy(notify = on && notifyAllowed(it.category)) else it } }
     fun remove(id: Int) { items = items?.filter { it.id != id }; LibraryDisk.save() }
     fun forget() { items = null; failed = false; LibraryDisk.forget() }
 }

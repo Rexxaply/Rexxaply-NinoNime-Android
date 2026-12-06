@@ -113,7 +113,8 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
         PillBtn(
             icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f),
         ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
-        PillBtn(
+        // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
+        if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
             icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f),
         ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu akan diberi tahu saat episode baru tayang" else "Notifikasi dimatikan" } }
     }

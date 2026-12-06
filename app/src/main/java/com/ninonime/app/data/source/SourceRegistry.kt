@@ -85,6 +85,12 @@ object SourceRegistry {
     suspend fun dramaShelf(shelf: DramaShelf, page: Int = 1): AnimePage =
         if (drama == null) AnimePage(emptyList(), false) else DramaSource.section(shelf, page)
 
+    /** Pencarian cepat Drama (maks. satu halaman); kosong tanpa memanggil sumber bila Drama tidak tampil. */
+    suspend fun dramaSearch(query: String): List<Anime> = if (drama == null) emptyList() else DramaSource.searchPage(query, "", 1).items
+
+    /** Genre Pilihan Hub Drama; kosong bila Drama tidak tampil. */
+    suspend fun dramaGenres(): List<com.ninonime.app.data.source.drama.DramaGenre> = if (drama == null) emptyList() else DramaSource.genres()
+
     /** Rak Beranda: "anime", "donghua", "drama", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama; tanpa Drama). */
     suspend fun shelf(kind: String): List<Anime> = when (kind) {
         "anime" -> anime.shelf()

@@ -64,3 +64,13 @@ class DramaIsolationTest {
         assertTrue(m.rows.isEmpty()); assertEquals(setOf(1), m.removed)
     }
 }
+
+/** Genre Drama: daftar bawaan Genre Pilihan Hub. */
+class DramaGenreTest {
+    @Test fun adventureAda_danTanpaGenreDewasa() {
+        val names = GenreLogic.listFor("drama").map { it.first }
+        assertTrue("adventure" in names)
+        assertTrue(names.none { GenreLogic.isAdult(it) })
+        assertEquals(names.size, names.toSet().size)
+    }
+}
