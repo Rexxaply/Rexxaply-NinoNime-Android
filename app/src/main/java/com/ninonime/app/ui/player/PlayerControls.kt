@@ -480,6 +480,8 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
 /** Resolusi: hanya milik server yang sedang aktif (stream per resolusi, atau pilihan adaptif HLS). */
 @Composable
 internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    // manifest adaptif bisa baru melaporkan semua variannya setelah READY; baca ulang saat lembar dibuka
+    LaunchedEffect(Unit) { PlayerHost.refreshQualities() }
     SheetTitle("Pilih Resolusi", currentGroup()?.name ?: "Server aktif")
     val g = currentGroup()
     val hls = if (PlayerHost.isEmbed) emptyList() else PlayerHost.qualities

@@ -2,6 +2,7 @@ package com.ninonime.app.data.source.drama
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Konfigurasi terpusat kategori DRAMA (seri non-anime & film). Untuk memasang sumber nyata cukup mengubah file di folder ini:
@@ -38,24 +39,29 @@ object DramaConfig {
         baseLock.withLock {
             if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
             baseCheckedAt = System.currentTimeMillis()
-            for (host in BACKUP_HOSTS) {
-                val target = redirectTarget(host) ?: continue
-                currentBase = target
-                break
+            withTimeoutOrNull(5_000) {
+                for (host in BACKUP_HOSTS) {
+                    val target = redirectTarget(host) ?: continue
+                    currentBase = target
+                    break
+                }
             }
             return currentBase
         }
     }
 
-    /** Skema+host tujuan redirect [host], atau null bila tidak menjawab 301 ke mirror (bukan ke domain cadangan itu sendiri). */
-    private suspend fun redirectTarget(host: String): String? {
-        val location = com.ninonime.app.data.source.SourceHttp.location("https://$host/") ?: return null
-        val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        val target = uri.host?.lowercase() ?: return null
-        if (scheme != "http" && scheme != "https") return null
-        if (BACKUP_HOSTS.any { target == it || target.endsWith(".$it") }) return null
-        return "$scheme://$target"
+    /**
+     * Skema+host tujuan redirect [host], atau null bila tidak menjawab 301 ke mirror (bukan ke domain cadangan itu sendiri).
+     * Dibatasi 5 detik: probe domain cadangan pernah menggantung sampai batas 60 detik klien bersama dan menahan pemutar.
+     */
+    private suspend fun redirectTarget(host: String): String? = withTimeoutOrNull(5_000) {
+        val location = com.ninonime.app.data.source.SourceHttp.location("https://$host/") ?: return@withTimeoutOrNull null
+        val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return@withTimeoutOrNull null
+        val scheme = uri.scheme?.lowercase() ?: return@withTimeoutOrNull null
+        val target = uri.host?.lowercase() ?: return@withTimeoutOrNull null
+        if (scheme != "http" && scheme != "https") return@withTimeoutOrNull null
+        if (BACKUP_HOSTS.any { target == it || target.endsWith(".$it") }) return@withTimeoutOrNull null
+        "$scheme://$target"
     }
 
     /** Awal rentang id judul: `stableId(ID_OFFSET, slug)` jatuh di [800_000_000, 1_000_000_000) dan tidak bertabrakan dengan sumber lain. */

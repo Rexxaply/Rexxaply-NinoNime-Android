@@ -367,7 +367,7 @@ internal object EmbedGuard {
                             var t = (b.innerText || b.textContent || '').trim();
                             if (!b.disabled && /^(skip ad|lewati iklan)/i.test(t)) { try { b.click(); } catch (e) {} }
                         }
-                    }, 1000);
+                    }, 300);
                 }
             } catch (e) {}
         })();
@@ -413,7 +413,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
 
     /** Promosi tertunda: balasan redeem (`NN.session`, lengkap dengan subtitle) biasanya tiba lebih dulu. */
     fun promoteLater(target: String, headers: Map<String, String>, embed: String, label: String, isHls: Boolean = true) {
-        mainHandler.postDelayed({ promoteWith(target, headers, embed, label, isHls) }, 700)
+        mainHandler.postDelayed({ promoteWith(target, headers, embed, label, isHls) }, 350)
     }
 
     /** Header CDN untuk master yang hanya tertangkap dari URL (bukan dari permintaan WebView). */

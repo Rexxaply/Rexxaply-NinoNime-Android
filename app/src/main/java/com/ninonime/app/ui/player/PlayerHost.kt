@@ -100,6 +100,8 @@ object PlayerHost {
 
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream IDLIX…"); null = tanpa keterangan. */
+    var statusText by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     var buffering by mutableStateOf(false); private set
     var posMs by mutableLongStateOf(0L); private set
@@ -145,6 +147,8 @@ object PlayerHost {
     private val sniffDisabledEmbeds = HashSet<String>()
     private val sniffFailedUrls = HashSet<String>()
     private var sniffFallbackIdx = -1
+    /** Berapa kali stream hasil sniff sudah dicoba pada episode ini (batas anti-loop ExoPlayer ↔ WebView). */
+    private var promoteTries = 0
     private var resumeMs = 0L
     private var exo: ExoPlayer? = null
     private lateinit var app: Context
@@ -208,10 +212,13 @@ object PlayerHost {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) { durMs = e.duration.coerceAtLeast(0); error = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes() }
+                if (state == Player.STATE_READY) {
+                    durMs = e.duration.coerceAtLeast(0); error = null; statusText = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes()
+                    qualities = readQualities(e)      // manifest adaptif bisa baru lengkap setelah READY
+                }
                 if (state == Player.STATE_ENDED) onEnded()
             }
-            override fun onPlayerError(err: PlaybackException) { failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
+            override fun onPlayerError(err: PlaybackException) { statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e) }
@@ -243,6 +250,8 @@ object PlayerHost {
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
+        promoteTries = 0
+        statusText = null
         posMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
@@ -260,6 +269,7 @@ object PlayerHost {
             return
         }
         loading = true
+        if (a.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream IDLIX…"
         loadJob = scope.launch {
             val l = runCatching { SourceRegistry.streams(a, n, eps[n]) }
             // job ini dibatalkan (episode lain / video lokal sudah dibuka): runCatching ikut menangkap pembatalannya, jadi berhenti di sini
@@ -269,7 +279,8 @@ object PlayerHost {
             val list = l.getOrNull().orEmpty()
             if (list.isEmpty()) { error = l.exceptionOrNull()?.message ?: "Belum ada server untuk episode ini."; return@launch }
             streams = list
-            probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
+            // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
+            if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
             val pref = Supa.prefs().getString("player_server", null)
             play(list.indexOfFirst { it.serverName == pref }.takeIf { it >= 0 } ?: 0, resume = true)
         }
@@ -291,6 +302,8 @@ object PlayerHost {
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
+        promoteTries = 0
+        statusText = null
         posMs = 0; durMs = 0; resetSkip()
         resumeMs = LocalFolders.resumePos(app, v.uri)
         exo?.stop(); exo?.clearMediaItems()
@@ -323,11 +336,15 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
-        current = i; tried.add(i); error = null; qualities = emptyList(); quality = 0; resetSubtitles()
+        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles()
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
-        if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas 12 detik server online
-        if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
+        if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
+        if (s.isEmbed) {
+            exo?.stop(); exo?.clearMediaItems(); playing = false
+            if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream IDLIX…"
+            return
+        }
         val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
         // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (semua host) dan memperbaruinya saat 401/403
         val playerClient = StreamSessions.interceptorFor(s.url)
@@ -379,6 +396,7 @@ object PlayerHost {
         subtitles: List<com.ninonime.app.data.source.VideoSubtitle> = emptyList(),
     ) {
         if (mode == Mode.HIDDEN || anime == null || !isEmbed) return
+        if (promoteTries >= MAX_PROMOTE_TRIES) return
         val originStream = stream ?: return
         if (fromEmbedUrl.isNotEmpty() && originStream.url != fromEmbedUrl) return
         val embedKey = originStream.url
@@ -386,6 +404,7 @@ object PlayerHost {
             if (embedKey in sniffDisabledEmbeds || url in sniffFailedUrls) return
             sniffDisabledEmbeds.add(embedKey)
         }
+        promoteTries++
         webCustomHide?.invoke(); webCustom = null
         val baseLabel = originStream.serverName.removeSuffix(" Web").removeSuffix(" (Web)").trim().ifEmpty { "Auto" }
         val direct = VideoStream(
@@ -416,7 +435,9 @@ object PlayerHost {
     }
 
     /** Halaman embed [url] selesai dimuat tanpa galat → server ini sah menjadi bawaan. */
-    internal fun embedLoaded(url: String) { if (stream?.url == url) { timeoutJob?.cancel(); commitServerPref() } }
+    internal fun embedLoaded(url: String) {
+        if (stream?.url == url) { timeoutJob?.cancel(); commitServerPref(); statusText = null }      // halaman sudah tampil: keterangan tunggu tidak perlu lagi
+    }
 
     /** Halaman utama embed [url] gagal dibuka (HTTP ≥ 400 / galat jaringan) → pindah ke server berikutnya. */
     internal fun embedFailed(url: String, msg: String) { if (stream?.url == url && isEmbed) failover(msg) }
@@ -428,11 +449,19 @@ object PlayerHost {
     private fun hidePairedWeb() { val l = pairedWebIdx(current); if (l.isNotEmpty()) hiddenWeb = hiddenWeb + l }
     private fun showPairedWeb(i: Int) { val l = pairedWebIdx(i); if (l.isNotEmpty()) hiddenWeb = hiddenWeb - l.toSet() }
 
-    /** Server [i] belum siap dalam 12 detik (ExoPlayer belum READY / halaman embed belum termuat) → dianggap tak merespons, pindah ke berikutnya. */
+    /**
+     * Server [i] belum siap dalam batas waktu (ExoPlayer belum READY / halaman embed belum termuat) → dianggap tak merespons,
+     * pindah ke berikutnya. Drama memakai batas lebih pendek: stream langsung 6 detik (token sudah sah), halaman embed 8 detik.
+     */
     private fun startTimeout(i: Int) {
         timeoutJob?.cancel()
+        val limit = when {
+            anime?.category != ContentCategory.DRAMA -> SERVER_TIMEOUT_MS
+            streams.getOrNull(i)?.isEmbed == true -> DRAMA_EMBED_TIMEOUT_MS
+            else -> DRAMA_DIRECT_TIMEOUT_MS
+        }
         timeoutJob = scope.launch {
-            delay(SERVER_TIMEOUT_MS)
+            delay(limit)
             if (current != i || anime == null || i in failed) return@launch
             val e = exo
             if (e != null && !isEmbed && (e.playbackState == Player.STATE_READY || e.duration > 0 || e.bufferedPosition > 0)) return@launch      // sudah menjawab / siap (termasuk dijeda): jangan dibuang
@@ -442,6 +471,10 @@ object PlayerHost {
     }
 
     private const val SERVER_TIMEOUT_MS = 12_000L
+    private const val DRAMA_DIRECT_TIMEOUT_MS = 6_000L
+    private const val DRAMA_EMBED_TIMEOUT_MS = 8_000L
+    /** Batas promosi sniff per episode: sesudahnya pemutar menetap di WebView (tidak bolak-balik tanpa henti). */
+    private const val MAX_PROMOTE_TRIES = 2
 
     private enum class Probe { ALIVE, DEAD, NET_FAIL, UNKNOWN }
 
@@ -494,11 +527,14 @@ object PlayerHost {
             val fb = sniffFallbackIdx
             sniffFallbackIdx = -1
             if (curUrl != null) synchronized(this) { sniffFailedUrls.add(curUrl) }
-            if (fb in streams.indices) { synchronized(this) { sniffDisabledEmbeds.remove(streams[fb].url) }      // token lama kedaluwarsa: sniffer boleh menangkap URL Direct yang segar
-                playInternal(fb, resume = false, saveServerPref = false); timeoutJob?.cancel(); return }      // embed asal sudah pernah termuat: tanpa batas waktu baru
+            if (fb in streams.indices) {
+                // token lama kedaluwarsa: sniffer boleh menangkap URL Direct yang segar, tetapi hanya sampai MAX_PROMOTE_TRIES
+                if (promoteTries < MAX_PROMOTE_TRIES) synchronized(this) { sniffDisabledEmbeds.remove(streams[fb].url) }
+                playInternal(fb, resume = false, saveServerPref = false); timeoutJob?.cancel(); return      // embed asal sudah pernah termuat: tanpa batas waktu baru
+            }
         }
         val next = streams.indices.firstOrNull { it !in tried && it !in failed }
-        if (next != null) play(next, resume = false) else { error = msg; playing = false }
+        if (next != null) play(next, resume = false) else { statusText = null; error = msg; playing = false }
     }
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
@@ -510,8 +546,9 @@ object PlayerHost {
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
+        promoteTries = 0
         localList = emptyList(); localIdx = -1
-        mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null
+        mode = Mode.HIDDEN; docked = 0; fullscreen = false; locked = false; anime = null; streams = emptyList(); current = -1; playing = false; error = null; statusText = null
         resetSkip()
         Pip.update()
     }
@@ -575,13 +612,36 @@ object PlayerHost {
     fun next() { if (isLocal) { if (hasNext) openLocal(localList, localIdx + 1); return }; val a = anime ?: return; nextCode?.let { open(a, it) } }
     fun prev() { if (hasPrev) openLocal(localList, localIdx - 1) }
 
+    /**
+     * Kunci resolusi (0 = Otomatis). Grup/trek dicari ulang lewat tinggi bila indeks lama sudah tidak berlaku setelah
+     * `currentTracks` diperbarui (mis. master HLS dimuat ulang atau daftar varian berubah).
+     */
     fun setQuality(q: QualityOpt) {
         val e = exo ?: return
         val b = e.trackSelectionParameters.buildUpon()
         if (q.height == 0) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-        else e.currentTracks.groups.getOrNull(q.group)?.let { g -> b.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, q.track)) }
+        else {
+            val direct = e.currentTracks.groups.getOrNull(q.group)?.takeIf { it.type == C.TRACK_TYPE_VIDEO && q.track < it.length }
+            if (direct != null) b.setOverrideForType(TrackSelectionOverride(direct.mediaTrackGroup, q.track))
+            else {
+                for (grp in e.currentTracks.groups) {
+                    if (grp.type != C.TRACK_TYPE_VIDEO) continue
+                    val t = (0 until grp.length).firstOrNull { grp.getTrackFormat(it).height == q.height } ?: continue
+                    b.setOverrideForType(TrackSelectionOverride(grp.mediaTrackGroup, t))
+                    break
+                }
+            }
+        }
         e.trackSelectionParameters = b.build()
         quality = q.height
+    }
+
+    /** Baca ulang pilihan resolusi dari trek yang sedang tersedia (dipanggil saat lembar Resolusi dibuka). */
+    fun refreshQualities() {
+        if (isEmbed) return
+        val e = exo ?: return
+        val q = readQualities(e)
+        if (q != qualities) qualities = q
     }
 
     // ---------------------------------------------------------------- subtitle (CC)
@@ -645,13 +705,19 @@ object PlayerHost {
         e.currentTracks.groups.forEachIndexed { gi, g ->
             if (g.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
             for (t in 0 until g.length) {
-                val h = g.getTrackFormat(t).height
-                if (h > 0 && g.isTrackSupported(t) && out.none { it.height == h }) out += QualityOpt("${h}p", h, gi, t)
+                if (!g.isTrackSupported(t)) continue
+                val f = g.getTrackFormat(t)
+                // tinggi bisa 0 bila master tidak mencantumkan RESOLUTION; ambil petunjuk dari id/label format (mis. "…,720p")
+                val h = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label) ?: continue
+                if (out.none { it.height == h }) out += QualityOpt("${h}p", h, gi, t)
             }
         }
-        if (out.size < 2) return emptyList()
+        if (out.isEmpty()) return emptyList()
         return listOf(QualityOpt("Otomatis", 0, -1, -1)) + out.sortedByDescending { it.height }
     }
+
+    private fun heightHint(raw: String?): Int? =
+        Regex("""(?:^|[^\d])(\d{3,4})\s*[pP](?:$|[^\w])""").find(raw.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
 
     // ---------------------------------------------------------------- riwayat & lanjut otomatis
     private fun saveProgress(finished: Boolean = false) {

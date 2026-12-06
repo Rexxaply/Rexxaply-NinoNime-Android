@@ -220,7 +220,14 @@ fun PlayerOverlay() {
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
             }
-            if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
+            // spinner selama memuat daftar server, dan selama halaman embed drama disiapkan (teks status menyertainya)
+            if ((PlayerHost.loading || PlayerHost.statusText != null) && !pip) Column(
+                Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator(Modifier.size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
+                PlayerHost.statusText?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+            }
         }
         if (!full && (mini || p > 0.35f)) MiniBar(
             Modifier.offset(x + ox, y + oy + h).width(w).graphicsLayer { alpha = ((p - 0.4f) * 1.7f).coerceIn(0f, 1f) }, dragMod,
