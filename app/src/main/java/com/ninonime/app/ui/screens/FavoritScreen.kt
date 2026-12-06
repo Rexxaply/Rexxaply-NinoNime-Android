@@ -151,7 +151,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     remember { com.ninonime.app.data.LibraryDisk.restore() }
     // selalu segarkan saat dibuka (Simpan/lepas di Info ikut tercermin); daftar lama tetap tampil selagi memuat
     LaunchedEffect(reload) { Library.load() }
-    val all = Library.items
+    val all = Library.shown
     // data lengkap (episode terbaru, skor, status) dilengkapi satu per satu di latar, pelan agar tidak kena batas Jikan
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(all?.map { it.id }) {

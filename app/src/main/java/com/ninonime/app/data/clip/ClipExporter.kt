@@ -42,6 +42,8 @@ class ClipSource(
     val title: String,
     val episode: Int,
     val durMs: Long,
+    /** Nama kategori (untuk label episode DRAMA bersesi). */
+    val category: String = "",
 )
 
 /**

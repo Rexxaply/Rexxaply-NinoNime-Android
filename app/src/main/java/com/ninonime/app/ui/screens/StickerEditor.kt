@@ -111,6 +111,7 @@ import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -474,17 +475,27 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
         selected = null
         busy = "Menyimpan stiker…"
         scope.launch {
+            val stage = java.util.concurrent.atomic.AtomicReference("mengompres gambar")
             try {
-                val bytes = withContext(Dispatchers.Default) { encode(snapshot, sh) } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
-                val s = Stickers.create(bytes, wm, tags)
+                // kompres di thread sendiri (tidak ikut terhenti bila lewat batas waktu) dan tunggu paling lama 40 dtk
+                val job = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { encode(snapshot, sh) }
+                val bytes = kotlinx.coroutines.withTimeout(40_000) { job.await() } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
+                stage.set("mengunggah ke server")
+                // Unggah + daftar juga di scope sendiri: permintaan Supabase memakai OkHttp execute() yang memblokir thread dan tidak bisa
+                // dibatalkan, jadi withTimeout langsung di atasnya tidak pernah memutus. await() bisa, thread-nya selesai sendiri di latar.
+                val up = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { Stickers.create(bytes, wm, tags) { stage.set(it) } }
+                val s = kotlinx.coroutines.withTimeout(70_000) { up.await() }
                 com.ninonime.app.ui.common.NnToast.show("Stiker tersimpan")
                 onDone(s)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                com.ninonime.app.ui.common.NnToast.show("Terlalu lama saat ${stage.get()}. Periksa koneksi lalu coba lagi.")
             } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuat stiker.") }
             busy = null
         }
     }
 
     Dialog(onDismissRequest = { if (busy == null) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
             // ---- atas ----
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -638,6 +649,9 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
                 Spacer(Modifier.height(80.dp))
                 }
             }
+        }
+        // Dialog = jendela sendiri di atas layar utama, jadi toast layar utama tertutup: pasang tuan rumah toast di sini juga
+        com.ninonime.app.ui.common.NnToastHost(bottomPad = 24.dp)
         }
     }
 

@@ -8,13 +8,26 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -38,19 +51,40 @@ class PendingPhoto(val bitmap: Bitmap, val webp: ByteArray) {
 object Media {
     private val WEBP = "image/webp".toMediaType()
 
+    /** DNS dengan batas waktu 10 dtk: pencarian DNS bawaan Android tidak punya batas, di jaringan tertentu bisa menggantung lama. */
+    private val boundedDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val f = FutureTask { Dns.SYSTEM.lookup(hostname) }
+            Thread(f, "dns-$hostname").apply { isDaemon = true; start() }
+            try { return f.get(10, TimeUnit.SECONDS) }
+            catch (e: TimeoutException) { f.cancel(true); throw UnknownHostException("DNS timeout: $hostname") }
+            catch (e: ExecutionException) { throw (e.cause as? UnknownHostException) ?: UnknownHostException(hostname) }
+        }
+    }
+
+    /** Klien unggah: DNS bertenggat + batas total satu panggilan 40 dtk, supaya spinner tidak berputar tanpa ujung. */
+    private val uploadHttp by lazy { Supa.http.newBuilder().dns(boundedDns).callTimeout(40, TimeUnit.SECONDS).build() }
+
+    /** Panggil OkHttp tanpa memblokir thread; dibatalkan seketika bila coroutine dibatalkan. */
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { runCatching { cancel() } }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(e) }
+            override fun onResponse(call: Call, response: Response) { if (cont.isActive) cont.resume(response) else response.close() }
+        })
+    }
+
     /** Unggah WebP; [kind] = "sticker" | "chat" | "comment". Mengembalikan nama berkas di R2, atau melempar [ApiError]. */
     suspend fun put(webp: ByteArray, kind: String): String {
         val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk mengunggah.")
-        return withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("${StickerConfig.API}/upload?kind=$kind").put(webp.toRequestBody(WEBP))
-                .header("Authorization", "Bearer $token").build()
-            val (code, text) = try {
-                Supa.http.newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
-            } catch (e: IOException) { throw ApiError("Tidak ada koneksi, coba lagi.") }
-            val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-            if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah (HTTP $code).")
-            j?.str("key") ?: throw ApiError("Gagal mengunggah.")
-        }
+        val req = Request.Builder().url("${StickerConfig.API}/upload?kind=$kind").put(webp.toRequestBody(WEBP))
+            .header("Authorization", "Bearer $token").build()
+        val (code, text) = try {
+            uploadHttp.newCall(req).await().use { r -> r.code to withContext(Dispatchers.IO) { r.body?.string().orEmpty() } }
+        } catch (e: IOException) { throw ApiError("Server stiker tidak terjangkau dari jaringan ini. Coba ganti Wi-Fi atau data seluler, lalu ulangi. [${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}]") }
+        val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah (HTTP $code).")
+        return j?.str("key") ?: throw ApiError("Gagal mengunggah.")
     }
 
     /** Hapus berkas milik sendiri di R2. Galat diabaikan (berkas yatim tidak berbahaya). */

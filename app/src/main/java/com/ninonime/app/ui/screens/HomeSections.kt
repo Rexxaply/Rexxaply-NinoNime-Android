@@ -161,7 +161,7 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
 fun LazyListScope.homeSections() {
     // Terakhir Ditonton: hanya ada bila sudah ada riwayat tontonan; kosong = tidak tampil sama sekali (tanpa pembatas)
     item(key = "last", contentType = "last") {
-        if (com.ninonime.app.data.WatchHistory.entries.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
+        if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
@@ -174,6 +174,10 @@ fun LazyListScope.homeSections() {
             SectionDivider()
         }
     }
+    // Drama (seri non-anime & film): hanya di build DEV atau saat sumber nyata terpasang; tidak dicampur ke New Update/Tamat/Movie
+    // build global: satu kartu teaser "Coming Soon" (tidak bisa dibuka, tanpa data/mock); DEV atau setelah dirilis: rak Drama penuh
+    if (com.ninonime.app.data.source.drama.DramaSource.visible) item(key = "shelf_drama", contentType = "shelf") { Column { ShelfSection("drama"); SectionDivider() } }
+    else item(key = "teaser_drama", contentType = "teaser") { Column { ComingSoonCard(); SectionDivider() } }
     item(key = "shelf_end", contentType = "shelf") { Column { ShelfSection("end"); SectionDivider() } }
     item(key = "shelf_movie", contentType = "shelf") { Column { ShelfSection("movie"); SectionDivider() } }
     item(key = "genre", contentType = "genre") { Column { GenreSection() } }
@@ -185,7 +189,7 @@ fun LazyListScope.homeSections() {
  */
 suspend fun prefetchShelves() {
     delay(1200)
-    for (kind in listOf("anime", "donghua", "end", "movie")) {
+    for (kind in listOf("anime", "donghua", "end", "movie") + if (com.ninonime.app.data.source.drama.DramaSource.visible) listOf("drama") else emptyList()) {
         if (HomeStore.shelf[kind] != null) continue
         runCatching { com.ninonime.app.data.source.SourceRegistry.shelf(kind) }.onSuccess { if (HomeStore.shelf[kind] == null) HomeStore.shelf[kind] = it }
     }
@@ -709,13 +713,13 @@ private fun ShelfSection(kind: String) {
     var kick by remember { mutableStateOf(0) }
     LaunchedEffect(kick) {
         if (items == null) runCatching {
-            com.ninonime.app.data.source.SourceRegistry.shelf(if (kind == "movie" || kind == "end" || kind == "anime") kind else "donghua")
+            com.ninonime.app.data.source.SourceRegistry.shelf(if (kind == "movie" || kind == "end" || kind == "anime" || kind == "drama") kind else "donghua")
         }.onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
     }
-    val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; else -> "Donghua" }
+    val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; "drama" -> "Drama"; else -> "Donghua" }
     val sub = when (kind) {
         "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"
-        "anime" -> "Episode terbaru dulu"; else -> "Animasi Tiongkok, update terbaru dulu"
+        "anime" -> "Episode terbaru dulu"; "drama" -> "Seri dan film non-anime, rilis terbaru dulu"; else -> "Animasi Tiongkok, update terbaru dulu"
     }
     val openCat = LocalOpenCategory.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -736,7 +740,7 @@ private fun ShelfSection(kind: String) {
     when {
         failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
         l == null -> Skeleton(300)
-        l.isEmpty() -> Text("Belum ada anime.", style = MaterialTheme.typography.bodySmall)
+        l.isEmpty() -> Text(if (kind == "drama") "Belum ada drama." else "Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
             val metaV = MetadataCache.version
@@ -859,7 +863,7 @@ fun gridCols(): Int {
 // =====================================================================================================
 @Composable
 private fun LastWatchedSection() {
-    val l = com.ninonime.app.data.WatchHistory.entries.take(10)
+    val l = com.ninonime.app.data.WatchHistory.shown.take(10)
     val open = LocalOpenAnime.current
     val openTab = LocalOpenTab.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -884,7 +888,7 @@ private fun LastWatchedSection() {
                 ) {
                     com.ninonime.app.ui.common.CoverImage(e.cover, e.title, Modifier.fillMaxSize())
                     Text(
-                        "Eps ${e.episode}", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1,
+                        com.ninonime.app.data.EpCode.eps(e.category, e.episode), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1,
                         modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     if (e.durMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {

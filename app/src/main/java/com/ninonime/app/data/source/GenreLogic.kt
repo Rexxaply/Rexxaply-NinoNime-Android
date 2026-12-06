@@ -33,12 +33,23 @@ object GenreLogic {
         "xianxia" to "Xianxia", "xuanhuan" to "Xuanhuan",
     )
 
+    /** Genre kategori DRAMA (seri non-anime & film). Tanpa genre 18+. */
+    val DRAMA: List<Pair<String, String>> = listOf(
+        "action" to "Action", "adventure" to "Adventure", "comedy" to "Comedy", "crime" to "Crime", "drama" to "Drama", "family" to "Family", "fantasy" to "Fantasy",
+        "historical" to "Historical", "horror" to "Horror", "legal" to "Legal", "medical" to "Medical", "mystery" to "Mystery",
+        "romance" to "Romance", "sci-fi" to "Sci-Fi", "slice-of-life" to "Slice of Life", "thriller" to "Thriller",
+    )
+
     fun slug(s: String): String = s.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     fun isAdult(s: String): Boolean = slug(s).let { it in ADULT || it.startsWith("hentai") || it.startsWith("18-") }
 
     /** Daftar genre yang boleh ditampilkan (tanpa 18+) untuk satu kategori. */
     fun listFor(donghua: Boolean): List<Pair<String, String>> = (if (donghua) DONGHUA else ANIME).filterNot { isAdult(it.first) }
+
+    /** Seperti [listFor] tetapi per jenis daftar: "anime" | "donghua" | "drama" (selain itu: anime). */
+    fun listFor(kind: String): List<Pair<String, String>> =
+        (when (kind) { "donghua" -> DONGHUA; "drama" -> DRAMA; else -> ANIME }).filterNot { isAdult(it.first) }
 
     /** Pilihan bersih: slug, tanpa kembar, tanpa genre 18+, paling banyak [MAX] (urutan pilihan dipertahankan). */
     fun normalize(sel: List<String>): List<String> = sel.map(::slug).filter { it.isNotEmpty() && !isAdult(it) }.distinct().take(MAX)

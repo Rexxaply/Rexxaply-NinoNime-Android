@@ -14,8 +14,8 @@ import kotlinx.serialization.json.put
  * ada di database (supabase/nn-chat2.sql).
  */
 object StickerConfig {
-    /** Worker ninonime-stickers (unggah, hapus, dan baca cadangan /s/<key>). Bukan rahasia. */
-    const val API = "https://ninonime-stickers.rezadewa990.workers.dev"
+    /** Worker ninonime-stickers lewat domain sendiri (unggah, hapus, dan baca cadangan /s/<key>). Alamat workers.dev dibelokkan DNS di sebagian jaringan, jadi tidak dipakai. Bukan rahasia. */
+    const val API = "https://upload.ninokuu.site"
 
     /**
      * Domain publik bucket R2. Kosong = gambar dibaca lewat Worker (/s/<key>, selalu jalan, di-cache 1 tahun di HP).
@@ -81,8 +81,9 @@ object Stickers {
      * Unggah [webp] ke R2 lewat Worker, lalu daftarkan ke katalog. [wm] kosong → server memakai "Ninokuu • username".
      * Melempar [ApiError] berisi pesan yang siap ditampilkan.
      */
-    suspend fun create(webp: ByteArray, wm: String, tags: String = ""): Sticker {
+    suspend fun create(webp: ByteArray, wm: String, tags: String = "", onStage: (String) -> Unit = {}): Sticker {
         val key = Media.put(webp, "sticker")
+        onStage("menyimpan ke daftar stiker")
         val o = try {
             Supa.rpc("nn_sticker_add", buildJsonObject { put("p_key", key); put("p_wm", wm.trim()); put("p_tags", tags.trim()) }).obj()
         } catch (e: Exception) { Media.remove(key); throw e }

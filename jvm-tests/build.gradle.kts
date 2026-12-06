@@ -1,0 +1,20 @@
+plugins { kotlin("jvm") version "2.0.21" }
+
+kotlin { jvmToolchain(17) }
+
+// Hanya berkas murni (tanpa API Android/Compose) yang boleh masuk daftar ini. Menambah berkas ke sini = berkas itu wajib tetap murni.
+val app = "../app/src/main/java/com/ninonime/app/data"
+sourceSets.main {
+    kotlin {
+        srcDir(app)
+        include("ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaTransition.kt")
+    }
+}
+
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    testImplementation(kotlin("test-junit"))
+}
+
+tasks.test { useJUnit(); testLogging { events("passed", "failed", "skipped"); showStandardStreams = false } }

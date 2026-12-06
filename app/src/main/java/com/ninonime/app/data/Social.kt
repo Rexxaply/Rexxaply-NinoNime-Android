@@ -58,7 +58,7 @@ data class RecentComment(
  */
 data class Discussion(val c: Comment, val animeId: Int, val episode: Int, val title: String, val cover: String, val threaded: Boolean = true) {
     val anime get() = Anime(id = animeId, title = title, cover = cover)
-    val room get() = if (episode > 0) "Eps $episode" else "Anime"
+    val room get() = if (episode > 0) EpCode.eps(AnimeCache.get(animeId)?.category?.name.orEmpty(), episode) else "Anime"
 }
 
 /** Lompatan dari daftar komentar Beranda ke ruang komentar di Info anime (dibaca sekali oleh DetailScreen). */
@@ -122,9 +122,11 @@ object Social {
      * yang lebih sedikit, supaya Simpan tetap bekerja.
      */
     suspend fun save(a: Anime, notify: Boolean? = null): SavedState {
+        // lonceng hanya untuk Anime/Donghua; Drama (dan 18+) selalu menyimpan tanpa notifikasi
+        val sendNotify: Boolean? = if (notifyAllowed(a.category)) notify else false
         fun args(extra: Boolean, key: Boolean = false) = buildJsonObject {
             put("p_anime", a.id); put("p_title", a.title); put("p_cover", a.cover)
-            if (notify != null) put("p_notify", notify)
+            if (sendNotify != null) put("p_notify", sendNotify)
             if (extra) {
                 put("p_category", a.category.name); put("p_source", a.sourceId)
                 Library.libraryAir(a)?.let { put("p_air", it.name) }

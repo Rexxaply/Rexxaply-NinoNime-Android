@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.draw.alpha
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -116,7 +117,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
 
     fun start(s: VideoStream) {
         val ok = Downloads.enqueue(a, n, info?.key.orEmpty(), s)
-        NnToast.show(if (ok) "Eps $n (${s.quality}) masuk antrean unduhan" else "Episode ini sudah diunduh atau ada di antrean")
+        NnToast.show(if (ok) "${com.ninonime.app.data.EpCode.eps(a.category, n)} (${s.quality}) masuk antrean unduhan" else "Episode ini sudah diunduh atau ada di antrean")
     }
     fun begin() {
         if (busy) return
@@ -174,7 +175,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
     if (askDelete) NnAlert(
         onDismissRequest = { askDelete = false }, danger = true,
         title = { Text("Hapus unduhan?") },
-        text = { Text("Episode $n akan dihapus dari HP. Kamu masih bisa menontonnya online atau mengunduh ulang.") },
+        text = { Text("${com.ninonime.app.data.EpCode.label(a.category, n)} akan dihapus dari HP. Kamu masih bisa menontonnya online atau mengunduh ulang.") },
         confirmButton = { NnTextButton(onClick = { askDelete = false; item?.let { Downloads.delete(it) } }) { Text("Hapus") } },
         dismissButton = { NnTextButton(onClick = { askDelete = false }) { Text("Batal") } },
     )
@@ -189,7 +190,7 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
         containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
-            Text("Unduh episode $n", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+            Text(if (a.category == com.ninonime.app.data.ContentCategory.DRAMA) "Unduh ${com.ninonime.app.data.EpCode.label(a.category, n)}" else "Unduh episode $n", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             Text("${a.title} · pilih resolusi", fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
             LazyColumn(Modifier.fillMaxWidth().height((list.size * 64 + 8).coerceAtMost(420).dp)) {
                 items(list) { s ->
@@ -218,15 +219,17 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
 
 /** Tombol "Unduh Batch" di baris aksi Info Anime. Aktif = mode pilih banyak sedang menyala (ketuk lagi untuk keluar). */
 @Composable
-fun BatchButton(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BatchButton(on: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
+    // compact = sebaris dengan tombol Simpan (lebar diatur pemanggil lewat weight); enabled=false = episode belum termuat (tombol tetap tampil, redup)
     Row(
-        modifier.fillMaxWidth().clip(shape).background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
-            .clickable(onClick = onClick).padding(vertical = 13.dp),
+        (if (compact) modifier else modifier.fillMaxWidth()).alpha(if (enabled) 1f else 0.45f).clip(shape)
+            .background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = if (compact) 12.dp else 13.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PIcons.get("download", 2.2f), null, tint = if (on) Nn.RedT else Nn.Gold, modifier = Modifier.size(18.dp))
-        Text(if (on) "  Mode pilih episode aktif" else "  Unduh Batch", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
+        Text(if (on) (if (compact) "  Pilih episode" else "  Mode pilih episode aktif") else "  Unduh Batch", fontSize = if (compact) 13.sp else 14.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
     }
 }
 
@@ -425,7 +428,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(j.cover, j.title, Modifier.fillMaxSize()) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Episode ${j.episode}" + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${j.server}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(com.ninonime.app.data.EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${j.server}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Bar(j.fraction, if (j.state == Downloads.St.ERROR) Nn.RedT else if (j.state == Downloads.St.PAUSED) Nn.Mu else Nn.Red)
                         val info = when (j.state) {
                             Downloads.St.QUEUED -> "Menunggu antrean"
@@ -469,13 +472,13 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     )
     askJob?.let { j -> NnAlert(
         onDismissRequest = { askJob = null }, danger = true, title = { Text("Batalkan unduhan?") },
-        text = { Text("${j.title} · Episode ${j.episode} akan dihentikan dan file sementaranya dihapus.") },
+        text = { Text("${j.title} · ${com.ninonime.app.data.EpCode.label(j.category, j.episode)} akan dihentikan dan file sementaranya dihapus.") },
         confirmButton = { NnTextButton(onClick = { askJob = null; Downloads.cancel(j) }) { Text("Batalkan") } },
         dismissButton = { NnTextButton(onClick = { askJob = null }) { Text("Kembali") } },
     ) }
     askItem?.let { it -> NnAlert(
         onDismissRequest = { askItem = null }, danger = true, title = { Text("Hapus dari HP?") },
-        text = { Text("${it.title} · Episode ${it.episode} (${mbText(it.bytes)}) akan dihapus permanen dari penyimpanan HP.") },
+        text = { Text("${it.title} · ${com.ninonime.app.data.EpCode.label(it.category, it.episode)} (${mbText(it.bytes)}) akan dihapus permanen dari penyimpanan HP.") },
         confirmButton = { NnTextButton(onClick = { askItem = null; Downloads.delete(it) }) { Text("Hapus") } },
         dismissButton = { NnTextButton(onClick = { askItem = null }) { Text("Batal") } },
     ) }
@@ -517,7 +520,7 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
             ) {
                 Icon(NnIcons.get("play", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(15.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Episode ${e.episode}", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+                    Text(com.ninonime.app.data.EpCode.label(e.category, e.episode), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
                     Text("${e.resolution} · ${e.server} · ${mbText(e.bytes)}", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDeleteEp(e) }.padding(7.dp))

@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.data.source.drama.DramaShelf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,7 +103,10 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     "anime" -> CatLook(Color(0xFFB4232A), Color(0xFFE5484D), "play", "Seri anime pilihan, update terbaru dulu.")
     "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.")
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
-    else -> {
+    "drama" -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
+    DramaShelf.GENRE -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "tag", "Drama dan film bergenre $name.")
+    DramaShelf.SEARCH -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "search", "Drama dan film yang cocok dengan pencarianmu.")
+    else -> DramaShelf.fromKind(kind)?.let { CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", it.sub + ".") } ?: run {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
         val c = Color(0xFFB4232A)       // satu warna untuk semua genre: merah aplikasi
         CatLook(c, c.copy(alpha = 0.55f), g?.icon ?: "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
@@ -110,7 +114,9 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
 }
 
 /** Jenis konten bawaan tiap halaman: Movie & Tamat campur Anime + Donghua (""), Donghua, selain itu Anime. */
-private fun defaultCat(kind: String) = when (kind) { "movie", "end" -> ""; "donghua" -> "donghua"; else -> "anime" }
+private fun defaultCat(kind: String) = when {
+    kind == "movie" || kind == "end" -> ""; kind == "donghua" -> "donghua"; DramaShelf.isDramaKind(kind) -> "drama"; else -> "anime"
+}
 
 /** Keterangan kepala halaman menyesuaikan jenis konten yang dipilih di filter. */
 private fun catSub(base: String, cat: String, kind: String, name: String): String = when (cat) {
@@ -127,9 +133,15 @@ private fun catSub(base: String, cat: String, kind: String, name: String): Strin
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
-    val memKey = "$kind/$genre"
+    // "Lihat semua" Drama dari Beranda → Hub Drama (rak-rak); grid tiap rak memakai kind "drama-<key>" di halaman ini juga
+    // build global: seluruh rute Drama (Hub, grid rak, genre, pencarian) ditutup, termasuk lewat jalan pintas / rute lama
+    if (DramaShelf.isDramaKind(kind) && com.ninonime.app.data.source.drama.DramaConfig.teaser) { ComingSoonScreen(onBack); return }
+    if (kind == DramaShelf.HUB) { DramaHubScreen(onBack); return }
+    // grid genre/pencarian Drama: genre atau kata kunci dibawa di `name`; ikut kunci cache supaya hasil tiap genre/kata tidak saling menimpa
+    val q = if (DramaShelf.isQueryKind(kind)) name else ""
+    val memKey = if (q.isEmpty()) "$kind/$genre" else "$kind/$genre/$q"
     val saved = CatStore.mem[memKey]
-    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new")) }
+    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new", q = q)) }
     val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
     var page by remember { mutableStateOf(saved?.page ?: 1) }
     var more by remember { mutableStateOf(saved?.more ?: true) }
@@ -182,7 +194,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item(key = "head") { CatHeader(look, name, onBack, catSub(look.sub, browse.cat, kind, name)) }
+            item(key = "head") { CatHeader(look, when (kind) { DramaShelf.GENRE -> "Genre: $name"; DramaShelf.SEARCH -> "Hasil: \"$name\""; else -> name }, onBack, catSub(look.sub, browse.cat, kind, name)) }
             item(key = "tools") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
@@ -229,7 +241,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
+                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", label = if (a.category == com.ninonime.app.data.ContentCategory.DRAMA && a.type.equals("Movie", true)) "Film" else null, showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -374,11 +386,13 @@ private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply:
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-            FilterLabel("Jenis konten")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (defCat.isEmpty()) PickChip("Semua", cat == "") { cat = "" }          // Movie & Tamat: campuran Anime + Donghua
-                PickChip("Anime", cat == "anime") { cat = "anime" }
-                PickChip("Donghua", cat == "donghua") { cat = "donghua" }
+            if (!DramaShelf.isDramaKind(kind)) {      // Drama punya halaman sendiri dan tidak pernah bercampur dengan Anime/Donghua
+                FilterLabel("Jenis konten")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (defCat.isEmpty()) PickChip("Semua", cat == "") { cat = "" }          // Movie & Tamat: campuran Anime + Donghua
+                    PickChip("Anime", cat == "anime") { cat = "anime" }
+                    PickChip("Donghua", cat == "donghua") { cat = "donghua" }
+                }
             }
             FilterLabel("Status")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

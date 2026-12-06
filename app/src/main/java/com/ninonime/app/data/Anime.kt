@@ -25,13 +25,14 @@ import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Kategori konten katalog (MATURE = 18+, hanya tampil bila MatureMode.show); tiap item katalog menyimpan kategori & sumbernya ([Anime.category], [Anime.sourceId]). */
-enum class ContentCategory { ANIME, DONGHUA, MATURE }
+/** [ContentCategory] ada di ContentCategory.kt (murni, bisa diuji di JVM). */
 
 /** Id sumber data. Kosong = belum diketahui (item rintisan dari komentar/chat/notifikasi; [AnimeCache] melengkapinya). */
 const val SRC_JIKAN = "jikan"
 const val SRC_DEMO = "demo"
 const val SRC_DEMO_DONGHUA = "demo-donghua"
+/** Id sumber kategori DRAMA (lihat data/source/drama/). */
+const val SRC_DRAMA = "drama"
 
 /** Gabung dua daftar secara merata/selang-seling (urutan masing-masing terjaga); yang lebih panjang tersebar, tidak menumpuk di ujung. */
 fun <T> mixEven(a: List<T>, b: List<T>): List<T> {
@@ -79,11 +80,19 @@ val GENRE_LIST = listOf(
  */
 data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new", val status: String = "", val minScore: Int = 0, val year: Int = 0,
                   /** Jenis konten pilihan pengguna di filter: "" = bawaan halaman (Movie/Tamat campur Anime+Donghua, lainnya Anime), "anime", "donghua". 18+ tidak ada di sini. */
-                  val cat: String = "")
+                  val cat: String = "",
+                  /** Kata kunci/genre untuk kind Drama "drama-search" / "drama-genre" (kind lain mengabaikannya). */
+                  val q: String = "")
 
 /** Satu episode dari Jikan (/anime/{id}/episodes): nomor, judul, tanggal tayang (ISO), penanda filler. */
 /** [key] = kunci episode di sumbernya untuk VideoSource.getStreams (kosong = dibentuk dari kunci anime + nomor, lihat SourceRegistry.episodeKey). */
-data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean, val key: String = "")
+/**
+ * [n] = KODE episode dan satu-satunya identitas episode di riwayat, sinkron, unduhan, komentar & pemutar. Anime/Donghua: nomor biasa.
+ * DRAMA: [EpCode.code] (season × 1000 + nomor; film/tanpa season = nomor biasa). [season] 0 = tanpa season (daftar lurus), [no] = nomor
+ * di dalam season. Tampilkan nomor lewat [EpCode.label], jangan mencetak [n] mentah.
+ */
+data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean, val key: String = "", val season: Int = 0, val no: Int = n)
+
 
 /** Anime yang sudah pernah dimuat di daftar: halaman Info langsung menampilkan sampul & judul sambil data lengkap dimuat. */
 object AnimeCache {

@@ -96,7 +96,7 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("cal", Nn.Gold, "Rekap tontonan", "Mingguan · bulanan · tahunan · bagikan sebagai gambar") { AkunStore.recapBack = null; AkunStore.page = "recap" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-            KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.entries.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
+            KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.shown.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
         if (com.ninonime.app.ui.nav.isTablet()) {
         Section("Tampilan")

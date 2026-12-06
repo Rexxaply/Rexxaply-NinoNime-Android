@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.Comment
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
 import com.ninonime.app.data.PendingPhoto
@@ -91,7 +93,7 @@ private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.cu
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
+fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScope.() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var st by remember(a.id) { mutableStateOf(SavedState()) }
@@ -112,7 +114,9 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
         PillBtn(
             icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f),
         ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
-        PillBtn(
+        extra?.invoke(this)   // tombol tambahan sebaris (Drama: Unduh Batch)
+        // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
+        if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
             icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f),
         ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu akan diberi tahu saat episode baru tayang" else "Notifikasi dimatikan" } }
     }
@@ -138,7 +142,8 @@ private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0, lockRoom: Boolean = false) {
+/** [roomCodes] = kode episode yang punya ruang komentar (DRAMA: kode season); null = nomor 1..[totalEps] seperti Anime/Donghua. Ruang 0 = ruang judul. */
+fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, startRoom: Int = 0, lockRoom: Boolean = false, roomCodes: List<Int>? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var room by remember(a.id) { mutableIntStateOf(startRoom.coerceIn(0, maxOf(totalEps, startRoom))) }
@@ -231,15 +236,15 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
             val n = if (lockRoom) counts[room] ?: 0 else counts.values.sum()
             if (n > 0) Text("($n)", color = Nn.Mu, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
-        val rooms = remember(totalEps, startRoom) { (0..maxOf(totalEps, startRoom)).toList() }
+        val rooms = remember(totalEps, startRoom, roomCodes) { roomCodes?.let { c -> (listOf(0) + c).distinct() } ?: (0..maxOf(totalEps, startRoom)).toList() }
         // lockRoom: ruang dikunci ke satu episode (pemutar) → deretan "Anime / Eps N" disembunyikan
-        if (!lockRoom) LazyRow(state = rememberLazyListState((room - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!lockRoom) LazyRow(state = rememberLazyListState((rooms.indexOf(room) - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rooms, key = { it }) { r ->
                 val on = r == room
                 val shape = RoundedCornerShape(12.dp)
                 val c = counts[r] ?: 0
                 Text(
-                    (if (r == 0) "Anime" else "Eps $r") + if (c > 0) " · $c" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    (if (r == 0) (if (a.category == ContentCategory.DRAMA) "Drama" else "Anime") else com.ninonime.app.data.EpCode.eps(a.category, r)) + if (c > 0) " · $c" else "", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     color = if (on) Color.White else Nn.Mu,
                     modifier = Modifier.clip(shape).background(if (on) Nn.Red else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
                         .clickable { room = r }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -256,7 +261,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         }
         key(room) {
             CommentComposer(
-                placeholder = if (room == 0) "Tambahkan komentar…" else "Komentar untuk episode $room…",
+                placeholder = if (room == 0) "Tambahkan komentar…" else if (a.category == ContentCategory.DRAMA) "Komentar untuk ${com.ninonime.app.data.EpCode.short(a.category, room)}…" else "Komentar untuk episode $room…",
                 onSend = { t, p -> post(t, p, null) },
                 leading = { Avatar(Account.displayName, Social.myAvatar, 36) },
                 modifier = Modifier.onFocusChanged { mainFocus = it.hasFocus }.bringIntoViewRequester(mainBring).padding(bottom = 10.dp),

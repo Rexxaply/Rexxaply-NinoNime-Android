@@ -89,6 +89,8 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpCode
+import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
@@ -297,7 +299,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (PlayerHost.isLocal) "Folder Lokal" else "Episode ${PlayerHost.episode}", fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
+            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -330,7 +332,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
-                    else "Episode ${PlayerHost.episode}" + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
+                    else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -369,10 +371,17 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         } else if (list) {
         var tab by remember(a.id) { mutableStateOf(0) }
         PlayerTabs(tab, { tab = it }, Modifier.padding(top = 16.dp, bottom = 10.dp))
+        // DRAMA bersesi: chip Season di atas daftar; season yang sedang diputar dibuka otomatis (juga saat lanjut ke season berikutnya)
+        val codes = PlayerHost.codes
+        val groups = remember(codes) { if (a.category == ContentCategory.DRAMA) SeasonLogic.group(codes) else emptyList() }
+        var season by remember(a.id) { mutableStateOf(EpCode.season(PlayerHost.episode)) }
+        LaunchedEffect(PlayerHost.episode) { if (a.category == ContentCategory.DRAMA) season = EpCode.season(PlayerHost.episode) }
+        val shown = if (SeasonLogic.isFlat(groups)) codes else codes.filter { EpCode.season(it) == season }
         if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat) else if (flat) {
             WatchHistory.ensure()
             Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..PlayerHost.total).chunked(5).forEach { row ->
+                com.ninonime.app.ui.common.SeasonChips(groups, season, { season = it })
+                shown.chunked(5).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (n in row) EpCell(a, n, Modifier.weight(1f))
                         repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -381,11 +390,14 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             }
         } else {
             WatchHistory.ensure()
-            LazyVerticalGrid(
-                GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items((1..PlayerHost.total).toList(), key = { it }) { n -> EpCell(a, n, Modifier) }
+            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.ninonime.app.ui.common.SeasonChips(groups, season, { season = it })
+                LazyVerticalGrid(
+                    GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(shown, key = { it }) { n -> EpCell(a, n, Modifier) }
+                }
             }
         }
         }
@@ -430,7 +442,7 @@ private fun EpCell(a: Anime, n: Int, mod: Modifier) {
             .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
             .clickable(enabled = !on) { PlayerHost.open(a, n) },
         contentAlignment = Alignment.Center,
-    ) { Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
+    ) { Text(com.ninonime.app.data.EpCode.cell(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
 }
 
 /**

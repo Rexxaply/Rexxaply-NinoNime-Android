@@ -23,6 +23,9 @@ object Library {
     var failed by mutableStateOf(false)
         private set
 
+    /** [items] tanpa judul Drama selama Drama masih "Coming Soon" (build global); null = belum dimuat. */
+    val shown: List<SavedItem>? get() = items?.let { l -> if (com.ninonime.app.data.source.drama.DramaConfig.open) l else l.filter { it.category != ContentCategory.DRAMA } }
+
     suspend fun load() {
         try { items = Social.savedList(); failed = false; LibraryDisk.save() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
@@ -61,7 +64,7 @@ object Library {
     /** Isi awal dari salinan di HP (hanya bila belum ada data dari server). */
     fun seed(l: List<SavedItem>) { if (items == null) items = l }
 
-    fun setNotify(id: Int, on: Boolean) { items = items?.map { if (it.id == id) it.copy(notify = on) else it } }
+    fun setNotify(id: Int, on: Boolean) { items = items?.map { if (it.id == id) it.copy(notify = on && notifyAllowed(it.category)) else it } }
     fun remove(id: Int) { items = items?.filter { it.id != id }; LibraryDisk.save() }
     fun forget() { items = null; failed = false; LibraryDisk.forget() }
 }
@@ -109,6 +112,9 @@ object WatchHistory {
 
     var entries by mutableStateOf<List<WatchEntry>>(emptyList())
         private set
+
+    /** [entries] tanpa judul Drama selama Drama masih "Coming Soon" (build global). Dipakai semua daftar yang tampil; data aslinya tidak dihapus. */
+    val shown: List<WatchEntry> get() = if (com.ninonime.app.data.source.drama.DramaConfig.open) entries else entries.filter { it.category != ContentCategory.DRAMA }
     private var watchedEps = HashMap<Int, MutableSet<Int>>()
     private var loadedFor: String? = null
 

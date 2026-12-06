@@ -38,6 +38,7 @@ private fun firstAirMs(from: String, bc: Broadcast): Long? {
  * Anime tamat → episode terakhir saja (tanpa umur). null bila tidak bisa diperkirakan.
  */
 fun episodeSummary(a: Anime, now: Long = System.currentTimeMillis()): EpSummary? {
+    if (a.category == ContentCategory.DRAMA) return null     // Drama: nomor episode berupa kode season, tanpa jadwal/penanda NEW di kartu
     val total = a.eps?.takeIf { it > 0 }
     if (a.status == "Finished Airing") {
         total ?: return null
