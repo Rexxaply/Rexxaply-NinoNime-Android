@@ -7,7 +7,7 @@ val app = "../app/src/main/java/com/ninonime/app/data"
 sourceSets.main {
     kotlin {
         srcDir(app)
-        include("ContentCategory.kt", "ThemeMode.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaTransition.kt")
+        include("ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaTransition.kt")
     }
 }
 

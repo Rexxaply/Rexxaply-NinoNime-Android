@@ -360,13 +360,13 @@ internal fun DonghuaTag(fs: Float, modifier: Modifier = Modifier) = Text(
 @Composable
 private fun Pill(t: String, color: Color? = null) = Text(
     t, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = color ?: Nn.Soft, maxLines = 1, softWrap = false,
-    modifier = Modifier.clip(CircleShape).background(Nn.S2).padding(horizontal = 8.dp, vertical = 3.dp),
+    modifier = Modifier.clip(CircleShape).background(Color(0xFF232B44)).padding(horizontal = 8.dp, vertical = 3.dp),
 )
 
 @Composable
 private fun Chip(t: String) = Text(
     t, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft, maxLines = 1, softWrap = false,
-    modifier = Modifier.clip(CircleShape).background(Nn.Tx.copy(alpha = .08f)).padding(horizontal = 8.dp, vertical = 3.dp),
+    modifier = Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).padding(horizontal = 8.dp, vertical = 3.dp),
 )
 
 /** Lembar filter (foto 3): Status, Skor minimal, Tahun rilis, tombol Terapkan. */
@@ -381,8 +381,8 @@ private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply:
     val thisYear = remember { java.time.LocalDate.now().year }
     ModalBottomSheet(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Nn.Line)) },
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
@@ -425,6 +425,6 @@ private fun FilterLabel(t: String) = Text(t, fontSize = 15.sp, fontWeight = Font
 
 @Composable
 private fun PickChip(t: String, on: Boolean, onClick: () -> Unit) = Text(
-    t, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Tx, maxLines = 1, softWrap = false,
-    modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Nn.Chip).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
+    t, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+    modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 11.dp),
 )

@@ -98,10 +98,8 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.shown.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
-        Section("Tampilan")
-        com.ninonime.app.ui.theme.ThemeCard()
         if (com.ninonime.app.ui.nav.isTablet()) {
-        Spacer(Modifier.height(10.dp))
+        Section("Tampilan")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
             Text("Bawaan di bawah. Di tablet bisa dipindah ke kanan atau kiri layar.", style = MaterialTheme.typography.bodySmall)

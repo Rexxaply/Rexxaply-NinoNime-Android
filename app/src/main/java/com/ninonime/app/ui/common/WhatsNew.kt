@@ -37,7 +37,7 @@ fun WhatsNewHost(ready: Boolean) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 u.notes.forEachIndexed { i, n ->
-                    if (i > 0) Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(.5.dp).background(Nn.Line))
+                    if (i > 0) Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(.5.dp).background(Color.White.copy(alpha = .08f)))
                     Note(n)
                 }
             }

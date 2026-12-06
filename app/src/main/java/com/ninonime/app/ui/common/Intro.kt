@@ -116,7 +116,7 @@ fun IntroSplash(onReady: () -> Unit, onDone: () -> Unit) {
         onDone()
     }
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - out.value }.background(com.ninonime.app.ui.theme.NnDark.Bg),
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - out.value }.background(Nn.Bg),
         contentAlignment = Alignment.Center,
     ) {
         // cahaya lembut di belakang: merah mengikuti logo saat tergambar, emas di balik tulisan saat muncul

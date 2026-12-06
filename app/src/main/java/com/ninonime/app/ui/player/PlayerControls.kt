@@ -65,7 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.ui.theme.NnDark
+import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 
@@ -229,7 +229,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
             ) {
                 Icon(PIcons.get(if (side < 0) "sun" else if (v <= 0f || PlayerHost.muted) "mute" else "vol"), null, tint = Color.White, modifier = Modifier.size(17.dp))
                 Box(Modifier.width(5.dp).height(76.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x44FFFFFF)), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().fillMaxHeight(v).background(NnDark.Gold))
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(v).background(Nn.Gold))
                 }
                 Text(
                     "${kotlin.math.round(v * 100).toInt()}%", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
@@ -241,7 +241,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
         flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
         if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = NnDark.Red, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
     }
 }
 
@@ -288,7 +288,7 @@ private fun LockedLayer() {
         AnimatedVisibility(show, modifier = Modifier.align(Alignment.CenterStart).padding(start = 22.dp), enter = fadeIn(), exit = fadeOut()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x99000000)).clickable { PlayerHost.locked = false }, contentAlignment = Alignment.Center) {
-                    Icon(NnIcons.get("lock", 2.4f), "Buka kunci", tint = NnDark.Gold, modifier = Modifier.size(24.dp))
+                    Icon(NnIcons.get("lock", 2.4f), "Buka kunci", tint = Nn.Gold, modifier = Modifier.size(24.dp))
                 }
                 Text("Buka kunci", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -310,7 +310,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
         // CC hanya muncul bila ExoPlayer melaporkan trek subtitle tanam; MP4 hardsub (0 trek) dan halaman embed tidak menampilkannya
         if (!PlayerHost.isEmbed && PlayerHost.subtitleTracks.isNotEmpty())
-            CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) NnDark.Gold else Color.White, onClick = onCc)
+            CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) Nn.Gold else Color.White, onClick = onCc)
         // Folder Lokal: Server/Resolusi online tidak relevan
         if (!PlayerHost.isLocal) {
             CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
@@ -353,11 +353,11 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
                 onValueChange = { drag = it; poke() },
                 onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
                 enabled = dur > 0,
-                thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(NnDark.Red)) },
+                thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
                 track = { st ->
                     val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(NnDark.Red))
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
                     }
                 },
                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
@@ -403,25 +403,25 @@ private fun NnSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) = Mo
 
 @Composable
 private fun SheetTitle(t: String, sub: String) = Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
-    Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = NnDark.Tx)
-    Text(sub, fontSize = 12.5.sp, color = NnDark.Mu)
+    Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+    Text(sub, fontSize = 12.5.sp, color = Nn.Mu)
 }
 
 @Composable
 private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(if (on) NnDark.Red.copy(alpha = .16f) else NnDark.S1)
-            .border(1.dp, if (on) NnDark.RedT.copy(alpha = .5f) else NnDark.Line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1)
+            .border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) NnDark.RedT else NnDark.Tx)
-            if (sub != null) Text(sub, fontSize = 12.sp, color = NnDark.Mu)
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
+            if (sub != null) Text(sub, fontSize = 12.sp, color = Nn.Mu)
         }
-        if (tag != null) Text(tag, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = NnDark.Gold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(NnDark.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
-        if (on) Icon(NnIcons.get("check", 2.4f), null, tint = NnDark.RedT, modifier = Modifier.size(18.dp))
+        if (tag != null) Text(tag, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
+        if (on) Icon(NnIcons.get("check", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -490,7 +490,7 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
             Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
         }
         if (hls.isNotEmpty()) {
-            if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NnDark.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
+            if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
             itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
         }
     }

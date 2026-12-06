@@ -112,11 +112,11 @@ fun BottomBar(
             Modifier
                 .width(lerp(full, 68.dp, p))
                 .height(68.dp)
-                .shadow(24.dp, shape, ambientColor = Nn.NavShadow, spotColor = Nn.NavShadow)
+                .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
                 .onGloballyPositioned { pillPos = it.positionInRoot() }
-                .background(if (glass) Color.Transparent else Nn.NavFill)
-                .border(1.dp, Brush.verticalGradient(listOf(Nn.NavEdgeHi, Nn.NavEdgeLo)), shape),
+                .background(if (glass) Color.Transparent else Color(0xEB161C2A))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .08f))), shape),
             contentAlignment = Alignment.Center,
         ) {
             // kaca cair: isi layar di belakang bilah (salinan buram, jadi teks pun ikut kabur) diburamkan ringan + sedikit lebih jenuh
@@ -129,10 +129,10 @@ fun BottomBar(
                         .graphicsLayer { renderEffect = fx }
                         .drawBehind { translate(-(pillPos.x - origin.x), -(pillPos.y - origin.y)) { drawLayer(backdrop) } },
                 )
-                Box(Modifier.matchParentSize().background(Nn.NavTint))
+                Box(Modifier.matchParentSize().background(Color(0x80161C2A)))
             }
             // kilau tipis di bagian atas kaca (inset 0 1px 0 putih di web)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Nn.NavSheen, 0.5f to Color.Transparent)))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
             // isi bilah selalu ditata selebar penuh dan di-klip oleh kapsul yang menyempit (tata letak tab tidak berubah)
             BoxWithConstraints(Modifier.requiredWidth(full).fillMaxHeight().padding(6.dp)) {
                 val tabs = Tab.entries
@@ -150,7 +150,7 @@ fun BottomBar(
                             .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
                             .clip(RoundedCornerShape(INNER_R))
                             .background(Color(0x29E0242B))
-                            .border(1.dp, Nn.NavPillEdge, RoundedCornerShape(INNER_R)),
+                            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(INNER_R)),
                     )
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -172,7 +172,7 @@ fun BottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            val c = if (on) Nn.RedT else Nn.NavIcon
+                            val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
                             Icon(
                                 NnIcons.get(t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {

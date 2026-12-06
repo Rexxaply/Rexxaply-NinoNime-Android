@@ -426,7 +426,7 @@ private fun NotifSheet(onClose: () -> Unit) {
         catch (e: Exception) { err = e.message ?: "Notifikasi belum bisa dimuat." }
     }
     ModalBottomSheet(
-        onDismissRequest = onClose, containerColor = Nn.S1, scrimColor = Color(0x9E03050A), dragHandle = null,
+        onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 20.dp)) {

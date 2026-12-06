@@ -87,8 +87,8 @@ fun DramaSearchSheet(popular: List<Anime>, onDismiss: () -> Unit, onOpen: (Anime
 
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Nn.Line)) },
+        containerColor = Color(0xFF141B27), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
     ) {
         Column(Modifier.fillMaxHeight(0.92f).fillMaxWidth().imePadding().navigationBarsPadding()) {
             SearchField(q, { if (it.length <= 60) q = it }, Modifier.focusRequester(focus)) { if (term.length >= 2) onAll(term) }

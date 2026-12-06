@@ -383,8 +383,8 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
     var sort by remember { mutableStateOf(sort0) }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Nn.Line)) },
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
@@ -393,8 +393,8 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     opts.forEach { (k, l) ->
                         Text(
-                            l, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (sel == k) Color.White else Nn.Tx, maxLines = 1, softWrap = false,
-                            modifier = Modifier.clip(CircleShape).background(if (sel == k) PickRed else Nn.Chip).clickable { set(k) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                            l, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(if (sel == k) PickRed else Color(0xFF2A2E3D)).clickable { set(k) }.padding(horizontal = 18.dp, vertical = 11.dp),
                         )
                     }
                 }
@@ -404,9 +404,9 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
             group("Urutkan Berdasarkan", SORT_OPTS, sort) { sort = it }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Nn.Chip).clickable { type = ""; status = ""; sort = DEFAULT_SORT },
+                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { type = ""; status = ""; sort = DEFAULT_SORT },
                     contentAlignment = Alignment.Center,
-                ) { Text("Reset", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx) }
+                ) { Text("Reset", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
                 Box(
                     Modifier.weight(1f).height(56.dp).clip(CircleShape).background(PickRed).clickable { onApply(type, status, sort) },
                     contentAlignment = Alignment.Center,
@@ -424,8 +424,8 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
     val max = com.ninonime.app.data.source.GenreLogic.MAX
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Nn.Line)) },
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -441,8 +441,8 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
                     val blocked = !on && selected.size >= max
                     Text(
                         name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                        color = if (blocked) Nn.Mu.copy(alpha = .6f) else if (on) Color.White else Nn.Tx,
-                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Nn.Chip)
+                        color = if (blocked) Color(0xFF6B7186) else Color.White,
+                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D))
                             .then(if (blocked) Modifier else Modifier.clickable { onChange(com.ninonime.app.data.source.GenreLogic.toggle(selected, slug)) })
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                     )
@@ -450,9 +450,9 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Nn.Chip).clickable { onChange(emptyList()) },
+                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { onChange(emptyList()) },
                     contentAlignment = Alignment.Center,
-                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx) }
+                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
                 Box(
                     Modifier.weight(1f).height(52.dp).clip(CircleShape).background(PickRed).clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,

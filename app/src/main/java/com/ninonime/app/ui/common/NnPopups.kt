@@ -70,10 +70,10 @@ import kotlinx.coroutines.launch
  * sorotan menu berpindah mulus (morph) ke butir yang dipilih, target sentuh >= 44dp, hormati "hilangkan animasi".
  */
 
-private val Surface get() = Nn.S1
-private val Hair get() = Nn.Line
+private val Surface = Color(0xFF151A24)
+private val Hair = Color.White.copy(alpha = .08f)
 private val Danger = Color(0xFFE0242B)
-private val DangerTx get() = Nn.RedT
+private val DangerTx = Color(0xFFFF6B6B)
 
 @Composable
 private fun reduceMotion(): Boolean {
@@ -202,7 +202,7 @@ fun NnMenu(expanded: Boolean, onDismiss: () -> Unit, offset: DpOffset = DpOffset
             }) {
                 if (placed && h.value > 0f) Box(
                     Modifier.offset { IntOffset(0, a.value.toInt()) }.fillMaxWidth().height(with(d) { h.value.toDp() })
-                        .clip(RoundedCornerShape(10.dp)).background(Nn.S2),
+                        .clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = .05f)),
                 ) {}
                 if (placed && h.value > 0f) Box(
                     Modifier.offset { IntOffset(0, a.value.toInt() + ((h.value - 18.dp.toPx()) / 2f).toInt()) }.size(3.dp, 18.dp)
@@ -216,7 +216,7 @@ fun NnMenu(expanded: Boolean, onDismiss: () -> Unit, offset: DpOffset = DpOffset
 
 /** Garis pemisah tipis antar kelompok butir menu. */
 @Composable
-fun NnMenuDivider() { Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Nn.Line)) }
+fun NnMenuDivider() { Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .07f))) }
 
 /**
  * Satu butir menu (tinggi >= 44dp). [selected] = butir terpilih (sorotan + emas + centang). Memilih butir lain

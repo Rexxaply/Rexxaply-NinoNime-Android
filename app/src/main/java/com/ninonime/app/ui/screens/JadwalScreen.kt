@@ -98,7 +98,7 @@ import kotlinx.coroutines.launch
 private val ORDER = listOf(1, 2, 3, 4, 5, 6, 0)
 private val SHORT = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
 private val GREEN = Color(0xFF3DDC84)
-private val HEAD_BG get() = Nn.S1
+private val HEAD_BG = Color(0xFF111826)
 
 /** Ingatan layar Jadwal: hasil per hari, tab, dan posisi gulir — pindah tab lalu kembali tidak memuat ulang. */
 internal object ScheduleStore {
