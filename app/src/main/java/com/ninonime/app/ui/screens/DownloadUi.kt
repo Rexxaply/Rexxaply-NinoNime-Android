@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.draw.alpha
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -218,15 +219,17 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
 
 /** Tombol "Unduh Batch" di baris aksi Info Anime. Aktif = mode pilih banyak sedang menyala (ketuk lagi untuk keluar). */
 @Composable
-fun BatchButton(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BatchButton(on: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
+    // compact = sebaris dengan tombol Simpan (lebar diatur pemanggil lewat weight); enabled=false = episode belum termuat (tombol tetap tampil, redup)
     Row(
-        modifier.fillMaxWidth().clip(shape).background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
-            .clickable(onClick = onClick).padding(vertical = 13.dp),
+        (if (compact) modifier else modifier.fillMaxWidth()).alpha(if (enabled) 1f else 0.45f).clip(shape)
+            .background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = if (compact) 12.dp else 13.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PIcons.get("download", 2.2f), null, tint = if (on) Nn.RedT else Nn.Gold, modifier = Modifier.size(18.dp))
-        Text(if (on) "  Mode pilih episode aktif" else "  Unduh Batch", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
+        Text(if (on) (if (compact) "  Pilih episode" else "  Mode pilih episode aktif") else "  Unduh Batch", fontSize = if (compact) 13.sp else 14.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx)
     }
 }
 

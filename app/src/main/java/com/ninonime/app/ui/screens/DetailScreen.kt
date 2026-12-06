@@ -1,5 +1,12 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.data.source.drama.DramaTransition
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import android.os.Build
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.State
@@ -15,6 +22,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -168,6 +176,19 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     var intro by remember(id) { mutableStateOf(true) }
     LaunchedEffect(id) { delay(1500); intro = false }
 
+    // dibuka dari Hero Banner Hub Drama: fade + zoom-out tipis + blur→tajam (blur hanya Android 12+), sekali per masuk.
+    // Penanda selalu dikonsumsi (agar tak bocor) dan wajib cocok dengan from="dh-ban".
+    val fromBanner = rememberSaveable(id) { DramaTransition.consumeFromBanner() && from == "dh-ban" }
+    var enterDone by rememberSaveable(id) { mutableStateOf(!fromBanner) }
+    val enter = remember(id) { Animatable(if (enterDone) 1f else 0f) }
+    LaunchedEffect(id) { if (!enterDone) { enter.animateTo(1f, tween(380, easing = FastOutSlowInEasing)); enterDone = true } }
+    val enterFx = if (enterDone) Modifier else Modifier.graphicsLayer {
+        val p = enter.value
+        alpha = p; scaleX = 1.04f - 0.04f * p; scaleY = scaleX
+        val r = 16.dp.toPx() * (1f - p)
+        renderEffect = if (Build.VERSION.SDK_INT >= 31 && r >= 0.5f) BlurEffect(r, r, TileMode.Decal) else null
+    }
+
     val list = rememberLazyListState()
     // dibuka dari "Komentar" di Beranda: langsung ke ruang komentar anime/episode itu
     val jump = remember(id) { CommentJump.take(id) }
@@ -185,7 +206,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     val solid by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 260.dp.toPx() } } }
     val barA = animateFloatAsState(if (solid) 1f else 0f, tween(250), label = "detailBar")
 
-    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+    Box(Modifier.fillMaxSize().background(Nn.Bg).then(enterFx)) {   // latar di luar layer: tidak ikut transparan
         val cur = a
         when {
             // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
@@ -248,9 +269,12 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                                 PlayerHost.open(cur, last ?: first, total, epMap)
                             }
                             // Unduh Batch: nonaktif untuk konten 18+ (isolasi 18+ hanya di RAM)
-                            if (cur.category != ContentCategory.MATURE && total > 0) BatchButton(batch, Modifier.anIn(270, intro)) { batch = !batch; sel = emptySet() }
+                            // Drama: sebaris dengan Simpan dan selalu tampil sejak awal (redup sampai episode termuat), jadi tata letak tidak bergeser
+                            if (cur.category != ContentCategory.MATURE && !isDrama && total > 0) BatchButton(batch, Modifier.anIn(270, intro)) { batch = !batch; sel = emptySet() }
+                            val dramaBatch: (@Composable RowScope.() -> Unit)? =
+                                if (isDrama) ({ BatchButton(batch, Modifier.weight(1f), compact = true, enabled = total > 0 || batch) { batch = !batch; sel = emptySet() } }) else null
                             // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
-                            if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro))
+                            if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro), extra = dramaBatch)
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }

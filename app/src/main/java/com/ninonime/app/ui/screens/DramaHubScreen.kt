@@ -78,6 +78,7 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import com.ninonime.app.data.source.drama.DramaTransition
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -325,9 +326,25 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
 @Composable
 private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: List<Reveal>) {
     val open = LocalOpenAnime.current
-    Box(Modifier.fillMaxSize().clickable { open(a, "dh-ban") }) {
-        // sampul penuh; hanya lapisan gambar yang ikut fade-in + zoom-out saat masuk
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = heroA.value; scaleX = heroS.value; scaleY = heroS.value }) {
+    val scope = rememberCoroutineScope()
+    // efek tekan singkat (90 ms) sebelum Detail dibuka; opening = penjaga anti-ketuk-ganda
+    val press = remember { Animatable(0f) }
+    var opening by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().clickable {
+        if (opening) return@clickable
+        opening = true
+        scope.launch {
+            press.animateTo(1f, tween(90))
+            DramaTransition.markFromBanner()          // hanya banner yang memicu fade blur di Detail
+            open(a, "dh-ban")
+            delay(700); press.snapTo(0f); opening = false   // pulih kalau Hub tetap tampil / kembali dari Detail
+        }
+    }) {
+        // sampul penuh; hanya lapisan gambar yang ikut fade-in + zoom-out saat masuk (dan meredup tipis saat ditekan)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val p = press.value
+            alpha = heroA.value * (1f - 0.15f * p); scaleX = heroS.value * (1f - 0.015f * p); scaleY = scaleX
+        }) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
         }
         // scrim atas (ikon Top Bar tetap terbaca) dan bawah (menyatu mulus ke warna latar halaman)

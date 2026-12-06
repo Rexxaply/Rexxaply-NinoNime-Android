@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -92,7 +93,7 @@ private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.cu
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
+fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScope.() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var st by remember(a.id) { mutableStateOf(SavedState()) }
@@ -113,6 +114,7 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier) {
         PillBtn(
             icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f),
         ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
+        extra?.invoke(this)   // tombol tambahan sebaris (Drama: Unduh Batch)
         // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
         if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
             icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f),
