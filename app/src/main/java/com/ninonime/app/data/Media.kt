@@ -81,7 +81,7 @@ object Media {
             .header("Authorization", "Bearer $token").build()
         val (code, text) = try {
             uploadHttp.newCall(req).await().use { r -> r.code to withContext(Dispatchers.IO) { r.body?.string().orEmpty() } }
-        } catch (e: IOException) { throw ApiError("Server stiker tidak terjangkau dari jaringan ini. Coba ganti Wi-Fi atau data seluler, lalu ulangi.") }
+        } catch (e: IOException) { throw ApiError("Server stiker tidak terjangkau dari jaringan ini. Coba ganti Wi-Fi atau data seluler, lalu ulangi. [${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}]") }
         val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah (HTTP $code).")
         return j?.str("key") ?: throw ApiError("Gagal mengunggah.")
