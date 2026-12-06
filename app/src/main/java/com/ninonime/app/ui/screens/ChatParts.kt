@@ -331,7 +331,7 @@ internal fun ChatBubble(
         ) { Icon(NnIcons.get("reply", 2.2f), null, tint = if (armed) Color(0xFF1A1200) else Nn.Tx, modifier = Modifier.size(15.dp)) }
 
         Row(
-            Modifier.fillMaxWidth().offset { IntOffset(dx.value.roundToInt(), 0) }.padding(horizontal = 12.dp).padding(top = if (head) 10.dp else 2.dp),
+            Modifier.fillMaxWidth().offset { IntOffset(dx.value.roundToInt(), 0) }.padding(horizontal = 12.dp).padding(top = if (head) 16.dp else 7.dp),
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
         ) {
             if (!mine) {
