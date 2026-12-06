@@ -1,5 +1,6 @@
 package com.ninonime.app.data.source.drama
 
+import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.source.ContentDetail
@@ -9,7 +10,10 @@ import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.genreToSlug
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -145,13 +149,45 @@ internal object DramaFetch {
     }
 
     /**
-     * Pencarian judul.
+     * Pencarian judul dari IDLIX saja (tanpa gabungan MovieBox; dipakai juga oleh cadangan MovieBox → IDLIX).
      * @param query kata kunci (sudah di-trim, tidak kosong).
      * @param page nomor halaman mulai 1.
      */
-    suspend fun search(query: String, page: Int): AnimePage {
+    suspend fun searchIdlix(query: String, page: Int): AnimePage {
         val p = page.coerceAtLeast(1)
         return DramaParse.list(get("/api/search?q=${enc(query.trim())}&page=$p&limit=24&order=popular"))
+    }
+
+    /**
+     * Pencarian judul: IDLIX dan MovieBox berjalan paralel lalu hasilnya digabung. Judul yang ada di keduanya tampil satu
+     * kartu (entri IDLIX diprioritaskan); judul eksklusif MovieBox tetap tampil dengan kunci `mb:<detailPath>`.
+     *
+     * @param query kata kunci (sudah di-trim, tidak kosong).
+     * @param page nomor halaman mulai 1.
+     */
+    suspend fun search(query: String, page: Int): AnimePage = coroutineScope {
+        val p = page.coerceAtLeast(1)
+        val idlixDef = async { runCatching { searchIdlix(query, p) } }
+        // hasil tambahan MovieBox tidak boleh menahan daftar Cari bila layanannya lambat
+        val movieBoxDef = async { withTimeoutOrNull(6_000) { runCatching { MovieBoxFetch.searchPage(query, p) }.getOrNull() } }
+        val idlixRes = idlixDef.await()
+        val movieBox = movieBoxDef.await()
+        val idlix = idlixRes.getOrNull()
+        if (idlix == null && movieBox == null) throw idlixRes.exceptionOrNull() ?: ApiError("Pencarian drama gagal.")
+
+        val out = ArrayList<Anime>()
+        val seen = HashSet<String>()
+        idlix?.items?.forEach { a ->
+            val k = MovieBoxMatch.norm(a.title)
+            if (k.isEmpty() || seen.add(k)) out += a
+            val alt = MovieBoxMatch.norm(a.alt)
+            if (alt.isNotEmpty()) seen += alt
+        }
+        movieBox?.items?.forEach { a ->
+            val k = MovieBoxMatch.norm(a.title)
+            if (k.isEmpty() || seen.add(k)) out += a
+        }
+        AnimePage(out, idlix?.next == true || (idlix == null && movieBox?.next == true))
     }
 
     /**
@@ -161,17 +197,29 @@ internal object DramaFetch {
      */
     suspend fun detail(sourceKey: String): ContentDetail {
         val key = sourceKey.trim()
-        if (key.startsWith("movie/")) {
-            val slug = key.removePrefix("movie/")
-            return DramaParse.detail(get("/api/movies/${enc(slug)}"), "movie/$slug")
+        if (key.startsWith(MovieBoxFetch.KEY_PREFIX)) {
+            val detailPath = key.removePrefix(MovieBoxFetch.KEY_PREFIX).trim()
+            if (detailPath.isEmpty()) throw ApiError("Judul MovieBox tidak dikenali.")
+            val parsed = MovieBoxFetch.detail(detailPath)
+            rememberTitle(parsed)
+            return parsed
         }
-        if (key.startsWith("series/")) {
-            return seriesDetail(key.removePrefix("series/"))
+        val parsed = when {
+            key.startsWith("movie/") -> DramaParse.detail(get("/api/movies/${enc(key.removePrefix("movie/"))}"), key)
+            key.startsWith("series/") -> seriesDetail(key.removePrefix("series/"))
+            else -> {
+                // kunci lama tanpa awalan: coba film dulu, lalu series
+                val movie = tryGet("/api/movies/${enc(key)}")
+                if (movie != null) DramaParse.detail(movie, "movie/$key") else seriesDetail(key)
+            }
         }
-        // kunci lama tanpa awalan: coba film dulu, lalu series
-        val movie = tryGet("/api/movies/${enc(key)}")
-        if (movie != null) return DramaParse.detail(movie, "movie/$key")
-        return seriesDetail(key)
+        rememberTitle(parsed)
+        return parsed
+    }
+
+    /** Simpan judul/tahun/jenis untuk pencarian MovieBox saat episode diputar (kontrak stream hanya membawa kunci). */
+    private fun rememberTitle(d: ContentDetail) {
+        DramaTitles.put(d.anime.sourceKey, d.anime.title, d.anime.year, d.anime.type == "Movie")
     }
 
     private suspend fun seriesDetail(slug: String): ContentDetail {
@@ -194,89 +242,161 @@ internal object DramaFetch {
     }
 
     /**
-     * Stream satu episode. Direct (ExoPlayer) dicoba lebih dulu lewat [tryDirect]; bila sumber meminta verifikasi
-     * Cloudflare (tanpa token) hasilnya halaman tonton (WebView) yang menyelesaikan verifikasi lalu di-sniff ke ExoPlayer.
+     * Stream satu episode. Untuk judul IDLIX, MovieBox dicoba lebih dulu (anggaran 7 detik); berhasil → stream MovieBox di
+     * depan dan halaman tonton IDLIX tetap disertakan sebagai cadangan. Kosong/VIP/timeout → jalur IDLIX seperti biasa
+     * (`tryDirect` → halaman tonton). Untuk judul eksklusif MovieBox (`mb:`), MovieBox dicoba lalu cadangan IDLIX.
      * @param episodeKey kunci episode (`EpInfo.key`, atau kunci bentukan [com.ninonime.app.data.source.SourceRegistry.episodeKey]).
      * @return daftar [VideoStream]; kosong bila tidak ada (pemanggil menampilkan pesan).
      */
     suspend fun streams(episodeKey: String): List<VideoStream> {
+        if (episodeKey.startsWith(MovieBoxFetch.KEY_PREFIX) ||
+            (episodeKey.startsWith("mb") && episodeKey.contains('|'))
+        ) {
+            return movieBoxStreams(episodeKey)
+        }
         DramaConfig.ensureBase()
-        val watch = watchPath(episodeKey) ?: throw ApiError("Episode drama tidak dikenali.")
-        val url = if (watch.startsWith("http://", true) || watch.startsWith("https://", true)) watch else base + watch
-        val embed = DramaParse.streams(url, episodeKey)
+        return coroutineScope {
+            // halaman tonton IDLIX diambil sambil MovieBox dicoba; galatnya tidak boleh membatalkan jalur MovieBox
+            val embedDef = async { runCatching { embedStreams(episodeKey) } }
+            val movieBox = withTimeoutOrNull(7_000) {
+                runCatching { MovieBoxFetch.streamsForIdlix(episodeKey, DramaTitles.ofKey(episodeKey)) }.getOrNull()
+            }.orEmpty()
+            // MovieBox berhasil: jangan tunggu jalur langsung IDLIX (bisa sampai 9 detik); halaman tonton tetap jadi cadangan
+            if (movieBox.isNotEmpty()) movieBox + embedDef.await().getOrDefault(emptyList())
+            else directFirst(episodeKey, embedDef.await().getOrElse { throw it })
+        }
+    }
+
+    /** Direct IDLIX lebih dulu, lalu halaman tonton; dipakai jalur tanpa MovieBox. */
+    private suspend fun directFirst(episodeKey: String, embed: List<VideoStream>): List<VideoStream> {
         val direct = tryDirect(episodeKey)
         return if (direct == null) embed else listOf(direct) + embed.filterNot { it.url == direct.url }
+    }
+
+    /** Halaman tonton IDLIX sebagai stream embed (WebView). */
+    private fun embedStreams(episodeKey: String): List<VideoStream> {
+        val watch = watchPath(episodeKey) ?: throw ApiError("Episode drama tidak dikenali.")
+        val url = if (watch.startsWith("http://", true) || watch.startsWith("https://", true)) watch else base + watch
+        return DramaParse.streams(url, episodeKey)
+    }
+
+    /** Judul eksklusif MovieBox: stream MovieBox, dan bila kosong/VIP → cari padanan di IDLIX lalu pakai jalur IDLIX. */
+    private suspend fun movieBoxStreams(episodeKey: String): List<VideoStream> {
+        val own = withTimeoutOrNull(7_000) { runCatching { MovieBoxFetch.streamsFor(episodeKey) }.getOrNull() }.orEmpty()
+        if (own.isNotEmpty()) return own
+        val meta = MovieBoxFetch.metaOf(episodeKey) ?: return emptyList()
+        val parts = episodeKey.split('|')
+        val season = when (parts.getOrNull(0)) {
+            "mbep" -> parts.getOrNull(3)?.toIntOrNull() ?: 0
+            "mbaudio" -> parts.getOrNull(5)?.toIntOrNull() ?: 0
+            else -> 0
+        }
+        val no = when (parts.getOrNull(0)) {
+            "mbep" -> parts.getOrNull(4)?.toIntOrNull() ?: 1
+            "mbaudio" -> parts.getOrNull(6)?.toIntOrNull() ?: 1
+            else -> 1
+        }
+        val idlixKey = withTimeoutOrNull(10_000) { runCatching { idlixFallback(meta, season, no) }.getOrNull() } ?: return emptyList()
+        return withTimeoutOrNull(14_000) {
+            runCatching {
+                val embed = embedStreams(idlixKey)
+                directFirst(idlixKey, embed)
+            }.getOrNull()
+        }.orEmpty()
+    }
+
+    /** Cari judul yang sama di IDLIX (judul + tahun, jenis sama) dan kembalikan kunci episode padanannya. */
+    private suspend fun idlixFallback(meta: DramaTitles.Meta, season: Int, no: Int): String? {
+        val candidates = searchIdlix(meta.title, 1).items
+            .sortedByDescending { if (meta.year != null && it.year == meta.year) 1 else 0 }
+        for (c in candidates.take(12)) {
+            val movie = c.type == "Movie"
+            if (movie != meta.movie) continue
+            if (!MovieBoxMatch.sameTitle(meta.title, c.title) && !MovieBoxMatch.sameTitle(meta.title, c.alt)) continue
+            if (meta.year != null && c.year != null && kotlin.math.abs(meta.year - c.year) > 1) continue
+            val d = runCatching { detail(c.sourceKey) }.getOrNull() ?: continue
+            if (d.episodes.isEmpty()) continue
+            val hit = if (movie) d.episodes.minByOrNull { it.no } else d.episodes.firstOrNull { it.season == season && it.no == no }
+            if (hit != null) return hit.key
+        }
+        return null
     }
 
     /**
      * Coba resolusi stream langsung (ExoPlayer) lewat rangkaian pemutar situs:
      * `play-info` → tunggu `unlockAt` → `session/claim` → `session/redeem` (CDN Pentos) → URL master HLS.
-     * Butuh verifikasi Cloudflare Turnstile; bila `play-info` meminta verifikasi (tanpa token), langsung null agar
-     * pemanggil memakai halaman tonton (WebView) yang bisa menyelesaikannya. Semua galat → null.
+     * Butuh verifikasi Cloudflare Turnstile; bila `play-info` meminta verifikasi (tanpa token) atau preroll-nya masih
+     * > 6 detik, langsung null agar pemanggil memakai halaman tonton (WebView) yang bisa menyelesaikannya.
+     * Batas tiap langkah 5 detik dan total 9 detik supaya pemutar tidak menggantung menunggu jalur yang kemungkinan gagal.
+     * Semua galat → null.
      */
-    private suspend fun tryDirect(episodeKey: String): VideoStream? = runCatching {
-        DramaConfig.ensureBase()
-        val (kind, id) = playTarget(episodeKey) ?: return@runCatching null
-        val infoRaw = getWithCookie("/api/watch/play-info/$kind/${enc(id)}") ?: return@runCatching null
-        val info = json.parseToJsonElement(infoRaw.first) as? JsonObject ?: return@runCatching null
-        // tamu tanpa token Turnstile selalu ditolak saat claim: serahkan ke halaman tonton (WebView)
-        if (info["verification"] is JsonObject) return@runCatching null
+    private suspend fun tryDirect(episodeKey: String): VideoStream? = withTimeoutOrNull(9_000) {
+        runCatching {
+            DramaConfig.ensureBase()
+            val (kind, id) = playTarget(episodeKey) ?: return@runCatching null
+            val infoRaw = getWithCookie("/api/watch/play-info/$kind/${enc(id)}") ?: return@runCatching null
+            val info = json.parseToJsonElement(infoRaw.first) as? JsonObject ?: return@runCatching null
+            // tamu tanpa token Turnstile selalu ditolak saat claim: serahkan ke halaman tonton (WebView)
+            if (info["verification"] is JsonObject) return@runCatching null
 
-        val cookie = infoRaw.second
-        val claim = when (info.str("kind")) {
-            "gate" -> {
-                val gate = info.str("gateToken") ?: return@runCatching null
-                val wait = (info.long("unlockAt") ?: 0L) - (info.long("serverNow") ?: 0L)
-                if (wait in 1L..15_500L) kotlinx.coroutines.delay(wait + 300L)
-                var c = claimSession(gate, cookie) ?: return@runCatching null
-                var retries = 0
-                while (c.str("kind") == "pending" && retries < 3) {
-                    val remaining = c.long("remainingMs") ?: 1_000L
-                    kotlinx.coroutines.delay(minOf(maxOf(500L, remaining + 200L), 3_000L))
-                    c = claimSession(gate, cookie) ?: return@runCatching null
-                    retries++
+            val cookie = infoRaw.second
+            val claim = when (info.str("kind")) {
+                "gate" -> {
+                    val gate = info.str("gateToken") ?: return@runCatching null
+                    val wait = (info.long("unlockAt") ?: 0L) - (info.long("serverNow") ?: 0L)
+                    // preroll panjang (biasanya 15 detik): jalur langsung tak sepadan, WebView memutar praroll sambil menunggu
+                    if (wait > 6_000L) return@runCatching null
+                    if (wait in 1L..6_000L) kotlinx.coroutines.delay(wait + 200L)
+                    var c = claimSession(gate, cookie) ?: return@runCatching null
+                    var retries = 0
+                    while (c.str("kind") == "pending" && retries < 2) {
+                        val remaining = c.long("remainingMs") ?: 1_000L
+                        kotlinx.coroutines.delay(minOf(maxOf(400L, remaining + 200L), 2_000L))
+                        c = claimSession(gate, cookie) ?: return@runCatching null
+                        retries++
+                    }
+                    c
                 }
-                c
+                "pentos" -> info
+                else -> null
+            } ?: return@runCatching null
+
+            val token = claim.str("claim") ?: return@runCatching null
+            val redeemPath = claim.str("redeemUrl")
+            var data = redeem(token, redeemPath, cookie)
+            // redeem situs kadang tidak mengembalikan URL: tanya endpoint Pentos langsung
+            if (data?.str("url") == null && redeemPath?.contains("majorplay.net") != true) {
+                data = redeem(token, "https://e2e.majorplay.net/api/play", null) ?: data
             }
-            "pentos" -> info
-            else -> null
-        } ?: return@runCatching null
+            val master = data?.str("url") ?: return@runCatching null
+            if (!master.startsWith("https://", true) || !master.contains("/v/")) return@runCatching null
+            val payload = data ?: return@runCatching null
 
-        val token = claim.str("claim") ?: return@runCatching null
-        val redeemPath = claim.str("redeemUrl")
-        var data = redeem(token, redeemPath, cookie)
-        // redeem situs kadang tidak mengembalikan URL: tanya endpoint Pentos langsung
-        if (data?.str("url") == null && redeemPath?.contains("majorplay.net") != true) {
-            data = redeem(token, "https://e2e.majorplay.net/api/play", null) ?: data
-        }
-        val master = data?.str("url") ?: return@runCatching null
-        if (!master.startsWith("https://", true) || !master.contains("/v/")) return@runCatching null
-        val payload = data ?: return@runCatching null
-
-        StreamSessions.register(
-            master = master,
-            claim = token,
-            redeemUrl = redeemPath,
-            renewalToken = claim.str("renewalToken"),
-            progressToken = claim.str("progressToken"),
-            userAgent = SourceHttp.UA,
-            cookie = cookie,
-        )
-        VideoStream(
-            "IDLIX", "Otomatis", master,
-            headers = playbackHeaders(master), isEmbed = false, isHls = true,
-            subtitles = subtitles(payload, master),
-        )
-    }.getOrNull()
-
-    /** Klaim sesi lewat `gateToken`; balasan `pending` berarti preroll belum selesai. */
-    private suspend fun claimSession(gate: String, cookie: String?): JsonObject? {
-        val raw = postJsonWithCookie("/api/watch/session/claim", """{"gateToken":"$gate"}""", cookie) ?: return null
-        return runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            StreamSessions.register(
+                master = master,
+                claim = token,
+                redeemUrl = redeemPath,
+                renewalToken = claim.str("renewalToken"),
+                progressToken = claim.str("progressToken"),
+                userAgent = SourceHttp.UA,
+                cookie = cookie,
+            )
+            VideoStream(
+                "IDLIX", "Otomatis", master,
+                headers = playbackHeaders(master), isEmbed = false, isHls = true,
+                subtitles = subtitles(payload, master),
+            )
+        }.getOrNull()
     }
 
-    /** Tukar [token] di [redeem] (relatif ke situs, atau absolut untuk Pentos) menjadi `{ url, subtitles[] }`. */
-    private suspend fun redeem(token: String, redeem: String?, cookie: String?): JsonObject? {
+    /** Klaim sesi lewat `gateToken`; balasan `pending` berarti preroll belum selesai. Dibatasi 5 detik. */
+    private suspend fun claimSession(gate: String, cookie: String?): JsonObject? = withTimeoutOrNull(5_000) {
+        val raw = postJsonWithCookie("/api/watch/session/claim", """{"gateToken":"$gate"}""", cookie) ?: return@withTimeoutOrNull null
+        runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+    }
+
+    /** Tukar [token] di [redeem] (relatif ke situs, atau absolut untuk Pentos) menjadi `{ url, subtitles[] }`. Dibatasi 5 detik. */
+    private suspend fun redeem(token: String, redeem: String?, cookie: String?): JsonObject? = withTimeoutOrNull(5_000) {
         val raw = redeem.orEmpty()
         val external = raw.startsWith("http://", true) || raw.startsWith("https://", true)
         val url = when {
@@ -284,8 +404,8 @@ internal object DramaFetch {
             raw.isNotBlank() -> base + (if (raw.startsWith("/api")) "" else "/api") + (if (raw.startsWith("/")) raw else "/$raw")
             else -> "$base/api/watch/session/redeem"
         }
-        val text = postJsonWithCookie(url, """{"claim":"$token","mode":"browser"}""", if (external) null else cookie) ?: return null
-        return runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        val text = postJsonWithCookie(url, """{"claim":"$token","mode":"browser"}""", if (external) null else cookie) ?: return@withTimeoutOrNull null
+        runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
     }
 
     /** Daftar subtitle dari balasan redeem (`subtitles[] = { label, lang, path }`), alamat relatif diselesaikan terhadap [master]. */
@@ -324,24 +444,26 @@ internal object DramaFetch {
         put("Sec-Fetch-Site", "cross-site")
     }
 
-    /** GET play-info sambil menyimpan `Set-Cookie` (token `did` wajib saat claim, cookie lain ikut diteruskan). */
-    private suspend fun getWithCookie(path: String): Pair<String, String?>? = runCatching {
-        val origin = DramaConfig.ensureBase().trimEnd('/')
-        withContext(Dispatchers.IO) {
-            val req = okhttp3.Request.Builder().url(origin + path)
-                .header("User-Agent", SourceHttp.UA)
-                .header("Accept", "application/json, text/plain, */*")
-                .header("Referer", "$origin/").header("Origin", origin)
-                .build()
-            SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
-                if (!r.isSuccessful) throw ApiError("Gagal memuat info pemutar.", r.code)
-                val cookie = r.headers("Set-Cookie")
-                    .mapNotNull { it.substringBefore(';').trim().takeIf { c -> c.contains('=') } }
-                    .joinToString("; ").takeIf { it.isNotBlank() }
-                r.textCapped() to cookie
+    /** GET play-info sambil menyimpan `Set-Cookie` (token `did` wajib saat claim, cookie lain ikut diteruskan). Dibatasi 5 detik. */
+    private suspend fun getWithCookie(path: String): Pair<String, String?>? = withTimeoutOrNull(5_000) {
+        runCatching {
+            val origin = DramaConfig.ensureBase().trimEnd('/')
+            withContext(Dispatchers.IO) {
+                val req = okhttp3.Request.Builder().url(origin + path)
+                    .header("User-Agent", SourceHttp.UA)
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("Referer", "$origin/").header("Origin", origin)
+                    .build()
+                SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
+                    if (!r.isSuccessful) throw ApiError("Gagal memuat info pemutar.", r.code)
+                    val cookie = r.headers("Set-Cookie")
+                        .mapNotNull { it.substringBefore(';').trim().takeIf { c -> c.contains('=') } }
+                        .joinToString("; ").takeIf { it.isNotBlank() }
+                    r.textCapped() to cookie
+                }
             }
-        }
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     private suspend fun postJsonWithCookie(url: String, json: String, cookie: String?): String? = runCatching {
         val origin = DramaConfig.ensureBase().trimEnd('/')

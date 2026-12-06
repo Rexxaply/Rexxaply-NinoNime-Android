@@ -16,6 +16,12 @@ import kotlinx.coroutines.coroutineScope
 data class VideoSubtitle(val label: String, val url: String, val language: String = "", val default: Boolean = false)
 
 /**
+ * Satu pilihan audio (dub/sulih suara) yang disediakan sumber untuk episode yang sama.
+ * [key] = kunci stream khusus audio ini, untuk diminta ulang saat pengguna berpindah audio (dibaca pemutar pada tahap berikutnya).
+ */
+data class VideoAudio(val label: String, val language: String, val key: String)
+
+/**
  * Satu stream yang bisa diputar.
  * [isEmbed] false = alamat media langsung (MP4/HLS/DASH) untuk ExoPlayer; [headers] diteruskan ke tiap permintaan (Referer, User-Agent, …).
  * [isEmbed] true = halaman pemutar web; dibuka di WebView khusus pemutar dengan [headers] ikut di loadUrl.
@@ -29,6 +35,8 @@ data class VideoStream(
     val isHls: Boolean = false,
     /** Subtitle terpisah (VTT/SRT) yang diteruskan ke ExoPlayer; kosong = hanya subtitle tanam (bila ada). */
     val subtitles: List<VideoSubtitle> = emptyList(),
+    /** Pilihan audio alternatif (mis. dub Indonesia/Inggris) untuk episode yang sama; kosong = hanya audio utama stream ini. */
+    val audios: List<VideoAudio> = emptyList(),
 )
 
 /** Info lengkap satu judul dari sumbernya: metadata + daftar episode (dengan [EpInfo.key] untuk [VideoSource.getStreams]). */

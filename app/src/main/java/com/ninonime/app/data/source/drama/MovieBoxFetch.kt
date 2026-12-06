@@ -1,0 +1,399 @@
+package com.ninonime.app.data.source.drama
+
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
+import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.SRC_DRAMA
+import com.ninonime.app.data.source.ContentDetail
+import com.ninonime.app.data.source.GenreLogic
+import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.SourceHttp.textCapped
+import com.ninonime.app.data.source.VideoAudio
+import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoSubtitle
+import com.ninonime.app.data.source.stableId
+import java.net.URLEncoder
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * Klien MovieBox (`officialmoviebox.com`) — sumber stream PRIORITAS untuk Drama, dengan IDLIX sebagai cadangan.
+ * Tidak menyentuh katalog: Beranda/Hub/genre tetap dari IDLIX; MovieBox hanya dipakai saat memutar episode dan untuk hasil
+ * pencarian tambahan (kartu ber-`sourceKey` [KEY_PREFIX]…).
+ *
+ * Alur tiap episode: cari judul → cocokkan (judul + tahun, [MovieBoxMatch]) → detail → play → saring MP4/HLS.
+ * Header wajib: `Referer` halaman tonton + `User-Agent`; MP4 membawa `?sign=` dari server, HLS wajib header `X-MB-Token`
+ * (isi `signCookie`). Tidak ada verifikasi Cloudflare/Turnstile.
+ *
+ * Semua panggilan katalog memakai token tamu dari header `x-user` (di-cache ±45 menit, diminta ulang saat sesi ditolak).
+ * Hasil play di-cache 10 menit (URL bertanda tangan), detail 12 jam, hasil kosong 5 menit.
+ */
+internal object MovieBoxFetch {
+    /** Awalan `Anime.sourceKey` untuk judul yang HANYA ada di MovieBox. */
+    const val KEY_PREFIX = "mb:"
+
+    private const val API = "https://h5-api.aoneroom.com/wefeed-h5api-bff"
+    private const val WEB = "https://officialmoviebox.com"
+    private const val HOST = "officialmoviebox.com"
+    private const val HOME = "$API/home?host=$HOST"
+    private const val PLAY = "$WEB/wefeed-h5api-bff/subject/play"
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    // ------------------------------------------------------------------------------------------------ header & token
+    private fun baseHeaders(referer: String = "$WEB/"): MutableMap<String, String> = mutableMapOf(
+        "Accept" to "application/json, text/plain, */*",
+        "User-Agent" to SourceHttp.UA,
+        "X-Client-Info" to """{"timezone":"Asia/Jakarta"}""",
+        "X-Request-Lang" to "en",
+        "Referer" to referer,
+    )
+
+    private val tokenLock = Mutex()
+    @Volatile private var token: String? = null
+    @Volatile private var tokenAt = 0L
+    private const val TOKEN_TTL_MS = 45 * 60 * 1000L
+
+    /** Token tamu dari header `x-user`; [force] memaksa permintaan baru (sesi lama ditolak). */
+    private suspend fun token(force: Boolean = false): String? = tokenLock.withLock {
+        val now = System.currentTimeMillis()
+        if (!force && token != null && now - tokenAt < TOKEN_TTL_MS) return token
+        val fresh = withTimeoutOrNull(8_000) {
+            runCatching {
+                val req = Request.Builder().url(HOME).apply { baseHeaders().forEach { (k, v) -> header(k, v) } }.build()
+                SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
+                    if (!r.isSuccessful) return@await null
+                    val raw = r.header("x-user") ?: return@await null
+                    (json.parseToJsonElement(raw) as? JsonObject)?.str("token")
+                }
+            }.getOrNull()
+        }
+        if (!fresh.isNullOrBlank()) {
+            token = fresh
+            tokenAt = System.currentTimeMillis()
+        }
+        return token
+    }
+
+    private suspend fun call(path: String, auth: Boolean, post: String? = null, referer: String = "$WEB/"): JsonObject? {
+        val t = if (auth) token() else null
+        val headers = baseHeaders(referer)
+        if (!t.isNullOrBlank()) headers["Authorization"] = "Bearer $t"
+        val req = Request.Builder().url(if (path.startsWith("http", true)) path else API + path).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+            if (post != null) post(post.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        }.build()
+        val raw = runCatching {
+            SourceHttp.await(SourceHttp.client.newCall(req)) { r -> if (r.isSuccessful) r.textCapped() else null }
+        }.getOrNull() ?: return null
+        return runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+    }
+
+    /** Panggilan katalog ber-token; sesi ditolak (`code != 0`/kosong) → token baru, coba sekali lagi. */
+    private suspend fun api(path: String, post: String? = null): JsonObject? {
+        val first = call(path, auth = true, post = post)?.takeIf { it.int("code") == 0 }
+        if (first != null) return first
+        token(force = true)
+        return call(path, auth = true, post = post)?.takeIf { it.int("code") == 0 }
+    }
+
+    // ------------------------------------------------------------------------------------------------ katalog: cari & detail
+    private val details = GenreLogic.TtlLru<String, CachedDetail>(32, 12 * 60 * 60 * 1000L)
+    private val streamsCache = GenreLogic.TtlLru<String, List<VideoStream>>(32, 10 * 60 * 1000L)
+    private val negative = GenreLogic.TtlLru<String, Unit>(64, 5 * 60 * 1000L)
+
+    private data class MbDub(val label: String, val language: String, val detailPath: String, val subjectId: String, val original: Boolean)
+    private data class CachedDetail(val detail: ContentDetail, val seasons: List<MbSeason>, val dubs: List<MbDub>, val sid: String)
+
+    /**
+     * Cari judul di MovieBox. [subjectType] 0 = semua.
+     * @return halaman kartu ber-`sourceKey` `mb:<detailPath>`; `next` = masih ada halaman berikutnya.
+     */
+    suspend fun searchPage(query: String, page: Int): AnimePage {
+        val q = query.trim()
+        if (q.isEmpty()) return AnimePage(emptyList(), false)
+        val p = page.coerceAtLeast(1)
+        val body = buildJsonObject {
+            put("keyword", q); put("page", p); put("perPage", 24); put("subjectType", 0)
+        }.toString()
+        val items = (api("/subject/search", body)?.obj("data")?.arr("items") ?: emptyList())
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { card(it) }
+        return AnimePage(items, items.size >= 24)
+    }
+
+    suspend fun detail(detailPath: String): ContentDetail = cached(detailPath).detail
+
+    private suspend fun cached(detailPath: String): CachedDetail {
+        details.get(detailPath)?.let { return it }
+        val data = api("/detail?detailPath=${enc(detailPath)}")?.obj("data") ?: throw ApiError("Detail MovieBox tidak bisa dibaca.")
+        val subject = data.obj("subject") ?: throw ApiError("Judul MovieBox tidak ditemukan.")
+        val sid = subject.str("subjectId") ?: throw ApiError("Judul MovieBox tidak lengkap.")
+        val anime = card(subject)?.copy(sourceKey = KEY_PREFIX + detailPath) ?: throw ApiError("Judul MovieBox tidak lengkap.")
+        val movie = anime.type == "Movie"
+        val seasons = (data.obj("resource")?.arr("seasons") ?: emptyList())
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { o -> o.int("se")?.let { se -> MbSeason(se, o.int("maxEp") ?: 0) } }
+            .filter { it.maxEp > 0 }
+        val episodes = if (movie) {
+            listOf(EpInfo(1, anime.title, "", false, "mbmovie|$detailPath|$sid", season = 0, no = 1))
+        } else {
+            seasons.flatMap { s ->
+                (1..minOf(s.maxEp, 500)).map { n ->
+                    DramaParse.episode(s.se, n, "Episode $n", "", "mbep|$detailPath|$sid|${s.se}|$n")
+                }
+            }
+        }
+        val cached = CachedDetail(ContentDetail(anime, episodes), seasons, dubs(subject), sid)
+        details.put(detailPath, cached)
+        return cached
+    }
+
+    private fun dubs(subject: JsonObject): List<MbDub> = (subject["dubs"] as? JsonArray).orEmpty().mapNotNull { el ->
+        val o = el as? JsonObject ?: return@mapNotNull null
+        val sid = o.str("subjectId") ?: return@mapNotNull null
+        val dp = o.str("detailPath") ?: return@mapNotNull null
+        MbDub(o.str("lanName") ?: o.str("lanCode") ?: "Audio", o.str("lanCode").orEmpty(), dp, sid, o.bool("original") == true)
+    }
+
+    private fun card(o: JsonObject): Anime? {
+        val dp = o.str("detailPath") ?: return null
+        val rawTitle = o.str("title") ?: return null
+        val title = rawTitle.trim()
+        if (title.isEmpty()) return null
+        val movie = o.int("subjectType") == 1
+        val cover = (o["cover"] as? JsonObject)?.str("url").orEmpty()
+        val genres = o.str("genre")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        return Anime(
+            id = stableId(DramaConfig.ID_OFFSET, KEY_PREFIX + dp), title = title, alt = altTitle(title), cover = cover,
+            score = o.str("imdbRatingValue")?.toDoubleOrNull(), eps = if (movie) 1 else null,
+            status = "Finished Airing", type = if (movie) "Movie" else "Series", year = o.str("releaseDate")?.take(4)?.toIntOrNull(),
+            genres = genres, synopsis = o.str("description").orEmpty(),
+            category = ContentCategory.DRAMA, sourceId = SRC_DRAMA, sourceKey = KEY_PREFIX + dp,
+        )
+    }
+
+    private val TAG_RE = Regex("""\s*[\[(][^\])]*[\])]\s*""")
+    private fun altTitle(title: String): String =
+        TAG_RE.replace(title, " ").replace(Regex("\\s+"), " ").trim().ifBlank { title }
+
+    // ------------------------------------------------------------------------------------------------ stream
+    private data class Owned(
+        val parentPath: String, val parentSid: String, val path: String, val sid: String,
+        val season: Int, val no: Int, val movie: Boolean,
+    )
+
+    private fun ownedOf(key: String): Owned? {
+        val p = key.split('|')
+        return when (p.getOrNull(0)) {
+            "mbmovie" -> {
+                val dp = p.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+                val sid = p.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
+                Owned(dp, sid, dp, sid, 0, 0, true)
+            }
+            "mbep" -> {
+                val dp = p.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+                val sid = p.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
+                val se = p.getOrNull(3)?.toIntOrNull() ?: return null
+                val no = p.getOrNull(4)?.toIntOrNull() ?: return null
+                Owned(dp, sid, dp, sid, se, no, false)
+            }
+            "mbaudio" -> {
+                val parentPath = p.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+                val parentSid = p.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
+                val dp = p.getOrNull(3)?.takeIf { it.isNotBlank() } ?: return null
+                val sid = p.getOrNull(4)?.takeIf { it.isNotBlank() } ?: return null
+                val se = p.getOrNull(5)?.toIntOrNull() ?: return null
+                val no = p.getOrNull(6)?.toIntOrNull() ?: return null
+                Owned(parentPath, parentSid, dp, sid, se, no, p.getOrNull(7) == "1")
+            }
+            else -> null
+        }
+    }
+
+    /** Judul/tahun/jenis sebuah kunci MovieBox untuk pencarian cadangan IDLIX. */
+    suspend fun metaOf(key: String): DramaTitles.Meta? {
+        val o = ownedOf(key) ?: return null
+        val d = runCatching { cached(o.parentPath) }.getOrNull()?.detail ?: return null
+        return DramaTitles.Meta(d.anime.title, d.anime.year, o.movie)
+    }
+
+    /**
+     * Stream satu kunci MovieBox. Kosong = tak ada resource/VIP/episode di luar jangkauan; pemanggil lalu memakai IDLIX.
+     * Urutan: MP4 resolusi tinggi → rendah (h264 diutamakan), lalu HLS sebagai cadangan.
+     */
+    suspend fun streamsFor(key: String): List<VideoStream> {
+        val o = ownedOf(key) ?: return emptyList()
+        streamsCache.get(key)?.let { return it }
+        if (negative.get(key) != null) return emptyList()
+        val info = runCatching { cached(o.parentPath) }.getOrNull() ?: return emptyList()
+        if (MovieBoxMatch.episodeOf(info.seasons, o.season, o.no, o.movie) == null) {
+            negative.put(key, Unit)
+            return emptyList()
+        }
+        val out = play(o, info)
+        if (out.isEmpty()) negative.put(key, Unit) else streamsCache.put(key, out)
+        return out
+    }
+
+    /**
+     * Coba MovieBox untuk episode ber-kunci IDLIX memakai judul yang diketahui ([meta] dari [DramaTitles]).
+     * @return daftar stream, atau kosong bila tak ada judul yang cocok/episode tak tersedia.
+     */
+    suspend fun streamsForIdlix(episodeKey: String, meta: DramaTitles.Meta?): List<VideoStream> {
+        if (meta == null) return emptyList()
+        val parts = episodeKey.split('|')
+        val movie = parts.getOrNull(0) == "movie"
+        val season = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val no = parts.getOrNull(3)?.toIntOrNull() ?: 1
+        val ck = "idlix:$episodeKey"
+        streamsCache.get(ck)?.let { return it }
+        if (negative.get(ck) != null) return emptyList()
+
+        val body = buildJsonObject {
+            put("keyword", meta.title); put("page", 1); put("perPage", 20); put("subjectType", if (movie) 1 else 0)
+        }.toString()
+        val candidates = (api("/subject/search", body)?.obj("data")?.arr("items") ?: emptyList())
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { o ->
+                val dp = o.str("detailPath") ?: return@mapNotNull null
+                val title = o.str("title") ?: return@mapNotNull null
+                MbCandidate(title, dp, o.str("releaseDate")?.take(4)?.toIntOrNull(), o.int("subjectType") == 1, o.bool("hasResource") == true)
+            }
+        val ranked = candidates.mapNotNull { c -> MovieBoxMatch.score(c, meta.title, "", meta.year, movie).takeIf { it > 0 }?.let { it to c } }
+            .sortedByDescending { it.first }
+        // entri cari bisa "hasResource" tapi play kosong (belum diunggah): coba beberapa kandidat teratas, bukan menyerah
+        for ((_, hit) in ranked.take(4)) {
+            val info = runCatching { cached(hit.detailPath) }.getOrNull() ?: continue
+            val pair = MovieBoxMatch.episodeOf(info.seasons, season, no, movie) ?: continue
+            val owned = Owned(hit.detailPath, info.sid, hit.detailPath, info.sid, pair.first, pair.second, movie)
+            val out = withTimeoutOrNull(6_000) { runCatching { play(owned, info) }.getOrNull() }.orEmpty()
+            if (out.isNotEmpty()) {
+                streamsCache.put(ck, out)
+                return out
+            }
+        }
+        negative.put(ck, Unit)
+        return emptyList()
+    }
+
+    private suspend fun play(o: Owned, info: CachedDetail): List<VideoStream> {
+        val data = call(
+            "$PLAY?subjectId=${enc(o.sid)}&se=${o.season}&ep=${o.no}&detailPath=${enc(o.path)}&streamSignType=1",
+            auth = false, referer = watchUrl(o), post = null,
+        )?.obj("data") ?: return emptyList()
+        if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) return emptyList()
+
+        val watch = watchUrl(o)
+        val mp4 = media(data.arr("streams"), watch, isHls = false)
+        val hls = media(data.arr("hls"), watch, isHls = true)
+        val picks = (if (mp4.isNotEmpty()) mp4 else hls) + if (mp4.isNotEmpty()) hls.take(2) else emptyList()
+        if (picks.isEmpty()) return emptyList()
+
+        val captions = caption(
+            data.arr("streams")?.firstOrNull { (it as? JsonObject)?.str("id") != null } ?: data.arr("hls")?.firstOrNull(),
+            o, watch,
+        )
+        val audio = audioOptions(o, info)
+        return picks.map { v -> v.copy(subtitles = captions, audios = audio) }
+    }
+
+    /** Satu resolusi per entri (h264 diutamakan), maksimal 4, resolusi tinggi lebih dulu. */
+    private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoStream> {
+        val rows = (arr ?: return emptyList()).mapNotNull { it as? JsonObject }
+            .filter { it.bool("vipLocked") != true }
+            .mapNotNull { o ->
+                val url = o.str("url")?.takeIf { it.startsWith("https://", true) } ?: return@mapNotNull null
+                val res = o.str("resolutions")?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+                o to (url to res)
+            }
+            .groupBy { it.second.second }
+            .mapNotNull { (res, same) -> (same.firstOrNull { it.first.str("codecName") != "hevc" } ?: same.first()).first to res }
+            .sortedByDescending { it.second }
+            .take(4)
+        return rows.map { (o, res) ->
+            val headers = buildMap {
+                putAll(baseHeaders(watch))
+                put("Accept", "*/*")
+                put("Accept-Language", "en-US,en;q=0.9,id;q=0.8")
+                put("Origin", WEB)
+                val tokenValue = o.str("signCookie")
+                if (!tokenValue.isNullOrBlank()) put(o.str("signHeaderKey") ?: "X-MB-Token", tokenValue)
+            }
+            val name = "MovieBox ${if (res > 0) "${res}p" else "Auto"}${if (isHls) " (HLS)" else ""}"
+            VideoStream(
+                serverName = name, quality = if (res > 0) "${res}p" else "Auto",
+                url = o.str("url").orEmpty(), headers = headers, isEmbed = false, isHls = isHls,
+            )
+        }
+    }
+
+    private fun watchUrl(o: Owned): String =
+        "$WEB/movies/${o.path}?id=${o.sid}&type=/movie/detail&detailSe=${o.season}&detailEp=${o.no}&lang=en"
+
+    private suspend fun caption(entry: kotlinx.serialization.json.JsonElement?, o: Owned, watch: String): List<VideoSubtitle> {
+        val stream = entry as? JsonObject ?: return emptyList()
+        val id = stream.str("id") ?: return emptyList()
+        val format = stream.str("format") ?: "MP4"
+        val raw = withTimeoutOrNull(6_000) {
+            call("$API/subject/caption?format=${enc(format)}&id=${enc(id)}&subjectId=${enc(o.sid)}&detailPath=${enc(o.path)}", auth = true, referer = watch)
+        } ?: return emptyList()
+        val list = raw.obj("data")?.arr("captions") ?: return emptyList()
+        val subs = list.mapNotNull { it as? JsonObject }.mapNotNull { c ->
+            val url = c.str("url") ?: return@mapNotNull null
+            val lan = when (val l = c.str("lan").orEmpty()) {
+                "in_id", "in", "id" -> "id"
+                else -> l
+            }
+            VideoSubtitle(c.str("lanName") ?: lan, url, lan)
+        }
+        if (subs.isEmpty()) return emptyList()
+        val preferred = subs.firstOrNull { it.language == "id" } ?: subs.firstOrNull { it.language == "en" }
+        return subs.map { if (it === preferred) it.copy(default = true) else it }
+    }
+
+    /**
+     * Opsi audio: audio asli dulu, lalu dub Indonesia/Inggris. Entri `dubs[]` berlabel "… sub" sebenarnya berkas subtitle
+     * varian bahasa, bukan sulih suara, jadi hanya label ber-"dub"/"audio" yang dijadikan pilihan audio.
+     */
+    private fun audioOptions(o: Owned, info: CachedDetail): List<VideoAudio> =
+        info.dubs.filter { it.original || (it.language in setOf("id", "in", "in_id", "en") && isAudio(it.label)) }
+            .sortedByDescending { it.original }
+            .take(5)
+            .map { d -> VideoAudio(d.label, d.language, "mbaudio|${o.parentPath}|${o.parentSid}|${d.detailPath}|${d.subjectId}|${o.season}|${o.no}|${if (o.movie) 1 else 0}") }
+
+    private fun isAudio(label: String): Boolean {
+        val l = label.lowercase()
+        return "dub" in l || "audio" in l || "sulih" in l
+    }
+
+    private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
+
+    // ------------------------------------------------------------------------------------------------ JSON helper
+    private fun JsonObject.obj(k: String): JsonObject? = this[k] as? JsonObject
+    private fun JsonObject.arr(k: String): List<kotlinx.serialization.json.JsonElement>? = (this[k] as? JsonArray)?.toList()
+    private fun JsonObject.int(k: String): Int? {
+        val p = this[k] as? JsonPrimitive ?: return null
+        if (p is JsonNull) return null
+        return p.intOrNull ?: p.contentOrNull?.toIntOrNull()
+    }
+    private fun JsonObject.str(k: String): String? =
+        (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.takeIf { it.isNotBlank() }
+    private fun JsonObject.bool(k: String): Boolean? =
+        (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.toBooleanStrictOrNull()
+}
