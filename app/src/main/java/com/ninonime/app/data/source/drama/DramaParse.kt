@@ -284,14 +284,14 @@ internal object DramaParse {
 
         val out = ArrayList<VideoStream>(2)
         if (direct != null) {
-            out += VideoStream("IDLIX", "Auto", direct, headers, isEmbed = false, pairUrl = watch.orEmpty(), isHls = direct.contains(".m3u8", true))
+            out += VideoStream("NinoNime 2", "Auto", direct, headers, isEmbed = false, pairUrl = watch.orEmpty(), isHls = direct.contains(".m3u8", true))
         }
         val embed = when {
             direct != null -> watch
             html.trim().startsWith("http://", true) || html.trim().startsWith("https://", true) -> html.trim()
             else -> watch
         }
-        if (!embed.isNullOrBlank()) out += VideoStream("IDLIX Web", "Auto", embed, headers, isEmbed = true)
+        if (!embed.isNullOrBlank()) out += VideoStream("NinoNime 2 Web", "Auto", embed, headers, isEmbed = true)
         return out
     }
 

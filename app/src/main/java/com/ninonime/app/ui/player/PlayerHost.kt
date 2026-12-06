@@ -35,6 +35,8 @@ import com.ninonime.app.data.download.LocalVideo
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoSubtitle
+import com.ninonime.app.data.source.VideoVariant
 import com.ninonime.app.data.source.drama.StreamSessions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +102,7 @@ object PlayerHost {
 
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
-    /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream IDLIX…"); null = tanpa keterangan. */
+    /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream…"); null = tanpa keterangan. */
     var statusText by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     var buffering by mutableStateOf(false); private set
@@ -117,6 +119,14 @@ object PlayerHost {
     var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
 
     /**
+     * Varian resolusi stream yang sedang diputar (mis. MP4 360p–1080p milik satu server). Kosong = satu resolusi atau HLS
+     * adaptif (pilihan resolusi lewat [qualities]). [variantIndex] = indeks varian yang sedang dimuat, -1 bila tak ada varian.
+     */
+    val variants: List<VideoVariant> get() = stream?.variants.orEmpty()
+    var variantIndex by mutableIntStateOf(-1); private set
+    val variant: VideoVariant? get() = variants.getOrNull(variantIndex)
+
+    /**
      * Trek subtitle tanam (softsub MKV / x265 / HLS) yang dilaporkan ExoPlayer lewat onTracksChanged. Kosong = tidak ada trek
      * (mis. MP4 hardsub) → tombol CC disembunyikan. [subtitle] = indeks trek aktif di [subtitleTracks]; -1 = subtitle nonaktif.
      */
@@ -126,6 +136,8 @@ object PlayerHost {
     private var subAuto = false
     /** Pengguna pernah mematikan subtitle lewat tombol CC → tetap mati di episode berikutnya sampai ia memilih trek lagi. */
     private var subOff = false
+    /** Label trek yang harus dipasang lagi setelah media dimuat ulang (ganti resolusi / pilih trek yang belum terdaftar). */
+    private var pendingSubLabel: String? = null
 
     var speed by mutableFloatStateOf(1f); private set
     var autoNext by mutableStateOf(true); private set
@@ -215,6 +227,7 @@ object PlayerHost {
                 if (state == Player.STATE_READY) {
                     durMs = e.duration.coerceAtLeast(0); error = null; statusText = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes()
                     qualities = readQualities(e)      // manifest adaptif bisa baru lengkap setelah READY
+                    syncSubtitles(e)                  // berkas subtitle sideload bisa baru terdaftar setelah READY
                 }
                 if (state == Player.STATE_ENDED) onEnded()
             }
@@ -246,7 +259,7 @@ object PlayerHost {
             val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
             if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles()
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -269,7 +282,7 @@ object PlayerHost {
             return
         }
         loading = true
-        if (a.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream IDLIX…"
+        if (a.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
         loadJob = scope.launch {
             val l = runCatching { SourceRegistry.streams(a, n, eps[n]) }
             // job ini dibatalkan (episode lain / video lokal sudah dibuka): runCatching ikut menangkap pembatalannya, jadi berhenti di sini
@@ -298,7 +311,7 @@ object PlayerHost {
         anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles()
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -337,30 +350,70 @@ object PlayerHost {
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles()
+        variantIndex = if (s.variants.isEmpty()) -1 else 0      // varian pertama = resolusi tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
         if (s.isEmbed) {
             exo?.stop(); exo?.clearMediaItems(); playing = false
-            if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream IDLIX…"
+            if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
             return
         }
-        val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
+        loadMedia(s.url, s.headers, s.isHls, s.subtitles, keep, playWhenReady = true)
+    }
+
+    /**
+     * Pindah ke varian resolusi lain dari stream yang sama (mis. 1080p → 720p). Posisi, status putar, dan trek subtitle
+     * yang sedang aktif dibawa ke URL varian, lalu pemutar langsung seek ke posisi itu (tanpa mengubah server terpilih).
+     */
+    fun playVariant(i: Int) {
+        val s = stream ?: return
+        val v = s.variants.getOrNull(i) ?: return
+        if (isEmbed || isLocal || i == variantIndex) return
+        val e = exo ?: return
+        variantIndex = i
+        quality = v.height
+        statusText = null
+        pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label
+        startTimeout(current)
+        loadMedia(v.url, v.headers.ifEmpty { s.headers }, v.isHls, subsForLoad(), e.currentPosition.coerceAtLeast(0), e.playWhenReady)
+    }
+
+    /**
+     * Subtitle yang dipasang saat media dimuat ulang: hanya trek yang sedang aktif (bila ada) supaya ExoPlayer tidak
+     * kehilangan trek di antara daftar sideload yang panjang; kosong = andalkan subtitle tanam di dalam video.
+     */
+    private fun subsForLoad(): List<VideoSubtitle> {
+        val s = stream ?: return emptyList()
+        if (s.subtitles.isEmpty()) return emptyList()
+        val o = subtitleTracks.getOrNull(subtitle) ?: return s.subtitles
+        val chosen = s.subtitles.getOrNull(o.track)?.takeIf { it.label.equals(o.label, true) }
+            ?: s.subtitles.firstOrNull { it.label.equals(o.label, true) }
+        return if (chosen != null) listOf(chosen) else s.subtitles
+    }
+
+    /** Pasang satu media ke ExoPlayer (dipakai server baru, varian resolusi lain, dan pemasangan ulang subtitle). */
+    @OptIn(UnstableApi::class)
+    private fun loadMedia(
+        url: String, headers: Map<String, String>, isHls: Boolean, subsIn: List<VideoSubtitle>,
+        keep: Long, playWhenReady: Boolean,
+    ) {
+        val reqHeaders = headers.filterKeys { !it.equals("User-Agent", true) }
         // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (semua host) dan memperbaruinya saat 401/403
-        val playerClient = StreamSessions.interceptorFor(s.url)
+        val playerClient = StreamSessions.interceptorFor(url)
             ?.let { SourceHttp.client.newBuilder().addInterceptor(it).build() } ?: SourceHttp.client
         val ds = OkHttpDataSource.Factory(playerClient)
-            .setUserAgent(s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
-            .setDefaultRequestProperties(headers)
-        val builder = MediaItem.Builder().setUri(s.url).apply {
-            val u = s.url.substringBefore('?').substringBefore('#').lowercase()
+            .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
+            .setDefaultRequestProperties(reqHeaders)
+        val builder = MediaItem.Builder().setUri(url).apply {
+            val u = url.substringBefore('?').substringBefore('#').lowercase()
             when {
-                s.isHls || u.endsWith(".m3u8") || s.url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                isHls || u.endsWith(".m3u8") || url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
                 u.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
             }
         }
-        if (s.subtitles.isNotEmpty()) {
-            val subs = s.subtitles.mapNotNull { sub ->
+        if (subsIn.isNotEmpty()) {
+            val subs = subsIn.mapNotNull { sub ->
                 val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
                 val srt = sub.url.substringBefore('?').endsWith(".srt", ignoreCase = true)
                 MediaItem.SubtitleConfiguration.Builder(uri)
@@ -377,10 +430,10 @@ object PlayerHost {
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
-        e.setMediaSource((if (s.url.startsWith("file:") || s.url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
+        e.setMediaSource((if (url.startsWith("file:") || url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
-        e.playWhenReady = true
+        e.playWhenReady = playWhenReady
     }
 
     /**
@@ -541,7 +594,7 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; resetSubtitles()
+        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
@@ -645,16 +698,19 @@ object PlayerHost {
     }
 
     // ---------------------------------------------------------------- subtitle (CC)
-    private fun resetSubtitles() { subtitleTracks = emptyList(); subtitle = -1; subAuto = false }
+    private fun resetSubtitles() { subtitleTracks = emptyList(); subtitle = -1; subAuto = false; pendingSubLabel = null }
 
     /**
-     * Dipanggil dari onTracksChanged: baca semua trek TEXT yang didukung. Pertama kali ada trek untuk media ini (dan pengguna belum
-     * mematikan CC) trek bawaan dipasang: berbahasa Indonesia (id/in/ind) bila ada, jika tidak trek pertama. Setelah itu [subtitle]
-     * hanya mengikuti trek yang benar-benar terpilih di ExoPlayer, jadi pilihan pengguna tidak ditimpa.
+     * Dipanggil dari onTracksChanged / STATE_READY: baca semua trek TEXT yang didukung. Pertama kali ada trek untuk media ini
+     * (dan pengguna belum mematikan CC) trek bawaan dipasang: berbahasa Indonesia (id/in/ind) bila ada, jika tidak Inggris.
+     * Setelah itu [subtitle] hanya mengikuti trek yang benar-benar terpilih di ExoPlayer, jadi pilihan pengguna tidak ditimpa.
+     *
+     * Sebagai jaring pengaman, bahasa subtitle yang belum dilaporkan ExoPlayer (mis. berkas sideload belum selesai dibaca)
+     * tetap dimasukkan ke daftar dengan [SubOpt.group] = -1 supaya lembar CC selalu lengkap; memilihnya memuat ulang media.
      */
     private fun syncSubtitles(e: ExoPlayer) {
         val raw = ArrayList<Triple<Int, Int, androidx.media3.common.Format>>()
-        var sel = -1
+        var selected = -1
         e.currentTracks.groups.forEachIndexed { gi, g ->
             if (g.type != C.TRACK_TYPE_TEXT) return@forEachIndexed
             for (t in 0 until g.length) {
@@ -663,21 +719,44 @@ object PlayerHost {
                 // teks siaran CEA-608/708 yang kadang muncul di HLS/TS bukan subtitle anime: jangan memunculkan tombol CC karenanya
                 if (f.sampleMimeType == MimeTypes.APPLICATION_CEA608 || f.sampleMimeType == MimeTypes.APPLICATION_CEA708) continue
                 raw += Triple(gi, t, f)
-                if (g.isTrackSelected(t)) sel = raw.lastIndex
+                if (g.isTrackSelected(t)) selected = raw.lastIndex
             }
         }
         val labels = SubtitleLogic.uniqueLabels(raw.mapIndexed { i, (_, _, f) -> SubtitleLogic.label(f.label, f.language, i + 1) })
-        val list = raw.mapIndexed { i, (gi, t, f) -> SubOpt(labels[i], gi, t, f.language.orEmpty()) }
+        val list = raw.mapIndexed { i, (gi, t, f) -> SubOpt(labels[i], gi, t, f.language.orEmpty()) }.toMutableList()
+        // lengkapi bahasa yang belum dilaporkan ExoPlayer (group -1 = belum ada trek; dipilih → media dimuat ulang)
+        val known = list.map { SubtitleLogic.normLang(it.lang) + "|" + it.label.lowercase() }.toHashSet()
+        stream?.subtitles.orEmpty().forEachIndexed { idx, sub ->
+            val key = SubtitleLogic.normLang(sub.language) + "|" + sub.label.lowercase()
+            if (key in known) return@forEachIndexed
+            known += key
+            list += SubOpt(sub.label, -1, idx, sub.language)
+        }
         if (list != subtitleTracks) subtitleTracks = list
+
+        // kembali dari ganti resolusi / subtitle yang belum terdaftar: pasang lagi trek yang sama begitu muncul di ExoPlayer
+        pendingSubLabel?.let { want ->
+            val idx = list.indexOfFirst { it.group >= 0 && it.label.equals(want, ignoreCase = true) }
+            if (idx >= 0) { pendingSubLabel = null; subAuto = true; applySubtitle(e, list[idx]); selected = idx }
+            else list.indexOfFirst { it.group < 0 && it.label.equals(want, ignoreCase = true) }.takeIf { it >= 0 }?.let { selected = it }
+        }
         if (list.isEmpty()) { subtitle = -1; return }
         if (!subAuto) {
             subAuto = true
-            if (!subOff) { val pick = SubtitleLogic.pickDefault(list); applySubtitle(e, list[pick]); sel = pick }
+            if (!subOff) {
+                // hanya trek yang benar-benar ada di ExoPlayer yang bisa dipasang; yang group -1 menunggu muat ulang
+                val reported = list.withIndex().filter { it.value.group >= 0 }
+                if (reported.isNotEmpty()) {
+                    val pick = reported[SubtitleLogic.pickDefault(reported.map { it.value })]
+                    applySubtitle(e, pick.value); selected = pick.index
+                }
+            }
         }
-        subtitle = if (subOff) -1 else sel
+        subtitle = if (subOff) -1 else selected
     }
 
     private fun applySubtitle(e: ExoPlayer, o: SubOpt) {
+        if (o.group < 0) return      // trek belum ada di ExoPlayer: tidak bisa di-override, harus muat ulang media
         val g = e.currentTracks.groups.getOrNull(o.group)?.takeIf { it.type == C.TRACK_TYPE_TEXT } ?: return
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
@@ -689,11 +768,30 @@ object PlayerHost {
         val e = exo ?: return
         if (i < 0) {
             subOff = true
+            pendingSubLabel = null
             e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             subtitle = -1
         } else {
             val o = subtitleTracks.getOrNull(i) ?: return
             subOff = false
+            if (o.group < 0) {
+                // belum terdaftar di ExoPlayer: muat ulang media dengan trek ini saja (posisi & status putar dibawa)
+                val s = stream ?: return
+                val v = variant
+                val chosen = s.subtitles.getOrNull(o.track)?.takeIf { it.label.equals(o.label, true) }
+                    ?: s.subtitles.firstOrNull { it.label.equals(o.label, true) }
+                pendingSubLabel = o.label
+                subAuto = true
+                subtitle = i
+                startTimeout(current)
+                loadMedia(
+                    v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, v?.isHls ?: s.isHls,
+                    if (chosen != null) listOf(chosen) else s.subtitles, exo?.currentPosition ?: 0L, exo?.playWhenReady ?: true,
+                )
+                Supa.prefs().edit().putBoolean("player_sub_off", false).apply()
+                return
+            }
+            pendingSubLabel = null
             applySubtitle(e, o)
             subtitle = i
         }

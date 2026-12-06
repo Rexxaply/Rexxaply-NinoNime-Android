@@ -13,6 +13,7 @@ import com.ninonime.app.data.source.SourceHttp.textCapped
 import com.ninonime.app.data.source.VideoAudio
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
+import com.ninonime.app.data.source.VideoVariant
 import com.ninonime.app.data.source.stableId
 import java.net.URLEncoder
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal object MovieBoxFetch {
     /** Awalan `Anime.sourceKey` untuk judul yang HANYA ada di MovieBox. */
     const val KEY_PREFIX = "mb:"
+
+    /** Nama server yang tampil di pemutar; semua varian resolusi digabung jadi satu baris ini. */
+    const val SERVER_NAME = "NinoNime 1"
 
     private const val API = "https://h5-api.aoneroom.com/wefeed-h5api-bff"
     private const val WEB = "https://officialmoviebox.com"
@@ -300,21 +304,29 @@ internal object MovieBoxFetch {
         if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) return emptyList()
 
         val watch = watchUrl(o)
+        // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS hanya dipakai bila MP4 tidak ada
         val mp4 = media(data.arr("streams"), watch, isHls = false)
-        val hls = media(data.arr("hls"), watch, isHls = true)
-        val picks = (if (mp4.isNotEmpty()) mp4 else hls) + if (mp4.isNotEmpty()) hls.take(2) else emptyList()
-        if (picks.isEmpty()) return emptyList()
+        val variants = if (mp4.isNotEmpty()) mp4 else media(data.arr("hls"), watch, isHls = true)
+        val top = variants.firstOrNull() ?: return emptyList()
 
         val captions = caption(
             data.arr("streams")?.firstOrNull { (it as? JsonObject)?.str("id") != null } ?: data.arr("hls")?.firstOrNull(),
             o, watch,
         )
         val audio = audioOptions(o, info)
-        return picks.map { v -> v.copy(subtitles = captions, audios = audio) }
+        return listOf(
+            VideoStream(
+                serverName = SERVER_NAME, quality = top.quality, url = top.url, headers = top.headers,
+                isEmbed = false, isHls = top.isHls, subtitles = captions, audios = audio, variants = variants,
+            ),
+        )
     }
 
-    /** Satu resolusi per entri (h264 diutamakan), maksimal 4, resolusi tinggi lebih dulu. */
-    private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoStream> {
+    /**
+     * Varian resolusi dari `streams[]`/`hls[]`: satu entri per resolusi (h264 diutamakan), maksimal 4, tertinggi dulu.
+     * Entri pertama = resolusi tertinggi yang diputar sebagai bawaan.
+     */
+    private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoVariant> {
         val rows = (arr ?: return emptyList()).mapNotNull { it as? JsonObject }
             .filter { it.bool("vipLocked") != true }
             .mapNotNull { o ->
@@ -335,10 +347,9 @@ internal object MovieBoxFetch {
                 val tokenValue = o.str("signCookie")
                 if (!tokenValue.isNullOrBlank()) put(o.str("signHeaderKey") ?: "X-MB-Token", tokenValue)
             }
-            val name = "MovieBox ${if (res > 0) "${res}p" else "Auto"}${if (isHls) " (HLS)" else ""}"
-            VideoStream(
-                serverName = name, quality = if (res > 0) "${res}p" else "Auto",
-                url = o.str("url").orEmpty(), headers = headers, isEmbed = false, isHls = isHls,
+            VideoVariant(
+                quality = if (res > 0) "${res}p" else "Auto", height = res,
+                url = o.str("url").orEmpty(), isHls = isHls, headers = headers,
             )
         }
     }
@@ -346,6 +357,10 @@ internal object MovieBoxFetch {
     private fun watchUrl(o: Owned): String =
         "$WEB/movies/${o.path}?id=${o.sid}&type=/movie/detail&detailSe=${o.season}&detailEp=${o.no}&lang=en"
 
+    /**
+     * Semua berkas subtitle dari `/subject/caption` (14 bahasa pada umumnya). Kode bahasa dinormalkan ke 2 huruf dan diberi
+     * nama bahasa Indonesia supaya daftar CC mudah dibaca; Indonesia (lalu Inggris) ditandai bawaan dan diletakkan di atas.
+     */
     private suspend fun caption(entry: kotlinx.serialization.json.JsonElement?, o: Owned, watch: String): List<VideoSubtitle> {
         val stream = entry as? JsonObject ?: return emptyList()
         val id = stream.str("id") ?: return emptyList()
@@ -356,15 +371,54 @@ internal object MovieBoxFetch {
         val list = raw.obj("data")?.arr("captions") ?: return emptyList()
         val subs = list.mapNotNull { it as? JsonObject }.mapNotNull { c ->
             val url = c.str("url") ?: return@mapNotNull null
-            val lan = when (val l = c.str("lan").orEmpty()) {
-                "in_id", "in", "id" -> "id"
-                else -> l
-            }
-            VideoSubtitle(c.str("lanName") ?: lan, url, lan)
-        }
+            val lang = lang2(c.str("lan").orEmpty())
+            VideoSubtitle(langName(lang, c.str("lanName") ?: c.str("lan").orEmpty()), url, lang)
+        }.distinctBy { it.url }
         if (subs.isEmpty()) return emptyList()
         val preferred = subs.firstOrNull { it.language == "id" } ?: subs.firstOrNull { it.language == "en" }
-        return subs.map { if (it === preferred) it.copy(default = true) else it }
+        val ordered = subs.sortedBy { s ->
+            when (s.language) {
+                "id" -> 0
+                "en" -> 1
+                else -> 2
+            }
+        }
+        return ordered.map { if (it === preferred) it.copy(default = true) else it }
+    }
+
+    /** Kode bahasa 2 huruf dari kode MovieBox ("in_id" → "id", "eng" → "en"); kode lain dibiarkan apa adanya. */
+    private fun lang2(raw: String): String {
+        val t = raw.trim().lowercase().replace('_', '-').substringBefore('-')
+        return when (t) {
+            "in", "ind" -> "id"
+            "eng" -> "en"
+            "jpn", "jap" -> "ja"
+            "kor" -> "ko"
+            "zho", "chi", "chs", "cht" -> "zh"
+            "spa" -> "es"
+            "por" -> "pt"
+            "fre", "fra" -> "fr"
+            "ger", "deu" -> "de"
+            "rus" -> "ru"
+            "ara" -> "ar"
+            "hin" -> "hi"
+            "ben" -> "bn"
+            "tha" -> "th"
+            "vie" -> "vi"
+            "may", "msa" -> "ms"
+            "tur" -> "tr"
+            "ita" -> "it"
+            else -> t
+        }
+    }
+
+    private val ID_LOCALE = java.util.Locale("id", "ID")
+
+    /** Nama bahasa untuk daftar CC ("Indonesia", "Arab", "Inggris"…); [fallback] dipakai bila kode tak dikenali. */
+    private fun langName(code: String, fallback: String): String {
+        if (code.isBlank()) return fallback
+        val d = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(ID_LOCALE) }.getOrNull().orEmpty()
+        return d.takeIf { it.isNotBlank() && !it.equals(code, true) } ?: fallback
     }
 
     /**

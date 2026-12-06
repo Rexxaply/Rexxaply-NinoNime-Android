@@ -382,7 +382,7 @@ internal object DramaFetch {
                 cookie = cookie,
             )
             VideoStream(
-                "IDLIX", "Otomatis", master,
+                "NinoNime 2", "Otomatis", master,
                 headers = playbackHeaders(master), isEmbed = false, isHls = true,
                 subtitles = subtitles(payload, master),
             )

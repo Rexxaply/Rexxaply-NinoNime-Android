@@ -22,6 +22,15 @@ data class VideoSubtitle(val label: String, val url: String, val language: Strin
 data class VideoAudio(val label: String, val language: String, val key: String)
 
 /**
+ * Satu varian resolusi dari stream yang sama (mis. MP4 360p/480p/720p/1080p milik satu server).
+ * Pemutar memuat ulang [url] varian lain di posisi yang sama saat pengguna memilih resolusi (lihat `PlayerHost.playVariant`).
+ */
+data class VideoVariant(
+    val quality: String, val height: Int, val url: String,
+    val isHls: Boolean = false, val headers: Map<String, String> = emptyMap(),
+)
+
+/**
  * Satu stream yang bisa diputar.
  * [isEmbed] false = alamat media langsung (MP4/HLS/DASH) untuk ExoPlayer; [headers] diteruskan ke tiap permintaan (Referer, User-Agent, …).
  * [isEmbed] true = halaman pemutar web; dibuka di WebView khusus pemutar dengan [headers] ikut di loadUrl.
@@ -37,6 +46,11 @@ data class VideoStream(
     val subtitles: List<VideoSubtitle> = emptyList(),
     /** Pilihan audio alternatif (mis. dub Indonesia/Inggris) untuk episode yang sama; kosong = hanya audio utama stream ini. */
     val audios: List<VideoAudio> = emptyList(),
+    /**
+     * Varian resolusi lain dari media yang SAMA (stream langsung per resolusi): [url] di atas = varian pertama (tertinggi).
+     * Pemutar menampilkan daftar ini di lembar Resolusi tanpa memecahnya jadi beberapa baris server; kosong = satu resolusi / HLS adaptif.
+     */
+    val variants: List<VideoVariant> = emptyList(),
 )
 
 /** Info lengkap satu judul dari sumbernya: metadata + daftar episode (dengan [EpInfo.key] untuk [VideoSource.getStreams]). */

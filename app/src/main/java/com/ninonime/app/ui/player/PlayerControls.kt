@@ -451,6 +451,8 @@ internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web)
 internal fun resLabel(): String {
     val s = PlayerHost.stream ?: return "Resolusi"
     if (s.isEmbed) return "Web"
+    // varian resolusi satu server (mis. NinoNime 1): label mengikuti varian yang sedang dimuat
+    PlayerHost.variant?.quality?.takeIf { it.isNotBlank() }?.let { return it }
     val hq = PlayerHost.qualities.firstOrNull { it.height == PlayerHost.quality && it.height > 0 }
     return hq?.label ?: s.quality.ifBlank { "Auto" }
 }
@@ -477,23 +479,34 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     }
 }
 
-/** Resolusi: hanya milik server yang sedang aktif (stream per resolusi, atau pilihan adaptif HLS). */
+/** Resolusi: varian resolusi server aktif (mis. NinoNime 1), atau pilihan adaptif HLS untuk stream multi-varian. */
 @Composable
 internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     // manifest adaptif bisa baru melaporkan semua variannya setelah READY; baca ulang saat lembar dibuka
     LaunchedEffect(Unit) { PlayerHost.refreshQualities() }
     SheetTitle("Pilih Resolusi", currentGroup()?.name ?: "Server aktif")
     val g = currentGroup()
-    val hls = if (PlayerHost.isEmbed) emptyList() else PlayerHost.qualities
-    val rows = if (g == null) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
-    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((rows.size + hls.size) * 64 + 20).coerceAtMost(460).dp)) {
-        itemsIndexed(rows, key = { _, i -> i }) { _, i ->
-            val s = PlayerHost.streams[i]
-            Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
-        }
-        if (hls.isNotEmpty()) {
-            if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
-            itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+    // server dengan daftar varian MP4 per resolusi (mis. NinoNime 1): tampilkan langsung, tanpa baris server per resolusi
+    val variants = if (PlayerHost.isEmbed || PlayerHost.isLocal) emptyList() else PlayerHost.variants
+    val hls = if (PlayerHost.isEmbed || variants.isNotEmpty()) emptyList() else PlayerHost.qualities
+    val rows = if (g == null || variants.isNotEmpty()) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
+    val count = (if (variants.isNotEmpty()) variants.size else rows.size + hls.size).coerceAtLeast(1)
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((count * 64 + 20).coerceAtMost(460).dp)) {
+        if (variants.isNotEmpty()) {
+            itemsIndexed(variants, key = { _, v -> v.url }) { i, v ->
+                Option(v.quality.ifBlank { "Auto" }, null, i == PlayerHost.variantIndex) {
+                    if (i != PlayerHost.variantIndex) PlayerHost.playVariant(i); onDismiss()
+                }
+            }
+        } else {
+            itemsIndexed(rows, key = { _, i -> i }) { _, i ->
+                val s = PlayerHost.streams[i]
+                Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
+            }
+            if (hls.isNotEmpty()) {
+                if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
+                itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+            }
         }
     }
 }
