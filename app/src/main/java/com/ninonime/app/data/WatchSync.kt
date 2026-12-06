@@ -47,14 +47,14 @@ object SyncRules {
     const val MAX_PUSH_CALLS = 4
     const val MAX_EP = 100_000
     const val MAX_MS = 86_400_000L
-    val CATEGORIES = setOf("ANIME", "DONGHUA")        // 18+ (MATURE) tidak pernah ikut sinkron
+    val CATEGORIES = setOf("ANIME", "DONGHUA", "DRAMA")        // 18+ (MATURE) tidak pernah ikut sinkron
 
     private fun capEps(s: Set<Int>): Set<Int> {
         val ok = s.filter { it in 0..99_999 }
         return if (ok.size <= MAX_EPS) ok.toSet() else ok.sortedDescending().take(MAX_EPS).toSet()
     }
 
-    /** Bersihkan baris (keluar maupun masuk): batas panjang, rentang angka, sampul hanya http(s), kategori hanya ANIME/DONGHUA. */
+    /** Bersihkan baris (keluar maupun masuk): batas panjang, rentang angka, sampul hanya http(s), kategori hanya ANIME/DONGHUA/DRAMA. */
     fun clean(r: SyncRow): SyncRow? {
         if (r.animeId <= 0 || r.category !in CATEGORIES) return null
         val dur = r.durMs.coerceIn(0, MAX_MS)

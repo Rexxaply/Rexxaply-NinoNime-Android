@@ -58,7 +58,7 @@ data class RecentComment(
  */
 data class Discussion(val c: Comment, val animeId: Int, val episode: Int, val title: String, val cover: String, val threaded: Boolean = true) {
     val anime get() = Anime(id = animeId, title = title, cover = cover)
-    val room get() = if (episode > 0) "Eps $episode" else "Anime"
+    val room get() = if (episode > 0) EpCode.eps(AnimeCache.get(animeId)?.category?.name.orEmpty(), episode) else "Anime"
 }
 
 /** Lompatan dari daftar komentar Beranda ke ruang komentar di Info anime (dibaca sekali oleh DetailScreen). */

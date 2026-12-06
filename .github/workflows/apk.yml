@@ -64,6 +64,10 @@ jobs:
           echo "SIGN_FILE=$F" >> "$GITHUB_ENV"
           echo "SIGN_ALIAS=$A" >> "$GITHUB_ENV"
 
+      # Uji JVM mandiri (jvm-tests/): logika murni season Drama, isolasi kategori & aturan sinkron riwayat. Gagal uji = APK tidak dibangun.
+      - name: Uji JVM
+        run: ./gradlew -p jvm-tests test --no-daemon --stacktrace
+
       - name: Bangun APK
         env:
           FCM_ID_MAIN: ${{ vars.FCM_APP_ID_MAIN || secrets.FCM_APP_ID_MAIN }}

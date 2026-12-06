@@ -340,7 +340,7 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
             Spacer(Modifier.weight(1f))
             Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
             if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
-            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else "Ep ${PlayerHost.episode + 1}") { PlayerHost.next(); poke() }
+            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val pos = drag?.let { (it * dur).toLong() } ?: PlayerHost.posMs

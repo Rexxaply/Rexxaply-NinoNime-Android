@@ -104,7 +104,7 @@ internal fun PlayerComments(a: Anime, modifier: Modifier, flat: Boolean = false)
         Text("Komentar tidak tersedia untuk konten 18+.", fontSize = 13.sp, color = Nn.Mu, modifier = modifier.padding(top = 12.dp)); return
     }
     Column(if (flat) modifier else modifier.imePadding().verticalScroll(rememberScrollState())) {
-        key(a.id, PlayerHost.episode) { CommentSection(a, PlayerHost.total, Modifier.padding(top = 4.dp), startRoom = PlayerHost.episode, lockRoom = true) }
+        key(a.id, PlayerHost.episode) { CommentSection(a, PlayerHost.total, Modifier.padding(top = 4.dp), startRoom = PlayerHost.episode, lockRoom = true, roomCodes = PlayerHost.codes) }
         Spacer(Modifier.height(28.dp))
     }
 }

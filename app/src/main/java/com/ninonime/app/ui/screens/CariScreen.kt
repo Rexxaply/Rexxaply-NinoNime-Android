@@ -97,8 +97,12 @@ internal object SearchStore {
 
 /** Pilihan jenis per section. Pasangan = (nilai ke API, label). Donghua memakai jenis yang ada di katalognya. */
 private fun typesOf(c: ContentCategory) =
-    if (c == ContentCategory.ANIME) listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
+    if (c == ContentCategory.DRAMA) listOf("" to "Semua", "Series" to "Series", "Movie" to "Film")
+    else if (c == ContentCategory.ANIME) listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
     else listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "ONA" to "ONA")
+
+/** Daftar genre per section: "anime" | "donghua" | "drama". */
+private fun genreKind(c: ContentCategory) = when (c) { ContentCategory.DONGHUA -> "donghua"; ContentCategory.DRAMA -> "drama"; else -> "anime" }
 
 private const val DEFAULT_SORT = "popular"
 private val STATUS_OPTS = listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed")
@@ -128,7 +132,7 @@ fun CariScreen() {
     var filterOpen by remember { mutableStateOf(false) }
     var genreOpen by remember { mutableStateOf(false) }
     val genres = com.ninonime.app.data.source.GenreLogic.normalize(SearchStore.genres[cat].orEmpty())
-    val genreNames = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(cat == ContentCategory.DONGHUA).toMap() }
+    val genreNames = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(genreKind(cat)).toMap() }
     val key = SearchKey(cat, applied, type, status, sort, genres)
 
     val saved = remember(key) { SearchStore.mem[key] }
@@ -195,12 +199,14 @@ fun CariScreen() {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
             Text("Cari", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
             Box(Modifier.padding(top = 12.dp)) {
-                val secs = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA)
-                LvTabs(listOf("Anime", "Donghua"), secs.indexOf(cat).coerceAtLeast(0)) { SearchStore.section = secs[it] }
+                // tab Drama hanya di build DEV atau saat sumber nyata terpasang; 18+ tidak pernah ada di sini
+                val secs = if (com.ninonime.app.data.source.drama.DramaSource.visible) listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
+                else listOf(ContentCategory.ANIME, ContentCategory.DONGHUA)
+                LvTabs(secs.map { when (it) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> "Drama"; else -> "Anime" } }, secs.indexOf(cat).coerceAtLeast(0)) { SearchStore.section = secs[it] }
             }
             NnField(
                 "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.padding(top = 10.dp),
-                placeholder = if (cat == ContentCategory.ANIME) "Cari judul anime" else "Cari judul donghua", leading = "search",
+                placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search),
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +368,7 @@ private fun ListFoot(hasNext: Boolean, loading: Boolean, failed: Boolean, onMore
     }
 }
 
-private fun ContentCategory.label() = if (this == ContentCategory.ANIME) "anime" else "donghua"
+private fun ContentCategory.label() = when (this) { ContentCategory.ANIME -> "anime"; ContentCategory.DRAMA -> "drama"; else -> "donghua" }
 
 /** Lembar filter Cari: Status Penayangan, Tipe, Urutkan. Terapkan memakai semua pilihan sekaligus; Reset mengembalikan semuanya ke bawaan. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -410,7 +416,7 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: () -> Unit, onChange: (List<String>) -> Unit) {
-    val all = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(cat == ContentCategory.DONGHUA) }
+    val all = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(genreKind(cat)) }
     val max = com.ninonime.app.data.source.GenreLogic.MAX
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),

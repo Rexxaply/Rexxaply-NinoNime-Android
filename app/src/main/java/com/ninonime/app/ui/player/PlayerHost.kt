@@ -20,7 +20,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.AniSkipClient
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.SkipRules
@@ -70,6 +72,16 @@ object PlayerHost {
     /** Jumlah episode yang sudah tayang (untuk daftar episode & lanjut otomatis). */
     var total by mutableIntStateOf(0); private set
     var epInfos by mutableStateOf<Map<Int, EpInfo>>(emptyMap()); private set
+
+    /**
+     * Kode episode yang bisa dipilih di pemutar, terurut naik. Anime/Donghua/18+: 1..[total]. DRAMA: kode season dari [epInfos]
+     * (mis. 1001..1010, 2001..2008); bila daftar belum ada, hanya episode yang sedang diputar.
+     */
+    val codes: List<Int> get() = if (anime?.category == ContentCategory.DRAMA) epInfos.keys.sorted().ifEmpty { listOfNotNull(episode.takeIf { it > 0 }) } else (1..total).toList()
+    /** Teks tombol episode berikutnya: "Ep 6" (Anime/Donghua) atau "S2 · E1" (DRAMA bersesi). */
+    val nextLabel: String get() = nextCode?.let { c -> if (anime?.category == ContentCategory.DRAMA) EpCode.short(ContentCategory.DRAMA, c) else "Ep $c" }.orEmpty()
+    /** Kode episode berikutnya, null bila sudah terakhir. */
+    val nextCode: Int? get() = if (anime?.category == ContentCategory.DRAMA) SeasonLogic.nextAfter(codes, episode) else (episode + 1).takeIf { it <= total }
 
     /**
      * Mode Folder Lokal: daftar video satu folder + indeks yang diputar (-1 = bukan mode lokal). Di mode ini [anime] hanyalah
@@ -161,7 +173,7 @@ object PlayerHost {
         if (en - st < 3_000) en = (st + 15_000).coerceAtMost(durMs)
         if (en - st < 3_000) st = (en - 3_000).coerceAtLeast(0)
         clipStartMs = st; clipEndMs = en
-        clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs)
+        clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs, a.category.name)
         Pip.update()      // selama editor Clip terbuka PiP otomatis dimatikan
     }
     fun closeClip() { clipSrc = null; holdVideoForClip(false); Pip.update() }
@@ -216,8 +228,14 @@ object PlayerHost {
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
         saveProgress()
         localList = emptyList(); localIdx = -1      // keluar dari mode Folder Lokal
-        anime = a; episode = n; this.total = maxOf(total, n); epInfos = eps
+        // DRAMA: n adalah kode season (mis. 2005), bukan jumlah → total = banyak episode di daftar
+        anime = a; episode = n; this.total = if (a.category == ContentCategory.DRAMA) maxOf(total, eps.size) else maxOf(total, n); epInfos = eps
         mode = Mode.FULL; docked = 0
+        // DRAMA dibuka dari Riwayat/"Terakhir Ditonton" tanpa daftar episode: muat diam-diam agar tombol berikutnya & daftar season bekerja
+        if (a.category == ContentCategory.DRAMA && eps.isEmpty()) scope.launch {
+            val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
+            if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; total = maxOf(total, l.size) }
+        }
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
@@ -523,9 +541,9 @@ object PlayerHost {
     }
     fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
-    val hasNext get() = if (isLocal) localIdx < localList.lastIndex else episode < total
+    val hasNext get() = if (isLocal) localIdx < localList.lastIndex else nextCode != null
     val hasPrev get() = isLocal && localIdx > 0
-    fun next() { if (isLocal) { if (hasNext) openLocal(localList, localIdx + 1); return }; val a = anime ?: return; if (hasNext) open(a, episode + 1) }
+    fun next() { if (isLocal) { if (hasNext) openLocal(localList, localIdx + 1); return }; val a = anime ?: return; nextCode?.let { open(a, it) } }
     fun prev() { if (hasPrev) openLocal(localList, localIdx - 1) }
 
     fun setQuality(q: QualityOpt) {

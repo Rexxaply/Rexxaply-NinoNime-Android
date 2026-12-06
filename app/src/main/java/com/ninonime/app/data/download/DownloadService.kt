@@ -1,5 +1,6 @@
 package com.ninonime.app.data.download
 
+import com.ninonime.app.data.EpCode
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,7 +68,7 @@ class DownloadService : Service() {
         val pct = (j.fraction * 100).toInt()
         val sp = if (j.speed > 0) " · %.1f MB/s".format(Locale.US, j.speed / 1048576.0) else ""
         val bp = Downloads.batchPos(j)
-        b.setContentTitle(if (bp != null) "Mengunduh Eps ${j.episode} (${bp.first}/${bp.second})" else "${j.title} · Eps ${j.episode}")
+        b.setContentTitle(if (bp != null) "Mengunduh ${EpCode.eps(j.category, j.episode)} (${bp.first}/${bp.second})" else "${j.title} · ${EpCode.eps(j.category, j.episode)}")
             .setContentText((if (bp != null) "${j.title} · " else "") + "${j.resolution.ifBlank { "…" }} · ${if (j.total > 0) "$pct%" else "menunggu"}$sp" + if (waiting > 1) " · +${waiting - 1} antrean" else "")
         if (j.total > 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
         return b.build()

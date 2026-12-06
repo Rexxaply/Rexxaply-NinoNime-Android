@@ -156,7 +156,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                 }
                 Column(Modifier.weight(1f).padding(start = 6.dp, end = 8.dp)) {
                     Text("Clip Anime", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-                    Text("${src.title} · Eps ${src.episode}", fontSize = 12.sp, color = Nn.Mu, maxLines = 1)
+                    Text("${src.title} · ${com.ninonime.app.data.EpCode.eps(src.category, src.episode)}", fontSize = 12.sp, color = Nn.Mu, maxLines = 1)
                 }
                 if (done == null) {
                     val on = !exporting

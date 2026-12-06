@@ -11,6 +11,8 @@ import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.mixEven
 import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
+import com.ninonime.app.data.source.drama.DramaShelf
+import com.ninonime.app.data.source.drama.DramaSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
@@ -23,9 +25,14 @@ import com.ninonime.app.data.source.samehadaku.SamehadakuSource
  * Jadi saat sakelar mati tidak ada satu pun panggilan (apalagi permintaan jaringan) ke sumber 18+, termasuk lewat [byId] / [of].
  */
 object SourceRegistry {
-    private val sources: List<VideoSource> = listOf(SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource)
+    private val sources: List<VideoSource> = listOf(SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource)
 
-    private fun allowed(s: VideoSource) = s.category != ContentCategory.MATURE || MatureMode.show
+    /** 18+ hanya bila sakelarnya menyala; DRAMA hanya bila [DramaSource.visible] (build DEV atau sumber nyata terpasang). */
+    private fun allowed(s: VideoSource) = when (s.category) {
+        ContentCategory.MATURE -> MatureMode.show
+        ContentCategory.DRAMA -> DramaSource.visible
+        else -> true
+    }
 
     /** Sumber utama satu kategori (null untuk 18+ saat sakelar mati). */
     fun forCategory(cat: ContentCategory): VideoSource? = sources.firstOrNull { it.category == cat }?.takeIf(::allowed)
@@ -40,6 +47,7 @@ object SourceRegistry {
     private val anime get() = forCategory(ContentCategory.ANIME)!!
     private val donghua get() = forCategory(ContentCategory.DONGHUA)!!
     private val mature get() = forCategory(ContentCategory.MATURE)
+    private val drama get() = forCategory(ContentCategory.DRAMA)
 
     /** Kunci item di sumbernya. */
     fun keyOf(a: Anime) = a.sourceKey.ifEmpty { a.id.toString() }
@@ -49,6 +57,7 @@ object SourceRegistry {
     private fun blocked(): Nothing = throw ApiError("Konten 18+ sedang dimatikan.")
     private fun sourceFor(id: Int, cat: ContentCategory, sourceId: String): VideoSource {
         if (cat == ContentCategory.MATURE && !MatureMode.show) blocked()
+        if (cat == ContentCategory.DRAMA && !DramaSource.visible) throw ApiError("Kategori Drama belum tersedia di versi ini.")
         return byId(sourceId) ?: forCategory(cat) ?: blocked()
     }
 
@@ -72,17 +81,22 @@ object SourceRegistry {
     suspend fun matureByGenre(genre: String, page: Int): AnimePage =
         (mature as? NekopoiSource)?.genrePageInfo(genre, page) ?: AnimePage(emptyList(), false)
 
-    /** Rak Beranda: "anime", "donghua", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama). */
+    /** Satu rak Hub Drama; kosong tanpa memanggil sumber bila Drama tidak boleh tampil (rilis tanpa sumber nyata). */
+    suspend fun dramaShelf(shelf: DramaShelf, page: Int = 1): AnimePage =
+        if (drama == null) AnimePage(emptyList(), false) else DramaSource.section(shelf, page)
+
+    /** Rak Beranda: "anime", "donghua", "drama", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama; tanpa Drama). */
     suspend fun shelf(kind: String): List<Anime> = when (kind) {
         "anime" -> anime.shelf()
         "donghua" -> donghua.shelf()
         "end" -> mixEven(anime.getCompleted(1).take(10), donghua.getCompleted(1).take(10)).take(10)
         "movie" -> mixEven(anime.getMovies(1).take(10), donghua.getMovies(1).take(10)).take(10)
+        "drama" -> drama?.shelf().orEmpty()          // kosong tanpa memanggil sumber bila Drama belum tampil (rilis tanpa sumber nyata)
         else -> emptyList()
     }
 
-    /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; lainnya Anime. */
-    suspend fun browse(b: Browse, page: Int): AnimePage = when (b.cat) {
+    /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; "drama" hanya Drama (tidak pernah bercampur); lainnya Anime. */
+    suspend fun browse(b: Browse, page: Int): AnimePage = if (DramaShelf.isDramaKind(b.kind)) drama?.browse(b, page) ?: AnimePage(emptyList(), false) else when (b.cat) {
         // jenis konten dipilih di lembar filter: memaksa satu sumber (kind "anime"/"donghua" disesuaikan dengan sumbernya)
         "anime" -> anime.browse(if (b.kind == "donghua") b.copy(kind = "anime") else b, page)
         "donghua" -> donghua.browse(if (b.kind == "anime") b.copy(kind = "donghua") else b, page)

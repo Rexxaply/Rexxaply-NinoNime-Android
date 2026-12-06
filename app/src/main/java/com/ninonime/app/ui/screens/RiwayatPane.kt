@@ -232,7 +232,7 @@ private fun LastCard(modifier: Modifier, e: WatchEntry, selecting: Boolean, on: 
                 if (selecting) Pick(on) else MoreMenu(onDelete)
             }
             Text("${e.category.name.lowercase().replaceFirstChar { it.uppercase() }} · ${ago(e)}", fontSize = 13.sp, color = Nn.Mu)
-            Text("Eps ${e.episode}", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(com.ninonime.app.data.EpCode.eps(e.category, e.episode), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Progress(e)
             if (!selecting) Box(Modifier.padding(top = 6.dp)) { PlayPill("Lanjut nonton", true, onClick) }
         }
@@ -255,7 +255,7 @@ private fun HistoryRow(modifier: Modifier, e: WatchEntry, selecting: Boolean, on
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${e.category.name.lowercase().replaceFirstChar { it.uppercase() }} · ${ago(e)}", fontSize = 13.sp, color = Nn.Mu, maxLines = 1)
-            Text("Eps ${e.episode}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(com.ninonime.app.data.EpCode.eps(e.category, e.episode), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Progress(e)
         }
         if (selecting) Pick(on) else {
