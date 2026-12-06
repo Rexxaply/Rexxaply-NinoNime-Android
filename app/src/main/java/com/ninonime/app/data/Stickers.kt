@@ -81,8 +81,9 @@ object Stickers {
      * Unggah [webp] ke R2 lewat Worker, lalu daftarkan ke katalog. [wm] kosong → server memakai "Ninokuu • username".
      * Melempar [ApiError] berisi pesan yang siap ditampilkan.
      */
-    suspend fun create(webp: ByteArray, wm: String, tags: String = ""): Sticker {
+    suspend fun create(webp: ByteArray, wm: String, tags: String = "", onStage: (String) -> Unit = {}): Sticker {
         val key = Media.put(webp, "sticker")
+        onStage("menyimpan ke daftar stiker")
         val o = try {
             Supa.rpc("nn_sticker_add", buildJsonObject { put("p_key", key); put("p_wm", wm.trim()); put("p_tags", tags.trim()) }).obj()
         } catch (e: Exception) { Media.remove(key); throw e }

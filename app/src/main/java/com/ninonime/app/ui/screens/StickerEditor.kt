@@ -475,17 +475,20 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
         selected = null
         busy = "Menyimpan stiker…"
         scope.launch {
-            var stage = "mengompres gambar"
+            val stage = java.util.concurrent.atomic.AtomicReference("mengompres gambar")
             try {
                 // kompres di thread sendiri (tidak ikut terhenti bila lewat batas waktu) dan tunggu paling lama 40 dtk
                 val job = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { encode(snapshot, sh) }
                 val bytes = kotlinx.coroutines.withTimeout(40_000) { job.await() } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
-                stage = "mengunggah ke server"
-                val s = kotlinx.coroutines.withTimeout(70_000) { Stickers.create(bytes, wm, tags) }
+                stage.set("mengunggah ke server")
+                // Unggah + daftar juga di scope sendiri: permintaan Supabase memakai OkHttp execute() yang memblokir thread dan tidak bisa
+                // dibatalkan, jadi withTimeout langsung di atasnya tidak pernah memutus. await() bisa, thread-nya selesai sendiri di latar.
+                val up = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { Stickers.create(bytes, wm, tags) { stage.set(it) } }
+                val s = kotlinx.coroutines.withTimeout(70_000) { up.await() }
                 com.ninonime.app.ui.common.NnToast.show("Stiker tersimpan")
                 onDone(s)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                com.ninonime.app.ui.common.NnToast.show("Terlalu lama saat $stage. Periksa koneksi atau coba gambar yang lebih sederhana.")
+                com.ninonime.app.ui.common.NnToast.show("Terlalu lama saat ${stage.get()}. Periksa koneksi lalu coba lagi.")
             } catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal membuat stiker.") }
             busy = null
         }
