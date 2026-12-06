@@ -1,6 +1,7 @@
 package com.ninonime.app.ui.player
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,6 +35,7 @@ import com.ninonime.app.data.download.LocalVideo
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.drama.StreamSessions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -327,16 +329,33 @@ object PlayerHost {
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas 12 detik server online
         if (s.isEmbed) { exo?.stop(); exo?.clearMediaItems(); playing = false; return }
         val headers = s.headers.filterKeys { !it.equals("User-Agent", true) }
-        val ds = OkHttpDataSource.Factory(SourceHttp.client)
+        // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (semua host) dan memperbaruinya saat 401/403
+        val playerClient = StreamSessions.interceptorFor(s.url)
+            ?.let { SourceHttp.client.newBuilder().addInterceptor(it).build() } ?: SourceHttp.client
+        val ds = OkHttpDataSource.Factory(playerClient)
             .setUserAgent(s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
             .setDefaultRequestProperties(headers)
-        val item = MediaItem.Builder().setUri(s.url).apply {
+        val builder = MediaItem.Builder().setUri(s.url).apply {
             val u = s.url.substringBefore('?').substringBefore('#').lowercase()
             when {
-                u.endsWith(".m3u8") || s.url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                s.isHls || u.endsWith(".m3u8") || s.url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
                 u.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
             }
-        }.build()
+        }
+        if (s.subtitles.isNotEmpty()) {
+            val subs = s.subtitles.mapNotNull { sub ->
+                val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
+                val srt = sub.url.substringBefore('?').endsWith(".srt", ignoreCase = true)
+                MediaItem.SubtitleConfiguration.Builder(uri)
+                    .setMimeType(if (srt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
+                    .setLanguage(sub.language.ifBlank { null })
+                    .setLabel(sub.label)
+                    .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
+                    .build()
+            }
+            if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
+        }
+        val item = builder.build()
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
@@ -351,7 +370,14 @@ object PlayerHost {
      * Beralih otomatis dari [WebEmbed] ke ExoPlayer saat URL `.m3u8` asli tertangkap (harus dipanggil di utas utama).
      * Bila stream hasil sniff gagal diputar ExoPlayer, [failover] kembali sekali ke halaman WebView tanpa memicu sniff ulang.
      */
-    fun promoteSniffedStream(url: String, headers: Map<String, String>, fromEmbedUrl: String = stream?.url.orEmpty(), labelSuffix: String = "HLS") {
+    fun promoteSniffedStream(
+        url: String,
+        headers: Map<String, String>,
+        fromEmbedUrl: String = stream?.url.orEmpty(),
+        labelSuffix: String = "HLS",
+        isHls: Boolean = false,
+        subtitles: List<com.ninonime.app.data.source.VideoSubtitle> = emptyList(),
+    ) {
         if (mode == Mode.HIDDEN || anime == null || !isEmbed) return
         val originStream = stream ?: return
         if (fromEmbedUrl.isNotEmpty() && originStream.url != fromEmbedUrl) return
@@ -369,6 +395,8 @@ object PlayerHost {
             headers = headers,
             isEmbed = false,
             pairUrl = embedKey,
+            isHls = isHls,
+            subtitles = subtitles,
         )
         val existingIdx = streams.indexOfFirst { !it.isEmbed && it.url == url }
         val targetIdx = if (existingIdx >= 0) existingIdx else {

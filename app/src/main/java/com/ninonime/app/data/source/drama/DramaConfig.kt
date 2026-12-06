@@ -1,5 +1,8 @@
 package com.ninonime.app.data.source.drama
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /**
  * Konfigurasi terpusat kategori DRAMA (seri non-anime & film). Untuk memasang sumber nyata cukup mengubah file di folder ini:
  *  1. isi [BASE_URL] (mis. "https://contoh.tld", tanpa garis miring di akhir; ganti di sini bila domain berubah),
@@ -13,6 +16,47 @@ package com.ninonime.app.data.source.drama
 object DramaConfig {
     /** Alamat dasar sumber drama, tanpa garis miring akhir. Kosong = mode contoh (mock). */
     val BASE_URL: String = "https://z3.idlixku.com"
+
+    /**
+     * Domain cadangan yang tetap dan menjawab 301 ke mirror yang sedang aktif (`idlixian.com` / `idlix.com`).
+     * [currentBase] mengikuti hasil redirect-nya paling banyak sekali per 30 menit, jadi tautan lama (slug) tetap jalan
+     * walau situs berpindah domain. Bila tak satu pun menjawab, alamat terakhir tetap dipakai.
+     */
+    private val BACKUP_HOSTS = listOf("idlixian.com", "idlix.com")
+    private const val BASE_CHECK_MS = 30 * 60 * 1000L
+    private val baseLock = Mutex()
+    @Volatile private var baseCheckedAt = 0L
+
+    /** Alamat dasar yang sedang dipakai (hasil [ensureBase]); sama dengan [BASE_URL] sebelum pemeriksaan pertama. */
+    @Volatile var currentBase: String = BASE_URL
+        private set
+
+    /** Perbarui [currentBase] dari redirect [BACKUP_HOSTS] (cache 30 menit). Selalu mengembalikan alamat yang dipakai. */
+    suspend fun ensureBase(): String {
+        if (BASE_URL.isBlank()) return BASE_URL
+        if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
+        baseLock.withLock {
+            if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
+            baseCheckedAt = System.currentTimeMillis()
+            for (host in BACKUP_HOSTS) {
+                val target = redirectTarget(host) ?: continue
+                currentBase = target
+                break
+            }
+            return currentBase
+        }
+    }
+
+    /** Skema+host tujuan redirect [host], atau null bila tidak menjawab 301 ke mirror (bukan ke domain cadangan itu sendiri). */
+    private suspend fun redirectTarget(host: String): String? {
+        val location = com.ninonime.app.data.source.SourceHttp.location("https://$host/") ?: return null
+        val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val target = uri.host?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        if (BACKUP_HOSTS.any { target == it || target.endsWith(".$it") }) return null
+        return "$scheme://$target"
+    }
 
     /** Awal rentang id judul: `stableId(ID_OFFSET, slug)` jatuh di [800_000_000, 1_000_000_000) dan tidak bertabrakan dengan sumber lain. */
     const val ID_OFFSET = 800_000_000

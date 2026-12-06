@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoSubtitle
+import com.ninonime.app.data.source.drama.StreamSessions
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
  * - hanya http/https; skema lain (intent://, file://, content://, javascript:, market://, dll.) diblokir,
  * - navigasi bingkai utama hanya boleh tetap di domain dasar embed (mendukung suffix TLD ganda seperti .co.id / .my.id),
  * - iframe CDN pemutar resmi diizinkan sementara host iklan/CBOX/banner dijawab kosong, jendela baru (window.open) ditolak,
- * - auto-sniff `.m3u8` (mengabaikan decoy Mux) untuk mempromosikan stream ke ExoPlayer secara otomatis.
+ * - auto-sniff `.m3u8` (mengabaikan decoy Mux) dan master HLS Pentos bertoken (`/v/…?t=`) untuk mempromosikan stream ke ExoPlayer otomatis.
  */
 internal object EmbedGuard {
     private val TWO_PART_TLDS = setOf(
@@ -43,6 +46,21 @@ internal object EmbedGuard {
         "rumble.com", "rmbl.ws", "odysee.com", "lbryplayer.xyz", "streamruby.net", "rubystm.com",
         "vidhide.com", "vidhidepre.com", "morencius.com", "minochinos.com", "bingezove.com",
         "playmogo.com", "nunadrama.sbs",
+    )
+
+    /**
+     * Domain CDN "Pentos" (pemutar drama/film). Judul ada di subdomain `g1`..`g8` / `z4`, dan redeem ke `e2e.majorplay.net`
+     * atau `api/play`. Media HLS-nya memakai jalur bertoken `/v/…?t=…` (sering TANPA akhiran `.m3u8`).
+     */
+    private val PENTOS_BASES = setOf(
+        "majorplay.net", "wiseacademia.asia", "academiclearning.site", "akademivo.website", "aspireheightsacademy.digital",
+        "careerskills.site", "classroomlearning.space", "distancelearning.space", "e-learningtips.site", "edubambu.store",
+        "educationalskills.space", "educationlearning.store", "educationonlinelearning.xyz", "edusparkonline.quest",
+        "eldrinlorekeeper.store", "exampreparation.space", "highereducation.online", "homeworkhelp.site",
+        "horizonacademy.site", "knowledgequest.store", "languagelearning.space", "learnleapinstitute.site",
+        "mindbloomcourses.website", "onlineeducation.store", "onlinestudy.online", "scholarshipeducation.online",
+        "skilldevelopment.space", "skillsprouthub.space", "stemeducation.site", "studentsuccess.space", "studycourses.site",
+        "tutoringskills.site",
     )
 
     private val AD_HOSTS = listOf(
@@ -70,6 +88,37 @@ internal object EmbedGuard {
     fun isPlayerCdn(host: String?): Boolean {
         val h = host?.lowercase(Locale.ROOT)?.trim('.') ?: return false
         return PLAYER_HOSTS.any { h == it || h.endsWith(".$it") }
+    }
+
+    /** Host CDN Pentos: `e2e.majorplay.net` atau `g1..g8`/`z4` di salah satu domain [PENTOS_BASES]. */
+    fun isPentosHost(host: String?): Boolean {
+        val h = host?.lowercase(Locale.ROOT)?.trim('.') ?: return false
+        if (h == "e2e.majorplay.net") return true
+        val parts = h.split('.')
+        if (parts.size < 3) return false
+        if (parts.takeLast(2).joinToString(".") !in PENTOS_BASES) return false
+        return parts[parts.size - 3].matches(Regex("""(?:g[1-8]|z4)"""))
+    }
+
+    /**
+     * Alamat master playlist HLS Pentos yang layak dipromosikan ke ExoPlayer: https, host [isPentosHost], jalur /v/
+     * (alamat media bertoken), ada token `t`, dan bukan segmen/subtitle (.ts, .m4s, .vtt, gambar, kunci).
+     * Bentuk master bisa `config-<n>.json?t=…&pm=browser` (bukan selalu `.m3u8`). Null bila bukan media master.
+     */
+    fun pentosMasterUrl(url: String, uri: Uri? = null): String? {
+        if (url.isEmpty() || isAdRequest(uri)) return null
+        val u = uri ?: runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        if (!u.scheme.equals("https", true)) return null
+        if (!isPentosHost(u.host)) return null
+        val path = u.path.orEmpty()
+        if (!path.startsWith("/v/")) return null
+        if (u.getQueryParameter("t").isNullOrBlank()) return null
+        val lower = path.lowercase(Locale.ROOT)
+        val notMedia = listOf(
+            ".ts", ".m4s", ".mp4", ".webm", ".vtt", ".srt", ".key",
+            ".jpg", ".jpeg", ".png", ".webp", ".gif", ".aac", ".m4a", ".mpd",
+        )
+        return url.takeIf { notMedia.none(lower::endsWith) }
     }
 
     fun isAd(host: String?): Boolean {
@@ -126,90 +175,126 @@ internal object EmbedGuard {
     const val COSMETIC_AND_SCROLL_JS = """
         (function() {
             try {
+                if (!window.__nnHook) {
+                    window.__nnHook = true;
+                    var nn = function(u) { try { if (u && typeof NN !== 'undefined') NN.hit(String(u)); } catch (e) {} };
+                    var ns = function(j) { try { if (j && typeof NN !== 'undefined' && NN.session) NN.session(String(j)); } catch (e) {} };
+                    var sess = {};
+                    var of = window.fetch;
+                    if (of) window.fetch = function(input) {
+                        var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+                        nn(url);
+                        var p = of.apply(this, arguments);
+                        if (!/\/watch\/session\/|majorplay\.net\/api\/|\/api\/play/.test(String(url))) return p;
+                        return p.then(function(res) {
+                            // tunggu salinan JSON selesai: NN.session terkirim sebelum halaman lanjut meminta master
+                            return res.clone().json().then(function(j) {
+                                if (j && j.kind === 'pentos' && j.claim) {
+                                    sess.claim = j.claim;
+                                    sess.redeemUrl = j.redeemUrl;
+                                    sess.renewalToken = j.renewalToken;
+                                    sess.progressToken = j.progressToken;
+                                } else if (j && j.url && j.mode === 'browser') {
+                                    sess.url = j.url;
+                                    sess.subtitles = j.subtitles || [];
+                                    ns(JSON.stringify(sess));
+                                }
+                                return res;
+                            }, function() { return res; });
+                        });
+                    };
+                    var ox = XMLHttpRequest.prototype.open;
+                    XMLHttpRequest.prototype.open = function(method, url) { nn(url); return ox.apply(this, arguments); };
+                }
+            } catch (e) {}
+            try {
                 var cssId = 'nn-embed-clean-style';
-                var baseCss = [
-                    'iframe[src*="cbox.ws"], #cboxdiv, [id*="cbox"], [class*="cbox"],',
-                    '.iklan, [id*="iklan"], [class*="iklan"], #floatads, .floatads,',
-                    '.blox.mlb, .kln, .adsbox, .ad-banner, .banner-ads, .jadwal-iklan,',
-                    'ins.adsbygoogle, a[href*="bit.ly"] img { display: none !important; visibility: hidden !important; height: 0 !important; }'
-                ].join(' ');
-                var st = document.getElementById(cssId);
-                if (!st) {
-                    st = document.createElement('style');
+                if (!document.getElementById(cssId)) {
+                    var st = document.createElement('style');
                     st.id = cssId;
-                    st.textContent = baseCss;
+                    st.textContent = [
+                        'iframe[src*="cbox.ws"], #cboxdiv, [id*="cbox"], [class*="cbox"],',
+                        '.iklan, [id*="iklan"], [class*="iklan"], #floatads, .floatads,',
+                        '.blox.mlb, .kln, .adsbox, .ad-banner, .banner-ads, .jadwal-iklan,',
+                        'ins.adsbygoogle, a[href*="bit.ly"] img,',
+                        '.site-header, #header, header, footer, .mobile-header-shell, #header-mobile-panel, .np-bar,',
+                        '.hero-player-titlebar, .hero-player-account, .detail-gradient { display: none !important; visibility: hidden !important; }',
+                        'body { background: #000 !important; overflow: hidden !important; }',
+                        '.turnstile-probe, .turnstile-widget, .turnstile-widget__host { display: block !important; visibility: visible !important;',
+                        'width: 320px !important; min-height: 80px !important; }',
+                        'html body > div.turnstile-probe:not(#__nn_none) { display: block !important; visibility: visible !important; }'
+                    ].join(' ');
                     (document.head || document.documentElement).appendChild(st);
                 }
 
-                // Pemutar mengisi seluruh layar WebView; banner "Server VIP…" & overlay loading tidak menutupi video.
                 var fillId = 'nn-player-fill-style';
                 if (!document.getElementById(fillId)) {
                     var fs = document.createElement('style');
                     fs.id = fillId;
                     fs.textContent = [
-                        '#pembed, #embed_holder, .player-embed, .megavid { position: fixed !important; inset: 0 !important;',
-                        'width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important;',
-                        'background: #000 !important; z-index: 9990 !important; }',
-                        '#pembed iframe, #embed_holder iframe, #iframedc, .player-embed iframe, .megavid iframe {',
-                        'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;',
-                        'border: 0 !important; margin: 0 !important; }',
-                        '#vip-notice, #vip-error, .vip-notice, .vip-error, .loading, .loading-overlay,',
-                        '.player-loading, #loading { display: none !important; visibility: hidden !important; pointer-events: none !important; }'
+                        '.hero-player-playing, .detail-backdrop { background: #000 !important; }',
+                        '.hero-player-frame { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;',
+                        'margin: 0 !important; padding: 0 !important; z-index: 9990 !important; }',
+                        '.hero-player-frame iframe, .hero-player-frame video, .hero-player-frame canvas {',
+                        'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }',
+                        '.loading, .loading-overlay, .player-loading, #loading { display: none !important; visibility: hidden !important; pointer-events: none !important; }'
                     ].join(' ');
                     (document.head || document.documentElement).appendChild(fs);
                 }
 
-                function cleanAndFocus() {
-                    var player = document.getElementById('embed_holder')
-                        || document.getElementById('pembed')
-                        || document.querySelector('.player-embed, .megavid')
-                        || document.getElementById('play-asu');
-
-                    if (player) {
-                        var siteCssId = 'nn-site-chrome-style';
-                        if (!document.getElementById(siteCssId)) {
-                            var s2 = document.createElement('style');
-                            s2.id = siteCssId;
-                            s2.textContent = [
-                                'header, footer, nav, #header, #footer, .main-header, #sidebar,',
-                                '.announcement, .naveps, .soraddl, #comments, .comments-area,',
-                                '.bixbox.synp, .sosmed { display: none !important; }',
-                                'body { background: #000 !important; overflow-x: hidden !important; }'
-                            ].join(' ');
-                            (document.head || document.documentElement).appendChild(s2);
-                        }
-                        var all = document.querySelectorAll('div, aside, section, a, iframe');
-                        for (var i = 0; i < all.length; i++) {
-                            var el = all[i];
-                            if (el === player || el.contains(player) || player.contains(el)) continue;
-                            if (el.id === 'pembed' || el.id === 'embed_holder') continue;
-                            var cs = window.getComputedStyle(el);
-                            if ((cs.position === 'fixed' || cs.position === 'sticky') && !el.querySelector('video') && !el.querySelector('iframe')) {
-                                el.style.setProperty('display', 'none', 'important');
-                            }
-                        }
-                        player.scrollIntoView({ behavior: 'instant', block: 'center' });
-                    } else {
-                        var fixed = document.querySelectorAll('div, aside, a');
-                        for (var j = 0; j < fixed.length; j++) {
-                            var f = fixed[j];
-                            var fcs = window.getComputedStyle(f);
-                            if (fcs.position === 'fixed' && !f.querySelector('video') && !f.querySelector('iframe') && f.querySelector('a[target="_blank"]')) {
-                                f.style.setProperty('display', 'none', 'important');
-                            }
+                function hideLooseOverlays() {
+                    var player = document.querySelector('.hero-player-playing')
+                        || document.querySelector('.hero-player-frame')
+                        || document.getElementById('embed_holder')
+                        || document.getElementById('pembed');
+                    var all = document.querySelectorAll('div, aside, section, a, iframe');
+                    for (var i = 0; i < all.length; i++) {
+                        var el = all[i];
+                        if (player && (el === player || el.contains(player))) continue;
+                        var cs = window.getComputedStyle(el);
+                        if (cs.position === 'fixed' && !el.querySelector('video') && !el.querySelector('iframe')) {
+                            el.style.setProperty('display', 'none', 'important');
                         }
                     }
                 }
 
-                cleanAndFocus();
-                setTimeout(cleanAndFocus, 500);
-                setTimeout(cleanAndFocus, 1500);
+                function focusPlayer() {
+                    hideLooseOverlays();
+                    var frame = document.querySelector('.hero-player-frame');
+                    if (frame) { frame.scrollIntoView({ behavior: 'instant', block: 'center' }); return; }
+                    var poster = document.querySelector('.detail-backdrop button');
+                    if (poster) poster.scrollIntoView({ behavior: 'instant', block: 'center' });
+                }
+
+                focusPlayer();
+                setTimeout(focusPlayer, 500);
+                setTimeout(focusPlayer, 1500);
+
+                // Pemutar situs: tekan tombol Play sendiri, lalu lewati iklan begitu hitungannya habis.
+                if (!window.__nnAuto) {
+                    window.__nnAuto = true;
+                    setInterval(function() {
+                        var play = document.querySelector('button.group.cursor-pointer.z-10')
+                            || document.querySelector('button[aria-label="Putar"]');
+                        if (play && !play.disabled) { try { play.click(); } catch (e) {} }
+                        var btns = document.querySelectorAll('button');
+                        for (var i = 0; i < btns.length; i++) {
+                            var b = btns[i];
+                            var t = (b.innerText || b.textContent || '').trim();
+                            if (!b.disabled && /^(skip ad|lewati iklan)/i.test(t)) { try { b.click(); } catch (e) {} }
+                        }
+                    }, 1000);
+                }
             } catch (e) {}
         })();
     """
 }
 
 private val mainHandler = Handler(Looper.getMainLooper())
+
+/** Cookie halaman (domain drama) untuk claim/redeem berikutnya; dipakai juga saat memperbarui token CDN. */
+private fun pageCookie(url: String): String? =
+    runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotBlank() }
 
 /** WebView khusus pemutar untuk stream embed: JS & DOM Storage aktif, layar penuh video, pembersih iklan & auto-sniff HLS. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -224,6 +309,82 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
     val activeReferer = remember { AtomicReference(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value) }
     val sniffedInSession = remember { AtomicBoolean(false) }
     val pageFailed = remember(s.url) { AtomicBoolean(false) }
+
+    /**
+     * Satu jalur promosi ke ExoPlayer: hanya berlaku untuk halaman yang masih tampil dan hanya sekali per pemuatan,
+     * lalu diserahkan ke PlayerHost di utas utama (penanda sesi dipasang di sini, bukan di pemanggil).
+     */
+    fun promoteWith(
+        target: String, headers: Map<String, String>, embed: String, label: String,
+        isHls: Boolean = true, subtitles: List<VideoSubtitle> = emptyList(),
+    ) {
+        if (embed.isEmpty() || embed != activeStreamUrl.get()) return
+        if (!PlayerHost.canSniff(embed, target)) return
+        if (!sniffedInSession.compareAndSet(false, true)) return
+        mainHandler.post {
+            PlayerHost.promoteSniffedStream(target, headers, fromEmbedUrl = embed, labelSuffix = label, isHls = isHls, subtitles = subtitles)
+        }
+    }
+
+    /** Promosi tertunda: balasan redeem (`NN.session`, lengkap dengan subtitle) biasanya tiba lebih dulu. */
+    fun promoteLater(target: String, headers: Map<String, String>, embed: String, label: String, isHls: Boolean = true) {
+        mainHandler.postDelayed({ promoteWith(target, headers, embed, label, isHls) }, 700)
+    }
+
+    /** Header CDN untuk master yang hanya tertangkap dari URL (bukan dari permintaan WebView). */
+    fun playbackHeaders(cookieUrl: String): Map<String, String> {
+        val curOrig = activeOrigin.get()
+        val out = LinkedHashMap<String, String>()
+        out["User-Agent"] = activeUa.get()
+        out["Referer"] = activeReferer.get() ?: "https://majorplay.net/"
+        out["Origin"] = "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}"
+        pageCookie(cookieUrl)?.let { out["Cookie"] = it }
+        return out
+    }
+
+    // Jembatan JS halaman: rekam claim/redeem (token + subtitle) dan master Pentos walau lolos dari shouldInterceptRequest.
+    val bridge = remember {
+        object {
+            @JavascriptInterface
+            fun hit(url: String) {
+                if (!url.startsWith("https://", true)) return
+                val target = EmbedGuard.pentosMasterUrl(url, Uri.parse(url)) ?: return
+                val embed = activeStreamUrl.get()
+                StreamSessions.registerBare(target, activeUa.get(), pageCookie(embed))
+                promoteLater(target, playbackHeaders(embed), embed, "HLS")
+            }
+
+            @JavascriptInterface
+            fun session(payload: String) {
+                val obj = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return
+                val master = obj.optString("url").takeIf { it.startsWith("https://", true) } ?: return
+                val pageUrl = activeStreamUrl.get()
+                StreamSessions.register(
+                    master = master,
+                    claim = obj.optString("claim").ifBlank { null },
+                    redeemUrl = obj.optString("redeemUrl").ifBlank { null },
+                    renewalToken = obj.optString("renewalToken").ifBlank { null },
+                    progressToken = obj.optString("progressToken").ifBlank { null },
+                    userAgent = activeUa.get(),
+                    cookie = pageCookie(pageUrl),
+                )
+                val subs = ArrayList<VideoSubtitle>()
+                obj.optJSONArray("subtitles")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val path = o.optString("path")
+                        if (path.isBlank()) continue
+                        val label = o.optString("label").ifBlank { o.optString("lang") }.ifBlank { "Subtitle ${i + 1}" }
+                        val abs = if (path.startsWith("http", true)) path
+                        else runCatching { java.net.URI(master).resolve(path).toString() }.getOrNull() ?: continue
+                        subs += VideoSubtitle(label, abs, o.optString("lang"))
+                    }
+                }
+                // balasan redeem datang sebelum permintaan master: promosi di sini menang dan membawa subtitle
+                promoteWith(master, playbackHeaders(pageUrl), pageUrl, "HLS", subtitles = subs)
+            }
+        }
+    }
 
     activeOrigin.set(origin)
     activeUa.set(ua)
@@ -259,6 +420,11 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                         return (sc != "http" && sc != "https") || EmbedGuard.isAdRequest(req.url)
                     }
 
+                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        view.evaluateJavascript(EmbedGuard.COSMETIC_AND_SCROLL_JS, null)      // hook fetch sebelum skrip situs berjalan
+                    }
+
                     override fun onPageFinished(view: WebView, url: String?) {
                         super.onPageFinished(view, url)
                         view.evaluateJavascript(EmbedGuard.COSMETIC_AND_SCROLL_JS, null)
@@ -286,35 +452,41 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                         }
                         val reqUrl = req.url?.toString().orEmpty()
                         val embedUrl = activeStreamUrl.get()
-                        val direct = EmbedGuard.directMediaUrl(reqUrl, req.url)
-                        val hls = if (direct == null && EmbedGuard.isSniffableHls(reqUrl, req.url)) reqUrl else null
-                        val target = direct ?: hls
+                        val pentos = EmbedGuard.pentosMasterUrl(reqUrl, req.url)
+                        val direct = if (pentos == null) EmbedGuard.directMediaUrl(reqUrl, req.url) else null
+                        val hls = if (direct == null && pentos == null && EmbedGuard.isSniffableHls(reqUrl, req.url)) reqUrl else null
+                        val target = direct ?: pentos ?: hls
                         if (target != null && PlayerHost.canSniff(embedUrl, target)) {
-                            if (sniffedInSession.compareAndSet(false, true)) {
-                                val reqHeaders = req.requestHeaders ?: emptyMap()
-                                fun hdr(name: String): String? = reqHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value
-                                val curOrig = activeOrigin.get()
-                                val outHeaders = LinkedHashMap<String, String>()
-                                outHeaders["User-Agent"] = hdr("User-Agent") ?: activeUa.get()
-                                val isPixelDrain = target.contains("pixeldrain.com", ignoreCase = true)
-                                val ref = if (isPixelDrain) "https://pixeldrain.com/" else {
-                                    hdr("Referer") ?: activeReferer.get()
-                                        ?: "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}/"
-                                }
-                                if (ref.isNotBlank()) outHeaders["Referer"] = ref
-                                if (isPixelDrain) outHeaders["Origin"] = "https://pixeldrain.com"
-                                else hdr("Origin")?.takeIf { it.isNotBlank() }?.let { outHeaders["Origin"] = it }
-                                runCatching { CookieManager.getInstance().getCookie(reqUrl) }.getOrNull()
-                                    ?.takeIf { it.isNotBlank() }?.let { outHeaders["Cookie"] = it }
+                            val reqHeaders = req.requestHeaders ?: emptyMap()
+                            fun hdr(name: String): String? = reqHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value
+                            val curOrig = activeOrigin.get()
+                            val outHeaders = LinkedHashMap<String, String>()
+                            outHeaders["User-Agent"] = hdr("User-Agent") ?: activeUa.get()
+                            val isPixelDrain = target.contains("pixeldrain.com", ignoreCase = true)
+                            val ref = when {
+                                isPixelDrain -> "https://pixeldrain.com/"
+                                pentos != null -> hdr("Referer") ?: activeReferer.get() ?: "https://majorplay.net/"
+                                else -> hdr("Referer") ?: activeReferer.get()
+                                    ?: "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}/"
+                            }
+                            if (ref.isNotBlank()) outHeaders["Referer"] = ref
+                            if (isPixelDrain) outHeaders["Origin"] = "https://pixeldrain.com"
+                            else (hdr("Origin") ?: if (pentos != null) "${curOrig.scheme ?: "https"}://${curOrig.host.orEmpty()}" else null)
+                                ?.takeIf { it.isNotBlank() }?.let { outHeaders["Origin"] = it }
+                            runCatching { CookieManager.getInstance().getCookie(reqUrl) }.getOrNull()
+                                ?.takeIf { it.isNotBlank() }?.let { outHeaders["Cookie"] = it }
 
-                                val label = when {
-                                    isPixelDrain -> "PixelDrain"
-                                    direct != null -> "Direct"
-                                    else -> "HLS"
-                                }
-                                mainHandler.post {
-                                    PlayerHost.promoteSniffedStream(target, outHeaders, fromEmbedUrl = embedUrl, labelSuffix = label)
-                                }
+                            val label = when {
+                                isPixelDrain -> "PixelDrain"
+                                direct != null -> "Direct"
+                                else -> "HLS"
+                            }
+                            if (pentos != null) {
+                                StreamSessions.registerBare(pentos, outHeaders["User-Agent"], pageCookie(embedUrl))
+                                // master Pentos: beri kesempatan balasan redeem (NN.session, ber-subtitle) memenangkan promosi
+                                promoteLater(pentos, outHeaders, embedUrl, label, isHls = true)
+                            } else {
+                                promoteWith(target, outHeaders, embedUrl, label, isHls = hls != null)
                             }
                         }
                         return null
@@ -333,6 +505,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
                 }
                 tag = s.url
+                addJavascriptInterface(bridge, "NN")
                 activeStreamUrl.set(s.url)
                 sniffedInSession.set(false)
                 loadUrl(s.url, extra)

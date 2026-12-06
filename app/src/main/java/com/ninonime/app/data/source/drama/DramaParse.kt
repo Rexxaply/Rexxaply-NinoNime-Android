@@ -284,7 +284,7 @@ internal object DramaParse {
 
         val out = ArrayList<VideoStream>(2)
         if (direct != null) {
-            out += VideoStream("IDLIX", "Auto", direct, headers, isEmbed = false, pairUrl = watch.orEmpty())
+            out += VideoStream("IDLIX", "Auto", direct, headers, isEmbed = false, pairUrl = watch.orEmpty(), isHls = direct.contains(".m3u8", true))
         }
         val embed = when {
             direct != null -> watch
@@ -308,7 +308,7 @@ internal object DramaParse {
             else -> key.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) || it.startsWith("/") }
         } ?: return null
         return if (path.startsWith("http://", true) || path.startsWith("https://", true)) path
-        else DramaConfig.BASE_URL.trimEnd('/') + path
+        else DramaConfig.currentBase.trimEnd('/') + path
     }
 
     private fun directUrl(raw: String): String? {
@@ -321,7 +321,7 @@ internal object DramaParse {
     }
 
     private fun streamHeaders(): Map<String, String> {
-        val base = DramaConfig.BASE_URL.trimEnd('/')
+        val base = DramaConfig.currentBase.trimEnd('/')
         return buildMap {
             put("User-Agent", SourceHttp.UA)
             if (base.isNotBlank()) {
