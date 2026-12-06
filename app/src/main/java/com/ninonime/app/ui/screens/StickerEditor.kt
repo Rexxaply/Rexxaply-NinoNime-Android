@@ -495,6 +495,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
     }
 
     Dialog(onDismissRequest = { if (busy == null) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
             // ---- atas ----
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -648,6 +649,9 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
                 Spacer(Modifier.height(80.dp))
                 }
             }
+        }
+        // Dialog = jendela sendiri di atas layar utama, jadi toast layar utama tertutup: pasang tuan rumah toast di sini juga
+        com.ninonime.app.ui.common.NnToastHost(bottomPad = 24.dp)
         }
     }
 
