@@ -234,7 +234,7 @@ object PlayerHost {
         // DRAMA dibuka dari Riwayat/"Terakhir Ditonton" tanpa daftar episode: muat diam-diam agar tombol berikutnya & daftar season bekerja
         if (a.category == ContentCategory.DRAMA && eps.isEmpty()) scope.launch {
             val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
-            if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; total = maxOf(total, l.size) }
+            if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; resetSubtitles()
         timeoutJob?.cancel(); probeJob?.cancel()
