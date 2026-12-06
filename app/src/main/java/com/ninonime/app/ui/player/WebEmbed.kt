@@ -22,6 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
+import com.ninonime.app.data.source.drama.DramaConfig
 import com.ninonime.app.data.source.drama.StreamSessions
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -101,19 +102,40 @@ internal object EmbedGuard {
     }
 
     /**
-     * Alamat master playlist HLS Pentos yang layak dipromosikan ke ExoPlayer: https, host [isPentosHost], jalur /v/
-     * (alamat media bertoken), ada token `t`, dan bukan segmen/subtitle (.ts, .m4s, .vtt, gambar, kunci).
-     * Bentuk master bisa `config-<n>.json?t=…&pm=browser` (bukan selalu `.m3u8`). Null bila bukan media master.
+     * Halaman sumber drama IDLIX (`idlixku.com` & mirror `idlixian.com`/`idlix.com`, termasuk [DramaConfig.currentBase]).
+     * Di halaman ini `.mp4`/`.m3u8` umum hampir selalu video iklan preroll, sedangkan episode asli hanya berupa master
+     * Pentos bertoken — jadi hanya [pentosMasterUrl] yang boleh dipromosikan ke ExoPlayer.
+     */
+    fun isDramaSite(origin: Uri?): Boolean {
+        val host = origin?.host ?: return false
+        val h = base(host)
+        if (h.isBlank()) return false
+        if (h.contains("idlix")) return true
+        val cur = runCatching { Uri.parse(DramaConfig.currentBase).host }.getOrNull() ?: return false
+        val c = base(cur)
+        return c.isNotBlank() && h == c
+    }
+
+    /** Master Pentos: `…/v/…/config-<n>.json?t=…&pm=browser` (host Pentos/majorplay, token `t`, bukan segmen). */
+    private val PENTOS_MASTER_RE = Regex("""/v/.+/config-[^/?#]+\.json""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Alamat master playlist HLS Pentos yang layak dipromosikan ke ExoPlayer: https, host [isPentosHost] atau
+     * `*.majorplay.net`, jalur `/v/…/config-<n>.json` bertoken `t=`, dan bukan segmen/subtitle (.ts, .m4s, .vtt, gambar, kunci).
+     * Pola ketat ini dipakai juga di halaman IDLIX supaya video iklan preroll (`.mp4`/`.m3u8` biasa) tidak ikut naik.
      */
     fun pentosMasterUrl(url: String, uri: Uri? = null): String? {
         if (url.isEmpty() || isAdRequest(uri)) return null
         val u = uri ?: runCatching { Uri.parse(url) }.getOrNull() ?: return null
         if (!u.scheme.equals("https", true)) return null
-        if (!isPentosHost(u.host)) return null
+        val host = u.host?.lowercase(Locale.ROOT)?.trim('.') ?: return null
+        if (!isPentosHost(host) && host != "majorplay.net" && !host.endsWith(".majorplay.net")) return null
         val path = u.path.orEmpty()
         if (!path.startsWith("/v/")) return null
-        if (u.getQueryParameter("t").isNullOrBlank()) return null
         val lower = path.lowercase(Locale.ROOT)
+        // master bertoken: `…/config-<n>.json` atau playlist `.m3u8` di CDN Pentos (bukan iklan jaringan ad)
+        if (!PENTOS_MASTER_RE.containsMatchIn(path) && !lower.endsWith(".m3u8")) return null
+        if (u.getQueryParameter("t").isNullOrBlank()) return null
         val notMedia = listOf(
             ".ts", ".m4s", ".mp4", ".webm", ".vtt", ".srt", ".key",
             ".jpg", ".jpeg", ".png", ".webp", ".gif", ".aac", ".m4a", ".mpd",
@@ -232,12 +254,20 @@ internal object EmbedGuard {
                     var fs = document.createElement('style');
                     fs.id = fillId;
                     fs.textContent = [
+                        'html, body { background: #000 !important; }',
                         '.hero-player-playing, .detail-backdrop { background: #000 !important; }',
-                        '.hero-player-frame { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;',
-                        'margin: 0 !important; padding: 0 !important; z-index: 9990 !important; }',
-                        '.hero-player-frame iframe, .hero-player-frame video, .hero-player-frame canvas {',
+                        '.hero-player-frame, #embed_holder, #pembed { position: fixed !important; inset: 0 !important;',
+                        'width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important;',
+                        'margin: 0 !important; padding: 0 !important; z-index: 99999 !important; background: #000 !important; }',
+                        '.hero-player-frame iframe, .hero-player-frame video, .hero-player-frame canvas,',
+                        '.hero-player-frame #embed_holder, .hero-player-frame #pembed {',
                         'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }',
-                        '.loading, .loading-overlay, .player-loading, #loading { display: none !important; visibility: hidden !important; pointer-events: none !important; }'
+                        '.turnstile-widget, .turnstile-probe, .turnstile-widget__host, .cf-turnstile, [id*="turnstile"], [class*="turnstile"] {',
+                        'position: relative !important; z-index: 100000 !important;',
+                        'display: block !important; visibility: visible !important; width: 320px !important; min-height: 80px !important;',
+                        'margin: 0 auto !important; }',
+                        '.loading, .loading-overlay, .player-loading, #loading { display: none !important; visibility: hidden !important; pointer-events: none !important; }',
+                        '.detail-synopsis, .detail-actions, .detail-episodes, .episode-list, .detail-tabs, .season-tabs { display: none !important; }'
                     ].join(' ');
                     (document.head || document.documentElement).appendChild(fs);
                 }
@@ -258,8 +288,61 @@ internal object EmbedGuard {
                     }
                 }
 
+                // Penjara DOM: sisakan hanya pemutar (atau poster + tombol Putar selagi menunggu), sembunyikan
+                // judul episode, rating, "Mulai Nonton Bareng"/"Bagikan", sinopsis, dan daftar episode di sekitarnya.
+                var TS_SEL = '.turnstile-widget, .turnstile-probe, .turnstile-widget__host, .cf-turnstile, [id*="turnstile"], [class*="turnstile"], iframe[src*="challenges.cloudflare.com"]';
+
+                function isTurnstile(el) {
+                    try {
+                        if (el.matches && el.matches(TS_SEL)) return true;
+                        return !!(el.querySelector && el.querySelector(TS_SEL));
+                    } catch (e) { return false; }
+                }
+
+                function restoreHidden() {
+                    var marked = document.querySelectorAll('[data-nn-hidden]');
+                    for (var i = 0; i < marked.length; i++) {
+                        marked[i].style.removeProperty('display');
+                        marked[i].removeAttribute('data-nn-hidden');
+                    }
+                }
+
+                function isolate() {
+                    // kontainer pemutar lebih dulu (isinya — kontrol/iklan — jangan diutak-atik), lalu elemen lain
+                    var target = document.querySelector('.hero-player-frame')
+                        || document.getElementById('embed_holder')
+                        || document.getElementById('pembed')
+                        || document.querySelector('.hero-player-playing video')
+                        || document.querySelector('video')
+                        || document.querySelector('button.group.cursor-pointer.z-10')
+                        || document.querySelector('button[aria-label="Putar"]')
+                        || document.querySelector('.detail-backdrop button')
+                        || document.querySelector('.detail-backdrop')
+                        || document.querySelector('.turnstile-widget')
+                        || document.querySelector('.turnstile-probe');
+                    if (!target) return;
+                    restoreHidden();
+                    var el = target;
+                    for (var depth = 0; el && el !== document.body && depth < 24; depth++) {
+                        var parent = el.parentElement;
+                        if (!parent) break;
+                        for (var i = 0; i < parent.children.length; i++) {
+                            var sib = parent.children[i];
+                            if (sib === el || sib.contains(target) || isTurnstile(sib)) continue;
+                            sib.style.setProperty('display', 'none', 'important');
+                            sib.setAttribute('data-nn-hidden', '1');
+                        }
+                        parent.style.setProperty('background', '#000', 'important');
+                        parent.style.setProperty('overflow', 'hidden', 'important');
+                        el = parent;
+                    }
+                    document.body.style.setProperty('background', '#000', 'important');
+                    document.body.style.setProperty('overflow', 'hidden', 'important');
+                }
+
                 function focusPlayer() {
                     hideLooseOverlays();
+                    try { isolate(); } catch (e) {}
                     var frame = document.querySelector('.hero-player-frame');
                     if (frame) { frame.scrollIntoView({ behavior: 'instant', block: 'center' }); return; }
                     var poster = document.querySelector('.detail-backdrop button');
@@ -274,6 +357,7 @@ internal object EmbedGuard {
                 if (!window.__nnAuto) {
                     window.__nnAuto = true;
                     setInterval(function() {
+                        try { isolate(); } catch (e) {}
                         var play = document.querySelector('button.group.cursor-pointer.z-10')
                             || document.querySelector('button[aria-label="Putar"]');
                         if (play && !play.disabled) { try { play.click(); } catch (e) {} }
@@ -307,12 +391,13 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
     val activeOrigin = remember { AtomicReference(origin) }
     val activeUa = remember { AtomicReference(ua) }
     val activeReferer = remember { AtomicReference(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value) }
-    val sniffedInSession = remember { AtomicBoolean(false) }
+    val promotedUrl = remember { AtomicReference<String?>(null) }
     val pageFailed = remember(s.url) { AtomicBoolean(false) }
 
     /**
-     * Satu jalur promosi ke ExoPlayer: hanya berlaku untuk halaman yang masih tampil dan hanya sekali per pemuatan,
-     * lalu diserahkan ke PlayerHost di utas utama (penanda sesi dipasang di sini, bukan di pemanggil).
+     * Satu jalur promosi ke ExoPlayer: hanya berlaku untuk halaman yang masih tampil, dan URL yang sama tidak dipromosikan
+     * dua kali. Penanda disimpan sebagai URL (bukan boolean) supaya bila pemutar kembali ke WebView setelah gagal
+     * (`PlayerHost.canSniff` dibuka lagi) master baru dengan token segar tetap bisa naik.
      */
     fun promoteWith(
         target: String, headers: Map<String, String>, embed: String, label: String,
@@ -320,7 +405,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
     ) {
         if (embed.isEmpty() || embed != activeStreamUrl.get()) return
         if (!PlayerHost.canSniff(embed, target)) return
-        if (!sniffedInSession.compareAndSet(false, true)) return
+        if (promotedUrl.getAndSet(target) == target) return
         mainHandler.post {
             PlayerHost.promoteSniffedStream(target, headers, fromEmbedUrl = embed, labelSuffix = label, isHls = isHls, subtitles = subtitles)
         }
@@ -453,8 +538,11 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                         val reqUrl = req.url?.toString().orEmpty()
                         val embedUrl = activeStreamUrl.get()
                         val pentos = EmbedGuard.pentosMasterUrl(reqUrl, req.url)
-                        val direct = if (pentos == null) EmbedGuard.directMediaUrl(reqUrl, req.url) else null
-                        val hls = if (direct == null && pentos == null && EmbedGuard.isSniffableHls(reqUrl, req.url)) reqUrl else null
+                        val drama = EmbedGuard.isDramaSite(activeOrigin.get())
+                        // IDLIX: `.mp4`/`.m3u8` umum hampir selalu video iklan preroll — hanya master Pentos bertoken
+                        // (atau balasan redeem lewat NN.session) yang boleh naik ke ExoPlayer
+                        val direct = if (pentos == null && !drama) EmbedGuard.directMediaUrl(reqUrl, req.url) else null
+                        val hls = if (direct == null && pentos == null && !drama && EmbedGuard.isSniffableHls(reqUrl, req.url)) reqUrl else null
                         val target = direct ?: pentos ?: hls
                         if (target != null && PlayerHost.canSniff(embedUrl, target)) {
                             val reqHeaders = req.requestHeaders ?: emptyMap()
@@ -507,7 +595,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                 tag = s.url
                 addJavascriptInterface(bridge, "NN")
                 activeStreamUrl.set(s.url)
-                sniffedInSession.set(false)
+                promotedUrl.set(null)
                 loadUrl(s.url, extra)
             }
         },
@@ -515,7 +603,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
             if (w.tag != s.url) {
                 w.tag = s.url
                 activeStreamUrl.set(s.url)
-                sniffedInSession.set(false)
+                promotedUrl.set(null)
                 w.settings.userAgentString = ua
                 w.loadUrl(s.url, extra)
             }
