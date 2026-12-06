@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,7 +141,14 @@ fun DramaHubScreen(onBack: () -> Unit) {
 
     val cfg = LocalConfiguration.current
     val wide = cfg.screenWidthDp >= 600
-    val bannerH = (if (wide) (cfg.screenHeightDp * 0.60f).coerceAtMost(620f) else (cfg.screenHeightDp * 0.68f).coerceIn(480f, 540f)).dp
+    // miring: layout sinematik rata kiri (HP miring maupun tablet lanskap); tegak tetap rata tengah
+    val land = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+        (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600)
+    val bannerH = when {
+        land -> (cfg.screenHeightDp * 0.64f).coerceIn(360f, 440f)
+        wide -> (cfg.screenHeightDp * 0.60f).coerceAtMost(620f)
+        else -> (cfg.screenHeightDp * 0.68f).coerceIn(480f, 540f)
+    }.dp
     val list = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { (bannerH * 0.4f).toPx() } } }
@@ -163,7 +172,7 @@ fun DramaHubScreen(onBack: () -> Unit) {
                 val trend = shelves[DramaShelf.TRENDING]
                 when {
                     trend == null -> item(key = "ban_sk") { Box(Modifier.fillMaxWidth().height(bannerH).background(Nn.S1)) }
-                    trend.isNotEmpty() -> item(key = "ban") { TrendHero(trend.take(DramaShelf.BANNER), bannerH, wide, heroA, heroS, glow, st) }
+                    trend.isNotEmpty() -> item(key = "ban") { TrendHero(trend.take(DramaShelf.BANNER), bannerH, wide, land, heroA, heroS, glow, st) }
                 }
                 DramaShelf.values().filter { it != DramaShelf.TRENDING }.forEachIndexed { idx, s ->
                     val l = shelves[s]
@@ -281,7 +290,7 @@ private fun HubGenres(genres: List<DramaGenre>, modifier: Modifier, onPick: (Dra
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Boolean, heroA: Reveal, heroS: Reveal, glow: Reveal, st: List<Reveal>) {
+private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Boolean, land: Boolean, heroA: Reveal, heroS: Reveal, glow: Reveal, st: List<Reveal>) {
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { l.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
@@ -292,6 +301,10 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
         if (l.size < 2) return@LaunchedEffect
         delay(5_000)
         if (!dragged && !pressed) pager.animateScrollToPage((pager.currentPage + 1) % l.size)
+    }
+    if (land) {
+        LandscapeHero(l, h, pager, heroA, heroS, glow, st) { scope.launch { playFirst(l[pager.currentPage]) } }
+        return
     }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(h)) {
@@ -312,19 +325,65 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
                 Text("  Tonton", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp).reveal(st[4]), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            repeat(l.size) { i ->
-                val on = i == pager.currentPage
-                val w by animateDpAsState(if (on) 22.dp else 6.dp, label = "dot")
-                val c by animateColorAsState(if (on) Nn.Red else Color(0xFF5A6070), label = "dotc")
-                Box(Modifier.padding(horizontal = 3.dp).height(6.dp).width(w).clip(CircleShape).background(c))
-            }
+        HeroDots(l.size, pager.currentPage, Modifier.fillMaxWidth().padding(top = 14.dp).reveal(st[4]), Arrangement.Center)
+    }
+}
+
+/** Titik halaman banner: pill merah = aktif, titik abu-abu = lainnya. */
+@Composable
+private fun HeroDots(n: Int, cur: Int, modifier: Modifier, arrangement: Arrangement.Horizontal) {
+    Row(modifier, horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+        repeat(n) { i ->
+            val on = i == cur
+            val w by animateDpAsState(if (on) 22.dp else 6.dp, label = "dot")
+            val c by animateColorAsState(if (on) Nn.Red else Color(0xFF5A6070), label = "dotc")
+            Box(Modifier.padding(horizontal = 3.dp).height(6.dp).width(w).clip(CircleShape).background(c))
         }
     }
 }
 
+/** Ruang di bawah teks banner miring untuk tombol Tonton + titik halaman yang menetap (tidak ikut bergeser bersama halaman). */
+private val LAND_ACTIONS = 92.dp
+
+/**
+ * Banner mode miring: sampul penuh setinggi [h], scrim kiri→kanan pekat di sisi teks dan scrim bawah ke warna latar. Teks tiap halaman
+ * (badge, judul, info, sinopsis) rata kiri maksimal ±52% lebar; tombol Tonton kompak dan titik halaman menetap di bawahnya, rata kiri.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: List<Reveal>) {
+private fun LandscapeHero(
+    l: List<Anime>, h: androidx.compose.ui.unit.Dp, pager: androidx.compose.foundation.pager.PagerState,
+    heroA: Reveal, heroS: Reveal, glow: Reveal, st: List<Reveal>, onPlay: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(h)) {
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { l[it].id }) { i -> HeroPage(l[i], wide = true, heroA, heroS, st, land = true) }
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { alpha = glow.value }
+                    .background(Brush.radialGradient(listOf(Color(0xFFE0242B), Color.Transparent))),
+            )
+            Column(
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 40.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    Modifier.reveal(st[3]).clip(RoundedCornerShape(12.dp)).background(Nn.Red).clickable(onClick = onPlay)
+                        .padding(horizontal = 28.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(NnIcons.get("play", 2.2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text("  Tonton", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
+                HeroDots(l.size, pager.currentPage, Modifier.reveal(st[4]).padding(start = 1.dp), Arrangement.Start)
+            }
+        }
+        // jarak ke rak pertama setara dengan ruang tombol + titik di bawah banner versi tegak
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+@Composable
+private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: List<Reveal>, land: Boolean = false) {
     val open = LocalOpenAnime.current
     val scope = rememberCoroutineScope()
     // efek tekan singkat (90 ms) sebelum Detail dibuka; opening = penjaga anti-ketuk-ganda
@@ -347,6 +406,7 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
         }) {
             CoverImage(a.cover, a.title, Modifier.fillMaxSize())
         }
+        if (land) { LandscapeText(a, st); return@Box }
         // scrim atas (ikon Top Bar tetap terbaca) dan bawah (menyatu mulus ke warna latar halaman)
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(130.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 1f to Color.Transparent)))
         Box(
@@ -373,6 +433,54 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
             val genres = a.genres.take(3).joinToString(", ")
             if (genres.isNotEmpty()) Text(genres, fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[2]))
         }
+    }
+}
+
+/** Lapisan scrim + teks rata kiri banner mode miring (di dalam halaman pager, ikut bergeser bersama sampulnya). */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.LandscapeText(a: Anime, st: List<Reveal>) {
+    // scrim atas tipis untuk Top Bar, scrim kiri pekat (±85%) memudar ke kanan, dan scrim bawah menyatu ke latar halaman
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(110.dp).background(Brush.verticalGradient(0f to Color(0x99000000), 1f to Color.Transparent)))
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.horizontalGradient(0f to Nn.Bg.copy(alpha = .85f), 0.35f to Nn.Bg.copy(alpha = .62f), 0.62f to Nn.Bg.copy(alpha = .18f), 0.8f to Color.Transparent),
+        ),
+    )
+    Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f)
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.7f to Nn.Bg.copy(alpha = .75f), 1f to Nn.Bg)),
+    )
+    Column(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth(0.52f).widthIn(max = 620.dp).navigationBarsPadding()
+            .padding(start = 40.dp, end = 12.dp, bottom = 18.dp + LAND_ACTIONS),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val movie = a.type.equals("Movie", true)
+        Text(
+            if (movie) "FILM" else "SERIES", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 1.sp,
+            modifier = Modifier.reveal(st[0]).clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+        Text(
+            a.title, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[0]),
+        )
+        Row(Modifier.reveal(st[1]), verticalAlignment = Alignment.CenterVertically) {
+            val score = a.score?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
+            if (score != null) {
+                Text("★", fontSize = 14.sp, color = Nn.Gold)
+                Text(" $score  ", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            val genres = a.genres.take(2).joinToString(", ")
+            Text(
+                infoLine(a) + if (genres.isNotEmpty()) " • $genres" else "", fontSize = 13.5.sp, color = Color(0xE6FFFFFF),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val syn = a.synopsis.trim()
+        if (syn.isNotEmpty()) Text(
+            syn, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .82f),
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[2]),
+        )
     }
 }
 

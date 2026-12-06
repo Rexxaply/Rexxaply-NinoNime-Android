@@ -129,8 +129,10 @@ fun PlayerOverlay() {
     var resSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
     var ccSheet by remember { mutableStateOf(false) }
+    var audioSheet by remember { mutableStateOf(false) }
     // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
     LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
+    LaunchedEffect(PlayerHost.audioOptions.size > 1) { if (PlayerHost.audioOptions.size <= 1) audioSheet = false }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pip = PlayerHost.inPip
@@ -215,7 +217,7 @@ fun PlayerOverlay() {
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
-                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true })
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true }, onAudio = { audioSheet = true })
                     }
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
@@ -254,6 +256,8 @@ fun PlayerOverlay() {
     if (speedSheet) SpeedSheet { speedSheet = false }
     // video berganti / trek hilang selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
     if (ccSheet && PlayerHost.subtitleTracks.isNotEmpty()) SubtitleSheet { ccSheet = false }
+    // pilihan audio hilang (server/episode berganti) selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
+    if (audioSheet && PlayerHost.audioOptions.size > 1) AudioSheet { audioSheet = false }
     PlayerHost.clipSrc?.let { src ->
         com.ninonime.app.ui.screens.ClipEditorScreen(src, PlayerHost.clipStartMs, PlayerHost.clipEndMs) { PlayerHost.closeClip() }
     }

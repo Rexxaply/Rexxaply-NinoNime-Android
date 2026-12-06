@@ -32,6 +32,7 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.download.LocalFolders
 import com.ninonime.app.data.download.LocalVideo
+import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
@@ -46,6 +47,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Satu pilihan resolusi stream adaptif (HLS): [height] 0 = Otomatis. */
 data class QualityOpt(val label: String, val height: Int, val group: Int, val track: Int)
@@ -139,6 +141,20 @@ object PlayerHost {
     /** Label trek yang harus dipasang lagi setelah media dimuat ulang (ganti resolusi / pilih trek yang belum terdaftar). */
     private var pendingSubLabel: String? = null
 
+    /**
+     * Pilihan audio: trek audio tanam ExoPlayer (multi-audio MKV/HLS) + varian audio dari sumber ([VideoStream.audios], entri pertama =
+     * audio bawaan stream). Kurang dari dua pilihan = daftar kosong → tombol Audio disembunyikan. [selectedAudioId] = [AudioOpt.id] aktif.
+     */
+    var audioOptions by mutableStateOf<List<AudioOpt>>(emptyList()); private set
+    var selectedAudioId by mutableStateOf(""); private set
+    /** Pilihan terakhir pengguna (id), dan indeks varian sumber yang sedang dimuat (0 = bawaan). */
+    private var audioPref = ""
+    private var audioExt = 0
+    private var audioJob: Job? = null
+    /** Keadaan sebelum pindah audio sumber; dipakai mengembalikan pilihan lama bila media baru gagal dimuat (dihapus saat READY). */
+    private class AudioRevert(val stream: VideoStream, val variantIndex: Int, val quality: Int, val ext: Int, val id: String, val label: String, val pos: Long, val playWhenReady: Boolean)
+    private var audioRevert: AudioRevert? = null
+
     var speed by mutableFloatStateOf(1f); private set
     var autoNext by mutableStateOf(true); private set
 
@@ -228,13 +244,14 @@ object PlayerHost {
                     durMs = e.duration.coerceAtLeast(0); error = null; statusText = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes()
                     qualities = readQualities(e)      // manifest adaptif bisa baru lengkap setelah READY
                     syncSubtitles(e)                  // berkas subtitle sideload bisa baru terdaftar setelah READY
+                    audioRevert = null; syncAudio(e)  // media (termasuk audio pilihan) berhasil dimuat
                 }
                 if (state == Player.STATE_ENDED) onEnded()
             }
             override fun onPlayerError(err: PlaybackException) { statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e) }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e); syncAudio(e) }
         })
         e.setPlaybackSpeed(speed)
         e.volume = if (muted) 0f else 1f
@@ -259,7 +276,7 @@ object PlayerHost {
             val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
             if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio()
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -311,7 +328,7 @@ object PlayerHost {
         anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio()
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -349,7 +366,7 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
-        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles()
+        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); syncAudio(null)
         variantIndex = if (s.variants.isEmpty()) -1 else 0      // varian pertama = resolusi tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
@@ -429,7 +446,7 @@ object PlayerHost {
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
         e.setMediaSource((if (url.startsWith("file:") || url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
@@ -526,6 +543,8 @@ object PlayerHost {
     private const val SERVER_TIMEOUT_MS = 12_000L
     private const val DRAMA_DIRECT_TIMEOUT_MS = 6_000L
     private const val DRAMA_EMBED_TIMEOUT_MS = 8_000L
+    /** Batas menunggu stream audio pilihan dari sumber sebelum dianggap tak tersedia. */
+    private const val AUDIO_FETCH_MS = 12_000L
     /** Batas promosi sniff per episode: sesudahnya pemutar menetap di WebView (tidak bolak-balik tanpa henti). */
     private const val MAX_PROMOTE_TRIES = 2
 
@@ -572,6 +591,7 @@ object PlayerHost {
 
     /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
     private fun failover(msg: String) {
+        if (revertAudio()) return      // audio pilihan gagal dimuat: kembali ke audio sebelumnya, server tidak dianggap mati
         pendingPref = null
         timeoutJob?.cancel()
         if (current >= 0) { showPairedWeb(current); failed = failed + current }      // server ini mati: hilang dari pilihan & dilewati; WEB pasangannya muncul lagi
@@ -594,7 +614,7 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles()
+        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
@@ -695,6 +715,111 @@ object PlayerHost {
         val e = exo ?: return
         val q = readQualities(e)
         if (q != qualities) qualities = q
+    }
+
+    // ---------------------------------------------------------------- audio
+    private fun resetAudio() {
+        audioJob?.cancel(); audioJob = null; audioRevert = null
+        audioPref = ""; audioExt = 0; audioOptions = emptyList(); selectedAudioId = ""
+    }
+
+    /**
+     * Susun ulang [audioOptions]/[selectedAudioId] dari trek audio tanam [e] (null = abaikan trek, mis. media baru belum dimuat) dan
+     * varian audio sumber pada stream aktif. Dipanggil dari onTracksChanged / READY / saat server dipilih.
+     */
+    private fun syncAudio(e: ExoPlayer?) {
+        val raw = ArrayList<Triple<Int, Int, androidx.media3.common.Format>>()
+        var sel: String? = null
+        e?.currentTracks?.groups?.forEachIndexed { gi, g ->
+            if (g.type != C.TRACK_TYPE_AUDIO) return@forEachIndexed
+            for (t in 0 until g.length) {
+                if (!g.isTrackSupported(t)) continue
+                raw += Triple(gi, t, g.getTrackFormat(t))
+                if (g.isTrackSelected(t)) sel = AudioLogic.intId(gi, t)
+            }
+        }
+        val il = SubtitleLogic.uniqueLabels(raw.mapIndexed { i, (_, _, f) -> AudioLogic.label(f.label, f.language, i + 1) })
+        val internal = raw.mapIndexed { i, (gi, t, f) -> AudioOpt(AudioLogic.intId(gi, t), il[i], f.language.orEmpty(), group = gi, track = t) }
+        val auds = if (isEmbed) emptyList() else stream?.audios.orEmpty()
+        val el = SubtitleLogic.uniqueLabels(auds.mapIndexed { i, a -> AudioLogic.label(a.label, a.language, i + 1) })
+        val external = auds.mapIndexed { i, a -> AudioOpt(AudioLogic.extId(i), el[i], a.language, ext = i) }
+        val opts = AudioLogic.merge(internal, external)
+        if (opts != audioOptions) audioOptions = opts
+        val id = AudioLogic.resolve(opts, audioPref, sel, audioExt)
+        if (id != selectedAudioId) selectedAudioId = id
+    }
+
+    /** Pilih audio [o] dari [audioOptions]: trek tanam lewat TrackSelectionOverride, varian sumber dengan memuat stream audio itu. */
+    fun selectAudio(o: AudioOpt) {
+        val e = exo ?: return
+        if (isEmbed || o.id == selectedAudioId) return
+        if (o.group >= 0) {
+            val g = e.currentTracks.groups.getOrNull(o.group)?.takeIf { it.type == C.TRACK_TYPE_AUDIO && o.track < it.length } ?: return
+            e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, o.track)).build()
+            audioPref = o.id; selectedAudioId = o.id
+            return
+        }
+        selectExternalAudio(o)
+    }
+
+    /**
+     * Pindah ke varian audio sumber: minta stream khusus audio itu ([VideoAudio.key]), lalu muat dengan posisi, status putar, resolusi
+     * dan subtitle aktif yang sama (pola [playVariant]). Gagal (stream tak ada / gagal diputar / terlalu lama) → kembali ke audio sebelumnya.
+     */
+    private fun selectExternalAudio(o: AudioOpt) {
+        val a = anime ?: return
+        val s = stream ?: return
+        val idx = current
+        val target = s.audios.getOrNull(o.ext) ?: return
+        if (o.ext == audioExt) return
+        val prevLabel = audioOptions.firstOrNull { it.id == selectedAudioId }?.label ?: "audio sebelumnya"
+        audioJob?.cancel()
+        audioJob = scope.launch {
+            statusText = "Memuat audio…"
+            val res = withTimeoutOrNull(AUDIO_FETCH_MS) {
+                runCatching { SourceRegistry.streams(a, episode, EpInfo(episode, "", "", false, target.key)) }
+            }
+            if (!isActive || current != idx || anime?.id != a.id || stream !== s) return@launch      // episode/server berganti selama menunggu
+            val ns = res?.getOrNull()?.firstOrNull { !it.isEmbed && it.url.isNotBlank() && it.serverName == s.serverName }
+            val e = exo
+            if (ns == null || e == null) {
+                statusText = null
+                NnToast.show("Audio ${o.label} belum tersedia, tetap memakai $prevLabel.")
+                return@launch
+            }
+            val pos = e.currentPosition.coerceAtLeast(0)
+            val pwr = e.playWhenReady
+            val prevHeight = variant?.height ?: 0
+            audioRevert = AudioRevert(s, variantIndex, quality, audioExt, selectedAudioId, prevLabel, pos, pwr)
+            // daftar audio & subtitle tetap milik stream lama bila stream baru tak membawanya, supaya lembar Audio/CC tidak berubah isi
+            val merged = ns.copy(audios = s.audios, subtitles = ns.subtitles.ifEmpty { s.subtitles })
+            streams = streams.toMutableList().also { it[idx] = merged }
+            variantIndex = if (merged.variants.isEmpty()) -1 else merged.variants.indexOfFirst { prevHeight > 0 && it.height == prevHeight }.takeIf { it >= 0 } ?: 0
+            quality = variant?.height ?: 0
+            audioExt = o.ext; audioPref = o.id; selectedAudioId = o.id
+            pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label
+            startTimeout(idx)
+            val v = variant
+            loadMedia(v?.url ?: merged.url, v?.headers?.ifEmpty { merged.headers } ?: merged.headers, v?.isHls ?: merged.isHls, subsForLoad(), pos, pwr)
+        }
+    }
+
+    /** Media audio pilihan gagal dimuat: pulihkan stream & audio sebelumnya (posisi dibawa) dan beri tahu pengguna. true = sudah ditangani. */
+    private fun revertAudio(): Boolean {
+        val r = audioRevert ?: return false
+        audioRevert = null
+        if (exo == null || current !in streams.indices) return false
+        streams = streams.toMutableList().also { it[current] = r.stream }
+        variantIndex = r.variantIndex; quality = r.quality
+        audioExt = r.ext; audioPref = r.id; selectedAudioId = r.id
+        error = null; statusText = null
+        pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label
+        startTimeout(current)
+        val v = variant
+        loadMedia(v?.url ?: r.stream.url, v?.headers?.ifEmpty { r.stream.headers } ?: r.stream.headers, v?.isHls ?: r.stream.isHls, subsForLoad(), r.pos, r.playWhenReady)
+        NnToast.show("Audio gagal dimuat, kembali ke ${r.label}.")
+        return true
     }
 
     // ---------------------------------------------------------------- subtitle (CC)
