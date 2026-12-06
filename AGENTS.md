@@ -22,6 +22,12 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Server: **Supabase Cloud** (`ocersqyrztzegwzjvvoh`) = server utama sejak 2026-12-03; tidak ada server cadangan (`FALLBACK_URL/KEY` kosong → logika cadangan di `Supa.kt` mati). Server lokal laptop (panel.ninokuu.site) hanya salinan lewat `sync.sh` Ninokuu; isi FALLBACK lagi bila sudah ada perangkat server cadangan. Pantau egress Cloud (paket gratis 5 GB/bln).
 - Akhiri pesan commit dengan baris atribusi bila alat AI yang dipakai mensyaratkannya.
 
+## Drama & Film: gerbang "Coming Soon" di `main` (JANGAN DILUPAKAN saat merge)
+- Fitur Drama & Film hanya terbuka penuh di build `dev` (`BuildConfig.DEV`). Di build global (`main`) ia tampil sebagai teaser **Coming Soon**
+  (kartu di Beranda, tab Cari berbadge "Soon"), rute `drama` / `drama-*`, Detail, dan Pemutar Drama diblokir, dan judul Drama disembunyikan dari Riwayat & Favorit.
+- Saklarnya `DramaConfig.RELEASED` (`data/source/drama/DramaConfig.kt`), sengaja `false` sampai sumber nyata siap dirilis ke global. Mengisi `BASE_URL` saja TIDAK membuka Drama di `main`.
+- Sebelum "update" (→ `main`): pastikan `RELEASED` masih `false` kecuali Reza minta merilis. Uji pemetaannya: `jvm-tests` (`DramaGateTest`).
+
 ## Build
 - Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.
   - `dev`  → paket `com.ninonime.dev`, rilis pra-rilis `apk-dev` (`ninonime-dev.apk`)

@@ -80,7 +80,7 @@ fun NnToastHost(bottomPad: androidx.compose.ui.unit.Dp = 92.dp) {
                     androidx.compose.ui.res.painterResource(com.ninonime.app.R.drawable.nn_icon), null,
                     Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)),
                 )
-                Text(last, color = if (bad) Color(0xFFFF8A8A) else Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, modifier = Modifier.padding(start = 12.dp))
+                Text(last, color = if (bad) Color(0xFFFF8A8A) else com.ninonime.app.ui.theme.NnDark.Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, modifier = Modifier.padding(start = 12.dp))
             }
         }
     }

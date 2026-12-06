@@ -44,7 +44,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Exp
 import com.ninonime.app.ui.screens.CommentSection
-import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnDark
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
@@ -58,11 +58,11 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
     var count by remember(a.id, ep) { mutableIntStateOf(0) }
     var busy by remember(a.id, ep) { mutableStateOf(false) }
     LaunchedEffect(a.id, ep) { runCatching { Exp.likeState(a.id, ep) }.onSuccess { liked = it.liked; count = it.count } }
-    val tint by animateColorAsState(if (liked) Nn.Red else Nn.Tx, label = "likeTint")
+    val tint by animateColorAsState(if (liked) NnDark.Red else NnDark.Tx, label = "likeTint")
     val pop by animateFloatAsState(if (liked) 1f else .9f, spring(dampingRatio = .35f, stiffness = Spring.StiffnessMedium), label = "likePop")
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.clip(shape).background(if (liked) Nn.Red.copy(alpha = .14f) else Nn.S1).border(1.dp, if (liked) Nn.Red.copy(alpha = .5f) else Nn.Line, shape)
+        modifier.clip(shape).background(if (liked) NnDark.Red.copy(alpha = .14f) else NnDark.S1).border(1.dp, if (liked) NnDark.Red.copy(alpha = .5f) else NnDark.Line, shape)
             .clickable(enabled = !busy) {
                 val on = !liked
                 liked = on; count = (count + if (on) 1 else -1).coerceAtLeast(0); busy = true
@@ -78,19 +78,19 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
     ) {
         Icon(NnIcons.get("heart", if (liked) 2.8f else 2f), if (liked) "Batal like" else "Like episode", tint = tint,
             modifier = Modifier.size(17.dp).graphicsLayer { scaleX = pop; scaleY = pop })
-        Text(if (count > 0) "$count" else "Like", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+        Text(if (count > 0) "$count" else "Like", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NnDark.Tx)
     }
 }
 
 /** Tab di halaman pemutar: Episode / Komentar. */
 @Composable
 internal fun PlayerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(3.dp)) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NnDark.S1).border(1.dp, NnDark.Line, RoundedCornerShape(14.dp)).padding(3.dp)) {
         listOf("Episode (${PlayerHost.total})", "Komentar").forEachIndexed { i, t ->
             val on = tab == i
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, label = "ptab")
+            val bg by animateColorAsState(if (on) NnDark.Red else Color.Transparent, label = "ptab")
             Text(
-                t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else NnDark.Mu, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onTab(i) }.padding(vertical = 8.dp),
             )
         }
@@ -101,7 +101,7 @@ internal fun PlayerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Mod
 @Composable
 internal fun PlayerComments(a: Anime, modifier: Modifier, flat: Boolean = false) {
     if (a.category == ContentCategory.MATURE) {
-        Text("Komentar tidak tersedia untuk konten 18+.", fontSize = 13.sp, color = Nn.Mu, modifier = modifier.padding(top = 12.dp)); return
+        Text("Komentar tidak tersedia untuk konten 18+.", fontSize = 13.sp, color = NnDark.Mu, modifier = modifier.padding(top = 12.dp)); return
     }
     Column(if (flat) modifier else modifier.imePadding().verticalScroll(rememberScrollState())) {
         key(a.id, PlayerHost.episode) { CommentSection(a, PlayerHost.total, Modifier.padding(top = 4.dp), startRoom = PlayerHost.episode, lockRoom = true, roomCodes = PlayerHost.codes) }

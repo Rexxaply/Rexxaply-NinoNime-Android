@@ -126,8 +126,8 @@ fun FavoritScreen() {
         Box(
             Modifier.fillMaxWidth().height(statusTop + with(dens) { pinH.toDp() }).graphicsLayer { alpha = glass }
                 .background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .94f), Nn.Bg.copy(alpha = .80f))))
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .07f), Color.Transparent))),
-        ) { Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .16f), Color.Transparent)))) }
+                .background(Brush.verticalGradient(listOf(Nn.Tx.copy(alpha = .05f), Color.Transparent))),
+        ) { Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Nn.Tx.copy(alpha = .16f), Color.Transparent)))) }
         Column(Modifier.fillMaxWidth().statusBarsPadding().graphicsLayer { translationY = -collapse.toFloat() }) {
             Column(Modifier.onSizeChanged { titleH = it.height }.padding(horizontal = 20.dp).padding(top = 18.dp).graphicsLayer { alpha = 1f - collapse.toFloat() / titleH.coerceAtLeast(1) }) {
                 Text("Favorit", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
@@ -151,7 +151,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     remember { com.ninonime.app.data.LibraryDisk.restore() }
     // selalu segarkan saat dibuka (Simpan/lepas di Info ikut tercermin); daftar lama tetap tampil selagi memuat
     LaunchedEffect(reload) { Library.load() }
-    val all = Library.items
+    val all = Library.shown
     // data lengkap (episode terbaru, skor, status) dilengkapi satu per satu di latar, pelan agar tidak kena batas Jikan
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(all?.map { it.id }) {

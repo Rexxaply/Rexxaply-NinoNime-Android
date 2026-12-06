@@ -161,7 +161,7 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
 fun LazyListScope.homeSections() {
     // Terakhir Ditonton: hanya ada bila sudah ada riwayat tontonan; kosong = tidak tampil sama sekali (tanpa pembatas)
     item(key = "last", contentType = "last") {
-        if (com.ninonime.app.data.WatchHistory.entries.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
+        if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
@@ -175,7 +175,9 @@ fun LazyListScope.homeSections() {
         }
     }
     // Drama (seri non-anime & film): hanya di build DEV atau saat sumber nyata terpasang; tidak dicampur ke New Update/Tamat/Movie
+    // build global: satu kartu teaser "Coming Soon" (tidak bisa dibuka, tanpa data/mock); DEV atau setelah dirilis: rak Drama penuh
     if (com.ninonime.app.data.source.drama.DramaSource.visible) item(key = "shelf_drama", contentType = "shelf") { Column { ShelfSection("drama"); SectionDivider() } }
+    else item(key = "teaser_drama", contentType = "teaser") { Column { ComingSoonCard(); SectionDivider() } }
     item(key = "shelf_end", contentType = "shelf") { Column { ShelfSection("end"); SectionDivider() } }
     item(key = "shelf_movie", contentType = "shelf") { Column { ShelfSection("movie"); SectionDivider() } }
     item(key = "genre", contentType = "genre") { Column { GenreSection() } }
@@ -197,7 +199,7 @@ suspend fun prefetchShelves() {
 @Composable
 private fun SectionDivider() = Box(
     Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 4.dp).height(1.dp)
-        .background(Brush.horizontalGradient(listOf(Color(0x14FFFFFF), Color(0x66FFFFFF), Color(0x14FFFFFF)))),
+        .background(Brush.horizontalGradient(listOf(Nn.Tx.copy(alpha = .08f), Nn.Tx.copy(alpha = .40f), Nn.Tx.copy(alpha = .08f)))),
 )
 
 /** Judul besar bagian (Musim ini, Tamat, Movie, Genre Pilihan). */
@@ -476,7 +478,7 @@ private fun Tag(text: String, fg: Color, bg: Color, size: Float, modifier: Modif
 private fun SqBtn(icon: String, label: String, active: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(13.dp)
     Box(
-        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, if (active) Nn.RedT.copy(alpha = 0.6f) else Color(0xFF232B3B), shape).clickable(onClick = onClick),
+        Modifier.size(38.dp).clip(shape).background(Nn.S1).border(1.dp, if (active) Nn.RedT.copy(alpha = 0.6f) else Nn.Line, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(18.dp)) }
 }
@@ -685,7 +687,7 @@ private fun ListItem(a: Anime, ep: EpSummary?) {
 private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Color(0xFF11151D)).border(0.5.dp, Color(0xFF222A38), shape)
+        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(0.5.dp, Nn.Line, shape)
             .clickable { /* membuka pemutar: tahap 6 */ }.padding(horizontal = 12.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top,
     ) {
@@ -794,14 +796,14 @@ private fun GenreSection() {
 @Composable
 private fun OptionSheet(title: String, sub: String, opts: List<SortOpt>, cur: String, onPick: (String) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(
-        onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null,
+        onDismissRequest = onClose, containerColor = Nn.S1, scrimColor = Color(0x9E03050A), dragHandle = null,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF1B2336), Color(0xFF121826))))
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Nn.S2, Nn.S1)))
                 .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A4560)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 38.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Nn.Line))
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -820,28 +822,28 @@ private fun SortOption(i: Int, s: SortOpt, selected: Boolean, onClick: () -> Uni
     val pressed by src.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.98f else 1f, tween(120), label = "sortPress")
     val shape = RoundedCornerShape(18.dp)
-    val bg = if (selected) Brush.linearGradient(listOf(Color(0x38E5232B), Color(0x14E5232B))) else Brush.linearGradient(listOf(Color(0xFF151C2D), Color(0xFF151C2D)))
+    val bg = if (selected) Brush.linearGradient(listOf(Color(0x38E5232B), Color(0x14E5232B))) else Brush.linearGradient(listOf(Nn.S2, Nn.S2))
     Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp)
             .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 24f; scaleX = press; scaleY = press }
             .clip(shape).background(bg)
-            .border(1.dp, if (selected) Color(0xA6E5484D) else Color(0xFF232C42), shape)
+            .border(1.dp, if (selected) Color(0xA6E5484D) else Nn.Line, shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
-                .background(if (selected) Brush.linearGradient(listOf(Color(0xFFF2565B), Color(0xFFB3202B))) else Brush.linearGradient(listOf(Color(0xFF202A40), Color(0xFF202A40)))),
+                .background(if (selected) Brush.linearGradient(listOf(Color(0xFFF2565B), Color(0xFFB3202B))) else Brush.linearGradient(listOf(Nn.Bg, Nn.Bg))),
             contentAlignment = Alignment.Center,
-        ) { Icon(NnIcons.get(s.icon, 2f), null, tint = if (selected) Color.White else Color(0xFF9AA6C2), modifier = Modifier.size(21.dp)) }
+        ) { Icon(NnIcons.get(s.icon, 2f), null, tint = if (selected) Color.White else Nn.Mu, modifier = Modifier.size(21.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(s.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(s.desc, fontSize = 12.sp, lineHeight = 15.sp, color = if (selected) Color(0xFFE3B0B3) else Nn.Mu)
+            Text(s.desc, fontSize = 12.sp, lineHeight = 15.sp, color = if (selected) Nn.RedT else Nn.Mu)
         }
         Box(
             Modifier.size(22.dp).clip(CircleShape).background(if (selected) NewFg else Color.Transparent)
-                .border(1.5.dp, if (selected) NewFg else Color(0xFF3A4560), CircleShape),
+                .border(1.5.dp, if (selected) NewFg else Nn.Line, CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (selected) Icon(NnIcons.get("check", 3f), null, tint = Color.White, modifier = Modifier.size(13.dp)) }
     }
@@ -861,7 +863,7 @@ fun gridCols(): Int {
 // =====================================================================================================
 @Composable
 private fun LastWatchedSection() {
-    val l = com.ninonime.app.data.WatchHistory.entries.take(10)
+    val l = com.ninonime.app.data.WatchHistory.shown.take(10)
     val open = LocalOpenAnime.current
     val openTab = LocalOpenTab.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {

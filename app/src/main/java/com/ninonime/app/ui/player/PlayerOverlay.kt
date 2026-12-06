@@ -95,7 +95,7 @@ import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.ui.screens.isWideWindow
-import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnDark
 import com.ninonime.app.ui.theme.NnIcons
 
 private fun Context.activity(): Activity? = when (this) { is Activity -> this; is ContextWrapper -> baseContext.activity(); else -> null }
@@ -116,6 +116,8 @@ fun PlayerOverlay() {
     // sakelar 18+ dimatikan selagi memutar judul 18+ → pemutar ditutup seketika
     LaunchedEffect(MatureMode.show) { if (a.category == ContentCategory.MATURE && !MatureMode.show) PlayerHost.close() }
     FullscreenEffect(ctx.activity())
+    // pemutar penuh menutupi aplikasi: palet & ikon system bar tetap gelap walau Mode Terang (mini player tidak memaksa)
+    com.ninonime.app.ui.theme.ForceDarkTheme(mode == PlayerHost.Mode.FULL || PlayerHost.fullscreen)
     LaunchedEffect(PlayerHost.fullscreen) { if (!PlayerHost.fullscreen) PlayerHost.locked = false }
     BackHandler(enabled = mode == PlayerHost.Mode.FULL || PlayerHost.fullscreen) {
         when {
@@ -191,7 +193,7 @@ fun PlayerOverlay() {
         // Hanya ada di komposisi saat FULL atau selama masih terlihat memudar (alpha > 0 ⇒ p < 1/1.3). Dulu syaratnya p > 0.001, sehingga saat MINI (p = 1)
         // seluruh halaman pemutar tetap terpasang dengan alpha 0: tak terlihat, tapi tombol Episode di dalamnya masih menangkap ketukan di atas navbar.
         if ((mode == PlayerHost.Mode.FULL || (p > 0.001f && p < 0.76f)) && !full) Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 1.3f).coerceIn(0f, 1f); translationY = p * 40.dp.toPx() }.background(Nn.Bg)
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 1.3f).coerceIn(0f, 1f); translationY = p * 40.dp.toPx() }.background(NnDark.Bg)
                 .then(if (mode == PlayerHost.Mode.FULL) Modifier.clickable(noRipple, null) {} else Modifier),
         ) {
             if (wide) {
@@ -220,21 +222,21 @@ fun PlayerOverlay() {
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
             }
-            if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
+            if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = NnDark.Red, strokeWidth = 3.dp)
         }
         if (!full && (mini || p > 0.35f)) MiniBar(
             Modifier.offset(x + ox, y + oy + h).width(w).graphicsLayer { alpha = ((p - 0.4f) * 1.7f).coerceIn(0f, 1f) }, dragMod,
         )
         // menyelip ke samping: hanya gagang kecil yang terlihat; ketuk = keluar lagi, video tetap berjalan
         if (mini && dock != 0) Box(
-            Modifier.offset(x + ox, y + oy).size(w, h + MINI_BAR).clip(RoundedCornerShape(14.dp)).background(Nn.S2.copy(alpha = .82f))
+            Modifier.offset(x + ox, y + oy).size(w, h + MINI_BAR).clip(RoundedCornerShape(14.dp)).background(NnDark.S2.copy(alpha = .82f))
                 .clickable(noRipple, null) {
                     PlayerHost.docked = 0
                     scope.launch { dxA.animateTo(if (dock > 0) bounds.maxDx else bounds.minDx, spring(0.8f, Spring.StiffnessMediumLow)) }
                 },
         ) {
             Box(Modifier.align(if (dock > 0) Alignment.CenterStart else Alignment.CenterEnd).width(tab).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("down", 2.6f), "Tampilkan pemutar", tint = Nn.Tx, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (dock > 0) 90f else -90f })
+                Icon(NnIcons.get("down", 2.6f), "Tampilkan pemutar", tint = NnDark.Tx, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (dock > 0) 90f else -90f })
             }
         }
 
@@ -294,18 +296,18 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     val a = PlayerHost.anime ?: return
     Row(
         modifier.height(MINI_BAR).shadow(14.dp, RoundedCornerShape(0.dp, 0.dp, 14.dp, 14.dp)).clip(RoundedCornerShape(0.dp, 0.dp, 14.dp, 14.dp))
-            .background(Nn.S2).clickable { PlayerHost.expand() }.then(drag).padding(start = 10.dp, end = 2.dp),
+            .background(NnDark.S2).clickable { PlayerHost.expand() }.then(drag).padding(start = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
+            Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NnDark.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode), fontSize = 10.5.sp, color = NnDark.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+            Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = NnDark.Tx, modifier = Modifier.size(20.dp))
         }
         Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.close() }, contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("x", 2.2f), "Tutup pemutar", tint = Nn.Tx, modifier = Modifier.size(19.dp))
+            Icon(NnIcons.get("x", 2.2f), "Tutup pemutar", tint = NnDark.Tx, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -329,15 +331,15 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         if (header) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = NnDark.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
                     else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
-                    fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 12.5.sp, color = NnDark.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (PlayerHost.canClip) Box(Modifier.size(40.dp).clip(CircleShape).clickable { PlayerHost.openClip() }, contentAlignment = Alignment.Center) {
-                Icon(PIcons.get("clip", 2.2f), "Clip", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+                Icon(PIcons.get("clip", 2.2f), "Clip", tint = NnDark.Tx, modifier = Modifier.size(20.dp))
             }
             if (!PlayerHost.isLocal) com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }
@@ -352,17 +354,17 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(NnDark.S1).border(1.dp, NnDark.Line, RoundedCornerShape(14.dp))
                 .clickable { PlayerHost.setAuto(!PlayerHost.autoNext) }.padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Lanjut otomatis", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text(if (PlayerHost.isLocal) "Putar video berikutnya di folder saat selesai" else "Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = Nn.Mu)
+                Text("Lanjut otomatis", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = NnDark.Tx)
+                Text(if (PlayerHost.isLocal) "Putar video berikutnya di folder saat selesai" else "Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = NnDark.Mu)
             }
             Switch(
                 PlayerHost.autoNext, { PlayerHost.setAuto(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedBorderColor = Nn.Line),
+                colors = SwitchDefaults.colors(checkedTrackColor = NnDark.Red, checkedThumbColor = Color.White, uncheckedTrackColor = NnDark.S2, uncheckedBorderColor = NnDark.Line),
             )
         }
         }
@@ -415,16 +417,16 @@ private fun LocalPlaylist(flat: Boolean, modifier: Modifier) {
         val on = i == PlayerHost.localIdx
         val shape = RoundedCornerShape(12.dp)
         Row(
-            Modifier.fillMaxWidth().clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
+            Modifier.fillMaxWidth().clip(shape).background(if (on) NnDark.Red.copy(alpha = .16f) else NnDark.S1).border(1.dp, if (on) NnDark.RedT.copy(alpha = .5f) else NnDark.Line, shape)
                 .clickable(enabled = !on) { PlayerHost.openLocal(l, i) }.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Mu, modifier = Modifier.widthIn(min = 22.dp))
-            Text(l[i].title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) NnDark.RedT else NnDark.Mu, modifier = Modifier.widthIn(min = 22.dp))
+            Text(l[i].title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) NnDark.RedT else NnDark.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
     Column(modifier.fillMaxWidth()) {
-        Text("Video di folder ini (${l.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, modifier = Modifier.padding(bottom = 8.dp))
+        Text("Video di folder ini (${l.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NnDark.Soft, modifier = Modifier.padding(bottom = 8.dp))
         if (flat) Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.indices.forEach { RowItem(it) } }
         else LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(l.indices.toList(), key = { it }) { RowItem(it) }
@@ -438,11 +440,11 @@ private fun EpCell(a: Anime, n: Int, mod: Modifier) {
     val seen = WatchHistory.watched(a.id, n)
     val shape = RoundedCornerShape(12.dp)
     Box(
-        mod.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
-            .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
+        mod.height(44.dp).clip(shape).background(if (on) NnDark.Red else NnDark.S1)
+            .border(1.dp, if (on) NnDark.Red else if (seen) NnDark.RedT.copy(alpha = .35f) else NnDark.Line, shape)
             .clickable(enabled = !on) { PlayerHost.open(a, n) },
         contentAlignment = Alignment.Center,
-    ) { Text(com.ninonime.app.data.EpCode.cell(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
+    ) { Text(com.ninonime.app.data.EpCode.cell(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) NnDark.RedT else NnDark.Tx) }
 }
 
 /**
@@ -456,7 +458,7 @@ private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp?) {
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).animateContentSize()) {
         Box(if (open && maxOpen != null) Modifier.heightIn(max = maxOpen).verticalScroll(rememberScrollState()) else Modifier) {
             Text(
-                text, fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu,
+                text, fontSize = 13.sp, lineHeight = 19.sp, color = NnDark.Mu,
                 maxLines = if (open) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!open) cut = it.hasVisualOverflow },
             )
@@ -465,8 +467,8 @@ private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp?) {
             Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(if (open) "Sembunyikan" else "Selengkapnya", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.RedT)
-            Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.RedT, modifier = Modifier.size(14.dp).rotate(if (open) -90f else 90f))
+            Text(if (open) "Sembunyikan" else "Selengkapnya", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = NnDark.RedT)
+            Icon(NnIcons.get("chev", 2.2f), null, tint = NnDark.RedT, modifier = Modifier.size(14.dp).rotate(if (open) -90f else 90f))
         }
     }
 }
@@ -474,17 +476,17 @@ private fun PlayerSynopsis(text: String, key: Any, maxOpen: Dp?) {
 @Composable
 private fun RoundBtn(icon: String, desc: String, onClick: () -> Unit) =
     Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(NnIcons.get(icon, 2.2f), desc, tint = Nn.Tx, modifier = Modifier.size(20.dp))
+        Icon(NnIcons.get(icon, 2.2f), desc, tint = NnDark.Tx, modifier = Modifier.size(20.dp))
     }
 
 @Composable
 private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) = Row(
-    modifier.clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+    modifier.clip(RoundedCornerShape(14.dp)).background(NnDark.S1).border(1.dp, NnDark.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Icon(icon, null, tint = Nn.Gold, modifier = Modifier.size(17.dp))
-    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(icon, null, tint = NnDark.Gold, modifier = Modifier.size(17.dp))
+    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NnDark.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**

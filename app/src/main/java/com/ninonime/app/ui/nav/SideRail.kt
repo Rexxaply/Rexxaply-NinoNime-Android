@@ -114,11 +114,11 @@ fun SideRail(
             Modifier
                 .width(RAIL_W)
                 .height(lerp(full, RAIL_W, p))
-                .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(24.dp, shape, ambientColor = Nn.NavShadow, spotColor = Nn.NavShadow)
                 .clip(shape)
                 .onGloballyPositioned { pos = it.positionInRoot() }
-                .background(if (glass) Color.Transparent else Color(0xEB161C2A))
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .08f))), shape),
+                .background(if (glass) Color.Transparent else Nn.NavFill)
+                .border(1.dp, Brush.verticalGradient(listOf(Nn.NavEdgeHi, Nn.NavEdgeLo)), shape),
             contentAlignment = Alignment.Center,
         ) {
             if (glass && backdrop != null) {
@@ -128,9 +128,9 @@ fun SideRail(
                     Modifier.matchParentSize().graphicsLayer { renderEffect = fx }
                         .drawBehind { translate(-(pos.x - origin.x), -(pos.y - origin.y)) { drawLayer(backdrop) } },
                 )
-                Box(Modifier.matchParentSize().background(Color(0x80161C2A)))
+                Box(Modifier.matchParentSize().background(Nn.NavTint))
             }
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Nn.NavSheen, 0.5f to Color.Transparent)))
             // isi rel selalu ditata setinggi penuh dan di-klip oleh kapsul yang memendek (tata letak tab tidak berubah)
             Box(Modifier.requiredHeight(full).fillMaxWidth().padding(6.dp)) {
                 val d = LocalDensity.current
@@ -142,7 +142,7 @@ fun SideRail(
                     Modifier.offset(y = y).height(TAB_H).fillMaxWidth()
                         .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
                         .clip(RoundedCornerShape(INNER_R)).background(Color(0x29E0242B))
-                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(INNER_R)),
+                        .border(1.dp, Nn.NavPillEdge, RoundedCornerShape(INNER_R)),
                 )
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                     for ((i, t) in tabs.withIndex()) {
@@ -160,7 +160,7 @@ fun SideRail(
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
-                            val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
+                            val c = if (on) Nn.RedT else Nn.NavIcon
                             Icon(
                                 NnIcons.get(t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {

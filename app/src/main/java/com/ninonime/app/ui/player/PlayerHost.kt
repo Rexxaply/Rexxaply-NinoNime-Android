@@ -226,6 +226,7 @@ object PlayerHost {
      */
     fun open(a: Anime, n: Int, total: Int = this.total, eps: Map<Int, EpInfo> = if (anime?.id == a.id) epInfos else emptyMap()) {
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
+        if (a.category == ContentCategory.DRAMA && com.ninonime.app.data.source.drama.DramaConfig.teaser) return     // Drama masih "Coming Soon"
         saveProgress()
         localList = emptyList(); localIdx = -1      // keluar dari mode Folder Lokal
         // DRAMA: n adalah kode season (mis. 2005), bukan jumlah → total = banyak episode di daftar

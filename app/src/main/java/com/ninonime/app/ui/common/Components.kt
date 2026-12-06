@@ -101,7 +101,7 @@ fun NnField(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0E141F))
+                        .background(Nn.S2)
                         .border(1.dp, if (focused) Nn.Gold.copy(alpha = .8f) else Nn.Line, RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,

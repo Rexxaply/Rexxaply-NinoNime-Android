@@ -28,10 +28,10 @@ object DramaSource : VideoSource {
     val live: Boolean get() = DramaConfig.live
 
     /**
-     * Apakah kategori Drama boleh tampil (tab Cari, rak Beranda, hasil registri): hanya di build DEV atau saat [live].
-     * Mencegah data contoh bocor ke rilis `main` ketika `dev` digabung.
+     * Apakah kategori Drama terbuka penuh (rak Beranda, tab Cari, hasil registri): build DEV atau [DramaConfig.RELEASED].
+     * Di `main` (RELEASED = false) Drama hanya teaser "Coming Soon", sekalipun [live]; data contoh tidak pernah bocor ke rilis global.
      */
-    val visible: Boolean get() = BuildConfig.DEV || live
+    val visible: Boolean get() = DramaConfig.open
 
     /** Jeda kecil di mode contoh supaya tampilan loading ikut teruji. */
     private suspend fun <T> pick(mock: () -> T, real: suspend () -> T): T {

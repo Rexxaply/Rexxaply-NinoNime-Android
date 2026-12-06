@@ -152,7 +152,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
             val w = 2.4.dp.toPx()
             val box = Size(this.size.width - w, this.size.height - w)
             val tl = Offset(w / 2, w / 2)
-            if (st != DlState.IDLE) drawArc(Color.White.copy(alpha = .10f), 0f, 360f, false, tl, box, style = Stroke(w))
+            if (st != DlState.IDLE) drawArc(Nn.Tx.copy(alpha = .10f), 0f, 360f, false, tl, box, style = Stroke(w))
             when (st) {
                 DlState.WAIT -> drawArc(ring, spinV, 90f, false, tl, box, style = Stroke(w, cap = StrokeCap.Round))
                 DlState.PROG, DlState.PAUSED -> drawArc(ring, -90f, 360f * p.coerceAtLeast(.02f), false, tl, box, style = Stroke(w, cap = StrokeCap.Round))
@@ -187,7 +187,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
 private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: (VideoStream) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text(if (a.category == com.ninonime.app.data.ContentCategory.DRAMA) "Unduh ${com.ninonime.app.data.EpCode.label(a.category, n)}" else "Unduh episode $n", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
@@ -249,7 +249,7 @@ fun BatchMark(picked: Boolean, skip: Boolean, modifier: Modifier = Modifier) {
 fun BatchBar(count: Int, allPicked: Boolean, onAll: () -> Unit, onCancel: () -> Unit, onDownload: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).clip(shape).background(Color(0xF2141B27)).border(1.dp, Nn.Line, shape).padding(10.dp),
+        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp).clip(shape).background(Nn.S1.copy(alpha = .95f)).border(1.dp, Nn.Line, shape).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +291,7 @@ fun BatchDialog(a: Anime, picked: List<Pair<Int, String>>, onDismiss: () -> Unit
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Unduh ${picked.size} episode", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)

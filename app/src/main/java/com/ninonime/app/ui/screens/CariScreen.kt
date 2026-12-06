@@ -158,7 +158,10 @@ fun CariScreen() {
         }
         return r to p
     }
+    // tab Drama saat masih "Coming Soon" (build global): tidak memanggil sumber/mock sama sekali
+    val soon = cat == ContentCategory.DRAMA && com.ninonime.app.data.source.drama.DramaConfig.teaser
     LaunchedEffect(key, reload) {
+        if (soon) return@LaunchedEffect
         if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
         try {
@@ -199,17 +202,17 @@ fun CariScreen() {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp)) {
             Text("Cari", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 32.sp))
             Box(Modifier.padding(top = 12.dp)) {
-                // tab Drama hanya di build DEV atau saat sumber nyata terpasang; 18+ tidak pernah ada di sini
-                val secs = if (com.ninonime.app.data.source.drama.DramaSource.visible) listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
-                else listOf(ContentCategory.ANIME, ContentCategory.DONGHUA)
-                LvTabs(secs.map { when (it) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> "Drama"; else -> "Anime" } }, secs.indexOf(cat).coerceAtLeast(0)) { SearchStore.section = secs[it] }
+                // tab Drama selalu ada (build global: badge "Soon" dan isinya Coming Soon); 18+ tidak pernah ada di sini
+                val secs = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
+                val subs = if (com.ninonime.app.data.source.drama.DramaConfig.teaser) listOf("", "", "Soon") else emptyList()
+                LvTabs(secs.map { when (it) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> "Drama"; else -> "Anime" } }, secs.indexOf(cat).coerceAtLeast(0), subs) { SearchStore.section = secs[it] }
             }
-            NnField(
+            if (!soon) NnField(
                 "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.padding(top = 10.dp),
                 placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
                 keyboard = KeyboardOptions(imeAction = ImeAction.Search),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                       MorphChips(typesOf(cat), type) { SearchStore.type[cat] = it }
@@ -238,6 +241,7 @@ fun CariScreen() {
               ) { Icon(NnIcons.get(if (SearchStore.grid) "list" else "grid", 2f), if (SearchStore.grid) "Tampilan daftar" else "Tampilan grid sampul", tint = Nn.Soft, modifier = Modifier.size(18.dp)) }
             }
         }
+        if (soon) { ComingSoonPane(Modifier.weight(1f)); return@Column }
         if (genreOpen) GenreSheet(
             cat, genres, onClose = { genreOpen = false },
             onChange = { SearchStore.genres[cat] = it },
@@ -379,8 +383,8 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
     var sort by remember { mutableStateOf(sort0) }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Nn.Line)) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
@@ -389,8 +393,8 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     opts.forEach { (k, l) ->
                         Text(
-                            l, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
-                            modifier = Modifier.clip(CircleShape).background(if (sel == k) PickRed else Color(0xFF2A2E3D)).clickable { set(k) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                            l, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (sel == k) Color.White else Nn.Tx, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(if (sel == k) PickRed else Nn.Chip).clickable { set(k) }.padding(horizontal = 18.dp, vertical = 11.dp),
                         )
                     }
                 }
@@ -400,9 +404,9 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
             group("Urutkan Berdasarkan", SORT_OPTS, sort) { sort = it }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { type = ""; status = ""; sort = DEFAULT_SORT },
+                    Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Nn.Chip).clickable { type = ""; status = ""; sort = DEFAULT_SORT },
                     contentAlignment = Alignment.Center,
-                ) { Text("Reset", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                ) { Text("Reset", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx) }
                 Box(
                     Modifier.weight(1f).height(56.dp).clip(CircleShape).background(PickRed).clickable { onApply(type, status, sort) },
                     contentAlignment = Alignment.Center,
@@ -420,8 +424,8 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
     val max = com.ninonime.app.data.source.GenreLogic.MAX
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+        containerColor = Nn.S1, scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Nn.Line)) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -437,8 +441,8 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
                     val blocked = !on && selected.size >= max
                     Text(
                         name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                        color = if (blocked) Color(0xFF6B7186) else Color.White,
-                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D))
+                        color = if (blocked) Nn.Mu.copy(alpha = .6f) else if (on) Color.White else Nn.Tx,
+                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Nn.Chip)
                             .then(if (blocked) Modifier else Modifier.clickable { onChange(com.ninonime.app.data.source.GenreLogic.toggle(selected, slug)) })
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                     )
@@ -446,9 +450,9 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
             }
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { onChange(emptyList()) },
+                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Nn.Chip).clickable { onChange(emptyList()) },
                     contentAlignment = Alignment.Center,
-                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx) }
                 Box(
                     Modifier.weight(1f).height(52.dp).clip(CircleShape).background(PickRed).clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,

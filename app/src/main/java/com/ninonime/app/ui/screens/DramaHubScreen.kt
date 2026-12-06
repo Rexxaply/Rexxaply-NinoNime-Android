@@ -73,7 +73,9 @@ import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenCategory
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.player.PlayerHost
+import com.ninonime.app.ui.theme.DarkSystemBars
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnDark
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -195,23 +197,27 @@ fun DramaHubScreen(onBack: () -> Unit) {
 private fun FloatingTopBar(scrolled: Boolean, onBack: () -> Unit, onSearch: () -> Unit) {
     val bg by animateColorAsState(if (scrolled) Nn.Bg.copy(alpha = 0.94f) else Color.Transparent, tween(220), label = "dhBar")
     val line by animateColorAsState(if (scrolled) Nn.Line else Color.Transparent, tween(220), label = "dhLine")
+    // di atas poster: putih; setelah digulir (bar solid ikut tema): warna teks tema
+    val fg by animateColorAsState(if (scrolled) Nn.Tx else Color.White, tween(220), label = "dhFg")
+    val btnBg by animateColorAsState(if (scrolled) Nn.S2 else Color(0x59000000), tween(220), label = "dhBtn")
+    DarkSystemBars(!scrolled)
     Box(Modifier.fillMaxWidth().background(bg)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BarBtn("back", "Kembali", onBack)
-            Text("Drama & Film", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
-            BarBtn("search", "Cari drama", onSearch)
+            BarBtn("back", "Kembali", fg, btnBg, onBack)
+            Text("Drama & Film", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1, modifier = Modifier.weight(1f))
+            BarBtn("search", "Cari drama", fg, btnBg, onSearch)
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(line))
     }
 }
 
 @Composable
-private fun BarBtn(icon: String, desc: String, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x59000000)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(NnIcons.get(icon, 2.3f), desc, tint = Color.White, modifier = Modifier.size(20.dp))
+private fun BarBtn(icon: String, desc: String, fg: Color, bg: Color, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get(icon, 2.3f), desc, tint = fg, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -293,7 +299,9 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
         delay(5_000)
         if (!dragged && !pressed) pager.animateScrollToPage((pager.currentPage + 1) % l.size)
     }
-    Column(Modifier.fillMaxWidth()) {
+    // pulau gelap: banner, Tonton, dan titik selalu memakai palet gelap (teks putih di atas poster tetap terbaca di Mode Terang),
+    // lalu strip pendek menyambung ke latar halaman
+    Column(Modifier.fillMaxWidth().background(NnDark.Bg)) {
         Box(Modifier.fillMaxWidth().height(h)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { l[it].id }) { i -> HeroPage(l[i], wide, heroA, heroS, st) }
             // kilasan cahaya merah tipis saat masuk
@@ -304,7 +312,7 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
         }
         Box(Modifier.fillMaxWidth().reveal(st[3]), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Red)
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(NnDark.Red)
                     .clickable { scope.launch { playFirst(l[pager.currentPage]) } }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -316,10 +324,11 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
             repeat(l.size) { i ->
                 val on = i == pager.currentPage
                 val w by animateDpAsState(if (on) 22.dp else 6.dp, label = "dot")
-                val c by animateColorAsState(if (on) Nn.Red else Color(0xFF5A6070), label = "dotc")
+                val c by animateColorAsState(if (on) NnDark.Red else Color(0xFF5A6070), label = "dotc")
                 Box(Modifier.padding(horizontal = 3.dp).height(6.dp).width(w).clip(CircleShape).background(c))
             }
         }
+        Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(NnDark.Bg, Nn.Bg))))
     }
 }
 
@@ -351,7 +360,7 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(130.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 1f to Color.Transparent)))
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0xB30B1018), 0.9f to Nn.Bg, 1f to Nn.Bg)),
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0xB30B1018), 0.9f to NnDark.Bg, 1f to NnDark.Bg)),
         )
         Column(
             Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp),
@@ -364,14 +373,14 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
             Row(Modifier.reveal(st[1]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 val score = a.score?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
                 if (score != null) {
-                    Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(15.dp))
+                    Icon(NnIcons.get("star", 2f), null, tint = NnDark.Gold, modifier = Modifier.size(15.dp))
                     Text(" $score", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text("  ", fontSize = 13.5.sp)
                 }
                 Text(infoLine(a), fontSize = 13.5.sp, color = Color(0xE6FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val genres = a.genres.take(3).joinToString(", ")
-            if (genres.isNotEmpty()) Text(genres, fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[2]))
+            if (genres.isNotEmpty()) Text(genres, fontSize = 12.5.sp, color = NnDark.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[2]))
         }
     }
 }

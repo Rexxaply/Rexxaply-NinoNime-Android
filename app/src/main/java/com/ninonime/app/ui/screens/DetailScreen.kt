@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -118,6 +119,7 @@ import com.ninonime.app.ui.common.anIn
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnDark
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,10 +207,13 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
     val off = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100_000f }
     val solid by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 260.dp.toPx() } } }
     val barA = animateFloatAsState(if (solid) 1f else 0f, tween(250), label = "detailBar")
+    com.ninonime.app.ui.theme.DarkSystemBars(!solid)     // hero gelap di bawah status bar: ikon jam/baterai tetap terang
 
     Box(Modifier.fillMaxSize().background(Nn.Bg).then(enterFx)) {   // latar di luar layer: tidak ikut transparan
         val cur = a
         when {
+            // Drama masih "Coming Soon" (build global): judul Drama lama dari Riwayat/Favorit/tautan tidak bisa dibuka
+            com.ninonime.app.data.source.drama.DramaConfig.teaser && (category == ContentCategory.DRAMA || a?.category == ContentCategory.DRAMA) -> ComingSoonScreen(onBack)
             // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
             (category == ContentCategory.MATURE || cur?.category == ContentCategory.MATURE) && !com.ninonime.app.data.MatureMode.show ->
                 ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan di Akun untuk membukanya.") { onBack() }
@@ -364,15 +369,15 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
                 scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0.5f, 0f)
             },
         )
-        Box(Modifier.matchParentSize().background(HERO_FADE))
+        Box(Modifier.matchParentSize().background(heroFade()))
         Column(
-            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = top + 70.dp, bottom = 18.dp),
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = top + 70.dp, bottom = 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.graphicsLayer { val o = off(); translationY = o * 0.3f; alpha = (1f - o / 700f).coerceIn(0f, 1f) }) { Poster(a, key) }
             Spacer(Modifier.height(2.dp))
-            Text(a.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp), textAlign = TextAlign.Center, modifier = Modifier.anIn(100, intro))
-            if (a.alt.isNotEmpty()) Text(a.alt, style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center)
+            Text(a.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp), color = NnDark.Tx, textAlign = TextAlign.Center, modifier = Modifier.anIn(100, intro))
+            if (a.alt.isNotEmpty()) Text(a.alt, style = MaterialTheme.typography.bodySmall, color = NnDark.Mu, textAlign = TextAlign.Center)
             val parts = listOfNotNull(
                 a.studios.firstOrNull()?.let { it to true }, a.type.ifEmpty { null }?.let { it to false },
                 statusName(a).ifEmpty { null }?.let { it to false }, fmtDate(a.from).ifEmpty { null }?.let { it to false },
@@ -381,11 +386,11 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
             if (parts.isNotEmpty()) Text(
                 buildAnnotatedString {
                     parts.forEachIndexed { i, (t, studio) ->
-                        if (i > 0) withStyle(SpanStyle(color = Nn.Mu.copy(alpha = 0.6f))) { append("  |  ") }
-                        if (studio) withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(t) } else append(t)
+                        if (i > 0) withStyle(SpanStyle(color = NnDark.Mu.copy(alpha = 0.6f))) { append("  |  ") }
+                        if (studio) withStyle(SpanStyle(color = NnDark.Gold, fontWeight = FontWeight.Bold)) { append(t) } else append(t)
                     }
                 },
-                fontSize = 12.5.sp, color = Nn.Soft, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.anIn(160, intro),
+                fontSize = 12.5.sp, color = NnDark.Soft, textAlign = TextAlign.Center, lineHeight = 18.sp, modifier = Modifier.anIn(160, intro),
             )
             if (loading && a.genres.isEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(64, 78, 58).forEach { w -> Box(Modifier.size(w.dp, 25.dp).clip(CircleShape).background(Color(0x14FFFFFF))) }
@@ -393,15 +398,15 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
             if (a.genres.isNotEmpty()) FlowRow(Modifier.anIn(220, intro), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 a.genres.take(5).forEach { g ->
                     Text(
-                        g, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx,
+                        g, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = NnDark.Tx,
                         modifier = Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x1AFFFFFF), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
             if (statusName(a) != "Tamat") wibSlot(a.bc)?.let { s ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(NnIcons.get("clock", 2f), null, tint = Nn.Ok, modifier = Modifier.size(12.dp))
-                    Text("Tayang tiap ${DAYS_ID[s.day]} ${hhmm(s.min)} WIB", fontSize = 11.5.sp, color = Nn.Ok)
+                    Icon(NnIcons.get("clock", 2f), null, tint = NnDark.Ok, modifier = Modifier.size(12.dp))
+                    Text("Tayang tiap ${DAYS_ID[s.day]} ${hhmm(s.min)} WIB", fontSize = 11.5.sp, color = NnDark.Ok)
                 }
             }
         }
@@ -409,9 +414,12 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
 }
 
 /** Gradasi halus ke warna halaman: gelap merata di atas, lalu melebur lewat banyak titik berhenti (kurva mulus) sehingga tidak ada garis tepi. */
-private val HERO_FADE = Brush.verticalGradient(
+// Hero = pulau gelap (teks putih di atas sampul tetap terbaca di Mode Terang); ujung bawah melebur ke warna halaman tema aktif.
+// Fungsi (bukan val) agar ikut berganti saat tema diubah.
+private fun heroFade() = Brush.verticalGradient(
     0.00f to Color(0xA60B1018), 0.35f to Color(0xB80B1018), 0.55f to Color(0xC80B1018),
-    0.68f to Color(0xDB0B1018), 0.78f to Nn.Bg.copy(alpha = 0.92f), 0.88f to Nn.Bg.copy(alpha = 0.985f), 1.00f to Nn.Bg,
+    0.68f to Color(0xDB0B1018), 0.80f to NnDark.Bg.copy(alpha = 0.96f), 0.90f to NnDark.Bg,
+    0.95f to lerp(NnDark.Bg, Nn.Bg, 0.6f), 1.00f to Nn.Bg,
 )
 
 /** Sampul buram sungguhan: diminta kecil lalu diberi blur (Android 12+ lewat RenderEffect; di bawahnya tetap buram karena ukuran kecil). */
@@ -434,7 +442,7 @@ private fun Poster(a: Anime, key: String) {
     Box(
         Modifier.sharedCover(key).size(186.dp, 262.dp)
             .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(Nn.S2)
-            .border(1.dp, Color(0x14FFFFFF), shape),
+            .border(1.dp, Nn.Line, shape),
     ) {
         // datang dari kartu 10 Hot Anime (sampulnya di-zoom 1,24): gambar mengecil 1,24 → 1,0 selama terbang, jadi menyambung dengan kartu
         val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/") || key.startsWith("cover/end/") || key.startsWith("cover/movie/")) CARD_ZOOM else 1f, onCard = false)
@@ -449,7 +457,7 @@ private fun Poster(a: Anime, key: String) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))
-            Text(t, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
+            Text(t, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
     }
 }
@@ -480,13 +488,13 @@ private fun ErrorBox(msg: String, onRetry: () -> Unit) {
 
 @Composable
 private fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
-    Box(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xDB0B1018), alpha = barA.value); drawRect(Nn.Line, topLeft = Offset(0f, size.height - 1f), size = Size(size.width, 1f), alpha = barA.value) }) {
+    Box(Modifier.fillMaxWidth().drawBehind { drawRect(Nn.Bg.copy(alpha = 0.86f), alpha = barA.value); drawRect(Nn.Line, topLeft = Offset(0f, size.height - 1f), size = Size(size.width, 1f), alpha = barA.value) }) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
                 Modifier.size(42.dp).drawBehind { drawRoundRect(Color(0x730B1018), cornerRadius = CornerRadius(14.dp.toPx()), alpha = 1f - barA.value) }
                     .clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { Icon(NnIcons.get("back", 2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(22.dp)) }
+            ) { Icon(NnIcons.get("back", 2f), "Kembali", tint = lerp(Color.White, Nn.Tx, barA.value), modifier = Modifier.size(22.dp)) }
             Text(
                 title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).graphicsLayer { alpha = barA.value; translationY = (1f - barA.value) * 6.dp.toPx() },
@@ -533,7 +541,7 @@ private fun Synopsis(text: String, open: Boolean, modifier: Modifier = Modifier,
 private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.size(38.dp).clip(shape).background(Color(0xFF121926)).border(1.dp, if (on) Nn.RedT.copy(alpha = 0.45f) else Color(0xFF232B3B), shape).clickable(onClick = onClick),
+        Modifier.size(38.dp).clip(shape).background(Nn.S1).border(1.dp, if (on) Nn.RedT.copy(alpha = 0.45f) else Nn.Line, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(NnIcons.get(icon, 2f), label, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
 }

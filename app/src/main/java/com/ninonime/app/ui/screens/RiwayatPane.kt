@@ -57,7 +57,7 @@ import com.ninonime.app.ui.theme.NnIcons
 @Composable
 internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, topPad: androidx.compose.ui.unit.Dp) {
     LaunchedEffect(Unit) { WatchHistory.ensure() }
-    val list = WatchHistory.entries
+    val list = WatchHistory.shown
     val open = LocalOpenAnime.current
     var picked by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var selecting by remember { mutableStateOf(false) }

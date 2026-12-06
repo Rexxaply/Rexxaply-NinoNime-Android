@@ -14,6 +14,15 @@ package com.ninonime.app.data.source.drama
 /** Satu genre di daftar Genre Pilihan Hub Drama. [name] = nama tampil sekaligus kunci ke `DramaSource.getByGenre` (dicocokkan tanpa memandang huruf besar/kecil). */
 data class DramaGenre(val slug: String, val name: String)
 
+/**
+ * Gerbang rilis Drama (murni, diuji di JVM). Terbuka penuh bila build DEV atau sudah dirilis ([released]);
+ * selain itu Drama hanya tampil sebagai teaser "Coming Soon". Bukan soal sumber nyata ada atau tidak: itu urusan `DramaConfig.live`.
+ */
+object DramaGate {
+    fun open(dev: Boolean, released: Boolean): Boolean = dev || released
+    fun teaser(dev: Boolean, released: Boolean): Boolean = !open(dev, released)
+}
+
 enum class DramaShelf(val key: String, val title: String, val sub: String, val moviesOnly: Boolean = false) {
     TRENDING("trending", "Lagi Trend Sekarang", "Paling banyak ditonton minggu ini"),
     TOP_JAPAN("jp", "Top Drama Jepang", "Drama Jepang dengan skor tertinggi"),
