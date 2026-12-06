@@ -14,8 +14,8 @@ import kotlinx.serialization.json.put
  * ada di database (supabase/nn-chat2.sql).
  */
 object StickerConfig {
-    /** Worker ninonime-stickers (unggah, hapus, dan baca cadangan /s/<key>). Bukan rahasia. */
-    const val API = "https://ninonime-stickers.rezadewa990.workers.dev"
+    /** Worker ninonime-stickers lewat domain sendiri (unggah, hapus, dan baca cadangan /s/<key>). Alamat workers.dev dibelokkan DNS di sebagian jaringan, jadi tidak dipakai. Bukan rahasia. */
+    const val API = "https://upload.ninokuu.site"
 
     /**
      * Domain publik bucket R2. Kosong = gambar dibaca lewat Worker (/s/<key>, selalu jalan, di-cache 1 tahun di HP).
