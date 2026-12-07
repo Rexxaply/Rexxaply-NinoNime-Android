@@ -2,6 +2,7 @@ package com.ninonime.app.ui.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,8 +16,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ninonime.app.data.Anime
@@ -236,8 +240,33 @@ object PlayerHost {
         WatchExp.start(app)
     }
 
+    /**
+     * Perangkat kelas bawah/menengah (chip MediaTek, atau RAM rendah): resolusi otomatis dibatasi 1080p supaya tidak memilih 2160p
+     * sejak awal (frame drop). Pilihan manual di sheet Resolusi tetap boleh sampai resolusi tertinggi.
+     */
+    private val lowTier: Boolean by lazy {
+        val hw = Build.HARDWARE.orEmpty().lowercase()
+        val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER.orEmpty().lowercase() else ""
+        val low = (app.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+        hw.startsWith("mt") || hw.contains("mediatek") || soc.contains("mediatek") || low
+    }
+    /** Batas resolusi trek adaptif: [auto] = mode Otomatis (dibatasi di perangkat lowTier); false = pilihan manual, tanpa batas. */
+    private fun TrackSelectionParameters.Builder.cap(auto: Boolean): TrackSelectionParameters.Builder =
+        if (auto && lowTier) setMaxVideoSize(1920, 1080) else setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+    /** Varian awal: tertinggi, atau (perangkat lowTier) tertinggi yang ≤1080p. Daftar varian terurut dari resolusi tertinggi. */
+    private fun startVariant(vs: List<VideoVariant>): Int =
+        if (vs.isEmpty()) -1 else if (!lowTier) 0 else vs.indexOfFirst { it.height <= 1080 }.takeIf { it >= 0 } ?: 0
+
     @OptIn(UnstableApi::class)
-    private fun engine(): ExoPlayer = exo ?: ExoPlayer.Builder(app).build().also { e ->
+    private fun engine(): ExoPlayer = exo ?: ExoPlayer.Builder(
+        app,
+        // decoder hardware gagal (profil/ukuran tak didukung, umum di chip MediaTek) → otomatis coba decoder lain/perangkat lunak, bukan layar hitam
+        DefaultRenderersFactory(app).setEnableDecoderFallback(true),
+    ).setLoadControl(
+        // penyangga seimbang untuk RAM 3–6 GB: mulai cepat, tidak membengkak saat seek
+        DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 30_000, 1_500, 3_000).build(),
+    ).build().also { e ->
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().cap(auto = true).build()
         e.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
@@ -369,7 +398,7 @@ object PlayerHost {
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); syncAudio(null)
-        variantIndex = if (s.variants.isEmpty()) -1 else 0      // varian pertama = resolusi tertinggi
+        variantIndex = startVariant(s.variants)      // varian pertama = resolusi tertinggi (perangkat lowTier: tertinggi ≤1080p)
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
@@ -447,7 +476,7 @@ object PlayerHost {
         val item = builder.build()
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
-        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
         e.setMediaSource((if (url.startsWith("file:") || url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
         e.prepare()
@@ -694,6 +723,7 @@ object PlayerHost {
     fun setQuality(q: QualityOpt) {
         val e = exo ?: return
         val b = e.trackSelectionParameters.buildUpon()
+        b.cap(auto = q.height == 0)      // pilihan manual tidak terkena batas 1080p
         if (q.height == 0) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         else {
             val direct = e.currentTracks.groups.getOrNull(q.group)?.takeIf { it.type == C.TRACK_TYPE_VIDEO && q.track < it.length }
@@ -797,7 +827,7 @@ object PlayerHost {
             // daftar audio & subtitle tetap milik stream lama bila stream baru tak membawanya, supaya lembar Audio/CC tidak berubah isi
             val merged = ns.copy(audios = s.audios, subtitles = ns.subtitles.ifEmpty { s.subtitles })
             streams = streams.toMutableList().also { it[idx] = merged }
-            variantIndex = if (merged.variants.isEmpty()) -1 else merged.variants.indexOfFirst { prevHeight > 0 && it.height == prevHeight }.takeIf { it >= 0 } ?: 0
+            variantIndex = if (merged.variants.isEmpty()) -1 else merged.variants.indexOfFirst { prevHeight > 0 && it.height == prevHeight }.takeIf { it >= 0 } ?: startVariant(merged.variants)
             quality = variant?.height ?: 0
             audioExt = o.ext; audioPref = o.id; selectedAudioId = o.id
             pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label

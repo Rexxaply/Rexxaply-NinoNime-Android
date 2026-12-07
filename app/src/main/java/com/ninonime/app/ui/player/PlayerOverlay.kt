@@ -7,7 +7,9 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -54,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -226,10 +229,21 @@ fun PlayerOverlay() {
             // satu-satunya spinner: kotak ber-inset sama dengan kendali, jadi pusatnya konsentris dengan tombol Play/Pause; teks status
             // dilepas ke bawah pusat (offset) sehingga tidak menggeser lingkaran. Buffering biasa hanya di mode halaman/layar penuh ExoPlayer.
             val blocking = PlayerHost.busyBlocking
+            // menunggu server tanpa keterangan dari aksi lain: teks bertahap menurut lama menunggu (bergulir sendiri; berhenti saat tidak menunggu)
+            val waiting = PlayerHost.loading && PlayerHost.statusText == null && PlayerHost.error == null && !mini
+            var waitStage by remember { mutableIntStateOf(0) }
+            LaunchedEffect(waiting) {
+                waitStage = 0
+                if (waiting) { kotlinx.coroutines.delay(3_000); waitStage = 1; kotlinx.coroutines.delay(4_000); waitStage = 2 }
+            }
+            val waitText = if (waiting) when (waitStage) { 0 -> "Mencari server terbaik…"; 1 -> "Menghubungkan ke server…"; else -> "Masih mencari, mohon tunggu…" } else null
+            val statusLine = PlayerHost.statusText ?: waitText
             val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
             if ((blocking || buffering) && !pip) Box(Modifier.fillMaxSize().then(if (mini) Modifier else controlInsets(full)), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(if (blocking) 36.dp else 40.dp), color = Nn.Red, strokeWidth = 3.dp)
-                if (blocking) PlayerHost.statusText?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.offset(y = 36.dp)) }
+                if (blocking) Crossfade(statusLine, animationSpec = tween(180), label = "status", modifier = Modifier.offset(y = 36.dp)) { t ->
+                    if (t != null) Text(t, color = Nn.Mu, fontSize = 12.sp)
+                }
             }
         }
         if (!full && (mini || p > 0.35f)) MiniBar(
