@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -19,11 +18,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
@@ -43,7 +40,6 @@ import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.VideoVariant
-import com.ninonime.app.data.source.drama.StreamSessions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,6 +119,8 @@ object PlayerHost {
     private fun endEmbedLoading() { embedLoading = false; embedLoadJob?.cancel(); embedLoadJob = null }
     var buffering by mutableStateOf(false); private set
     var posMs by mutableLongStateOf(0L); private set
+    /** Posisi yang sudah tersangga (pre-download) di depan posisi putar, ms; untuk bilah buffer putih di seekbar. */
+    var bufMs by mutableLongStateOf(0L); private set
     /** Penanda Intro/Ending dari AniSkip untuk episode ini (null = belum ada / gagal; objek kosong = AniSkip tak punya datanya). */
     var skipTimes by mutableStateOf<SkipTimes?>(null); private set
     private var skipLoading by mutableStateOf(false)
@@ -197,31 +195,40 @@ object PlayerHost {
 
     val isEmbed get() = stream?.isEmbed == true
 
-    // ---- Clip: hanya stream Direct (bukan WEB, bukan HLS/DASH) atau file offline; tidak untuk 18+
+    // ---- Clip: stream Direct (MP4) atau HLS (termasuk master Pentos bertoken) dan file offline; bukan WEB/DASH, tidak untuk 18+
     var clipSrc by mutableStateOf<com.ninonime.app.data.clip.ClipSource?>(null); private set
     var clipStartMs by mutableLongStateOf(0L); private set
     var clipEndMs by mutableLongStateOf(0L); private set
     val canClip: Boolean get() {
         if (isLocal) return false
         val s = stream ?: return false
-        val u = s.url.substringBefore('?').lowercase()
-        return anime?.category != ContentCategory.MATURE && !s.isEmbed && durMs > 0 &&
-            !u.endsWith(".m3u8") && !u.endsWith(".mpd") && !s.url.contains(".m3u8", true)
+        val v = variant
+        val kind = com.ninonime.app.data.clip.ClipMath.kindOf(v?.url ?: s.url, v?.isHls ?: s.isHls)
+        return anime?.category != ContentCategory.MATURE && !s.isEmbed && durMs > 0 && kind != com.ninonime.app.data.clip.ClipMath.Kind.DASH
     }
-    /** Pause, lalu buka Editor Clip di sekitar posisi sekarang (15 detik sebelumnya; di awal video: 15 detik ke depan). */
+    /**
+     * Pause, lalu buka Editor Clip mulai TEPAT di menit saat tombol ditekan (`currentPosition`), panjang awal 15 dtk.
+     * Mendekati akhir video: awal digeser mundur supaya klip tidak melewati durasi. Media yang dipakai = varian yang sedang
+     * diputar (URL, header, penanda HLS), sehingga jaringannya sama dengan pemutar (header, cookie per host, token sesi).
+     */
     fun openClip() {
         val a = anime ?: return
         val s = stream ?: return
         if (!canClip) return
-        exo?.pause()
+        val e = exo
+        val p = (e?.currentPosition ?: posMs).coerceIn(0, durMs)
+        e?.pause()
         holdVideoForClip(true)      // lepas decoder video pemutar utama: Editor Clip butuh decoder keras sendiri (chipset MediaTek terbatas)
-        val p = posMs.coerceIn(0, durMs)
-        var st = (p - 15_000).coerceAtLeast(0)
-        var en = p
-        if (en - st < 3_000) en = (st + 15_000).coerceAtMost(durMs)
-        if (en - st < 3_000) st = (en - 3_000).coerceAtLeast(0)
+        val len = 15_000L.coerceAtMost(durMs)
+        var st = p
+        val en = (st + len).coerceAtMost(durMs)
+        if (en - st < len) st = (en - len).coerceAtLeast(0)
         clipStartMs = st; clipEndMs = en
-        clipSrc = com.ninonime.app.data.clip.ClipSource(s.url, s.headers, a.title, episode, durMs, a.category.name)
+        val v = variant
+        clipSrc = com.ninonime.app.data.clip.ClipSource(
+            v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, a.title, episode, durMs, a.category.name,
+            isHls = v?.isHls ?: s.isHls,
+        )
         Pip.update()      // selama editor Clip terbuka PiP otomatis dimatikan
     }
     fun closeClip() { clipSrc = null; holdVideoForClip(false); Pip.update() }
@@ -271,8 +278,9 @@ object PlayerHost {
         // decoder hardware gagal (profil/ukuran tak didukung, umum di chip MediaTek) → otomatis coba decoder lain/perangkat lunak, bukan layar hitam
         DefaultRenderersFactory(app).setEnableDecoderFallback(true),
     ).setLoadControl(
-        // penyangga seimbang untuk RAM 3–6 GB: mulai cepat, tidak membengkak saat seek
-        DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 30_000, 1_500, 3_000).build(),
+        // pre-download di depan posisi putar 30–60 dtk (tampak sebagai bilah buffer putih); mulai tetap cepat (1,5 dtk),
+        // batas ukuran bawaan DefaultLoadControl tetap berlaku sehingga RAM 3–6 GB tidak membengkak
+        DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 60_000, 1_500, 3_000).build(),
     ).build().also { e ->
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().cap(auto = true).build()
         e.addListener(object : Player.Listener {
@@ -321,7 +329,7 @@ object PlayerHost {
         sniffFallbackIdx = -1
         promoteTries = 0
         statusText = null
-        posMs = 0; durMs = 0; resetSkip()
+        posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
         // dan akan memakai resumeMs lama (0) bila diisi belakangan.
@@ -373,7 +381,7 @@ object PlayerHost {
         sniffFallbackIdx = -1
         promoteTries = 0
         statusText = null
-        posMs = 0; durMs = 0; resetSkip()
+        posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         resumeMs = LocalFolders.resumePos(app, v.uri)
         exo?.stop(); exo?.clearMediaItems()
         loading = false
@@ -457,31 +465,9 @@ object PlayerHost {
         url: String, headers: Map<String, String>, isHls: Boolean, subsIn: List<VideoSubtitle>,
         keep: Long, playWhenReady: Boolean,
     ) {
-        // Cookie tidak dipasang sebagai header bawaan semua permintaan: hanya ditempel ke host yang SAMA dengan URL media ini
-        // (varian/segmen di CDN lain tidak menerima cookie situs). Referer, Origin, dan token `t` tetap seperti sebelumnya.
-        val reqHeaders = headers.filterKeys { !it.equals("User-Agent", true) && !it.equals("Cookie", true) }
-        val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.value?.takeIf { it.isNotBlank() }
-        val cookieHost = cookie?.let { url.toHttpUrlOrNull()?.host }
-        // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (host master & CDN Pentos sekeluarga) dan memperbaruinya saat 401/403
-        val tokenInterceptor = StreamSessions.interceptorFor(url)
-        val playerClient = if (tokenInterceptor == null && cookieHost == null) SourceHttp.client else SourceHttp.client.newBuilder().apply {
-            if (cookie != null && cookieHost != null) addInterceptor { chain ->
-                val r = chain.request()
-                if (r.url.host.equals(cookieHost, true) && r.header("Cookie") == null) chain.proceed(r.newBuilder().header("Cookie", cookie).build())
-                else chain.proceed(r)
-            }
-            tokenInterceptor?.let { addInterceptor(it) }
-        }.build()
-        val ds = OkHttpDataSource.Factory(playerClient)
-            .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
-            .setDefaultRequestProperties(reqHeaders)
-        val builder = MediaItem.Builder().setUri(url).apply {
-            val u = url.substringBefore('?').substringBefore('#').lowercase()
-            when {
-                isHls || u.endsWith(".m3u8") || url.contains(".m3u8", ignoreCase = true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
-                u.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
-            }
-        }
+        // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,
+        // Referer/Origin tetap, token CDN Pentos ditempel/diperbarui interceptor sesi. Lihat [com.ninonime.app.data.source.MediaHttp].
+        val builder = com.ninonime.app.data.source.MediaHttp.itemBuilder(url, isHls)
         if (subsIn.isNotEmpty()) {
             val subs = subsIn.mapNotNull { sub ->
                 val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
@@ -500,7 +486,7 @@ object PlayerHost {
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
-        e.setMediaSource((if (url.startsWith("file:") || url.startsWith("content:")) DefaultMediaSourceFactory(app) else DefaultMediaSourceFactory(app).setDataSourceFactory(ds)).createMediaSource(item))
+        e.setMediaSource(com.ninonime.app.data.source.MediaHttp.mediaSourceFactory(app, url, headers).createMediaSource(item))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
         e.playWhenReady = playWhenReady
@@ -1020,7 +1006,7 @@ object PlayerHost {
         tickJob = scope.launch {
             var n = 0
             while (isActive) {
-                exo?.let { e -> posMs = e.currentPosition.coerceAtLeast(0); if (e.duration > 0) durMs = e.duration }
+                exo?.let { e -> posMs = e.currentPosition.coerceAtLeast(0); bufMs = e.bufferedPosition.coerceAtLeast(0); if (e.duration > 0) durMs = e.duration }
                 if (++n % 10 == 0 && playing) saveProgress()      // tiap ±5 detik selagi diputar
                 delay(500)
             }

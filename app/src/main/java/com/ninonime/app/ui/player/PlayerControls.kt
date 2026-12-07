@@ -370,7 +370,10 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
                 thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
                 track = { st ->
                     val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                    // bilah buffer putih transparan (pre-download di depan posisi putar), di antara latar dan progres merah
+                    val bf = com.ninonime.app.data.clip.ClipMath.bufferFrac(PlayerHost.bufMs, dur, f)
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(bf).fillMaxHeight().background(Color.White.copy(alpha = 0.45f)))
                         Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
                     }
                 },

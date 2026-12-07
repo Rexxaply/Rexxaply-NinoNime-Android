@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -63,18 +62,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.ninonime.app.data.clip.ClipExporter
 import com.ninonime.app.data.clip.ClipLayout
 import com.ninonime.app.data.clip.ClipSource
-import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.MediaHttp
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.theme.NnIcons
 import com.ninonime.app.ui.common.NnToast
@@ -113,6 +107,8 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
     var tab by remember { mutableIntStateOf(0) }          // 0 Potong · 1 Rasio · 2 Watermark
     var paused by remember { mutableStateOf(false) }
     var precise by remember { mutableStateOf(false) }     // bagian lipat "Atur Presisi"
+    // kendali pratinjau untuk timeline (live scrubbing); posisi awal = menit saat tombol Clip ditekan
+    val ctl = remember { PreviewCtl().also { it.posMs = startMs.coerceIn(0, dur) } }
 
     val aspect = safeAspect(when (ratioKey) {
         "9:16" -> 9f / 16f; "1:1" -> 1f; "4:5" -> 4f / 5f; "free" -> freeRatio
@@ -173,7 +169,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     src.url, src.headers, s, e, aspect, zoom, cx, cy, srcW, srcH, !exporting,
                     onSize = { w, h -> if (w > 0 && h > 0 && (w != srcW || h != srcH)) { srcW = w; srcH = h } },
                     onFrame = { z, x, y -> zoom = safeZoom(z); cx = safeUnit(x); cy = safeUnit(y) }, maxH = liveMaxH, paused = paused,
-                    onError = { m -> if (err == null) err = m },
+                    onError = { m -> if (err == null) err = m }, hls = src.isHls, ctl = ctl,
                 )
                 // tombol Play/Pause dikunci di tepi kiri; teks waktu mengisi sisanya dengan angka selebar sama,
                 // jadi ikon tidak bergeser walau menit/detik berganti
@@ -216,19 +212,8 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                             },
                             colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
                         )
-                        // trim bar merah mulai–selesai
-                        Label("Mulai – selesai (${fmtTime(wStart)} - ${fmtTime(wStart + win)})")
-                        RangeSlider(
-                            value = s.toFloat().coerceIn(wStart.toFloat(), (wStart + win).toFloat())..e.toFloat().coerceIn(wStart.toFloat(), (wStart + win).toFloat()),
-                            valueRange = wStart.toFloat()..(wStart + win).toFloat(), enabled = !exporting,
-                            onValueChange = { r ->
-                                var a = r.start.toLong(); var b = r.endInclusive.toLong()
-                                if (a != s) a = a.coerceAtMost(b - ClipExporter.MIN_MS).coerceAtLeast(b - ClipExporter.MAX_MS).coerceAtLeast(0)
-                                else b = b.coerceAtLeast(a + ClipExporter.MIN_MS).coerceAtMost(a + ClipExporter.MAX_MS).coerceAtMost(dur)
-                                setRange(a, b, follow = false)
-                            },
-                            colors = SliderDefaults.colors(thumbColor = Nn.Red, activeTrackColor = Nn.Red, inactiveTrackColor = Nn.S2),
-                        )
+                        // timeline trimmer: strip thumbnail, pegangan awal/akhir, playhead; pratinjau ikut di-seek saat diseret
+                        ClipTimeline(src, dur, s, e, wStart, win, !exporting, ctl, paused) { a, b -> setRange(a, b, follow = false) }
                         // durasi cepat
                         Label("Durasi cepat")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -432,7 +417,7 @@ private fun Stepper(title: String, enabled: Boolean, modifier: Modifier, minus: 
 internal fun FramedPlayer(
     url: String, headers: Map<String, String>, from: Long, to: Long, aspectIn: Float, zoomIn: Float, cxIn: Float, cyIn: Float,
     srcW: Int, srcH: Int, gestures: Boolean, onSize: (Int, Int) -> Unit, onFrame: (Float, Float, Float) -> Unit, maxH: Dp = 340.dp, paused: Boolean = false,
-    onError: (String) -> Unit = {},
+    onError: (String) -> Unit = {}, hls: Boolean = false, ctl: PreviewCtl? = null,
 ) {
     val density = LocalDensity.current
     // semua masukan disterilkan: tak pernah <= 0, NaN, atau tak hingga (slider rasio bebas bisa melaju cepat)
@@ -474,9 +459,9 @@ internal fun FramedPlayer(
                 val offX = ((0.5f - ccx) * with(density) { vw.toPx() }).let { if (it.isFinite()) it else 0f }
                 val offY = ((0.5f - ccy) * with(density) { vh.toPx() }).let { if (it.isFinite()) it else 0f }
                 Box(Modifier.requiredSize(baseW, baseH).graphicsLayer { scaleX = sc; scaleY = sc; translationX = offX; translationY = offY }) {
-                    LoopPlayer(url, headers, from, to, onSize, paused, stretch = true, onError = onError)
+                    LoopPlayer(url, headers, from, to, onSize, paused, stretch = true, onError = onError, hls = hls, ctl = ctl)
                 }
-            } else LoopPlayer(url, headers, from, to, onSize, paused, onError = onError)
+            } else LoopPlayer(url, headers, from, to, onSize, paused, onError = onError, hls = hls, ctl = ctl)
         }
     }
 }
@@ -492,35 +477,37 @@ internal fun Float.coerceInSafe(lo: Float, hi: Float): Float = if (lo.isNaN() ||
 /**
  * Pemutar pratinjau berulang di rentang [from]..[to] (ms); header asli ikut dibawa untuk stream Direct.
  * [stretch] = lapisan TextureView berukuran tetap yang meregang penuh (bingkai diatur lewat graphicsLayer di FramedPlayer);
- * selain itu PlayerView FIT (mis. hasil ekspor). Pembuatan decoder ditunda sebentar agar decoder pemutar utama sempat dilepas,
+ * selain itu TextureView FIT (mis. hasil ekspor). Pembuatan decoder ditunda sebentar agar decoder pemutar utama sempat dilepas,
  * dan semua kegagalan dilaporkan lewat [onError] tanpa melempar (tidak force close).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun LoopPlayer(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean = false, stretch: Boolean = false, onError: (String) -> Unit = {}) {
+internal fun LoopPlayer(
+    url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean = false, stretch: Boolean = false,
+    onError: (String) -> Unit = {}, hls: Boolean = false, ctl: PreviewCtl? = null,
+) {
     var go by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) { delay(350); go = true }       // beri waktu pemutar utama melepas decoder 1080p-nya (MediaTek hanya punya sedikit)
     if (!go) { Box(Modifier.fillMaxSize().background(Color.Black)); return }
-    LoopPlayerImpl(url, headers, from, to, onSize, paused, stretch, onError)
+    LoopPlayerImpl(url, headers, from, to, onSize, paused, stretch, onError, hls, ctl)
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun LoopPlayerImpl(url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean, stretch: Boolean, onError: (String) -> Unit) {
+private fun LoopPlayerImpl(
+    url: String, headers: Map<String, String>, from: Long, to: Long, onSize: (Int, Int) -> Unit, paused: Boolean, stretch: Boolean,
+    onError: (String) -> Unit, hls: Boolean, ctl: PreviewCtl?,
+) {
     val ctx = LocalContext.current
     val pausedS by rememberUpdatedState(paused)
     val onErrorS by rememberUpdatedState(onError)
     val onSizeS by rememberUpdatedState(onSize)
     val exo = remember(url) {
         runCatching {
-            val msf = if (!url.startsWith("http")) DefaultMediaSourceFactory(ctx) else {
-                val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
-                DefaultMediaSourceFactory(ctx).setDataSourceFactory(
-                    OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua).setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) }),
-                )
-            }
+            // jaringan & MIME sama persis dengan pemutar utama (Referer/Origin, Cookie per host, token sesi; HLS eksplisit)
+            val msf = MediaHttp.mediaSourceFactory(ctx, url, headers)
             ExoPlayer.Builder(ctx).setMediaSourceFactory(msf).build().apply {
-                setMediaItem(MediaItem.fromUri(url)); repeatMode = if (to <= 0L) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                setMediaItem(MediaHttp.itemBuilder(url, hls).build()); repeatMode = if (to <= 0L) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 if (from > 0) seekTo(from)
                 prepare(); playWhenReady = !paused
             }
@@ -553,14 +540,21 @@ private fun LoopPlayerImpl(url: String, headers: Map<String, String>, from: Long
         exo.addListener(l)
         onDispose { exo.removeListener(l); runCatching { exo.release() } }
     }
-    LaunchedEffect(paused, exo) { runCatching { if (paused) exo.pause() else if (active[0]) exo.play() } }
+    DisposableEffect(exo, ctl) {
+        ctl?.exo = exo
+        onDispose { ctl?.let { if (it.exo === exo) it.exo = null } }
+    }
+    LaunchedEffect(paused, exo) { runCatching { if (paused) exo.pause() else if (active[0] && ctl?.scrubbing != true) exo.play() } }
     if (to > 0L) {
-        LaunchedEffect(from, to) { runCatching { exo.seekTo(from) } }
+        // rentang berubah: kembali ke awal klip (kecuali sedang diseret: pratinjau mengikuti jari, bukan awal klip)
+        LaunchedEffect(from, to) { runCatching { if (ctl?.scrubbing != true) exo.seekTo(from) } }
         LaunchedEffect(exo, from, to) {
             while (true) {
                 delay(120)
                 runCatching {
                     val p = exo.currentPosition
+                    ctl?.let { it.posMs = p; it.bufMs = exo.bufferedPosition }
+                    if (ctl?.scrubbing == true) return@runCatching
                     if (p >= to || p < from - 800) exo.seekTo(from)
                     if (active[0] && !pausedS && !exo.isPlaying && exo.playbackState == Player.STATE_READY) exo.play()
                 }
@@ -571,9 +565,49 @@ private fun LoopPlayerImpl(url: String, headers: Map<String, String>, from: Long
         factory = { c -> android.view.TextureView(c).also { tv -> runCatching { exo.setVideoTextureView(tv) } } },
         onRelease = { tv -> runCatching { exo.clearVideoTextureView(tv) } },
         modifier = Modifier.fillMaxSize(),
-    ) else AndroidView(
-        factory = { c -> PlayerView(c).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; this.player = exo } },
-        onRelease = { v -> v.player = null },
-        modifier = Modifier.fillMaxSize(),
-    )
+    ) else {
+        // hasil ekspor: TextureView (bukan SurfaceView PlayerView) supaya frame langsung tampil di dalam Dialog;
+        // SurfaceView berada di bawah jendela Dialog yang berlatar penuh sehingga hitam sampai permukaannya dibuat ulang (mis. setelah Bagikan)
+        var ar by remember(exo) { mutableFloatStateOf(0f) }
+        DisposableEffect(exo) {
+            fun read(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) ar = v.width * v.pixelWidthHeightRatio / v.height }
+            read(exo.videoSize)
+            val l = object : Player.Listener { override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) = read(v) }
+            exo.addListener(l)
+            onDispose { exo.removeListener(l) }
+        }
+        LaunchedEffect(exo) { runCatching { if (to <= 0L) { exo.repeatMode = Player.REPEAT_MODE_ONE; if (!pausedS) exo.playWhenReady = true } } }
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = { c -> android.view.TextureView(c).also { tv -> runCatching { exo.setVideoTextureView(tv) } } },
+                onRelease = { tv -> runCatching { exo.clearVideoTextureView(tv) } },
+                modifier = if (ar.isFinite() && ar > 0f) Modifier.aspectRatio(ar) else Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/**
+ * Kendali pratinjau Clip untuk timeline: referensi ExoPlayer pratinjau, posisi & buffer terkini, dan mode seret (scrub).
+ * Selama [scrubbing] pengulangan rentang berhenti dan pratinjau mengikuti [seek] (live scrubbing).
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+class PreviewCtl {
+    internal var exo: ExoPlayer? = null
+    var posMs by mutableLongStateOf(0L)
+    var bufMs by mutableLongStateOf(0L)
+    var scrubbing by mutableStateOf(false)
+    private var lastSeek = Long.MIN_VALUE
+    fun beginScrub() { scrubbing = true; runCatching { exo?.pause() } }
+    fun seek(ms: Long) {
+        posMs = ms
+        if (ms == lastSeek) return
+        lastSeek = ms
+        runCatching { exo?.seekTo(ms) }
+    }
+    /** Lepas jari: lanjut dari [resumeAt] (tetap jeda bila pengguna menjeda). */
+    fun endScrub(resumeAt: Long, paused: Boolean) {
+        scrubbing = false; lastSeek = Long.MIN_VALUE
+        runCatching { exo?.let { it.seekTo(resumeAt); posMs = resumeAt; if (!paused) it.play() } }
+    }
 }
