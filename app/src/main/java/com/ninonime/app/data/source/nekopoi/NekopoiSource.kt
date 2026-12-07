@@ -44,7 +44,9 @@ object NekopoiSource : VideoSource {
     override val aliases = setOf("demo-mature")
 
     private const val ID_OFFSET = 1_400_000_000
-    private const val MAIN_URL = "https://nekopoi.care"
+    private const val DEFAULT_MAIN_URL = "https://nekopoi.care"
+    /** Domain dari Remote Config (`nekopoi_base_url`, tabel `app_remote_config`); bawaan di kode bila kosong / tidak valid. */
+    private val MAIN_URL: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("nekopoi_base_url", DEFAULT_MAIN_URL)
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
 
     private val HEADERS = mapOf("Accept-Language" to "id-ID,id;q=0.9")

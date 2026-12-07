@@ -16,7 +16,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object DramaConfig {
     /** Alamat dasar sumber drama, tanpa garis miring akhir. Kosong = mode contoh (mock). */
-    val BASE_URL: String = "https://z3.idlixku.com"
+    const val DEFAULT_BASE_URL = "https://z3.idlixku.com"
+
+    /** Alamat dasar yang berlaku: kunci `idlix_base_url` dari Remote Config bila valid, selain itu [DEFAULT_BASE_URL]. */
+    val BASE_URL: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("idlix_base_url", DEFAULT_BASE_URL)
 
     /**
      * Domain cadangan yang tetap dan menjawab 301 ke mirror yang sedang aktif (`idlixian.com` / `idlix.com`).
@@ -28,13 +31,24 @@ object DramaConfig {
     private val baseLock = Mutex()
     @Volatile private var baseCheckedAt = 0L
 
-    /** Alamat dasar yang sedang dipakai (hasil [ensureBase]); sama dengan [BASE_URL] sebelum pemeriksaan pertama. */
-    @Volatile var currentBase: String = BASE_URL
-        private set
+    @Volatile private var lastConfigured = DEFAULT_BASE_URL
+    @Volatile private var current = DEFAULT_BASE_URL
+
+    /**
+     * Alamat dasar yang sedang dipakai (hasil [ensureBase]); sama dengan [BASE_URL] sebelum pemeriksaan pertama.
+     * Bila Remote Config mengganti alamatnya, nilai ini langsung ikut dan deteksi alihan diulang.
+     */
+    val currentBase: String
+        get() {
+            val cfg = BASE_URL
+            if (cfg != lastConfigured) { lastConfigured = cfg; current = cfg; baseCheckedAt = 0L }
+            return current
+        }
 
     /** Perbarui [currentBase] dari redirect [BACKUP_HOSTS] (cache 30 menit). Selalu mengembalikan alamat yang dipakai. */
     suspend fun ensureBase(): String {
         if (BASE_URL.isBlank()) return BASE_URL
+        currentBase    // sinkronkan dengan Remote Config lebih dulu
         if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
         baseLock.withLock {
             if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
@@ -42,7 +56,7 @@ object DramaConfig {
             withTimeoutOrNull(5_000) {
                 for (host in BACKUP_HOSTS) {
                     val target = redirectTarget(host) ?: continue
-                    currentBase = target
+                    current = target
                     break
                 }
             }

@@ -18,12 +18,16 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import java.util.Locale
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Konfigurasi jarak jauh (tabel `app_config`, supabase/nn-remote-config.sql): domain tiap sumber (kunci `domains`) dan host iklan
  * tambahan untuk pemblokir WebView (kunci `ad_hosts`). Alur: hasil terakhir dibaca dari HP saat startup (langsung tersedia),
  * lalu diperbarui di latar belakang dengan batas waktu pendek, jadi tidak pernah menahan Beranda. Gagal / kosong → bawaan di kode.
+ *
+ * Lapis kedua: tabel `app_remote_config` (supabase/remote_config.sql; kunci datar `<sumber>_base_url`, nilai teks https) dibaca lewat
+ * [getUrl]. Domain dari panel (`domains`) menang atas kunci datar; kunci datar menang atas bawaan kode.
  *
  * Isolasi 18+: hanya sumber di [SOURCES] (tanpa Nekopoi) yang bisa diubah domainnya; `ad_hosts` hanya menambah blokir.
  */
@@ -41,13 +45,14 @@ object RemoteConfig {
     private const val PREF = "remote_config"
     private const val K_RAW = "raw"
     private const val K_AT = "at"
-    private const val FETCH_TIMEOUT_MS = 4_000L
+    private const val K_KV = "kv"
+    private const val FETCH_TIMEOUT_MS = 5_000L
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val HOST_RE = Regex("""^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$""")
 
     @Volatile private var prefs: SharedPreferences? = null
     @Volatile private var domains: Map<String, String> = emptyMap()
     @Volatile private var ads: List<String> = emptyList()
+    @Volatile private var kv: Map<String, String> = emptyMap()
     @Volatile var updatedAt: Long = 0L
         private set
 
@@ -57,8 +62,15 @@ object RemoteConfig {
         prefs = p
         updatedAt = p.getLong(K_AT, 0L)
         p.getString(K_RAW, null)?.let { runCatching { parse(json.parseToJsonElement(it)) } }
+        p.getString(K_KV, null)?.let { runCatching { kv = RemoteUrl.parseKv(json.parseToJsonElement(it)) } }
         applyToSources()
     }
+
+    /**
+     * Alamat `https://` untuk [key] (mis. `idlix_base_url`) dari `app_remote_config` (cache HP / hasil refresh terakhir), tanpa
+     * garis miring akhir. Nilai kosong / bukan https / host tidak wajar diabaikan → [fallback] (bawaan di kode). Tidak pernah melempar.
+     */
+    fun getUrl(key: String, fallback: String): String = RemoteUrl.pick(kv, key, fallback)
 
     /** Domain sumber [sourceId] dari config, atau [defaultUrl] bila tidak diatur / tidak valid. */
     fun domainFor(sourceId: String, defaultUrl: String): String = domains[sourceId] ?: defaultUrl
@@ -74,10 +86,21 @@ object RemoteConfig {
      * Mengembalikan null bila berhasil, atau pesan singkat bila gagal (cache lama tetap dipakai).
      */
     suspend fun refresh(): String? = withContext(Dispatchers.IO) {
-        val res = try {
-            withTimeoutOrNull(FETCH_TIMEOUT_MS) { Supa.rest("app_config?select=key,value") }
-        } catch (e: Exception) { return@withContext e.message ?: "Gagal memuat config." }
-        val arr = res as? JsonArray ?: return@withContext "Server tidak menjawab tepat waktu."
+        // dua tabel diambil bersamaan; gagal salah satu tidak membatalkan yang lain
+        val (res, flat) = coroutineScope {
+            val a = async { runCatching { withTimeoutOrNull(FETCH_TIMEOUT_MS) { Supa.rest("app_config?select=key,value") } } }
+            val b = async { runCatching { withTimeoutOrNull(FETCH_TIMEOUT_MS) { Supa.rest("app_remote_config?select=key,value") } } }
+            a.await() to b.await()
+        }
+        (flat.getOrNull() as? JsonArray)?.let { arr ->
+            kv = RemoteUrl.parseKv(arr)
+            prefs?.edit()?.putString(K_KV, arr.toString())?.apply()
+        }
+        val arr = res.getOrNull() as? JsonArray
+        if (arr == null) {
+            applyToSources()
+            return@withContext res.exceptionOrNull()?.message ?: "Server tidak menjawab tepat waktu."
+        }
         runCatching { parse(arr) }.onFailure { return@withContext "Isi config tidak valid." }
         updatedAt = System.currentTimeMillis()
         prefs?.edit()?.putString(K_RAW, arr.toString())?.putLong(K_AT, updatedAt)?.apply()
@@ -100,10 +123,11 @@ object RemoteConfig {
     /** Terapkan domain ke tiap sumber; domain yang dihapus dari config kembali ke bawaan. */
     private fun applyToSources() {
         val d = domains
-        SamehadakuSource.useBaseUrl(d["samehadaku"].orEmpty())
-        KuronimeSource.useBaseUrl(d["kuronime"].orEmpty())
-        AnichinSource.useBaseUrl(d["anichin"].orEmpty())
-        AnimasuSource.useBaseUrl(d["animasu"].orEmpty())
+        fun pick(id: String) = d[id] ?: kv["${id}_base_url"].orEmpty()
+        SamehadakuSource.useBaseUrl(pick("samehadaku"))
+        KuronimeSource.useBaseUrl(pick("kuronime"))
+        AnichinSource.useBaseUrl(pick("anichin"))
+        AnimasuSource.useBaseUrl(pick("animasu"))
     }
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {
@@ -127,16 +151,8 @@ object RemoteConfig {
     }
 
     /** `https://host[/jalur]` tanpa garis miring penutup; selain itu null. */
-    fun normalizeUrl(raw: String): String? {
-        val u = raw.trim().trimEnd('/')
-        if (!u.startsWith("https://", true) || u.any { it.isWhitespace() }) return null
-        val host = u.substring(8).substringBefore('/').substringBefore(':').lowercase(Locale.ROOT)
-        return if (HOST_RE.matches(host)) "https://" + u.substring(8) else null
-    }
+    fun normalizeUrl(raw: String): String? = RemoteUrl.normalize(raw)
 
     /** Host iklan: buang skema/jalur, huruf kecil; harus berbentuk nama domain. */
-    fun normalizeHost(raw: String): String? {
-        val h = raw.trim().lowercase(Locale.ROOT).removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':').trim('.')
-        return h.takeIf { HOST_RE.matches(it) }
-    }
+    fun normalizeHost(raw: String): String? = RemoteUrl.host(raw)
 }

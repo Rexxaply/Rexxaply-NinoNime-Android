@@ -51,11 +51,14 @@ internal object MovieBoxFetch {
     /** Nama server yang tampil di pemutar; semua varian resolusi digabung jadi satu baris ini. */
     const val SERVER_NAME = "NinoNime 1"
 
-    private const val API = "https://h5-api.aoneroom.com/wefeed-h5api-bff"
-    private const val WEB = "https://officialmoviebox.com"
-    private const val HOST = "officialmoviebox.com"
-    private const val HOME = "$API/home?host=$HOST"
-    private const val PLAY = "$WEB/wefeed-h5api-bff/subject/play"
+    // Domain dari Remote Config (`moviebox_api_url`, `moviebox_base_url`); bawaan di kode bila kosong / tidak valid.
+    private const val DEFAULT_API = "https://h5-api.aoneroom.com/wefeed-h5api-bff"
+    private const val DEFAULT_WEB = "https://officialmoviebox.com"
+    private val API: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_api_url", DEFAULT_API)
+    private val WEB: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_base_url", DEFAULT_WEB)
+    private val HOST: String get() = WEB.removePrefix("https://").substringBefore('/')
+    private val HOME: String get() = "$API/home?host=$HOST"
+    private val PLAY: String get() = "$WEB/wefeed-h5api-bff/subject/play"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
