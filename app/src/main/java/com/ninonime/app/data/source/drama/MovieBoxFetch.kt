@@ -252,11 +252,12 @@ internal object MovieBoxFetch {
         streamsCache.get(key)?.let { return it }
         if (negative.get(key) != null) return emptyList()
         val info = runCatching { cached(o.parentPath) }.getOrNull() ?: return emptyList()
-        if (MovieBoxMatch.episodeOf(info.seasons, o.season, o.no, o.movie) == null) {
+        val pair = pairOf(o, info)
+        if (pair == null) {
             negative.put(key, Unit)
             return emptyList()
         }
-        val out = play(o, info)
+        val out = play(o.copy(season = pair.first, no = pair.second), info)
         if (out.isEmpty()) negative.put(key, Unit) else streamsCache.put(key, out)
         return out
     }
@@ -290,8 +291,10 @@ internal object MovieBoxFetch {
         // entri cari bisa "hasResource" tapi play kosong (belum diunggah): coba beberapa kandidat teratas, bukan menyerah
         for ((_, hit) in ranked.take(4)) {
             val info = runCatching { cached(hit.detailPath) }.getOrNull() ?: continue
-            val pair = MovieBoxMatch.episodeOf(info.seasons, season, no, movie) ?: continue
-            val owned = Owned(hit.detailPath, info.sid, hit.detailPath, info.sid, pair.first, pair.second, movie)
+            // MovieBox kadang menyimpan film/unggahan satu berkas tanpa grid episode (seasons kosong) walau IDLIX menyebutnya seri
+            val movieLike = movie || info.seasons.isEmpty()
+            val pair = MovieBoxMatch.episodeOf(info.seasons, season, no, movieLike) ?: continue
+            val owned = Owned(hit.detailPath, info.sid, hit.detailPath, info.sid, pair.first, pair.second, movieLike)
             val out = withTimeoutOrNull(6_000) { runCatching { play(owned, info) }.getOrNull() }.orEmpty()
             if (out.isNotEmpty()) {
                 streamsCache.put(ck, out)
@@ -303,32 +306,60 @@ internal object MovieBoxFetch {
     }
 
     private suspend fun play(o: Owned, info: CachedDetail): List<VideoStream> {
-        // entri katalog bisa berupa versi dub (mis. "[Indonesian]"): stream bawaan diambil dari audio original di dubs[]
+        // entri katalog bisa berupa versi dub (mis. "[Indonesian]"): stream bawaan diambil dari audio original di dubs[];
+        // bila subject original ternyata kosong, ulangi dengan subject/path yang benar-benar diklik pengguna.
         val src = originalEntry(o, info) ?: o
-        val data = call(
-            "$PLAY?subjectId=${enc(src.sid)}&se=${src.season}&ep=${src.no}&detailPath=${enc(src.path)}&streamSignType=1",
-            auth = false, referer = watchUrl(src), post = null,
-        )?.obj("data") ?: return emptyList()
-        if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) return emptyList()
-
-        val watch = watchUrl(src)
-        // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS hanya dipakai bila MP4 tidak ada
-        val mp4 = media(data.arr("streams"), watch, isHls = false)
-        val variants = if (mp4.isNotEmpty()) mp4 else media(data.arr("hls"), watch, isHls = true)
-        val top = variants.firstOrNull() ?: return emptyList()
-
-        val captions = caption(
-            data.arr("streams")?.firstOrNull { (it as? JsonObject)?.str("id") != null } ?: data.arr("hls")?.firstOrNull(),
-            src, watch,
-        )
-        val audio = audioOptions(src, info)
-        return listOf(
-            VideoStream(
-                serverName = SERVER_NAME, quality = top.quality, url = top.url, headers = top.headers,
-                isEmbed = false, isHls = top.isHls, subtitles = captions, audios = audio, variants = variants,
-            ),
-        )
+        playOnce(src, info)?.let { return it }
+        if (src != o) playOnce(o, info)?.let { return it }
+        return emptyList()
     }
+
+    /**
+     * Satu subject MovieBox: coba pasangan (season, episode) berurutan sampai ada stream. MovieBox tidak konsisten menaruh
+     * film di `se=0&ep=0` atau `se=1&ep=1` (pasangan yang salah → `hasResource=false` walau di web bisa diputar).
+     */
+    private suspend fun playOnce(o: Owned, info: CachedDetail): List<VideoStream>? {
+        for ((se, ep) in playPairs(o, info)) {
+            val at = o.copy(season = se, no = ep)
+            val watch = watchUrl(at)
+            val data = call(
+                "$PLAY?subjectId=${enc(at.sid)}&se=$se&ep=$ep&detailPath=${enc(at.path)}&streamSignType=1",
+                auth = false, referer = watch, post = null,
+            )?.obj("data") ?: continue
+            if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) continue
+
+            // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS/DASH hanya dipakai bila MP4 tidak ada
+            val mp4 = media(data.arr("streams"), watch, isHls = false)
+            val hls = media(data.arr("hls"), watch, isHls = true)
+            val variants = if (mp4.isNotEmpty()) mp4 else if (hls.isNotEmpty()) hls else media(data.arr("dash"), watch, isHls = false)
+            val top = variants.firstOrNull() ?: continue
+
+            val captions = caption(
+                data.arr("streams")?.firstOrNull { (it as? JsonObject)?.str("id") != null }
+                    ?: data.arr("hls")?.firstOrNull() ?: data.arr("dash")?.firstOrNull(),
+                at, watch,
+            )
+            return listOf(
+                VideoStream(
+                    serverName = SERVER_NAME, quality = top.quality, url = top.url, headers = top.headers,
+                    isEmbed = false, isHls = top.isHls, subtitles = captions, audios = audioOptions(at, info), variants = variants,
+                ),
+            )
+        }
+        return null
+    }
+
+    /**
+     * Pasangan (season, episode) yang dicoba: yang diminta lebih dulu, lalu `0/0` dan `1/1` untuk konten film atau unggahan
+     * satu berkas (tanpa grid episode). Seri memakai pasangan yang diminta saja supaya tidak memutar episode lain.
+     */
+    private fun playPairs(o: Owned, info: CachedDetail): List<Pair<Int, Int>> =
+        if (o.movie || info.seasons.isEmpty()) listOf(o.season to o.no, 0 to 0, 1 to 1).distinct()
+        else listOf(o.season to o.no)
+
+    /** Pasangan valid untuk entri ini; konten tanpa grid episode (film/unggahan satu berkas) selalu `0/0`. */
+    private fun pairOf(o: Owned, info: CachedDetail): Pair<Int, Int>? =
+        MovieBoxMatch.episodeOf(info.seasons, o.season, o.no, o.movie || info.seasons.isEmpty())
 
     /**
      * Bila entri yang dibuka bukan audio original (mis. judul "[Indonesian]"), pakai subject/path entri `original == true`
@@ -343,34 +374,45 @@ internal object MovieBoxFetch {
     }
 
     /**
-     * Varian resolusi dari `streams[]`/`hls[]`: satu entri per resolusi (h264 diutamakan), maksimal 4, tertinggi dulu.
-     * Entri pertama = resolusi tertinggi yang diputar sebagai bawaan.
+     * Varian resolusi dari `streams[]`/`hls[]`/`dash[]`: satu entri per resolusi (h264 diutamakan), maksimal 4, tertinggi
+     * dulu. `resolutions` pada DASH berupa daftar ("1080,720,480") → dipakai angka pertama. Entri pertama = bawaan.
      */
     private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoVariant> {
         val rows = (arr ?: return emptyList()).mapNotNull { it as? JsonObject }
             .filter { it.bool("vipLocked") != true }
             .mapNotNull { o ->
-                val url = o.str("url")?.takeIf { it.startsWith("https://", true) } ?: return@mapNotNull null
-                val res = o.str("resolutions")?.filter { it.isDigit() }?.toIntOrNull() ?: 0
-                o to (url to res)
+                val url = o.str("url")?.let(::streamUrl) ?: return@mapNotNull null
+                val res = o.str("resolutions")?.substringBefore(',')?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+                Triple(o, url, res)
             }
-            .groupBy { it.second.second }
-            .mapNotNull { (res, same) -> (same.firstOrNull { it.first.str("codecName") != "hevc" } ?: same.first()).first to res }
+            .groupBy { it.third }
+            .mapNotNull { (res, same) -> (same.firstOrNull { it.first.str("codecName") != "hevc" } ?: same.first()) to res }
             .sortedByDescending { it.second }
             .take(4)
-        return rows.map { (o, res) ->
+        return rows.map { (row, res) ->
             val headers = buildMap {
                 putAll(baseHeaders(watch))
                 put("Accept", "*/*")
                 put("Accept-Language", "en-US,en;q=0.9,id;q=0.8")
                 put("Origin", WEB)
-                val tokenValue = o.str("signCookie")
-                if (!tokenValue.isNullOrBlank()) put(o.str("signHeaderKey") ?: "X-MB-Token", tokenValue)
+                val tokenValue = row.first.str("signCookie")
+                if (!tokenValue.isNullOrBlank()) put(row.first.str("signHeaderKey") ?: "X-MB-Token", tokenValue)
             }
             VideoVariant(
                 quality = if (res > 0) "${res}p" else "Auto", height = res,
-                url = o.str("url").orEmpty(), isHls = isHls, headers = headers,
+                url = row.second, isHls = isHls, headers = headers,
             )
+        }
+    }
+
+    /** URL stream dari API: `https://…`, atau protokol relatif `//host/…` (dipakai unggahan user) → https. */
+    private fun streamUrl(raw: String): String? {
+        val u = raw.trim()
+        return when {
+            u.startsWith("https://", true) -> u
+            u.startsWith("//") -> "https:$u"
+            u.startsWith("http://", true) -> u
+            else -> null
         }
     }
 
