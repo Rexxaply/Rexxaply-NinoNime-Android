@@ -33,4 +33,14 @@ class DramaCountryTest {
         for (bad in listOf("", "K", "KOR", "K1", "K&", "../")) assertNull(DramaCountries.clean(bad), bad)
         assertFalse(DramaCountries.clean("KR&sort=x") != null)
     }
+
+    @Test fun movieBoxNameOnlyForKnownCountries() {
+        assertEquals("Indonesia", DramaCountries.movieBoxName("ID"))
+        assertEquals("Korea", DramaCountries.movieBoxName(" kr "))
+        assertEquals("United States", DramaCountries.movieBoxName("US"))
+        assertEquals("Thailand", DramaCountries.movieBoxName("th"))
+        assertNull(DramaCountries.movieBoxName("ZZ"))
+        assertNull(DramaCountries.movieBoxName("K1"))
+        assertTrue(DramaCountries.ALL.all { DramaCountries.movieBoxName(it.code) != null })
+    }
 }

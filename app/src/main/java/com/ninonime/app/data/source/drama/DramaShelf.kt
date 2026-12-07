@@ -35,6 +35,18 @@ object DramaCountries {
     /** Kode ISO-2 valid (dua huruf) dalam huruf besar, atau null. Penjaga sebelum kode masuk ke alamat permintaan. */
     fun clean(code: String): String? = code.trim().uppercase().takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
 
+    /**
+     * Nama negara yang dipakai filter `country=` MovieBox (`/subject/filter`), mis. `ID` → "Indonesia".
+     * null = kode tak didukung MovieBox (pemanggilan filter dilewati). Diuji `jvm-tests`.
+     */
+    fun movieBoxName(code: String): String? = MOVIEBOX_NAMES[clean(code)]
+
+    /** Hanya negara di [ALL] yang punya nama MovieBox; sengaja tanpa Taiwan/Hong Kong (filternya kosong). */
+    private val MOVIEBOX_NAMES = mapOf(
+        "ID" to "Indonesia", "KR" to "Korea", "JP" to "Japan", "US" to "United States",
+        "IN" to "India", "CN" to "China", "TH" to "Thailand",
+    )
+
     /** Emoji bendera dari kode ISO-2 (dua huruf "regional indicator"); kosong bila kode tidak valid. */
     fun flagOf(code: String): String {
         val c = clean(code) ?: return ""

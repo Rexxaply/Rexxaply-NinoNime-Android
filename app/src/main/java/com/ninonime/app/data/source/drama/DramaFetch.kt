@@ -150,13 +150,26 @@ internal object DramaFetch {
 
     /**
      * Daftar film & drama per negara asal (filter `country=` di `/api/browse`, sama dengan rak Top Jepang/Korea), terpopuler dulu.
+     *
+     * IDLIX tidak punya katalog untuk semua negara (mis. `ID`/Indonesia kosong). Bila halaman dari IDLIX kosong, daftar diambil
+     * dari katalog MovieBox untuk negara yang sama ([MovieBoxFetch.countryPage]) — item tetap ber-`sourceKey` MovieBox sehingga
+     * detail & pemutarannya memakai alur MovieBox biasa.
+     *
      * @param code kode ISO-2 (mis. "KR"); kode tidak valid ditolak sebelum permintaan dikirim.
      * @param page nomor halaman mulai 1 (paginasi dari sumber, sama dengan genre).
      */
     suspend fun byCountry(code: String, page: Int): AnimePage {
         val c = DramaCountries.clean(code) ?: throw ApiError("Negara tidak dikenal.")
         val p = page.coerceAtLeast(1)
-        return DramaParse.list(get("/api/browse?page=$p&limit=36&sort=popular&country=$c"))
+        val idlix = runCatching { DramaParse.list(get("/api/browse?page=$p&limit=36&sort=popular&country=$c")) }
+        val idlixPage = idlix.getOrNull()
+        if (idlixPage != null && idlixPage.items.isNotEmpty()) return idlixPage
+        // MovieBox tidak boleh menahan tampilan bila lambat; galatnya tidak menggagalkan halaman IDLIX yang memang kosong
+        val movieBox = withTimeoutOrNull(7_000) {
+            runCatching { MovieBoxFetch.countryPage(c, p) }.getOrNull()
+        }
+        if (movieBox != null && movieBox.items.isNotEmpty()) return movieBox
+        return idlixPage ?: throw (idlix.exceptionOrNull() ?: ApiError("Gagal memuat data drama."))
     }
 
     /**

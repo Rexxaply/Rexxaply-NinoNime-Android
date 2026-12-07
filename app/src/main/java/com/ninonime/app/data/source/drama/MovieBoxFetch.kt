@@ -16,8 +16,10 @@ import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.VideoVariant
 import com.ninonime.app.data.source.stableId
 import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -148,6 +150,57 @@ internal object MovieBoxFetch {
     }
 
     suspend fun detail(detailPath: String): ContentDetail = cached(detailPath).detail
+
+    private val curatedCache = GenreLogic.TtlLru<String, List<Anime>>(8, 30 * 60 * 1000L)
+
+    /**
+     * Katalog MovieBox per negara asal, fallback saat filter negara sumber utama kosong. MovieBox tidak punya halaman negara
+     * yang bersih: `/subject/filter` mencampur film unggahan, musik, dan olahraga, sedangkan bagian kurasi "Trending <negara>"
+     * ada di `/tab-operating`. Halaman 1 = kurasi negara itu lebih dulu, lalu daftar berperingkat; halaman berikutnya urut
+     * peringkat (stabil) supaya paginasi tidak melompat-lompat.
+     *
+     * @param code kode ISO-2 (mis. "ID"); kode tanpa nama MovieBox → halaman kosong.
+     * @param page nomor halaman mulai 1.
+     */
+    suspend fun countryPage(code: String, page: Int): AnimePage = withContext(Dispatchers.IO) {
+        val name = DramaCountries.movieBoxName(code) ?: return@withContext AnimePage(emptyList(), false)
+        val p = page.coerceAtLeast(1)
+        val out = ArrayList<Anime>()
+        val seen = HashSet<String>()
+        fun add(list: List<Anime>) {
+            list.forEach { a ->
+                val k = MovieBoxMatch.norm(a.title)
+                if (k.isEmpty() || seen.add(k)) out += a
+            }
+        }
+        if (p == 1) add(curatedFor(name))
+        val body = buildJsonObject {
+            put("page", p); put("perPage", 50); put("classify", "All"); put("country", name)
+            put("genre", "All"); put("sort", "Rating"); put("year", "All"); put("tabId", 2)
+        }.toString()
+        // JSON /tab-operating cukup besar; parsing & parsing filter di IO supaya tidak membebani utas utama
+        val data = api("/subject/filter", body)?.obj("data") ?: return@withContext AnimePage(out, false)
+        // hanya film (subjectType 1) & seri (2) dengan negara yang benar-benar cocok; musik/olahraga/dub/18+ dibuang
+        val cards = (data.arr("items") ?: emptyList()).mapNotNull { it as? JsonObject }
+            .filter { it.str("countryName").equals(name, true) && (it.int("subjectType") ?: 0) in 1..2 && it.bool("isPornographic") != true }
+            .mapNotNull { card(it) }
+            .let { list -> MovieBoxMatch.cleanIndices(list.map { it.title }).map { list[it] } }
+        add(cards)
+        AnimePage(out, data.obj("pager")?.bool("hasMore") == true)
+    }
+
+    /** Kartu kurasi MovieBox untuk satu negara ("Trending <negara>", "Indonesian Horror", dll.), di-cache 30 menit. */
+    private suspend fun curatedFor(name: String): List<Anime> {
+        curatedCache.get(name)?.let { return it }
+        val data = api("/tab-operating?tabId=2&host=$HOST")?.obj("data") ?: return emptyList()
+        val cards = (data.arr("operatingList") ?: emptyList()).mapNotNull { it as? JsonObject }
+            .flatMap { s -> (s.arr("subjects") ?: emptyList()).mapNotNull { e -> e as? JsonObject } }
+            .filter { it.str("countryName").equals(name, true) && (it.int("subjectType") ?: 0) in 1..2 && it.bool("isPornographic") != true }
+            .mapNotNull { card(it) }
+            .let { list -> MovieBoxMatch.cleanIndices(list.map { it.title }).map { list[it] } }
+        if (cards.isNotEmpty()) curatedCache.put(name, cards)
+        return cards
+    }
 
     private suspend fun cached(detailPath: String): CachedDetail {
         details.get(detailPath)?.let { return it }
