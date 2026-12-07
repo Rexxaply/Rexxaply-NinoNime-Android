@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -456,10 +457,21 @@ object PlayerHost {
         url: String, headers: Map<String, String>, isHls: Boolean, subsIn: List<VideoSubtitle>,
         keep: Long, playWhenReady: Boolean,
     ) {
-        val reqHeaders = headers.filterKeys { !it.equals("User-Agent", true) }
-        // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (semua host) dan memperbaruinya saat 401/403
-        val playerClient = StreamSessions.interceptorFor(url)
-            ?.let { SourceHttp.client.newBuilder().addInterceptor(it).build() } ?: SourceHttp.client
+        // Cookie tidak dipasang sebagai header bawaan semua permintaan: hanya ditempel ke host yang SAMA dengan URL media ini
+        // (varian/segmen di CDN lain tidak menerima cookie situs). Referer, Origin, dan token `t` tetap seperti sebelumnya.
+        val reqHeaders = headers.filterKeys { !it.equals("User-Agent", true) && !it.equals("Cookie", true) }
+        val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.value?.takeIf { it.isNotBlank() }
+        val cookieHost = cookie?.let { url.toHttpUrlOrNull()?.host }
+        // token CDN Pentos: interceptor menempelkan `t` ke varian/segmen (host master & CDN Pentos sekeluarga) dan memperbaruinya saat 401/403
+        val tokenInterceptor = StreamSessions.interceptorFor(url)
+        val playerClient = if (tokenInterceptor == null && cookieHost == null) SourceHttp.client else SourceHttp.client.newBuilder().apply {
+            if (cookie != null && cookieHost != null) addInterceptor { chain ->
+                val r = chain.request()
+                if (r.url.host.equals(cookieHost, true) && r.header("Cookie") == null) chain.proceed(r.newBuilder().header("Cookie", cookie).build())
+                else chain.proceed(r)
+            }
+            tokenInterceptor?.let { addInterceptor(it) }
+        }.build()
         val ds = OkHttpDataSource.Factory(playerClient)
             .setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
             .setDefaultRequestProperties(reqHeaders)

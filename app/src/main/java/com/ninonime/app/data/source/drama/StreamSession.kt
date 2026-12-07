@@ -35,6 +35,8 @@ internal class StreamSession(
     val cookie: String?,
 ) {
     val pathPrefix: String = masterUrl.encodedPath.substringBeforeLast("/") + "/"
+    /** Host master: token hanya ditempel ke host ini atau CDN Pentos sekeluarga ([StreamScope.sameCdn]). */
+    val host: String = masterUrl.host
     val createdAt: Long = System.currentTimeMillis()
 
     @Volatile var query: String = masterUrl.encodedQuery.orEmpty()
@@ -49,8 +51,8 @@ internal class StreamSession(
             return Regex("""/\.(\d{9,11})-""").find(t)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE
         }
 
-    /** Permintaan di bawah direktori master (token terikat jalur, bisa di host mana pun). */
-    fun covers(url: HttpUrl): Boolean = url.encodedPath.startsWith(pathPrefix)
+    /** Permintaan di bawah direktori master, di host master atau CDN Pentos sekeluarga (bukan host sembarang). */
+    fun covers(url: HttpUrl): Boolean = StreamScope.covers(host, pathPrefix, url.host, url.encodedPath)
 
     /** Salinan [request] dengan parameter query master ditambahkan; `t` lama diganti bila berbeda (token kedaluwarsa). */
     fun sign(request: Request, withQuery: String): Request {
@@ -93,25 +95,28 @@ internal object StreamSessions {
         cookie: String?,
     ) {
         val url = master.toHttpUrlOrNull() ?: return
+        // hanya master https bertoken di bawah `/v/…/` (pola Pentos); selain itu tidak didaftarkan sama sekali
+        if (!url.isHttps) return
         // tanpa `t` tidak ada token untuk ditempel / diperbarui
         if (url.queryParameter("t").isNullOrBlank()) return
+        val prefix = StreamScope.prefixOf(url.encodedPath) ?: return
+        val redeem = StreamScope.safeRedeem(redeemUrl, idlixHosts())
         if (sessions.size >= MAX_SESSIONS) prune()
         // satu video = satu sesi: entri lama (URL master versi bare/berbeda query) diperbarui, bukan diduplikasi
-        val prefix = url.encodedPath.substringBeforeLast("/") + "/"
-        val existing = sessions.values.firstOrNull { it.pathPrefix == prefix }
+        val existing = sessions.values.firstOrNull { it.pathPrefix == prefix && StreamScope.sameCdn(it.host, url.host) }
         if (existing != null) {
             val incoming = url.encodedQuery.orEmpty()
             val incomingExpiry = expiryOf(incoming)
             synchronized(existing) {
                 claim?.let { existing.claim = it }
-                redeemUrl?.let { existing.redeemUrl = it }
+                redeem?.let { existing.redeemUrl = it }
                 renewalToken?.let { existing.renewalToken = it }
                 progressToken?.let { existing.progressToken = it }
                 if (incomingExpiry >= existing.expiresAt) existing.query = incoming   // token lebih lama tidak menimpa yang segar
             }
             return
         }
-        sessions[master] = StreamSession(url, claim, redeemUrl, renewalToken, progressToken, userAgent, cookie)
+        sessions[master] = StreamSession(url, claim, redeem, renewalToken, progressToken, userAgent, cookie)
     }
 
     /** Kedaluwarsa dari query token (`t=…/.<expiry>-<sig>`), [Long.MAX_VALUE] bila tak terbaca. */
@@ -135,8 +140,12 @@ internal object StreamSessions {
 
     private fun find(url: String): StreamSession? {
         val u = url.toHttpUrlOrNull() ?: return null
-        return sessions.values.firstOrNull { u.encodedPath.startsWith(it.pathPrefix) }
+        return sessions.values.firstOrNull { it.covers(u) }
     }
+
+    /** Host IDLIX yang sedang aktif (untuk menyaring `redeemUrl` absolut). */
+    private fun idlixHosts(): List<String> =
+        listOfNotNull(DramaConfig.currentBase.toHttpUrlOrNull()?.host)
 
     private fun prune() {
         val cutoff = System.currentTimeMillis() - 3 * 60 * 60 * 1000L
@@ -191,12 +200,12 @@ internal object StreamSessions {
         session.claim = claim
         obj.str("renewalToken")?.let { session.renewalToken = it }
         obj.str("progressToken")?.let { session.progressToken = it }
-        obj.str("redeemUrl")?.let { session.redeemUrl = it }
+        StreamScope.safeRedeem(obj.str("redeemUrl"), idlixHosts())?.let { session.redeemUrl = it }
         return postRedeem(session, claim, base)
     }
 
     private suspend fun postRedeem(session: StreamSession, claim: String, base: String): String? {
-        val raw = session.redeemUrl.orEmpty()
+        val raw = StreamScope.safeRedeem(session.redeemUrl, idlixHosts()).orEmpty()
         val external = raw.startsWith("http", ignoreCase = true)
         val url = when {
             external -> raw

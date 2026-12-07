@@ -83,6 +83,16 @@ object RemoteConfig {
         return panel ?: RemoteUrl.pick(kv, key, fallback)
     }
 
+    /**
+     * true bila [key] (mis. `idlix_base_url`) diisi eksplisit dengan alamat valid, di panel (`app_config.domains`, khusus Drama)
+     * atau di `app_remote_config`. Dipakai sumber untuk mematikan deteksi pindah domain otomatis (domain "dipaku" config).
+     */
+    fun hasUrl(key: String): Boolean {
+        val id = key.removeSuffix("_base_url")
+        if (id != key && id in DRAMA && domains[id] != null) return true
+        return kv[key] != null
+    }
+
     /** Domain sumber [sourceId] dari config, atau [defaultUrl] bila tidak diatur / tidak valid. */
     fun domainFor(sourceId: String, defaultUrl: String): String = domains[sourceId] ?: defaultUrl
 

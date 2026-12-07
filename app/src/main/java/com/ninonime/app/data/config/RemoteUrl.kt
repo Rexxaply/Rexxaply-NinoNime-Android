@@ -14,15 +14,25 @@ import java.util.Locale
 object RemoteUrl {
     private val HOST_RE = Regex("""^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$""")
 
-    /** `https://host[:port][/jalur]` tanpa garis miring penutup; selain itu (http, tanpa host, spasi, host aneh) null. */
+    /**
+     * `https://host[/jalur]` tanpa garis miring penutup; selain itu null. Ditolak: skema lain, spasi, userinfo/query/fragmen,
+     * host bukan nama domain (termasuk IP literal IPv4/IPv6, mis. `127.0.0.1`, `[::1]`), dan port selain 443 (`:443` dibuang).
+     */
     fun normalize(raw: String): String? {
         val u = raw.trim().trimEnd('/')
         if (!u.startsWith("https://", true) || u.any { it.isWhitespace() }) return null
         val rest = u.substring(8)
-        if (rest.contains('@') || rest.contains('?') || rest.contains('#')) return null
-        val host = rest.substringBefore('/').substringBefore(':').lowercase(Locale.ROOT)
-        return if (HOST_RE.matches(host)) "https://$rest" else null
+        if (rest.contains('@') || rest.contains('?') || rest.contains('#') || rest.contains('\\') || rest.contains('[')) return null
+        val authority = rest.substringBefore('/')
+        val path = rest.substring(authority.length)
+        val host = authority.substringBefore(':').lowercase(Locale.ROOT)
+        if (authority.contains(':') && authority.substringAfter(':') != "443") return null
+        if (!HOST_RE.matches(host) || isIpLike(host)) return null
+        return "https://$host$path"
     }
+
+    /** Label terakhir (TLD) berupa angka = alamat IP / bentuk numerik, bukan nama domain. */
+    private fun isIpLike(host: String): Boolean = host.substringAfterLast('.').all { it.isDigit() }
 
     /** Hanya nama domain (tanpa skema/jalur), huruf kecil; null bila bukan nama domain yang wajar. */
     fun host(raw: String): String? {

@@ -23,6 +23,7 @@ import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.drama.DramaConfig
+import com.ninonime.app.data.source.drama.StreamScope
 import com.ninonime.app.data.source.drama.StreamSessions
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -47,21 +48,6 @@ internal object EmbedGuard {
         "rumble.com", "rmbl.ws", "odysee.com", "lbryplayer.xyz", "streamruby.net", "rubystm.com",
         "vidhide.com", "vidhidepre.com", "morencius.com", "minochinos.com", "bingezove.com",
         "playmogo.com", "nunadrama.sbs",
-    )
-
-    /**
-     * Domain CDN "Pentos" (pemutar drama/film). Judul ada di subdomain `g1`..`g8` / `z4`, dan redeem ke `e2e.majorplay.net`
-     * atau `api/play`. Media HLS-nya memakai jalur bertoken `/v/…?t=…` (sering TANPA akhiran `.m3u8`).
-     */
-    private val PENTOS_BASES = setOf(
-        "majorplay.net", "wiseacademia.asia", "academiclearning.site", "akademivo.website", "aspireheightsacademy.digital",
-        "careerskills.site", "classroomlearning.space", "distancelearning.space", "e-learningtips.site", "edubambu.store",
-        "educationalskills.space", "educationlearning.store", "educationonlinelearning.xyz", "edusparkonline.quest",
-        "eldrinlorekeeper.store", "exampreparation.space", "highereducation.online", "homeworkhelp.site",
-        "horizonacademy.site", "knowledgequest.store", "languagelearning.space", "learnleapinstitute.site",
-        "mindbloomcourses.website", "onlineeducation.store", "onlinestudy.online", "scholarshipeducation.online",
-        "skilldevelopment.space", "skillsprouthub.space", "stemeducation.site", "studentsuccess.space", "studycourses.site",
-        "tutoringskills.site",
     )
 
     private val AD_HOSTS = listOf(
@@ -91,15 +77,8 @@ internal object EmbedGuard {
         return PLAYER_HOSTS.any { h == it || h.endsWith(".$it") }
     }
 
-    /** Host CDN Pentos: `e2e.majorplay.net` atau `g1..g8`/`z4` di salah satu domain [PENTOS_BASES]. */
-    fun isPentosHost(host: String?): Boolean {
-        val h = host?.lowercase(Locale.ROOT)?.trim('.') ?: return false
-        if (h == "e2e.majorplay.net") return true
-        val parts = h.split('.')
-        if (parts.size < 3) return false
-        if (parts.takeLast(2).joinToString(".") !in PENTOS_BASES) return false
-        return parts[parts.size - 3].matches(Regex("""(?:g[1-8]|z4)"""))
-    }
+    /** Host CDN Pentos (aturan bersama di [StreamScope.isPentosHost]). */
+    fun isPentosHost(host: String?): Boolean = StreamScope.isPentosHost(host)
 
     /**
      * Halaman sumber drama IDLIX (`idlixku.com` & mirror `idlixian.com`/`idlix.com`, termasuk [DramaConfig.currentBase]).
@@ -442,7 +421,8 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
             @JavascriptInterface
             fun session(payload: String) {
                 val obj = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return
-                val master = obj.optString("url").takeIf { it.startsWith("https://", true) } ?: return
+                // hanya master Pentos bertoken (pola sama dengan sniff); URL lain dari skrip halaman/iframe diabaikan
+                val master = obj.optString("url").let { EmbedGuard.pentosMasterUrl(it) } ?: return
                 val pageUrl = activeStreamUrl.get()
                 StreamSessions.register(
                     master = master,
@@ -460,8 +440,9 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                         val path = o.optString("path")
                         if (path.isBlank()) continue
                         val label = o.optString("label").ifBlank { o.optString("lang") }.ifBlank { "Subtitle ${i + 1}" }
-                        val abs = if (path.startsWith("http", true)) path
-                        else runCatching { java.net.URI(master).resolve(path).toString() }.getOrNull() ?: continue
+                        val abs = (if (path.startsWith("http", true)) path
+                        else runCatching { java.net.URI(master).resolve(path).toString() }.getOrNull())
+                            ?.takeIf { it.startsWith("https://", true) } ?: continue
                         subs += VideoSubtitle(label, abs, o.optString("lang"))
                     }
                 }
@@ -469,6 +450,21 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                 promoteWith(master, playbackHeaders(pageUrl), pageUrl, "HLS", subtitles = subs)
             }
         }
+    }
+
+    /**
+     * Buka halaman embed: hanya `https://` (javascript:, intent:, file:, http: ditolak → server berikutnya), dan jembatan `NN`
+     * hanya dipasang di halaman sumber drama (IDLIX) yang memang memakainya. Jembatan berlaku mulai halaman yang dimuat sesudahnya.
+     */
+    fun openPage(w: WebView, url: String) {
+        val u = runCatching { Uri.parse(url) }.getOrNull()
+        if (u == null || !u.scheme.equals("https", true) || u.host.isNullOrBlank()) {
+            pageFailed.set(true)
+            mainHandler.post { PlayerHost.embedFailed(url, "Server ini tidak bisa dibuka.") }
+            return
+        }
+        if (EmbedGuard.isDramaSite(u)) w.addJavascriptInterface(bridge, "NN") else w.removeJavascriptInterface("NN")
+        w.loadUrl(url, extra)
     }
 
     activeOrigin.set(origin)
@@ -593,10 +589,9 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
                 }
                 tag = s.url
-                addJavascriptInterface(bridge, "NN")
                 activeStreamUrl.set(s.url)
                 promotedUrl.set(null)
-                loadUrl(s.url, extra)
+                openPage(this, s.url)
             }
         },
         update = { w ->
@@ -605,7 +600,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                 activeStreamUrl.set(s.url)
                 promotedUrl.set(null)
                 w.settings.userAgentString = ua
-                w.loadUrl(s.url, extra)
+                openPage(w, s.url)
             }
         },
         onRelease = { w -> w.stopLoading(); w.destroy() },
