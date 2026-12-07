@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -205,10 +204,11 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
             Box(
                 Modifier.fillMaxSize().background(Color(0x73000000))
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
-                    .then(if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
+                    .then(controlInsets(full)),
             ) {
                 TopRow(full, onServer, onRes, onCc, onAudio, Modifier.align(Alignment.TopCenter))
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                // memuat awal / "Memuat audio…" / "Menyiapkan stream…": tombol tengah disembunyikan, spinner tunggal milik overlay yang tampil
+                if (!PlayerHost.busyBlocking) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
                     Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
                         Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Color.White, modifier = Modifier.size(28.dp))
@@ -241,10 +241,16 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
         }
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
         flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
-        if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
     }
 }
+
+/**
+ * Inset kotak kendali. Layar penuh: menghindari poni kamera + tepi 16/6 dp. Dipakai bersama oleh kendali dan spinner di overlay
+ * supaya titik tengah keduanya identik (spinner konsentris dengan tombol Play/Pause, juga di landscape berponi).
+ */
+@Composable
+internal fun controlInsets(full: Boolean): Modifier =
+    if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier
 
 /**
  * Animasi ketuk-2x ala pemutar modern: separuh layar yang diketuk menyala lembut (bentuk setengah lingkaran dari tepi dalam),

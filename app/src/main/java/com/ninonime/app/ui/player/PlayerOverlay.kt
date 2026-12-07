@@ -223,12 +223,13 @@ fun PlayerOverlay() {
                 }
             }
             // spinner selama memuat daftar server, dan selama halaman embed drama disiapkan (teks status menyertainya)
-            if ((PlayerHost.loading || PlayerHost.statusText != null) && !pip) Column(
-                Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator(Modifier.size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
-                PlayerHost.statusText?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+            // satu-satunya spinner: kotak ber-inset sama dengan kendali, jadi pusatnya konsentris dengan tombol Play/Pause; teks status
+            // dilepas ke bawah pusat (offset) sehingga tidak menggeser lingkaran. Buffering biasa hanya di mode halaman/layar penuh ExoPlayer.
+            val blocking = PlayerHost.busyBlocking
+            val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
+            if ((blocking || buffering) && !pip) Box(Modifier.fillMaxSize().then(if (mini) Modifier else controlInsets(full)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(if (blocking) 36.dp else 40.dp), color = Nn.Red, strokeWidth = 3.dp)
+                if (blocking) PlayerHost.statusText?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.offset(y = 36.dp)) }
             }
         }
         if (!full && (mini || p > 0.35f)) MiniBar(

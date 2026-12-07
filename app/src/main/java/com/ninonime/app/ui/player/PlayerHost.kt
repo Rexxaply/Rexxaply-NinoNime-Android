@@ -107,6 +107,8 @@ object PlayerHost {
     /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream…"); null = tanpa keterangan. */
     var statusText by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
+    /** Memuat daftar server / stream / audio (ada keterangan status): spinner penuh + tombol tengah pemutar disembunyikan. */
+    val busyBlocking: Boolean get() = (loading || statusText != null) && error == null
     var buffering by mutableStateOf(false); private set
     var posMs by mutableLongStateOf(0L); private set
     /** Penanda Intro/Ending dari AniSkip untuk episode ini (null = belum ada / gagal; objek kosong = AniSkip tak punya datanya). */
