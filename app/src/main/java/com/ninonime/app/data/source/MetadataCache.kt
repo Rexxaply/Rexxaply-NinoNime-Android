@@ -209,6 +209,7 @@ object MetadataCache {
         put("genres", buildJsonArray { a.genres.forEach { add(JsonPrimitive(it)) } })
         put("synopsis", a.synopsis); put("trailer", a.trailer); put("from", a.from)
         put("category", a.category.name); put("sourceId", a.sourceId); put("sourceKey", a.sourceKey)
+        if (a.backdrop.isNotEmpty()) put("backdrop", a.backdrop)
         a.bc?.let { b -> put("bc", buildJsonObject { put("day", b.day); put("time", b.time) }) }
     }
 
@@ -227,7 +228,7 @@ object MetadataCache {
             members = o.long("members") ?: 0L, rating = o.str("rating"), duration = o.str("duration"),
             studios = o.strList("studios"), genres = o.strList("genres"), synopsis = o.str("synopsis"),
             bc = bc, trailer = o.str("trailer"), from = o.str("from"),
-            category = cat, sourceId = o.str("sourceId"), sourceKey = o.str("sourceKey"),
+            category = cat, sourceId = o.str("sourceId"), sourceKey = o.str("sourceKey"), backdrop = o.str("backdrop"),
         )
     }
 
@@ -243,6 +244,7 @@ object MetadataCache {
     private fun merge(list: Anime, full: Anime): Anime = list.copy(
         alt = list.alt.ifEmpty { full.alt },
         cover = list.cover.ifEmpty { full.cover },
+        backdrop = list.backdrop.ifEmpty { full.backdrop },
         score = list.score ?: full.score,
         eps = list.eps ?: full.eps,
         status = full.status.ifEmpty { list.status },

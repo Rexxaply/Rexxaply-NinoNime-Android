@@ -56,6 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -144,8 +148,10 @@ fun DramaHubScreen(onBack: () -> Unit) {
     // miring: layout sinematik rata kiri (HP miring maupun tablet lanskap); tegak tetap rata tengah
     val land = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
         (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600)
+    // tinggi area Hub sebenarnya (termasuk area di balik bilah status): mode miring memakai 100% untuk hero
+    var viewH by remember { mutableIntStateOf(0) }
     val bannerH = when {
-        land -> (cfg.screenHeightDp * 0.64f).coerceIn(360f, 440f)
+        land -> (if (viewH > 0) viewH.toFloat() else cfg.screenHeightDp.toFloat()).coerceAtLeast(320f)
         wide -> (cfg.screenHeightDp * 0.60f).coerceAtMost(620f)
         else -> (cfg.screenHeightDp * 0.68f).coerceIn(480f, 540f)
     }.dp
@@ -156,7 +162,7 @@ fun DramaHubScreen(onBack: () -> Unit) {
     val shelves = DramaHubStore.shelves
     val allEmpty = DramaShelf.values().all { shelves[it]?.isEmpty() == true }
 
-    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+    Box(Modifier.fillMaxSize().background(Nn.Bg).onSizeChanged { viewH = with(density) { it.height.toDp().value.toInt() } }) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { refreshing = true; load(force = true); refreshing = false } },
@@ -377,8 +383,8 @@ private fun LandscapeHero(
                 HeroDots(l.size, pager.currentPage, Modifier.reveal(st[4]).padding(start = 1.dp), Arrangement.Start)
             }
         }
-        // jarak ke rak pertama setara dengan ruang tombol + titik di bawah banner versi tegak
-        Spacer(Modifier.height(14.dp))
+        // hero sudah setinggi layar; rak pertama baru tampak setelah digulir
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -404,7 +410,7 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
             val p = press.value
             alpha = heroA.value * (1f - 0.15f * p); scaleX = heroS.value * (1f - 0.015f * p); scaleY = scaleX
         }) {
-            CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            if (land) LandHeroArt(a) else CoverImage(a.cover, a.title, Modifier.fillMaxSize())
         }
         if (land) { LandscapeText(a, st); return@Box }
         // scrim atas (ikon Top Bar tetap terbaca) dan bawah (menyatu mulus ke warna latar halaman)
@@ -436,6 +442,50 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
     }
 }
 
+/** Pusat pandang backdrop sedikit di atas tengah: wajah/kepala subjek tidak terpotong saat dipangkas ke rasio layar. */
+private val BACKDROP_ALIGN = androidx.compose.ui.BiasAlignment(0f, -0.35f)
+
+/**
+ * Gambar hero mode miring. Ada [Anime.backdrop] (16:9, w1280): penuh layar, dipangkas dengan pusat agak ke atas, tanpa downsample.
+ * Hanya poster (atau backdrop gagal dimuat): latar = poster yang sama dimuat sangat kecil lalu diperbesar (lembut seperti blur di semua
+ * versi Android; Android 12+ ditambah blur sungguhan) dan diredupkan, lalu poster utuh tajam di sisi kanan — tidak melar atau terpotong.
+ */
+@Composable
+private fun LandHeroArt(a: Anime) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var bdFailed by remember(a.backdrop) { mutableStateOf(false) }
+    if (a.backdrop.isNotBlank() && !com.ninonime.app.BuildConfig.DEMO_DATA && !bdFailed) {
+        val req = remember(a.backdrop) {
+            coil.request.ImageRequest.Builder(ctx).data(a.backdrop).size(coil.size.Size.ORIGINAL).crossfade(true).build()
+        }
+        coil.compose.AsyncImage(
+            req, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            alignment = BACKDROP_ALIGN, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, onError = { bdFailed = true },
+        )
+        return
+    }
+    if (a.cover.isBlank() || com.ninonime.app.BuildConfig.DEMO_DATA) { CoverImage(a.cover, a.title, Modifier.fillMaxSize()); return }
+    val poster = remember(a.cover) { heroPosterUrl(a.cover) }
+    Box(Modifier.fillMaxSize()) {
+        val soft = remember(a.cover) { coil.request.ImageRequest.Builder(ctx).data(a.cover).size(48, 72).build() }
+        coil.compose.AsyncImage(
+            soft, contentDescription = null, contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            modifier = Modifier.fillMaxSize().blur(28.dp),
+        )
+        Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f)))
+        val sharp = remember(poster) { coil.request.ImageRequest.Builder(ctx).data(poster).size(780, 1170).crossfade(true).build() }
+        coil.compose.AsyncImage(
+            sharp, contentDescription = null, contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+            modifier = Modifier.align(Alignment.CenterEnd).statusBarsPadding().padding(end = 64.dp, top = 24.dp).fillMaxHeight(0.74f)
+                .aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
+/** Poster untuk hero: versi besar dari CDN (tanpa parameter resize), TMDB dinaikkan ke w780 (cukup tajam, tidak seberat original). */
+private fun heroPosterUrl(url: String): String =
+    com.ninonime.app.data.source.hdCoverUrl(url).replace(Regex("""(image\.tmdb\.org/t/p/)w\d+/"""), "$1w780/")
+
 /** Lapisan scrim + teks rata kiri banner mode miring (di dalam halaman pager, ikut bergeser bersama sampulnya). */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.LandscapeText(a: Anime, st: List<Reveal>) {
@@ -461,7 +511,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LandscapeText(a: Anime, 
             modifier = Modifier.reveal(st[0]).clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp),
         )
         Text(
-            a.title, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
+            a.title, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.reveal(st[0]),
         )
         Row(Modifier.reveal(st[1]), verticalAlignment = Alignment.CenterVertically) {

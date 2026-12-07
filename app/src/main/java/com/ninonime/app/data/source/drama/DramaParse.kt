@@ -36,6 +36,8 @@ internal object DramaParse {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private const val TMDB_W500 = "https://image.tmdb.org/t/p/w500"
+    private const val TMDB_W1280 = "https://image.tmdb.org/t/p/w1280"
+    private val TMDB_SIZE = Regex("""(image\.tmdb\.org/t/p/)(w\d+|original)/""")
     private val M3U8_RE = Regex("""https?://[^"'\s<>]+\.m3u8(?:\?[^"'\s<>]*)?""", RegexOption.IGNORE_CASE)
     private val MP4_RE = Regex("""https?://[^"'\s<>]+\.mp4(?:\?[^"'\s<>]*)?""", RegexOption.IGNORE_CASE)
     private val DECOY_HOST_RE = Regex("""test-streams\.mux\.dev|mux\.dev/""", RegexOption.IGNORE_CASE)
@@ -47,11 +49,12 @@ internal object DramaParse {
     fun card(
         slug: String, title: String, cover: String = "", type: String = "Series", year: Int? = null, score: Double? = null,
         genres: List<String> = emptyList(), synopsis: String = "", airing: Boolean = false, eps: Int? = null, duration: String = "",
+        backdrop: String = "",
     ) = Anime(
         id = idOf(slug), title = title, cover = cover, score = score, eps = if (type == "Movie") 1 else eps,
         status = if (airing) "Currently Airing" else "Finished Airing", airing = airing, type = type, year = year,
         duration = duration, genres = genres, synopsis = synopsis,
-        category = ContentCategory.DRAMA, sourceId = SRC_DRAMA, sourceKey = slug,
+        category = ContentCategory.DRAMA, sourceId = SRC_DRAMA, sourceKey = slug, backdrop = backdrop,
     )
 
     /** Satu [EpInfo] bersesi: `n` = [EpCode.code]. [aired] ISO ("2025-03-01") atau kosong. */
@@ -92,6 +95,13 @@ internal object DramaParse {
     private fun image(path: String?): String {
         if (path.isNullOrBlank()) return ""
         return if (path.startsWith("http://", true) || path.startsWith("https://", true)) path else TMDB_W500 + path
+    }
+
+    /** Backdrop horizontal 16:9 (hero layar lebar) dalam ukuran w1280; URL TMDB penuh berukuran lain dinaikkan ke w1280. */
+    private fun backdropOf(o: JsonObject): String {
+        val path = o.str("backdropPath") ?: o.str("backdrop_path") ?: o.str("backdrop") ?: o.str("backdropUrl")
+        if (path.isNullOrBlank()) return ""
+        return if (path.startsWith("http://", true) || path.startsWith("https://", true)) TMDB_SIZE.replace(path, "$1w1280/") else TMDB_W1280 + path
     }
 
     private fun items(root: JsonObject): List<JsonObject> =
@@ -141,7 +151,7 @@ internal object DramaParse {
         val airing = if (shelf == DramaShelf.LATEST_SERIES && !movie) statusAiring ?: true else statusAiring == true
         val key = if (movie) "movie/$rawSlug" else "series/$rawSlug"
         return card(
-            slug = key, title = title, cover = image(o.str("posterPath") ?: o.str("poster") ?: o.str("cover")),
+            slug = key, title = title, cover = image(o.str("posterPath") ?: o.str("poster") ?: o.str("cover")), backdrop = backdropOf(o),
             type = type, year = year, score = o.dblOf("voteAverage"), genres = genres.distinct(),
             synopsis = o.str("overview").orEmpty(), airing = airing, eps = eps,
             duration = if (runtime != null && runtime > 0) "$runtime menit" else "",
@@ -225,7 +235,7 @@ internal object DramaParse {
         val runtime = root.intOf("runtime")
 
         val detailCard = card(
-            slug = key, title = title, cover = image(root.str("posterPath")), type = type,
+            slug = key, title = title, cover = image(root.str("posterPath")), backdrop = backdropOf(root), type = type,
             year = date?.take(4)?.toIntOrNull(), score = root.dblOf("voteAverage"), genres = root.genresOf(),
             synopsis = root.str("overview").orEmpty(), airing = airing, eps = root.intOf("numberOfEpisodes")?.takeIf { it > 0 },
             duration = if (runtime != null && runtime > 0) "$runtime menit" else "",

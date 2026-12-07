@@ -59,6 +59,8 @@ data class Anime(
     val category: ContentCategory = ContentCategory.ANIME, val sourceId: String = "",
     /** Kunci item di sumbernya (URL/slug eksternal; kosong = memakai [id]). [id] tetap dipakai Komentar, Diskusi, Notifikasi & nn_saved. */
     val sourceKey: String = "",
+    /** Gambar latar horizontal (16:9) beresolusi tinggi bila sumber menyediakannya (Drama: backdrop TMDB w1280); kosong = hanya poster. */
+    val backdrop: String = "",
 )
 
 data class AnimePage(val items: List<Anime>, val next: Boolean)
