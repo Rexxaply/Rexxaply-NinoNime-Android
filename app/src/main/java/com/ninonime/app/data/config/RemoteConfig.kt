@@ -29,17 +29,23 @@ import kotlinx.coroutines.coroutineScope
  * Lapis kedua: tabel `app_remote_config` (supabase/remote_config.sql; kunci datar `<sumber>_base_url`, nilai teks https) dibaca lewat
  * [getUrl]. Domain dari panel (`domains`) menang atas kunci datar; kunci datar menang atas bawaan kode.
  *
- * Isolasi 18+: hanya sumber di [SOURCES] (tanpa Nekopoi) yang bisa diubah domainnya; `ad_hosts` hanya menambah blokir.
+ * Isolasi 18+: hanya sumber di [PANEL] (tanpa Nekopoi) yang bisa diubah domainnya; `ad_hosts` hanya menambah blokir.
  */
 object RemoteConfig {
     /** Sumber katalog yang boleh diatur domainnya. Sumber 18+ sengaja tidak ada di sini. */
     val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu")
+    /** Sumber Drama & Film yang juga bisa diatur dari panel (kunci datar `idlix_base_url`, `moviebox_base_url`). Sumber 18+ tidak ada di sini. */
+    val DRAMA = listOf("idlix", "moviebox")
+    /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
+    val PANEL = SOURCES + DRAMA
     /** Domain bawaan di kode (dipakai bila config kosong). */
     val DEFAULTS: Map<String, String> = mapOf(
         "samehadaku" to SamehadakuSource.BASE_URL,
         "kuronime" to "https://kuronime.sbs",
         "anichin" to "https://anichin.moe",
         "animasu" to AnimasuSource.BASE_URL,
+        "idlix" to com.ninonime.app.data.source.drama.DramaConfig.DEFAULT_BASE_URL,
+        "moviebox" to com.ninonime.app.data.source.drama.MovieBoxFetch.DEFAULT_WEB,
     )
 
     private const val PREF = "remote_config"
@@ -70,7 +76,12 @@ object RemoteConfig {
      * Alamat `https://` untuk [key] (mis. `idlix_base_url`) dari `app_remote_config` (cache HP / hasil refresh terakhir), tanpa
      * garis miring akhir. Nilai kosong / bukan https / host tidak wajar diabaikan → [fallback] (bawaan di kode). Tidak pernah melempar.
      */
-    fun getUrl(key: String, fallback: String): String = RemoteUrl.pick(kv, key, fallback)
+    fun getUrl(key: String, fallback: String): String {
+        // IDLIX & MovieBox: nilai dari panel developer (`app_config.domains`) menang atas kunci datar
+        val id = key.removeSuffix("_base_url")
+        val panel = if (id != key && id in DRAMA) domains[id] else null
+        return panel ?: RemoteUrl.pick(kv, key, fallback)
+    }
 
     /** Domain sumber [sourceId] dari config, atau [defaultUrl] bila tidak diatur / tidak valid. */
     fun domainFor(sourceId: String, defaultUrl: String): String = domains[sourceId] ?: defaultUrl
@@ -79,7 +90,7 @@ object RemoteConfig {
     fun extraAdHosts(): List<String> = ads
 
     /** Nilai config saat ini untuk panel developer. */
-    fun currentDomains(): Map<String, String> = SOURCES.associateWith { domainFor(it, DEFAULTS.getValue(it)) }
+    fun currentDomains(): Map<String, String> = PANEL.associateWith { domains[it] ?: kv["${it}_base_url"] ?: DEFAULTS.getValue(it) }
 
     /**
      * Ambil `app_config` dari server (batas waktu [FETCH_TIMEOUT_MS]), simpan ke HP, lalu terapkan.
@@ -110,8 +121,8 @@ object RemoteConfig {
 
     /** Simpan satu kunci lewat RPC khusus admin (nn_config_set), lalu muat ulang & terapkan. Mengembalikan null bila berhasil. */
     suspend fun save(domainMap: Map<String, String>, adHosts: List<String>): String? {
-        for ((k, v) in domainMap) if (k in SOURCES && v.isNotBlank() && normalizeUrl(v) == null) return "Domain $k harus diawali https:// dan berupa alamat yang benar."
-        val d = buildJsonObject { for (k in SOURCES) domainMap[k]?.let { v -> normalizeUrl(v)?.let { put(k, it) } } }
+        for ((k, v) in domainMap) if (k in PANEL && v.isNotBlank() && normalizeUrl(v) == null) return "Domain $k harus diawali https:// dan berupa alamat yang benar."
+        val d = buildJsonObject { for (k in PANEL) domainMap[k]?.let { v -> normalizeUrl(v)?.let { put(k, it) } } }
         val a = buildJsonArray { adHosts.mapNotNull(::normalizeHost).distinct().take(200).forEach { add(JsonPrimitive(it)) } }
         return try {
             Supa.rpc("nn_config_set", buildJsonObject { put("p_key", "domains"); put("p_value", d) })
@@ -141,7 +152,7 @@ object RemoteConfig {
             when (key) {
                 "domains" -> (v as? JsonObject)?.let { obj ->
                     newDomains = obj.entries.mapNotNull { (k, x) ->
-                        if (k !in SOURCES) null else normalizeUrl((x as? JsonPrimitive)?.contentOrNull.orEmpty())?.let { k to it }
+                        if (k !in PANEL) null else normalizeUrl((x as? JsonPrimitive)?.contentOrNull.orEmpty())?.let { k to it }
                     }.toMap()
                 }
                 "ad_hosts" -> (v as? JsonArray)?.let { arr -> newAds = arr.mapNotNull { normalizeHost((it as? JsonPrimitive)?.contentOrNull.orEmpty()) }.distinct().take(200) }

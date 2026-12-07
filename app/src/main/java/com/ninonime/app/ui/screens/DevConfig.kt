@@ -24,7 +24,7 @@ import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-private val NAMES = mapOf("samehadaku" to "Samehadaku", "kuronime" to "Kuronime", "anichin" to "Anichin", "animasu" to "Animasu")
+private val NAMES = mapOf("samehadaku" to "Samehadaku", "kuronime" to "Kuronime", "anichin" to "Anichin", "animasu" to "Animasu", "idlix" to "IDLIX (Drama & Film)", "moviebox" to "MovieBox (Drama & Film)")
 
 /**
  * Tab Domain (Panel developer, hanya admin): ubah domain tiap sumber katalog dan host iklan tambahan WebView. Simpan = upsert ke
@@ -45,7 +45,7 @@ internal fun DevConfig() {
     DevHead("Domain sumber")
     DevCard {
         Text("Diawali https://, tanpa garis miring di akhir. Perubahan berlaku di semua HP saat aplikasi memuat config (startup berikutnya) atau tombol Muat ulang.", fontSize = 12.sp, color = Nn.Mu)
-        RemoteConfig.SOURCES.forEach { id ->
+        RemoteConfig.PANEL.forEach { id ->
             val v = fields[id].orEmpty()
             val bad = v.isNotBlank() && RemoteConfig.normalizeUrl(v) == null
             NnField(NAMES[id] ?: id, v, { fields[id] = it.trim() }, placeholder = RemoteConfig.DEFAULTS[id].orEmpty())

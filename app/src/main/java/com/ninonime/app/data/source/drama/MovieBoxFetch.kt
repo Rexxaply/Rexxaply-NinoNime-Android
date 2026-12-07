@@ -55,7 +55,7 @@ internal object MovieBoxFetch {
 
     // Domain dari Remote Config (`moviebox_api_url`, `moviebox_base_url`); bawaan di kode bila kosong / tidak valid.
     private const val DEFAULT_API = "https://h5-api.aoneroom.com/wefeed-h5api-bff"
-    private const val DEFAULT_WEB = "https://officialmoviebox.com"
+    const val DEFAULT_WEB = "https://officialmoviebox.com"
     private val API: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_api_url", DEFAULT_API)
     private val WEB: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_base_url", DEFAULT_WEB)
     private val HOST: String get() = WEB.removePrefix("https://").substringBefore('/')
