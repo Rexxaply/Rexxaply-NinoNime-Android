@@ -149,6 +149,17 @@ internal object DramaFetch {
     }
 
     /**
+     * Daftar film & drama per negara asal (filter `country=` di `/api/browse`, sama dengan rak Top Jepang/Korea), terpopuler dulu.
+     * @param code kode ISO-2 (mis. "KR"); kode tidak valid ditolak sebelum permintaan dikirim.
+     * @param page nomor halaman mulai 1 (paginasi dari sumber, sama dengan genre).
+     */
+    suspend fun byCountry(code: String, page: Int): AnimePage {
+        val c = DramaCountries.clean(code) ?: throw ApiError("Negara tidak dikenal.")
+        val p = page.coerceAtLeast(1)
+        return DramaParse.list(get("/api/browse?page=$p&limit=36&sort=popular&country=$c"))
+    }
+
+    /**
      * Pencarian judul dari IDLIX saja (tanpa gabungan MovieBox; dipakai juga oleh cadangan MovieBox → IDLIX).
      * @param query kata kunci (sudah di-trim, tidak kosong).
      * @param page nomor halaman mulai 1.

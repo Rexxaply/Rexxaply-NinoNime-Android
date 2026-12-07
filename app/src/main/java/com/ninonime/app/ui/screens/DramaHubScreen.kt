@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.source.SourceRegistry
+import com.ninonime.app.data.source.drama.DramaCountries
+import com.ninonime.app.data.source.drama.DramaCountry
 import com.ninonime.app.data.source.drama.DramaGenre
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.ui.common.CoverImage
@@ -131,8 +133,8 @@ fun DramaHubScreen(onBack: () -> Unit) {
     val heroA = remember { Animatable(if (fresh) 0f else 1f) }
     val heroS = remember { Animatable(if (fresh) 1.08f else 1f) }
     val glow = remember { Animatable(0f) }
-    // 0 judul · 1 info · 2 genre · 3 tombol Tonton · 4 titik halaman · 5..9 rak · 10 Genre Pilihan
-    val st = remember { List(11) { Animatable(if (fresh) 0f else 1f) } }
+    // 0 judul · 1 info · 2 genre · 3 tombol Tonton · 4 titik halaman · 5..9 rak · 10 Genre Pilihan · 11 Jelajahi Negara
+    val st = remember { List(12) { Animatable(if (fresh) 0f else 1f) } }
     LaunchedEffect(Unit) {
         if (!fresh) return@LaunchedEffect
         played.value = true
@@ -191,6 +193,7 @@ fun DramaHubScreen(onBack: () -> Unit) {
                 }
                 val genres = DramaHubStore.genres
                 if (!genres.isNullOrEmpty()) item(key = "genres") { HubGenres(genres, Modifier.reveal(st[10])) { openCat(DramaShelf.GENRE, 0, it.name) } }
+                item(key = "countries") { HubCountries(DramaCountries.ALL, Modifier.reveal(st[11])) { openCat(DramaShelf.COUNTRY, 0, it.code) } }
             }
         }
         FloatingTopBar(scrolled, onBack) { searchOpen = true }
@@ -263,6 +266,28 @@ private fun HubShelf(s: DramaShelf, l: List<Anime>, modifier: Modifier = Modifie
             // from unik per rak: judul yang sama di dua rak tidak berebut kunci sampul bersama
             items(l.take(12), key = { it.id }) { a ->
                 GridItem(a, null, Modifier.width(112.dp), from = "dh-${s.key}", label = if (a.type.equals("Movie", true)) "Film" else null)
+            }
+        }
+    }
+}
+
+/** Jelajahi Negara: deretan kartu horizontal (bendera + nama), gaya sama dengan chip genre; diketuk → grid Drama negara itu (berhalaman). */
+@Composable
+private fun HubCountries(countries: List<DramaCountry>, modifier: Modifier, onPick: (DramaCountry) -> Unit) {
+    Column(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp)) {
+        Text("Jelajahi Negara", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("Film & drama dari berbagai negara", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(countries, key = { it.code }) { c ->
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier.clip(shape).background(Brush.linearGradient(listOf(Nn.S2, Nn.S1))).border(1.dp, Nn.Line, shape).clickable { onPick(c) }
+                        .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(c.flag, fontSize = 20.sp)
+                    Text(c.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, softWrap = false)
+                }
             }
         }
     }

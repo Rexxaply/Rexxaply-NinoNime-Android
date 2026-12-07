@@ -78,13 +78,14 @@ object DramaSource : VideoSource {
     }
 
     /**
-     * Halaman "Lihat semua": `drama-<key>` → rak itu; `drama-genre` → judul bergenre `b.q`; `drama-search` → hasil cari `b.q`;
+     * Halaman "Lihat semua": `drama-<key>` → rak itu; `drama-genre` → judul bergenre `b.q`; `drama-country` → judul dari negara berkode `b.q`; `drama-search` → hasil cari `b.q`;
      * "drama" (lama) → Series Terbaru. Saringan Status/Skor/Tahun dari filter diterapkan di sini per halaman (sumber contoh/nyata
      * tak perlu mendukungnya); urutan "az"/"score" mengurutkan per halaman, lainnya mengikuti urutan sumber.
      */
     override suspend fun browse(b: com.ninonime.app.data.Browse, page: Int): AnimePage {
         val r = when (b.kind) {
             DramaShelf.GENRE -> pick({ slice(DramaMock.byGenre(b.q), page) }) { DramaFetch.byGenre(b.q, page) }
+            DramaShelf.COUNTRY -> pick({ slice(DramaMock.byCountry(b.q), page) }) { DramaFetch.byCountry(b.q, page) }
             DramaShelf.SEARCH -> searchPage(b.q, "", page)
             else -> section(DramaShelf.fromKind(b.kind) ?: DramaShelf.LATEST_SERIES, page)
         }
