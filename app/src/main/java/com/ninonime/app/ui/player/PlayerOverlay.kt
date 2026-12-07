@@ -230,13 +230,18 @@ fun PlayerOverlay() {
             // dilepas ke bawah pusat (offset) sehingga tidak menggeser lingkaran. Buffering biasa hanya di mode halaman/layar penuh ExoPlayer.
             val blocking = PlayerHost.busyBlocking
             // menunggu server tanpa keterangan dari aksi lain: teks bertahap menurut lama menunggu (bergulir sendiri; berhenti saat tidak menunggu)
-            val waiting = PlayerHost.loading && PlayerHost.statusText == null && PlayerHost.error == null && !mini
+            val waiting = (PlayerHost.loading || PlayerHost.embedLoading) && PlayerHost.statusText == null && PlayerHost.error == null && !mini
             var waitStage by remember { mutableIntStateOf(0) }
             LaunchedEffect(waiting) {
                 waitStage = 0
                 if (waiting) { kotlinx.coroutines.delay(3_000); waitStage = 1; kotlinx.coroutines.delay(4_000); waitStage = 2 }
             }
-            val waitText = if (waiting) when (waitStage) { 0 -> "Mencari server terbaik…"; 1 -> "Menghubungkan ke server…"; else -> "Masih mencari, mohon tunggu…" } else null
+            val embedWait = PlayerHost.embedLoading && !PlayerHost.loading
+            val waitText = if (waiting) when (waitStage) {
+                0 -> "Mencari server terbaik…"
+                1 -> if (embedWait) "Menyiapkan stream HLS…" else "Menghubungkan ke server…"
+                else -> if (embedWait) "Masih memuat, mohon tunggu…" else "Masih mencari, mohon tunggu…"
+            } else null
             val statusLine = PlayerHost.statusText ?: waitText
             val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
             if ((blocking || buffering) && !pip) Box(Modifier.fillMaxSize().then(if (mini) Modifier else controlInsets(full)), contentAlignment = Alignment.Center) {

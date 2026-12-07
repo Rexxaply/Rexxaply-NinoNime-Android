@@ -112,7 +112,14 @@ object PlayerHost {
     var statusText by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     /** Memuat daftar server / stream / audio (ada keterangan status): spinner penuh + tombol tengah pemutar disembunyikan. */
-    val busyBlocking: Boolean get() = (loading || statusText != null) && error == null
+    val busyBlocking: Boolean get() = (loading || embedLoading || statusText != null) && error == null
+    /**
+     * Halaman embed (WebView) sedang dimuat / menunggu sniff HLS: WebView masih hitam, jadi overlay menampilkan spinner + teks status.
+     * Mati saat halaman siap (embed biasa), stream HLS tertangkap & diserahkan ke ExoPlayer, server gagal/berganti, atau lewat batas tunggu.
+     */
+    var embedLoading by mutableStateOf(false); private set
+    private var embedLoadJob: Job? = null
+    private fun endEmbedLoading() { embedLoading = false; embedLoadJob?.cancel(); embedLoadJob = null }
     var buffering by mutableStateOf(false); private set
     var posMs by mutableLongStateOf(0L); private set
     /** Penanda Intro/Ending dari AniSkip untuk episode ini (null = belum ada / gagal; objek kosong = AniSkip tak punya datanya). */
@@ -307,7 +314,7 @@ object PlayerHost {
             val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
             if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         timeoutJob?.cancel(); probeJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -359,7 +366,7 @@ object PlayerHost {
         anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -397,7 +404,7 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
-        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); syncAudio(null)
+        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
         variantIndex = startVariant(s.variants)      // varian pertama = resolusi tertinggi (perangkat lowTier: tertinggi ≤1080p)
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
@@ -405,6 +412,9 @@ object PlayerHost {
         if (s.isEmbed) {
             exo?.stop(); exo?.clearMediaItems(); playing = false
             if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
+            embedLoading = true
+            // batas tunggu: halaman yang tak kunjung siap / tak pernah menghasilkan HLS tidak menutupi WebView selamanya
+            embedLoadJob = scope.launch { delay(EMBED_LOADING_MAX_MS); embedLoading = false }
             return
         }
         loadMedia(s.url, s.headers, s.isHls, s.subtitles, keep, playWhenReady = true)
@@ -537,7 +547,11 @@ object PlayerHost {
 
     /** Halaman embed [url] selesai dimuat tanpa galat → server ini sah menjadi bawaan. */
     internal fun embedLoaded(url: String) {
-        if (stream?.url == url) { timeoutJob?.cancel(); commitServerPref(); statusText = null }      // halaman sudah tampil: keterangan tunggu tidak perlu lagi
+        if (stream?.url == url) {
+            timeoutJob?.cancel(); commitServerPref(); statusText = null      // halaman sudah tampil: keterangan tunggu tidak perlu lagi
+            // situs Drama: halaman tampil tetapi masih hitam sampai HLS-nya tertangkap → spinner bertahan; embed lain langsung diserahkan ke pemutar webnya
+            if (anime?.category != ContentCategory.DRAMA) endEmbedLoading()
+        }
     }
 
     /** Halaman utama embed [url] gagal dibuka (HTTP ≥ 400 / galat jaringan) → pindah ke server berikutnya. */
@@ -574,6 +588,8 @@ object PlayerHost {
     private const val SERVER_TIMEOUT_MS = 12_000L
     private const val DRAMA_DIRECT_TIMEOUT_MS = 6_000L
     private const val DRAMA_EMBED_TIMEOUT_MS = 8_000L
+    /** Batas paling lama spinner embed (menunggu halaman + sniff HLS). */
+    private const val EMBED_LOADING_MAX_MS = 25_000L
     /** Batas menunggu stream audio pilihan dari sumber sebelum dianggap tak tersedia. */
     private const val AUDIO_FETCH_MS = 12_000L
     /** Batas promosi sniff per episode: sesudahnya pemutar menetap di WebView (tidak bolak-balik tanpa henti). */
@@ -624,6 +640,7 @@ object PlayerHost {
     private fun failover(msg: String) {
         if (revertAudio()) return      // audio pilihan gagal dimuat: kembali ke audio sebelumnya, server tidak dianggap mati
         pendingPref = null
+        endEmbedLoading()
         timeoutJob?.cancel()
         if (current >= 0) { showPairedWeb(current); failed = failed + current }      // server ini mati: hilang dari pilihan & dilewati; WEB pasangannya muncul lagi
         val curUrl = stream?.url
@@ -645,7 +662,7 @@ object PlayerHost {
     fun close() {
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
-        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio()
+        failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
