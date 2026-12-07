@@ -306,7 +306,10 @@ private fun LockedLayer() {
 @Composable
 private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, onAudio: () -> Unit, modifier: Modifier) {
     val a = PlayerHost.anime
-    Row(modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (full) Arrangement.Start else Arrangement.spacedBy(6.dp),      // portrait: ikon lebih sedikit, jarak lebih lega
+    ) {
         CtlBtn(NnIcons.get(if (full) "back" else "down", 2.2f), if (full) "Keluar layar penuh" else "Perkecil") {
             if (full) { PlayerHost.webCustomHide?.invoke(); PlayerHost.fullscreen = false } else PlayerHost.minimize()
         }
@@ -321,12 +324,13 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
         // Audio hanya muncul bila ada lebih dari satu pilihan (trek tanam ExoPlayer dan/atau varian audio dari sumber)
         if (!PlayerHost.isEmbed && PlayerHost.audioOptions.size > 1)
             CtlBtn(PIcons.get("audio"), "Audio", onClick = onAudio)
+        // Server, Resolusi, dan Clip hanya di layar penuh: mode halaman (portrait) sudah punya ketiganya di panel tepat di bawah video.
         // Folder Lokal: Server/Resolusi online tidak relevan
-        if (!PlayerHost.isLocal) {
+        if (full && !PlayerHost.isLocal) {
             CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
             CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         }
-        if (PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
+        if (full && PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()
