@@ -105,6 +105,7 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
     "drama" -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
     DramaShelf.GENRE -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "tag", "Drama dan film bergenre $name.")
+    DramaShelf.COUNTRY -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film asal ${com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.name ?: name}.")
     DramaShelf.SEARCH -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "search", "Drama dan film yang cocok dengan pencarianmu.")
     else -> DramaShelf.fromKind(kind)?.let { CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", it.sub + ".") } ?: run {
         val g = GENRE_LIST.firstOrNull { it.id == genre }
@@ -194,7 +195,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item(key = "head") { CatHeader(look, when (kind) { DramaShelf.GENRE -> "Genre: $name"; DramaShelf.SEARCH -> "Hasil: \"$name\""; else -> name }, onBack, catSub(look.sub, browse.cat, kind, name)) }
+            item(key = "head") { CatHeader(look, when (kind) { DramaShelf.GENRE -> "Genre: $name"; DramaShelf.COUNTRY -> com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.let { "${it.flag} ${it.name}" } ?: name; DramaShelf.SEARCH -> "Hasil: \"$name\""; else -> name }, onBack, catSub(look.sub, browse.cat, kind, name)) }
             item(key = "tools") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),

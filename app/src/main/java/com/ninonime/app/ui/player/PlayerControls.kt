@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -83,6 +82,7 @@ internal object PIcons {
         "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 10v4h1a2 2 0 0 0 2-2a2 2 0 0 0-2-2z"),
         "clip" to listOf("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"),
         "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
+        "audio" to listOf("M4 15v-3a8 8 0 0 1 16 0v3", "M4 14h3v6H4z", "M17 14h3v6h-3z"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
         "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
@@ -132,7 +132,7 @@ private fun releaseBrightness(act: android.app.Activity?) {
 }
 
 @Composable
-internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer, onCc: () -> Unit = {}) {
+internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer, onCc: () -> Unit = {}, onAudio: () -> Unit = {}) {
     val embed = PlayerHost.isEmbed
     val shown = PlayerHost.controlsShown
     fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
@@ -151,7 +151,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     }
 
     if (embed) {
-        TopRow(full, onServer, onRes, onCc, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
+        TopRow(full, onServer, onRes, onCc, onAudio, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
@@ -204,10 +204,11 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
             Box(
                 Modifier.fillMaxSize().background(Color(0x73000000))
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
-                    .then(if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
+                    .then(controlInsets(full)),
             ) {
-                TopRow(full, onServer, onRes, onCc, Modifier.align(Alignment.TopCenter))
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                TopRow(full, onServer, onRes, onCc, onAudio, Modifier.align(Alignment.TopCenter))
+                // memuat awal / "Memuat audio…" / "Menyiapkan stream…": tombol tengah disembunyikan, spinner tunggal milik overlay yang tampil
+                if (!PlayerHost.busyBlocking) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
                     Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { PlayerHost.toggle(); poke++ }, contentAlignment = Alignment.Center) {
                         Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Color.White, modifier = Modifier.size(28.dp))
@@ -240,10 +241,16 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
         }
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
         flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
-        if ((PlayerHost.buffering || PlayerHost.loading) && PlayerHost.error == null)
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Nn.Red, strokeWidth = 3.dp)
     }
 }
+
+/**
+ * Inset kotak kendali. Layar penuh: menghindari poni kamera + tepi 16/6 dp. Dipakai bersama oleh kendali dan spinner di overlay
+ * supaya titik tengah keduanya identik (spinner konsentris dengan tombol Play/Pause, juga di landscape berponi).
+ */
+@Composable
+internal fun controlInsets(full: Boolean): Modifier =
+    if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier
 
 /**
  * Animasi ketuk-2x ala pemutar modern: separuh layar yang diketuk menyala lembut (bentuk setengah lingkaran dari tepi dalam),
@@ -297,9 +304,12 @@ private fun LockedLayer() {
 }
 
 @Composable
-private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, modifier: Modifier) {
+private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, onAudio: () -> Unit, modifier: Modifier) {
     val a = PlayerHost.anime
-    Row(modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (full) Arrangement.Start else Arrangement.spacedBy(6.dp),      // portrait: ikon lebih sedikit, jarak lebih lega
+    ) {
         CtlBtn(NnIcons.get(if (full) "back" else "down", 2.2f), if (full) "Keluar layar penuh" else "Perkecil") {
             if (full) { PlayerHost.webCustomHide?.invoke(); PlayerHost.fullscreen = false } else PlayerHost.minimize()
         }
@@ -311,12 +321,16 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
         // CC hanya muncul bila ExoPlayer melaporkan trek subtitle tanam; MP4 hardsub (0 trek) dan halaman embed tidak menampilkannya
         if (!PlayerHost.isEmbed && PlayerHost.subtitleTracks.isNotEmpty())
             CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) Nn.Gold else Color.White, onClick = onCc)
+        // Audio hanya muncul bila ada lebih dari satu pilihan (trek tanam ExoPlayer dan/atau varian audio dari sumber)
+        if (!PlayerHost.isEmbed && PlayerHost.audioOptions.size > 1)
+            CtlBtn(PIcons.get("audio"), "Audio", onClick = onAudio)
+        // Server, Resolusi, dan Clip hanya di layar penuh: mode halaman (portrait) sudah punya ketiganya di panel tepat di bawah video.
         // Folder Lokal: Server/Resolusi online tidak relevan
-        if (!PlayerHost.isLocal) {
+        if (full && !PlayerHost.isLocal) {
             CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
             CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         }
-        if (PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
+        if (full && PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()
@@ -451,6 +465,8 @@ internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web)
 internal fun resLabel(): String {
     val s = PlayerHost.stream ?: return "Resolusi"
     if (s.isEmbed) return "Web"
+    // varian resolusi satu server (mis. NinoNime 1): label mengikuti varian yang sedang dimuat
+    PlayerHost.variant?.quality?.takeIf { it.isNotBlank() }?.let { return it }
     val hq = PlayerHost.qualities.firstOrNull { it.height == PlayerHost.quality && it.height > 0 }
     return hq?.label ?: s.quality.ifBlank { "Auto" }
 }
@@ -477,21 +493,34 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     }
 }
 
-/** Resolusi: hanya milik server yang sedang aktif (stream per resolusi, atau pilihan adaptif HLS). */
+/** Resolusi: varian resolusi server aktif (mis. NinoNime 1), atau pilihan adaptif HLS untuk stream multi-varian. */
 @Composable
 internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    // manifest adaptif bisa baru melaporkan semua variannya setelah READY; baca ulang saat lembar dibuka
+    LaunchedEffect(Unit) { PlayerHost.refreshQualities() }
     SheetTitle("Pilih Resolusi", currentGroup()?.name ?: "Server aktif")
     val g = currentGroup()
-    val hls = if (PlayerHost.isEmbed) emptyList() else PlayerHost.qualities
-    val rows = if (g == null) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
-    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((rows.size + hls.size) * 64 + 20).coerceAtMost(460).dp)) {
-        itemsIndexed(rows, key = { _, i -> i }) { _, i ->
-            val s = PlayerHost.streams[i]
-            Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
-        }
-        if (hls.isNotEmpty()) {
-            if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
-            itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+    // server dengan daftar varian MP4 per resolusi (mis. NinoNime 1): tampilkan langsung, tanpa baris server per resolusi
+    val variants = if (PlayerHost.isEmbed || PlayerHost.isLocal) emptyList() else PlayerHost.variants
+    val hls = if (PlayerHost.isEmbed || variants.isNotEmpty()) emptyList() else PlayerHost.qualities
+    val rows = if (g == null || variants.isNotEmpty()) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
+    val count = (if (variants.isNotEmpty()) variants.size else rows.size + hls.size).coerceAtLeast(1)
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((count * 64 + 20).coerceAtMost(460).dp)) {
+        if (variants.isNotEmpty()) {
+            itemsIndexed(variants, key = { _, v -> v.url }) { i, v ->
+                Option(v.quality.ifBlank { "Auto" }, null, i == PlayerHost.variantIndex) {
+                    if (i != PlayerHost.variantIndex) PlayerHost.playVariant(i); onDismiss()
+                }
+            }
+        } else {
+            itemsIndexed(rows, key = { _, i -> i }) { _, i ->
+                val s = PlayerHost.streams[i]
+                Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
+            }
+            if (hls.isNotEmpty()) {
+                if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
+                itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+            }
         }
     }
 }
@@ -504,6 +533,21 @@ internal fun SubtitleSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((tracks.size + 1) * 64 + 20).coerceAtMost(460).dp)) {
         item { Option("Nonaktif", null, PlayerHost.subtitle < 0) { PlayerHost.selectSubtitle(-1); onDismiss() } }
         itemsIndexed(tracks) { i, t -> Option(t.label, null, PlayerHost.subtitle == i) { PlayerHost.selectSubtitle(i); onDismiss() } }
+    }
+}
+
+/** Pilihan audio: trek tanam ExoPlayer dan varian audio sumber. Dipilih lewat [PlayerHost.selectAudio]. */
+@Composable
+internal fun AudioSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    SheetTitle("Audio", "Berlaku untuk video ini; posisi dan subtitle tetap terjaga saat berganti")
+    val opts = PlayerHost.audioOptions
+    val mixed = opts.any { it.group >= 0 } && opts.any { it.ext >= 0 }
+    LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((opts.size * 64 + 20).coerceAtMost(460).dp)) {
+        itemsIndexed(opts, key = { _, o -> o.id }) { _, o ->
+            Option(o.label, if (mixed) (if (o.group >= 0) "Trek video" else "Sulih suara") else null, o.id == PlayerHost.selectedAudioId) {
+                PlayerHost.selectAudio(o); onDismiss()
+            }
+        }
     }
 }
 

@@ -94,6 +94,8 @@ internal object DramaMock {
 
     fun byGenre(genre: String): List<Anime> = titles.filter { t -> t.genres.any { it.equals(genre, true) } }.map(::card)
 
+    fun byCountry(code: String): List<Anime> = titles.filter { it.country.equals(code.trim(), true) }.map(::card)
+
     fun search(q: String): List<Anime> = titles.filter { it.title.contains(q, true) || it.genres.any { g -> g.equals(q, true) } }.map(::card)
 
     fun detail(slug: String): ContentDetail? = titles.firstOrNull { it.slug == slug }?.let { ContentDetail(card(it), episodes(it)) }

@@ -1,5 +1,9 @@
 package com.ninonime.app.data.source.drama
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
 /**
  * Konfigurasi terpusat kategori DRAMA (seri non-anime & film). Untuk memasang sumber nyata cukup mengubah file di folder ini:
  *  1. isi [BASE_URL] (mis. "https://contoh.tld", tanpa garis miring di akhir; ganti di sini bila domain berubah),
@@ -12,7 +16,74 @@ package com.ninonime.app.data.source.drama
  */
 object DramaConfig {
     /** Alamat dasar sumber drama, tanpa garis miring akhir. Kosong = mode contoh (mock). */
-    val BASE_URL: String = ""
+    const val DEFAULT_BASE_URL = "https://z3.idlixku.com"
+
+    /** Alamat dasar yang berlaku: kunci `idlix_base_url` dari Remote Config bila valid, selain itu [DEFAULT_BASE_URL]. */
+    val BASE_URL: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("idlix_base_url", DEFAULT_BASE_URL)
+
+    /**
+     * Domain cadangan yang tetap dan menjawab 301 ke mirror yang sedang aktif (`idlixian.com` / `idlix.com`).
+     * [currentBase] mengikuti hasil redirect-nya paling banyak sekali per 30 menit, jadi tautan lama (slug) tetap jalan
+     * walau situs berpindah domain. Bila tak satu pun menjawab, alamat terakhir tetap dipakai.
+     */
+    private val BACKUP_HOSTS = listOf("idlixian.com", "idlix.com")
+    private const val BASE_CHECK_MS = 30 * 60 * 1000L
+    private val baseLock = Mutex()
+    @Volatile private var baseCheckedAt = 0L
+
+    @Volatile private var lastConfigured = DEFAULT_BASE_URL
+    @Volatile private var current = DEFAULT_BASE_URL
+
+    /**
+     * Alamat dasar yang sedang dipakai (hasil [ensureBase]); sama dengan [BASE_URL] sebelum pemeriksaan pertama.
+     * Bila Remote Config mengganti alamatnya, nilai ini langsung ikut dan deteksi alihan diulang.
+     */
+    val currentBase: String
+        get() {
+            val cfg = BASE_URL
+            if (cfg != lastConfigured) { lastConfigured = cfg; current = cfg; baseCheckedAt = 0L }
+            return current
+        }
+
+    /** true bila `idlix_base_url` diisi eksplisit di Remote Config: domain itu dipakai apa adanya tanpa deteksi alihan. */
+    private val pinnedByConfig: Boolean get() = com.ninonime.app.data.config.RemoteConfig.hasUrl("idlix_base_url")
+
+    /**
+     * Perbarui [currentBase] dari redirect [BACKUP_HOSTS] (cache 30 menit). Selalu mengembalikan alamat yang dipakai.
+     * Bila domain dipaku Remote Config ([pinnedByConfig]), tidak ada probe sama sekali.
+     */
+    suspend fun ensureBase(): String {
+        if (BASE_URL.isBlank()) return BASE_URL
+        currentBase    // sinkronkan dengan Remote Config lebih dulu
+        if (pinnedByConfig) return currentBase
+        if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
+        baseLock.withLock {
+            if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
+            baseCheckedAt = System.currentTimeMillis()
+            withTimeoutOrNull(5_000) {
+                for (host in BACKUP_HOSTS) {
+                    val target = redirectTarget(host) ?: continue
+                    current = target
+                    break
+                }
+            }
+            return currentBase
+        }
+    }
+
+    /**
+     * `https://host` tujuan redirect [host] (lolos [com.ninonime.app.data.config.RemoteUrl.normalize]), atau null bila tidak menjawab 301 ke mirror (bukan ke domain cadangan itu sendiri).
+     * Dibatasi 5 detik: probe domain cadangan pernah menggantung sampai batas 60 detik klien bersama dan menahan pemutar.
+     */
+    private suspend fun redirectTarget(host: String): String? = withTimeoutOrNull(5_000) {
+        val location = com.ninonime.app.data.source.SourceHttp.location("https://$host/") ?: return@withTimeoutOrNull null
+        val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return@withTimeoutOrNull null
+        val target = uri.host?.lowercase() ?: return@withTimeoutOrNull null
+        if (BACKUP_HOSTS.any { target == it || target.endsWith(".$it") }) return@withTimeoutOrNull null
+        // validasi sama dengan Remote Config: wajib https, host nama domain (bukan IP), tanpa port lain
+        if (!uri.scheme.equals("https", true)) return@withTimeoutOrNull null
+        com.ninonime.app.data.config.RemoteUrl.normalize("https://$target")
+    }
 
     /** Awal rentang id judul: `stableId(ID_OFFSET, slug)` jatuh di [800_000_000, 1_000_000_000) dan tidak bertabrakan dengan sumber lain. */
     const val ID_OFFSET = 800_000_000

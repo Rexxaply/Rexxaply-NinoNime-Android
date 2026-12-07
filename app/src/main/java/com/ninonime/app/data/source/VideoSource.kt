@@ -12,6 +12,24 @@ import java.time.DayOfWeek
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
+/** Satu berkas subtitle (VTT/SRT) yang dipasang ExoPlayer di samping video; [language] kode ISO (mis. "id"), boleh kosong. */
+data class VideoSubtitle(val label: String, val url: String, val language: String = "", val default: Boolean = false)
+
+/**
+ * Satu pilihan audio (dub/sulih suara) yang disediakan sumber untuk episode yang sama.
+ * [key] = kunci stream khusus audio ini, untuk diminta ulang saat pengguna berpindah audio (dibaca pemutar pada tahap berikutnya).
+ */
+data class VideoAudio(val label: String, val language: String, val key: String)
+
+/**
+ * Satu varian resolusi dari stream yang sama (mis. MP4 360p/480p/720p/1080p milik satu server).
+ * Pemutar memuat ulang [url] varian lain di posisi yang sama saat pengguna memilih resolusi (lihat `PlayerHost.playVariant`).
+ */
+data class VideoVariant(
+    val quality: String, val height: Int, val url: String,
+    val isHls: Boolean = false, val headers: Map<String, String> = emptyMap(),
+)
+
 /**
  * Satu stream yang bisa diputar.
  * [isEmbed] false = alamat media langsung (MP4/HLS/DASH) untuk ExoPlayer; [headers] diteruskan ke tiap permintaan (Referer, User-Agent, …).
@@ -22,6 +40,17 @@ data class VideoStream(
     val headers: Map<String, String> = emptyMap(), val isEmbed: Boolean = false,
     /** Stream Direct: alamat halaman embed (WEB) asalnya, dipasangkan supaya WEB disembunyikan saat Direct menyala dan jadi cadangan bila Direct gagal. */
     val pairUrl: String = "",
+    /** Alamat HLS walau tidak berakhiran `.m3u8` (mis. CDN bertoken `/v/…?t=`): pemutar memasang MIME HLS eksplisit. */
+    val isHls: Boolean = false,
+    /** Subtitle terpisah (VTT/SRT) yang diteruskan ke ExoPlayer; kosong = hanya subtitle tanam (bila ada). */
+    val subtitles: List<VideoSubtitle> = emptyList(),
+    /** Pilihan audio alternatif (mis. dub Indonesia/Inggris) untuk episode yang sama; kosong = hanya audio utama stream ini. */
+    val audios: List<VideoAudio> = emptyList(),
+    /**
+     * Varian resolusi lain dari media yang SAMA (stream langsung per resolusi): [url] di atas = varian pertama (tertinggi).
+     * Pemutar menampilkan daftar ini di lembar Resolusi tanpa memecahnya jadi beberapa baris server; kosong = satu resolusi / HLS adaptif.
+     */
+    val variants: List<VideoVariant> = emptyList(),
 )
 
 /** Info lengkap satu judul dari sumbernya: metadata + daftar episode (dengan [EpInfo.key] untuk [VideoSource.getStreams]). */

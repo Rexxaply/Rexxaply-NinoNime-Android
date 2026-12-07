@@ -22,6 +22,7 @@ import com.ninonime.app.data.source.unpackJs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -43,7 +44,9 @@ object NekopoiSource : VideoSource {
     override val aliases = setOf("demo-mature")
 
     private const val ID_OFFSET = 1_400_000_000
-    private const val MAIN_URL = "https://nekopoi.care"
+    private const val DEFAULT_MAIN_URL = "https://nekopoi.care"
+    /** Domain dari Remote Config (`nekopoi_base_url`, tabel `app_remote_config`); bawaan di kode bila kosong / tidak valid. */
+    private val MAIN_URL: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("nekopoi_base_url", DEFAULT_MAIN_URL)
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
 
     private val HEADERS = mapOf("Accept-Language" to "id-ID,id;q=0.9")
@@ -163,14 +166,15 @@ object NekopoiSource : VideoSource {
         val url = if (p <= 1) "$MAIN_URL/" else "$MAIN_URL/page/$p/"
         val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull()
             ?: return emptyList<Anime>() to org.jsoup.Jsoup.parse("<html></html>")
-        val out = ArrayList<Anime>()
+        val dated = ArrayList<Pair<String, Anime>>()   // (tanggal ISO, anime)
+        val undated = ArrayList<Anime>()                // tanpa tanggal: ikut urutan situs
 
-        // Hentai terbaru (2D/3D): kartu seri.
+        // Hentai terbaru (2D/3D): kartu seri. Grid beranda sudah tersusun terbaru dulu; tanpa tanggal → urutan situs.
         doc.select("div.nk-hentai-grid ul li").forEach { li ->
             val a = li.selectFirst("a.nk-series-link[href]") ?: return@forEach
             val title = a.selectFirst("div.title")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
             val cover = styleImage(a.selectFirst("div.nk-hentai-thumb"))
-            makeAnime(a.attr("href"), title, cover, "Hentai", "Currently Airing", true, null)?.let(out::add)
+            makeAnime(a.attr("href"), title, cover, "Hentai", "Currently Airing", true, null)?.let(undated::add)
         }
 
         // Episode terbaru: kartu episode; tautan judul memakai halaman seri bila ada.
@@ -184,22 +188,26 @@ object NekopoiSource : VideoSource {
             val title = seriesA?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle
             val cover = styleImage(card.selectFirst("div.nk-thumb-crop"))
             val ep = episodeNumber(rawTitle)
-            makeAnime(
+            val anime = makeAnime(
                 href = href, title = title, cover = cover,
                 type = if (hentai) "Hentai" else "JAV",
                 status = if (hentai) "Currently Airing" else "Finished Airing",
                 airing = true, eps = if (hentai) ep else 1,
-            )?.let(out::add)
+            ) ?: return@forEach
+            // Tanggal di div.nk-post-meta span ("Minggu, 6 Desember 2026"): episode terbaru tampil paling atas.
+            val date = parseLooseDateIso(card.selectFirst("div.nk-post-meta span")?.text().orEmpty())
+            if (date.isEmpty()) undated += anime else dated += date to anime
         }
 
-        // JAV terbaru: satu halaman per judul.
+        // JAV terbaru: satu halaman per judul (urutan situs).
         doc.select("div.nk-jav-grid ul li").forEach { li ->
             val a = li.selectFirst("a[href]") ?: return@forEach
             val title = li.selectFirst("div.nk-jav-meta h2")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
             val cover = styleImage(li.selectFirst("div.nk-grid-thumb"))
-            makeAnime(a.attr("href"), title, cover, "JAV", "Finished Airing", true, 1)?.let(out::add)
+            makeAnime(a.attr("href"), title, cover, "JAV", "Finished Airing", true, 1)?.let(undated::add)
         }
 
+        val out = dated.sortedByDescending { it.first }.map { it.second } + undated
         return out.distinctBy { it.id } to doc
     }
 
@@ -509,6 +517,8 @@ object NekopoiSource : VideoSource {
         val label = when {
             host.contains("vidara") -> "Vidara"
             host.contains("playmogo") -> "Playmogo"
+            host.contains("my3cloud") -> "My3cloud"
+            host.contains("streamasia") -> "Streamasia"
             host.contains("streampoi") -> "Streampoi"
             host.contains("dood") -> "Doodstream"
             host.contains("filemoon") -> "Filemoon"
@@ -520,17 +530,18 @@ object NekopoiSource : VideoSource {
         return label.ifBlank { "Web" }
     }
 
-    /** Playmogo/Dood: `/pass_md5/...` → alamat video langsung (ExoPlayer). */
-    private suspend fun extractPlaymogo(embedUrl: String): List<VideoStream> = runCatching {
+    /**
+     * DoodStream & tiruannya (Playmogo, My3cloud): halaman embed → `/pass_md5/<a>/<b>` di host embed → alamat dasar
+     * (berakhiran `~`) → tempel token + `?token=…&expiry=…` = alamat video langsung untuk ExoPlayer.
+     * Stream dijaga Referer/Origin/User-Agent host embed (CDN Dood menolak tanpa itu).
+     */
+    private suspend fun extractDood(embedUrl: String, serverName: String): List<VideoStream> = runCatching {
+        val origin = hostOf(embedUrl).let { if (it.isEmpty()) return emptyList() else "https://$it" }
         val html = SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
         val passMd5 = PASS_MD5_RE.find(html) ?: return emptyList()
-        val embedOrigin = hostOf(embedUrl).let { if (it.isEmpty()) "" else "https://$it" }
         val videoBase = runCatching {
-            SourceHttp.get("https://playmogo.com${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl)).trim()
+            SourceHttp.get("$origin${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl, "Origin" to origin)).trim()
         }.getOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
-            ?: runCatching {
-                SourceHttp.get("$embedOrigin${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl)).trim()
-            }.getOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
             ?: return emptyList()
 
         val token = passMd5.groupValues[2]
@@ -544,11 +555,51 @@ object NekopoiSource : VideoSource {
 
         listOf(
             VideoStream(
-                serverName = "Playmogo",
+                serverName = serverName,
                 quality = quality,
                 url = videoUrl,
-                headers = mapOf("Referer" to "https://playmogo.com", "Origin" to "https://playmogo.com"),
+                headers = mapOf(
+                    "Referer" to "$origin/",
+                    "Origin" to origin,
+                    "User-Agent" to SourceHttp.UA,
+                ),
                 isEmbed = false,
+            ),
+        )
+    }.getOrDefault(emptyList())
+
+    /**
+     * Streamasia: halaman embed hanya berisi iframe `/player/?…&src=%2Fapi%2Ftg-stream…`. Parameter `src` (setelah
+     * di-decode) adalah playlist HLS-nya sendiri (`#EXTM3U`, varian & segmen relatif ke origin yang sama), jadi bisa
+     * langsung diputar ExoPlayer. Bila bukan playlist, kembali kosong agar jalur WebView tetap dipakai.
+     */
+    private suspend fun extractStreamasia(embedUrl: String): List<VideoStream> = runCatching {
+        val origin = hostOf(embedUrl).let { if (it.isEmpty()) return emptyList() else "https://$it" }
+        val html = SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        val iframeSrc = org.jsoup.Jsoup.parse(html, embedUrl).selectFirst("iframe[src]")?.attr("src").orEmpty()
+        if (iframeSrc.isEmpty()) return emptyList()
+        val playerUrl = fixUrl(embedUrl, iframeSrc)
+        val srcParam = runCatching { playerUrl.toHttpUrlOrNull()?.queryParameter("src") }.getOrNull().orEmpty()
+        if (srcParam.isEmpty()) return emptyList()
+        val streamUrl = fixUrl(playerUrl, srcParam)
+        val body = runCatching {
+            SourceHttp.get(streamUrl, HEADERS + mapOf("Referer" to embedUrl, "Origin" to origin))
+        }.getOrNull().orEmpty()
+        if (!body.trimStart().startsWith("#EXTM3U")) return emptyList()
+
+        val quality = PAGE_QUALITY_RE.find(html)?.groupValues?.getOrNull(1)?.let { "${it}p" } ?: "HLS"
+        listOf(
+            VideoStream(
+                serverName = "Streamasia",
+                quality = quality,
+                url = streamUrl,
+                headers = mapOf(
+                    "Referer" to "$origin/",
+                    "Origin" to origin,
+                    "User-Agent" to SourceHttp.UA,
+                ),
+                isEmbed = false,
+                isHls = true,
             ),
         )
     }.getOrDefault(emptyList())
@@ -588,8 +639,10 @@ object NekopoiSource : VideoSource {
     private suspend fun extractEmbed(embedUrl: String, pageUrl: String): List<VideoStream> {
         val host = hostOf(embedUrl)
         val direct = when {
-            host.contains("playmogo") || host.contains("dood") -> extractPlaymogo(embedUrl)
+            host.contains("playmogo") || host.contains("dood") || host.contains("my3cloud") ->
+                extractDood(embedUrl, hostLabel(embedUrl))
             host.contains("streampoi") -> extractStreampoi(embedUrl)
+            host.contains("streamasia") -> extractStreamasia(embedUrl)
             else -> emptyList()
         }
         return direct.ifEmpty { listOf(fallbackStream(embedUrl, pageUrl)) }

@@ -7,7 +7,13 @@ val app = "../app/src/main/java/com/ninonime/app/data"
 sourceSets.main {
     kotlin {
         srcDir(app)
-        include("ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaTransition.kt")
+        srcDir("../app/src/main/java/com/ninonime/app/ui/player")
+        include(
+            "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt",
+            "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
+            "source/drama/MovieBoxPlay.kt",
+            "SubtitleTracks.kt", "AudioTracks.kt", "config/RemoteUrl.kt", "source/drama/StreamScope.kt",
+        )
     }
 }
 

@@ -7,7 +7,9 @@ import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -54,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -129,8 +132,10 @@ fun PlayerOverlay() {
     var resSheet by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
     var ccSheet by remember { mutableStateOf(false) }
+    var audioSheet by remember { mutableStateOf(false) }
     // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
     LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
+    LaunchedEffect(PlayerHost.audioOptions.size > 1) { if (PlayerHost.audioOptions.size <= 1) audioSheet = false }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pip = PlayerHost.inPip
@@ -215,12 +220,36 @@ fun PlayerOverlay() {
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
-                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true })
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true }, onAudio = { audioSheet = true })
                     }
                     if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
                 }
             }
-            if (PlayerHost.loading && !pip) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Nn.Red, strokeWidth = 3.dp)
+            // spinner selama memuat daftar server, dan selama halaman embed drama disiapkan (teks status menyertainya)
+            // satu-satunya spinner: kotak ber-inset sama dengan kendali, jadi pusatnya konsentris dengan tombol Play/Pause; teks status
+            // dilepas ke bawah pusat (offset) sehingga tidak menggeser lingkaran. Buffering biasa hanya di mode halaman/layar penuh ExoPlayer.
+            val blocking = PlayerHost.busyBlocking
+            // menunggu server tanpa keterangan dari aksi lain: teks bertahap menurut lama menunggu (bergulir sendiri; berhenti saat tidak menunggu)
+            val waiting = (PlayerHost.loading || PlayerHost.embedLoading) && PlayerHost.statusText == null && PlayerHost.error == null && !mini
+            var waitStage by remember { mutableIntStateOf(0) }
+            LaunchedEffect(waiting) {
+                waitStage = 0
+                if (waiting) { kotlinx.coroutines.delay(3_000); waitStage = 1; kotlinx.coroutines.delay(4_000); waitStage = 2 }
+            }
+            val embedWait = PlayerHost.embedLoading && !PlayerHost.loading
+            val waitText = if (waiting) when (waitStage) {
+                0 -> "Mencari server terbaik…"
+                1 -> if (embedWait) "Menyiapkan stream HLS…" else "Menghubungkan ke server…"
+                else -> if (embedWait) "Masih memuat, mohon tunggu…" else "Masih mencari, mohon tunggu…"
+            } else null
+            val statusLine = PlayerHost.statusText ?: waitText
+            val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
+            if ((blocking || buffering) && !pip) Box(Modifier.fillMaxSize().then(if (mini) Modifier else controlInsets(full)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(if (blocking) 36.dp else 40.dp), color = Nn.Red, strokeWidth = 3.dp)
+                if (blocking) Crossfade(statusLine, animationSpec = tween(180), label = "status", modifier = Modifier.offset(y = 36.dp)) { t ->
+                    if (t != null) Text(t, color = Nn.Mu, fontSize = 12.sp)
+                }
+            }
         }
         if (!full && (mini || p > 0.35f)) MiniBar(
             Modifier.offset(x + ox, y + oy + h).width(w).graphicsLayer { alpha = ((p - 0.4f) * 1.7f).coerceIn(0f, 1f) }, dragMod,
@@ -247,6 +276,8 @@ fun PlayerOverlay() {
     if (speedSheet) SpeedSheet { speedSheet = false }
     // video berganti / trek hilang selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
     if (ccSheet && PlayerHost.subtitleTracks.isNotEmpty()) SubtitleSheet { ccSheet = false }
+    // pilihan audio hilang (server/episode berganti) selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
+    if (audioSheet && PlayerHost.audioOptions.size > 1) AudioSheet { audioSheet = false }
     PlayerHost.clipSrc?.let { src ->
         com.ninonime.app.ui.screens.ClipEditorScreen(src, PlayerHost.clipStartMs, PlayerHost.clipEndMs) { PlayerHost.closeClip() }
     }

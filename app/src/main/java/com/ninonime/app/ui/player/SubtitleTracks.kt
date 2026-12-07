@@ -37,6 +37,12 @@ internal object SubtitleLogic {
         return l.contains("indonesia") || Regex("""\bindo\b""").containsMatchIn(l)
     }
 
+    /** Trek berbahasa Inggris: kode en/eng, atau nama trek memuat "english". */
+    fun isEnglish(lang: String?, label: String?): Boolean {
+        if (normLang(lang) == "en") return true
+        return Regex("""\b(english|eng)\b""", RegexOption.IGNORE_CASE).containsMatchIn(label.orEmpty())
+    }
+
     /** Label tampilan: nama trek dari berkas bila ada, jika tidak nama bahasa (Indonesia), jika tidak "Subtitle n". */
     fun label(name: String?, lang: String?, n: Int): String {
         name?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -58,7 +64,14 @@ internal object SubtitleLogic {
         }
     }
 
-    /** Indeks trek bawaan: yang pertama berbahasa Indonesia, jika tidak ada trek pertama. -1 bila daftar kosong. */
-    fun pickDefault(opts: List<SubOpt>): Int =
-        if (opts.isEmpty()) -1 else opts.indexOfFirst { isIndonesian(it.lang, it.label) }.takeIf { it >= 0 } ?: 0
+    /**
+     * Indeks trek bawaan: Indonesia (id/in/ind/indo) → Inggris (en/eng/english) → satu-satunya trek bila hanya ada satu.
+     * -1 bila daftar kosong.
+     */
+    fun pickDefault(opts: List<SubOpt>): Int {
+        if (opts.isEmpty()) return -1
+        opts.indexOfFirst { isIndonesian(it.lang, it.label) }.takeIf { it >= 0 }?.let { return it }
+        opts.indexOfFirst { isEnglish(it.lang, it.label) }.takeIf { it >= 0 }?.let { return it }
+        return 0
+    }
 }
