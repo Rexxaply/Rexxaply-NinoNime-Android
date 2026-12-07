@@ -144,7 +144,8 @@ fun DramaHubScreen(onBack: () -> Unit) {
     }
 
     val cfg = LocalConfiguration.current
-    val wide = cfg.screenWidthDp >= 600
+    // tablet (termasuk tablet kecil tegak yang lebarnya sedikit di bawah 600 dp tetapi tingginya ≥1000 dp)
+    val wide = cfg.screenWidthDp >= 600 || cfg.screenHeightDp >= 1000
     // miring: layout sinematik rata kiri (HP miring maupun tablet lanskap); tegak tetap rata tengah
     val land = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
         (cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp >= 600)
@@ -152,7 +153,8 @@ fun DramaHubScreen(onBack: () -> Unit) {
     var viewH by remember { mutableIntStateOf(0) }
     val bannerH = when {
         land -> (if (viewH > 0) viewH.toFloat() else cfg.screenHeightDp.toFloat()).coerceAtLeast(320f)
-        wide -> (cfg.screenHeightDp * 0.60f).coerceAtMost(620f)
+        // tablet tegak: hero (gambar + tombol Tonton + titik ±84 dp di bawahnya) mengisi ±92% layar; rak pertama baru tampak setelah digulir
+        wide -> ((if (viewH > 0) viewH.toFloat() else cfg.screenHeightDp.toFloat()) * 0.92f - 84f).coerceAtLeast(480f)
         else -> (cfg.screenHeightDp * 0.68f).coerceIn(480f, 540f)
     }.dp
     val list = rememberLazyListState()
@@ -323,7 +325,7 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
         }
         Box(Modifier.fillMaxWidth().reveal(st[3]), contentAlignment = Alignment.Center) {
             Row(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Red)
+                Modifier.widthIn(max = if (wide) 400.dp else 560.dp).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Red)
                     .clickable { scope.launch { playFirst(l[pager.currentPage]) } }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
