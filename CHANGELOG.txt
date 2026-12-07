@@ -1,3 +1,8 @@
-Baru: Drama & Film hadir sebagai "Segera hadir" di Beranda dan Cari
-Perbaikan: simpan stiker tidak lagi berputar tanpa henti, dan kalau gagal pesannya tampil jelas
-Perbaikan: jarak antar pesan di chat lebih lega
+Baru: katalog Drama & Film kini hadir dengan dua pilihan server (NinoNime 1 dan NinoNime 2), pindah otomatis ke server lain jika salah satu gagal diputar
+Baru: Jelajahi Negara untuk menelusuri tontonan berdasarkan negara, termasuk kurasi katalog Indonesia
+Baru: pilihan subtitle multi-bahasa dan track audio/dubbing di pemutar Drama & Film
+Baru: alamat sumber tontonan diperbarui otomatis agar tetap lancar saat domain berubah, tanpa perlu sering update aplikasi
+Perbaikan: pemutar NinoNime 1 diperbarui sehingga daftar server dan video kembali lancar diputar
+Perbaikan: pemutar NinoNime 2 lebih stabil dengan transisi pemutaran yang lebih mulus
+Perbaikan: halaman Cari kembali ke atas saat mengetik kata baru, dan posisi tetap bertahan saat kembali dari halaman detail
+Perbaikan: peningkatan keamanan pemutar video, pengamanan konfigurasi, serta perbaikan bug minor lainnya

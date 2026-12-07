@@ -91,8 +91,8 @@ object DramaConfig {
     /** Jumlah judul per halaman pada data contoh. */
     const val MOCK_PAGE = 6
 
-    /** Gerbang rilis global. false = di build selain DEV, Drama & Film hanya "Coming Soon". Jangan diubah sebelum sumber nyata siap. */
-    const val RELEASED = false
+    /** Gerbang rilis global. false = di build selain DEV, Drama & Film hanya "Coming Soon". true sejak v1.3.0. */
+    const val RELEASED = true
 
     /** Drama terbuka penuh (Hub, Detail, Pemutar, Cari): build DEV atau sudah [RELEASED]. */
     val open: Boolean get() = DramaGate.open(com.ninonime.app.BuildConfig.DEV, RELEASED)
