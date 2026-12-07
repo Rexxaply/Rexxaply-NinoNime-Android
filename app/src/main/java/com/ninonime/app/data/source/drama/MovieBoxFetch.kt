@@ -121,7 +121,10 @@ internal object MovieBoxFetch {
     private val streamsCache = GenreLogic.TtlLru<String, List<VideoStream>>(32, 10 * 60 * 1000L)
     private val negative = GenreLogic.TtlLru<String, Unit>(64, 5 * 60 * 1000L)
 
-    private data class MbDub(val label: String, val language: String, val detailPath: String, val subjectId: String, val original: Boolean)
+    private data class MbDub(
+        val label: String, val language: String, val detailPath: String, val subjectId: String,
+        val original: Boolean, val subtitle: Boolean = false,
+    )
     private data class CachedDetail(val detail: ContentDetail, val seasons: List<MbSeason>, val dubs: List<MbDub>, val sid: String)
 
     /**
@@ -172,7 +175,10 @@ internal object MovieBoxFetch {
         val o = el as? JsonObject ?: return@mapNotNull null
         val sid = o.str("subjectId") ?: return@mapNotNull null
         val dp = o.str("detailPath") ?: return@mapNotNull null
-        MbDub(o.str("lanName") ?: o.str("lanCode") ?: "Audio", o.str("lanCode").orEmpty(), dp, sid, o.bool("original") == true)
+        MbDub(
+            o.str("lanName") ?: o.str("lanCode") ?: "Audio", o.str("lanCode").orEmpty(), dp, sid,
+            o.bool("original") == true, o.int("type") == 1,
+        )
     }
 
     private fun card(o: JsonObject): Anime? {
@@ -199,7 +205,7 @@ internal object MovieBoxFetch {
     // ------------------------------------------------------------------------------------------------ stream
     private data class Owned(
         val parentPath: String, val parentSid: String, val path: String, val sid: String,
-        val season: Int, val no: Int, val movie: Boolean,
+        val season: Int, val no: Int, val movie: Boolean, val viaAudio: Boolean = false,
     )
 
     private fun ownedOf(key: String): Owned? {
@@ -224,7 +230,7 @@ internal object MovieBoxFetch {
                 val sid = p.getOrNull(4)?.takeIf { it.isNotBlank() } ?: return null
                 val se = p.getOrNull(5)?.toIntOrNull() ?: return null
                 val no = p.getOrNull(6)?.toIntOrNull() ?: return null
-                Owned(parentPath, parentSid, dp, sid, se, no, p.getOrNull(7) == "1")
+                Owned(parentPath, parentSid, dp, sid, se, no, p.getOrNull(7) == "1", viaAudio = true)
             }
             else -> null
         }
@@ -297,13 +303,15 @@ internal object MovieBoxFetch {
     }
 
     private suspend fun play(o: Owned, info: CachedDetail): List<VideoStream> {
+        // entri katalog bisa berupa versi dub (mis. "[Indonesian]"): stream bawaan diambil dari audio original di dubs[]
+        val src = originalEntry(o, info) ?: o
         val data = call(
-            "$PLAY?subjectId=${enc(o.sid)}&se=${o.season}&ep=${o.no}&detailPath=${enc(o.path)}&streamSignType=1",
-            auth = false, referer = watchUrl(o), post = null,
+            "$PLAY?subjectId=${enc(src.sid)}&se=${src.season}&ep=${src.no}&detailPath=${enc(src.path)}&streamSignType=1",
+            auth = false, referer = watchUrl(src), post = null,
         )?.obj("data") ?: return emptyList()
         if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) return emptyList()
 
-        val watch = watchUrl(o)
+        val watch = watchUrl(src)
         // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS hanya dipakai bila MP4 tidak ada
         val mp4 = media(data.arr("streams"), watch, isHls = false)
         val variants = if (mp4.isNotEmpty()) mp4 else media(data.arr("hls"), watch, isHls = true)
@@ -311,15 +319,27 @@ internal object MovieBoxFetch {
 
         val captions = caption(
             data.arr("streams")?.firstOrNull { (it as? JsonObject)?.str("id") != null } ?: data.arr("hls")?.firstOrNull(),
-            o, watch,
+            src, watch,
         )
-        val audio = audioOptions(o, info)
+        val audio = audioOptions(src, info)
         return listOf(
             VideoStream(
                 serverName = SERVER_NAME, quality = top.quality, url = top.url, headers = top.headers,
                 isEmbed = false, isHls = top.isHls, subtitles = captions, audios = audio, variants = variants,
             ),
         )
+    }
+
+    /**
+     * Bila entri yang dibuka bukan audio original (mis. judul "[Indonesian]"), pakai subject/path entri `original == true`
+     * di `dubs[]` sebagai stream bawaan. Hanya untuk entri langsung ([Owned.viaAudio] = false); pilihan dari lembar Audio
+     * (kunci `mbaudio`) tidak boleh dipaksa kembali ke original.
+     */
+    private fun originalEntry(o: Owned, info: CachedDetail): Owned? {
+        if (o.viaAudio) return null
+        val orig = info.dubs.firstOrNull { it.original && !it.subtitle } ?: return null
+        if (orig.subjectId == o.sid) return null
+        return o.copy(path = orig.detailPath, sid = orig.subjectId)
     }
 
     /**
@@ -422,18 +442,28 @@ internal object MovieBoxFetch {
     }
 
     /**
-     * Opsi audio: audio asli dulu, lalu dub Indonesia/Inggris. Entri `dubs[]` berlabel "… sub" sebenarnya berkas subtitle
-     * varian bahasa, bukan sulih suara, jadi hanya label ber-"dub"/"audio" yang dijadikan pilihan audio.
+     * Opsi audio dari `dubs[]`: entri Original selalu di urutan pertama, lalu dub bahasa lain (Indonesia, Inggris, Jepang, …).
+     * Entri subtitle (`type = 1` atau label memuat "sub"/"subtitle") dibuang; label dub dibiarkan apa adanya dari sumber.
      */
     private fun audioOptions(o: Owned, info: CachedDetail): List<VideoAudio> =
-        info.dubs.filter { it.original || (it.language in setOf("id", "in", "in_id", "en") && isAudio(it.label)) }
-            .sortedByDescending { it.original }
-            .take(5)
+        info.dubs.asSequence()
+            .filterNot { it.subtitle || isSubtitleLabel(it.label) }
+            .sortedWith(compareByDescending<MbDub> { it.original }.thenBy { langRank(it.language) })
             .map { d -> VideoAudio(d.label, d.language, "mbaudio|${o.parentPath}|${o.parentSid}|${d.detailPath}|${d.subjectId}|${o.season}|${o.no}|${if (o.movie) 1 else 0}") }
+            .toList()
 
-    private fun isAudio(label: String): Boolean {
+    /** Entri dubs berlabel "… sub" adalah berkas subtitle, bukan sulih suara. */
+    private fun isSubtitleLabel(label: String): Boolean {
         val l = label.lowercase()
-        return "dub" in l || "audio" in l || "sulih" in l
+        return "sub" in l || "subtitle" in l
+    }
+
+    /** Urutan audio selain Original: Indonesia → Inggris → Jepang → lainnya (urutan sumber dipertahankan). */
+    private fun langRank(code: String): Int = when (code.trim().lowercase()) {
+        "id", "in", "in_id" -> 0
+        "en", "eng" -> 1
+        "ja", "jpn" -> 2
+        else -> 3
     }
 
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")

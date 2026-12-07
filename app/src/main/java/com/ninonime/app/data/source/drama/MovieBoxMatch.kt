@@ -19,12 +19,21 @@ internal data class MbSeason(val se: Int, val maxEp: Int)
  */
 internal object MovieBoxMatch {
     private val BRACKETS = Regex("""[\[(][^\])]*[\])]""")
+    private val TAG_CONTENT = Regex("""[\[(]([^\])\n]*)[\])]""")
     private val APOSTROPHE = Regex("""['\u2019]""")
     private val MARKS = Regex("""\p{Mn}+""")
     private val PUNCT = Regex("""[^\p{L}\p{N}]+""")
     private val YEAR_TAIL = Regex("""\s(?:19|20)\d{2}$""")
     private val SPACES = Regex("""\s+""")
     private val ARTICLES = setOf("the", "a", "an")
+
+    /** Kata di dalam kurung yang menandakan judul versi bahasa/dub, mis. "[Indonesian]", "[Hindi Dub]", "(Sub)". */
+    private val LANG_MARKERS = setOf(
+        "dub", "dubs", "sub", "subs", "subtitle", "subtitles", "audio", "original", "multi", "dual",
+        "indonesian", "indo", "english", "japanese", "japan", "korean", "hindi", "arabic", "spanish",
+        "french", "german", "russian", "portuguese", "chinese", "mandarin", "thai", "vietnamese",
+        "tagalog", "tamil", "telugu", "turkish", "italian", "bengali", "kurdish", "ukrainian", "polish",
+    )
 
     /** Bentuk baku judul: tanpa diakritik, tanda baca, tag `[Indonesian]`/`(2024)`, dan tahun di ujung. */
     fun norm(raw: String): String {
@@ -36,6 +45,20 @@ internal object MovieBoxMatch {
     /** Kata bermakna (tanpa artikel) dari [raw]; himpunan kosong bila judul kosong. */
     fun tokens(raw: String): Set<String> = norm(raw).split(' ').filter { it.isNotBlank() && it !in ARTICLES }.toSet()
 
+    /**
+     * Penanda bahasa/dub di dalam kurung ("[Indonesian]", "[Hindi Dub]", "(Sub)"), atau null.
+     * Dipakai memberi penalti supaya judul bersih mengalahkan versi dub saat pencocokan.
+     */
+    fun langTag(title: String): String? {
+        for (m in TAG_CONTENT.findAll(title)) {
+            val inner = m.groupValues[1].trim().lowercase(Locale.ROOT)
+            if (inner.isEmpty()) continue
+            val words = inner.split(Regex("""[^a-z]+""")).filter { it.isNotBlank() }
+            if (words.any { it in LANG_MARKERS }) return inner
+        }
+        return null
+    }
+
     /** Judul dianggap sama: normalisasi persis, atau semua kata judul ada di kandidat (minimal 2 kata bermakna). */
     fun sameTitle(a: String, b: String): Boolean {
         val na = norm(a)
@@ -46,7 +69,7 @@ internal object MovieBoxMatch {
         return ta.size >= 2 && nb.split(' ').containsAll(ta)
     }
 
-    /** Skor kandidat; 0 = tidak layak. */
+    /** Skor kandidat; 0 = tidak layak. Versi ber-tag bahasa/dub diberi penalti agar judul bersih menang. */
     fun score(c: MbCandidate, title: String, alt: String, year: Int?, movie: Boolean): Int {
         var s = when {
             norm(c.title) == norm(title) -> 100
@@ -57,6 +80,7 @@ internal object MovieBoxMatch {
         if (movie == c.movie) s += 20
         if (year != null && c.year != null) s += if (year == c.year) 40 else if (kotlin.math.abs(year - c.year) <= 1) 25 else 0
         if (c.hasResource) s += 5
+        if (langTag(c.title) != null) s -= 15      // "[Indonesian]", "(Dub)": kalah dari judul bersih dengan judul dasar sama
         return s
     }
 
@@ -64,6 +88,22 @@ internal object MovieBoxMatch {
     fun pick(items: List<MbCandidate>, title: String, alt: String, year: Int?, movie: Boolean): MbCandidate? =
         items.mapNotNull { c -> score(c, title, alt, year, movie).takeIf { it > 0 }?.let { it to c } }
             .maxByOrNull { it.first }?.second
+
+    /**
+     * Indeks yang dipertahankan saat deduplikasi per judul dasar: bila ada judul bersih dan versi ber-tag bahasa
+     * (mis. "KPop Demon Hunters" vs "KPop Demon Hunters [Indonesian]"), judul bersih dipilih walau muncul belakangan.
+     */
+    fun cleanIndices(titles: List<String>): List<Int> {
+        val selected = LinkedHashMap<String, Int>()
+        titles.forEachIndexed { i, t ->
+            val k = norm(t)
+            if (k.isEmpty()) return@forEachIndexed
+            val cur = selected[k]
+            if (cur == null) selected[k] = i
+            else if (langTag(titles[cur]) != null && langTag(t) == null) selected[k] = i
+        }
+        return selected.values.sorted()
+    }
 
     /**
      * Pasangan (season, episode) yang benar-benar ada di [seasons]. Film = (0, 0); null bila episode di luar jangkauan

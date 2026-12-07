@@ -45,6 +45,32 @@ class MovieBoxMatchTest {
         assertEquals("a", MovieBoxMatch.pick(items, "Iblisku", "My Demon", null, false)?.detailPath)
     }
 
+    @Test fun langTag_mengenaliPenandaBahasaDanDub() {
+        assertEquals("indonesian", MovieBoxMatch.langTag("KPop Demon Hunters [Indonesian]"))
+        assertEquals("hindi dub", MovieBoxMatch.langTag("KPop Demon Hunters [Hindi Dub]"))
+        assertEquals("dub", MovieBoxMatch.langTag("My Demon (Dub)"))
+        assertNull(MovieBoxMatch.langTag("Queen of Tears (2024)"))
+        assertNull(MovieBoxMatch.langTag("KPop Demon Hunters"))
+    }
+
+    @Test fun pick_judulBersihMengalahkanVersiDub() {
+        val items = listOf(
+            MbCandidate("KPop Demon Hunters [Indonesian]", "dub", 2025, true, true),
+            MbCandidate("KPop Demon Hunters", "clean", 2025, true, true),
+        )
+        assertEquals("clean", MovieBoxMatch.pick(items, "KPop Demon Hunters", "", 2025, true)?.detailPath)
+    }
+
+    @Test fun cleanIndices_memilihJudulBersihWalauMunculBelakangan() {
+        val titles = listOf(
+            "KPop Demon Hunters [Indonesian]",
+            "KPop Demon Hunters",
+            "Zootopia 2",
+            "KPop Demon Hunters (Dub)",
+        )
+        assertEquals(listOf(1, 2), MovieBoxMatch.cleanIndices(titles))
+    }
+
     @Test fun episodeOf_filmSelaluNol() {
         assertEquals(0 to 0, MovieBoxMatch.episodeOf(emptyList(), 0, 0, true))
     }

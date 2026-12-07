@@ -183,9 +183,12 @@ internal object DramaFetch {
             val alt = MovieBoxMatch.norm(a.alt)
             if (alt.isNotEmpty()) seen += alt
         }
-        movieBox?.items?.forEach { a ->
-            val k = MovieBoxMatch.norm(a.title)
-            if (k.isEmpty() || seen.add(k)) out += a
+        movieBox?.items?.let { m ->
+            MovieBoxMatch.cleanIndices(m.map { it.title }).forEach { i ->
+                val a = m[i]
+                val k = MovieBoxMatch.norm(a.title)
+                if (k.isEmpty() || seen.add(k)) out += a
+            }
         }
         AnimePage(out, idlix?.next == true || (idlix == null && movieBox?.next == true))
     }
