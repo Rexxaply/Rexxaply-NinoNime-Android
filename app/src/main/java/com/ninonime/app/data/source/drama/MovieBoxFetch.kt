@@ -378,8 +378,9 @@ internal object MovieBoxFetch {
         "$WEB/movies/${o.path}?id=${o.sid}&type=/movie/detail&detailSe=${o.season}&detailEp=${o.no}&lang=en"
 
     /**
-     * Semua berkas subtitle dari `/subject/caption` (14 bahasa pada umumnya). Kode bahasa dinormalkan ke 2 huruf dan diberi
-     * nama bahasa Indonesia supaya daftar CC mudah dibaca; Indonesia (lalu Inggris) ditandai bawaan dan diletakkan di atas.
+     * Semua berkas subtitle dari `/subject/caption` (14 bahasa pada umumnya). Label bahasa memakai [formatLangLabel]
+     * ("ukr" → "Ukraina"), kode bahasa dinormalkan ke 2 huruf untuk ExoPlayer; Indonesia (lalu Inggris) ditandai bawaan
+     * dan diletakkan di atas.
      */
     private suspend fun caption(entry: kotlinx.serialization.json.JsonElement?, o: Owned, watch: String): List<VideoSubtitle> {
         val stream = entry as? JsonObject ?: return emptyList()
@@ -392,7 +393,7 @@ internal object MovieBoxFetch {
         val subs = list.mapNotNull { it as? JsonObject }.mapNotNull { c ->
             val url = c.str("url") ?: return@mapNotNull null
             val lang = lang2(c.str("lan").orEmpty())
-            VideoSubtitle(langName(lang, c.str("lanName") ?: c.str("lan").orEmpty()), url, lang)
+            VideoSubtitle(formatLangLabel(c.str("lanName") ?: c.str("lan").orEmpty()), url, lang)
         }.distinctBy { it.url }
         if (subs.isEmpty()) return emptyList()
         val preferred = subs.firstOrNull { it.language == "id" } ?: subs.firstOrNull { it.language == "en" }
@@ -432,24 +433,16 @@ internal object MovieBoxFetch {
         }
     }
 
-    private val ID_LOCALE = java.util.Locale("id", "ID")
-
-    /** Nama bahasa untuk daftar CC ("Indonesia", "Arab", "Inggris"…); [fallback] dipakai bila kode tak dikenali. */
-    private fun langName(code: String, fallback: String): String {
-        if (code.isBlank()) return fallback
-        val d = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(ID_LOCALE) }.getOrNull().orEmpty()
-        return d.takeIf { it.isNotBlank() && !it.equals(code, true) } ?: fallback
-    }
-
     /**
      * Opsi audio dari `dubs[]`: entri Original selalu di urutan pertama, lalu dub bahasa lain (Indonesia, Inggris, Jepang, …).
-     * Entri subtitle (`type = 1` atau label memuat "sub"/"subtitle") dibuang; label dub dibiarkan apa adanya dari sumber.
+     * Entri subtitle (`type = 1` atau label memuat "sub"/"subtitle") dibuang; label dub dirapikan lewat [formatLangLabel]
+     * ("Hindi dub" → "India", kode mentah seperti "ukr" tidak pernah tampil).
      */
     private fun audioOptions(o: Owned, info: CachedDetail): List<VideoAudio> =
         info.dubs.asSequence()
             .filterNot { it.subtitle || isSubtitleLabel(it.label) }
             .sortedWith(compareByDescending<MbDub> { it.original }.thenBy { langRank(it.language) })
-            .map { d -> VideoAudio(d.label, d.language, "mbaudio|${o.parentPath}|${o.parentSid}|${d.detailPath}|${d.subjectId}|${o.season}|${o.no}|${if (o.movie) 1 else 0}") }
+            .map { d -> VideoAudio(formatLangLabel(d.label, d.original), d.language, "mbaudio|${o.parentPath}|${o.parentSid}|${d.detailPath}|${d.subjectId}|${o.season}|${o.no}|${if (o.movie) 1 else 0}") }
             .toList()
 
     /** Entri dubs berlabel "… sub" adalah berkas subtitle, bukan sulih suara. */

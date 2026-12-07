@@ -10,7 +10,8 @@ sourceSets.main {
         srcDir("../app/src/main/java/com/ninonime/app/ui/player")
         include(
             "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt",
-            "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "SubtitleTracks.kt", "AudioTracks.kt",
+            "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
+            "SubtitleTracks.kt", "AudioTracks.kt",
         )
     }
 }
