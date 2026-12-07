@@ -11,6 +11,7 @@ sourceSets.main {
         include(
             "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt",
             "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
+            "source/drama/MovieBoxPlay.kt",
             "SubtitleTracks.kt", "AudioTracks.kt", "config/RemoteUrl.kt",
         )
     }

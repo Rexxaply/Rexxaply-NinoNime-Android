@@ -40,8 +40,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * pencarian tambahan (kartu ber-`sourceKey` [KEY_PREFIX]…).
  *
  * Alur tiap episode: cari judul → cocokkan (judul + tahun, [MovieBoxMatch]) → detail → play → saring MP4/HLS.
- * Header wajib: `Referer` halaman tonton + `User-Agent`; MP4 membawa `?sign=` dari server, HLS wajib header `X-MB-Token`
- * (isi `signCookie`). Tidak ada verifikasi Cloudflare/Turnstile.
+ * Play memakai `/subject/play/v2` (wajib sejak Desember 2026): sesi ECDH + header `X-Play-*` bertanda tangan HMAC dan
+ * `data` balasan terenkripsi AES-GCM, lihat [MovieBoxPlay]. Header lain: `Referer` halaman tonton + `User-Agent`;
+ * MP4 membawa `?sign=` dari server, HLS (bila ada) membawa `X-MB-Token` (isi `signCookie`).
+ * Tidak ada verifikasi Cloudflare/Turnstile.
  *
  * Semua panggilan katalog memakai token tamu dari header `x-user` (di-cache ±45 menit, diminta ulang saat sesi ditolak).
  * Hasil play di-cache 10 menit (URL bertanda tangan), detail 12 jam, hasil kosong 5 menit.
@@ -60,7 +62,7 @@ internal object MovieBoxFetch {
     private val WEB: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_base_url", DEFAULT_WEB)
     private val HOST: String get() = WEB.removePrefix("https://").substringBefore('/')
     private val HOME: String get() = "$API/home?host=$HOST"
-    private val PLAY: String get() = "$WEB/wefeed-h5api-bff/subject/play"
+    private val PLAY_V2: String get() = "$WEB/wefeed-h5api-bff/subject/play/v2"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -99,10 +101,14 @@ internal object MovieBoxFetch {
         return token
     }
 
-    private suspend fun call(path: String, auth: Boolean, post: String? = null, referer: String = "$WEB/"): JsonObject? {
+    private suspend fun call(
+        path: String, auth: Boolean, post: String? = null, referer: String = "$WEB/",
+        extra: Map<String, String> = emptyMap(),
+    ): JsonObject? {
         val t = if (auth) token() else null
         val headers = baseHeaders(referer)
         if (!t.isNullOrBlank()) headers["Authorization"] = "Bearer $t"
+        headers.putAll(extra)
         val req = Request.Builder().url(if (path.startsWith("http", true)) path else API + path).apply {
             headers.forEach { (k, v) -> header(k, v) }
             if (post != null) post(post.toRequestBody("application/json; charset=utf-8".toMediaType()))
@@ -119,6 +125,68 @@ internal object MovieBoxFetch {
         if (first != null) return first
         token(force = true)
         return call(path, auth = true, post = post)?.takeIf { it.int("code") == 0 }
+    }
+
+    // ------------------------------------------------------------------------------------------------ kunci play v2
+    private val playLock = Mutex()
+    @Volatile private var playKeys: MovieBoxPlay.Keys? = null
+
+    /** Kunci sesi play v2 (negoisasi ECDH sekali tiap ±30 menit); null bila server tidak bisa dihubungi. */
+    private suspend fun keys(force: Boolean = false): MovieBoxPlay.Keys? = playLock.withLock {
+        val cur = playKeys
+        if (!force && cur != null && cur.valid()) return@withLock cur
+        val fresh = negotiate()
+        playKeys = fresh
+        fresh
+    }
+
+    /** Minta sesi kripto: kirim kunci publik ECDH, terima kunci server + turunkan kunci AES/HMAC. */
+    private suspend fun negotiate(): MovieBoxPlay.Keys? = withTimeoutOrNull(8_000) {
+        runCatching {
+            val (pair, publicKey) = MovieBoxPlay.clientKey()
+            val body = buildJsonObject {
+                put("v", MovieBoxPlay.VERSION); put("client_public_key", publicKey)
+            }.toString()
+            val root = call("/play/crypto/session", auth = false, post = body) ?: return@runCatching null
+            if (root.int("code") != 0) return@runCatching null
+            val site = HOST
+            // server boleh meminta mode tanpa tanda tangan (mis. saat kripto dianggap tidak tersedia)
+            if (root.str("mode") == "plaintext") {
+                return@runCatching MovieBoxPlay.Keys("", site, ByteArray(0), ByteArray(0), Long.MAX_VALUE, 0L, plaintext = true)
+            }
+            val crypto = root.obj("crypto") ?: return@runCatching null
+            val kid = crypto.str("kid") ?: return@runCatching null
+            val salt = MovieBoxPlay.unb64u(crypto.str("salt").orEmpty())
+            val serverKey = MovieBoxPlay.unb64u(crypto.str("server_public_key").orEmpty())
+            val expires = crypto.str("expires_at")?.toLongOrNull() ?: return@runCatching null
+            val serverTime = crypto.str("server_time")?.toLongOrNull() ?: return@runCatching null
+            MovieBoxPlay.derive(pair, serverKey, kid, salt, crypto.str("site") ?: site, expires, serverTime)
+        }.getOrNull()
+    }
+
+    /**
+     * `data` play untuk satu (season, episode). MovieBox memindahkan play ke `/subject/play/v2` yang mewajibkan header
+     * `X-Play-*` bertanda tangan dan membalas `data` terenkripsi AES-GCM; endpoint lama `/subject/play` kini selalu
+     * `403 PLAY_V2_REQUIRED` (karena itu server sempat tampak mati dan semua judul jatuh ke IDLIX).
+     *
+     * Kunci sesi basi/ditolak → negosiasi ulang dan coba sekali lagi. null = tak bisa diputar.
+     */
+    private suspend fun playData(o: Owned, se: Int, ep: Int, watch: String): JsonObject? {
+        val url = "$PLAY_V2?subjectId=${enc(o.sid)}&se=$se&ep=$ep&detailPath=${enc(o.path)}&streamSignType=1"
+        repeat(2) { attempt ->
+            val session = keys(force = attempt > 0) ?: return null
+            val signed = MovieBoxPlay.sign(session, url)
+            val root = call(url, auth = false, referer = watch, extra = signed?.first.orEmpty()) ?: return null
+            if (root.int("code") != 0) {
+                if (attempt == 0 && MovieBoxPlay.isStaleKey(root.str("reason"))) return@repeat
+                return null
+            }
+            val data = root.obj("data") ?: return null
+            if (session.plaintext) return data
+            MovieBoxPlay.decrypt(session, data, signed?.second.orEmpty())?.let { return it }
+            playKeys = null
+        }
+        return null
     }
 
     // ------------------------------------------------------------------------------------------------ katalog: cari & detail
@@ -378,10 +446,7 @@ internal object MovieBoxFetch {
         for ((se, ep) in playPairs(o, info)) {
             val at = o.copy(season = se, no = ep)
             val watch = watchUrl(at)
-            val data = call(
-                "$PLAY?subjectId=${enc(at.sid)}&se=$se&ep=$ep&detailPath=${enc(at.path)}&streamSignType=1",
-                auth = false, referer = watch, post = null,
-            )?.obj("data") ?: continue
+            val data = playData(at, se, ep, watch) ?: continue
             if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) continue
 
             // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS/DASH hanya dipakai bila MP4 tidak ada
