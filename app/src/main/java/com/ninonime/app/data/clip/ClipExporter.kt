@@ -14,13 +14,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Crop
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.Presentation
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
@@ -32,7 +30,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.google.common.collect.ImmutableList
 import com.ninonime.app.R
-import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.MediaHttp
 import java.io.File
 
 /** Sumber video untuk Clip: stream Direct (dengan header aslinya) atau file lokal (`file://`). */
@@ -44,6 +42,8 @@ class ClipSource(
     val durMs: Long,
     /** Nama kategori (untuk label episode DRAMA bersesi). */
     val category: String = "",
+    /** HLS walau URL tidak berakhiran `.m3u8` (mis. master Pentos `config-<n>.json?t=`): MIME M3U8 dipasang eksplisit. */
+    val isHls: Boolean = false,
 )
 
 /**
@@ -90,7 +90,7 @@ object ClipExporter {
         cleanOld(app, out)
 
         val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()
-        val item = MediaItem.Builder().setUri(src.url).setClippingConfiguration(clip).build()
+        val item = MediaHttp.itemBuilder(src.url, src.isHls).setClippingConfiguration(clip).build()
 
         val fx = ArrayList<Effect>()
         val w = layout.srcW.coerceAtLeast(2).toFloat(); val h = layout.srcH.coerceAtLeast(2).toFloat()
@@ -120,13 +120,8 @@ object ClipExporter {
         }
         val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), fx)).build()
 
-        // header asli (Referer / User-Agent) ikut dibawa lewat OkHttp yang sama dengan pemutar
-        val msf = if (src.url.startsWith("file:")) DefaultMediaSourceFactory(app) else {
-            val ua = src.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
-            val ds = OkHttpDataSource.Factory(SourceHttp.client).setUserAgent(ua)
-                .setDefaultRequestProperties(src.headers.filterKeys { !it.equals("User-Agent", true) })
-            DefaultMediaSourceFactory(app).setDataSourceFactory(ds)
-        }
+        // jaringan sama persis dengan pemutar: Referer/Origin, Cookie hanya ke host master, token sesi Pentos (HLS bertoken)
+        val msf = MediaHttp.mediaSourceFactory(app, src.url, src.headers)
         val loader = DefaultAssetLoaderFactory(app, DefaultDecoderFactory.Builder(app).build(), Clock.DEFAULT, msf, DataSourceBitmapLoader(app))
 
         lateinit var handle: Handle
