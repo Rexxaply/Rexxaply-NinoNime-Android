@@ -1,5 +1,5 @@
 -- NinoNime · Remote Config domain (lapis datar): satu baris per alamat sumber.
--- Jalankan SEKALI di Supabase SQL Editor (aman diulang). Berkas ini DRAF: belum dijalankan oleh siapa pun.
+-- Jalankan SEKALI di Supabase SQL Editor (aman diulang). SUDAH DIJALANKAN di proyek ninokuu pada 2026-12-07.
 -- Dibaca semua klien (anon & login); TIDAK ada kebijakan tulis untuk klien. Ubah nilai lewat panel Supabase / service_role.
 -- Pelengkap tabel app_config (nn-remote-config.sql, panel developer): bila keduanya mengisi sumber anime yang sama,
 -- panel (app_config.domains) menang, lalu kunci di sini, lalu bawaan di kode aplikasi.

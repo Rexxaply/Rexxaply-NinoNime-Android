@@ -1,5 +1,5 @@
 -- NinoNime · Remote Config: izinkan IDLIX & MovieBox di app_config.domains (panel developer → tab Domain).
--- Jalankan SEKALI di Supabase SQL Editor (aman diulang) SETELAH nn-remote-config.sql. Berkas ini DRAF: belum dijalankan.
+-- Jalankan SEKALI di Supabase SQL Editor (aman diulang) SETELAH nn-remote-config.sql. SUDAH DIJALANKAN di proyek ninokuu pada 2026-12-07.
 -- Hanya mengganti fungsi nn_config_set: daftar kunci `domains` bertambah 'idlix' dan 'moviebox'. Sumber 18+ tetap TIDAK boleh di sini.
 -- Tanpa ini, tombol Simpan di panel ditolak server ("Sumber tidak dikenal: idlix") sehingga seluruh simpanan domain gagal.
 
