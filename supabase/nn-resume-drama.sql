@@ -1,5 +1,5 @@
--- NinoNime · DRAFT: izinkan kategori DRAMA di sinkron riwayat (nn_resume). BELUM DIJALANKAN.
--- Jalankan di SQL Editor Supabase hanya setelah disetujui. Aman diulang (create or replace); hanya mengubah satu baris
+-- NinoNime · izinkan kategori DRAMA di sinkron riwayat (nn_resume). SUDAH DIJALANKAN di proyek ninokuu pada 2026-12-08.
+-- Aman diulang (create or replace); hanya mengubah satu baris
 -- dari nn_resume_push: gerbang kategori 'ANIME','DONGHUA' → ditambah 'DRAMA'. 18+ (MATURE) tetap ditolak.
 -- Kode episode DRAMA = season*1000 + nomor (S2E5 = 2005) tetap muat di batas yang ada (episode ≤ 100000, eps_done ≤ 99999).
 -- Tabel nn_resume dan nn_resume_pull tidak berubah. Bot pengingat sudah menyaring ANIME/DONGHUA, jadi DRAMA tidak ikut terkirim.
