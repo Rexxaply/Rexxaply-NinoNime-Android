@@ -69,8 +69,16 @@ internal object MovieBoxMatch {
         return ta.size >= 2 && nb.split(' ').containsAll(ta)
     }
 
-    /** Skor kandidat; 0 = tidak layak. Versi ber-tag bahasa/dub diberi penalti agar judul bersih menang. */
+    /**
+     * Skor kandidat; 0 = tidak layak. Versi ber-tag bahasa/dub diberi penalti agar judul bersih menang.
+     *
+     * Tahun adalah saringan keras: remake/reboot berjudul sama (mis. "Resident Evil" 2026 vs 2002) tidak boleh tertukar,
+     * jadi kandidat dengan tahun valid yang selisihnya lebih dari 1 tahun langsung ditolak walau judulnya persis sama.
+     */
     fun score(c: MbCandidate, title: String, alt: String, year: Int?, movie: Boolean): Int {
+        val targetYear = year?.takeIf { it > 0 }
+        val candYear = c.year?.takeIf { it > 0 }
+        if (targetYear != null && candYear != null && kotlin.math.abs(targetYear - candYear) > 1) return 0
         var s = when {
             norm(c.title) == norm(title) -> 100
             alt.isNotBlank() && norm(c.title) == norm(alt) -> 80
@@ -78,7 +86,7 @@ internal object MovieBoxMatch {
             else -> return 0
         }
         if (movie == c.movie) s += 20
-        if (year != null && c.year != null) s += if (year == c.year) 40 else if (kotlin.math.abs(year - c.year) <= 1) 25 else 0
+        if (targetYear != null && candYear != null) s += if (targetYear == candYear) 40 else 25
         if (c.hasResource) s += 5
         if (langTag(c.title) != null) s -= 15      // "[Indonesian]", "(Dub)": kalah dari judul bersih dengan judul dasar sama
         return s

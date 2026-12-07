@@ -61,6 +61,19 @@ class MovieBoxMatchTest {
         assertEquals("clean", MovieBoxMatch.pick(items, "KPop Demon Hunters", "", 2025, true)?.detailPath)
     }
 
+    @Test fun pick_menolakKandidatBedaTahunJauh() {
+        // "Resident Evil" (2026) tidak boleh diputar dengan berkas "Resident Evil" (2002) walau judulnya persis sama
+        val items = listOf(MbCandidate("Resident Evil", "old", 2002, true, true))
+        assertNull(MovieBoxMatch.pick(items, "Resident Evil", "", 2026, true))
+        assertEquals(0, MovieBoxMatch.score(items[0], "Resident Evil", "", 2026, true))
+        // beda satu tahun masih diterima (tanggal rilis sumber sering bergeser)
+        val near = listOf(MbCandidate("Resident Evil", "near", 2025, true, true))
+        assertEquals("near", MovieBoxMatch.pick(near, "Resident Evil", "", 2026, true)?.detailPath)
+        // tahun salah satu sisi tidak diketahui → judul persis tetap dipakai
+        assertEquals("old", MovieBoxMatch.pick(items, "Resident Evil", "", null, true)?.detailPath)
+        assertEquals("old", MovieBoxMatch.pick(listOf(MbCandidate("Resident Evil", "old", null, true, true)), "Resident Evil", "", 2026, true)?.detailPath)
+    }
+
     @Test fun cleanIndices_memilihJudulBersihWalauMunculBelakangan() {
         val titles = listOf(
             "KPop Demon Hunters [Indonesian]",
