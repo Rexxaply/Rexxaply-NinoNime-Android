@@ -90,6 +90,8 @@ internal object SearchStore {
     // dibatasi (LRU): kombinasi kata/filter/genre bisa banyak; hanya dipakai di utas UI
     val mem = lru<Mem>(40)
     val pos = lru<Pair<Int, Int>>(80)
+    /** Kunci (pencarian+filter+tab, kata mentah) terakhir yang sudah ditampilkan. Bertahan saat layar ditinggalkan, jadi kembali dari Info tidak dianggap perubahan. */
+    var lastShown: Any? = null
     private fun <V> lru(max: Int): LinkedHashMap<Any, V> = object : LinkedHashMap<Any, V>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, V>?): Boolean = size > max
     }
@@ -279,11 +281,24 @@ fun CariScreen() {
         }
         // ganti filter / section / kata → daftar baru mulai dari paling atas. Kedua state gulir hidup lebih lama daripada [key], jadi tanpa ini posisi lama
         // terbawa ke hasil baru. Tidak berlaku saat layar baru dibuka (kembali dari tab lain / Info anime): di sana posisi dipulihkan dari SearchStore.pos.
-        val shownKey = remember { mutableStateOf(key) }
-        LaunchedEffect(key) {
-            if (shownKey.value != key) {
-                shownKey.value = key
+        // Dua langkah: (1) langsung saat kata ketikan / filter / tab berubah, (2) sekali lagi begitu hasil baru benar-benar tampil, karena
+        // pada langkah 1 daftar bisa sedang berganti spinner (belum terpasang) dan posisi lama bisa terbawa ke hasil baru.
+        // scrollToItem (bukan animate) supaya instan; dua state (list & grid) selalu direset bersama sehingga ganti mode List/Grid ikut di atas.
+        val needTop = remember { mutableStateOf(false) }
+        LaunchedEffect(key, query) {
+            val now = key to query.trim()
+            val last = SearchStore.lastShown
+            SearchStore.lastShown = now
+            // komposisi awal / kembali dari Info (nilai sama dengan terakhir) → posisi dipulihkan, tidak direset
+            if (last != null && last != now) {
+                needTop.value = true
                 gState.scrollToItem(0); lState.scrollToItem(0)
+            }
+        }
+        LaunchedEffect(needTop.value, l != null) {
+            if (needTop.value && l != null) {
+                gState.scrollToItem(0); lState.scrollToItem(0)
+                needTop.value = false
             }
         }
         when {
