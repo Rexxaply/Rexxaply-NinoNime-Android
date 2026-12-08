@@ -178,7 +178,7 @@ object Social {
         })).map(::commentOf)
 
     private fun commentOf(it: JsonObject) = Comment(
-        it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs), it.bool("mine"),
+        it.lng("id") ?: 0L, it.str("body").orEmpty(), NameFallback.pick(it.str("name"), it.str("username")), it.str("created_at")?.let(::isoMs), it.bool("mine"),
         it.lng("reply_to"), it.str("reply_name").orEmpty(), it.str("reply_body"),
         it.str("avatar")?.takeIf { p -> p.isNotBlank() }?.let { p -> Supa.publicUrl("avatars", p) }.orEmpty(), it.bool("verified"),
         it.int("replies") ?: 0, it.lng("root_id"),
@@ -194,7 +194,7 @@ object Social {
     suspend fun recentComments(limit: Int = 10): List<RecentComment> =
         rows(Supa.rpc("nn_comment_recent", buildJsonObject { put("p_limit", limit) })).map {
             RecentComment(
-                it.lng("id") ?: 0L, it.str("body").orEmpty(), it.str("name").orEmpty(), it.str("created_at")?.let(::isoMs),
+                it.lng("id") ?: 0L, it.str("body").orEmpty(), NameFallback.pick(it.str("name"), it.str("username")), it.str("created_at")?.let(::isoMs),
                 it.int("anime_id") ?: 0, it.int("episode") ?: 0, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.int("total") ?: 1,
                 !it.str("image_key").isNullOrBlank(),
             )

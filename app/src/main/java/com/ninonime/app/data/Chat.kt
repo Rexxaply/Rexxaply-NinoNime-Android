@@ -64,7 +64,7 @@ object Chat {
 
     private fun msgOf(o: JsonObject) = ChatMsg(
         id = o.lng("id") ?: 0L, body = o.str("body").orEmpty(), at = o.str("created_at")?.let(::isoMs), mine = o.bool("mine"),
-        name = o.str("name") ?: "pengguna", username = o.str("username").orEmpty(), avatar = avatarUrl(o.str("avatar")),
+        name = NameFallback.pick(o.str("name"), o.str("username")), username = o.str("username").orEmpty(), avatar = avatarUrl(o.str("avatar")),
         verified = o.bool("verified"), exp = o.lng("exp") ?: 0L, role = o.str("role") ?: "user",
         sticker = o.str("sticker_key")?.takeIf { it.isNotBlank() },
         tags = (o["tags"] as? JsonArray)?.mapNotNull { t ->
@@ -154,7 +154,7 @@ object Chat {
     suspend fun suggest(q: String): List<UserHit> =
         rows(Supa.rpc("nn_user_suggest", buildJsonObject { put("p_q", q) })).map {
             UserHit(
-                it.str("username").orEmpty(), it.str("name").orEmpty(), avatarUrl(it.str("avatar")), it.bool("verified"),
+                it.str("username").orEmpty(), NameFallback.pick(it.str("name"), it.str("username")), avatarUrl(it.str("avatar")), it.bool("verified"),
                 it.lng("exp") ?: 0L, it.str("role") ?: "user",
             )
         }
