@@ -66,10 +66,10 @@ object Account {
         // need_name = punya keypass, hanya kurang Nama Asli: akses tetap "ada" di HP, dan layar isi nama yang menahan
         val need = r?.bool("need_name") == true
         saveAccess(r?.bool("access") == true || need, r?.str("code").orEmpty())
-        setNeedName(need)
+        storeNeedName(need)
     }
 
-    private fun setNeedName(v: Boolean) {
+    private fun storeNeedName(v: Boolean) {
         needName = v
         Supa.prefs().edit().putBoolean(k("nn"), v).apply()
     }
@@ -80,7 +80,7 @@ object Account {
         val r = Supa.rpc("nn_set_real_name", buildJsonObject { put("p_name", com.ninonime.app.data.RealName.clean(raw)) }).obj()
         if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Gagal menyimpan nama asli.")
         runCatching { refreshAccess() }
-        if (needName) setNeedName(false)      // server lama tanpa need_name: jangan tahan lagi setelah nama tersimpan
+        if (needName) storeNeedName(false)      // server lama tanpa need_name: jangan tahan lagi setelah nama tersimpan
     }
 
     /** Cek ke server apakah akun ini admin (sama dengan api.rpc("nn_is_admin") versi web). */
