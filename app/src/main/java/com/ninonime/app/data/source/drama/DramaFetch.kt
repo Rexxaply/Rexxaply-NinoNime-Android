@@ -309,8 +309,17 @@ internal object DramaFetch {
 
     /** Judul eksklusif MovieBox: stream MovieBox, dan bila kosong/VIP → cari padanan di IDLIX lalu pakai jalur IDLIX. */
     private suspend fun movieBoxStreams(episodeKey: String): List<VideoStream> {
-        val own = withTimeoutOrNull(7_000) { runCatching { MovieBoxFetch.streamsFor(episodeKey) }.getOrNull() }.orEmpty()
+        val first = withTimeoutOrNull(7_000) { runCatching { MovieBoxFetch.streamsFor(episodeKey) } }
+        val own = first?.getOrNull().orEmpty()
         if (own.isNotEmpty()) return own
+        // alasan MovieBox gagal (mis. "MovieBox: Server play menolak (HTTP 403, …)") dipertahankan: bila cadangan IDLIX juga kosong, itu yang tampil
+        val why = first?.exceptionOrNull()?.takeIf { it is ApiError }?.message ?: if (first == null) "MovieBox: waktu habis" else null
+        val fallback = movieBoxIdlixFallback(episodeKey)
+        if (fallback.isEmpty() && why != null) throw ApiError(why)
+        return fallback
+    }
+
+    private suspend fun movieBoxIdlixFallback(episodeKey: String): List<VideoStream> {
         val meta = MovieBoxFetch.metaOf(episodeKey) ?: return emptyList()
         val parts = episodeKey.split('|')
         val season = when (parts.getOrNull(0)) {

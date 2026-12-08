@@ -180,6 +180,16 @@ internal object MovieBoxPlay {
     fun isStaleKey(reason: String?): Boolean =
         reason == "KEY_MISSING" || reason == "KEY_EXPIRED_OR_NOT_FOUND" || reason == "IP_MISMATCH"
 
+    /**
+     * Teks galat yang dibaca pengguna/pengembang saat satu langkah play gagal: langkah, kode HTTP, dan alasan dari server
+     * (`reason`, lalu `message`). Hanya karakter aman & dipotong supaya tidak membocorkan isi balasan yang panjang.
+     */
+    fun failText(step: String, http: Int?, reason: String?): String {
+        val why = reason?.filter { it.isLetterOrDigit() || it in " _-.:" }?.trim()?.take(60).orEmpty()
+        val parts = listOfNotNull(http?.takeIf { it > 0 }?.let { "HTTP $it" }, why.takeIf { it.isNotEmpty() })
+        return if (parts.isEmpty()) step else "$step (${parts.joinToString(", ")})"
+    }
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // ------------------------------------------------------------------------------------------------ kripto dasar

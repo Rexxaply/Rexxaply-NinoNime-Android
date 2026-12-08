@@ -101,10 +101,11 @@ internal object MovieBoxFetch {
         return token
     }
 
-    private suspend fun call(
+    /** Satu permintaan; balasan non-2xx TIDAK dibuang (isi JSON-nya memuat `reason`). Pasangan (kode HTTP, JSON?) atau null bila jaringan gagal. */
+    private suspend fun callRaw(
         path: String, auth: Boolean, post: String? = null, referer: String = "$WEB/",
         extra: Map<String, String> = emptyMap(),
-    ): JsonObject? {
+    ): Pair<Int, JsonObject?>? {
         val t = if (auth) token() else null
         val headers = baseHeaders(referer)
         if (!t.isNullOrBlank()) headers["Authorization"] = "Bearer $t"
@@ -113,11 +114,16 @@ internal object MovieBoxFetch {
             headers.forEach { (k, v) -> header(k, v) }
             if (post != null) post(post.toRequestBody("application/json; charset=utf-8".toMediaType()))
         }.build()
-        val raw = runCatching {
-            SourceHttp.await(SourceHttp.client.newCall(req)) { r -> if (r.isSuccessful) r.textCapped() else null }
+        val (http, raw) = runCatching {
+            SourceHttp.await(SourceHttp.client.newCall(req)) { r -> r.code to runCatching { r.textCapped() }.getOrDefault("") }
         }.getOrNull() ?: return null
-        return runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        return http to runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
     }
+
+    private suspend fun call(
+        path: String, auth: Boolean, post: String? = null, referer: String = "$WEB/",
+        extra: Map<String, String> = emptyMap(),
+    ): JsonObject? = callRaw(path, auth, post, referer, extra)?.takeIf { it.first in 200..299 }?.second
 
     /** Panggilan katalog ber-token; sesi ditolak (`code != 0`/kosong) → token baru, coba sekali lagi. */
     private suspend fun api(path: String, post: String? = null): JsonObject? {
@@ -130,6 +136,9 @@ internal object MovieBoxFetch {
     // ------------------------------------------------------------------------------------------------ kunci play v2
     private val playLock = Mutex()
     @Volatile private var playKeys: MovieBoxPlay.Keys? = null
+    /** Alasan langkah play/negosiasi terakhir yang gagal (null = tidak ada galat; hasil kosong murni "tak ada resource"). */
+    @Volatile private var issue: String? = null
+    @Volatile private var negotiateIssue: String? = null
 
     /** Kunci sesi play v2 (negoisasi ECDH sekali tiap ±30 menit); null bila server tidak bisa dihubungi. */
     private suspend fun keys(force: Boolean = false): MovieBoxPlay.Keys? = playLock.withLock {
@@ -141,27 +150,41 @@ internal object MovieBoxFetch {
     }
 
     /** Minta sesi kripto: kirim kunci publik ECDH, terima kunci server + turunkan kunci AES/HMAC. */
-    private suspend fun negotiate(): MovieBoxPlay.Keys? = withTimeoutOrNull(8_000) {
-        runCatching {
-            val (pair, publicKey) = MovieBoxPlay.clientKey()
-            val body = buildJsonObject {
-                put("v", MovieBoxPlay.VERSION); put("client_public_key", publicKey)
-            }.toString()
-            val root = call("/play/crypto/session", auth = false, post = body) ?: return@runCatching null
-            if (root.int("code") != 0) return@runCatching null
-            val site = HOST
-            // server boleh meminta mode tanpa tanda tangan (mis. saat kripto dianggap tidak tersedia)
-            if (root.str("mode") == "plaintext") {
-                return@runCatching MovieBoxPlay.Keys("", site, ByteArray(0), ByteArray(0), Long.MAX_VALUE, 0L, plaintext = true)
-            }
-            val crypto = root.obj("crypto") ?: return@runCatching null
-            val kid = crypto.str("kid") ?: return@runCatching null
-            val salt = MovieBoxPlay.unb64u(crypto.str("salt").orEmpty())
-            val serverKey = MovieBoxPlay.unb64u(crypto.str("server_public_key").orEmpty())
-            val expires = crypto.str("expires_at")?.toLongOrNull() ?: return@runCatching null
-            val serverTime = crypto.str("server_time")?.toLongOrNull() ?: return@runCatching null
-            MovieBoxPlay.derive(pair, serverKey, kid, salt, crypto.str("site") ?: site, expires, serverTime)
-        }.getOrNull()
+    private suspend fun negotiate(): MovieBoxPlay.Keys? {
+        negotiateIssue = null
+        val out = withTimeoutOrNull(8_000) {
+            runCatching {
+                val (pair, publicKey) = MovieBoxPlay.clientKey()
+                val body = buildJsonObject {
+                    put("v", MovieBoxPlay.VERSION); put("client_public_key", publicKey)
+                }.toString()
+                val raw = callRaw("/play/crypto/session", auth = false, post = body)
+                if (raw == null) { negotiateIssue = "Sesi kripto: tidak ada respons dari server"; return@runCatching null }
+                val root = raw.second
+                if (raw.first !in 200..299 || root == null || root.int("code") != 0) {
+                    negotiateIssue = MovieBoxPlay.failText("Sesi kripto ditolak", raw.first, root?.str("reason") ?: root?.str("message"))
+                    return@runCatching null
+                }
+                val site = HOST
+                // server boleh meminta mode tanpa tanda tangan (mis. saat kripto dianggap tidak tersedia)
+                if (root.str("mode") == "plaintext") {
+                    return@runCatching MovieBoxPlay.Keys("", site, ByteArray(0), ByteArray(0), Long.MAX_VALUE, 0L, plaintext = true)
+                }
+                val crypto = root.obj("crypto")
+                val kid = crypto?.str("kid")
+                val expires = crypto?.str("expires_at")?.toLongOrNull()
+                val serverTime = crypto?.str("server_time")?.toLongOrNull()
+                if (crypto == null || kid == null || expires == null || serverTime == null) {
+                    negotiateIssue = "Sesi kripto: format balasan server berubah"; return@runCatching null
+                }
+                val salt = MovieBoxPlay.unb64u(crypto.str("salt").orEmpty())
+                val serverKey = MovieBoxPlay.unb64u(crypto.str("server_public_key").orEmpty())
+                MovieBoxPlay.derive(pair, serverKey, kid, salt, crypto.str("site") ?: site, expires, serverTime)
+                    ?: run { negotiateIssue = "Sesi kripto: kunci server tidak dikenali"; null }
+            }.getOrElse { negotiateIssue = "Sesi kripto: balasan server tak terbaca"; null }
+        }
+        if (out == null && negotiateIssue == null) negotiateIssue = "Sesi kripto: waktu habis"
+        return out
     }
 
     /**
@@ -174,17 +197,25 @@ internal object MovieBoxFetch {
     private suspend fun playData(o: Owned, se: Int, ep: Int, watch: String): JsonObject? {
         val url = "$PLAY_V2?subjectId=${enc(o.sid)}&se=$se&ep=$ep&detailPath=${enc(o.path)}&streamSignType=1"
         repeat(2) { attempt ->
-            val session = keys(force = attempt > 0) ?: return null
-            val signed = MovieBoxPlay.sign(session, url)
-            val root = call(url, auth = false, referer = watch, extra = signed?.first.orEmpty()) ?: return null
-            if (root.int("code") != 0) {
-                if (attempt == 0 && MovieBoxPlay.isStaleKey(root.str("reason"))) return@repeat
+            val session = keys(force = attempt > 0)
+            if (session == null) { issue = negotiateIssue ?: "Sesi kripto gagal"; return null }
+            val signed = runCatching { MovieBoxPlay.sign(session, url) }.getOrElse { issue = "Tanda tangan play gagal dibuat"; return null }
+            val raw = callRaw(url, auth = false, referer = watch, extra = signed?.first.orEmpty())
+            if (raw == null) { issue = "Server play: tidak ada respons"; return null }
+            val (http, root) = raw
+            // balasan galat membawa JSON dengan `reason` walau HTTP-nya 4xx: baca dulu, jangan dianggap "kosong"
+            if (root == null || http !in 200..299 || root.int("code") != 0) {
+                val reason = root?.str("reason") ?: root?.str("message")
+                if (attempt == 0 && MovieBoxPlay.isStaleKey(reason)) return@repeat
+                issue = MovieBoxPlay.failText("Server play menolak", http, reason)
                 return null
             }
-            val data = root.obj("data") ?: return null
+            val data = root.obj("data")
+            if (data == null) { issue = "Server play: balasan tanpa data"; return null }
             if (session.plaintext) return data
             MovieBoxPlay.decrypt(session, data, signed?.second.orEmpty())?.let { return it }
             playKeys = null
+            issue = "Balasan play gagal didekripsi (protokol kripto berubah?)"
         }
         return null
     }
@@ -381,8 +412,13 @@ internal object MovieBoxFetch {
             negative.put(key, Unit)
             return emptyList()
         }
+        issue = null
         val out = play(o.copy(season = pair.first, no = pair.second), info)
-        if (out.isEmpty()) negative.put(key, Unit) else streamsCache.put(key, out)
+        // galat jaringan/kripto/penolakan server BUKAN "tak ada resource": jangan di-cache negatif, dan sampaikan alasannya
+        if (out.isEmpty()) {
+            val why = issue
+            if (why == null) negative.put(key, Unit) else throw ApiError("MovieBox: $why")
+        } else streamsCache.put(key, out)
         return out
     }
 
@@ -410,6 +446,7 @@ internal object MovieBoxFetch {
                 val title = o.str("title") ?: return@mapNotNull null
                 MbCandidate(title, dp, o.str("releaseDate")?.take(4)?.toIntOrNull(), o.int("subjectType") == 1, o.bool("hasResource") == true)
             }
+        issue = null
         val ranked = candidates.mapNotNull { c -> MovieBoxMatch.score(c, meta.title, "", meta.year, movie).takeIf { it > 0 }?.let { it to c } }
             .sortedByDescending { it.first }
         // entri cari bisa "hasResource" tapi play kosong (belum diunggah): coba beberapa kandidat teratas, bukan menyerah
@@ -425,7 +462,7 @@ internal object MovieBoxFetch {
                 return out
             }
         }
-        negative.put(ck, Unit)
+        if (issue == null) negative.put(ck, Unit)      // galat sementara (jaringan/kripto) tidak boleh mengunci episode 5 menit
         return emptyList()
     }
 

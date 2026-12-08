@@ -172,4 +172,17 @@ class MovieBoxPlayTest {
         assertTrue(skewed.valid(1_400_000L))
         assertFalse(skewed.valid(1_600_000L))
     }
+
+    @Test fun failTextNamesStepStatusAndReason() {
+        assertEquals("Server play menolak (HTTP 403, PLAY_V2_REQUIRED)", MovieBoxPlay.failText("Server play menolak", 403, "PLAY_V2_REQUIRED"))
+        assertEquals("Sesi kripto ditolak (HTTP 500)", MovieBoxPlay.failText("Sesi kripto ditolak", 500, null))
+        assertEquals("Sesi kripto ditolak (SIGN_INVALID)", MovieBoxPlay.failText("Sesi kripto ditolak", 0, "SIGN_INVALID"))
+        assertEquals("Sesi kripto ditolak", MovieBoxPlay.failText("Sesi kripto ditolak", null, "  "))
+    }
+
+    @Test fun failTextStripsUnsafeCharsAndTruncates() {
+        val t = MovieBoxPlay.failText("X", 400, "<script>alert(1)</script>" + "a".repeat(200))
+        assertFalse(t.contains('<') || t.contains('>') || t.contains('('.toString() + "1"), t)
+        assertTrue(t.length < 100, t)
+    }
 }
