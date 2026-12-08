@@ -18,4 +18,16 @@ class BotTriggerTest {
         assertFalse(BotTrigger.matches("path/tanya"))
         assertFalse(BotTrigger.matches("halo semua"))
     }
+    @Test fun slashSuggestions() {
+        assertTrue(BotTrigger.slashQuery("/") == "")
+        assertTrue(BotTrigger.slashQuery("halo /ta") == "ta")
+        assertTrue(BotTrigger.slashQuery("/TAN") == "TAN")
+        assertTrue(BotTrigger.slashQuery("path/tanya") == null)
+        assertTrue(BotTrigger.slashQuery("/tanya apa") == null)
+        assertTrue(BotTrigger.slashQuery("") == null)
+        assertTrue(BotTrigger.suggest("").map { it.name } == listOf("/tanya", "/rek"))
+        assertTrue(BotTrigger.suggest("re").map { it.name } == listOf("/rek"))
+        assertTrue(BotTrigger.suggest("TA").map { it.name } == listOf("/tanya"))
+        assertTrue(BotTrigger.suggest("x").isEmpty())
+    }
 }

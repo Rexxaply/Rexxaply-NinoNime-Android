@@ -71,6 +71,7 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.BotTrigger
 import com.ninonime.app.data.Chat
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.ChatPresence
@@ -144,6 +145,7 @@ private fun tokenAt(v: TextFieldValue, tags: List<AnimeTag>): Token? {
         val g = m.groups[1] ?: return null
         return Token('@', g.value, (g.range.first - 1) until cur)
     }
+    BotTrigger.slashQuery(before)?.let { q -> return Token('/', q, (cur - q.length - 1) until cur) }     // perintah "/tanya", "/rek"
     val h = before.lastIndexOf('#')
     if (h < 0 || (h > 0 && !before[h - 1].isWhitespace())) return null
     val q = before.substring(h + 1)
@@ -442,7 +444,7 @@ fun ChatScreen(onBack: () -> Unit) {
             users = emptyList(); animes = emptyList()
             val t = token ?: return@LaunchedEffect
             if (t.kind == '@') { delay(200); users = runCatching { Chat.suggest(t.query) }.getOrDefault(emptyList()) }
-            else if (t.query.trim().length >= 2) {
+            else if (t.kind == '#' && t.query.trim().length >= 2) {
                 delay(450)
                 animes = runCatching {
                     SourceRegistry.searchIn(ContentCategory.ANIME, t.query, "", 1).items.take(6).onEach(AnimeCache::put)
@@ -451,6 +453,18 @@ fun ChatScreen(onBack: () -> Unit) {
         }
         val showUsers = token?.kind == '@' && users.isNotEmpty()
         val showAnime = token?.kind == '#' && animes.isNotEmpty()
+        val cmds = token?.takeIf { it.kind == '/' }?.let { BotTrigger.suggest(it.query) } ?: emptyList()
+        if (cmds.isNotEmpty()) Column(
+            Modifier.fillMaxWidth().background(Color(0xFF0E141F)).padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            val t = token ?: return@Column
+            cmds.forEach { c ->
+                SuggestRow(onClick = { insert(t.range, c.name + " ") }) {
+                    Text(c.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
+                    Text(c.hint, fontSize = 12.sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
+        }
         if (showUsers || showAnime) Column(
             Modifier.fillMaxWidth().heightIn(max = 236.dp).background(Color(0xFF0E141F)).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
