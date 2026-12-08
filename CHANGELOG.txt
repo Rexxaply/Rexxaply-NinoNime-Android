@@ -1,5 +1,3 @@
-Baru: NinoBot di Chat Komunitas, sebut @NinoBot atau ketik /tanya dan /rek untuk bertanya atau minta rekomendasi tontonan
-Baru: ketik / di kolom chat untuk melihat daftar perintah yang tersedia
-Perbaikan: tombol "Buka info anime" dari Diskusi kini memuat judul Drama & Film, Donghua, dan anime dari sumber lokal dengan benar
-Perbaikan: nama tampilan yang dikosongkan otomatis memakai username
-Perbaikan: jawaban NinoBot tidak lagi terpotong di tengah kalimat
+Baru: durasi maksimal Clip naik menjadi 90 detik, dengan pilihan cepat 90 dtk
+Perbaikan: pemutaran Drama & Film kembali berjalan normal setelah pembaruan pada layanan sumber
+Perbaikan: pesan gagal putar lebih jelas dan episode tidak lagi terkunci sementara akibat gangguan singkat
