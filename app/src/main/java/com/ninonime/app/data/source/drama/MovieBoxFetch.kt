@@ -216,7 +216,10 @@ internal object MovieBoxFetch {
      */
     private suspend fun playVia(label: String, url: String, watch: String, notes: MutableList<String>): Pair<JsonObject?, Boolean> {
         // host web menerima permintaan lintas-host dari browser: sertakan Origin & Accept-Language seperti klien web asli
-        val extraBase = if (label == "web") mapOf("Origin" to WEB, "Accept-Language" to "en-US,en;q=0.9,id;q=0.8") else emptyMap()
+        val extraBase = HashMap<String, String>()
+        extraBase["Accept"] = MovieBoxPlay.PLAY_ACCEPT
+        MovieBoxPlay.tokenCookie(token())?.let { extraBase["Cookie"] = it }
+        if (label == "web") { extraBase["Origin"] = WEB; extraBase["Accept-Language"] = "en-US,en;q=0.9,id;q=0.8" }
         repeat(2) { attempt ->
             val session = keys(force = attempt > 0)
             if (session == null) { issue = negotiateIssue ?: "Sesi kripto gagal"; return null to true }

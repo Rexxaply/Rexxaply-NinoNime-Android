@@ -204,4 +204,14 @@ class MovieBoxPlayTest {
         val b = MovieBoxPlay.sign(keys, MovieBoxPlay.playUrl("https://web.example/wefeed-h5api-bff", q), "rid", 1_000_000L)!!
         assertEquals(a.first, b.first)
     }
+
+    @Test fun tokenCookieMatchesBrowserFormat() {
+        assertEquals("mb_token=%22eyJhbGci.abc_d-e.sig%22", MovieBoxPlay.tokenCookie(" eyJhbGci.abc_d-e.sig "))
+        assertNull(MovieBoxPlay.tokenCookie(null))
+        assertNull(MovieBoxPlay.tokenCookie("  "))
+        assertNull(MovieBoxPlay.tokenCookie("a b"))
+        assertNull(MovieBoxPlay.tokenCookie("a;b=c"))
+        assertNull(MovieBoxPlay.tokenCookie("tok\r\nX: y"))
+        assertEquals("application/json", MovieBoxPlay.PLAY_ACCEPT)
+    }
 }

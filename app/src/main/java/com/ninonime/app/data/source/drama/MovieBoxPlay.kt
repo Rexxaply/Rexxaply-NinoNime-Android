@@ -195,6 +195,19 @@ internal object MovieBoxPlay {
         return listOfNotNull(http?.takeIf { it > 0 }?.let { "HTTP $it" }, why.takeIf { it.isNotEmpty() }).joinToString(", ")
     }
 
+    /**
+     * Header `Cookie` seperti browser: `mb_token=%22<JWT>%22` (nilai dibungkus tanda kutip ter-encode). null bila token kosong atau
+     * memuat karakter di luar set JWT (huruf, angka, `.`, `_`, `-`) supaya tidak menyisipkan karakter aneh ke header.
+     */
+    fun tokenCookie(token: String?): String? {
+        val t = token?.trim().orEmpty()
+        if (t.isEmpty() || !t.all { it.isLetterOrDigit() && it.code < 128 || it == '.' || it == '_' || it == '-' }) return null
+        return "mb_token=%22$t%22"
+    }
+
+    /** Header `Accept` persis seperti klien web untuk `play/v2` (server membalas 406 bila daftar Accept-nya lain). */
+    const val PLAY_ACCEPT = "application/json"
+
     /** URL `play/v2` di bawah [base] (tanpa garis miring akhir); [query] sudah ter-encode. Tanda tangan hanya memakai query, bukan host. */
     fun playUrl(base: String, query: String): String = "${base.trimEnd('/')}/subject/play/v2?$query"
 
