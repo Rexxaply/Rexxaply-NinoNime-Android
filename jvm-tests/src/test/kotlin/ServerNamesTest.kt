@@ -1,0 +1,45 @@
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.ui.player.listedServers
+import com.ninonime.app.ui.player.serverDisplayName
+import com.ninonime.app.ui.player.startServer
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ServerNamesTest {
+    private val web = listOf(false, false, true, true)
+
+    @Test fun label() {
+        assertEquals("NinoNime 1", serverDisplayName("Filedon"))
+        assertEquals("NinoNime 2 #2", serverDisplayName("PixelDrain #2"))
+        assertEquals("NinoNime 1 (HLS)", serverDisplayName("Filedon (HLS)"))
+        assertEquals("NinoNime VIP", serverDisplayName("NinoNime VIP"))
+        assertEquals("Blogger", serverDisplayName("Blogger"))
+    }
+
+    @Test fun webHiddenForAnimeAndDonghua() {
+        for (c in listOf(ContentCategory.ANIME, ContentCategory.DONGHUA))
+            assertEquals(listOf(0, 1), listedServers(web, c, 0, emptySet(), emptySet()))
+    }
+
+    @Test fun webKeptForDramaAndMature() {
+        for (c in listOf(ContentCategory.DRAMA, ContentCategory.MATURE))
+            assertEquals(listOf(0, 1, 2, 3), listedServers(web, c, 0, emptySet(), emptySet()))
+    }
+
+    @Test fun webShownWhenNoDirectLeft() {
+        assertEquals(listOf(2, 3), listedServers(web, ContentCategory.ANIME, 2, setOf(0, 1), emptySet()))
+        assertEquals(listOf(0, 1), listedServers(listOf(true, true), ContentCategory.DONGHUA, 0, emptySet(), emptySet()))
+    }
+
+    @Test fun playingWebStaysListed() {
+        assertEquals(listOf(0, 1, 3), listedServers(web, ContentCategory.ANIME, 3, emptySet(), emptySet()))
+    }
+
+    @Test fun savedWebChoiceIgnoredWhenDirectExists() {
+        val names = listOf("Filedon", "PixelDrain", "Mega", "Filedon Web")
+        assertEquals(1, startServer(names, web, ContentCategory.ANIME, "PixelDrain"))
+        assertEquals(0, startServer(names, web, ContentCategory.ANIME, "Mega"))
+        assertEquals(2, startServer(names, web, ContentCategory.DRAMA, "Mega"))
+        assertEquals(0, startServer(names, web, ContentCategory.ANIME, null))
+    }
+}

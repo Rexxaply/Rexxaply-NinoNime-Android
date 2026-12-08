@@ -449,22 +449,22 @@ private val DUP_SUFFIX = Regex("""\s+#\d+$""")
 private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
 private fun resNum(q: String): Int = RES_NUM.find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
-/** Server yang masih hidup, dikelompokkan per nama + jenis. Stream gagal dan pasangan WEB yang disembunyikan tidak ikut. */
+/** Server yang masih hidup, dikelompokkan per nama + jenis. Penyaringannya di [listedServers]. */
 internal fun serverGroups(): List<ServerGroup> {
     val st = PlayerHost.streams
     val map = LinkedHashMap<String, MutableList<Int>>()
-    st.forEachIndexed { i, s ->
-        if (i in PlayerHost.failed || (i in PlayerHost.hiddenWeb && i != PlayerHost.current)) return@forEachIndexed
+    listedServers(st.map { it.isEmbed }, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, PlayerHost.hiddenWeb).forEach { i ->
+        val s = st[i]
         map.getOrPut(s.serverName.replace(DUP_SUFFIX, "") + "|" + s.isEmbed) { mutableListOf() }.add(i)
     }
     return map.values.map { v ->
         val s = st[v[0]]
-        ServerGroup(s.serverName.replace(DUP_SUFFIX, ""), s.isEmbed, v.sortedByDescending { resNum(st[it].quality) })
+        ServerGroup(serverDisplayName(s.serverName.replace(DUP_SUFFIX, "")), s.isEmbed, v.sortedByDescending { resNum(st[it].quality) })
     }
 }
 
 internal fun currentGroup(): ServerGroup? = serverGroups().firstOrNull { PlayerHost.current in it.indices }
-internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web) " · WEB" else " · Direct" } ?: (PlayerHost.stream?.serverName ?: "Server")
+internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web) " · WEB" else " · Direct" } ?: (PlayerHost.stream?.serverName?.let(::serverDisplayName) ?: "Server")
 internal fun resLabel(): String {
     val s = PlayerHost.stream ?: return "Resolusi"
     if (s.isEmbed) return "Web"

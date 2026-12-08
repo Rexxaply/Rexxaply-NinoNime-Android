@@ -360,7 +360,7 @@ object PlayerHost {
             // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
             val pref = Supa.prefs().getString("player_server", null)
-            play(list.indexOfFirst { it.serverName == pref }.takeIf { it >= 0 } ?: 0, resume = true)
+            play(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref), resume = true)
         }
         startTicker()
     }

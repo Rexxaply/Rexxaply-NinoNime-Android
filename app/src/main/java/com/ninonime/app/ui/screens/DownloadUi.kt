@@ -201,7 +201,7 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(s.quality.ifBlank { "Direct" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-                            Text(s.serverName.replace(Regex("""\s+#\d+$"""), ""), fontSize = 12.sp, color = Nn.Mu)
+                            Text(com.ninonime.app.ui.player.serverDisplayName(s.serverName.replace(Regex("""\s+#\d+$"""), "")), fontSize = 12.sp, color = Nn.Mu)
                         }
                         Text("Direct", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -269,7 +269,7 @@ fun BatchBar(count: Int, allPicked: Boolean, onAll: () -> Unit, onCancel: () -> 
 }
 
 private val BATCH_QUALITY = listOf("max" to "Tertinggi", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "360p" to "360p")
-private val BATCH_SERVER = listOf("auto" to "Otomatis", "priority" to "Filedon → PixelDrain → Blogger")
+private val BATCH_SERVER = listOf("auto" to "Otomatis", "priority" to "NinoNime 1 → NinoNime 2 → Blogger")
 
 /** Satu dialog: kualitas target + server prioritas. Antrean dibuat tanpa resolve URL; stream dipilih saat giliran tiap episode. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -428,7 +428,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(j.cover, j.title, Modifier.fillMaxSize()) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(com.ninonime.app.data.EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${j.server}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(com.ninonime.app.data.EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(j.server)}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Bar(j.fraction, if (j.state == Downloads.St.ERROR) Nn.RedT else if (j.state == Downloads.St.PAUSED) Nn.Mu else Nn.Red)
                         val info = when (j.state) {
                             Downloads.St.QUEUED -> "Menunggu antrean"
@@ -521,7 +521,7 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
                 Icon(NnIcons.get("play", 2.4f), null, tint = Nn.RedT, modifier = Modifier.size(15.dp))
                 Column(Modifier.weight(1f)) {
                     Text(com.ninonime.app.data.EpCode.label(e.category, e.episode), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                    Text("${e.resolution} · ${e.server} · ${mbText(e.bytes)}", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${e.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(e.server)} · ${mbText(e.bytes)}", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDeleteEp(e) }.padding(7.dp))
             }

@@ -363,7 +363,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
-                    else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { " · ${it.serverName} · ${it.quality}" } ?: ""),
+                    else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { " · ${serverDisplayName(it.serverName)} · ${it.quality}" } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
             }
