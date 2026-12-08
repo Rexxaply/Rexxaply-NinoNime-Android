@@ -469,30 +469,13 @@ object KuronimeSource : VideoSource {
     private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String)
 
     /**
-     * Halaman HTML episode bisa datang dari cache CDN tanpa Set-Cookie. Bila cookie XSRF/sesi belum ada, dicoba berurutan endpoint
-     * dinamis sampai keduanya terkumpul: `/sanctum/csrf-cookie`, halaman episode & beranda sebagai XHR Inertia (+ pemecah cache),
-     * dan GET ke URL stream itu sendiri (405 pun lewat middleware sesi). Hasil tiap langkah dicatat di [trail].
+     * Cookie XSRF + sesi diambil dari endpoint resmi situs `GET /api/v1/csrf-token` (204, tidak di-cache CDN, Set-Cookie langsung),
+     * BUKAN dari HTML episode (HTML bisa datang dari cache CDN tanpa Set-Cookie). Hasilnya dicatat di [trail].
      */
-    private suspend fun bootstrapCookies(origin: String, pageUrl: String, slug: String, version: String, prefix: String, jar: MutableMap<String, String>, trail: MutableList<String>) {
-        fun have() = cookieNamed(jar, "$prefix-xsrf", "xsrf") != null && cookieNamed(jar, "$prefix-session", "session") != null
-        val ts = System.currentTimeMillis()
-        val inertia = buildMap<String, String> {
-            put("Accept", "text/html, application/xhtml+xml"); put("X-Inertia", "true"); put("X-Requested-With", "XMLHttpRequest")
-            if (version.isNotEmpty()) put("X-Inertia-Version", version)
-            put("Referer", pageUrl)
-        }
-        val json = mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest", "Referer" to pageUrl)
-        val steps = listOf(
-            "csrf" to ("$origin/sanctum/csrf-cookie" to json),
-            "ep" to ("$pageUrl?_=$ts" to inertia),
-            "home" to ("$origin/?_=$ts" to inertia),
-            "api" to ("$origin/api/v1/episodes/$slug/stream?_=$ts" to json),
-        )
-        for ((name, spec) in steps) {
-            if (have()) break
-            trail += "$name:" + probe(spec.first, jar, spec.second)
-        }
-        logW("bootstrap cookie: $trail → ${jar.keys}")
+    private suspend fun fetchCsrf(origin: String, pageUrl: String, jar: MutableMap<String, String>, trail: MutableList<String>) {
+        val headers = mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest", "Referer" to pageUrl)
+        trail += "csrf:" + probe("$origin/api/v1/csrf-token", jar, headers)
+        logW("csrf-token: $trail → ${jar.keys}")
     }
 
     private suspend fun requestStream(pageUrl: String, first: EpisodePage): StreamResult {
@@ -500,7 +483,6 @@ object KuronimeSource : VideoSource {
         val slug = KuronimeJson.episodeSlug(props).ifEmpty { return StreamResult(null, "slug episode kosong").also { logW(it.failure) } }
         val ns = KuronimeJson.keyNamespace(first.html)
         val prefix = KuronimeJson.cookiePrefix(first.html)
-        val version = KuronimeJson.inertiaVersion(first.html)
         val origin = originOf(first.finalUrl)
         val jar = LinkedHashMap(first.cookies)
         val trail = ArrayList<String>()
@@ -508,6 +490,8 @@ object KuronimeSource : VideoSource {
             val x = cookieNamed(jar, "$prefix-xsrf", "xsrf"); val sess = cookieNamed(jar, "$prefix-session", "session")
             return "xsrf=${if (x == null) "TIDAK" else "ada"} sesi=${if (sess == null) "TIDAK" else "ada"} cookie=${jar.size}" + if (trail.isEmpty()) "" else " | " + trail.joinToString(" ")
         }
+        fun hasBoth() = cookieNamed(jar, "$prefix-xsrf", "xsrf") != null && cookieNamed(jar, "$prefix-session", "session") != null
+        if (!hasBoth()) fetchCsrf(origin, pageUrl, jar, trail)   // sebelum POST pertama, bukan menunggu 419
         logW("stream slug=$slug ns=$ns ${diag()} origin=$origin")
         var failure = ""
         var csrfRetries = 0
@@ -529,11 +513,10 @@ object KuronimeSource : VideoSource {
                 }
             }
             if (csrf) {
-                // 419: cookie dari balasan 419 itu sendiri sudah masuk jar; bila masih kurang, pungut dari endpoint dinamis lalu ulangi
+                // 419: cookie dari balasan 419 itu sendiri sudah masuk jar; bila masih kurang, pungut dari /api/v1/csrf-token lalu ulangi
                 val before = jar.entries.joinToString(";") { it.key + it.value }
                 if (csrfRetries == 0) trail += "419#1"
-                if (cookieNamed(jar, "$prefix-xsrf", "xsrf") == null || cookieNamed(jar, "$prefix-session", "session") == null)
-                    bootstrapCookies(origin, pageUrl, slug, version, prefix, jar, trail)
+                if (!hasBoth()) fetchCsrf(origin, pageUrl, jar, trail)
                 val changed = jar.entries.joinToString(";") { it.key + it.value } != before
                 if (++csrfRetries > 2 || (!changed && csrfRetries > 1)) return StreamResult(null, "$failure [${diag()}]")
                 continue
