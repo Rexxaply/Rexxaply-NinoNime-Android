@@ -3,6 +3,12 @@ package com.ninonime.app.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.ninonime.app.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +18,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Anime yang ditag dengan "#judul" di chat (ketuk → halaman Info). */
 data class AnimeTag(val id: Int, val title: String)
@@ -86,12 +94,38 @@ object Chat {
      */
     suspend fun send(body: String, replyTo: Long?, sticker: String? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null): String? {
         val up = photo?.let { Media.upload(it, "chat") }
-        val err = try { post(body, replyTo, sticker, tags, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        val res = try { post(body, replyTo, sticker, tags, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        val err = res?.str("error")
         if (err != null) up?.let { Media.remove(it.key) }
+        // @NinoBot / /tanya / /rek: minta bot menjawab. Semua keputusan (cooldown, cache, plafon) di server; di sini cukup menembak sekali.
+        else if (sticker == null && up == null && BotTrigger.matches(body)) res?.lng("id")?.let { askBot(it) }
         return err
     }
 
-    private suspend fun post(body: String, replyTo: Long?, sticker: String?, tags: List<AnimeTag>, photo: Photo?): String? =
+    private val botScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Panggil Edge Function `nn-chat-bot` untuk pesan [msgId]. Hanya mengirim id pesan; token login dari sesi. Gagal = diam (bot tidak menjawab). */
+    private fun askBot(msgId: Long) {
+        botScope.launch {
+            val st = runCatching {
+                val token = Supa.accessToken() ?: return@runCatching null
+                val req = okhttp3.Request.Builder().url(BuildConfig.SUPABASE_URL + "/functions/v1/nn-chat-bot")
+                    .header("apikey", BuildConfig.SUPABASE_ANON_KEY).header("Authorization", "Bearer $token")
+                    .post(buildJsonObject { put("msg_id", msgId) }.toString().toRequestBody("application/json".toMediaType())).build()
+                Supa.http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) null else Supa.json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject
+                }
+            }.getOrNull() ?: return@launch
+            val note = when (st.str("status")) {
+                "cooldown" -> "NinoBot lagi istirahat, coba lagi ${(st.int("wait") ?: 45).coerceAtLeast(1)} detik lagi."
+                "cap", "off" -> "NinoBot sedang istirahat, coba lagi nanti."
+                else -> null
+            }
+            if (note != null) withContext(Dispatchers.Main) { com.ninonime.app.ui.common.NnToast.show(note) }
+        }
+    }
+
+    private suspend fun post(body: String, replyTo: Long?, sticker: String?, tags: List<AnimeTag>, photo: Photo?): JsonObject? =
         Supa.rpc("nn_chat_add", buildJsonObject {
             put("p_body", body.trim())
             if (replyTo != null) put("p_reply", replyTo)
@@ -100,7 +134,7 @@ object Chat {
                 tags.forEach { t -> add(buildJsonObject { put("id", t.id); put("t", t.title) }) }
             })
             if (photo != null) { put("p_image", photo.key); put("p_iw", photo.w); put("p_ih", photo.h) }
-        }).obj()?.str("error")
+        }).obj()
 
     suspend fun delete(id: Long) { Supa.rpc("nn_chat_delete", buildJsonObject { put("p_id", id) }) }
 

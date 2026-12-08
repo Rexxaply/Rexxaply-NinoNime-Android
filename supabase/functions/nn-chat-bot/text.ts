@@ -1,0 +1,73 @@
+// Fungsi teks murni untuk nn-chat-bot (tanpa Deno/jaringan, bisa diuji di Node): pemicu, pembersihan masukan, normalisasi kunci cache,
+// dan SANITASI KELUARAN AI (buang tautan/domain/@, potong panjang). Tes: test.mjs (node --experimental-strip-types test.mjs).
+
+export const MAX_Q = 300;       // panjang pertanyaan yang boleh dikirim ke API AI
+export const MAX_CTX = 200;     // panjang tiap pesan konteks
+export const MAX_REPLY = 500;   // panjang jawaban yang boleh disimpan
+export const FALLBACK_TEXT = "NinoBot lagi sibuk, coba tanya lagi sebentar lagi ya.";
+
+const TRIG = /(^|[\s(])(@ninobot|\/tanya|\/rek)(?=$|[\s.,!?:;)])/gi;
+
+export type Mode = "tanya" | "rek";
+
+export function hasTrigger(t: string): boolean { return new RegExp(TRIG.source, "i").test(t); }
+
+/** `/rek` → rekomendasi; selain itu (`@NinoBot`, `/tanya`) → tanya. */
+export function modeOf(t: string): Mode { return /(^|[\s(])\/rek(?=$|[\s.,!?:;)])/i.test(t) ? "rek" : "tanya"; }
+
+export function stripTriggers(t: string): string { return t.replace(TRIG, "$1 ").replace(/\s+/g, " ").trim(); }
+
+const TLD = "com|net|org|id|io|co|me|xyz|site|top|info|biz|tv|to|ly|cc|app|dev|ru|cn|us|uk|link|click|live|online|store|shop|tk|ml|ga|cf|gq|pw|ws|gg|moe|how|sbs|care|ac|cloud|page|club|vip|fun|lol|one|pro|world";
+const URL_RE = /(?:https?:\/\/|www\.)\S+/gi;
+const DOMAIN_RE = new RegExp(`\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:${TLD})\\b(?:\\/\\S*)?`, "gi");
+const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+const PHONE_RE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
+// eslint-disable-next-line no-control-regex
+const CTRL_RE = /[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g;
+
+/** Masukan ke API AI: tanpa tautan, email, nomor telepon; @nama → "pengguna"; kurung sudut dibuang (tak bisa menutup pembungkus data). */
+export function cleanInput(t: string, max: number): string {
+  let s = (t ?? "").replace(CTRL_RE, " ");
+  s = s.replace(URL_RE, " ").replace(EMAIL_RE, " ").replace(PHONE_RE, " ").replace(DOMAIN_RE, " ");
+  s = s.replace(/@[A-Za-z0-9_.]+/g, "pengguna").replace(/[<>]/g, " ");
+  return s.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** Kunci cache: huruf kecil, tanda baca dibuang, spasi dirapatkan. */
+export function normalizeQuestion(q: string): string {
+  return stripTriggers(q ?? "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Pertanyaan yang bergantung pada obrolan sebelumnya (pendek / merujuk "tadi", "itu"): konteks dipakai & jawabannya TIDAK di-cache. */
+export function needsContext(norm: string): boolean {
+  if (norm.split(" ").filter(Boolean).length <= 3) return true;
+  return /\b(tadi|itu|tersebut|barusan|lanjut|lainnya|serupa|mirip|yang ini|yang itu|dia|mereka)\b/.test(norm);
+}
+
+export async function sha256Hex(s: string): Promise<string> {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const BLOCK = /\b(porn\w*|bokep|hentai|nsfw|xxx|ngentot|memek|kontol)\b/i;
+
+/**
+ * Sanitasi jawaban AI sebelum disimpan: tanpa tag/kode, tautan, domain telanjang, '@', pemicu bot, dan kata terlarang;
+ * panjang maks [MAX_REPLY]. Mengembalikan "" bila tidak layak (pemanggil memakai fallback dan TIDAK menyimpan ke cache).
+ */
+export function sanitizeReply(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  let s = raw.replace(CTRL_RE, " ");
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi, " ").replace(/```[\s\S]*?```/g, " ").replace(/`+/g, "");
+  s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, " ");
+  s = s.replace(URL_RE, " ").replace(EMAIL_RE, " ").replace(DOMAIN_RE, " ");
+  s = s.replace(/@/g, "").replace(/\/(?:tanya|rek)\b/gi, " ").replace(/ninobot/gi, "NinoBot");
+  s = s.replace(/\*\*|__|^#{1,6}\s*/gm, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (s.length < 2 || BLOCK.test(s)) return "";
+  if (s.length > MAX_REPLY) {
+    const cut = s.slice(0, MAX_REPLY - 1);
+    const at = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("\n"), cut.lastIndexOf(" "));
+    s = (at > MAX_REPLY * 0.5 ? cut.slice(0, at + 1) : cut).trimEnd() + "…";
+  }
+  return s;
+}

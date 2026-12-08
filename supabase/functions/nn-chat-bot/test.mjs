@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { hasTrigger, modeOf, stripTriggers, cleanInput, normalizeQuestion, needsContext, sanitizeReply, sha256Hex, MAX_REPLY } from "./text.ts";
+
+// pemicu
+assert.ok(hasTrigger("halo @NinoBot rekomendasi dong"));
+assert.ok(hasTrigger("/tanya siapa mc solo leveling"));
+assert.ok(hasTrigger("/rek anime isekai"));
+assert.ok(!hasTrigger("email@ninobot.com bukan pemicu"));
+assert.ok(!hasTrigger("/rekomendasi"));
+assert.equal(modeOf("/rek romcom"), "rek"); assert.equal(modeOf("@NinoBot apa itu donghua"), "tanya");
+assert.equal(stripTriggers("@NinoBot  /tanya  apa kabar"), "apa kabar");
+
+// masukan: tanpa PII / tautan
+const inp = cleanInput("hubungi @budi123 di budi@mail.com atau 0812-3456-7890 lihat https://x.co/a dan nonton.site/x <b>ok</b>", 300);
+assert.ok(!/@|http|\.com|\d{4}|nonton\.site|<|>/.test(inp.replace("pengguna", "")), inp);
+assert.ok(inp.includes("pengguna"));
+assert.equal(cleanInput("a".repeat(900), 300).length, 300);
+
+// normalisasi + hash cache
+assert.equal(normalizeQuestion("@NinoBot  Rekomendasi,  Anime  ISEKAI!!"), "rekomendasi anime isekai");
+assert.equal(await sha256Hex("rek|x"), await sha256Hex("rek|x")); assert.match(await sha256Hex("a"), /^[0-9a-f]{64}$/);
+assert.ok(needsContext("yang tadi")); assert.ok(!needsContext("rekomendasi anime isekai terbaik tahun ini"));
+assert.ok(needsContext("rekomendasi anime serupa itu"));
+
+// keluaran: tautan, domain, @, pemicu dibuang
+const o = sanitizeReply("Coba **Solo Leveling**! Nonton di https://nonton.example.com/x atau animeku.site, [klik](http://a.b) @budi /tanya lagi. Skor 8.5 dan Dr.Stone juga bagus.");
+assert.ok(!/http|www|\.site|@|\/tanya|\*\*|klik\]/.test(o), o);
+assert.ok(o.includes("8.5") && o.includes("Dr.Stone") && o.includes("Solo Leveling"), o);
+// kode, tag, think
+assert.equal(sanitizeReply("<think>rahasia</think>Halo!"), "Halo!");
+assert.equal(sanitizeReply("```js\nalert(1)\n```Halo semua"), "Halo semua");
+// panjang
+const long = sanitizeReply("Kalimat panjang yang bagus. ".repeat(60));
+assert.ok(long.length <= MAX_REPLY && long.endsWith("…") || long.endsWith("."), long.length);
+assert.ok(sanitizeReply("kata ".repeat(300)).length <= MAX_REPLY);
+// tak layak → kosong (fallback, tidak di-cache)
+assert.equal(sanitizeReply("   "), ""); assert.equal(sanitizeReply(null), ""); assert.equal(sanitizeReply("ini bokep"), "");
+assert.equal(sanitizeReply("https://x.com/a"), "");
+// jawaban tidak boleh memicu bot lagi
+assert.ok(!hasTrigger(sanitizeReply("Tulis /rek atau @NinoBot ya")));
+console.log("OK text.ts");
