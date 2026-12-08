@@ -219,6 +219,7 @@ internal object MovieBoxFetch {
         val extraBase = HashMap<String, String>()
         extraBase["Accept"] = MovieBoxPlay.PLAY_ACCEPT
         MovieBoxPlay.tokenCookie(token())?.let { extraBase["Cookie"] = it }
+        extraBase["X-Play-Fingerprint"] = MovieBoxPlay.fingerprint(watch)      // url di dalamnya = Referer (halaman tonton)
         if (label == "web") { extraBase["Origin"] = WEB; extraBase["Accept-Language"] = "en-US,en;q=0.9,id;q=0.8" }
         repeat(2) { attempt ->
             val session = keys(force = attempt > 0)

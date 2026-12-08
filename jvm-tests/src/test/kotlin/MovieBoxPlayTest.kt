@@ -214,4 +214,26 @@ class MovieBoxPlayTest {
         assertNull(MovieBoxPlay.tokenCookie("tok\r\nX: y"))
         assertEquals("application/json", MovieBoxPlay.PLAY_ACCEPT)
     }
+
+    @Test fun fingerprintHasWebClientShape() {
+        val page = "https://officialmoviebox.com/movies/raj-tilak-SVN8FpCXC98?id=1&type=/movie/detail&detailSe=1&detailEp=1&lang=en"
+        val enc = MovieBoxPlay.fingerprint(page)
+        assertFalse(enc.contains('='), enc)
+        assertTrue(enc.all { it.isLetterOrDigit() || it == '-' || it == '_' }, enc)
+        val root = Json.parseToJsonElement(String(MovieBoxPlay.unb64u(enc), Charsets.UTF_8)) as JsonObject
+        assertEquals(setOf("v", "d", "url", "pId"), root.keys)
+        assertEquals(1, (root["v"] as kotlinx.serialization.json.JsonPrimitive).content.toInt())
+        assertEquals("ssr-movieboxId", (root["pId"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals(page, (root["url"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val d = root["d"] as JsonObject
+        assertEquals(setOf("g", "h", "m", "s", "t", "l", "p", "w", "c", "a"), d.keys)
+        assertEquals(setOf("b", "m", "p", "a", "t", "o", "pv"), (d["a"] as JsonObject).keys)
+    }
+
+    @Test fun fingerprintDeviceProfileIsStaticAndOnlyUrlChanges() {
+        fun obj(url: String) = Json.parseToJsonElement(String(MovieBoxPlay.unb64u(MovieBoxPlay.fingerprint(url)), Charsets.UTF_8)) as JsonObject
+        val a = obj("https://x/a"); val b = obj("https://x/b")
+        assertEquals(a["d"], b["d"])
+        assertNotEquals(a["url"], b["url"])
+    }
 }

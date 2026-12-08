@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 
 /**
@@ -203,6 +205,43 @@ internal object MovieBoxPlay {
         val t = token?.trim().orEmpty()
         if (t.isEmpty() || !t.all { it.isLetterOrDigit() && it.code < 128 || it == '.' || it == '_' || it == '-' }) return null
         return "mb_token=%22$t%22"
+    }
+
+    /** Pengenal halaman yang dilaporkan klien web asli di `X-Play-Fingerprint` (tetap untuk semua halaman tonton). */
+    const val FINGERPRINT_PAGE_ID = "ssr-movieboxId"
+
+    /**
+     * Isi `d` fingerprint: profil perangkat statis yang SELARAS dengan `User-Agent` aplikasi (Chrome 131 Android) — klien web asli
+     * mengirim struktur yang sama dengan nilai browser desktopnya. Sama di setiap permintaan; hanya `url` yang berganti.
+     */
+    private fun deviceProfile(): JsonObject = buildJsonObject {
+        put("g", buildJsonArray { add("Google Inc. (Qualcomm)"); add("ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)") })
+        put("h", 8); put("m", 8)
+        put("s", buildJsonArray { add(412); add(915) })
+        put("t", "Asia/Jakarta")
+        put("l", buildJsonArray { add("en-US"); add("en") })
+        put("p", "Linux armv8l")
+        put("w", false)
+        put("c", buildJsonArray { add("kqQ0n2cYb3p8Rk1xTzV5mW9aLsHdE4uJfGyBvCiOtNA"); add(true) })
+        put("a", buildJsonObject {
+            put("b", buildJsonArray {
+                add(buildJsonArray { add("Chromium"); add("131") })
+                add(buildJsonArray { add("Not_A Brand"); add("24") })
+                add(buildJsonArray { add("Google Chrome"); add("131") })
+            })
+            put("m", true); put("p", "Android"); put("a", ""); put("t", ""); put("o", "K"); put("pv", "14.0.0")
+        })
+    }
+
+    /**
+     * Nilai header `X-Play-Fingerprint`: base64url tanpa padding dari `{"v":1,"d":{…},"url":<Referer>,"pId":"ssr-movieboxId"}`.
+     * [pageUrl] harus sama persis dengan header `Referer` permintaan play (halaman tonton judul/episode yang diputar).
+     */
+    fun fingerprint(pageUrl: String): String {
+        val json = buildJsonObject {
+            put("v", 1); put("d", deviceProfile()); put("url", pageUrl); put("pId", FINGERPRINT_PAGE_ID)
+        }.toString()
+        return b64u(json.toByteArray(Charsets.UTF_8))
     }
 
     /** Header `Accept` persis seperti klien web untuk `play/v2` (server membalas 406 bila daftar Accept-nya lain). */
