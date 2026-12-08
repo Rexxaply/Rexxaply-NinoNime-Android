@@ -44,6 +44,8 @@ class ClipSource(
     val category: String = "",
     /** HLS walau URL tidak berakhiran `.m3u8` (mis. master Pentos `config-<n>.json?t=`): MIME M3U8 dipasang eksplisit. */
     val isHls: Boolean = false,
+    /** Subtitle terpisah yang aktif di pemutar (null = tanpa subtitle, atau subtitle tanam yang tak punya URL sendiri). */
+    val subtitle: ClipSubtitle? = null,
 )
 
 /**
@@ -83,6 +85,7 @@ object ClipExporter {
 
     fun start(
         ctx: Context, src: ClipSource, startMs: Long, endMs: Long, layout: ClipLayout, watermark: Boolean,
+        subtitleCues: List<SubtitleCues.Cue> = emptyList(),
         onDone: (File) -> Unit, onError: (String) -> Unit,
     ): Handle {
         val app = ctx.applicationContext
@@ -107,6 +110,10 @@ object ClipExporter {
             fx += Presentation.createForWidthAndHeight(ow, oh, Presentation.LAYOUT_SCALE_TO_FIT)
             outW = ow.toFloat(); outH = oh.toFloat()
         }
+        val overlays = ArrayList<androidx.media3.effect.TextureOverlay>()
+        // subtitle (hardsub): cue digeser ke awal klip; tanpa cue di rentang ini overlay dilewati
+        val burn = SubtitleCues.window(subtitleCues, startMs, endMs)
+        if (burn.isNotEmpty()) overlays += SubtitleOverlay(burn, outW.toInt().coerceAtLeast(2), outH.toInt().coerceAtLeast(2))
         if (watermark) {
             // logo + tulisan NinoNime (drawable `logo`), transparan 50%, pojok kanan bawah; lebar ~14% bingkai keluaran, jarak 4-5% dari tepi
             val raw = BitmapFactory.decodeResource(app.resources, R.drawable.logo)
@@ -115,9 +122,10 @@ object ClipExporter {
                 val bmp = Bitmap.createScaledBitmap(raw, bw, (bw * raw.height / raw.width.toFloat()).toInt().coerceAtLeast(1), true)
                     .let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }   // latar tetap transparan
                 val st = OverlaySettings.Builder().setAlphaScale(0.5f).setBackgroundFrameAnchor(0.92f, -0.90f).setOverlayFrameAnchor(1f, -1f).build()
-                fx += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(bmp, st)))
+                overlays += BitmapOverlay.createStaticBitmapOverlay(bmp, st)
             }
         }
+        if (overlays.isNotEmpty()) fx += OverlayEffect(ImmutableList.copyOf(overlays))
         val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), fx)).build()
 
         // jaringan sama persis dengan pemutar: Referer/Origin, Cookie hanya ke host master, token sesi Pentos (HLS bertoken)

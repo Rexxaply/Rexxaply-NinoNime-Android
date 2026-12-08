@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -68,6 +69,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.ninonime.app.data.clip.ClipExporter
 import com.ninonime.app.data.clip.ClipLayout
 import com.ninonime.app.data.clip.ClipSource
+import com.ninonime.app.data.clip.ClipSubtitleLoader
+import com.ninonime.app.data.clip.SubtitleCues
 import com.ninonime.app.data.source.MediaHttp
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.theme.NnIcons
@@ -97,6 +100,19 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
     var srcW by remember { mutableStateOf(1920) }
     var srcH by remember { mutableStateOf(1080) }
     var wm by remember { mutableStateOf(true) }
+    // subtitle terpisah: cue dimuat HANYA saat sakelar dinyalakan (jaringan sama dengan pemutar); 0 belum diminta · 5 memuat · 1 siap · 2 tidak ada · 3 gagal
+    var withSub by remember { mutableStateOf(false) }       // bawaan MATI: clip polos; subtitle baru diunduh saat sakelar dinyalakan
+    var cues by remember { mutableStateOf<List<SubtitleCues.Cue>>(emptyList()) }
+    var subState by remember { mutableIntStateOf(if (src.subtitle != null) 0 else 2) }
+    LaunchedEffect(src, withSub) {
+        if (withSub && src.subtitle != null && subState != 1 && subState != 2) {      // dibatalkan saat sakelar dimatikan di tengah jalan: muat ulang saat dinyalakan lagi
+            subState = 5
+            cues = ClipSubtitleLoader.load(src)
+            subState = if (cues.isEmpty()) 3 else 1
+            if (cues.isEmpty()) withSub = false          // gagal: sakelar kembali mati, ekspor tetap polos
+        }
+    }
+    val subCues = if (withSub && subState == 1) cues else emptyList()
     var exporting by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var result by remember { mutableStateOf<File?>(null) }
@@ -131,6 +147,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
         handle = runCatching {
             ClipExporter.start(
                 ctx, src, s, e, ClipLayout(aspect, safeZoom(zoom), safeUnit(cx), safeUnit(cy), srcW.coerceAtLeast(1), srcH.coerceAtLeast(1)), wm,
+                subtitleCues = subCues,
                 onDone = { f -> exporting = false; handle = null; saved = false; result = f },
                 onError = { m -> exporting = false; handle = null; err = "Ekspor gagal: $m" },
             )
@@ -155,7 +172,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     Text("${src.title} · ${com.ninonime.app.data.EpCode.eps(src.category, src.episode)}", fontSize = 12.sp, color = Nn.Mu, maxLines = 1)
                 }
                 if (done == null) {
-                    val on = !exporting
+                    val on = !exporting && !(withSub && subState == 5)      // menunggu subtitle hanya bila sakelar ON
                     Box(
                         Modifier.clip(CircleShape).background(if (on) Nn.Red else Nn.S2).clickable(enabled = on) { startExport() }.padding(horizontal = 20.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center,
@@ -169,7 +186,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     src.url, src.headers, s, e, aspect, zoom, cx, cy, srcW, srcH, !exporting,
                     onSize = { w, h -> if (w > 0 && h > 0 && (w != srcW || h != srcH)) { srcW = w; srcH = h } },
                     onFrame = { z, x, y -> zoom = safeZoom(z); cx = safeUnit(x); cy = safeUnit(y) }, maxH = liveMaxH, paused = paused,
-                    onError = { m -> if (err == null) err = m }, hls = src.isHls, ctl = ctl,
+                    onError = { m -> if (err == null) err = m }, hls = src.isHls, ctl = ctl, subCues = subCues,
                 )
                 // tombol Play/Pause dikunci di tepi kiri; teks waktu mengisi sisanya dengan angka selebar sama,
                 // jadi ikon tidak bergeser walau menit/detik berganti
@@ -183,6 +200,15 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
+                    // chip cepat CC: sinkron dengan sakelar "Sertakan Subtitle" di tab Tambahan
+                    if (src.subtitle != null) {
+                        Box(
+                            Modifier.padding(start = 8.dp).height(34.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (withSub) Nn.Red else Nn.S1).border(1.dp, if (withSub) Nn.Red else Nn.Line, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !exporting) { withSub = !withSub }.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(if (withSub && subState == 5) "CC…" else if (withSub) "CC On" else "CC Off", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (withSub) Color.White else Nn.Mu, maxLines = 1, softWrap = false) }
+                    }
                 }
                 if (exporting) {
                     LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, color = Nn.Red, trackColor = Nn.S2, modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(CircleShape))
@@ -287,6 +313,30 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                                 colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedBorderColor = Nn.Line),
                             )
                         }
+                        if (src.subtitle != null) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = !exporting) { withSub = !withSub }.padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Sertakan Subtitle", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+                                    Text(
+                                        when {
+                                            withSub && subState == 5 -> "Memuat subtitle…"
+                                            withSub && subState == 1 -> "${src.subtitle.label} ikut tertanam di video hasil"
+                                            subState == 3 -> "Subtitle tidak bisa dimuat, clip dibuat tanpa subtitle"
+                                            else -> "Nyalakan untuk menampilkan ${src.subtitle.label} di video hasil"
+                                        },
+                                        fontSize = 11.5.sp, color = Nn.Mu, maxLines = 2,
+                                    )
+                                }
+                                Switch(
+                                    withSub, { withSub = it }, enabled = !exporting,
+                                    colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedBorderColor = Nn.Line),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -314,7 +364,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
 
             val tabBar: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(Triple("film", "Potong", 0), Triple("square", "Rasio", 1), Triple("image", "Watermark", 2)).forEach { (ic, l, i) ->
+                    listOf(Triple("film", "Potong", 0), Triple("square", "Rasio", 1), Triple("image", if (src.subtitle != null) "Tambahan" else "Watermark", 2)).forEach { (ic, l, i) ->
                         val on = tab == i
                         // layar pendek (landscape / HP kecil): ikon dan label sebaris supaya tab bar hemat tinggi
                         val inline = cfg.screenHeightDp < 640
@@ -417,7 +467,7 @@ private fun Stepper(title: String, enabled: Boolean, modifier: Modifier, minus: 
 internal fun FramedPlayer(
     url: String, headers: Map<String, String>, from: Long, to: Long, aspectIn: Float, zoomIn: Float, cxIn: Float, cyIn: Float,
     srcW: Int, srcH: Int, gestures: Boolean, onSize: (Int, Int) -> Unit, onFrame: (Float, Float, Float) -> Unit, maxH: Dp = 340.dp, paused: Boolean = false,
-    onError: (String) -> Unit = {}, hls: Boolean = false, ctl: PreviewCtl? = null,
+    onError: (String) -> Unit = {}, hls: Boolean = false, ctl: PreviewCtl? = null, subCues: List<SubtitleCues.Cue> = emptyList(),
 ) {
     val density = LocalDensity.current
     // semua masukan disterilkan: tak pernah <= 0, NaN, atau tak hingga (slider rasio bebas bisa melaju cepat)
@@ -462,6 +512,7 @@ internal fun FramedPlayer(
                     LoopPlayer(url, headers, from, to, onSize, paused, stretch = true, onError = onError, hls = hls, ctl = ctl)
                 }
             } else LoopPlayer(url, headers, from, to, onSize, paused, onError = onError, hls = hls, ctl = ctl)
+            if (subCues.isNotEmpty() && ctl != null) SubtitlePreview(subCues, ctl, hDp)
         }
     }
 }
@@ -610,4 +661,15 @@ class PreviewCtl {
         scrubbing = false; lastSeek = Long.MIN_VALUE
         runCatching { exo?.let { it.seekTo(resumeAt); posMs = resumeAt; if (!paused) it.play() } }
     }
+}
+
+/** Teks subtitle pratinjau di atas bingkai Clip: mengikuti posisi pemutar pratinjau (waktu media asli, sama dengan cue yang akan dibakar). */
+@Composable
+private fun BoxScope.SubtitlePreview(cues: List<SubtitleCues.Cue>, ctl: PreviewCtl, frameH: Dp) {
+    val t = SubtitleCues.textAt(cues, ctl.posMs) ?: return
+    Text(
+        t, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, fontSize = (frameH.value * 0.056f).coerceAtLeast(10f).sp,
+        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 0f), 6f)),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = (frameH.value * 0.05f).dp),
+    )
 }

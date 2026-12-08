@@ -228,6 +228,7 @@ object PlayerHost {
         clipSrc = com.ninonime.app.data.clip.ClipSource(
             v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, a.title, episode, durMs, a.category.name,
             isHls = v?.isHls ?: s.isHls,
+            subtitle = activeSideSubtitle()?.let { com.ninonime.app.data.clip.ClipSubtitle(it.label, it.url) },
         )
         Pip.update()      // selama editor Clip terbuka PiP otomatis dimatikan
     }
@@ -457,6 +458,18 @@ object PlayerHost {
         val chosen = s.subtitles.getOrNull(o.track)?.takeIf { it.label.equals(o.label, true) }
             ?: s.subtitles.firstOrNull { it.label.equals(o.label, true) }
         return if (chosen != null) listOf(chosen) else s.subtitles
+    }
+
+    /**
+     * Subtitle terpisah (berkas `.vtt`/`.srt` dari sumber) yang SEDANG aktif; null bila CC mati, atau trek aktifnya tanam di dalam
+     * video/HLS (tidak punya URL sendiri). Dipakai Clip untuk menampilkan dan membakar subtitle ke hasil ekspor.
+     */
+    private fun activeSideSubtitle(): VideoSubtitle? {
+        val s = stream ?: return null
+        if (subtitle < 0 || s.subtitles.isEmpty()) return null
+        val o = subtitleTracks.getOrNull(subtitle) ?: return null
+        return s.subtitles.getOrNull(o.track)?.takeIf { it.label.equals(o.label, true) }
+            ?: s.subtitles.firstOrNull { it.label.equals(o.label, true) }
     }
 
     /** Pasang satu media ke ExoPlayer (dipakai server baru, varian resolusi lain, dan pemasangan ulang subtitle). */
