@@ -27,25 +27,25 @@ function same(a: string, b: string): boolean {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   if (!SECRET || !same(req.headers.get("x-mirror-secret") ?? "", SECRET)) return json({ error: "auth" }, 401);
-  if (!validWebhook(HOOK)) return json({ status: "skip" });                      // secret kosong / bukan webhook Discord
+  if (!validWebhook(HOOK)) return json({ status: "skip", why: "hook" });                      // secret kosong / bukan webhook Discord
 
   let id = 0;
   try {
     const raw = await req.text();
-    if (raw.length > 1024) return json({ status: "skip" });
+    if (raw.length > 1024) return json({ status: "skip", why: "body" });
     id = Number(JSON.parse(raw)?.id);
   } catch { /* id tetap 0 */ }
-  if (!Number.isSafeInteger(id) || id <= 0) return json({ status: "skip" });
+  if (!Number.isSafeInteger(id) || id <= 0) return json({ status: "skip", why: "id" });
 
   try {
     const f = await sb.rpc("nn_mirror_fetch", { p_id: id });          // ok:false bila sakelar nonaktif / pesan disembunyikan / terlalu lama
     const m = f.data as Record<string, unknown> | null;
-    if (f.error || !m || m.ok !== true) return json({ status: "skip" });
+    if (f.error || !m || m.ok !== true) return json({ status: "skip", why: f.error ? "rpc" : "fetch" });
     const payload = buildPayload({
       name: m.name as string, avatar: m.avatar as string, body: m.body as string, is_bot: m.is_bot === true,
       sticker: m.sticker === true, image: m.image === true, reply_name: m.reply_name as string, reply_body: m.reply_body as string,
     }, SB_URL);
-    if (!payload) return json({ status: "skip" });
+    if (!payload) return json({ status: "skip", why: "payload" });
 
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
