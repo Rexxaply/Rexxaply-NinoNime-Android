@@ -19,7 +19,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
   tersedia) dan pastikan tidak memakai API *deprecated* atau menambah pustaka baru tanpa izin.
 - **Jangan menulis ke database Supabase** dari agen. Perubahan skema → buat file SQL di `supabase/` untuk dijalankan Reza.
 - Jangan menaruh kunci rahasia di repo. Hanya kunci publik/anon Supabase (di `app/build.gradle.kts`).
-- Server: **Supabase Cloud** (`ocersqyrztzegwzjvvoh`) = server utama sejak 2026-12-03; tidak ada server cadangan (`FALLBACK_URL/KEY` kosong → logika cadangan di `Supa.kt` mati). Server lokal laptop (panel.ninokuu.site) hanya salinan lewat `sync.sh` Ninokuu; isi FALLBACK lagi bila sudah ada perangkat server cadangan. Pantau egress Cloud (paket gratis 5 GB/bln).
+- Server: **Supabase Cloud** (`ocersqyrztzegwzjvvoh`) = server utama sejak 2026-12-03; tidak ada server cadangan (`FALLBACK_URL/KEY` kosong → logika cadangan di `Supa.kt` mati). Laptop tidak lagi dipakai sebagai server: sinkron `sync.sh` Ninokuu dimatikan dan pencatat `sync` di Cloud dihapus (2026-12-09), jadi jangan jalankan `sync-schema.sql` di Cloud; isi FALLBACK lagi bila sudah ada perangkat server cadangan. Pantau egress Cloud (paket gratis 5 GB/bln).
 - Akhiri pesan commit dengan baris atribusi bila alat AI yang dipakai mensyaratkannya.
 
 ## Drama & Film: gerbang "Coming Soon" di `main` (JANGAN DILUPAKAN saat merge)

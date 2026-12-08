@@ -236,11 +236,15 @@ object SourceRegistry {
         var key = kuroKeys[a.id]
         if (key == null) {
             val want = TitleNorm.dedupeKey(a.title, a.type)
-            var found = ""
+            val seen = ArrayList<Anime>()
+            var exact: Anime? = null
             if (want.isNotEmpty()) for (q in SourceRanges.searchQueries(a.title).take(2)) {
-                found = animeComplement.search(q, 1).firstOrNull { TitleNorm.dedupeKey(it.title, it.type) == want }?.sourceKey.orEmpty()
-                if (found.isNotEmpty()) break
+                seen += animeComplement.search(q, 1)
+                exact = seen.firstOrNull { TitleNorm.dedupeKey(it.title, it.type) == want }
+                if (exact != null) break
             }
+            // judul Samehadaku kadang dipotong: baru dicocokkan sebagai awalan setelah semua kata kunci tak memberi yang persis
+            val found = (exact ?: TitleNorm.pick(a.title, a.type, seen, { it.title }, { it.type }))?.sourceKey.orEmpty()
             kuroKeys[a.id] = found; key = found
         }
         if (key.isEmpty()) return emptyList()

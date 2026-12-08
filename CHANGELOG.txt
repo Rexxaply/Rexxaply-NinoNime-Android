@@ -4,3 +4,5 @@ Perbaikan: pesan gagal putar lebih jelas dan episode tidak lagi terkunci sementa
 Perbaikan: pilihan pemutar Anime & Donghua lebih ringkas, dengan nama NinoNime 1 dan NinoNime 2
 Baru: pilihan NinoNime VIP HD dan NinoNime VIP x265 untuk Anime
 Baru: pilihan NinoNime Lokalan sebagai cadangan untuk Anime
+Perbaikan: pilihan NinoNime VIP kini muncul juga pada judul yang ditulis singkat
+Perbaikan: judul yang sama tidak lagi tampil dua kali di hasil pencarian Anime

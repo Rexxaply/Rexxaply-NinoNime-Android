@@ -37,7 +37,42 @@ class TitleNormTest {
         assertEquals(TitleNorm.dedupeKey("Kimi no Na wa", "Movie"), TitleNorm.dedupeKey("Kimi no Na wa.", "movie"))
     }
 
+    private val cut = "Tsuihou sareta Cheat Fuyo Majutsushi"
+    private val full = "Tsuihou sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka suru."
+    private fun find(t: String, vararg c: String, type: String = "TV") = TitleNorm.pick(t, type, c.toList(), { it }, { "TV" })
+
+    @Test fun matchesCutTitle() {
+        assertEquals(full, find(cut, "Overgeared", full))
+        assertEquals("$full Season 2", find("$cut S2", full, "$full Season 2"))
+        assertEquals(cut, find(cut, full, cut))   // yang persis didahulukan
+    }
+
+    @Test fun cutTitleNeverCrossesSeasonsOrEntries() {
+        for (other in listOf("$full Season 2", "$full S2", "$full Part 2", "$full II", "$full 2", "$full Movie", "$full OVA"))
+            assertEquals(null, find(cut, other), other)
+        assertEquals(null, find("$cut Season 2", full))
+        assertEquals(null, find("Black Clover", "Black Clover Mahou Tei no Ken"))   // hanya 2 kata
+        assertEquals(null, find("Tsuihou sareta Cheat", "Tsuihou sareta Cheater wa Isekai"))   // bukan awalan kata utuh
+        assertEquals(null, find(cut, full, "$cut Gaiden"))   // dua kandidat: ragu, jangan menebak
+        assertEquals(null, find(cut, full, type = "Movie"))
+    }
+
     private data class A(val t: String, val ty: String = "TV", val src: String)
+
+    private fun merged(sama: List<String>, kuro: List<String>) =
+        AnimeMerge.merge(sama.map { A(it, src = "s") }, kuro.map { A(it, src = "k") }, { it.t }, { it.ty }).map { "${it.src}:${it.t}" }
+
+    @Test fun mergeDropsCutDuplicatesFromSearch() {
+        val game = "Tsuihou sareta Tensei Juukishi wa Game"
+        assertEquals(listOf("s:$cut", "s:$game"), merged(listOf(cut, game), listOf(full, "$game Chishiki de Musou suru")))
+        assertEquals(listOf("s:$full"), merged(listOf(full), listOf(cut)))   // arah sebaliknya
+    }
+
+    @Test fun mergeKeepsOtherEntries() {
+        assertEquals(listOf("s:$cut", "k:$full Season 2", "k:$full Part 2"), merged(listOf(cut), listOf(full, "$full Season 2", "$full Part 2")))
+        assertEquals(listOf("s:$cut", "k:$full", "k:$cut Gaiden"), merged(listOf(cut), listOf(full, "$cut Gaiden")))   // ragu: tampilkan
+        assertEquals(listOf("s:$cut", "s:$cut Gaiden"), merged(listOf(cut, "$cut Gaiden"), listOf("$cut Gaiden", full)))
+    }
 
     @Test fun complementOnlyAddsMissingTitles() {
         val sama = listOf(A("Black Clover Season 2", src = "s"), A("Fool Night", src = "s"))
