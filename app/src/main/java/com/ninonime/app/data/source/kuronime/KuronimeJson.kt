@@ -45,13 +45,17 @@ object KuronimeJson {
     data class Sched(val airsAt: String, val title: String, val href: String, val episode: Int?)
 
     /** Objek `props` dari HTML halaman, atau null bila bukan halaman data-page. */
-    fun props(html: String): JsonObject? {
+    fun props(html: String): JsonObject? = root(html)?.get("props") as? JsonObject
+
+    private fun root(html: String): JsonObject? {
         val raw = SCRIPT_RE.find(html)?.groupValues?.get(1)?.trim()
             ?: DIV_RE.find(html)?.groupValues?.get(2)?.let { unescape(it) }
             ?: return null
-        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
-        return root["props"] as? JsonObject
+        return runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
     }
+
+    /** Versi aset Inertia (`version` di akar data-page), untuk header `X-Inertia-Version`; kosong bila tak ada. */
+    fun inertiaVersion(html: String): String = (root(html)?.get("version") as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     fun keyNamespace(html: String): String = NS_RE.find(html)?.groupValues?.get(1) ?: KuronimeCrypto.DEFAULT_NS
     fun cookiePrefix(html: String): String = PREFIX_RE.find(html)?.groupValues?.get(1) ?: "__Host-kucinghitam"

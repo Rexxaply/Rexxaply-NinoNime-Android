@@ -114,4 +114,11 @@ class KuronimeTest {
         assertEquals("é", KuronimeJson.percentDecode("%C3%A9"))
         assertEquals("", KuronimeJson.percentDecode(""))
     }
+
+    @Test fun readsInertiaVersion() {
+        val html = """<script data-page="app" type="application/json">{"component":"X","props":{},"url":"/","version":"abc123"}</script>"""
+        assertEquals("abc123", KuronimeJson.inertiaVersion(html))
+        assertEquals("", KuronimeJson.inertiaVersion(page))
+        assertEquals(1, KuronimeJson.cardsOf(assertNotNull(KuronimeJson.props(page))).size)
+    }
 }

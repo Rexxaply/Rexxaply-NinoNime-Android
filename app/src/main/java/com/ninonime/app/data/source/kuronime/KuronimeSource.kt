@@ -428,8 +428,10 @@ object KuronimeSource : VideoSource {
 
     private fun originOf(url: String): String = Regex("""^(https?://[^/]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1) ?: mainUrl
 
-    /** Satu percobaan: kunci baru, POST, dekripsi. Galat apa pun dilempar dengan pesan yang jelas (status HTTP / alasan). */
-    private suspend fun requestOnce(origin: String, pageUrl: String, slug: String, ns: String, xsrf: String, cookie: String): KuronimeJson.StreamInfo {
+    /** Satu percobaan: kunci baru, POST, dekripsi. Set-Cookie dari balasan APA PUN (termasuk 419) dimasukkan ke [jar]. */
+    private suspend fun requestOnce(
+        origin: String, pageUrl: String, slug: String, ns: String, xsrf: String, cookie: String, jar: MutableMap<String, String>,
+    ): KuronimeJson.StreamInfo {
         val key = KuronimeCrypto.newClientKey()
         val body = """{"k":"${key.k}"}""".toRequestBody("application/json".toMediaType())
         val b = Request.Builder().url("$origin/api/v1/episodes/$slug/stream")
@@ -438,8 +440,9 @@ object KuronimeSource : VideoSource {
         if (xsrf.isNotEmpty()) b.header("X-XSRF-TOKEN", xsrf)
         if (cookie.isNotEmpty()) b.header("Cookie", cookie)
         val text = SourceHttp.await(SourceHttp.client.newCall(b.post(body).build())) { r ->
+            readCookies(r, jar)
             val t = with(SourceHttp) { runCatching { r.textCapped() }.getOrDefault("") }
-            if (!r.isSuccessful) throw ApiError("HTTP ${r.code} ${t.take(160).replace('\n', ' ')}", r.code)
+            if (!r.isSuccessful) throw ApiError("HTTP ${r.code} sc=${r.headers("Set-Cookie").size} ${t.take(70).replace('\n', ' ')}", r.code)
             t
         }
         val (k, n, c) = KuronimeJson.envelope(text) ?: throw ApiError("balasan bukan amplop v1: ${text.take(120).replace('\n', ' ')}")
@@ -449,57 +452,93 @@ object KuronimeSource : VideoSource {
         return KuronimeJson.streamInfo(plain) ?: throw ApiError("isi stream tidak dikenali: ${plain.take(120)}")
     }
 
+    /** GET tunggal (tanpa ikut alihan) hanya untuk memungut Set-Cookie ke [jar]; mengembalikan "status/jumlahSetCookie" atau galatnya. */
+    private suspend fun probe(url: String, jar: MutableMap<String, String>, extra: Map<String, String>): String {
+        val client = SourceHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        return try {
+            val b = Request.Builder().url(url).header("User-Agent", SourceHttp.UA)
+                .header("Cache-Control", "no-cache").header("Pragma", "no-cache")
+            extra.forEach { (k, v) -> b.header(k, v) }
+            if (jar.isNotEmpty()) b.header("Cookie", jar.entries.joinToString("; ") { "${it.key}=${it.value}" })
+            SourceHttp.await(client.newCall(b.build())) { r -> readCookies(r, jar); "${r.code}/${r.headers("Set-Cookie").size}" }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { e.javaClass.simpleName }
+    }
+
     /** Hasil permintaan stream: info bila sukses, selain itu alasan singkat (untuk Logcat dan label build dev). */
     private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String)
 
-    private class Ctx(val slug: String, val ns: String, val xsrf: String, val cookie: String, val origin: String, val diag: String)
-
-    private fun context(page: EpisodePage): Ctx? {
-        val props = KuronimeJson.props(page.html) ?: return null
-        val slug = KuronimeJson.episodeSlug(props).ifEmpty { return null }
-        val prefix = KuronimeJson.cookiePrefix(page.html)
-        val x = cookieNamed(page.cookies, "$prefix-xsrf", "xsrf")
-        val sess = cookieNamed(page.cookies, "$prefix-session", "session")
-        // nilai cookie XSRF berupa URL-encoded; header harus nilai terdekode (hanya %XX, `+` tetap `+`)
-        val xsrf = x?.second?.let { KuronimeJson.percentDecode(it) }.orEmpty()
-        val cookie = page.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        val diag = "xsrf=${if (x == null) "TIDAK" else "ada"} sesi=${if (sess == null) "TIDAK" else "ada"} cookie=${page.cookies.size}"
-        return Ctx(slug, KuronimeJson.keyNamespace(page.html), xsrf, cookie, originOf(page.finalUrl), diag)
+    /**
+     * Halaman HTML episode bisa datang dari cache CDN tanpa Set-Cookie. Bila cookie XSRF/sesi belum ada, dicoba berurutan endpoint
+     * dinamis sampai keduanya terkumpul: `/sanctum/csrf-cookie`, halaman episode & beranda sebagai XHR Inertia (+ pemecah cache),
+     * dan GET ke URL stream itu sendiri (405 pun lewat middleware sesi). Hasil tiap langkah dicatat di [trail].
+     */
+    private suspend fun bootstrapCookies(origin: String, pageUrl: String, slug: String, version: String, prefix: String, jar: MutableMap<String, String>, trail: MutableList<String>) {
+        fun have() = cookieNamed(jar, "$prefix-xsrf", "xsrf") != null && cookieNamed(jar, "$prefix-session", "session") != null
+        val ts = System.currentTimeMillis()
+        val inertia = buildMap<String, String> {
+            put("Accept", "text/html, application/xhtml+xml"); put("X-Inertia", "true"); put("X-Requested-With", "XMLHttpRequest")
+            if (version.isNotEmpty()) put("X-Inertia-Version", version)
+            put("Referer", pageUrl)
+        }
+        val json = mapOf("Accept" to "application/json", "X-Requested-With" to "XMLHttpRequest", "Referer" to pageUrl)
+        val steps = listOf(
+            "csrf" to ("$origin/sanctum/csrf-cookie" to json),
+            "ep" to ("$pageUrl?_=$ts" to inertia),
+            "home" to ("$origin/?_=$ts" to inertia),
+            "api" to ("$origin/api/v1/episodes/$slug/stream?_=$ts" to json),
+        )
+        for ((name, spec) in steps) {
+            if (have()) break
+            trail += "$name:" + probe(spec.first, jar, spec.second)
+        }
+        logW("bootstrap cookie: $trail → ${jar.keys}")
     }
 
     private suspend fun requestStream(pageUrl: String, first: EpisodePage): StreamResult {
-        var page = first
-        var ctx = context(page) ?: return StreamResult(null, "halaman tanpa data-page/slug").also { logW(it.failure) }
-        logW("stream slug=${ctx.slug} ns=${ctx.ns} ${ctx.diag} cookies=${page.cookies.keys} origin=${ctx.origin}")
+        val props = KuronimeJson.props(first.html) ?: return StreamResult(null, "halaman tanpa data-page").also { logW(it.failure) }
+        val slug = KuronimeJson.episodeSlug(props).ifEmpty { return StreamResult(null, "slug episode kosong").also { logW(it.failure) } }
+        val ns = KuronimeJson.keyNamespace(first.html)
+        val prefix = KuronimeJson.cookiePrefix(first.html)
+        val version = KuronimeJson.inertiaVersion(first.html)
+        val origin = originOf(first.finalUrl)
+        val jar = LinkedHashMap(first.cookies)
+        val trail = ArrayList<String>()
+        fun diag(): String {
+            val x = cookieNamed(jar, "$prefix-xsrf", "xsrf"); val sess = cookieNamed(jar, "$prefix-session", "session")
+            return "xsrf=${if (x == null) "TIDAK" else "ada"} sesi=${if (sess == null) "TIDAK" else "ada"} cookie=${jar.size}" + if (trail.isEmpty()) "" else " | " + trail.joinToString(" ")
+        }
+        logW("stream slug=$slug ns=$ns ${diag()} origin=$origin")
         var failure = ""
-        var refreshed = false
+        var csrfRetries = 0
         var attempt = 0
         while (attempt < WAIT_TRIES) {
+            val x = cookieNamed(jar, "$prefix-xsrf", "xsrf")?.second?.let { KuronimeJson.percentDecode(it) }.orEmpty()
+            val cookie = jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
             var info: KuronimeJson.StreamInfo? = null
             var csrf = false
             // situs mengulang sekali bila dekripsi gagal; galat jaringan/HTTP lain tidak diulang
             for (t in 0..1) {
-                try { info = requestOnce(ctx.origin, page.finalUrl, ctx.slug, ctx.ns, ctx.xsrf, ctx.cookie); break
+                try { info = requestOnce(origin, pageUrl, slug, ns, x, cookie, jar); break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e
                 } catch (e: Exception) {
-                    failure = (e.message ?: e.javaClass.simpleName) + " [" + ctx.diag + "]"
+                    failure = (e.message ?: e.javaClass.simpleName)
                     logW("stream percobaan ${attempt + 1}.${t + 1} gagal", e)
                     if (e is ApiError && e.status == 419) { csrf = true; break }
-                    if (!(e is ApiError && e.message?.startsWith("dekripsi") == true)) return StreamResult(null, failure)
+                    if (!(e is ApiError && e.message?.startsWith("dekripsi") == true)) return StreamResult(null, "$failure [${diag()}]")
                 }
             }
             if (csrf) {
-                // 419 = token/sesi tidak cocok: ambil ulang halaman TANPA cache CDN (membawa cookie yang ada), satu kali
-                if (refreshed) return StreamResult(null, failure)
-                refreshed = true
-                val again = try { fetchEpisodePage(pageUrl, page.cookies, noCache = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                } catch (e: Exception) { logW("ambil ulang halaman gagal", e); return StreamResult(null, failure) }
-                page = again
-                ctx = context(page) ?: return StreamResult(null, failure)
-                logW("ambil ulang halaman: ${ctx.diag} cookies=${page.cookies.keys}")
+                // 419: cookie dari balasan 419 itu sendiri sudah masuk jar; bila masih kurang, pungut dari endpoint dinamis lalu ulangi
+                val before = jar.entries.joinToString(";") { it.key + it.value }
+                if (csrfRetries == 0) trail += "419#1"
+                if (cookieNamed(jar, "$prefix-xsrf", "xsrf") == null || cookieNamed(jar, "$prefix-session", "session") == null)
+                    bootstrapCookies(origin, pageUrl, slug, version, prefix, jar, trail)
+                val changed = jar.entries.joinToString(";") { it.key + it.value } != before
+                if (++csrfRetries > 2 || (!changed && csrfRetries > 1)) return StreamResult(null, "$failure [${diag()}]")
                 continue
             }
-            val i = info ?: return StreamResult(null, failure)
+            val i = info ?: return StreamResult(null, "$failure [${diag()}]")
             if (i.url.isNotBlank()) return StreamResult(i, "")
             failure = if (i.waiting) "video masih disiapkan" else "tanpa url${if (i.reason.isNotEmpty()) " (${i.reason})" else ""}"
             logW("stream belum siap: $failure (percobaan ${attempt + 1})")
@@ -516,7 +555,7 @@ object KuronimeSource : VideoSource {
         val res = try { requestStream(pageUrl, fetchEpisodePage(pageUrl)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { logW("halaman episode gagal ($pageUrl)", e); StreamResult(null, "halaman: " + (e.message ?: e.javaClass.simpleName)) }
         // build dev: alasan kegagalan VIP ikut tampil di label server Web supaya bisa dibaca tanpa Logcat
-        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(140)}" else ""
+        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(220)}" else ""
         val web = VideoStream("Kuronime Web", "Otomatis$why", pageUrl, mapOf("Referer" to "$mainUrl/"), isEmbed = true)
         val info = res.info ?: return listOf(web)
         val vip = VideoStream(
