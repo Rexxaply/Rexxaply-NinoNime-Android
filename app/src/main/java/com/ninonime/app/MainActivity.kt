@@ -93,6 +93,7 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.auth.AuthScreen
 import com.ninonime.app.ui.auth.GateScreen
+import com.ninonime.app.ui.auth.NameGateScreen
 import com.ninonime.app.ui.screens.AdminScreen
 import com.ninonime.app.ui.screens.AkunScreen
 import com.ninonime.app.ui.screens.AkunStore
@@ -332,6 +333,7 @@ fun App() {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
                     }
                     Account.access == false -> GateScreen()                       // belum punya keypass
+                    Account.needName -> NameGateScreen()                           // punya keypass, belum mengisi Nama Asli
                     // tab berisi daftar anime: di layar lebar mengetuk anime membuka Info di panel kanan (lihat TwoPane)
                     else -> TwoPane(t.route) { when (t) {
                         Tab.Home -> HomeScreen()

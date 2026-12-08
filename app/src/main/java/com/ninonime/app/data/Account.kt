@@ -31,6 +31,9 @@ object Account {
     /** Admin NinoNime (tabel nn_admins): boleh membuka Panel developer. Dicek ke server tiap masuk. */
     var isAdmin by mutableStateOf(false)
         private set
+    /** Punya keypass tapi belum mengisi Nama Asli (nn_access → need_name): aplikasi menahan di layar isi nama. */
+    var needName by mutableStateOf(false)
+        private set
 
     private fun k(name: String) = "$name:${Supa.session?.userId ?: "-"}"
 
@@ -42,13 +45,14 @@ object Account {
         username = p.getString(k("user"), null)
         nnName = p.getString(k("dn"), null)
         isAdmin = p.getBoolean(k("adm"), false)
+        needName = p.getBoolean(k("nn"), false)
         profile = p.getString(k("prof"), null)?.let { s ->
             runCatching { Supa.json.parseToJsonElement(s).obj() }.getOrNull()?.let(::profileOf)
         }
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
     }
-    fun clear() { access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -59,7 +63,24 @@ object Account {
     suspend fun refreshAccess() {
         if (Supa.session == null) return
         val r = Supa.rpc("nn_access").obj()
-        saveAccess(r?.bool("access") == true, r?.str("code").orEmpty())
+        // need_name = punya keypass, hanya kurang Nama Asli: akses tetap "ada" di HP, dan layar isi nama yang menahan
+        val need = r?.bool("need_name") == true
+        saveAccess(r?.bool("access") == true || need, r?.str("code").orEmpty())
+        setNeedName(need)
+    }
+
+    private fun setNeedName(v: Boolean) {
+        needName = v
+        Supa.prefs().edit().putBoolean(k("nn"), v).apply()
+    }
+
+    /** Simpan Nama Asli (wajib). Gagal → ApiError dengan pesan server. Berhasil → akses dicek ulang, aplikasi terbuka. */
+    suspend fun saveRealName(raw: String) {
+        com.ninonime.app.data.RealName.error(raw)?.let { throw ApiError(it) }
+        val r = Supa.rpc("nn_set_real_name", buildJsonObject { put("p_name", com.ninonime.app.data.RealName.clean(raw)) }).obj()
+        if (r?.bool("ok") != true) throw ApiError(r?.str("error") ?: "Gagal menyimpan nama asli.")
+        runCatching { refreshAccess() }
+        if (needName) setNeedName(false)      // server lama tanpa need_name: jangan tahan lagi setelah nama tersimpan
     }
 
     /** Cek ke server apakah akun ini admin (sama dengan api.rpc("nn_is_admin") versi web). */
@@ -82,6 +103,7 @@ object Account {
         val r = Supa.rpc("nn_redeem_keypass", buildJsonObject { put("p_code", code) }).obj()
         if (r?.bool("access") != true) throw ApiError(r?.str("error") ?: "Keypass tidak valid.")
         saveAccess(true, r.str("code").orEmpty())
+        runCatching { refreshAccess() }       // keypass sah, tapi Nama Asli mungkin belum diisi: ambil status need_name
     }
 
     /** Kode aktivasi untuk dikirim ke bot WhatsApp → (kode, email). */

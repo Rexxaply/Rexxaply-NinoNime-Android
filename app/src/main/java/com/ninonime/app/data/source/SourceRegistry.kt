@@ -45,6 +45,8 @@ object SourceRegistry {
     fun of(a: Anime): VideoSource? = byId(a.sourceId) ?: forCategory(a.category)
 
     private val anime get() = forCategory(ContentCategory.ANIME)!!
+    /** Sumber PELENGKAP Anime (Kuronime): hanya mengisi judul yang tidak ada di sumber utama atau menggantikan saat utama gagal. */
+    private val animeComplement: VideoSource get() = KuronimeSource
     private val donghua get() = forCategory(ContentCategory.DONGHUA)!!
     private val mature get() = forCategory(ContentCategory.MATURE)
     private val drama get() = forCategory(ContentCategory.DRAMA)
@@ -62,9 +64,18 @@ object SourceRegistry {
     }
 
     // ---------------------------------------------------------------- Beranda
-    suspend fun hot(): List<Anime> = anime.getHot()
+    suspend fun hot(): List<Anime> = try { anime.getHot() } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: Exception) { runCatching { animeComplement.getHot() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: throw e }
+    /**
+     * Gabung sumber utama + pelengkap ([AnimeComplement]): paralel, judul yang sama (dinormalisasi, lihat [TitleNorm]) tampil dari sumber
+     * utama saja; pelengkap hanya di halaman 1 (halaman berikutnya murni sumber utama) dan hanya menutupi sumber utama yang gagal.
+     */
+    private suspend fun animeMerged(useComplement: Boolean, primary: suspend () -> AnimePage, complement: suspend () -> AnimePage): AnimePage {
+        val (items, next) = AnimeComplement.combine(useComplement, { primary().let { it.items to it.next } }, { complement().let { it.items to it.next } }, { it.title }, { it.type })
+        return AnimePage(items, next)
+    }
     /** "Musim ini" / New Update (Anime), berhalaman. */
-    suspend fun season(page: Int): AnimePage = anime.latestPage(page)
+    suspend fun season(page: Int): AnimePage = animeMerged(page <= 1, { anime.latestPage(page) }, { animeComplement.latestPage(1) })
     /** Donghua yang sedang tayang (New Update). */
     suspend fun donghuaLatest(): List<Anime> = donghua.getLatest(1)
     /** Rilis 18+ terbaru (New Update & Folder 18+); kosong TANPA memanggil sumber bila sakelar mati. */
@@ -93,7 +104,7 @@ object SourceRegistry {
 
     /** Rak Beranda: "anime", "donghua", "drama", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama; tanpa Drama). */
     suspend fun shelf(kind: String): List<Anime> = when (kind) {
-        "anime" -> anime.shelf()
+        "anime" -> animeMerged(true, { AnimePage(anime.shelf(), false) }, { AnimePage(animeComplement.shelf(), false) }).items.take(10)
         "donghua" -> donghua.shelf()
         "end" -> mixEven(anime.getCompleted(1).take(10), donghua.getCompleted(1).take(10)).take(10)
         "movie" -> mixEven(anime.getMovies(1).take(10), donghua.getMovies(1).take(10)).take(10)
@@ -104,7 +115,7 @@ object SourceRegistry {
     /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; "drama" hanya Drama (tidak pernah bercampur); lainnya Anime. */
     suspend fun browse(b: Browse, page: Int): AnimePage = if (DramaShelf.isDramaKind(b.kind)) drama?.browse(b, page) ?: AnimePage(emptyList(), false) else when (b.cat) {
         // jenis konten dipilih di lembar filter: memaksa satu sumber (kind "anime"/"donghua" disesuaikan dengan sumbernya)
-        "anime" -> anime.browse(if (b.kind == "donghua") b.copy(kind = "anime") else b, page)
+        "anime" -> animeBrowse(if (b.kind == "donghua") b.copy(kind = "anime") else b, page)
         "donghua" -> donghua.browse(if (b.kind == "anime") b.copy(kind = "donghua") else b, page)
         else -> browseDefault(b, page)
     }
@@ -117,23 +128,31 @@ object SourceRegistry {
             val x = a.getOrNull(); val y = d.getOrNull()
             AnimePage(mixEven(x?.items.orEmpty(), y?.items.orEmpty()), x?.next == true || y?.next == true)
         }
-        else -> anime.browse(b, page)
+        else -> animeBrowse(b, page)
     }
+
+    /** "Lihat semua" Anime: hanya tampilan polos Musim ini/New Update yang digabung; genre, status, skor, tahun, urutan khusus tetap murni sumber utama. */
+    private suspend fun animeBrowse(b: Browse, page: Int): AnimePage =
+        if (b.kind == "season" && b.sort == "new" && b.status.isEmpty() && b.minScore == 0 && b.year == 0) season(page) else anime.browse(b, page)
 
     // ---------------------------------------------------------------- Pencarian & Jadwal
     /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
     suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMerged(page <= 1, { anime.searchPage(q, type, page) }, { animeComplement.searchPage(q, type, 1) })
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
     suspend fun searchFiltered(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
+            animeMerged(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, { animeComplement.searchPage(q, type, 1) })
         else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
 
     /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
     suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else if (cat == ContentCategory.ANIME && genres.isEmpty()) searchFiltered(cat, q, type, status, sort, page)
         else forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */

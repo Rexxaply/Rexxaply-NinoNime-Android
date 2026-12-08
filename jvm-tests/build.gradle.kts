@@ -12,7 +12,8 @@ sourceSets.main {
             "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt",
             "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
             "source/drama/MovieBoxPlay.kt",
-            "SubtitleTracks.kt", "AudioTracks.kt", "config/RemoteUrl.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt",
+            "SubtitleTracks.kt", "AudioTracks.kt", "config/RemoteUrl.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "RealName.kt",
+            "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/kuronime/KuronimeJson.kt",
         )
     }
 }
