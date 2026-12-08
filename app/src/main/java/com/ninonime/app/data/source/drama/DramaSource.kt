@@ -9,10 +9,15 @@ import com.ninonime.app.data.SRC_DRAMA
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.DemoStreams
+import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
+import java.util.Locale
 
 /**
  * Sumber kategori DRAMA (seri non-anime & film). Selama [DramaConfig.BASE_URL] kosong memakai [DramaMock]; bila terisi memakai
@@ -42,13 +47,57 @@ object DramaSource : VideoSource {
 
     private fun slice(all: List<Anime>, page: Int): AnimePage = DramaMock.page(all, page).let { (items, next) -> AnimePage(items, next) }
 
+    /** Batas waktu hasil tambahan BlurayUFR: sumber utama tidak boleh tertahan oleh situs kedua yang lambat. */
+    private const val BLURAY_TIMEOUT_MS = 6_000L
+
+    /** BlurayUFR sebagai sumber Drama kedua (kosong/gagal = null, bukan galat, karena sumber utama tetap tampil). */
+    private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =
+        withTimeoutOrNull(BLURAY_TIMEOUT_MS) { runCatching { block() }.getOrNull() }
+
+    /**
+     * Gabung hasil dua sumber utama Drama (IDLIX + MovieBox) dengan BlurayUFR: judul yang sama (dinormalisasi [MovieBoxMatch.norm])
+     * hanya tampil sekali dengan entri utama diutamakan; item BlurayUFR yang judulnya belum ada di kedua sumber utama ditambahkan
+     * DI BELAKANG (tanpa diselang-seling) supaya katalog/pencarian tetap mengutamakan sumber utama.
+     */
+    private fun mergeBluray(primary: List<Anime>, extra: List<Anime>): List<Anime> {
+        if (extra.isEmpty()) return primary
+        if (primary.isEmpty()) return extra
+        val seen = HashSet<String>()
+        primary.forEach { a -> MovieBoxMatch.norm(a.title).takeIf { it.isNotEmpty() }?.let { seen += it } }
+        val fresh = extra.filter { a ->
+            val k = MovieBoxMatch.norm(a.title)
+            k.isEmpty() || seen.add(k)
+        }
+        return if (fresh.isEmpty()) primary else primary + fresh
+    }
+
+    private fun mergePages(primary: AnimePage, extra: AnimePage?): AnimePage =
+        if (extra == null || extra.items.isEmpty()) primary
+        else AnimePage(mergeBluray(primary.items, extra.items), primary.next || extra.next)
+
+    /** Jalankan sumber utama lalu gabung BlurayUFR yang berjalan paralel; di mode contoh tidak ada permintaan tambahan. */
+    private suspend fun merged(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): AnimePage {
+        if (!live) return primary()
+        return coroutineScope {
+            val b = async { bluray { extra() } }
+            mergePages(primary(), b.await())
+        }
+    }
+
     override suspend fun getHot(): List<Anime> = pick({ DramaMock.shelf("hot").take(10) }) { DramaFetch.list("hot", 1).items }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
-    override suspend fun latestPage(page: Int): AnimePage = pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) }
+    override suspend fun latestPage(page: Int): AnimePage =
+        merged({ pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) } }) {
+            BlurayUfrSource.latestPage(page)
+        }
     override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) { DramaFetch.list("completed", page).items }
     override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) { DramaFetch.list("movies", page).items }
-    override suspend fun getByGenre(genre: String, page: Int): List<Anime> =
-        pick({ slice(DramaMock.byGenre(genre), page).items }) { DramaFetch.byGenre(genre, page).items }
+    override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
+
+    private suspend fun genreResults(genre: String, page: Int): AnimePage =
+        merged({ pick({ slice(DramaMock.byGenre(genre), page) }) { DramaFetch.byGenre(genre, page) } }) {
+            BlurayUfrSource.genrePage(genre, page)
+        }
 
     // ------------------------------------------------------------------------------------------------------------ Hub Drama
     /**
@@ -56,7 +105,9 @@ object DramaSource : VideoSource {
      * Mode contoh: [DramaMock.section]; sumber nyata: [DramaFetch.section] → [DramaParse.section]. Film di rak film saja ([DramaShelf.moviesOnly]).
      */
     suspend fun section(shelf: DramaShelf, page: Int = 1): AnimePage =
-        pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) }
+        merged({ pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) } }) {
+            BlurayUfrSource.section(shelf, page)
+        }
 
     suspend fun trending(page: Int = 1) = section(DramaShelf.TRENDING, page)
     suspend fun topJapan(page: Int = 1) = section(DramaShelf.TOP_JAPAN, page)
@@ -70,11 +121,13 @@ object DramaSource : VideoSource {
      * Sumber nyata melengkapi lewat [DramaFetch.genres] → [DramaParse.genres].
      */
     suspend fun genres(): List<DramaGenre> {
-        val fallback = com.ninonime.app.data.source.GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
+        val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
-        return runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList())
-            .filterNot { com.ninonime.app.data.source.GenreLogic.isAdult(it.slug) || com.ninonime.app.data.source.GenreLogic.isAdult(it.name) }
-            .distinctBy { it.name.lowercase() }.ifEmpty { fallback }
+        val primary = runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList())
+        val bluray = withTimeoutOrNull(BLURAY_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty()
+        return (primary + bluray)
+            .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
+            .distinctBy { it.name.lowercase(Locale.ROOT) }.ifEmpty { fallback }
     }
 
     /**
@@ -84,8 +137,12 @@ object DramaSource : VideoSource {
      */
     override suspend fun browse(b: com.ninonime.app.data.Browse, page: Int): AnimePage {
         val r = when (b.kind) {
-            DramaShelf.GENRE -> pick({ slice(DramaMock.byGenre(b.q), page) }) { DramaFetch.byGenre(b.q, page) }
-            DramaShelf.COUNTRY -> pick({ slice(DramaMock.byCountry(b.q), page) }) { DramaFetch.byCountry(b.q, page) }
+            DramaShelf.GENRE -> merged({ pick({ slice(DramaMock.byGenre(b.q), page) }) { DramaFetch.byGenre(b.q, page) } }) {
+                BlurayUfrSource.genrePage(b.q, page)
+            }
+            DramaShelf.COUNTRY -> merged({ pick({ slice(DramaMock.byCountry(b.q), page) }) { DramaFetch.byCountry(b.q, page) } }) {
+                BlurayUfrSource.byCountry(b.q, page)
+            }
             DramaShelf.SEARCH -> searchPage(b.q, "", page)
             else -> section(DramaShelf.fromKind(b.kind) ?: DramaShelf.LATEST_SERIES, page)
         }
@@ -107,8 +164,12 @@ object DramaSource : VideoSource {
     /** Pencarian dengan saringan jenis ("" | Series | Movie); kata kosong = daftar terpopuler. */
     override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val q = query.trim()
-        val res = pick({ slice(if (q.isEmpty()) DramaMock.shelf("hot") else DramaMock.search(q), page) }) {
-            if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
+        val res = merged({
+            pick({ slice(if (q.isEmpty()) DramaMock.shelf("hot") else DramaMock.search(q), page) }) {
+                if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
+            }
+        }) {
+            BlurayUfrSource.searchPage(q, type, page)
         }
         return if (type.isEmpty()) res else AnimePage(res.items.filter { it.type.equals(type, true) }, res.next)
     }
@@ -116,7 +177,78 @@ object DramaSource : VideoSource {
     override suspend fun getDetail(sourceKey: String): ContentDetail =
         pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) { DramaFetch.detail(sourceKey) }
 
-    /** Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0); sumber nyata: [DramaFetch.streams]. */
-    override suspend fun getStreams(episodeKey: String): List<VideoStream> =
-        pick({ DemoStreams.list }) { DramaFetch.streams(episodeKey) }
+    /**
+     * Penanda episode dari kunci sumber utama Drama, dipakai mencari episode yang sama di BlurayUFR.
+     * IDLIX: `episode|slug|se|no|id` / `movie|slug|id|1` (judul dari [DramaTitles]); MovieBox: `mbep|…|se|no` /
+     * `mbaudio|…|se|no|movie` / `mbmovie|…` (judul dari [MovieBoxFetch.metaOf]). Kunci lain = null (tanpa cadangan).
+     */
+    private data class EpRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int)
+
+    private suspend fun epRefOf(episodeKey: String): EpRef? {
+        val head = episodeKey.substringBefore('|')
+        if (head == "mbep" || head == "mbaudio" || head == "mbmovie") {
+            val meta = runCatching { MovieBoxFetch.metaOf(episodeKey) }.getOrNull() ?: return null
+            val p = episodeKey.split('|')
+            val (se, no) = when (head) {
+                "mbep" -> (p.getOrNull(3)?.toIntOrNull() ?: 0) to (p.getOrNull(4)?.toIntOrNull() ?: 1)
+                "mbaudio" -> (p.getOrNull(5)?.toIntOrNull() ?: 0) to (p.getOrNull(6)?.toIntOrNull() ?: 1)
+                else -> 0 to 1
+            }
+            return EpRef(meta.title, meta.year, meta.movie, se, no)
+        }
+        if (head != "episode" && head != "movie") return null
+        val meta = DramaTitles.ofKey(episodeKey) ?: return null
+        val p = episodeKey.split('|')
+        val (se, no) = if (head == "movie") 0 to 1 else (p.getOrNull(2)?.toIntOrNull() ?: 0) to (p.getOrNull(3)?.toIntOrNull() ?: 1)
+        return EpRef(meta.title, meta.year, head == "movie", se, no)
+    }
+
+    /**
+     * Server Direct Abyss (beserta subtitle .srt/.vtt) dari episode BlurayUFR yang cocok dengan [ref]: cari judul, pilih kandidat
+     * terbaik (judul + jenis + tahun lewat [MovieBoxMatch.score]), lalu episode dengan season/no yang sama (film: episode pertama).
+     * Kosong = tak ada padanan / bukan stream langsung.
+     */
+    private suspend fun blurayBackupStreams(ref: EpRef): List<VideoStream> {
+        val hits = BlurayUfrSource.search(ref.title, 1)
+        if (hits.isEmpty()) return emptyList()
+        val sameType = hits.filter { (it.type == "Movie") == ref.movie }.ifEmpty { hits }
+        val best = sameType
+            .mapNotNull { a -> MovieBoxMatch.score(MbCandidate(a.title, a.sourceKey, a.year, a.type == "Movie", true), ref.title, "", ref.year, ref.movie).takeIf { it > 0 }?.let { it to a } }
+            .maxByOrNull { it.first }?.second ?: return emptyList()
+        val detail = runCatching { BlurayUfrSource.getDetail(best.sourceKey) }.getOrNull() ?: return emptyList()
+        val ep = detail.episodes.firstOrNull {
+            when {
+                ref.movie -> true
+                ref.season > 0 -> it.season == ref.season && it.no == ref.no
+                else -> it.no == ref.no
+            }
+        } ?: detail.episodes.firstOrNull { it.no == ref.no } ?: return emptyList()
+        return runCatching { BlurayUfrSource.getStreams(ep.key) }.getOrNull().orEmpty().filter { !it.isEmbed }
+    }
+
+    /**
+     * Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0); sumber nyata: [DramaFetch.streams] lalu
+     * server Direct Abyss BlurayUFR (dicari paralel, batas [BLURAY_TIMEOUT_MS]) disisipkan sebagai cadangan. Bila sumber utama
+     * gagal tetapi BlurayUFR memberi stream, stream itu yang dipakai.
+     */
+    override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
+        coroutineScope {
+            val backup = async {
+                withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
+                    epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) }
+                }.orEmpty()
+            }
+            val primary = runCatching { DramaFetch.streams(episodeKey) }
+            val extra = backup.await()
+            val own = primary.getOrNull()
+            when {
+                own != null -> {
+                    val seen = own.mapTo(HashSet()) { it.url }
+                    own + extra.filter { seen.add(it.url) }
+                }
+                extra.isNotEmpty() -> extra
+                else -> throw primary.exceptionOrNull()!!
+            }
+        }
+    }
 }

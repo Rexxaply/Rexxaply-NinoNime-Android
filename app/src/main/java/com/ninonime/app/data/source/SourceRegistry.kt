@@ -11,6 +11,7 @@ import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.mixEven
 import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
+import com.ninonime.app.data.source.drama.BlurayUfrSource
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.data.source.drama.DramaSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
@@ -25,7 +26,11 @@ import com.ninonime.app.data.source.samehadaku.SamehadakuSource
  * Jadi saat sakelar mati tidak ada satu pun panggilan (apalagi permintaan jaringan) ke sumber 18+, termasuk lewat [byId] / [of].
  */
 object SourceRegistry {
-    private val sources: List<VideoSource> = listOf(SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource)
+    // DramaSource tetap sumber utama kategori DRAMA (forCategory memakai yang pertama); BlurayUFR adalah sumber kedua
+    // yang hasilnya digabung ke facade DramaSource, tetapi Detail/Pemutar item-nya tetap lewat sourceId "blurayufr".
+    private val sources: List<VideoSource> = listOf(
+        SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource, BlurayUfrSource,
+    )
 
     /** 18+ hanya bila sakelarnya menyala; DRAMA hanya bila [DramaSource.visible] (build DEV atau sumber nyata terpasang). */
     private fun allowed(s: VideoSource) = when (s.category) {

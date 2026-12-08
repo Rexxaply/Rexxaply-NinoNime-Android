@@ -9,6 +9,8 @@ import com.ninonime.app.data.ContentCategory
  */
 object SourceRanges {
     const val SPAN = 200_000_000
+    /** Sumber Drama & Film kedua (BlurayUFR): rentang tepat di bawah [DRAMA]. */
+    const val BLURAYUFR = 600_000_000
     const val DRAMA = 800_000_000
     const val KURONIME = 1_000_000_000
     const val ANICHIN = 1_200_000_000
@@ -24,6 +26,8 @@ object SourceRanges {
 
     /** Sumber dari id; null = bukan id sumber nyata (MyAnimeList / demo, atau di luar semua rentang). */
     fun of(id: Int): Hit? = when {
+        id < BLURAYUFR -> null
+        id < BLURAYUFR + SPAN -> Hit("blurayufr", ContentCategory.DRAMA)
         id < DRAMA -> null
         id < DRAMA + SPAN -> Hit("drama", ContentCategory.DRAMA)
         id < KURONIME + SPAN -> if (id >= KURONIME) Hit("kuronime", ContentCategory.ANIME) else null
@@ -43,7 +47,7 @@ object SourceRanges {
 
     /** Awal rentang id sumber [sourceId] (offset `stableId`), atau null bila tidak dikenal. */
     fun startOf(sourceId: String): Int? = when (sourceId) {
-        "drama" -> DRAMA; "kuronime" -> KURONIME; "anichin" -> ANICHIN; "nekopoi" -> NEKOPOI; "animasu" -> ANIMASU; "samehadaku" -> SAMEHADAKU
+        "blurayufr" -> BLURAYUFR; "drama" -> DRAMA; "kuronime" -> KURONIME; "anichin" -> ANICHIN; "nekopoi" -> NEKOPOI; "animasu" -> ANIMASU; "samehadaku" -> SAMEHADAKU
         else -> null
     }
 
