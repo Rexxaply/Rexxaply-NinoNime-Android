@@ -62,7 +62,6 @@ internal object MovieBoxFetch {
     private val WEB: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("moviebox_base_url", DEFAULT_WEB)
     private val HOST: String get() = WEB.removePrefix("https://").substringBefore('/')
     private val HOME: String get() = "$API/home?host=$HOST"
-    private val PLAY_V2: String get() = "$WEB/wefeed-h5api-bff/subject/play/v2"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -195,29 +194,51 @@ internal object MovieBoxFetch {
      * Kunci sesi basi/ditolak → negosiasi ulang dan coba sekali lagi. null = tak bisa diputar.
      */
     private suspend fun playData(o: Owned, se: Int, ep: Int, watch: String): JsonObject? {
-        val url = "$PLAY_V2?subjectId=${enc(o.sid)}&se=$se&ep=$ep&detailPath=${enc(o.path)}&streamSignType=1"
+        val query = "subjectId=${enc(o.sid)}&se=$se&ep=$ep&detailPath=${enc(o.path)}&streamSignType=1"
+        // host API dulu (sama dengan crypto/session & katalog), lalu host web sebagai cadangan; tanda tangan hanya memakai query
+        val targets = listOf(
+            "api" to MovieBoxPlay.playUrl(API, query),
+            "web" to MovieBoxPlay.playUrl("$WEB/wefeed-h5api-bff", query),
+        )
+        val notes = ArrayList<String>()
+        for ((label, url) in targets) {
+            val (data, abort) = playVia(label, url, watch, notes)
+            if (data != null) return data
+            if (abort) return null
+        }
+        issue = MovieBoxPlay.joinIssues(notes)
+        return null
+    }
+
+    /**
+     * Satu host play. @return (data, batalkan). batalkan = true bila galatnya bukan soal host (mis. sesi kripto tak terbentuk),
+     * sehingga host lain tak perlu dicoba; [notes] ditambah alasan penolakan host ini.
+     */
+    private suspend fun playVia(label: String, url: String, watch: String, notes: MutableList<String>): Pair<JsonObject?, Boolean> {
+        // host web menerima permintaan lintas-host dari browser: sertakan Origin & Accept-Language seperti klien web asli
+        val extraBase = if (label == "web") mapOf("Origin" to WEB, "Accept-Language" to "en-US,en;q=0.9,id;q=0.8") else emptyMap()
         repeat(2) { attempt ->
             val session = keys(force = attempt > 0)
-            if (session == null) { issue = negotiateIssue ?: "Sesi kripto gagal"; return null }
-            val signed = runCatching { MovieBoxPlay.sign(session, url) }.getOrElse { issue = "Tanda tangan play gagal dibuat"; return null }
-            val raw = callRaw(url, auth = false, referer = watch, extra = signed?.first.orEmpty())
-            if (raw == null) { issue = "Server play: tidak ada respons"; return null }
+            if (session == null) { issue = negotiateIssue ?: "Sesi kripto gagal"; return null to true }
+            val signed = runCatching { MovieBoxPlay.sign(session, url) }.getOrElse { issue = "Tanda tangan play gagal dibuat"; return null to true }
+            val raw = callRaw(url, auth = false, referer = watch, extra = extraBase + signed?.first.orEmpty())
+            if (raw == null) { notes += "$label: tidak ada respons"; return null to false }
             val (http, root) = raw
             // balasan galat membawa JSON dengan `reason` walau HTTP-nya 4xx: baca dulu, jangan dianggap "kosong"
             if (root == null || http !in 200..299 || root.int("code") != 0) {
                 val reason = root?.str("reason") ?: root?.str("message")
                 if (attempt == 0 && MovieBoxPlay.isStaleKey(reason)) return@repeat
-                issue = MovieBoxPlay.failText("Server play menolak", http, reason)
-                return null
+                notes += label + ": " + MovieBoxPlay.detail(http, reason).ifEmpty { "ditolak" }
+                return null to false
             }
             val data = root.obj("data")
-            if (data == null) { issue = "Server play: balasan tanpa data"; return null }
-            if (session.plaintext) return data
-            MovieBoxPlay.decrypt(session, data, signed?.second.orEmpty())?.let { return it }
+            if (data == null) { notes += "$label: balasan tanpa data"; return null to false }
+            if (session.plaintext) return data to false
+            MovieBoxPlay.decrypt(session, data, signed?.second.orEmpty())?.let { return it to false }
             playKeys = null
-            issue = "Balasan play gagal didekripsi (protokol kripto berubah?)"
+            notes += "$label: gagal didekripsi (protokol kripto berubah?)"
         }
-        return null
+        return null to false
     }
 
     // ------------------------------------------------------------------------------------------------ katalog: cari & detail

@@ -185,10 +185,21 @@ internal object MovieBoxPlay {
      * (`reason`, lalu `message`). Hanya karakter aman & dipotong supaya tidak membocorkan isi balasan yang panjang.
      */
     fun failText(step: String, http: Int?, reason: String?): String {
-        val why = reason?.filter { it.isLetterOrDigit() || it in " _-.:" }?.trim()?.take(60).orEmpty()
-        val parts = listOfNotNull(http?.takeIf { it > 0 }?.let { "HTTP $it" }, why.takeIf { it.isNotEmpty() })
-        return if (parts.isEmpty()) step else "$step (${parts.joinToString(", ")})"
+        val d = detail(http, reason)
+        return if (d.isEmpty()) step else "$step ($d)"
     }
+
+    /** "HTTP 406, Not Acceptable" — kode HTTP (bila ada) + alasan yang sudah dibersihkan; kosong bila keduanya tak ada. */
+    fun detail(http: Int?, reason: String?): String {
+        val why = reason?.filter { it.isLetterOrDigit() || it in " _-.:" }?.trim()?.take(60).orEmpty()
+        return listOfNotNull(http?.takeIf { it > 0 }?.let { "HTTP $it" }, why.takeIf { it.isNotEmpty() }).joinToString(", ")
+    }
+
+    /** URL `play/v2` di bawah [base] (tanpa garis miring akhir); [query] sudah ter-encode. Tanda tangan hanya memakai query, bukan host. */
+    fun playUrl(base: String, query: String): String = "${base.trimEnd('/')}/subject/play/v2?$query"
+
+    /** Gabungan alasan per host untuk satu pesan galat, mis. "Server play menolak: api: HTTP 406, Not Acceptable / web: HTTP 403". */
+    fun joinIssues(notes: List<String>): String = "Server play menolak: " + notes.joinToString(" / ")
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 

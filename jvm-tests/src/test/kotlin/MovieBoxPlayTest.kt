@@ -185,4 +185,23 @@ class MovieBoxPlayTest {
         assertFalse(t.contains('<') || t.contains('>') || t.contains('('.toString() + "1"), t)
         assertTrue(t.length < 100, t)
     }
+
+    @Test fun detailAndPlayUrlAndJoinedIssues() {
+        assertEquals("HTTP 406, Not Acceptable", MovieBoxPlay.detail(406, "Not Acceptable"))
+        assertEquals("", MovieBoxPlay.detail(0, null))
+        assertEquals("https://h5.x/bff/subject/play/v2?a=1&b=2", MovieBoxPlay.playUrl("https://h5.x/bff/", "a=1&b=2"))
+        assertEquals(
+            "Server play menolak: api: HTTP 406, Not Acceptable / web: tidak ada respons",
+            MovieBoxPlay.joinIssues(listOf("api: HTTP 406, Not Acceptable", "web: tidak ada respons")),
+        )
+    }
+
+    @Test fun signatureIgnoresHostAndPath() {
+        // pesan kanonik hanya dari query: host API dan host web menghasilkan tanda tangan yang sama untuk request yang sama
+        val keys = MovieBoxPlay.Keys("k", "s", ByteArray(32) { 1 }, ByteArray(32) { 2 }, 9_999_999_999, 0)
+        val q = "subjectId=1&se=1&ep=2&detailPath=a-b&streamSignType=1"
+        val a = MovieBoxPlay.sign(keys, MovieBoxPlay.playUrl("https://api.example/bff", q), "rid", 1_000_000L)!!
+        val b = MovieBoxPlay.sign(keys, MovieBoxPlay.playUrl("https://web.example/wefeed-h5api-bff", q), "rid", 1_000_000L)!!
+        assertEquals(a.first, b.first)
+    }
 }
