@@ -377,6 +377,7 @@ object KuronimeSource : VideoSource {
 
     /** Nama server di daftar "Pilih Server". */
     const val NAME_VIP = "NinoNime VIP"
+    const val NAME_LOKAL = "NinoNime Lokalan"
     private const val TAG = "KuronimeSrc"
     private const val MAX_HOPS = 4
     private const val WAIT_TRIES = 5
