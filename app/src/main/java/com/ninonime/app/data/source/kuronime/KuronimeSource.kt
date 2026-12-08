@@ -30,7 +30,6 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.URLDecoder
 import java.net.URLEncoder
 import java.time.DayOfWeek
 import java.time.OffsetDateTime
@@ -395,13 +394,14 @@ object KuronimeSource : VideoSource {
      * GET halaman episode lewat OkHttp langsung (SourceHttp.get hanya mengembalikan teks) untuk membaca cookie sesi & XSRF.
      * Alihan diikuti MANUAL supaya Set-Cookie dari tiap lompatan tidak hilang; cookie yang sudah ada ikut dikirim ke lompatan berikutnya.
      */
-    private suspend fun fetchEpisodePage(url: String): EpisodePage {
+    private suspend fun fetchEpisodePage(url: String, seed: Map<String, String> = emptyMap(), noCache: Boolean = false): EpisodePage {
         val client = SourceHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
-        val cookies = LinkedHashMap<String, String>()
+        val cookies = LinkedHashMap<String, String>(seed)
         var cur = url
         repeat(MAX_HOPS) {
             val b = Request.Builder().url(cur).header("User-Agent", SourceHttp.UA)
                 .header("Accept", "text/html,application/xhtml+xml").header("Referer", "$mainUrl/")
+            if (noCache) b.header("Cache-Control", "no-cache").header("Pragma", "no-cache")   // lewati salinan HTML di cache CDN (tanpa Set-Cookie)
             if (cookies.isNotEmpty() && cur.startsWith(mainUrl)) b.header("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
             val step = SourceHttp.await<Pair<String?, String?>>(client.newCall(b.build())) { r ->
                 readCookies(r, cookies)
@@ -420,6 +420,11 @@ object KuronimeSource : VideoSource {
         }
         throw ApiError("Terlalu banyak alihan halaman episode.")
     }
+
+    /** Cookie menurut nama berawalan situs; kalau tak ada, nama lain yang memuat [hint] (mis. XSRF-TOKEN bawaan Laravel). */
+    private fun cookieNamed(cookies: Map<String, String>, exact: String, hint: String): Pair<String, String>? =
+        cookies[exact]?.let { exact to it }
+            ?: cookies.entries.firstOrNull { it.key.contains(hint, ignoreCase = true) }?.let { it.key to it.value }
 
     private fun originOf(url: String): String = Regex("""^(https?://[^/]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1) ?: mainUrl
 
@@ -447,29 +452,52 @@ object KuronimeSource : VideoSource {
     /** Hasil permintaan stream: info bila sukses, selain itu alasan singkat (untuk Logcat dan label build dev). */
     private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String)
 
-    private suspend fun requestStream(pageUrl: String, page: EpisodePage): StreamResult {
-        val props = KuronimeJson.props(page.html) ?: return StreamResult(null, "halaman episode tanpa data-page").also { logW(it.failure) }
-        val slug = KuronimeJson.episodeSlug(props)
-        if (slug.isEmpty()) return StreamResult(null, "slug episode kosong").also { logW(it.failure) }
-        val ns = KuronimeJson.keyNamespace(page.html)
+    private class Ctx(val slug: String, val ns: String, val xsrf: String, val cookie: String, val origin: String, val diag: String)
+
+    private fun context(page: EpisodePage): Ctx? {
+        val props = KuronimeJson.props(page.html) ?: return null
+        val slug = KuronimeJson.episodeSlug(props).ifEmpty { return null }
         val prefix = KuronimeJson.cookiePrefix(page.html)
-        val rawXsrf = page.cookies["$prefix-xsrf"]
-        val xsrf = rawXsrf?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
+        val x = cookieNamed(page.cookies, "$prefix-xsrf", "xsrf")
+        val sess = cookieNamed(page.cookies, "$prefix-session", "session")
+        // nilai cookie XSRF berupa URL-encoded; header harus nilai terdekode (hanya %XX, `+` tetap `+`)
+        val xsrf = x?.second?.let { KuronimeJson.percentDecode(it) }.orEmpty()
         val cookie = page.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        val origin = originOf(page.finalUrl)
-        logW("stream slug=$slug ns=$ns prefix=$prefix xsrf=${if (xsrf.isEmpty()) "TIDAK ADA" else "ada"} cookies=${page.cookies.keys} origin=$origin")
+        val diag = "xsrf=${if (x == null) "TIDAK" else "ada"} sesi=${if (sess == null) "TIDAK" else "ada"} cookie=${page.cookies.size}"
+        return Ctx(slug, KuronimeJson.keyNamespace(page.html), xsrf, cookie, originOf(page.finalUrl), diag)
+    }
+
+    private suspend fun requestStream(pageUrl: String, first: EpisodePage): StreamResult {
+        var page = first
+        var ctx = context(page) ?: return StreamResult(null, "halaman tanpa data-page/slug").also { logW(it.failure) }
+        logW("stream slug=${ctx.slug} ns=${ctx.ns} ${ctx.diag} cookies=${page.cookies.keys} origin=${ctx.origin}")
         var failure = ""
-        repeat(WAIT_TRIES) { attempt ->
+        var refreshed = false
+        var attempt = 0
+        while (attempt < WAIT_TRIES) {
             var info: KuronimeJson.StreamInfo? = null
-            // situs mengulang sekali bila dekripsi gagal; galat jaringan/HTTP tidak diulang
+            var csrf = false
+            // situs mengulang sekali bila dekripsi gagal; galat jaringan/HTTP lain tidak diulang
             for (t in 0..1) {
-                try { info = requestOnce(origin, page.finalUrl, slug, ns, xsrf, cookie); break
+                try { info = requestOnce(ctx.origin, page.finalUrl, ctx.slug, ctx.ns, ctx.xsrf, ctx.cookie); break
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e
                 } catch (e: Exception) {
-                    failure = e.message ?: e.javaClass.simpleName
+                    failure = (e.message ?: e.javaClass.simpleName) + " [" + ctx.diag + "]"
                     logW("stream percobaan ${attempt + 1}.${t + 1} gagal", e)
+                    if (e is ApiError && e.status == 419) { csrf = true; break }
                     if (!(e is ApiError && e.message?.startsWith("dekripsi") == true)) return StreamResult(null, failure)
                 }
+            }
+            if (csrf) {
+                // 419 = token/sesi tidak cocok: ambil ulang halaman TANPA cache CDN (membawa cookie yang ada), satu kali
+                if (refreshed) return StreamResult(null, failure)
+                refreshed = true
+                val again = try { fetchEpisodePage(pageUrl, page.cookies, noCache = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (e: Exception) { logW("ambil ulang halaman gagal", e); return StreamResult(null, failure) }
+                page = again
+                ctx = context(page) ?: return StreamResult(null, failure)
+                logW("ambil ulang halaman: ${ctx.diag} cookies=${page.cookies.keys}")
+                continue
             }
             val i = info ?: return StreamResult(null, failure)
             if (i.url.isNotBlank()) return StreamResult(i, "")
@@ -477,6 +505,7 @@ object KuronimeSource : VideoSource {
             logW("stream belum siap: $failure (percobaan ${attempt + 1})")
             if (!i.waiting) return StreamResult(null, failure)
             kotlinx.coroutines.delay(WAIT_MS)   // pemutar situs juga menunggu sampai siap
+            attempt++
         }
         return StreamResult(null, failure)
     }
@@ -487,7 +516,7 @@ object KuronimeSource : VideoSource {
         val res = try { requestStream(pageUrl, fetchEpisodePage(pageUrl)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { logW("halaman episode gagal ($pageUrl)", e); StreamResult(null, "halaman: " + (e.message ?: e.javaClass.simpleName)) }
         // build dev: alasan kegagalan VIP ikut tampil di label server Web supaya bisa dibaca tanpa Logcat
-        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(60)}" else ""
+        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(140)}" else ""
         val web = VideoStream("Kuronime Web", "Otomatis$why", pageUrl, mapOf("Referer" to "$mainUrl/"), isEmbed = true)
         val info = res.info ?: return listOf(web)
         val vip = VideoStream(

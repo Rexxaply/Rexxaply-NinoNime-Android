@@ -105,4 +105,13 @@ class KuronimeTest {
         assertEquals(Triple("a", "b", "c"), e)
         assertEquals(null, KuronimeJson.envelope("""{"v":1}"""))
     }
+
+    @Test fun percentDecodeKeepsPlusAndDecodesHex() {
+        assertEquals("ab+c/d==", KuronimeJson.percentDecode("ab+c%2Fd%3D%3D"))
+        assertEquals("a+b", KuronimeJson.percentDecode("a+b"))
+        assertEquals("100%", KuronimeJson.percentDecode("100%"))
+        assertEquals("x%zz", KuronimeJson.percentDecode("x%zz"))
+        assertEquals("é", KuronimeJson.percentDecode("%C3%A9"))
+        assertEquals("", KuronimeJson.percentDecode(""))
+    }
 }

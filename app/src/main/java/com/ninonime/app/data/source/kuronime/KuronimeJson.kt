@@ -152,6 +152,19 @@ object KuronimeJson {
         return if (k.isEmpty() || n.isEmpty() || c.isEmpty()) null else Triple(k, n, c)
     }
 
+    /** Decode HANYA urutan %XX → UTF-8; `+` tetap `+` (URLDecoder mengubahnya jadi spasi dan merusak token base64 Laravel). */
+    fun percentDecode(s: String): String {
+        if (!s.contains('%')) return s
+        val out = java.io.ByteArrayOutputStream(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            val h = if (c == '%' && i + 2 < s.length) s.substring(i + 1, i + 3).toIntOrNull(16) else null
+            if (h != null) { out.write(h); i += 3 } else { out.write(c.toString().toByteArray(Charsets.UTF_8)); i++ }
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
+
     // ---- util ----
     private fun isCardArray(e: JsonElement): Boolean {
         val first = (e as? JsonArray)?.firstOrNull() as? JsonObject ?: return false
