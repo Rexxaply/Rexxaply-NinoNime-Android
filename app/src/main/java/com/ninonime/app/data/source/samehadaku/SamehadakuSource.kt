@@ -755,6 +755,7 @@ object SamehadakuSource : VideoSource {
     private fun streamRank(s: VideoStream): Int {
         val n = s.serverName.lowercase(Locale.ROOT)
         val base = if (s.isEmbed) 10 else 0
+        SameTv.rank(s.serverName)?.let { return it }
         return base + when {
             n.contains("vidhide") -> 9
             n.contains("filedon") -> 0
@@ -872,6 +873,11 @@ object SamehadakuSource : VideoSource {
             if (hls.startsWith("http", true)) add(VideoStream("Filedon", "HLS", hls, hdr, isEmbed = false))
         }
     }.getOrDefault(emptyList())
+
+    private fun extractSameTv(url: String, label: String): List<VideoStream> {
+        val hash = SameTv.hash(url) ?: return emptyList()
+        return listOf(VideoStream(SameTv.name(label), qualityOf(label).ifEmpty { "Original" }, SameTv.mediaUrl(hash), mapOf("Referer" to SameTv.REFERER), isEmbed = false))
+    }
 
     private fun extractPixelDrain(url: String): List<VideoStream> {
         val id = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""").find(url)?.groupValues?.getOrNull(1) ?: return emptyList()
@@ -1063,6 +1069,7 @@ object SamehadakuSource : VideoSource {
                     host.contains("blogger", true) -> extractBlogger(url)
                     host.contains("pixeldrain", true) -> extractPixelDrain(url)
                     host.contains("filedon", true) -> extractFiledon(url)
+                    SameTv.hash(url) != null -> extractSameTv(url, label)
                     else -> emptyList()
                 }
             }
@@ -1127,10 +1134,11 @@ object SamehadakuSource : VideoSource {
         val (results, main, mf) = coroutineScope {
             val dl = async { safeList { mp4DownloadStreams(doc) } }
             val mfd = async { mediafireAll(doc) }   // murah: tautan arsip (.rar/.zip/.7z) disaring tanpa jaringan; hanya MP4/MKV sungguhan yang diambil
-            val em = embeds.entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
+            val em = SameTv.collapse(embeds).entries.map { (u, l) -> async { extractOrEmbed(u, l) } }.awaitAll().flatten()
             Triple(em, dl.await(), mfd.await())
         }
-        val mp4 = (if (main.any { !it.isEmbed } || results.any { !it.isEmbed }) main else main + fallbackStreams(doc)) + mf
+        // alamat SameTV disusun tanpa permintaan jaringan (belum tentu hidup): tidak dihitung, supaya jalur cadangan tetap jalan bila hanya itu Direct-nya
+        val mp4 = (if (main.any { !it.isEmbed } || results.any { !it.isEmbed && SameTv.rank(it.serverName) == null }) main else main + fallbackStreams(doc)) + mf
         // Direct dari blok unduhan didahulukan; Direct turunan embed dengan server+resolusi sama dibuang (URL presigned selalu beda)
         val dlKeys = mp4.map { "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" }.toHashSet()
         val merged = mp4 + results.filterNot { !it.isEmbed && "${it.serverName.lowercase(Locale.ROOT)}|${it.quality}" in dlKeys }

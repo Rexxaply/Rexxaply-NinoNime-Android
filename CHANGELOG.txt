@@ -2,3 +2,4 @@ Baru: durasi maksimal Clip naik menjadi 90 detik, dengan pilihan cepat 90 dtk
 Perbaikan: pemutaran Drama & Film kembali berjalan normal setelah pembaruan pada layanan sumber
 Perbaikan: pesan gagal putar lebih jelas dan episode tidak lagi terkunci sementara akibat gangguan singkat
 Perbaikan: pilihan pemutar Anime & Donghua lebih ringkas, dengan nama NinoNime 1 dan NinoNime 2
+Baru: pilihan NinoNime VIP HD dan NinoNime VIP x265 untuk Anime
