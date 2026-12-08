@@ -65,7 +65,7 @@ object BlurayUfrSource : VideoSource {
     private const val DEFAULT_BASE_URL = "https://blurayufr.site"
     private const val ID_OFFSET = SourceRanges.BLURAYUFR
     private const val CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
-    private const val ABYSS_REFERER = "https://abyssplayer.com/"
+    private const val ABYSS_REFERER = "https://abyssplayer.com"
     private const val SUBTITLE_CDN = "https://cdn.iamcdn.net/subtitle"
     private const val DEC_API = "https://enc-dec.app/api/dec-abyss"
 
@@ -371,7 +371,7 @@ object BlurayUfrSource : VideoSource {
         }.distinctBy { it.url }.sortedByDescending { it.height }
         if (qualities.isEmpty()) return emptyList()
 
-        val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to ABYSS_REFERER, "Origin" to ABYSS_REFERER.trimEnd('/'))
+        val headers = abyssHeaders(embedUrl)
         val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
         return listOf(
             VideoStream(
@@ -379,6 +379,20 @@ object BlurayUfrSource : VideoSource {
                 headers = headers, isEmbed = false, variants = variants, subtitles = subtitles,
             ),
         )
+    }
+
+    /**
+     * Header permintaan media Abyss: User-Agent Chrome + `Referer` halaman pemutarnya. `abyssplayer.com` dipakai untuk embed
+     * Abyss/Abysscdn; bila embed-nya host pemutar lain (mis. `playhydrax.com`), host itu yang dipakai apa adanya.
+     *
+     * Tanpa `Referer` CDN membalas 403; tetapi header `Origin` HARUS tidak dikirim — server media Abyss (`sssrr.org`) membalas
+     * 404 bila permintaan membawa `Origin` (diuji 9 Des 2026: Referer saja = 302 → 206, Referer + Origin = 404). Sejalan dengan
+     * CloudStream yang juga hanya mengirim `Referer`.
+     */
+    private fun abyssHeaders(embedUrl: String): Map<String, String> {
+        val host = runCatching { java.net.URI(embedUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }
+        val referer = if (host == null || host.contains("abyss", true)) "$ABYSS_REFERER/" else "https://$host/"
+        return mapOf("User-Agent" to CHROME_UA, "Referer" to referer)
     }
 
     /** Sumber dari balasan enc-dec; bila gagal, didekripsi sendiri dari `media` (AES/CTR) agar tetap bisa diputar. */

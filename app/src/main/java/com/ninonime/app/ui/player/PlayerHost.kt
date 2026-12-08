@@ -1,8 +1,8 @@
 package com.ninonime.app.ui.player
 
 import android.content.Context
-import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -11,16 +11,19 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
@@ -49,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /** Satu pilihan resolusi stream adaptif (HLS): [height] 0 = Otomatis. */
 data class QualityOpt(val label: String, val height: Int, val group: Int, val track: Int)
@@ -59,6 +63,9 @@ data class QualityOpt(val label: String, val height: Int, val group: Int, val tr
  * [inPip] = Picture-in-Picture. Stream langsung diputar ExoPlayer (OkHttp ber-DoH + header sumber); stream embed di WebView.
  */
 object PlayerHost {
+    /** Tag Logcat untuk galat HTTP pemutar (video/subtitle). */
+    private const val TAG = "NinoPlayer"
+
     enum class Mode { HIDDEN, FULL, MINI }
 
     var mode by mutableStateOf(Mode.HIDDEN); private set
@@ -296,14 +303,39 @@ object PlayerHost {
                 }
                 if (state == Player.STATE_ENDED) onEnded()
             }
-            override fun onPlayerError(err: PlaybackException) { statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
+            override fun onPlayerError(err: PlaybackException) { logHttpError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e); syncAudio(e) }
         })
+        // Semua galat muat (video ATAU subtitle sideload) yang berupa status HTTP tercatat di Logcat: langsung ketahuan URL mana
+        // (MP4 vs subtitle) dan kodenya (403/404), termasuk subtitle yang dianggap akhir stream sehingga tak memunculkan onPlayerError.
+        e.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime,
+                loadEventInfo: LoadEventInfo,
+                mediaLoadData: MediaLoadData,
+                error: IOException,
+                canceled: Boolean,
+            ) {
+                val http = error as? HttpDataSource.InvalidResponseCodeException ?: return
+                Log.w(TAG, "HTTP ${http.responseCode} ${http.responseMessage} → ${loadEventInfo.uri} (track=${mediaLoadData.trackType}) server=${stream?.serverName}")
+            }
+        })
         e.setPlaybackSpeed(speed)
         e.volume = if (muted) 0f else 1f
         exo = e
+    }
+
+    /** Catat status HTTP dari [err] (termasuk rantai penyebabnya) ke Logcat: kode + URL yang gagal. */
+    private fun logHttpError(err: PlaybackException) {
+        var c: Throwable? = err
+        while (c != null) {
+            if (c is HttpDataSource.InvalidResponseCodeException) {
+                Log.w(TAG, "HTTP ${c.responseCode} ${c.responseMessage} → ${c.dataSpec.uri} server=${stream?.serverName}")
+            }
+            c = c.cause
+        }
     }
 
     // ---------------------------------------------------------------- buka / tutup
@@ -480,26 +512,13 @@ object PlayerHost {
     ) {
         // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,
         // Referer/Origin tetap, token CDN Pentos ditempel/diperbarui interceptor sesi. Lihat [com.ninonime.app.data.source.MediaHttp].
-        val builder = com.ninonime.app.data.source.MediaHttp.itemBuilder(url, isHls)
-        if (subsIn.isNotEmpty()) {
-            val subs = subsIn.mapNotNull { sub ->
-                val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
-                val srt = sub.url.substringBefore('?').endsWith(".srt", ignoreCase = true)
-                MediaItem.SubtitleConfiguration.Builder(uri)
-                    .setMimeType(if (srt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
-                    .setLanguage(sub.language.ifBlank { null })
-                    .setLabel(sub.label)
-                    .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
-                    .build()
-            }
-            if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
-        }
-        val item = builder.build()
+        // Subtitle sideload memakai DataSource ber-header yang sama DAN galat muatnya dianggap akhir stream, jadi subtitle 403/404
+        // (mis. cdn.iamcdn.net) tidak menggagalkan video utamanya.
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
-        e.setMediaSource(com.ninonime.app.data.source.MediaHttp.mediaSourceFactory(app, url, headers).createMediaSource(item))
+        e.setMediaSource(com.ninonime.app.data.source.MediaHttp.playerMediaSource(app, url, headers, isHls, subsIn))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
         e.playWhenReady = playWhenReady

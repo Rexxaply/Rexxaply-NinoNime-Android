@@ -1,12 +1,17 @@
+@file:Suppress("DEPRECATION")   // SingleSampleMediaSource (subtitle sideload) deprecated di Media3 1.5 tetapi masih dipakai internal
 package com.ninonime.app.data.source
 
 import android.content.Context
+import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import com.ninonime.app.data.clip.ClipMath
 import com.ninonime.app.data.source.drama.StreamSessions
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -40,6 +45,33 @@ object MediaHttp {
     /** MediaSource.Factory untuk [url]: file lokal tanpa header; selain itu lewat [dataSourceFactory]. */
     fun mediaSourceFactory(ctx: Context, url: String, headers: Map<String, String>): MediaSource.Factory =
         if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx) else DefaultMediaSourceFactory(ctx).setDataSourceFactory(dataSourceFactory(url, headers))
+
+    /**
+     * MediaSource pemutar dengan subtitle sideload yang TIDAK mematikan video bila berkas subtitle gagal (mis. cdn.iamcdn.net
+     * membalas 403/404): subtitle memakai [dataSourceFactory] yang sama (User-Agent/Referer/Origin ikut) dan galat muatnya
+     * diperlakukan sebagai akhir stream ([SingleSampleMediaSource.Factory.setTreatLoadErrorsAsEndOfStream]).
+     * Tanpa subtitle / file lokal tanpa subtitle = jalur biasa [mediaSourceFactory].
+     */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Suppress("DEPRECATION")   // SingleSampleMediaSource deprecated di Media3 1.5, tetapi satu-satunya API publik yang mengekspos
+    // setTreatLoadErrorsAsEndOfStream (subtitle gagal = akhir stream). DefaultMediaSourceFactory sendiri masih memakainya.
+    fun playerMediaSource(ctx: Context, url: String, headers: Map<String, String>, isHls: Boolean, subtitles: List<VideoSubtitle>): MediaSource {
+        val main = mediaSourceFactory(ctx, url, headers).createMediaSource(itemBuilder(url, isHls).build())
+        if (subtitles.isEmpty()) return main
+        val subFactory = SingleSampleMediaSource.Factory(dataSourceFactory(url, headers)).setTreatLoadErrorsAsEndOfStream(true)
+        val subSources = subtitles.mapNotNull { sub ->
+            val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
+            val srt = sub.url.substringBefore('?').endsWith(".srt", ignoreCase = true)
+            val cfg = MediaItem.SubtitleConfiguration.Builder(uri)
+                .setMimeType(if (srt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
+                .setLanguage(sub.language.ifBlank { null })
+                .setLabel(sub.label)
+                .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+            subFactory.createMediaSource(cfg, C.TIME_UNSET)
+        }
+        return if (subSources.isEmpty()) main else MergingMediaSource(main, *subSources.toTypedArray())
+    }
 
     /** MediaItem dengan MIME eksplisit (HLS walau URL tidak berakhiran `.m3u8`, mis. master Pentos). */
     fun itemBuilder(url: String, isHls: Boolean): MediaItem.Builder = MediaItem.Builder().setUri(url).apply {
