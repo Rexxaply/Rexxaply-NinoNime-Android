@@ -157,8 +157,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
 
     LaunchedEffect(id, kick) {
         err = null
+        val hadKey = AnimeCache.get(id)?.sourceKey.orEmpty().isNotEmpty()
         // semua lewat lapisan sumber (data/source/SourceRegistry): sumber judul ditentukan sourceId/kategori, kuncinya dari AnimeCache
-        runCatching { SourceRegistry.info(id, category, sourceId, AnimeCache.get(id)?.sourceKey.orEmpty()) }
+        runCatching { SourceRegistry.infoFor(id, category, sourceId, AnimeCache.get(id)?.sourceKey.orEmpty(), AnimeCache.get(id)?.title.orEmpty()) }
             .onSuccess {
                 // sampul dari kartu sudah ada di cache gambar; mengganti ke URL lain membuat poster kosong sesaat (kedip) saat pertama dibuka
                 val keep = a?.cover.orEmpty()
@@ -167,6 +168,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
             }
             .onFailure { err = it.message ?: "Gagal memuat info anime." }
         val got = a?.takeIf { full } ?: return@LaunchedEffect
+        if (!hadKey) launch { com.ninonime.app.data.Social.registerSource(got) }       // kunci baru ditemukan lewat judul: catat untuk pengguna lain
         launch { runCatching { SourceRegistry.episodes(got) }.onSuccess { eps = it } }
         launch { runCatching { SourceRegistry.thumbs(got) }.onSuccess { thumbs = it } }
         launch { related = runCatching { SourceRegistry.related(got) }.getOrDefault(emptyList()) }
@@ -254,7 +256,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     item(key = "cta") {
                         Column(Modifier.padding(horizontal = SIDE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             if (err != null) Text(
-                                "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
+                                if (err == SourceRegistry.NOT_FOUND_MSG) err.orEmpty() else "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.clickable { kick++ },
                             )
                             // lanjut dari episode terakhir di Riwayat (18+: selalu dari episode 1, riwayatnya terpisah & tanpa posisi)

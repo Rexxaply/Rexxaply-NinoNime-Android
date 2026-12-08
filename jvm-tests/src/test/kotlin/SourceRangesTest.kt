@@ -1,0 +1,56 @@
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.source.SourceRanges
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class SourceRangesTest {
+    private fun hit(id: Int) = SourceRanges.of(id)
+
+    @Test fun malAndDemoHaveNoRange() {
+        assertNull(hit(1)); assertNull(hit(52991)); assertNull(hit(799_999_999))
+    }
+    @Test fun eachSourceRange() {
+        assertEquals(SourceRanges.Hit("drama", ContentCategory.DRAMA), hit(800_000_000))
+        assertEquals(SourceRanges.Hit("drama", ContentCategory.DRAMA), hit(999_999_999))
+        assertEquals(SourceRanges.Hit("kuronime", ContentCategory.ANIME), hit(1_000_000_000))
+        assertEquals(SourceRanges.Hit("kuronime", ContentCategory.ANIME), hit(1_199_999_999))
+        assertEquals(SourceRanges.Hit("anichin", ContentCategory.DONGHUA), hit(1_200_000_000))
+        assertEquals(SourceRanges.Hit("anichin", ContentCategory.DONGHUA), hit(1_399_999_999))
+        assertEquals(SourceRanges.Hit("nekopoi", ContentCategory.MATURE), hit(1_400_000_000))
+        assertEquals(SourceRanges.Hit("animasu", ContentCategory.ANIME), hit(1_600_000_000))
+        assertEquals(SourceRanges.Hit("samehadaku", ContentCategory.ANIME), hit(1_800_000_000))
+        assertEquals(SourceRanges.Hit("samehadaku", ContentCategory.ANIME), hit(1_999_999_999))
+    }
+    @Test fun aboveAllRangesIsUnknown() {
+        assertNull(hit(2_000_000_000)); assertNull(hit(Int.MAX_VALUE))
+    }
+    @Test fun stableIdFormulaStaysInsideItsRange() {
+        // stableId = offset + (crc % 200 juta): nilai terendah & tertinggi tetap di rentang sumbernya
+        for (off in listOf(SourceRanges.DRAMA, SourceRanges.KURONIME, SourceRanges.ANICHIN, SourceRanges.NEKOPOI, SourceRanges.ANIMASU, SourceRanges.SAMEHADAKU)) {
+            val lo = hit(off); val hi = hit(off + SourceRanges.SPAN - 1)
+            assertEquals(lo, hi)
+        }
+    }
+    @Test fun searchQueries() {
+        assertEquals(listOf("The Odyssey"), SourceRanges.searchQueries("  The   Odyssey "))
+        assertEquals(listOf("Frieren (2023) Season 2", "Frieren Season 2"), SourceRanges.searchQueries("Frieren (2023) Season 2"))
+        assertEquals(emptyList(), SourceRanges.searchQueries("   "))
+        assertEquals(listOf("Solo Leveling Season 2 Arise", "Solo Leveling Season"), SourceRanges.searchQueries("Solo Leveling Season 2 Arise"))
+    }
+    @Test fun consistencyGuard() {
+        assertEquals(true, SourceRanges.consistent(800_000_123, ContentCategory.DRAMA, "drama"))
+        assertEquals(true, SourceRanges.consistent(1_250_000_000, ContentCategory.DONGHUA, "anichin"))
+        assertEquals(false, SourceRanges.consistent(800_000_123, ContentCategory.ANIME, "drama"))        // kategori salah
+        assertEquals(false, SourceRanges.consistent(800_000_123, ContentCategory.DRAMA, "anichin"))      // sumber tak cocok dengan rentang id
+        assertEquals(false, SourceRanges.consistent(1_450_000_000, ContentCategory.MATURE, "nekopoi"))   // 18+ tidak pernah lewat jalur ini
+        assertEquals(false, SourceRanges.consistent(52991, ContentCategory.ANIME, "jikan"))              // id MAL tidak punya rentang
+    }
+    @Test fun startOfMatchesRanges() {
+        for (src in listOf("drama", "kuronime", "anichin", "animasu", "samehadaku")) {
+            val start = SourceRanges.startOf(src)!!
+            assertEquals(src, SourceRanges.of(start)!!.sourceId)
+        }
+        assertNull(SourceRanges.startOf("jikan"))
+    }
+}

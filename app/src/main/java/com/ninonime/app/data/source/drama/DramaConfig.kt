@@ -86,7 +86,7 @@ object DramaConfig {
     }
 
     /** Awal rentang id judul: `stableId(ID_OFFSET, slug)` jatuh di [800_000_000, 1_000_000_000) dan tidak bertabrakan dengan sumber lain. */
-    const val ID_OFFSET = 800_000_000
+    const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.DRAMA
 
     /** Jumlah judul per halaman pada data contoh. */
     const val MOCK_PAGE = 6

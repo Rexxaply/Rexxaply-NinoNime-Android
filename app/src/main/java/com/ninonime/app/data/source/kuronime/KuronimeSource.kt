@@ -59,7 +59,7 @@ object KuronimeSource : VideoSource {
     override val category = ContentCategory.ANIME
     override val aliases = setOf("jikan", "demo")
 
-    private const val ID_OFFSET = 1_000_000_000
+    private const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.KURONIME
     private const val DEFAULT_MAIN_URL = "https://kuronime.sbs"
     private const val BACKUP_URL = "https://kuronime.net/api/anime/home_page_default?ref=single_page"
     private const val SOURCES_API = "https://animeku.org/api/v9/sources"

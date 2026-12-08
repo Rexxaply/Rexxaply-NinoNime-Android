@@ -157,6 +157,28 @@ object SourceRegistry {
         MetadataCache.put(item)
         return item
     }
+    /**
+     * Seperti [info], tetapi untuk item rintisan (dari komentar / Diskusi / chat) yang membawa id tanpa kunci sumber. Id sumber nyata
+     * berada di rentang tetap ([SourceRanges]), jadi sumbernya ditebak dari id lalu kuncinya dicari lewat judul; hasil pencarian harus
+     * berid SAMA agar tidak salah judul. Id MyAnimeList / demo, atau item yang sudah punya kunci, memakai jalur [info] biasa.
+     * 18+ tidak pernah dicari lewat jalur ini (tetap lewat [info] dan sakelarnya).
+     */
+    suspend fun infoFor(id: Int, cat: ContentCategory, sourceId: String, sourceKey: String, title: String): Anime {
+        val hint = SourceRanges.of(id)
+        if (sourceKey.isNotEmpty() || hint == null || hint.category == ContentCategory.MATURE) return info(id, cat, sourceId, sourceKey)
+        val s = sourceFor(id, hint.category, sourceId.ifEmpty { hint.sourceId })           // galat yang sama dengan info (mis. Drama belum tersedia)
+        val found = SourceRanges.searchQueries(title).firstNotNullOfOrNull { q ->
+            runCatching { s.search(q, 1) }.getOrNull().orEmpty().firstOrNull { it.id == id }
+        } ?: throw ApiError(NOT_FOUND_MSG)
+        return info(found.id, found.category, found.sourceId.ifEmpty { s.sourceId }, found.sourceKey)
+    }
+    /** Kunci [key] memang menghasilkan [id] lewat rumus `stableId` sumbernya (pagar terhadap kunci dari server yang tidak cocok). */
+    fun keyMatches(id: Int, key: String): Boolean {
+        val start = SourceRanges.of(id)?.let { SourceRanges.startOf(it.sourceId) } ?: return false
+        return key.isNotBlank() && stableId(start, key) == id
+    }
+    const val NOT_FOUND_MSG = "Judul ini belum ditemukan di sumbernya. Ketuk untuk coba lagi."
+
     suspend fun episodes(a: Anime): List<EpInfo> {
         val eps = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
         // label episode "END/TAMAT/[FINAL]" lebih dipercaya daripada status Ongoing dari sumber; diperbarui di cache tanpa request tambahan

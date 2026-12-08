@@ -71,7 +71,7 @@ object AnimasuSource : VideoSource {
     /** Alamat pusat; tinggal disambungkan ke Remote Config bila domain berganti. */
     const val BASE_URL = "https://animasu.love"
 
-    private const val ID_OFFSET = 1_600_000_000
+    private const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.ANIMASU
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
     private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
     private const val DONGHUA_CACHE_MS = 12 * 60 * 60 * 1000L

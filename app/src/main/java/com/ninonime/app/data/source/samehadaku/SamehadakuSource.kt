@@ -64,7 +64,7 @@ object SamehadakuSource : VideoSource {
 
     const val BASE_URL = "https://v2.samehadaku.how"
 
-    private const val ID_OFFSET = 1_800_000_000
+    private const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.SAMEHADAKU
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
     private const val SCHEDULE_CACHE_MS = 5 * 60 * 1000L
 

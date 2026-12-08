@@ -4,10 +4,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ninonime.app.data.source.SourceRanges
+import com.ninonime.app.data.source.SourceRegistry
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -209,17 +213,51 @@ object Social {
      * Daftar diskusi, terbaru dulu. [before] = id terkecil yang sudah dimuat. Bila fungsi SQL belum ada di server,
      * jatuh ke komentar terbaru (nn_comment_recent) supaya Beranda tetap terisi.
      */
-    suspend fun discussions(before: Long? = null, limit: Int = 20): List<Discussion> = try {
-        rows(Supa.rpc("nn_discuss_list", buildJsonObject { if (before != null) put("p_before", before); put("p_limit", limit) })).map(::discussOf)
-    } catch (e: Exception) {
-        if (before != null) throw e
-        recentComments(limit.coerceAtMost(30)).map { r ->
-            Discussion(Comment(r.id, r.body, r.name, r.at, false, replies = (r.total - 1).coerceAtLeast(0)), r.animeId, r.episode, r.title, r.cover, threaded = false)
+    suspend fun discussions(before: Long? = null, limit: Int = 20): List<Discussion> {
+        val list = try {
+            rows(Supa.rpc("nn_discuss_list", buildJsonObject { if (before != null) put("p_before", before); put("p_limit", limit) })).map(::discussOf)
+        } catch (e: Exception) {
+            if (before != null) throw e
+            recentComments(limit.coerceAtMost(30)).map { r ->
+                Discussion(Comment(r.id, r.body, r.name, r.at, false, replies = (r.total - 1).coerceAtLeast(0)), r.animeId, r.episode, r.title, r.cover, threaded = false)
+            }
         }
+        enrichSources(list.map { it.animeId to it.title })
+        return list
     }
 
     /** Satu diskusi terbaru dari server, atau null bila sudah dihapus. */
-    suspend fun discussion(id: Long): Discussion? = Supa.rpc("nn_discuss_get", buildJsonObject { put("p_id", id) }).obj()?.let(::discussOf)
+    suspend fun discussion(id: Long): Discussion? =
+        Supa.rpc("nn_discuss_get", buildJsonObject { put("p_id", id) }).obj()?.let(::discussOf)?.also { enrichSources(listOf(it.animeId to it.title)) }
+
+    // ---------- Sumber judul non-MAL (supabase/nn-title-source.sql) ----------
+    /**
+     * Komentar hanya menyimpan id + judul + sampul, jadi judul sumber nyata (Drama/Film, Donghua, Anime sumber lokal) tidak membawa kunci sumbernya.
+     * Satu panggilan per halaman melengkapi kategori/sumber/kunci ke [AnimeCache] supaya "Buka info anime" langsung memuat. Baris yang tak cocok
+     * dengan rentang id atau dengan rumus id ([SourceRegistry.keyMatches]) dibuang. Gagal / SQL belum dipasang = diam: Info mencari lewat judul.
+     */
+    private suspend fun enrichSources(items: List<Pair<Int, String>>) {
+        val ids = items.map { it.first }.filter { SourceRanges.of(it) != null && AnimeCache.get(it)?.sourceKey.isNullOrEmpty() }.distinct().take(50)
+        if (ids.isEmpty()) return
+        val got = runCatching { rows(Supa.rpc("nn_title_src_get", buildJsonObject { put("p_ids", buildJsonArray { ids.forEach { add(it) } }) })) }.getOrNull() ?: return
+        for (o in got) {
+            val id = o.int("anime_id") ?: continue
+            val cat = runCatching { ContentCategory.valueOf(o.str("category").orEmpty()) }.getOrNull() ?: continue
+            val src = o.str("source_id").orEmpty(); val key = o.str("source_key").orEmpty()
+            if (id !in ids || !SourceRanges.consistent(id, cat, src) || !SourceRegistry.keyMatches(id, key)) continue
+            val old = AnimeCache.get(id)
+            AnimeCache.put(old?.copy(category = cat, sourceId = src, sourceKey = key)
+                ?: Anime(id = id, title = items.firstOrNull { it.first == id }?.second.orEmpty(), category = cat, sourceId = src, sourceKey = key))
+        }
+    }
+
+    /** Catat kunci sumber judul non-MAL di server (tulis-sekali) agar komentar/diskusi tentangnya bisa dibuka orang lain. Gagal = diam. */
+    suspend fun registerSource(a: Anime) {
+        if (a.sourceKey.isEmpty() || !SourceRanges.consistent(a.id, a.category, a.sourceId) || !SourceRegistry.keyMatches(a.id, a.sourceKey)) return
+        runCatching {
+            Supa.rpc("nn_title_src_put", buildJsonObject { put("p_anime", a.id); put("p_category", a.category.name); put("p_source", a.sourceId); put("p_key", a.sourceKey) })
+        }
+    }
 
     /** Jumlah komentar per ruang: kunci 0 = anime, 1.. = episode. */
     suspend fun commentCounts(animeId: Int): Map<Int, Int> {
@@ -234,7 +272,7 @@ object Social {
     suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null, photo: PendingPhoto? = null): String? {
         val up = photo?.let { Media.upload(it, "comment") }
         val err = try { postComment(a, episode, body, replyTo, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
-        if (err != null) up?.let { Media.remove(it.key) }
+        if (err != null) up?.let { Media.remove(it.key) } else registerSource(a)
         return err
     }
 

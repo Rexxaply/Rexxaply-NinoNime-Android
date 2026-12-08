@@ -56,7 +56,7 @@ object AnichinSource : VideoSource {
     override val category = ContentCategory.DONGHUA
     override val aliases = setOf("demo-donghua")
 
-    private const val ID_OFFSET = 1_200_000_000
+    private const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.ANICHIN
     private const val DEFAULT_MAIN_URL = "https://anichin.moe"
     private const val BACKUP_HOST = "anichin.care"
     private const val BACKUP_URL = "https://$BACKUP_HOST/"
