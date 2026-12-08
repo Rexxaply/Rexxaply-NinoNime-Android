@@ -372,62 +372,124 @@ object KuronimeSource : VideoSource {
         return "/" + EP_SLUG_TAIL_RE.replace(slug, "") + "-episode-$n-subtitle-indonesia"
     }
 
-    private class EpisodePage(val html: String, val cookies: Map<String, String>)
+    private const val TAG = "KuronimeSrc"
+    private const val MAX_HOPS = 4
+    private const val WAIT_TRIES = 5
+    private const val WAIT_MS = 2000L
 
-    /** GET halaman episode lewat OkHttp langsung (SourceHttp.get hanya mengembalikan teks) untuk membaca cookie sesi & XSRF. */
-    private suspend fun fetchEpisodePage(url: String): EpisodePage {
-        val req = Request.Builder().url(url).header("User-Agent", SourceHttp.UA)
-            .header("Accept", "text/html,application/xhtml+xml").header("Referer", "$mainUrl/").build()
-        return SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
-            if (!r.isSuccessful) throw ApiError("Sumber membalas HTTP ${r.code}", r.code)
-            val cookies = LinkedHashMap<String, String>()
-            r.headers("Set-Cookie").forEach { sc ->
-                val nv = sc.substringBefore(';')
-                val i = nv.indexOf('=')
-                if (i > 0) cookies[nv.substring(0, i).trim()] = nv.substring(i + 1).trim()
-            }
-            EpisodePage(with(SourceHttp) { r.textCapped() }, cookies)
+    private class EpisodePage(val html: String, val cookies: Map<String, String>, val finalUrl: String)
+
+    private fun logW(msg: String, e: Throwable? = null) {
+        if (e == null) android.util.Log.w(TAG, msg) else android.util.Log.w(TAG, msg + " :: " + e.javaClass.simpleName + ": " + (e.message ?: ""))
+    }
+
+    private fun readCookies(r: okhttp3.Response, into: MutableMap<String, String>) {
+        r.headers("Set-Cookie").forEach { sc ->
+            val nv = sc.substringBefore(';')
+            val i = nv.indexOf('=')
+            if (i > 0) into[nv.substring(0, i).trim()] = nv.substring(i + 1).trim()
         }
     }
 
-    private suspend fun requestStream(pageUrl: String, page: EpisodePage): KuronimeJson.StreamInfo {
-        val props = KuronimeJson.props(page.html) ?: throw ApiError("Format halaman episode Kuronime berubah.")
-        val slug = KuronimeJson.episodeSlug(props).ifEmpty { throw ApiError("Episode tidak dikenali.") }
+    /**
+     * GET halaman episode lewat OkHttp langsung (SourceHttp.get hanya mengembalikan teks) untuk membaca cookie sesi & XSRF.
+     * Alihan diikuti MANUAL supaya Set-Cookie dari tiap lompatan tidak hilang; cookie yang sudah ada ikut dikirim ke lompatan berikutnya.
+     */
+    private suspend fun fetchEpisodePage(url: String): EpisodePage {
+        val client = SourceHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val cookies = LinkedHashMap<String, String>()
+        var cur = url
+        repeat(MAX_HOPS) {
+            val b = Request.Builder().url(cur).header("User-Agent", SourceHttp.UA)
+                .header("Accept", "text/html,application/xhtml+xml").header("Referer", "$mainUrl/")
+            if (cookies.isNotEmpty() && cur.startsWith(mainUrl)) b.header("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+            val step = SourceHttp.await<Pair<String?, String?>>(client.newCall(b.build())) { r ->
+                readCookies(r, cookies)
+                val loc = r.header("Location")
+                when {
+                    r.isRedirect && loc != null -> r.request.url.resolve(loc)?.toString() to null
+                    !r.isSuccessful -> throw ApiError("Halaman episode HTTP ${r.code}", r.code)
+                    else -> null to with(SourceHttp) { r.textCapped() }
+                }
+            }
+            if (step.second != null) {
+                logW("episode GET ok url=$cur cookies=${cookies.keys}")
+                return EpisodePage(step.second!!, cookies, cur)
+            }
+            cur = step.first ?: throw ApiError("Alihan halaman episode tidak valid.")
+        }
+        throw ApiError("Terlalu banyak alihan halaman episode.")
+    }
+
+    private fun originOf(url: String): String = Regex("""^(https?://[^/]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1) ?: mainUrl
+
+    /** Satu percobaan: kunci baru, POST, dekripsi. Galat apa pun dilempar dengan pesan yang jelas (status HTTP / alasan). */
+    private suspend fun requestOnce(origin: String, pageUrl: String, slug: String, ns: String, xsrf: String, cookie: String): KuronimeJson.StreamInfo {
+        val key = KuronimeCrypto.newClientKey()
+        val body = """{"k":"${key.k}"}""".toRequestBody("application/json".toMediaType())
+        val b = Request.Builder().url("$origin/api/v1/episodes/$slug/stream")
+            .header("User-Agent", SourceHttp.UA).header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest").header("Origin", origin).header("Referer", pageUrl)
+        if (xsrf.isNotEmpty()) b.header("X-XSRF-TOKEN", xsrf)
+        if (cookie.isNotEmpty()) b.header("Cookie", cookie)
+        val text = SourceHttp.await(SourceHttp.client.newCall(b.post(body).build())) { r ->
+            val t = with(SourceHttp) { runCatching { r.textCapped() }.getOrDefault("") }
+            if (!r.isSuccessful) throw ApiError("HTTP ${r.code} ${t.take(160).replace('\n', ' ')}", r.code)
+            t
+        }
+        val (k, n, c) = KuronimeJson.envelope(text) ?: throw ApiError("balasan bukan amplop v1: ${text.take(120).replace('\n', ' ')}")
+        val plain = try { KuronimeCrypto.decrypt(key, ns, KuronimeCrypto.LABEL_STREAM, k, n, c) } catch (e: Exception) {
+            throw ApiError("dekripsi gagal (ns=$ns): ${e.javaClass.simpleName}")
+        }
+        return KuronimeJson.streamInfo(plain) ?: throw ApiError("isi stream tidak dikenali: ${plain.take(120)}")
+    }
+
+    /** Hasil permintaan stream: info bila sukses, selain itu alasan singkat (untuk Logcat dan label build dev). */
+    private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String)
+
+    private suspend fun requestStream(pageUrl: String, page: EpisodePage): StreamResult {
+        val props = KuronimeJson.props(page.html) ?: return StreamResult(null, "halaman episode tanpa data-page").also { logW(it.failure) }
+        val slug = KuronimeJson.episodeSlug(props)
+        if (slug.isEmpty()) return StreamResult(null, "slug episode kosong").also { logW(it.failure) }
         val ns = KuronimeJson.keyNamespace(page.html)
         val prefix = KuronimeJson.cookiePrefix(page.html)
-        val xsrf = page.cookies["$prefix-xsrf"]?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
+        val rawXsrf = page.cookies["$prefix-xsrf"]
+        val xsrf = rawXsrf?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
         val cookie = page.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-        var last: Throwable? = null
-        repeat(2) {   // situs juga mengulang sekali bila dekripsi gagal
-            try {
-                val key = KuronimeCrypto.newClientKey()
-                val body = """{"k":"${key.k}"}""".toRequestBody("application/json".toMediaType())
-                val req = Request.Builder().url("$mainUrl/api/v1/episodes/$slug/stream")
-                    .header("User-Agent", SourceHttp.UA).header("Accept", "application/json")
-                    .header("X-Requested-With", "XMLHttpRequest").header("X-XSRF-TOKEN", xsrf)
-                    .header("Origin", mainUrl).header("Referer", pageUrl).apply { if (cookie.isNotEmpty()) header("Cookie", cookie) }
-                    .post(body).build()
-                val text = SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
-                    if (!r.isSuccessful) throw ApiError("Server stream Kuronime membalas HTTP ${r.code}", r.code)
-                    with(SourceHttp) { r.textCapped() }
+        val origin = originOf(page.finalUrl)
+        logW("stream slug=$slug ns=$ns prefix=$prefix xsrf=${if (xsrf.isEmpty()) "TIDAK ADA" else "ada"} cookies=${page.cookies.keys} origin=$origin")
+        var failure = ""
+        repeat(WAIT_TRIES) { attempt ->
+            var info: KuronimeJson.StreamInfo? = null
+            // situs mengulang sekali bila dekripsi gagal; galat jaringan/HTTP tidak diulang
+            for (t in 0..1) {
+                try { info = requestOnce(origin, page.finalUrl, slug, ns, xsrf, cookie); break
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (e: Exception) {
+                    failure = e.message ?: e.javaClass.simpleName
+                    logW("stream percobaan ${attempt + 1}.${t + 1} gagal", e)
+                    if (!(e is ApiError && e.message?.startsWith("dekripsi") == true)) return StreamResult(null, failure)
                 }
-                val (k, n, c) = KuronimeJson.envelope(text) ?: throw ApiError("Balasan stream Kuronime tidak dikenali.")
-                val plain = KuronimeCrypto.decrypt(key, ns, KuronimeCrypto.LABEL_STREAM, k, n, c)
-                return KuronimeJson.streamInfo(plain) ?: throw ApiError("Isi stream Kuronime tidak dikenali.")
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e
-            } catch (e: Exception) { last = e }
+            }
+            val i = info ?: return StreamResult(null, failure)
+            if (i.url.isNotBlank()) return StreamResult(i, "")
+            failure = if (i.waiting) "video masih disiapkan" else "tanpa url${if (i.reason.isNotEmpty()) " (${i.reason})" else ""}"
+            logW("stream belum siap: $failure (percobaan ${attempt + 1})")
+            if (!i.waiting) return StreamResult(null, failure)
+            kotlinx.coroutines.delay(WAIT_MS)   // pemutar situs juga menunggu sampai siap
         }
-        throw last ?: ApiError("Stream Kuronime gagal.")
+        return StreamResult(null, failure)
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         val path = resolveEpisodePath(episodeKey)
         val pageUrl = mainUrl + path
-        val web = VideoStream("Kuronime Web", "Otomatis", pageUrl, mapOf("Referer" to "$mainUrl/"), isEmbed = true)
-        val info = runCatching { requestStream(pageUrl, fetchEpisodePage(pageUrl)) }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-            .getOrNull()
-        if (info == null || info.url.isBlank()) return listOf(web)   // sedang disiapkan / gagal: halaman web sebagai cadangan
+        val res = try { requestStream(pageUrl, fetchEpisodePage(pageUrl)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { logW("halaman episode gagal ($pageUrl)", e); StreamResult(null, "halaman: " + (e.message ?: e.javaClass.simpleName)) }
+        // build dev: alasan kegagalan VIP ikut tampil di label server Web supaya bisa dibaca tanpa Logcat
+        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(60)}" else ""
+        val web = VideoStream("Kuronime Web", "Otomatis$why", pageUrl, mapOf("Referer" to "$mainUrl/"), isEmbed = true)
+        val info = res.info ?: return listOf(web)
         val vip = VideoStream(
             serverName = "Kuronime VIP", quality = "Otomatis", url = info.url,
             headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl), isEmbed = false, isHls = true,
