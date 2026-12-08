@@ -141,12 +141,26 @@ object KuronimeJson {
 
     // ---- balasan stream terdekripsi ----
 
-    data class StreamInfo(val url: String, val expiresAt: Long?, val waiting: Boolean, val reason: String, val mirrors: List<String>)
+    data class StreamInfo(val url: String, val expiresAt: Long?, val waiting: Boolean, val reason: String, val mirrors: List<String>, val pixeldrain: List<String> = emptyList())
 
     fun streamInfo(plain: String): StreamInfo? {
         val o = runCatching { json.parseToJsonElement(plain) as? JsonObject }.getOrNull() ?: return null
         val mirrors = (o["mirrors"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("name")?.ifEmpty { null } }
-        return StreamInfo(o.str("url"), o["expiresAt"]?.let { (it as? JsonPrimitive)?.longOrNull }, o.bool("isWaiting"), o.str("reason"), mirrors)
+        // `mirrors[{host,name,sources:[{label}]}]`: tanpa URL; URL-nya diminta per label lewat POST /mirror
+        val pixeldrain = (o["mirrors"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .filter { it.str("host").equals("pixeldrain", true) }
+            .flatMap { m -> (m["sources"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("label")?.ifEmpty { null } } }
+            .distinct()
+        return StreamInfo(o.str("url"), o["expiresAt"]?.let { (it as? JsonPrimitive)?.longOrNull }, o.bool("isWaiting"), o.str("reason"), mirrors, pixeldrain)
+    }
+
+    private val PIXELDRAIN_RE = Regex("""^https://pixeldrain\.(?:com|net|dev)/(?:u|e|api/file)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+
+    /** Balasan /mirror terdekripsi `{"url":"https://pixeldrain.com/u/<id>?embed"}` → alamat berkas langsung; null bila bentuk lain. */
+    fun pixeldrainFile(plain: String): String? {
+        val o = runCatching { json.parseToJsonElement(plain) as? JsonObject }.getOrNull() ?: return null
+        val id = PIXELDRAIN_RE.find(o.str("url"))?.groupValues?.get(1) ?: return null
+        return "https://pixeldrain.com/api/file/$id"
     }
 
     /** Isi body respons `{"v":1,"k":..,"n":..,"c":..}`; null bila bukan bentuk itu. */

@@ -100,6 +100,13 @@ class KuronimeTest {
         assertEquals("", assertNotNull(KuronimeJson.streamInfo("""{"url":null,"isWaiting":true}""")).url)
     }
 
+    @Test fun parsesPixeldrainMirrorFromRealCapture() {
+        val plain = """{"url":"https://x/read.m3u8","mirrors":[{"host":"doodstream","name":"DoodStream","sources":[{"label":"720p"}]},{"host":"pixeldrain","name":"Pixeldrain","sources":[{"label":"1080p"}]}]}"""
+        assertEquals(listOf("1080p"), assertNotNull(KuronimeJson.streamInfo(plain)).pixeldrain)
+        assertEquals("https://pixeldrain.com/api/file/PMQ7dgeg", KuronimeJson.pixeldrainFile("""{"url":"https://pixeldrain.com/u/PMQ7dgeg?embed"}"""))
+        assertEquals(null, KuronimeJson.pixeldrainFile("""{"url":"https://example.com/u/PMQ7dgeg"}"""))
+    }
+
     @Test fun parsesEnvelope() {
         val e = assertNotNull(KuronimeJson.envelope("""{"v":1,"k":"a","n":"b","c":"c"}"""))
         assertEquals(Triple("a", "b", "c"), e)

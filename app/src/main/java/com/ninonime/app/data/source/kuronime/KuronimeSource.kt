@@ -23,6 +23,10 @@ import com.ninonime.app.data.source.genreToSlug
 import com.ninonime.app.data.source.parseLooseDateIso
 import com.ninonime.app.data.source.stableId
 import com.ninonime.app.data.source.wibMapToDayOfWeek
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -377,6 +381,8 @@ object KuronimeSource : VideoSource {
     private const val MAX_HOPS = 4
     private const val WAIT_TRIES = 5
     private const val WAIT_MS = 2000L
+    /** Batas satu permintaan /mirror: di episode Samehadaku seluruh hasil Kuronime hanya ditunggu beberapa detik. */
+    private const val MIRROR_MS = 2500L
 
     private class EpisodePage(val html: String, val cookies: Map<String, String>, val finalUrl: String)
 
@@ -430,13 +436,25 @@ object KuronimeSource : VideoSource {
 
     private fun originOf(url: String): String = Regex("""^(https?://[^/]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1) ?: mainUrl
 
-    /** Satu percobaan: kunci baru, POST, dekripsi. Set-Cookie dari balasan APA PUN (termasuk 419) dimasukkan ke [jar]. */
+    /** Satu percobaan /stream. */
     private suspend fun requestOnce(
         origin: String, pageUrl: String, slug: String, ns: String, xsrf: String, cookie: String, jar: MutableMap<String, String>,
     ): KuronimeJson.StreamInfo {
+        val plain = postSealed(origin, pageUrl, "$slug/stream", KuronimeCrypto.LABEL_STREAM, "", ns, xsrf, cookie, jar)
+        return KuronimeJson.streamInfo(plain) ?: throw ApiError("isi stream tidak dikenali: ${plain.take(120)}")
+    }
+
+    /**
+     * Kunci baru, POST ke `/api/v1/episodes/[path]` (body = [fields] + `k`), dekripsi dengan [label]; mengembalikan JSON polos.
+     * Set-Cookie dari balasan APA PUN (termasuk 419) dimasukkan ke [jar].
+     */
+    private suspend fun postSealed(
+        origin: String, pageUrl: String, path: String, label: String, fields: String, ns: String, xsrf: String, cookie: String,
+        jar: MutableMap<String, String>,
+    ): String {
         val key = KuronimeCrypto.newClientKey()
-        val body = """{"k":"${key.k}"}""".toRequestBody("application/json".toMediaType())
-        val b = Request.Builder().url("$origin/api/v1/episodes/$slug/stream")
+        val body = """{$fields"k":"${key.k}"}""".toRequestBody("application/json".toMediaType())
+        val b = Request.Builder().url("$origin/api/v1/episodes/$path")
             .header("User-Agent", SourceHttp.UA).header("Accept", "application/json")
             .header("X-Requested-With", "XMLHttpRequest").header("Origin", origin).header("Referer", pageUrl)
         if (xsrf.isNotEmpty()) b.header("X-XSRF-TOKEN", xsrf)
@@ -448,10 +466,9 @@ object KuronimeSource : VideoSource {
             t
         }
         val (k, n, c) = KuronimeJson.envelope(text) ?: throw ApiError("balasan bukan amplop v1: ${text.take(120).replace('\n', ' ')}")
-        val plain = try { KuronimeCrypto.decrypt(key, ns, KuronimeCrypto.LABEL_STREAM, k, n, c) } catch (e: Exception) {
+        return try { KuronimeCrypto.decrypt(key, ns, label, k, n, c) } catch (e: Exception) {
             throw ApiError("dekripsi gagal (ns=$ns): ${e.javaClass.simpleName}")
         }
-        return KuronimeJson.streamInfo(plain) ?: throw ApiError("isi stream tidak dikenali: ${plain.take(120)}")
     }
 
     /** GET tunggal (tanpa ikut alihan) hanya untuk memungut Set-Cookie ke [jar]; mengembalikan "status/jumlahSetCookie" atau galatnya. */
@@ -468,7 +485,9 @@ object KuronimeSource : VideoSource {
     }
 
     /** Hasil permintaan stream: info bila sukses, selain itu alasan singkat (untuk Logcat dan label build dev). */
-    private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String)
+    private class StreamResult(val info: KuronimeJson.StreamInfo?, val failure: String, val session: Session? = null)
+    /** Bekal permintaan lanjutan (/mirror) setelah /stream berhasil; cookie ada di [jar]. */
+    private class Session(val origin: String, val slug: String, val ns: String, val prefix: String, val jar: MutableMap<String, String>)
 
     /**
      * Cookie XSRF + sesi diambil dari endpoint resmi situs `GET /api/v1/csrf-token` (204, tidak di-cache CDN, Set-Cookie langsung),
@@ -524,10 +543,12 @@ object KuronimeSource : VideoSource {
                 continue
             }
             val i = info ?: return StreamResult(null, "$failure [${diag()}]")
-            if (i.url.isNotBlank()) return StreamResult(i, "")
+            val session = Session(origin, slug, ns, prefix, jar)
+            if (i.url.isNotBlank()) return StreamResult(i, "", session)
             failure = if (i.waiting) "video masih disiapkan" else "tanpa url${if (i.reason.isNotEmpty()) " (${i.reason})" else ""}"
             logW("stream belum siap: $failure (percobaan ${attempt + 1})")
-            if (!i.waiting) return StreamResult(null, failure)
+            // tanpa video VIP pun mirror PixelDrain tetap bisa dipakai sebagai cadangan
+            if (!i.waiting) return StreamResult(i.takeIf { it.pixeldrain.isNotEmpty() }, failure, session)
             kotlinx.coroutines.delay(WAIT_MS)   // pemutar situs juga menunggu sampai siap
             attempt++
         }
@@ -539,11 +560,38 @@ object KuronimeSource : VideoSource {
         val pageUrl = mainUrl + path
         val res = try { requestStream(pageUrl, fetchEpisodePage(pageUrl)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { logW("halaman episode gagal ($pageUrl)", e); StreamResult(null, "halaman: " + (e.message ?: e.javaClass.simpleName)) }
-        val info = res.info ?: throw ApiError("Server NinoNime VIP belum tersedia. Coba lagi nanti.")   // alasan teknisnya ada di Logcat (KuronimeSrc)
-        val vip = VideoStream(
-            serverName = NAME_VIP, quality = "Otomatis", url = info.url,
-            headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl), isEmbed = false, isHls = true,
-        )
-        return listOf(vip)
+        val info = res.info
+        val vip = info?.url?.takeIf { it.isNotBlank() }?.let {
+            VideoStream(
+                serverName = NAME_VIP, quality = "Otomatis", url = it,
+                headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl), isEmbed = false, isHls = true,
+            )
+        }
+        val lokal = if (info != null && res.session != null) lokalanStreams(pageUrl, info.pixeldrain, res.session) else emptyList()
+        // alasan teknisnya ada di Logcat (KuronimeSrc)
+        return (listOfNotNull(vip) + lokal).ifEmpty { throw ApiError("Server NinoNime VIP belum tersedia. Coba lagi nanti.") }
+    }
+
+    /** Mirror PixelDrain: satu POST /mirror per label resolusi. Gagal/lambat hanya dicatat di Logcat, server VIP tetap tampil. */
+    private suspend fun lokalanStreams(pageUrl: String, labels: List<String>, s: Session): List<VideoStream> = coroutineScope {
+        labels.take(4).map { label ->
+            async {
+                try {
+                    val xsrf = cookieNamed(s.jar, "${s.prefix}-xsrf", "xsrf")?.second?.let { KuronimeJson.percentDecode(it) }.orEmpty()
+                    val cookie = s.jar.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                    val safe = label.filter { it.isLetterOrDigit() || it == ' ' }
+                    val plain = withTimeoutOrNull(MIRROR_MS) {
+                        postSealed(s.origin, pageUrl, "${s.slug}/mirror", "mirror", """"kind":"embed","host":"pixeldrain","label":"$safe",""",
+                            s.ns, xsrf, cookie, java.util.concurrent.ConcurrentHashMap(s.jar))
+                    }
+                    val file = plain?.let { KuronimeJson.pixeldrainFile(it) }
+                    if (file == null) logW("mirror pixeldrain $label: " + (plain?.take(120) ?: "melewati batas waktu"))
+                    file?.let {
+                        VideoStream(NAME_LOKAL, label, it, mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"), isEmbed = false)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                } catch (e: Exception) { logW("mirror pixeldrain $label gagal", e); null }
+            }
+        }.awaitAll().filterNotNull()
     }
 }

@@ -219,7 +219,11 @@ object SourceRegistry {
         // atau galatnya tidak pernah menggagalkan/menunda server utama lebih dari STREAM_GRACE_MS. Bila Samehadaku gagal, VIP jadi cadangan.
         val (list, _) = AnimeComplement.combineWith(
             true, { s.getStreams(key) to false }, { kuronimeStreams(a, n) to false }, graceMs = STREAM_GRACE_MS,
-        ) { primary, vip -> vip + primary }
+        ) { primary, extra ->
+            // urutan: NinoNime VIP, lalu server Samehadaku, lalu cadangan Kuronime lain (NinoNime Lokalan)
+            val (vip, backup) = extra.partition { it.serverName == KuronimeSource.NAME_VIP }
+            vip + primary + backup
+        }
         return list.sortedBy { it.isEmbed }
     }
 
