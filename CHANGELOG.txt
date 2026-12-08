@@ -1,6 +1,5 @@
-Baru: timeline pemotong Clip kini dilengkapi tampilan visual, handle geser langsung, dan pratinjau real-time agar pemilihan frame lebih presisi
-Baru: posisi potong Clip otomatis mengikuti menit yang sedang ditonton saat tombol Clip ditekan
-Baru: indikator pre-download (bar buffer putih) di semua pemutar video untuk melihat progres pemuatan video
-Perbaikan: fitur Clip pada pemutar NinoNime 2 (HLS) kini berjalan lancar untuk pratinjau dan ekspor tanpa error
-Perbaikan: pratinjau hasil Clip yang sebelumnya tampil hitam sebelum tombol Bagikan ditekan
-Perbaikan: sinkronisasi riwayat Lanjut Tonton untuk katalog Drama & Film antar perangkat kini berjalan normal
+Baru: NinoBot di Chat Komunitas, sebut @NinoBot atau ketik /tanya dan /rek untuk bertanya atau minta rekomendasi tontonan
+Baru: ketik / di kolom chat untuk melihat daftar perintah yang tersedia
+Perbaikan: tombol "Buka info anime" dari Diskusi kini memuat judul Drama & Film, Donghua, dan anime dari sumber lokal dengan benar
+Perbaikan: nama tampilan yang dikosongkan otomatis memakai username
+Perbaikan: jawaban NinoBot tidak lagi terpotong di tengah kalimat
