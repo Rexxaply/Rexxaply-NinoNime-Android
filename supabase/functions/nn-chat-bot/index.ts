@@ -10,7 +10,7 @@
 // tautan/email/nomor/@nama). Tidak ada user_id, nama, atau email. Keluaran AI disanitasi (text.ts) sebelum disimpan.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  FALLBACK_TEXT, MAX_CTX, MAX_Q, cleanInput, hasTrigger, modeOf, needsContext, normalizeQuestion, sanitizeReply, sha256Hex, stripTriggers,
+  FALLBACK_TEXT, MAX_CTX, MAX_Q, cleanInput, trimCut, hasTrigger, modeOf, needsContext, normalizeQuestion, sanitizeReply, sha256Hex, stripTriggers,
 } from "./text.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -66,7 +66,10 @@ async function askAi(question: string, mode: string, ctx: string[]): Promise<str
     if (!r.ok) { console.error("ai_http", r.status); return null; }
     const txt = await r.text();
     if (txt.length > 100_000) return null;
-    return (JSON.parse(txt)?.choices?.[0]?.message?.content as string | undefined) ?? null;
+    const ch = JSON.parse(txt)?.choices?.[0];
+    const out = ch?.message?.content as string | undefined;
+    if (typeof out !== "string") return null;
+    return ch?.finish_reason === "length" ? trimCut(out) : out;      // terpotong batas token → buang kalimat menggantung
   } catch (e) {
     console.error("ai_fail", (e as Error)?.name ?? "error");      // hanya jenis galat: tanpa isi pesan/kunci
     return null;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hasTrigger, modeOf, stripTriggers, cleanInput, normalizeQuestion, needsContext, sanitizeReply, sha256Hex, MAX_REPLY } from "./text.ts";
+import { hasTrigger, modeOf, stripTriggers, cleanInput, normalizeQuestion, needsContext, sanitizeReply, sha256Hex, trimCut, MAX_REPLY } from "./text.ts";
 
 // pemicu
 assert.ok(hasTrigger("halo @NinoBot rekomendasi dong"));
@@ -38,4 +38,8 @@ assert.equal(sanitizeReply("   "), ""); assert.equal(sanitizeReply(null), ""); a
 assert.equal(sanitizeReply("https://x.com/a"), "");
 // jawaban tidak boleh memicu bot lagi
 assert.ok(!hasTrigger(sanitizeReply("Tulis /rek atau @NinoBot ya")));
+// jawaban terpotong: kalimat yang menggantung dibuang
+assert.equal(trimCut("Coba Frieren. Ketiganya fantasy dan punya"), "Coba Frieren.");
+assert.equal(trimCut("Satu kalimat utuh."), "Satu kalimat utuh.");
+assert.equal(trimCut("Tanpa titik dan menggantung"), "Tanpa titik dan menggantung…");
 console.log("OK text.ts");

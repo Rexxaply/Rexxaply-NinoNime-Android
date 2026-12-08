@@ -71,3 +71,11 @@ export function sanitizeReply(raw: unknown): string {
   }
   return s;
 }
+
+/** Jawaban AI yang terpotong karena batas token (finish_reason "length"): buang kalimat yang menggantung, sisakan kalimat utuh. */
+export function trimCut(raw: string): string {
+  const s = raw.trimEnd();
+  const at = Math.max(s.lastIndexOf(". "), s.lastIndexOf("! "), s.lastIndexOf("? "), s.lastIndexOf(".\n"), s.lastIndexOf("!\n"), s.lastIndexOf("?\n"));
+  if (at >= s.length * 0.2 && at > 0) return s.slice(0, at + 1);
+  return /[.!?)]$/.test(s) ? s : s + "…";
+}
