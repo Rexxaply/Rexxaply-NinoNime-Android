@@ -51,6 +51,14 @@ class ClipMathTest {
         assertEquals(5_000L, ClipMath.clampHead(0L, 5_000L, 15_000L))
     }
 
+    @Test fun clampRangeNinetySecondLimit() {
+        // batas maksimal Clip 90 dtk (ClipExporter.MAX_MS)
+        assertEquals(10_000L, ClipMath.clampStart(0L, 100_000L, 3_000L, 90_000L))
+        assertEquals(100_000L, ClipMath.clampEnd(500_000L, 10_000L, 600_000L, 3_000L, 90_000L))
+        assertEquals(60_000L, ClipMath.clampEnd(200_000L, 10_000L, 60_000L, 3_000L, 90_000L))
+        assertEquals(0L, ClipMath.clampStart(-1L, 80_000L, 3_000L, 90_000L))
+    }
+
     @Test fun bufferAndLabel() {
         assertEquals(0.5f, ClipMath.bufferFrac(50_000L, 100_000L, 0.2f))
         assertEquals(0.3f, ClipMath.bufferFrac(10_000L, 100_000L, 0.3f))                  // tak pernah di belakang progres

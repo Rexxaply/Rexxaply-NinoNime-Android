@@ -61,7 +61,7 @@ class ClipLayout(val aspect: Float, val zoom: Float, val cx: Float, val cy: Floa
 @UnstableApi
 object ClipExporter {
     const val MIN_MS = 3_000L
-    const val MAX_MS = 60_000L
+    const val MAX_MS = 90_000L
     private const val KEEP_MS = 2 * 60 * 60 * 1000L
 
     fun dir(ctx: Context): File = File(ctx.cacheDir, "clips").also { it.mkdirs() }

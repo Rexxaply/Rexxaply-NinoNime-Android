@@ -80,7 +80,7 @@ import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.delay
 import java.io.File
 
-/** Editor Clip: rentang 3-60 dtk (timeline di-zoom), rasio bebas + geser/zoom bingkai, watermark logo, ekspor, simpan/bagikan. */
+/** Editor Clip: rentang 3-90 dtk (timeline di-zoom), rasio bebas + geser/zoom bingkai, watermark logo, ekspor, simpan/bagikan. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,7 +243,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                         // durasi cepat
                         Label("Durasi cepat")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(10, 15, 30, 60).forEach { d ->
+                            listOf(10, 15, 30, 60, 90).forEach { d ->
                                 val ms = d * 1000L
                                 Opt("$d dtk", (e - s) == ms, !exporting && dur >= ms, Modifier.weight(1f), small = true) {
                                     var a = s; var b = a + ms
