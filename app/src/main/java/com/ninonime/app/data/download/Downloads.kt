@@ -169,7 +169,7 @@ object Downloads {
 
     /** Stream Direct yang bisa diunduh sebagai file: bukan WEB, bukan HLS/DASH, bukan Mega; resolusi tertinggi dulu, satu per server+resolusi. */
     suspend fun candidates(a: Anime, ep: Int, info: EpInfo?): List<VideoStream> {
-        val all = SourceRegistry.streams(a, ep, info)
+        val all = SourceRegistry.streams(a, ep, info, extras = false)   // HLS NinoNime VIP tak bisa diunduh sebagai berkas
         return all.filter { !it.isEmbed && it.url.startsWith("http", true) && !it.url.contains(".m3u8", true) && !it.url.contains(".mpd", true) && !it.serverName.contains("mega", true) }
             .distinctBy { it.serverName.replace(Regex("""\s+#\d+$"""), "") + "|" + it.quality }
             .sortedByDescending { resNum(it.quality) }
@@ -269,7 +269,7 @@ object Downloads {
     private suspend fun refreshUrl(j: Job): Boolean {
         val a = Anime(id = j.animeId, title = j.title, cover = j.cover, sourceId = j.sourceId, sourceKey = j.sourceKey,
             category = runCatching { ContentCategory.valueOf(j.category) }.getOrDefault(ContentCategory.ANIME))
-        val list = runCatching { SourceRegistry.streams(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey)) }.getOrNull().orEmpty()
+        val list = runCatching { SourceRegistry.streams(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey), extras = false) }.getOrNull().orEmpty()
         val s = list.firstOrNull { !it.isEmbed && it.quality == j.resolution && it.serverName.startsWith(j.server) }
             ?: list.firstOrNull { !it.isEmbed && it.serverName.startsWith(j.server) } ?: return false
         j.url = s.url; j.headers = s.headers; saveJobs()

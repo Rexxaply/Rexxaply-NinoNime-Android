@@ -46,4 +46,14 @@ class AnimeComplementTest {
         assertEquals(listOf("A"), r.first); assertEquals(false, called)
         assertFailsWith<java.io.IOException> { run(false, fail("down"), ok("B")) }
     }
+
+    @Test fun customJoinPutsComplementFirstWithoutDedupe() = runBlocking<Unit> {
+        val r = AnimeComplement.combineWith(true, ok("Filedon", "Filedon", "Blogger"), ok("NinoNime VIP"), 200, 400) { p, c -> c + p }
+        assertEquals(listOf("NinoNime VIP", "Filedon", "Filedon", "Blogger"), r.first)
+        // pelengkap gagal / kosong: daftar utama utuh
+        assertEquals(listOf("Filedon"), AnimeComplement.combineWith(true, ok("Filedon"), fail("x"), 200, 400) { p, c -> c + p }.first)
+        assertEquals(listOf("Filedon"), AnimeComplement.combineWith(true, ok("Filedon"), ok(), 200, 400) { p, c -> c + p }.first)
+        // utama gagal: pelengkap menjadi satu-satunya
+        assertEquals(listOf("NinoNime VIP"), AnimeComplement.combineWith(true, fail("down"), ok("NinoNime VIP"), 200, 400) { p, c -> c + p }.first)
+    }
 }

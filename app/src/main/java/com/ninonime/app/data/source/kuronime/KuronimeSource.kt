@@ -371,6 +371,8 @@ object KuronimeSource : VideoSource {
         return "/" + EP_SLUG_TAIL_RE.replace(slug, "") + "-episode-$n-subtitle-indonesia"
     }
 
+    /** Nama server di daftar "Pilih Server". */
+    const val NAME_VIP = "NinoNime VIP"
     private const val TAG = "KuronimeSrc"
     private const val MAX_HOPS = 4
     private const val WAIT_TRIES = 5
@@ -537,14 +539,11 @@ object KuronimeSource : VideoSource {
         val pageUrl = mainUrl + path
         val res = try { requestStream(pageUrl, fetchEpisodePage(pageUrl)) } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { logW("halaman episode gagal ($pageUrl)", e); StreamResult(null, "halaman: " + (e.message ?: e.javaClass.simpleName)) }
-        // build dev: alasan kegagalan VIP ikut tampil di label server Web supaya bisa dibaca tanpa Logcat
-        val why = if (res.info == null && com.ninonime.app.BuildConfig.DEV) " · VIP: ${res.failure.take(220)}" else ""
-        val web = VideoStream("Kuronime Web", "Otomatis$why", pageUrl, mapOf("Referer" to "$mainUrl/"), isEmbed = true)
-        val info = res.info ?: return listOf(web)
+        val info = res.info ?: throw ApiError("Server NinoNime VIP belum tersedia. Coba lagi nanti.")   // alasan teknisnya ada di Logcat (KuronimeSrc)
         val vip = VideoStream(
-            serverName = "Kuronime VIP", quality = "Otomatis", url = info.url,
+            serverName = NAME_VIP, quality = "Otomatis", url = info.url,
             headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl), isEmbed = false, isHls = true,
         )
-        return listOf(vip, web)
+        return listOf(vip)
     }
 }

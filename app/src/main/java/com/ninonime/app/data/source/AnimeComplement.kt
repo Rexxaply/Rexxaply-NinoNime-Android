@@ -22,6 +22,15 @@ object AnimeComplement {
         complement: suspend () -> Pair<List<T>, Boolean>,
         title: (T) -> String, type: (T) -> String,
         graceMs: Long = GRACE_MS, fallbackWaitMs: Long = FALLBACK_WAIT_MS,
+    ): Pair<List<T>, Boolean> = combineWith(useComplement, primary, complement, graceMs, fallbackWaitMs) { p, c -> AnimeMerge.merge(p, c, title, type) }
+
+    /** Seperti [combine] dengan cara menggabung sendiri ([join]: utama, pelengkap → hasil), mis. stream: pelengkap di DEPAN tanpa dedupe nama. */
+    suspend fun <T> combineWith(
+        useComplement: Boolean,
+        primary: suspend () -> Pair<List<T>, Boolean>,
+        complement: suspend () -> Pair<List<T>, Boolean>,
+        graceMs: Long = GRACE_MS, fallbackWaitMs: Long = FALLBACK_WAIT_MS,
+        join: (List<T>, List<T>) -> List<T>,
     ): Pair<List<T>, Boolean> = coroutineScope {
         val p = async { attempt(primary) }
         val c = if (useComplement) async { attempt(complement) } else null
@@ -29,7 +38,7 @@ object AnimeComplement {
         if (pr.isSuccess) {
             val cr = c?.let { d -> withTimeoutOrNull(graceMs) { d.await() }.also { if (it == null) d.cancel() } }?.getOrNull()
             val base = pr.getOrThrow()
-            if (cr == null) base else AnimeMerge.merge(base.first, cr.first, title, type) to base.second
+            if (cr == null || cr.first.isEmpty()) base else join(base.first, cr.first) to base.second
         } else {
             val cr = c?.let { d -> withTimeoutOrNull(fallbackWaitMs) { d.await() }.also { if (it == null) d.cancel() } }?.getOrNull()
             cr ?: throw pr.exceptionOrNull()!!

@@ -54,6 +54,13 @@ internal object SubtitleLogic {
         return "Subtitle $n"
     }
 
+    /** Kunci trek kembar: bahasa + label (tanpa beda huruf besar/kecil) + penanda forced. Trek berkunci sama dianggap satu. */
+    fun dedupeKey(lang: String?, label: String, forced: Boolean): String =
+        normLang(lang) + "|" + label.trim().lowercase(Locale.ROOT) + "|" + forced
+
+    /** Indeks kemunculan PERTAMA tiap kunci, urutan asli dipertahankan. */
+    fun firstOfEach(keys: List<String>): List<Int> { val seen = HashSet<String>(); return keys.indices.filter { seen.add(keys[it]) } }
+
     /** Beri nomor pada label kembar ("Indonesia", "Indonesia 2") supaya baris di sheet bisa dibedakan. */
     fun uniqueLabels(labels: List<String>): List<String> {
         val seen = HashMap<String, Int>()

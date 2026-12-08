@@ -211,6 +211,36 @@ object SourceRegistry {
     suspend fun related(a: Anime): List<Anime> = sourceFor(a.id, a.category, a.sourceId).related(keyOf(a))
 
     /** Stream episode [n] judul [a]: alamat langsung (ExoPlayer) lebih dulu, embed (WebView) di belakang. */
-    suspend fun streams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> =
-        sourceFor(a.id, a.category, a.sourceId).getStreams(episodeKey(a, n, info)).sortedBy { it.isEmbed }
+    suspend fun streams(a: Anime, n: Int, info: EpInfo?, extras: Boolean = true): List<VideoStream> {
+        val s = sourceFor(a.id, a.category, a.sourceId)
+        val key = episodeKey(a, n, info)
+        if (!extras || s !== SamehadakuSource || a.category != ContentCategory.ANIME) return s.getStreams(key).sortedBy { it.isEmbed }
+        // Samehadaku: server NinoNime VIP (Kuronime) disisipkan di DEPAN daftar Direct. Dicari paralel dengan server utama; keterlambatan
+        // atau galatnya tidak pernah menggagalkan/menunda server utama lebih dari STREAM_GRACE_MS. Bila Samehadaku gagal, VIP jadi cadangan.
+        val (list, _) = AnimeComplement.combineWith(
+            true, { s.getStreams(key) to false }, { kuronimeStreams(a, n) to false }, graceMs = STREAM_GRACE_MS,
+        ) { primary, vip -> vip + primary }
+        return list.sortedBy { it.isEmbed }
+    }
+
+    private const val STREAM_GRACE_MS = 4000L
+    /** id judul Samehadaku → kunci judulnya di Kuronime ("" = dicari dan tidak ada); hanya hasil pencarian yang sukses disimpan. */
+    private val kuroKeys = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    /** Stream Direct Kuronime untuk episode [n] judul [a] (cocok lewat [TitleNorm] + nomor episode); kosong bila tidak ada kecocokan. */
+    private suspend fun kuronimeStreams(a: Anime, n: Int): List<VideoStream> {
+        var key = kuroKeys[a.id]
+        if (key == null) {
+            val want = TitleNorm.dedupeKey(a.title, a.type)
+            var found = ""
+            if (want.isNotEmpty()) for (q in SourceRanges.searchQueries(a.title).take(2)) {
+                found = animeComplement.search(q, 1).firstOrNull { TitleNorm.dedupeKey(it.title, it.type) == want }?.sourceKey.orEmpty()
+                if (found.isNotEmpty()) break
+            }
+            kuroKeys[a.id] = found; key = found
+        }
+        if (key.isEmpty()) return emptyList()
+        val ep = animeComplement.getEpisodes(key).firstOrNull { it.n == n } ?: return emptyList()
+        return animeComplement.getStreams(ep.key).filter { !it.isEmbed }
+    }
 }

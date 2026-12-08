@@ -506,7 +506,9 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     // server dengan daftar varian MP4 per resolusi (mis. NinoNime 1): tampilkan langsung, tanpa baris server per resolusi
     val variants = if (PlayerHost.isEmbed || PlayerHost.isLocal) emptyList() else PlayerHost.variants
     val hls = if (PlayerHost.isEmbed || variants.isNotEmpty()) emptyList() else PlayerHost.qualities
-    val rows = if (g == null || variants.isNotEmpty()) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
+    val allRows = if (g == null || variants.isNotEmpty()) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
+    // satu stream HLS adaptif: daftar adaptifnya sudah memuat "Otomatis" + tiap resolusi, jadi baris stream itu sendiri disembunyikan (bukan "Otomatis" ganda)
+    val rows = if (hls.isNotEmpty() && allRows.size <= 1) emptyList() else allRows
     val count = (if (variants.isNotEmpty()) variants.size else rows.size + hls.size).coerceAtLeast(1)
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((count * 64 + 20).coerceAtMost(460).dp)) {
         if (variants.isNotEmpty()) {

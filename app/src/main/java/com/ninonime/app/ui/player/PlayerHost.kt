@@ -838,7 +838,7 @@ object PlayerHost {
         audioJob = scope.launch {
             statusText = "Memuat audio…"
             val res = withTimeoutOrNull(AUDIO_FETCH_MS) {
-                runCatching { SourceRegistry.streams(a, episode, EpInfo(episode, "", "", false, target.key)) }
+                runCatching { SourceRegistry.streams(a, episode, EpInfo(episode, "", "", false, target.key), extras = false) }
             }
             if (!isActive || current != idx || anime?.id != a.id || stream !== s) return@launch      // episode/server berganti selama menunggu
             val ns = res?.getOrNull()?.firstOrNull { !it.isEmbed && it.url.isNotBlank() && it.serverName == s.serverName }
@@ -907,8 +907,14 @@ object PlayerHost {
                 if (g.isTrackSelected(t)) selected = raw.lastIndex
             }
         }
-        val labels = SubtitleLogic.uniqueLabels(raw.mapIndexed { i, (_, _, f) -> SubtitleLogic.label(f.label, f.language, i + 1) })
-        val list = raw.mapIndexed { i, (gi, t, f) -> SubOpt(labels[i], gi, t, f.language.orEmpty()) }.toMutableList()
+        // manifest HLS kadang melaporkan trek yang sama dua kali (grup/rendisi berbeda): satu saja yang ditampilkan; trek forced diberi tanda
+        val baseLabels = raw.mapIndexed { i, (_, _, f) -> SubtitleLogic.label(f.label, f.language, i + 1) }
+        val forced = raw.map { (_, _, f) -> (f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0 }
+        val keys = raw.indices.map { SubtitleLogic.dedupeKey(raw[it].third.language, baseLabels[it], forced[it]) }
+        val keep = SubtitleLogic.firstOfEach(keys)
+        if (selected >= 0) selected = keep.indexOfFirst { keys[it] == keys[selected] }
+        val labels = SubtitleLogic.uniqueLabels(keep.map { i -> baseLabels[i].let { l -> if (forced[i] && !l.contains("forced", true)) "$l (Paksa)" else l } })
+        val list = keep.mapIndexed { k, i -> val (gi, t, f) = raw[i]; SubOpt(labels[k], gi, t, f.language.orEmpty()) }.toMutableList()
         // lengkapi bahasa yang belum dilaporkan ExoPlayer (group -1 = belum ada trek; dipilih → media dimuat ulang)
         val known = list.map { SubtitleLogic.normLang(it.lang) + "|" + it.label.lowercase() }.toHashSet()
         stream?.subtitles.orEmpty().forEachIndexed { idx, sub ->
