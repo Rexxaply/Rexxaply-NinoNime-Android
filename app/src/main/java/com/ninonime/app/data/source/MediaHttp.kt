@@ -1,4 +1,3 @@
-@file:Suppress("DEPRECATION")   // SingleSampleMediaSource (subtitle sideload) deprecated di Media3 1.5 tetapi masih dipakai internal
 package com.ninonime.app.data.source
 
 import android.content.Context
@@ -10,8 +9,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.MergingMediaSource
-import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import com.ninonime.app.data.clip.ClipMath
 import com.ninonime.app.data.source.drama.StreamSessions
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -56,30 +53,31 @@ object MediaHttp {
         if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx) else DefaultMediaSourceFactory(ctx).setDataSourceFactory(dataSourceFactory(url, headers))
 
     /**
-     * MediaSource pemutar dengan subtitle sideload yang TIDAK mematikan video bila berkas subtitle gagal (mis. cdn.iamcdn.net
-     * membalas 403/404): subtitle memakai [dataSourceFactory] yang sama (User-Agent/Referer/Origin ikut) dan galat muatnya
-     * diperlakukan sebagai akhir stream ([SingleSampleMediaSource.Factory.setTreatLoadErrorsAsEndOfStream]).
-     * Tanpa subtitle / file lokal tanpa subtitle = jalur biasa [mediaSourceFactory].
+     * MediaSource pemutar untuk [url] + subtitle sideload, memakai cara standar Media3: subtitle dipasang sebagai
+     * [MediaItem.SubtitleConfiguration] lalu diurai [DefaultMediaSourceFactory]. Jangan merangkai [SingleSampleMediaSource] sendiri
+     * di dalam MergingMediaSource — Media3 1.5 melempar `ERROR_CODE_FAILED_RUNTIME_CHECK` begitu durasi video terbaca.
+     * MIME wajib tepat: `.srt` = SubRip, `.vtt` = WebVTT (`.ass`/`.ssa` = SSA), selain itu WebVTT.
      */
     @androidx.annotation.OptIn(UnstableApi::class)
-    @Suppress("DEPRECATION")   // SingleSampleMediaSource deprecated di Media3 1.5, tetapi satu-satunya API publik yang mengekspos
-    // setTreatLoadErrorsAsEndOfStream (subtitle gagal = akhir stream). DefaultMediaSourceFactory sendiri masih memakainya.
     fun playerMediaSource(ctx: Context, url: String, headers: Map<String, String>, isHls: Boolean, subtitles: List<VideoSubtitle>): MediaSource {
-        val main = mediaSourceFactory(ctx, url, headers).createMediaSource(itemBuilder(url, isHls).build())
-        if (subtitles.isEmpty()) return main
-        val subFactory = SingleSampleMediaSource.Factory(dataSourceFactory(url, headers)).setTreatLoadErrorsAsEndOfStream(true)
-        val subSources = subtitles.mapNotNull { sub ->
+        val builder = itemBuilder(url, isHls)
+        val subs = subtitles.mapNotNull { sub ->
             val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
-            val srt = sub.url.substringBefore('?').endsWith(".srt", ignoreCase = true)
-            val cfg = MediaItem.SubtitleConfiguration.Builder(uri)
-                .setMimeType(if (srt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
+            val path = sub.url.substringBefore('?').substringBefore('#')
+            val mime = when {
+                path.endsWith(".srt", true) -> MimeTypes.APPLICATION_SUBRIP
+                path.endsWith(".ssa", true) || path.endsWith(".ass", true) -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.TEXT_VTT
+            }
+            MediaItem.SubtitleConfiguration.Builder(uri)
+                .setMimeType(mime)
                 .setLanguage(sub.language.ifBlank { null })
                 .setLabel(sub.label)
                 .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
-            subFactory.createMediaSource(cfg, C.TIME_UNSET)
         }
-        return if (subSources.isEmpty()) main else MergingMediaSource(main, *subSources.toTypedArray())
+        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
+        return mediaSourceFactory(ctx, url, headers).createMediaSource(builder.build())
     }
 
     /** MediaItem dengan MIME eksplisit (HLS walau URL tidak berakhiran `.m3u8`, mis. master Pentos). */

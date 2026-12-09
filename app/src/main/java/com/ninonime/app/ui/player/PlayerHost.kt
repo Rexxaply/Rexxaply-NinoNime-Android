@@ -310,7 +310,7 @@ object PlayerHost {
                 }
                 if (state == Player.STATE_ENDED) onEnded()
             }
-            override fun onPlayerError(err: PlaybackException) { logHttpError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
+            override fun onPlayerError(err: PlaybackException) { logPlayerError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e); syncAudio(e) }
@@ -334,14 +334,20 @@ object PlayerHost {
         exo = e
     }
 
-    /** Catat status HTTP dari [err] (termasuk rantai penyebabnya) ke Logcat: kode + URL yang gagal. */
-    private fun logHttpError(err: PlaybackException) {
-        var c: Throwable? = err
-        while (c != null) {
-            if (c is HttpDataSource.InvalidResponseCodeException) {
-                Log.w(TAG, "HTTP ${c.responseCode} ${c.responseMessage} → ${c.dataSpec.uri} server=${stream?.serverName}")
-            }
+    /**
+     * Catat galat pemutar ke Logcat: kode ([PlaybackException.errorCodeName]) dan seluruh rantai penyebab — status HTTP + URL
+     * untuk galat jaringan, atau kelas exception (mis. IllegalStateException Media3) beserta stack trace-nya.
+     */
+    private fun logPlayerError(err: PlaybackException) {
+        Log.w(TAG, "PlayerError ${err.errorCodeName}: ${err.message} server=${stream?.serverName}", err)
+        var c: Throwable? = err.cause
+        var depth = 0
+        while (c != null && depth < 6) {
+            val what = if (c is HttpDataSource.InvalidResponseCodeException) "HTTP ${c.responseCode} ${c.responseMessage} → ${c.dataSpec.uri}"
+            else "${c.javaClass.name}: ${c.message}"
+            Log.w(TAG, "cause[$depth] $what", c)
             c = c.cause
+            depth++
         }
     }
 
