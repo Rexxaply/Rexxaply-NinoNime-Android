@@ -115,7 +115,7 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Baris aktivitas: ikon kotak ungu, label, angka, dan panah bila bisa dibuka. */
+/** Baris aktivitas: ikon kotak emas (tema NinoNime), label, angka, dan panah bila bisa dibuka. */
 @Composable
 private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = false, open: Boolean = false, onClick: (() -> Unit)? = null) {
     val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, androidx.compose.animation.core.tween(200), label = "rot")
@@ -125,7 +125,7 @@ private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = f
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFFA78BFA)))),
+            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFE08A1E)))),
             contentAlignment = Alignment.Center,
         ) { Icon(NnIcons.get(icon, 2f), null, tint = Color.White, modifier = Modifier.size(20.dp)) }
         Text(label, color = Nn.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -183,9 +183,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
     val me = p
     LaunchedEffect(me?.uid, tab) {
         val id = me?.uid ?: return@LaunchedEffect
-        if (tab == 0 && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
+        if ((tab == 0 || tab == 2) && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
         if (tab == 1 && comments == null) comments = runCatching { PublicProfiles.comments(id) }.getOrDefault(emptyList())
-        if (tab == 2 && recent == null) recent = runCatching { PublicProfiles.recent(id) }.getOrDefault(emptyList())
+        if (tab == 3 && recent == null) recent = runCatching { PublicProfiles.recent(id) }.getOrDefault(emptyList())
     }
     Column(Modifier.fillMaxSize().background(Nn.Bg)) {
         if (me == null) {
@@ -274,7 +274,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
                 // tab aktivitas
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((i, t) in listOf("Overview", "Komentar", "Riwayat").withIndex()) {
+                    for ((i, t) in listOf("Overview", "Komentar", "Disukai", "Riwayat").withIndex()) {
                         Text(
                             t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Color(0xFF0B1018) else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
                             modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Nn.Gold else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
@@ -315,6 +315,27 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                                 Text(x.body, color = Nn.Tx, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
                                 Text(dmy(x.createdAt) + if (x.episode > 0) " · Episode ${x.episode}" else "", color = Nn.Mu, fontSize = 11.sp)
                             }
+                        }
+                    }
+                    2 -> {
+                        val a = activity
+                        if (a == null) Text(if (actErr) "Aktivitas belum bisa dimuat." else "Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        else if (a.likedList.isEmpty()) Text("Belum ada anime yang disukai.", color = Nn.Mu, fontSize = 13.sp)
+                        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // 5 terbaru
+                            for (x in a.likedList.take(5)) Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFE08A1E)))), contentAlignment = Alignment.Center) {
+                                    Icon(NnIcons.get("heart", 2f), null, tint = Color(0xFF1A1200), modifier = Modifier.size(20.dp))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(x.title.ifBlank { "Anime #${x.animeId}" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(if (x.eps > 1) "${x.eps} episode disukai" else "1 episode disukai", color = Nn.Mu, fontSize = 12.sp)
+                                }
+                            }
+                            if (a.liked > 5) Text("Menampilkan 5 terbaru dari ${a.liked} anime.", color = Nn.Mu, fontSize = 11.sp)
                         }
                     }
                     else -> {
@@ -409,19 +430,29 @@ fun EditProfileScreen(onBack: () -> Unit) {
             busy = null
         }
     }
-    // validasi username langsung (tertunda 450 ms setelah berhenti mengetik)
+    // username: format diperiksa langsung, ketersediaan diperiksa lewat tombol "Cek" (hasil ok = langsung boleh Simpan)
     LaunchedEffect(uname) {
         val u = uname.removePrefix("@")
-        if (uname == uname0) { unameState = null; return@LaunchedEffect }
-        if (!Account.USER_RE.matches(u)) { unameState = "Username 3–20 karakter: huruf kecil, angka, titik atau garis bawah, diawali huruf."; return@LaunchedEffect }
-        unameState = "cek"
-        kotlinx.coroutines.delay(450)
-        unameState = try {
-            val (free, msg) = Account.usernameFree(u)
-            if (free) "ok" else (msg ?: "Username sudah dipakai orang lain.")
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        unameState = when {
+            uname == uname0 -> null
+            !Account.USER_RE.matches(u) -> "Username 3–20 karakter: huruf kecil, angka, titik atau garis bawah, diawali huruf."
+            else -> null
+        }
     }
-    val unameBlocked = uname != uname0 && unameState != null && unameState != "ok"
+    fun checkUsername() {
+        val u = uname.removePrefix("@")
+        if (uname == uname0 || !Account.USER_RE.matches(u) || unameState == "cek") return
+        unameState = "cek"
+        val asked = uname
+        scope.launch {
+            val r = try {
+                val (free, msg) = Account.usernameFree(u)
+                if (free) "ok" else (msg ?: "Username sudah dipakai orang lain.")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "Gagal memeriksa. Cek koneksi lalu coba lagi." }
+            if (uname == asked) unameState = r
+        }
+    }
+    val unameBlocked = uname != uname0 && unameState != "ok"
     val dirty = name != name0 || uname != uname0 || bio != bio0
     /** Simpan semua perubahan teks berurutan; berhenti di galat pertama (yang sudah tersimpan tetap tersimpan). */
     fun saveAll() {
@@ -513,11 +544,20 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     hint = when {
                         uname == uname0 -> null
                         unameState == "cek" -> "Memeriksa ketersediaan…"
-                        unameState == "ok" -> "Username tersedia"
+                        unameState == "ok" -> "Username tersedia, bisa dipakai. Tekan Simpan."
+                        unameState == null -> "Tekan Cek untuk memastikan username belum dipakai."
                         else -> unameState
                     },
-                    hintColor = when { unameState == "ok" -> Color(0xFF4ADE80); unameBlocked -> Color(0xFFFF6B70); else -> Nn.Mu },
+                    hintColor = when { unameState == "ok" -> Color(0xFF4ADE80); unameState == null || unameState == "cek" -> Nn.Mu; else -> Color(0xFFFF6B70) },
                 )
+                if (uname != uname0) {
+                    val canCheck = unameState != "cek" && unameState != "ok" && Account.USER_RE.matches(uname.removePrefix("@"))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Text(
+                        if (unameState == "cek") "Memeriksa…" else if (unameState == "ok") "Tersedia" else "Cek username", color = if (canCheck) Color(0xFF0B1018) else Nn.Mu,
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(if (canCheck) Nn.Gold else Nn.S2).clickable(enabled = canCheck) { checkUsername() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                    ) }
+                }
                 NnField("Bio singkat", bio, { bio = it.take(160) }, hint = "${bio.length}/160")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

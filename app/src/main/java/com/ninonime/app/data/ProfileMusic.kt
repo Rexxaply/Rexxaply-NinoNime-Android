@@ -180,6 +180,9 @@ object ProfileMusic {
         catch (e: Exception) { removeMine(); throw e }
     }
 
+    /** Ubah titik mulai klip lagu unggahan yang sudah tersimpan (tanpa mengunggah ulang). */
+    suspend fun setStart(song: ProfileSong, startMs: Int) = rpcSet(song.copy(startMs = startMs))
+
     /** Hapus lagu profil: kosongkan di profil dulu, lalu hapus berkas di R2. */
     suspend fun clear() { rpcSet(null); removeMine() }
 }

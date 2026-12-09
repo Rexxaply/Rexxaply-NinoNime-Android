@@ -180,7 +180,7 @@ fun TopLeaderSection() {
             val board = Leader.boards[p]
             val shape = RoundedCornerShape(22.dp)
             Column(
-                Modifier.weight(1f).height(196.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
+                Modifier.weight(1f).height(228.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +190,7 @@ fun TopLeaderSection() {
                     }
                     Text(
                         "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
+                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { Leader.openPeriod = p; open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
@@ -227,7 +227,7 @@ private fun TopLeaderPhone() {
             Text("Top Leader", style = MaterialTheme.typography.titleLarge, maxLines = 1)
             Text(
                 "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
+                modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { Leader.openPeriod = period; open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
         Box(Modifier.width(220.dp).fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -253,7 +253,7 @@ private fun TopLeaderPhone() {
 @Composable
 fun LeaderScreen(onBack: () -> Unit) {
     val open = LocalOpenTab.current
-    var period by remember { mutableStateOf(LeaderPeriod.All) }
+    var period by remember { mutableStateOf(Leader.openPeriod) }
     LaunchedEffect(period) { Leader.load(period) }
     val board = Leader.boards[period]
     val p = Account.profile

@@ -30,6 +30,8 @@ enum class LeaderPeriod(val code: String, val label: String, val tag: String) {
 object Leader {
     private const val TTL_MS = 90_000L
     val boards = mutableStateMapOf<LeaderPeriod, LeaderBoard>()
+    /** Periode yang dibuka halaman penuh Top Leader (diisi tombol "Lihat semua" di kartu Beranda). */
+    @Volatile var openPeriod: LeaderPeriod = LeaderPeriod.All
     var failed by mutableStateOf(false)
     private val at = HashMap<LeaderPeriod, Long>()
     private val lim = HashMap<LeaderPeriod, Int>()   // jumlah baris yang dimuat; widget (3 baris) tidak boleh menggantikan halaman penuh (50)

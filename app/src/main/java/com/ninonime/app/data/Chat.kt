@@ -32,7 +32,7 @@ data class ChatMsg(
     val sticker: String? = null, val tags: List<AnimeTag> = emptyList(), val photo: Photo? = null,
     val replyTo: Long? = null, val replyName: String? = null, val replyBody: String? = null, val replySticker: String? = null,
     val replyPhoto: String? = null,
-    val sChat: Int = -1, val sName: Int = -1, val sLabel: Int = -1,   // gaya chat pilihan pengirim (-1 = ikut rank)
+    val sChat: Int = -1, val sName: Int = -1, val sLabel: Int = -1, val frame: String = "rank",   // gaya chat pilihan pengirim (-1 = ikut rank)
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
 }
@@ -82,7 +82,7 @@ object Chat {
         replyTo = o.lng("reply_to"), replyName = o.str("reply_name"), replyBody = o.str("reply_body"),
         replySticker = o.str("reply_sticker")?.takeIf { it.isNotBlank() },
         photo = photoOf(o), replyPhoto = o.str("reply_image")?.takeIf { it.isNotBlank() },
-        sChat = o.int("s_chat") ?: -1, sName = o.int("s_name") ?: -1, sLabel = o.int("s_label") ?: -1,
+        sChat = o.int("s_chat") ?: -1, sName = o.int("s_name") ?: -1, sLabel = o.int("s_label") ?: -1, frame = o.str("frame")?.takeIf { it.isNotBlank() } ?: "rank",
     )
 
     private fun photoOf(o: JsonObject): Photo? =

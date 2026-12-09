@@ -335,7 +335,7 @@ internal fun ChatBubble(
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
         ) {
             if (!mine) {
-                if (head) Box(Modifier.openAuthor("chat", m.id)) { ChatAvatar(m.name, m.avatar, m.level) } else Spacer(Modifier.width(chatAvatarSlot(m.level)))
+                if (head) Box(Modifier.openAuthor("chat", m.id)) { ChatAvatar(m.name, m.avatar, m.level, frame = m.frame) } else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = m.frame)))
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -350,7 +350,7 @@ internal fun ChatBubble(
                     val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else m.sChat.takeIf { it in 0 until Sov.COUNT } ?: Frames.tierOf(m.level.lv)
                     val emph = when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); else -> null }
                     Column(
-                        Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported && tier >= 5) 6.dp else 0.dp)
+                        Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported) 6.dp else 0.dp)
                             .chatFrame(tier, emph).clip(RoundedCornerShape(14.dp))
                             .clickable(onClick = onTap).padding(if (m.photo != null) 4.dp else 0.dp)
                             .padding(horizontal = if (m.photo != null) 0.dp else 12.dp, vertical = if (m.photo != null) 0.dp else 8.dp),

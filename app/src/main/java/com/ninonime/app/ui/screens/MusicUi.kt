@@ -213,6 +213,10 @@ fun MusicPickerScreen(current: ProfileSong?, onBack: () -> Unit, onChanged: () -
         Spacer(Modifier.height(14.dp))
         if (tab == 0) ItunesTab(busy) { t -> run("Lagu profil disimpan") { ProfileMusic.setItunes(t) } }
         else UploadTab(busy) { a, title, artist, start -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start) } }
+        if (current != null && !current.url.contains("apple.com") && !current.url.contains("mzstatic")) {
+            Spacer(Modifier.height(18.dp))
+            SongStartEditor(current, busy) { st -> run("Bagian lagu disimpan") { ProfileMusic.setStart(current, st) } }
+        }
         if (current != null) {
             Spacer(Modifier.height(18.dp))
             Text(
@@ -222,6 +226,41 @@ fun MusicPickerScreen(current: ProfileSong?, onBack: () -> Unit, onChanged: () -
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+    }
+}
+
+/** Atur ulang bagian (titik mulai 30 dtk) dari lagu unggahan yang sudah jadi Musik Profil. Lagu iTunes cuma punya preview 30 dtk tetap. */
+@Composable
+private fun SongStartEditor(song: ProfileSong, busy: Boolean, onSave: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    var dur by remember(song.url) { mutableStateOf(0L) }
+    LaunchedEffect(song.url) {
+        val p = runCatching { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(song.url)); prepare() } }.getOrNull() ?: return@LaunchedEffect
+        try {
+            for (i in 0 until 50) { val d = p.duration; if (d > 0) { dur = d; break }; delay(200) }
+        } finally { p.release() }
+    }
+    val maxStart = (dur - ProfileMusic.CLIP_MS).coerceAtLeast(0L)
+    var start by remember(song.url) { mutableStateOf(song.startMs.toFloat()) }
+    var committed by remember(song.url) { mutableStateOf(song.startMs) }
+    val player = rememberClipPlayer(if (maxStart > 0) song.url else null, committed, autoPlay = false, loop = true)
+    val playing = rememberIsPlaying(player)
+    if (maxStart <= 0) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Atur bagian lagu", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PlayDot(playing) { if (playing) player?.pause() else player?.play() }
+            Text("Mulai ${fmtClock(start.toLong())} sampai ${fmtClock(start.toLong() + ProfileMusic.CLIP_MS)} dari ${fmtClock(dur)}", color = Nn.Soft, fontSize = 12.sp)
+        }
+        Slider(
+            value = start.coerceIn(0f, maxStart.toFloat()), onValueChange = { start = it }, onValueChangeFinished = { committed = start.toInt() }, valueRange = 0f..maxStart.toFloat(),
+            colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
+        )
+        Text(
+            if (busy) "Menyimpan…" else "Simpan bagian ini", color = Color(0xFF0B1018), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.Gold).clickable(enabled = !busy && start.toInt() != song.startMs) { player?.pause(); onSave(start.toInt()) }.padding(vertical = 11.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
