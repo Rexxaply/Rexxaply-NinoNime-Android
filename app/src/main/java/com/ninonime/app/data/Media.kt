@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Foto di chat/komentar: nama berkas di R2 + ukuran asli (supaya tempatnya disiapkan sebelum gambar termuat). */
@@ -90,6 +91,22 @@ object Media {
     /** Unggah GIF (avatar/banner) ke R2; [kind] = "avatar" | "banner". Mengembalikan alamat publik penuh. */
     suspend fun putGif(gif: ByteArray, kind: String): String =
         StickerConfig.url(put(gif, kind, "image/gif".toMediaType()))
+
+    /** Foto single lagu: dipotong persegi dari tengah, 480 px, WebP (≤ batas Worker 150 KB). Null bila gambar tidak bisa dibuka. */
+    suspend fun prepareCover(ctx: Context, uri: Uri): ByteArray? = withContext(Dispatchers.Default) {
+        checkSize(ctx, uri)
+        val bmp = loadBitmap(ctx, uri, 1200) ?: return@withContext null
+        val side = min(bmp.width, bmp.height)
+        var sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        for (px in intArrayOf(480, 360, 280)) {
+            if (sq.width > px) sq = Bitmap.createScaledBitmap(sq, px, px, true)
+            for (q in intArrayOf(82, 70, 58, 46)) { val out = webp(sq, q); if (out.size <= 140_000) return@withContext out }
+        }
+        null
+    }
+
+    /** Unggah sampul single ke R2; mengembalikan alamat publik penuh. */
+    suspend fun putCover(webp: ByteArray): String = StickerConfig.url(put(webp, "cover"))
 
     /** Hapus berkas R2 berdasarkan alamat publiknya; alamat selain milik R2 stiker diabaikan. */
     suspend fun removeUrl(url: String?) {

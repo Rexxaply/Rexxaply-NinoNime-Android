@@ -168,21 +168,35 @@ object ProfileMusic {
     }
 
     /** Pilih lagu iTunes: simpan dulu, lalu hapus berkas unggahan lama. */
-    suspend fun setItunes(t: ItunesTrack) {
+    suspend fun setItunes(t: ItunesTrack, prevArtwork: String? = null) {
         rpcSet(ProfileSong(t.previewUrl, t.title, t.artist, t.artwork.replace("100x100", "300x300"), 0))
-        removeMine()
+        removeMine(); Media.removeUrl(prevArtwork)
     }
 
     /** Unggah lagu sendiri: unggah (Worker menghapus berkas lama) → simpan; bila simpan gagal, hapus unggahan. */
-    suspend fun setUpload(ctx: Context, a: PickedAudio, title: String, artist: String, startMs: Int) {
-        val url = upload(ctx, a)
-        try { rpcSet(ProfileSong(url, title, artist, "", startMs)) }
-        catch (e: Exception) { removeMine(); throw e }
+    suspend fun setUpload(ctx: Context, a: PickedAudio, title: String, artist: String, startMs: Int, cover: Uri? = null, prevArtwork: String? = null) {
+        val coverUrl = cover?.let { uploadCover(ctx, it) }.orEmpty()
+        val url = try { upload(ctx, a) } catch (e: Exception) { Media.removeUrl(coverUrl); throw e }
+        try { rpcSet(ProfileSong(url, title, artist, coverUrl, startMs)) }
+        catch (e: Exception) { removeMine(); Media.removeUrl(coverUrl); throw e }
+        if (prevArtwork != coverUrl) Media.removeUrl(prevArtwork)
+    }
+
+    private suspend fun uploadCover(ctx: Context, uri: Uri): String {
+        val bytes = Media.prepareCover(ctx, uri) ?: throw ApiError("Foto tidak bisa dibaca.")
+        return Media.putCover(bytes)
+    }
+
+    /** Ganti (atau hapus bila [uri] null) foto single dari lagu unggahan yang sudah tersimpan. */
+    suspend fun setCover(ctx: Context, song: ProfileSong, uri: Uri?) {
+        val newUrl = uri?.let { uploadCover(ctx, it) }.orEmpty()
+        try { rpcSet(song.copy(artwork = newUrl)) } catch (e: Exception) { Media.removeUrl(newUrl); throw e }
+        Media.removeUrl(song.artwork)
     }
 
     /** Ubah titik mulai klip lagu unggahan yang sudah tersimpan (tanpa mengunggah ulang). */
     suspend fun setStart(song: ProfileSong, startMs: Int) = rpcSet(song.copy(startMs = startMs))
 
     /** Hapus lagu profil: kosongkan di profil dulu, lalu hapus berkas di R2. */
-    suspend fun clear() { rpcSet(null); removeMine() }
+    suspend fun clear(prevArtwork: String? = null) { rpcSet(null); removeMine(); Media.removeUrl(prevArtwork) }
 }

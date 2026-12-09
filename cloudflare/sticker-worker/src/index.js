@@ -11,7 +11,8 @@
  *            ?kind=comment     foto komentar    → k/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_COMMENT_PHOTOS buah
  *            ?kind=avatar      avatar GIF       → a/<user-id>/<uuid>.gif    badan = GIF, maks MAX_AVATAR_GIF_BYTES, MAX_GIF_PER_USER buah
  *            ?kind=banner      banner GIF       → g/<user-id>/<uuid>.gif    badan = GIF, maks MAX_BANNER_GIF_BYTES, MAX_GIF_PER_USER buah
- *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/, k/, a/ atau g/ dengan id pengguna sendiri)
+ *            ?kind=cover       sampul single lagu unggahan → p/<user-id>/<uuid>.webp  badan = WebP, maks MAX_COVER_BYTES, MAX_COVERS buah
+ *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/, k/, p/, a/ atau g/ dengan id pengguna sendiri)
  *   GET    /s/<key>           baca berkas (cadangan bila bucket belum punya domain publik), di-cache 1 tahun
  *
  * Foto chat (c/) sebaiknya dihapus otomatis setelah 30 hari, sama dengan pesan chat:
@@ -33,6 +34,8 @@
  *   MAX_AVATAR_GIF_BYTES batas avatar GIF, bawaan 3000000
  *   MAX_BANNER_GIF_BYTES batas banner GIF, bawaan 15000000
  *   MAX_GIF_PER_USER   batas avatar GIF / banner GIF tersimpan per pengguna (masing-masing), bawaan 5
+ *   MAX_COVER_BYTES    batas sampul single (byte), bawaan 150000
+ *   MAX_COVERS         batas sampul tersimpan per pengguna, bawaan 5
  * Binding R2: STICKERS
  */
 
@@ -88,7 +91,7 @@ function publicUrl(env, url, key) {
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
 }
 
-const KEY_OK = /^(?:[uck]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp|[ag]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif)$/;
+const KEY_OK = /^(?:[uckp]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp|[ag]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif)$/;
 
 /** GIF asli: "GIF87a" atau "GIF89a". */
 function isGif(bytes) {
@@ -103,6 +106,7 @@ function kindOf(url, env) {
   const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
   if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
   if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
+  if (kind === "cover") return { dir: "p", max: Number(env.MAX_COVER_BYTES || 150000), count: Number(env.MAX_COVERS || 5), what: "Sampul" };
   if (kind === "avatar") return { dir: "a", ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
   if (kind === "banner") return { dir: "g", ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
   if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };

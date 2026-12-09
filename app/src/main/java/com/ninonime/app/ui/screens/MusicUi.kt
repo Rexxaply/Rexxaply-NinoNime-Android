@@ -211,18 +211,22 @@ fun MusicPickerScreen(current: ProfileSong?, onBack: () -> Unit, onChanged: () -
             }
         }
         Spacer(Modifier.height(14.dp))
-        if (tab == 0) ItunesTab(busy) { t -> run("Lagu profil disimpan") { ProfileMusic.setItunes(t) } }
-        else UploadTab(busy) { a, title, artist, start -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start) } }
+        if (tab == 0) ItunesTab(busy) { t -> run("Lagu profil disimpan") { ProfileMusic.setItunes(t, current?.artwork) } }
+        else UploadTab(busy) { a, title, artist, start, cover -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start, cover, current?.artwork) } }
         if (current != null && !current.url.contains("apple.com") && !current.url.contains("mzstatic")) {
             Spacer(Modifier.height(18.dp))
             SongStartEditor(current, busy) { st -> run("Bagian lagu disimpan") { ProfileMusic.setStart(current, st) } }
+            Spacer(Modifier.height(12.dp))
+            SongCoverEditor(current.artwork, busy,
+                onPick = { uri -> run("Foto single disimpan") { ProfileMusic.setCover(appCtx, current, uri) } },
+                onRemove = { run("Foto single dihapus") { ProfileMusic.setCover(appCtx, current, null) } })
         }
         if (current != null) {
             Spacer(Modifier.height(18.dp))
             Text(
                 if (busy) "Memproses…" else "Hapus Lagu", color = Color(0xFFFF6B70), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Color(0x55FF6B70), RoundedCornerShape(14.dp))
-                    .clickable(enabled = !busy) { run("Lagu profil dihapus") { ProfileMusic.clear() } }.padding(vertical = 12.dp),
+                    .clickable(enabled = !busy) { run("Lagu profil dihapus") { ProfileMusic.clear(current.artwork) } }.padding(vertical = 12.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
@@ -311,7 +315,7 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
 }
 
 @Composable
-private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int) -> Unit) {
+private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int, Uri?) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf<PickedAudio?>(null) }
@@ -320,6 +324,8 @@ private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int) 
     var committed by remember { mutableStateOf(0) }
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
+    var cover by remember { mutableStateOf<Uri?>(null) }
+    val coverPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) cover = uri }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         checking = true
@@ -361,11 +367,13 @@ private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int) 
         NnField("Judul (opsional)", title, { title = it.take(80) })
         Spacer(Modifier.height(8.dp))
         NnField("Artis (opsional)", artist, { artist = it.take(80) })
+        Spacer(Modifier.height(10.dp))
+        CoverPickerRow(cover?.toString().orEmpty(), enabled = !busy, onPick = { coverPick.launch("image/*") }, onRemove = { cover = null })
         Spacer(Modifier.height(14.dp))
         Text(
             if (busy) "Mengunggah…" else "Simpan sebagai Musik Profil", color = Color(0xFF0B1018), fontSize = 14.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Gold)
-                .clickable(enabled = !busy) { player?.pause(); onSave(a, title.trim(), artist.trim(), if (maxStart > 0) start.toInt() else 0) }.padding(vertical = 13.dp),
+                .clickable(enabled = !busy) { player?.pause(); onSave(a, title.trim(), artist.trim(), if (maxStart > 0) start.toInt() else 0, cover) }.padding(vertical = 13.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -399,4 +407,39 @@ fun BannerVideo(url: String, modifier: Modifier = Modifier) {
         },
         update = { it.player = player },
     )
+}
+
+
+/** Baris foto single: pratinjau persegi + tombol pilih/hapus. [url] boleh alamat internet atau uri lokal; kosong = belum ada. */
+@Composable
+private fun CoverPickerRow(url: String, enabled: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
+            if (url.isNotBlank()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text("♪", color = Nn.Mu, fontSize = 22.sp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Foto single (opsional)", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (url.isBlank()) "Pilih foto" else "Ganti foto", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(CircleShape).border(1.dp, Nn.Gold, CircleShape).clickable(enabled = enabled, onClick = onPick).padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+                if (url.isNotBlank()) Text(
+                    "Hapus", color = Color(0xFFFF6B70), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(CircleShape).border(1.dp, Color(0x55FF6B70), CircleShape).clickable(enabled = enabled, onClick = onRemove).padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Foto single dari lagu unggahan yang sudah tersimpan: ganti atau hapus tanpa mengunggah ulang lagunya. */
+@Composable
+private fun SongCoverEditor(artwork: String, busy: Boolean, onPick: (Uri) -> Unit, onRemove: () -> Unit) {
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) onPick(uri) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Foto single", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        CoverPickerRow(artwork, enabled = !busy, onPick = { pick.launch("image/*") }, onRemove = onRemove)
+    }
 }
