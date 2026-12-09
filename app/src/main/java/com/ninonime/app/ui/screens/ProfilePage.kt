@@ -296,7 +296,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
                     StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "USIA AKUN", Modifier.weight(1.25f))
+                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {
