@@ -124,19 +124,20 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
     val disp = remember { FloatArray(160) }
+    val peak = remember { FloatArray(160) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(if (wide) 84.dp else 56.dp)) {
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(if (wide) 110.dp else 84.dp)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
-        // lebar batang tetap (HP 6dp, tablet 8dp); jumlah batang menyesuaikan lebar layar
-        val gap = (if (wide) 5.dp else 4.dp).toPx(); val n = ((size.width + gap) / ((if (wide) 8.dp else 6.dp).toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
+        // gaya LED bertingkat satu warna emas + blok puncak yang tertinggal jatuh pelan, dengan jejak memudar
+        val gap = (if (wide) 5.dp else 3.dp).toPx(); val n = ((size.width + gap) / ((if (wide) 30.dp else 22.dp).toPx() + gap)).toInt().coerceIn(8, 40); val bw = (size.width - gap * (n - 1)) / n
+        val segGap = 2.dp.toPx(); val segH = (if (wide) 7.dp else 6.dp).toPx(); val rows = ((size.height + segGap) / (segH + segGap)).toInt().coerceAtLeast(4)
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
         val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
         val src = tap?.bands
         for (i in 0 until n) {
             val target = when {
                 live && src != null -> {
-                    // 28 pita dihaluskan ke n batang (interpolasi), supaya di tablet tidak tampak berundak-undak
                     val pos = if (n > 1) i * (nb - 1f) / (n - 1) else 0f
                     val lo = pos.toInt().coerceIn(0, nb - 1); val hi = (lo + 1).coerceAtMost(nb - 1)
                     src[lo] + (src[hi] - src[lo]) * (pos - lo)
@@ -146,11 +147,23 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
             disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.65f else 0.16f)
-            val h = size.height * (0.08f + 0.92f * disp[i] * (if (live) 1f else amp)).coerceIn(0.06f, 1f)
-            drawRoundRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2B33D).copy(alpha = .55f)), startY = size.height - h, endY = size.height),
-                androidx.compose.ui.geometry.Offset(i * (bw + gap), size.height - h), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2),
-            )
+            val lit = (rows * (0.06f + 0.94f * disp[i] * (if (live) 1f else amp))).toInt().coerceIn(1, rows)
+            val level = rows * (0.06f + 0.94f * disp[i] * (if (live) 1f else amp))
+            val lit = level.toInt().coerceIn(1, rows)
+            // puncak: naik seketika, jatuh pelan
+            peak[i] = if (level > peak[i]) level else (peak[i] - 0.22f).coerceAtLeast(level)
+            val pk = peak[i].toInt().coerceIn(1, rows)
+            val gold = Color(0xFFF2B33D)
+            for (r in 0 until rows) {
+                val y = size.height - (r + 1) * segH - r * segGap
+                val col = when {
+                    r < lit -> gold.copy(alpha = .55f + .30f * (r + 1f) / rows)
+                    r == pk - 1 -> Color(0xFFFFE08A)
+                    r in lit until pk - 1 -> gold.copy(alpha = .10f + .34f * (r - lit + 1f) / (pk - lit)) // jejak memudar ke bawah
+                    else -> gold.copy(alpha = .07f)
+                }
+                drawRoundRect(col, androidx.compose.ui.geometry.Offset(i * (bw + gap), y), androidx.compose.ui.geometry.Size(bw, segH), androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
+            }
         }
     }
 }
