@@ -144,6 +144,25 @@ private fun SecTitle(t: String, sub: String? = null) {
 @Composable
 private fun Skeleton(h: Int) = Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
+/**
+ * Skeleton rak Beranda (Anime, Donghua, Drama & Film, Tamat, Movie): 3 kartu selebar kartu asli ([GridItem], 112 dp),
+ * poster ber-[CARD_RATIO] + satu baris judul. Tinggi baris judul memakai Text transparan berukuran sama dengan judul asli,
+ * jadi tinggi totalnya identik dengan rak yang sudah terisi dan tidak ada layout shift.
+ */
+@Composable
+private fun ShelfSkeleton() {
+    Row(Modifier.fullBleed(20.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(3) {
+            Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S1))
+                Box(Modifier.width(84.dp).clip(RoundedCornerShape(4.dp)).background(Nn.S1)) {
+                    Text("A", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Transparent, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 /** Melebar sampai tepi layar walau induknya punya padding horizontal [pad]. */
 private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
     val extra = (pad * 2).roundToPx()
@@ -739,7 +758,7 @@ private fun ShelfSection(kind: String) {
     LaunchedEffect(l?.size) { l?.let { MetadataCache.enrichInBackground(it) } }
     when {
         failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
-        l == null -> Skeleton(300)
+        l == null -> ShelfSkeleton()
         l.isEmpty() -> Text(if (kind == "drama") "Belum ada drama atau film." else "Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung

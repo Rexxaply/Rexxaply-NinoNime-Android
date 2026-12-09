@@ -114,6 +114,17 @@ object BlurayUfrSource : VideoSource {
     private fun isSeriesHref(href: String, el: Element): Boolean =
         href.contains("/tv/", true) || href.contains("/eps/", true) || el.selectFirst(".gmr-numbeps") != null
 
+    /**
+     * Genre/tag dari kartu daftar bila ada: tautan kategori (`.gmr-movie-on`, `rel=tag`) dan kelas WordPress `category-*` / `genre-*`.
+     * Kosong bila tema tidak menyertakannya; dipakai menyaring anime dari rak Top Jepang/Korea ([DramaScore.hasAnimeGenre]).
+     */
+    private fun genresOf(el: Element): List<String> {
+        val links = el.select(".gmr-movie-on a, a[rel*=tag], a[href*='/genre/']").map { it.text().trim() }
+        val classes = el.classNames().filter { it.startsWith("category-") || it.startsWith("genre-") }
+            .map { it.substringAfter('-').replace('-', ' ') }.filter { it != "uncategorized" }
+        return (links + classes).filter { it.isNotBlank() }.distinct()
+    }
+
     private fun card(el: Element): Anime? {
         val link = el.selectFirst("h2.entry-title a, .content-thumbnail a, a[href]") ?: return null
         val href = fixUrl(base, link.attr("href")).ifBlank { return null }
@@ -130,9 +141,10 @@ object BlurayUfrSource : VideoSource {
         val score = el.selectFirst(".gmr-rating-item")?.text()?.trim()?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
         val year = Regex("""\((\d{4})\)""").find(rawTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val series = isSeriesHref(href, el)
+        val genres = genresOf(el)
 
         return Anime(
-            id = idOf(path), title = title, cover = poster, score = score,
+            id = idOf(path), title = title, cover = poster, score = score, genres = genres,
             eps = if (series) null else 1, status = if (series) "Currently Airing" else "Finished Airing",
             airing = series, type = if (series) "Series" else "Movie", year = year,
             category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = path,
@@ -194,7 +206,8 @@ object BlurayUfrSource : VideoSource {
         val doc = doc(listUrl(path, page))
         var items = parseCatalog(doc)
         items = when (shelf) {
-            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items.filter { it.type != "Movie" }
+            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items.filter { it.type != "Movie" && !DramaScore.hasAnimeGenre(it.genres) }
+                .map { a -> a.copy(score = DramaScore.trusted(a.score, null)) }
                 .map { a -> country?.let { c -> a.copy(genres = (a.genres + c).distinct()) } ?: a }
             DramaShelf.BOX_MOVIES, DramaShelf.LATEST_MOVIES -> items.filter { it.type == "Movie" }
             DramaShelf.LATEST_SERIES -> items.filter { it.type != "Movie" }

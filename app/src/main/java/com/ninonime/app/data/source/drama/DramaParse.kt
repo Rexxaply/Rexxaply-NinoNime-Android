@@ -81,6 +81,9 @@ internal object DramaParse {
         return p.doubleOrNull ?: p.contentOrNull?.toDoubleOrNull()
     }
 
+    /** Jumlah suara bila sumber memberinya (`voteCount` / `vote_count` / `votes`); null bila tidak ada satu pun. */
+    private fun JsonObject.votesOf(): Int? = intOf("voteCount") ?: intOf("vote_count") ?: intOf("votes")
+
     private fun JsonObject.genresOf(): List<String> {
         val arr = this["genres"] as? JsonArray ?: return emptyList()
         return arr.mapNotNull { el ->
@@ -143,6 +146,10 @@ internal object DramaParse {
         val year = date?.take(4)?.toIntOrNull()
         val runtime = o.intOf("runtime")
         val genres = o.genresOf().toMutableList()
+        // rak Top Jepang/Korea khusus live-action: buang anime/animasi; skor hanya dipakai bila meyakinkan (lihat DramaScore)
+        val topShelf = shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA
+        if (topShelf && DramaScore.hasAnimeGenre(genres)) return null
+        val score = o.dblOf("voteAverage").let { if (topShelf) DramaScore.trusted(it, o.votesOf()) else it }
         if (shelf == DramaShelf.TOP_JAPAN && "Jepang" !in genres) genres += "Jepang"
         if (shelf == DramaShelf.TOP_KOREA && "Korea" !in genres) genres += "Korea"
 
@@ -152,7 +159,7 @@ internal object DramaParse {
         val key = if (movie) "movie/$rawSlug" else "series/$rawSlug"
         return card(
             slug = key, title = title, cover = image(o.str("posterPath") ?: o.str("poster") ?: o.str("cover")), backdrop = backdropOf(o),
-            type = type, year = year, score = o.dblOf("voteAverage"), genres = genres.distinct(),
+            type = type, year = year, score = score, genres = genres.distinct(),
             synopsis = o.str("overview").orEmpty(), airing = airing, eps = eps,
             duration = if (runtime != null && runtime > 0) "$runtime menit" else "",
         )

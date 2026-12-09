@@ -113,10 +113,13 @@ object DramaSource : VideoSource {
      * Satu halaman rak Hub Drama — satu-satunya pintu yang dipakai UI Hub dan grid "Lihat semua" (`drama-<key>`).
      * Mode contoh: [DramaMock.section]; sumber nyata: [DramaFetch.section] → [DramaParse.section]. Film di rak film saja ([DramaShelf.moviesOnly]).
      */
-    suspend fun section(shelf: DramaShelf, page: Int = 1): AnimePage =
-        merged({ pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) } }) {
+    suspend fun section(shelf: DramaShelf, page: Int = 1): AnimePage {
+        val page0 = merged({ pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) } }) {
             BlurayUfrSource.section(shelf, page)
         }
+        // Top Jepang/Korea: hasil gabungan dua sumber diurutkan ulang menurut skor (per halaman); tanpa skor di belakang
+        return if (shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA) page0.copy(items = DramaScore.rank(page0.items) { it.score }) else page0
+    }
 
     suspend fun trending(page: Int = 1) = section(DramaShelf.TRENDING, page)
     suspend fun topJapan(page: Int = 1) = section(DramaShelf.TOP_JAPAN, page)
