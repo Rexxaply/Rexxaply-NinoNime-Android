@@ -82,6 +82,35 @@ internal fun ExpPill(exp: Long, modifier: Modifier = Modifier, small: Boolean = 
     )
 }
 
+/** Mahkota emas gambar sendiri: lima ujung dengan permata di tiap ujung, dasar bergaris, gradasi emas. */
+@Composable
+internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier.size(width, width * 0.78f)) {
+        val w = size.width; val h = size.height
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * .06f, h * .88f)
+            lineTo(w * .02f, h * .30f)
+            lineTo(w * .26f, h * .56f)
+            lineTo(w * .38f, h * .10f)
+            lineTo(w * .50f, h * .50f)
+            lineTo(w * .62f, h * .10f)
+            lineTo(w * .74f, h * .56f)
+            lineTo(w * .98f, h * .30f)
+            lineTo(w * .94f, h * .88f)
+            close()
+        }
+        drawPath(body, Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2B33D), Color(0xFFB9791B))))
+        drawPath(body, Color(0xFF7A4B0C), style = androidx.compose.ui.graphics.drawscope.Stroke(w * .03f))
+        // dasar
+        drawRoundRect(Color(0xFF8A560F), Offset(w * .06f, h * .80f), androidx.compose.ui.geometry.Size(w * .88f, h * .16f), androidx.compose.ui.geometry.CornerRadius(w * .04f))
+        // permata di ujung
+        for ((x, y, c) in listOf(Triple(.02f, .30f, Color(0xFFFF6B70)), Triple(.38f, .10f, Color(0xFF6FD0FF)), Triple(.62f, .10f, Color(0xFF6FD0FF)), Triple(.98f, .30f, Color(0xFFFF6B70)))) {
+            drawCircle(c, w * .055f, Offset(w * x, h * y)); drawCircle(Color.White.copy(alpha = .6f), w * .02f, Offset(w * x - w * .015f, h * y - h * .02f))
+        }
+        drawCircle(Color(0xFF5DD39E), w * .06f, Offset(w * .5f, h * .66f))
+    }
+}
+
 @Composable
 private fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
     Text(
@@ -105,8 +134,7 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
         modifier.then(if (e != null) Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onOpen(e.uid) } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (rank == 1) Text("♛", color = GOLD, fontSize = if (mini) 16.sp else 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.height(if (mini) 18.dp else 28.dp))
-        else Spacer(Modifier.height(if (mini) 18.dp else 28.dp))
+        Box(Modifier.height(if (mini) 18.dp else 28.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(if (mini) 22.dp else 34.dp) }
         Box(contentAlignment = Alignment.BottomCenter) {
             if (e != null) FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, avatar)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Nn.S2))
@@ -258,7 +286,10 @@ private fun LeaderRow(e: LeaderEntry, onClick: () -> Unit) {
         Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
         FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, 38.dp)
         Column(Modifier.weight(1f)) {
-            Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (e.verified) VerifiedBadge(14.dp)
+            }
             Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ExpPill(e.exp)

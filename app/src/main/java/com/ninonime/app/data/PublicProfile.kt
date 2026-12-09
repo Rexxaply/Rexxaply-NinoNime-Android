@@ -21,7 +21,7 @@ data class WatchItem(val animeId: Long, val category: String, val sourceId: Stri
 data class UserComment(val id: Long, val body: String, val createdAt: String, val animeId: Long, val episode: Int)
 
 data class PublicProfile(
-    val uid: String, val mine: Boolean, val name: String, val username: String, val bio: String, val avatar: String, val banner: String,
+    val uid: String, val mine: Boolean, val name: String, val username: String, val bio: String, val avatar: String, val banner: String, val bannerVideo: String, val historyPublic: Boolean,
     val verified: Boolean, val exp: Long, val role: String, val frame: String, val streak: Int?, val joined: String,
     val last: WatchItem?, val song: ProfileSong?,
 )
@@ -44,6 +44,7 @@ object PublicProfiles {
             uid = o.str("uid").orEmpty(), mine = o.bool("mine"), name = o.str("name").orEmpty().ifBlank { "pengguna" }, username = o.str("username").orEmpty(),
             bio = o.str("bio").orEmpty(), avatar = o.str("avatar")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(),
             banner = o.str("banner")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(),
+            bannerVideo = o.str("banner_video").orEmpty(), historyPublic = (o["history_public"] as? JsonPrimitive)?.let { it.content != "false" } ?: true,
             verified = o.bool("verified"), exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, role = o.str("role") ?: "user", frame = o.str("frame") ?: "rank",
             streak = (o["streak"] as? JsonPrimitive)?.intOrNull, joined = o.str("joined").orEmpty().take(10),
             last = (o["last"] as? JsonObject)?.let(::watch), song = song,
@@ -58,6 +59,16 @@ object PublicProfiles {
 
     suspend fun recent(uid: String): List<WatchItem> =
         (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
+
+    /** Tampilkan / sembunyikan riwayat tontonan (dan "Terakhir Ditonton") dari profil publik. */
+    suspend fun setHistoryPublic(on: Boolean) {
+        val r = Supa.rpc("nn_set_history_public", buildJsonObject { put("p_public", on) }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan pengaturan.")
+    }
+
+    /** uid pemilik pesan chat ("chat") atau komentar ("comment"); null bila tidak ditemukan. */
+    suspend fun authorUid(kind: String, id: Long): String? =
+        (Supa.rpc("nn_author_uid", buildJsonObject { put("p_kind", kind); put("p_id", id) }) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     suspend fun setBio(bio: String) {
         val r = Supa.rpc("nn_set_bio", buildJsonObject { put("p_bio", bio.trim()) }) as? JsonObject
@@ -85,6 +96,20 @@ object PublicProfiles {
         } catch (e: Exception) { Supa.storageRemove("avatars", path); throw e }
         oldBanner(uid, currentUrl)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
     }
+
+    private suspend fun rpcBannerVideo(url: String?) {
+        val r = Supa.rpc("nn_set_banner_video", buildJsonObject { put("p_url", JsonPrimitive(url)) }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan banner video.")
+    }
+
+    /** Banner video MP4 (≤8 MB, ≤8 dtk, diputar berulang tanpa suara): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
+    suspend fun setBannerVideo(ctx: Context, uri: Uri) {
+        ProfileMusic.checkBannerVideo(ctx, uri)
+        val url = ProfileMusic.uploadBannerVideo(ctx, uri)
+        try { rpcBannerVideo(url) } catch (e: Exception) { ProfileMusic.removeBannerVideoFile(); throw e }
+    }
+
+    suspend fun removeBannerVideo() { rpcBannerVideo(null); ProfileMusic.removeBannerVideoFile() }
 
     suspend fun removeBanner(currentUrl: String) {
         val uid = Supa.session?.userId ?: return

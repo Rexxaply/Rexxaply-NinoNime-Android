@@ -84,10 +84,10 @@ internal fun ProfilSection() {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("user", "Nama tampilan", Account.nnName ?: "Belum diatur · tampil: ${Account.displayName}", "Ubah") { askDisplay = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("copy", "ID Account", topId ?: "Memuat…", "Salin") {
+        ProfRow("copy", "UID", topId ?: "Memuat…", "Salin") {
             topId?.let { id ->
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("ID top up", id))
-                toast("ID Account disalin")
+                toast("UID disalin")
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))

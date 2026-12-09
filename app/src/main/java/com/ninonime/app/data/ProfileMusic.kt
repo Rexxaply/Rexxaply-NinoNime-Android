@@ -96,6 +96,47 @@ object ProfileMusic {
         }
     }
 
+    const val BANNER_MAX_BYTES = 8_000_000L
+    const val BANNER_MAX_MS = 8_000L
+
+    /** Cek video banner: MP4, ≤ 8 MB, ≤ 8 detik. Melempar [ApiError] berpesan bila tidak layak. */
+    suspend fun checkBannerVideo(ctx: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
+        val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+        if (mime != "video/mp4") throw ApiError("Banner video harus berformat MP4.")
+        val size = Media.sizeOf(ctx, uri)
+        if (size > BANNER_MAX_BYTES) throw ApiError("Video terlalu besar (${"%.1f".format(size / 1_000_000f)} MB). Maksimal 8 MB.")
+        var dur = 0L
+        val r = MediaMetadataRetriever()
+        try { r.setDataSource(ctx, uri); dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L }
+        catch (e: Exception) { throw ApiError("Video tidak bisa dibaca.") }
+        finally { runCatching { r.release() } }
+        if (dur <= 0L) throw ApiError("Durasi video tidak terbaca.")
+        if (dur > BANNER_MAX_MS + 500) throw ApiError("Video terlalu panjang, maksimal 8 detik.")
+        dur
+    }
+
+    /** Unggah video banner ke R2 (Worker menghapus yang lama). Mengembalikan alamat publik. */
+    suspend fun uploadBannerVideo(ctx: Context, uri: Uri): String {
+        val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk mengunggah.")
+        val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: throw ApiError("Video tidak bisa dibaca.")
+        if (bytes.size > BANNER_MAX_BYTES) throw ApiError("Video terlalu besar (${"%.1f".format(bytes.size / 1_000_000f)} MB). Maksimal 8 MB.")
+        val req = Request.Builder().url("$API/banner").put(bytes.toRequestBody("video/mp4".toMediaType())).header("Authorization", "Bearer $token").build()
+        val (code, text) = try {
+            Media.uploadHttp.newCall(req).await().use { r -> r.code to withContext(Dispatchers.IO) { r.body?.string().orEmpty() } }
+        } catch (e: IOException) { throw ApiError("Server tidak terjangkau. Coba ganti jaringan lalu ulangi.") }
+        val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah video (HTTP $code).")
+        val key = j?.str("key")
+        return j?.str("url") ?: if (key != null) "$PUBLIC_BASE/$key" else throw ApiError("Gagal mengunggah video.")
+    }
+
+    suspend fun removeBannerVideoFile() {
+        val token = Supa.accessToken() ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { Supa.http.newCall(Request.Builder().url("$API/banner").delete().header("Authorization", "Bearer $token").build()).execute().close() }
+        }
+    }
+
     /** Cari lagu di iTunes; hanya yang punya preview. */
     suspend fun search(query: String): List<ItunesTrack> = withContext(Dispatchers.IO) {
         val q = query.trim()

@@ -32,6 +32,7 @@ object Leader {
     val boards = mutableStateMapOf<LeaderPeriod, LeaderBoard>()
     var failed by mutableStateOf(false)
     private val at = HashMap<LeaderPeriod, Long>()
+    private val lim = HashMap<LeaderPeriod, Int>()   // jumlah baris yang dimuat; widget (3 baris) tidak boleh menggantikan halaman penuh (50)
 
     private fun entry(o: JsonObject) = LeaderEntry(
         rank = (o["rank"] as? JsonPrimitive)?.intOrNull ?: 0, uid = o.str("uid").orEmpty(),
@@ -41,19 +42,19 @@ object Leader {
         exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, total = (o["total"] as? JsonPrimitive)?.longOrNull ?: 0L,
     )
 
-    fun clear() { boards.clear(); at.clear(); failed = false }
+    fun clear() { boards.clear(); at.clear(); lim.clear(); failed = false }
 
     /** Muat papan [p]; lewati bila masih segar kecuali [force]. Papan lama tetap tampil bila gagal (tanpa kedip). */
     suspend fun load(p: LeaderPeriod, limit: Int = 50, force: Boolean = false) {
         if (Supa.session == null) return
         val last = at[p]
-        if (!force && last != null && System.currentTimeMillis() - last < TTL_MS && boards[p] != null) return
+        if (!force && last != null && System.currentTimeMillis() - last < TTL_MS && boards[p] != null && (lim[p] ?: 0) >= limit) return
         try {
             val o = Supa.rpc("nn_leaderboard", buildJsonObject { put("p_period", p.code); put("p_limit", limit) }) as? JsonObject
                 ?: throw ApiError("Kosong")
             val items = (o["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::entry) }.orEmpty()
             boards[p] = LeaderBoard(items, (o["me"] as? JsonObject)?.let(::entry))
-            at[p] = System.currentTimeMillis()
+            at[p] = System.currentTimeMillis(); lim[p] = limit
             failed = false
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { if (boards[p] == null) failed = true }

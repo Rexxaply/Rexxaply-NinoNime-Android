@@ -64,6 +64,27 @@ import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
+/** Lencana verifikasi: lingkaran biru + centang putih (sama dengan di komentar dan chat). */
+@Composable
+internal fun VerifiedBadge(size: androidx.compose.ui.unit.Dp = 16.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get("check", 3.2f), "Terverifikasi", tint = Color.White, modifier = Modifier.size(size * .62f))
+    }
+}
+
+/** Ketuk untuk membuka profil pemilik pesan chat ("chat") atau komentar ("comment"). */
+@Composable
+internal fun Modifier.openAuthor(kind: String, id: Long): Modifier {
+    val open = com.ninonime.app.ui.common.LocalOpenTab.current
+    val scope = rememberCoroutineScope()
+    return clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {
+        scope.launch {
+            val uid = runCatching { PublicProfiles.authorUid(kind, id) }.getOrNull()
+            if (uid != null) open("profile/$uid") else NnToast.show("Profil tidak ditemukan.")
+        }
+    }
+}
+
 private fun dmy(iso: String): String = iso.split("-").takeIf { it.size == 3 }?.let { "${it[2]}/${it[1]}/${it[0]}" } ?: "—"
 
 @Composable
@@ -129,8 +150,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         val prog = Level.progress(me.exp, me.role)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // banner + tombol
-            Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+            Box(Modifier.fillMaxWidth().height(250.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0x99000000)))))
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -159,7 +181,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (me.verified) Icon(NnIcons.get("check", 2.8f), "Terverifikasi", tint = Color(0xFF0B1018), modifier = Modifier.size(16.dp).clip(CircleShape).background(Color(0xFF5DD39E)).padding(2.dp))
+                        if (me.verified) VerifiedBadge(20.dp)
+                        if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                        else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                     if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
                     if (me.bio.isNotBlank()) Text(me.bio, color = Nn.Soft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -206,7 +230,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     }
                     else -> {
                         val r = recent
-                        if (r == null) Text("Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        if (!me.mine && !me.historyPublic) Text("Pemilik profil menyembunyikan riwayat tontonannya.", color = Nn.Mu, fontSize = 13.sp)
+                        else if (r == null) Text("Memuat…", color = Nn.Mu, fontSize = 13.sp)
                         else if (r.isEmpty()) Text("Belum ada riwayat tontonan.", color = Nn.Mu, fontSize = 13.sp)
                         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (w in r) WatchRow(w) }
                     }
@@ -235,7 +260,7 @@ private fun SmallBtn(text: String, enabled: Boolean = true, danger: Boolean = fa
     )
 }
 
-/** Edit Profil: banner, foto avatar, bingkai, nama tampilan, username, bio, dan Musik Profil. Tiap bagian disimpan sendiri-sendiri. */
+/** Edit Profil: foto/banner/lagu langsung berlaku saat dipilih; nama, username, bio dan privasi riwayat disimpan sekaligus dengan satu tombol. */
 @Composable
 fun EditProfileScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -245,11 +270,21 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
-    var uname by remember { mutableStateOf("") }
+    var uname by remember { mutableStateOf("@") }       // selalu diawali "@"
     var bio by remember { mutableStateOf("") }
+    var hist by remember { mutableStateOf(true) }
+    var warn by remember { mutableStateOf<String?>(null) }     // peringatan video terlalu besar / panjang
+    // nilai awal (untuk tahu bagian mana yang berubah)
+    var name0 by remember { mutableStateOf("") }
+    var uname0 by remember { mutableStateOf("@") }
+    var bio0 by remember { mutableStateOf("") }
+    var hist0 by remember { mutableStateOf(true) }
     LaunchedEffect(reload) {
         val x = runCatching { PublicProfiles.load(null) }.getOrNull() ?: return@LaunchedEffect
-        if (p == null) { name = Account.nnName.orEmpty(); uname = Account.username.orEmpty(); bio = x.bio }
+        if (p == null) {
+            name = Account.nnName.orEmpty(); uname = "@" + Account.username.orEmpty(); bio = x.bio; hist = x.historyPublic
+            name0 = name; uname0 = uname; bio0 = bio; hist0 = hist
+        }
         p = x
     }
     fun act(id: String, ok: String, f: suspend () -> Unit) {
@@ -262,8 +297,33 @@ fun EditProfileScreen(onBack: () -> Unit) {
             busy = null
         }
     }
+    val dirty = name != name0 || uname != uname0 || bio != bio0 || hist != hist0
+    /** Simpan semua perubahan teks berurutan; berhenti di galat pertama (yang sudah tersimpan tetap tersimpan). */
+    fun saveAll() {
+        if (busy != null || !dirty) return
+        busy = "save"
+        scope.launch {
+            try {
+                if (name != name0) { ProfilEdit.changeDisplayName(name); name0 = name }
+                if (uname != uname0) { ProfilEdit.changeUsername(uname.removePrefix("@")); uname0 = uname }
+                if (bio != bio0) { PublicProfiles.setBio(bio); bio0 = bio }
+                if (hist != hist0) { PublicProfiles.setHistoryPublic(hist); hist0 = hist }
+                NnToast.show("Profil disimpan"); reload++
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: e.message ?: "Gagal menyimpan."); reload++ }
+            busy = null
+        }
+    }
     val bannerPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) act("banner", "Banner diperbarui") { PublicProfiles.setBanner(ctx, uri, p?.banner.orEmpty()) }
+    }
+    val videoPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            // cek ukuran dulu supaya peringatannya jelas (dialog), bukan hanya toast
+            val size = com.ninonime.app.data.Media.sizeOf(ctx, uri)
+            if (size > com.ninonime.app.data.ProfileMusic.BANNER_MAX_BYTES) warn = "Ukuran videomu ${"%.1f".format(size / 1_000_000f)} MB. Batas banner video adalah 8 MB. Kompres atau pangkas videonya dulu, lalu pilih lagi."
+            else act("bvideo", "Banner video diperbarui") { PublicProfiles.setBannerVideo(ctx, uri) }
+        }
     }
     val avatarPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) act("avatar", "Foto profil diperbarui") { ProfilEdit.setAvatar(ctx, uri) }
@@ -273,50 +333,65 @@ fun EditProfileScreen(onBack: () -> Unit) {
         "music" -> { MusicPickerScreen(p?.song, onBack = { sub = null; reload++ }, onChanged = { reload++ }); return }
     }
     val me = p
+    warn?.let { msg ->
+        com.ninonime.app.ui.common.NnAlert(
+            onDismissRequest = { warn = null }, title = { Text("Video terlalu besar") }, text = { Text(msg) },
+            confirmButton = { com.ninonime.app.ui.common.NnTextButton({ warn = null }) { Text("Mengerti") } }, danger = true,
+        )
+    }
     PageFrameFixed("Edit Profil", onBack) {
         if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            EditBlock("Banner") {
-                Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+            EditBlock("Tampilan") {
+                Box(
+                    Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))
+                        .clickable(enabled = busy == null) { bannerPick.launch("image/*") },
+                ) {
                     if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
+                    Text(if (busy == "banner" || busy == "bvideo") "Mengunggah…" else "Ketuk untuk ganti banner", color = Color.White, fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallBtn(if (busy == "banner") "Mengunggah…" else "Ganti banner", busy == null) { bannerPick.launch("image/*") }
-                    if (me.banner.isNotBlank()) SmallBtn("Hapus", busy == null, danger = true) { act("banner", "Banner dihapus") { PublicProfiles.removeBanner(me.banner) } }
+                    SmallBtn(if (me.bannerVideo.isBlank()) "Banner video" else "Ganti video", busy == null) { videoPick.launch("video/mp4") }
+                    if (me.banner.isNotBlank() || me.bannerVideo.isNotBlank()) SmallBtn("Hapus banner", busy == null, danger = true) {
+                        act("banner", "Banner dihapus") { if (me.bannerVideo.isNotBlank()) PublicProfiles.removeBannerVideo(); if (me.banner.isNotBlank()) PublicProfiles.removeBanner(me.banner) }
+                    }
                 }
-            }
-            EditBlock("Foto & bingkai") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 64.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
-                            if (me.avatar.isNotBlank()) SmallBtn("Hapus", busy == null, danger = true) { act("avatar", "Foto dihapus") { ProfilEdit.removeAvatar() } }
-                        }
-                        SmallBtn("Pilih bingkai", busy == null) { sub = "frame" }
+                Text("Video MP4 maksimal 8 MB dan 8 detik, diputar berulang tanpa suara.", color = Nn.Mu, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 56.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
+                        SmallBtn("Bingkai", busy == null) { sub = "frame" }
                     }
                 }
             }
-            EditBlock("Nama tampilan") {
+            EditBlock("Info") {
                 NnField("Nama tampilan", name, { name = it.take(30) }, hint = "Kosongkan untuk memakai nama akun.")
-                SmallBtn(if (busy == "name") "Menyimpan…" else "Simpan", busy == null, filled = true) { act("name", "Nama tampilan disimpan") { ProfilEdit.changeDisplayName(name) } }
-            }
-            EditBlock("Username") {
-                NnField("Username", uname, { uname = it.lowercase().take(20) })
-                SmallBtn(if (busy == "uname") "Menyimpan…" else "Simpan", busy == null && uname.isNotBlank() && uname != Account.username, filled = true) { act("uname", "Username diganti") { ProfilEdit.changeUsername(uname) } }
-            }
-            EditBlock("Bio") {
+                NnField("Username", uname, { v -> uname = "@" + v.removePrefix("@").lowercase().take(20) })
                 NnField("Bio singkat", bio, { bio = it.take(160) }, hint = "${bio.length}/160")
-                SmallBtn(if (busy == "bio") "Menyimpan…" else "Simpan", busy == null, filled = true) { act("bio", "Bio disimpan") { PublicProfiles.setBio(bio) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tampilkan riwayat tontonan", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Riwayat dan Terakhir Ditonton di profil publik.", color = Nn.Mu, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = hist, onCheckedChange = { hist = it },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Nn.Gold, checkedThumbColor = Color(0xFF0B1018)),
+                    )
+                }
             }
             EditBlock("Musik Profil") {
                 val s = me.song
                 Text(if (s != null) "${s.title.ifBlank { "Lagu tanpa judul" }}${if (s.artist.isNotBlank()) " · ${s.artist}" else ""}" else "Belum ada lagu.", color = Nn.Soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallBtn(if (s != null) "Ganti lagu" else "Pilih lagu", busy == null) { sub = "music" }
-                    if (s != null) SmallBtn(if (busy == "music") "Menghapus…" else "Hapus Lagu", busy == null, danger = true) { act("music", "Lagu profil dihapus") { com.ninonime.app.data.ProfileMusic.clear() } }
-                }
+                SmallBtn(if (s != null) "Ganti atau hapus lagu" else "Pilih lagu", busy == null) { sub = "music" }
             }
+            Text(
+                if (busy == "save") "Menyimpan…" else "Simpan", color = if (dirty) Color(0xFF0B1018) else Nn.Mu, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dirty) Nn.Gold else Nn.S1)
+                    .clickable(enabled = dirty && busy == null) { saveAll() }.padding(vertical = 14.dp),
+            )
         }
     }
 }

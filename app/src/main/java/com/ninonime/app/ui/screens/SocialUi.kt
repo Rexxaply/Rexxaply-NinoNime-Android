@@ -336,9 +336,7 @@ internal fun Avatar(name: String, url: String = "", sz: Int = 34) {
 internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(c.name, fontSize = fs.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (c.verified) Box(Modifier.size((fs - 1).dp).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("check", 3.2f), "Terverifikasi", tint = Color.White, modifier = Modifier.size((fs - 5).dp))
-        }
+        if (c.verified) VerifiedBadge((fs + 1).dp)
     }
 }
 
@@ -346,10 +344,10 @@ internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifie
 @Composable
 private fun CommentItem(c: Comment, small: Boolean, replyingHere: Boolean, onReply: () -> Unit, onDelete: () -> Unit, onPhoto: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(c.name, c.avatar, if (small) 28 else 36)
+        Box(Modifier.openAuthor("comment", c.id)) { Avatar(c.name, c.avatar, if (small) 28 else 36) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false))
+                NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false).openAuthor("comment", c.id))
                 Text(ago(c.at), fontSize = 12.sp, color = Nn.Mu)
             }
             // @nama hanya saat membalas sebuah balasan (membalas komentar utama tidak perlu, seperti Instagram)

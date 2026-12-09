@@ -3,6 +3,7 @@ package com.ninonime.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +46,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.ItunesTrack
@@ -100,6 +105,28 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
     }
 }
 
+
+/** Visualizer batang animasi (bukan analisis audio sungguhan): bergerak selama lagu diputar, mengecil saat dijeda. */
+@Composable
+private fun EqualizerBars(active: Boolean, modifier: Modifier = Modifier) {
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+    val t by inf.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing)), label = "eqT")
+    val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(34.dp)) {
+        val n = 28; val gap = 4.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+        for (i in 0 until n) {
+            val k = 1 + (i * 7) % 3                       // 1..3 putaran per siklus supaya ulangannya mulus
+            val ph = (i * 0.173f) % 1f
+            val v = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * k + ph))).toFloat()
+            val h = size.height * (0.1f + 0.9f * v * amp).coerceIn(0.06f, 1f)
+            drawRoundRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2B33D).copy(alpha = .55f)), startY = size.height - h, endY = size.height),
+                androidx.compose.ui.geometry.Offset(i * (bw + gap), size.height - h), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2),
+            )
+        }
+    }
+}
+
 /** Kartu Musik Profil di halaman profil: otomatis diputar berulang (maks 30 dtk) selama halaman terlihat; bisa dijeda. */
 @Composable
 fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
@@ -107,8 +134,9 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
     val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true)
     val playing = rememberIsPlaying(player)
     LaunchedEffect(paused, player) { if (paused) player?.pause() else player?.play() }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(12.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
@@ -121,6 +149,8 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
             if (song.artist.isNotBlank()) Text(song.artist, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         PlayDot(playing && !paused) { paused = !paused }
+    }
+    EqualizerBars(playing && !paused)
     }
 }
 
@@ -276,4 +306,36 @@ private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int) 
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
+}
+
+/** Banner video: diputar berulang tanpa suara selama terlihat; dijeda saat aplikasi ke latar, dilepas saat keluar dari halaman. */
+@OptIn(UnstableApi::class)
+@Composable
+fun BannerVideo(url: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val player = remember(url) {
+        runCatching {
+            ExoPlayer.Builder(ctx).build().apply {
+                setMediaItem(MediaItem.fromUri(url)); volume = 0f; repeatMode = Player.REPEAT_MODE_ONE
+                prepare(); playWhenReady = true
+            }
+        }.getOrNull()
+    }
+    DisposableEffect(player, owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) player?.pause() else if (e == Lifecycle.Event.ON_START) player?.play() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); player?.release() }
+    }
+    if (player == null) return
+    AndroidView(
+        modifier = modifier,
+        factory = { c ->
+            PlayerView(c).apply {
+                useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); this.player = player
+            }
+        },
+        update = { it.player = player },
+    )
 }

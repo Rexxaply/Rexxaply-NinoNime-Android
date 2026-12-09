@@ -335,7 +335,7 @@ internal fun ChatBubble(
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
         ) {
             if (!mine) {
-                if (head) ChatAvatar(m.name, m.avatar, m.level) else Spacer(Modifier.width(chatAvatarSlot(m.level)))
+                if (head) Box(Modifier.openAuthor("chat", m.id)) { ChatAvatar(m.name, m.avatar, m.level) } else Spacer(Modifier.width(chatAvatarSlot(m.level)))
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {

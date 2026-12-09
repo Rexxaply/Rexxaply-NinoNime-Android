@@ -4,6 +4,18 @@
 -- nn-display-name.sql (nn_uname) dan fungsi nn_uavatar / nn_uverified / nn_uusername dari nn-chat.sql & nn-social.sql.
 -- =====================================================================
 
+-- Nama yang ditampilkan di peringkat/profil: nama tampilan NinoNime → nama Ninokuu (kecuali bawaan "Pembaca") → username → 'pengguna'.
+create or replace function public.nn_show_name(p uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce(
+    nullif(btrim((select np.display_name from public.nn_profiles np where np.user_id = p)), ''),
+    (select nullif(btrim(x.name), '') from public.profiles x where x.id = p and lower(btrim(coalesce(x.name, ''))) <> 'pembaca'),
+    (select np.username from public.nn_profiles np where np.user_id = p),
+    (select nullif(btrim(x.name), '') from public.profiles x where x.id = p),
+    'pengguna');
+$$;
+revoke all on function public.nn_show_name(uuid) from public, anon, authenticated;
+
 -- p_period: 'day' (hari ini) | 'week' (minggu ini, mulai Senin) | 'month' (bulan ini) | 'all' (semua waktu).
 -- Hari/minggu/bulan memakai zona Asia/Jakarta dan menjumlah EXP masuk (exp_log.amount > 0) pada rentang itu; 'all' memakai profiles.exp.
 -- Hasil: { items: [{rank, uid, name, username, avatar, verified, role, frame, exp (periode ini), total (semua waktu)}], me: {…rank…} | null }
@@ -34,14 +46,13 @@ begin
            coalesce(p.exp, 0)::bigint as total,
            coalesce(p.role, 'user') as role
     from public.profiles p
-    join public.nn_profiles np on np.user_id = p.id
     left join win w on w.user_id = p.id
     where coalesce(p.role, 'user') <> 'developer'
   ), ranked as (
     select row_number() over (order by b.score desc, b.total desc, b.uid) as rank, b.*
     from base b where b.score > 0
   ), shown as (
-    select r.rank, r.uid, public.nn_uname(r.uid) as name, public.nn_uusername(r.uid) as username, public.nn_uavatar(r.uid) as avatar,
+    select r.rank, r.uid, public.nn_show_name(r.uid) as name, coalesce(public.nn_uusername(r.uid), '') as username, public.nn_uavatar(r.uid) as avatar,
            public.nn_uverified(r.uid) as verified, r.role,
            coalesce((select w2.frame from public.nn_wallet w2 where w2.user_id = r.uid), 'rank') as frame,
            r.score as exp, r.total
