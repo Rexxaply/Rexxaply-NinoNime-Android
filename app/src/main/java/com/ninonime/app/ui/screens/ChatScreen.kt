@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -201,9 +204,13 @@ fun ChatScreen(onBack: () -> Unit) {
     fun indexOf(id: Long) = items.indexOfFirst { it is MsgItem && it.m.id == id }
     fun newIndex() = items.indexOfFirst { it is NewItem }
 
+    // pesan yang baru masuk (setelah daftar awal): muncul dengan animasi, bukan tiba-tiba
+    val fresh = remember { HashSet<Long>() }
     fun merge(new: List<ChatMsg>): List<ChatMsg> {
         val have = msgs.mapTo(HashSet()) { it.id }
         val add = new.filter { it.id !in have }
+        val lastId = msgs.lastOrNull()?.id
+        if (lastId != null) add.filter { it.id > lastId }.forEach { fresh.add(it.id) }
         if (add.isNotEmpty()) { msgs.addAll(add); msgs.sortBy { it.id } }
         return add
     }
@@ -281,6 +288,15 @@ fun ChatScreen(onBack: () -> Unit) {
 
     // tanda online tiap menit (angka cadangan bila presence realtime belum tersambung)
     LaunchedEffect(Unit) { while (true) { delay(60_000); Chat.ping() } }
+    // kabari yang lain bahwa kamu sedang mengetik (berhenti otomatis 4 detik setelah ketikan terakhir / saat kolom kosong)
+    var typingSent by remember { mutableStateOf(false) }
+    LaunchedEffect(input.text) {
+        if (input.text.isBlank()) { if (typingSent) { ChatPresence.setTyping(false); typingSent = false }; return@LaunchedEffect }
+        if (!typingSent) { ChatPresence.setTyping(true, com.ninonime.app.data.Account.displayName, com.ninonime.app.data.Social.myAvatar); typingSent = true }
+        delay(4_000)
+        ChatPresence.setTyping(false); typingSent = false
+    }
+    DisposableEffect(Unit) { onDispose { ChatPresence.setTyping(false) } }
     // jumlah online realtime: sesi presence dijalankan di level aplikasi (App di MainActivity); layar ini hanya menampilkan Chat.online
 
     // gulir ke atas → muat pesan lama (daftar terbalik: ujung atas = indeks terakhir)
@@ -380,7 +396,15 @@ fun ChatScreen(onBack: () -> Unit) {
                             is NewItem -> UnreadDivider(unreadAtOpen)
                             is MsgItem -> {
                                 val m = row.m
-                                ChatBubble(
+                                val prog = remember(m.id) { androidx.compose.animation.core.Animatable(if (m.id in fresh) 0f else 1f) }
+                                LaunchedEffect(m.id) {
+                                    if (prog.value < 1f) { prog.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)); fresh.remove(m.id) }
+                                }
+                                Box(Modifier.animateItem(fadeInSpec = null).graphicsLayer {
+                                    val p = prog.value
+                                    alpha = p; translationY = (1f - p) * 36.dp.toPx(); scaleX = .94f + .06f * p; scaleY = .94f + .06f * p
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine) 1f else 0f, 1f)
+                                }) { ChatBubble(
                                     m, row.head, me, picked == m.id, flash == m.id,
                                     onTap = { picked = if (picked == m.id) null else m.id },
                                     onSticker = { picked = null; stickerOpt = m.sticker },
@@ -404,7 +428,7 @@ fun ChatScreen(onBack: () -> Unit) {
                                         runCatching { focus.requestFocus() }
                                     },
                                     onTag = { t -> openAnime(Anime(id = t.id, title = t.title), "rel") },
-                                )
+                                ) }
                             }
                         }
                     }
@@ -436,6 +460,8 @@ fun ChatScreen(onBack: () -> Unit) {
             }
         }
 
+        TypingBar(Chat.typers)
+
         // ---- saran @username / #anime ----
         val token = remember(input, tags.toList()) { tokenAt(input, tags) }
         var users by remember { mutableStateOf<List<UserHit>>(emptyList()) }
@@ -443,7 +469,14 @@ fun ChatScreen(onBack: () -> Unit) {
         LaunchedEffect(token?.kind, token?.query) {
             users = emptyList(); animes = emptyList()
             val t = token ?: return@LaunchedEffect
-            if (t.kind == '@') { delay(200); users = runCatching { Chat.suggest(t.query) }.getOrDefault(emptyList()) }
+            if (t.kind == '@') {
+                delay(200)
+                val found = runCatching { Chat.suggest(t.query) }.getOrDefault(emptyList())
+                // NinoBot bukan akun biasa (tidak ada di daftar username), jadi ditawarkan dari sini
+                val q = t.query.trim().lowercase()
+                users = if ("ninobot".startsWith(q) && found.none { it.username.equals("NinoBot", true) })
+                    listOf(UserHit("NinoBot", "NinoBot · asisten anime", "", true, 0L, "user")) + found else found
+            }
             else if (t.kind == '#' && t.query.trim().length >= 2) {
                 delay(450)
                 animes = runCatching {
@@ -565,4 +598,44 @@ private fun SuggestRow(onClick: () -> Unit, content: @Composable RowScope.() -> 
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) { content() }
+}
+
+/** "[foto][foto] typing…": foto bertambah (membal masuk) tiap ada yang ikut mengetik; titik bergantian naik-turun. */
+@Composable
+private fun TypingBar(typers: List<com.ninonime.app.data.PresenceBook.Typer>) {
+    var shown by remember { mutableStateOf(typers) }
+    if (typers.isNotEmpty()) shown = typers
+    androidx.compose.animation.AnimatedVisibility(
+        visible = typers.isNotEmpty(),
+        enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+        exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                for (t in shown.take(4)) androidx.compose.runtime.key(t.key) { TypingAvatar(t) }
+            }
+            if (shown.size > 4) Text("+${shown.size - 4}", fontSize = 11.sp, color = Nn.Mu, modifier = Modifier.padding(start = 10.dp))
+            Spacer(Modifier.width(8.dp))
+            var phase by remember { mutableStateOf(0) }
+            LaunchedEffect(Unit) { while (true) { delay(260); phase = (phase + 1) % 4 } }
+            Text("typing", fontSize = 12.sp, color = Nn.Mu, fontWeight = FontWeight.SemiBold)
+            for (i in 0..2) {
+                val up by androidx.compose.animation.core.animateDpAsState(if (phase == i + 1) (-3).dp else 0.dp, androidx.compose.animation.core.tween(180), label = "dot")
+                Text(".", fontSize = 14.sp, color = Nn.Mu, fontWeight = FontWeight.ExtraBold, modifier = Modifier.offset(y = up))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingAvatar(t: com.ninonime.app.data.PresenceBook.Typer) {
+    val sc = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { sc.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 420f)) }
+    Box(
+        Modifier.size(24.dp).graphicsLayer { scaleX = sc.value; scaleY = sc.value }.clip(CircleShape).background(Nn.S2).border(1.5.dp, Nn.Bg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (t.avatar.isNotBlank()) coil.compose.AsyncImage(t.avatar, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text(t.name.trim().take(1).uppercase().ifEmpty { "?" }, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+    }
 }

@@ -1,6 +1,7 @@
 package com.ninonime.app.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.BuildConfig
@@ -50,6 +51,11 @@ object Chat {
     var online by mutableIntStateOf(0)
         private set
     @Volatile private var presenceLive = false
+
+    /** Pengguna lain yang sedang mengetik di Chat Publik (dari presence realtime). */
+    var typers by mutableStateOf<List<PresenceBook.Typer>>(emptyList())
+        private set
+    fun setTypers(l: List<PresenceBook.Typer>) { if (typers != l) typers = l }
 
     /** Angka dari Realtime Presence ([ChatPresence]); null = presence tidak tersambung → kembali memakai angka RPC (ping tiap menit). */
     fun setOnlineLive(n: Int?) { if (n == null) { presenceLive = false } else { presenceLive = true; if (online != n) online = n } }

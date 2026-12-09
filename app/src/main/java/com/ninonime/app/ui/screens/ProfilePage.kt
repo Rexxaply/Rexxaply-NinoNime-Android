@@ -170,7 +170,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(340.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.62f to Color(0x22000000), 0.85f to Nn.Bg.copy(alpha = .75f), 1f to Nn.Bg)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.55f to Nn.Bg.copy(alpha = .10f), 0.72f to Nn.Bg.copy(alpha = .35f), 0.88f to Nn.Bg.copy(alpha = .75f), 1f to Nn.Bg)))
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                         Icon(NnIcons.get("back", 2.2f), "Kembali", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -182,7 +182,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     )
                 }
                 // avatar di dasar banner (sampai garis bawah banner)
-                Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 14.dp)) {
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 12.dp)) {
                     FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 88.dp)
                     Text(
                         "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
@@ -190,15 +190,14 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     )
                 }
             }
-            Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (me.verified) VerifiedBadge(20.dp)
                         if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
-                        Spacer(Modifier.weight(1f))
-                        RankPill(lvi.rank, lvi.color)
+                        RankPill(lvi.rank, lvi.color, Modifier.height(26.dp))
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
@@ -436,9 +435,11 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 8 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
                     FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 56.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
-                        SmallBtn("Bingkai", busy == null) { sub = "frame" }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
+                            SmallBtn("Bingkai", busy == null) { sub = "frame" }
+                        }
                         SmallBtn("Tampilan chat", busy == null) { sub = "style" }
                     }
                 }

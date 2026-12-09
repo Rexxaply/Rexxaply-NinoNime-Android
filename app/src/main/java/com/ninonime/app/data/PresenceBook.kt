@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -26,10 +27,18 @@ class PresenceBook(private val joinRef: String = "1") {
         data class Beat(val ref: Int) : Ev
     }
 
+    /** Pengguna yang sedang mengetik (dari data presence): [key] = kunci presence, [avatar] = alamat foto (boleh kosong). */
+    data class Typer(val key: String, val name: String, val avatar: String)
+
     private val refs = HashMap<String, MutableSet<String>>()
+    private val info = HashMap<String, HashMap<String, Typer?>>()
     val count get() = refs.size
 
-    fun reset() { refs.clear() }
+    fun reset() { refs.clear(); info.clear() }
+
+    /** Yang sedang mengetik selain diri sendiri ([self]), urut kunci supaya tetap. */
+    fun typers(self: String): List<Typer> =
+        info.entries.filter { it.key != self }.sortedBy { it.key }.mapNotNull { e -> e.value.values.firstOrNull { it != null } }
 
     fun handle(text: String): Ev {
         val o = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return Ev.None
@@ -42,7 +51,7 @@ class PresenceBook(private val joinRef: String = "1") {
                 else if ((payload?.get("status") as? JsonPrimitive)?.contentOrNull == "ok") Ev.Joined else Ev.Dead
             }
             "presence_state" -> {
-                refs.clear()
+                refs.clear(); info.clear()
                 payload?.forEach { (k, v) -> addMetas(k, v) }
                 Ev.Count(count)
             }
@@ -63,13 +72,22 @@ class PresenceBook(private val joinRef: String = "1") {
     private fun addMetas(key: String, v: Any?) {
         val r = metaRefs(v).ifEmpty { listOf("-") }
         refs.getOrPut(key) { HashSet() }.addAll(r)
+        val metas = (v as? JsonObject)?.get("metas") as? JsonArray
+        val m = info.getOrPut(key) { HashMap() }
+        if (metas.isNullOrEmpty()) m["-"] = null
+        else for (x in metas) {
+            val o = x as? JsonObject ?: continue
+            val ref = (o["phx_ref"] as? JsonPrimitive)?.contentOrNull ?: "-"
+            val typing = (o["typing"] as? JsonPrimitive)?.booleanOrNull == true
+            m[ref] = if (typing) Typer(key, (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().take(30), (o["avatar"] as? JsonPrimitive)?.contentOrNull.orEmpty()) else null
+        }
     }
 
     private fun removeMetas(key: String, v: Any?) {
         val set = refs[key] ?: return
         val r = metaRefs(v)
-        if (r.isEmpty()) set.clear() else set.removeAll(r.toSet())
-        if (set.isEmpty()) refs.remove(key)
+        if (r.isEmpty()) { set.clear(); info[key]?.clear() } else { set.removeAll(r.toSet()); r.forEach { info[key]?.remove(it) } }
+        if (set.isEmpty()) { refs.remove(key); info.remove(key) }
     }
 
     companion object {
@@ -88,9 +106,12 @@ class PresenceBook(private val joinRef: String = "1") {
             put("access_token", token)
         }, ref, ref)
 
-        fun track(topic: String, ref: String, onlineAt: String) = msg(topic, "presence", buildJsonObject {
+        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "") = msg(topic, "presence", buildJsonObject {
             put("type", "presence"); put("event", "track")
-            put("payload", buildJsonObject { put("online_at", onlineAt) })
+            put("payload", buildJsonObject {
+                put("online_at", onlineAt)
+                if (typing) { put("typing", true); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
+            })
         }, ref)
 
         fun untrack(topic: String, ref: String) = msg(topic, "presence", buildJsonObject { put("type", "presence"); put("event", "untrack") }, ref)

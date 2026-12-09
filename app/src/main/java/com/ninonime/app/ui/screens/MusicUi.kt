@@ -66,13 +66,20 @@ import kotlinx.coroutines.launch
 
 /** Pemutar sebuah klip: dari [startMs] sampai maks 30 dtk, diulang terus. Dilepas saat keluar dari layar, dijeda saat aplikasi ke latar. */
 @Composable
-private fun rememberClipPlayer(url: String?, startMs: Int, autoPlay: Boolean, loop: Boolean): ExoPlayer? {
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun rememberClipPlayer(url: String?, startMs: Int, autoPlay: Boolean, loop: Boolean, tap: com.ninonime.app.data.SpectrumTap? = null): ExoPlayer? {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val player = remember(url, startMs) {
         if (url.isNullOrBlank()) null else runCatching {
             val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs.toLong()).setEndPositionMs(startMs + ProfileMusic.CLIP_MS.toLong()).build()
-            ExoPlayer.Builder(ctx).build().apply {
+            val builder = if (tap == null) ExoPlayer.Builder(ctx) else ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+                override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(androidx.media3.exoplayer.audio.TeeAudioProcessor(tap.sink))).build()
+            })
+            builder.build().apply {
                 setMediaItem(MediaItem.Builder().setUri(url).setClippingConfiguration(clip).build())
                 repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 prepare(); playWhenReady = autoPlay
@@ -106,19 +113,31 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
 }
 
 
-/** Visualizer batang animasi (bukan analisis audio sungguhan): bergerak selama lagu diputar, mengecil saat dijeda. */
+/**
+ * Visualizer batang: mengikuti spektrum lagu yang benar-benar diputar ([tap], FFT dari PCM). Bila data belum mengalir (mis. format audio tidak didukung)
+ * kembali ke gerak tiruan. Mengecil saat dijeda.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun EqualizerBars(active: Boolean, modifier: Modifier = Modifier) {
-    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
-    val t by inf.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing)), label = "eqT")
+private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
+    var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
+    val disp = remember { FloatArray(com.ninonime.app.data.SpectrumTap.BANDS) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(34.dp)) {
-        val n = 28; val gap = 4.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+        val t = ((frame / 1e9f) / 2.4f) % 1f
+        val n = com.ninonime.app.data.SpectrumTap.BANDS; val gap = 4.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+        val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
+        val src = tap?.bands
         for (i in 0 until n) {
-            val k = 1 + (i * 7) % 3                       // 1..3 putaran per siklus supaya ulangannya mulus
-            val ph = (i * 0.173f) % 1f
-            val v = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * k + ph))).toFloat()
-            val h = size.height * (0.1f + 0.9f * v * amp).coerceIn(0.06f, 1f)
+            val target = when {
+                live && src != null -> src[i]
+                active -> 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * (1 + (i * 7) % 3) + (i * 0.173f) % 1f))).toFloat()
+                else -> 0f
+            }
+            // naik cepat, turun pelan: gerak terasa mengikuti ketukan
+            disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.65f else 0.16f)
+            val h = size.height * (0.08f + 0.92f * disp[i] * (if (live) 1f else amp)).coerceIn(0.06f, 1f)
             drawRoundRect(
                 androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2B33D).copy(alpha = .55f)), startY = size.height - h, endY = size.height),
                 androidx.compose.ui.geometry.Offset(i * (bw + gap), size.height - h), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2),
@@ -128,10 +147,12 @@ private fun EqualizerBars(active: Boolean, modifier: Modifier = Modifier) {
 }
 
 /** Kartu Musik Profil di halaman profil: otomatis diputar berulang (maks 30 dtk) selama halaman terlihat; bisa dijeda. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
     var paused by remember(song.url) { mutableStateOf(false) }
-    val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true)
+    val tap = remember(song.url) { com.ninonime.app.data.SpectrumTap() }
+    val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true, tap = tap)
     val playing = rememberIsPlaying(player)
     LaunchedEffect(paused, player) { if (paused) player?.pause() else player?.play() }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,7 +171,7 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
         }
         PlayDot(playing && !paused) { paused = !paused }
     }
-    EqualizerBars(playing && !paused)
+    EqualizerBars(playing && !paused, tap)
     }
 }
 
@@ -331,10 +352,8 @@ fun BannerVideo(url: String, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { c ->
-            PlayerView(c).apply {
-                useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); this.player = player
-            }
+            // TextureView (bukan SurfaceView) supaya gradasi/overlay Compose menyatu mulus dengan video
+            (android.view.LayoutInflater.from(c).inflate(com.ninonime.app.R.layout.nn_banner_player, null) as PlayerView).apply { this.player = player }
         },
         update = { it.player = player },
     )

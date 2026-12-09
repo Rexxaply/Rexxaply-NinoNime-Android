@@ -14,6 +14,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -323,8 +324,8 @@ fun App() {
                 t.route,
                 // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
                 enterTransition = { if (isTab(initialState.destination.route)) fadeIn(tween(TAB_IN, easing = LinearEasing)) else fadeIn() },
-                exitTransition = { when { isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
-                popEnterTransition = { when { isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
+                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
+                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
                 popExitTransition = { if (isTab(targetState.destination.route)) fadeOut(tween(TAB_OUT, easing = LinearEasing)) else fadeOut() },
             ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
@@ -347,8 +348,10 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "chat",
+                // hanya bergerak saat masuk dari Beranda dan saat keluar ke Beranda; ketika profil/halaman lain dibuka di atasnya, chat diam
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { ChatScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "discuss",
@@ -375,9 +378,10 @@ fun App() {
             ) { com.ninonime.app.ui.screens.LeaderScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "profile/{uid}", arguments = listOf(navArgument("uid") { type = NavType.StringType }),
-                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
-                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
-                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+                // hanya panel profil yang bergerak (geser dari/ke kanan); halaman di bawahnya diam
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { e ->
                 // "me" = profil sendiri; selain itu uid pengguna (profil publik). Membuka uid sendiri juga ditampilkan sebagai profil sendiri.
                 val id = e.arguments?.getString("uid")?.takeIf { it != "me" && it != com.ninonime.app.data.Supa.session?.userId }
@@ -385,9 +389,9 @@ fun App() {
             }
             composable(
                 "profile-edit",
-                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
-                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
-                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { com.ninonime.app.ui.screens.EditProfileScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
@@ -481,6 +485,9 @@ private const val PAGE_MS = 440
 private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
+/** Layar di bawah halaman yang meluncur di atasnya: tetap tampil (tanpa berubah) selama geser berlangsung, lalu dilepas. */
+private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
+private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
