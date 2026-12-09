@@ -212,7 +212,7 @@ fun MusicPickerScreen(current: ProfileSong?, onBack: () -> Unit, onChanged: () -
         }
         Spacer(Modifier.height(14.dp))
         if (tab == 0) ItunesTab(busy) { t -> run("Lagu profil disimpan") { ProfileMusic.setItunes(t, current?.artwork) } }
-        else UploadTab(busy) { a, title, artist, start, cover -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start, cover, current) } }
+        else UploadTab(busy, current?.url) { a, title, artist, start, cover -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start, cover, current) } }
         if (current != null && !current.url.contains("apple.com") && !current.url.contains("mzstatic")) {
             Spacer(Modifier.height(18.dp))
             SongStartEditor(current, busy) { st -> run("Bagian lagu disimpan") { ProfileMusic.setStart(current, st) } }
@@ -315,7 +315,7 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
 }
 
 @Composable
-private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int, Uri?) -> Unit) {
+private fun UploadTab(busy: Boolean, savedUrl: String?, onSave: (PickedAudio, String, String, Int, Uri?) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf<PickedAudio?>(null) }
@@ -326,6 +326,8 @@ private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int, 
     var artist by remember { mutableStateOf("") }
     var cover by remember { mutableStateOf<Uri?>(null) }
     val coverPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri != null) cover = uri }
+    // setelah lagu tersimpan (alamat lagu profil berubah), kosongkan formulir: lagu, judul, artis dan foto pindah ke kotak "Atur bagian lagu" & "Foto single" di bawah
+    LaunchedEffect(savedUrl) { if (picked != null) { picked = null; cover = null; title = ""; artist = ""; start = 0f; committed = 0 } }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         checking = true
