@@ -143,7 +143,7 @@ private fun StatCell(icon: String, tint: Color, value: String, label: String, mo
             Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
             Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
-        Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -225,16 +225,16 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         val frame = if (me.mine) Wallet.frame else me.frame
         val lvi = Level.of(me.exp, me.role)
         val prog = Level.progress(me.exp, me.role)
-        // tablet: blok nama/bio/statistik naik menimpa dasar banner (lebih sedikit area hitam, banner lebih banyak terlihat)
+        // blok nama/bio/statistik naik menimpa dasar banner (tablet 100dp, HP 72dp sampai baris username) (lebih sedikit area hitam, banner lebih banyak terlihat)
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-        val pull = 100.dp
+        val pull = if (wide) 100.dp else 72.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // banner + tombol
             Box(Modifier.fillMaxWidth().height(if (wide) 480.dp else 340.dp).zIndex(1f).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(if (wide) Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.62f to Nn.Bg.copy(alpha = .05f), 0.78f to Nn.Bg.copy(alpha = .40f), 0.92f to Nn.Bg.copy(alpha = .78f), 1f to Nn.Bg)
-                    else Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.6f to Nn.Bg.copy(alpha = .08f), 0.76f to Nn.Bg.copy(alpha = .38f), 0.9f to Nn.Bg.copy(alpha = .78f), 1f to Nn.Bg)))
+                    else Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.5f to Nn.Bg.copy(alpha = .05f), 0.68f to Nn.Bg.copy(alpha = .30f), 0.84f to Nn.Bg.copy(alpha = .66f), 0.95f to Nn.Bg.copy(alpha = .90f), 1f to Nn.Bg)))
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                         Icon(NnIcons.get("back", 2.2f), "Kembali", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -246,7 +246,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     )
                 }
                 // avatar di dasar banner (sampai garis bawah banner)
-                Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = if (wide) 12.dp - pull else 12.dp)) {
+                Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 12.dp - pull)) {
                     FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 88.dp)
                     Text(
                         "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
@@ -254,10 +254,10 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     )
                 }
             }
-            Column(Modifier.then(if (wide) Modifier.zIndex(2f).layout { m, c ->
+            Column(Modifier.zIndex(2f).layout { m, c ->
                 val pl = m.measure(c); val up = pull.roundToPx()
                 layout(pl.width, (pl.height - up).coerceAtLeast(0)) { pl.placeRelative(0, -up) }
-            } else Modifier).padding(horizontal = 20.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            }.padding(horizontal = 20.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -296,7 +296,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
                     StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI", Modifier.weight(1f))
+                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "USIA AKUN", Modifier.weight(1.25f))
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {
