@@ -1,8 +1,10 @@
+Baru: sumber NinoNime HD untuk Drama & Film, dengan pilihan resolusi hingga 1080p dan subtitle
+Baru: server utama Drama & Film tampil lebih dulu, sementara NinoNime HD dimuat di latar belakang
 Baru: durasi maksimal Clip naik menjadi 90 detik, dengan pilihan cepat 90 dtk
-Perbaikan: pemutaran Drama & Film kembali berjalan normal setelah pembaruan pada layanan sumber
-Perbaikan: pesan gagal putar lebih jelas dan episode tidak lagi terkunci sementara akibat gangguan singkat
-Perbaikan: pilihan pemutar Anime & Donghua lebih ringkas, dengan nama NinoNime 1 dan NinoNime 2
 Baru: pilihan NinoNime VIP HD dan NinoNime VIP x265 untuk Anime
 Baru: pilihan NinoNime Lokalan sebagai cadangan untuk Anime
+Perbaikan: pemutaran Drama & Film lebih stabil melalui pemilihan host tercepat dan server cadangan
+Perbaikan: kegagalan memuat subtitle tidak lagi menghentikan video yang sedang diputar
+Perbaikan: pilihan pemutar Anime & Donghua lebih ringkas, dengan nama NinoNime 1 dan NinoNime 2
 Perbaikan: pilihan NinoNime VIP kini muncul juga pada judul yang ditulis singkat
 Perbaikan: judul yang sama tidak lagi tampil dua kali di hasil pencarian Anime
