@@ -129,6 +129,13 @@ internal object DramaFetch {
     }
 
     /**
+     * Slug judul bergenre animasi di negara [country] ("JP"/"KR"), satu halaman 36 judul dari `/api/browse?genre=animation&country=`.
+     * Kartu IDLIX tidak membawa genre, jadi daftar inilah yang dipakai membuang anime dari rak Top Drama ([DramaAnimeSet]).
+     */
+    suspend fun animeSlugs(country: String, page: Int): List<String> =
+        DramaParse.slugs(get("/api/browse?page=${page.coerceAtLeast(1)}&limit=36&sort=popular&genre=animation&country=$country"))
+
+    /**
      * Mentah daftar genre untuk "Genre Pilihan" di Hub Drama. Satu permintaan; hasilnya di-cache selama sesi oleh UI.
      * @return teks mentah halaman/respons yang memuat genre (mis. menu genre di beranda sumber); penguraian di [DramaParse.genres].
      * @throws com.ninonime.app.data.ApiError bila gagal; [DramaSource.genres] lalu memakai daftar bawaan `GenreLogic.DRAMA`.

@@ -121,6 +121,8 @@ import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -206,13 +208,17 @@ fun LazyListScope.homeSections() {
  * Muat isi rak di belakang layar (satu per satu, setelah bagian atas tampil) supaya saat digulir ke bawah isinya sudah siap,
  * tanpa membuat & menggambar raknya lebih awal.
  */
-suspend fun prefetchShelves() {
-    delay(1200)
-    for (kind in listOf("anime", "donghua", "end", "movie") + if (com.ninonime.app.data.source.drama.DramaSource.visible) listOf("drama") else emptyList()) {
-        if (HomeStore.shelf[kind] != null) continue
-        runCatching { com.ninonime.app.data.source.SourceRegistry.shelf(kind) }.onSuccess { if (HomeStore.shelf[kind] == null) HomeStore.shelf[kind] = it }
-    }
+suspend fun prefetchShelves() = kotlinx.coroutines.coroutineScope {
+    // semua rak paralel & langsung (tanpa jeda); rak yang masih salinan lokal disegarkan juga. Satu pemuatan per rak ([ShelfLoader]).
+    val kinds = listOf("drama", "anime", "donghua", "end", "movie").filter { it != "drama" || com.ninonime.app.data.source.drama.DramaSource.visible }
+    kinds.filter { HomeStore.shelf[it] == null || it in HomeStore.stale }.map { k ->
+        async { com.ninonime.app.data.ShelfLoader.refresh(k); shelfTick.value++ }
+    }.awaitAll()
+    Unit
 }
+
+/** Naik tiap kali satu rak Beranda selesai disegarkan di belakang layar, supaya [ShelfSection] yang sudah tampil memakai isi barunya. */
+private val shelfTick = mutableStateOf(0)
 
 /** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
 @Composable
@@ -731,10 +737,14 @@ private fun ShelfSection(kind: String) {
     var failed by remember { mutableStateOf(false) }
     var kick by remember { mutableStateOf(0) }
     LaunchedEffect(kick) {
-        if (items == null) runCatching {
-            com.ninonime.app.data.source.SourceRegistry.shelf(if (kind == "movie" || kind == "end" || kind == "anime" || kind == "drama") kind else "donghua")
-        }.onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
+        if (items == null) {
+            com.ninonime.app.data.ShelfLoader.refresh(if (kind == "movie" || kind == "end" || kind == "anime" || kind == "drama") kind else "donghua")
+            val got = HomeStore.shelf[kind]
+            if (got != null) items = got else failed = true
+        }
     }
+    val tick = shelfTick.value
+    LaunchedEffect(tick) { HomeStore.shelf[kind]?.let { if (it !== items) items = it } }
     val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; "drama" -> "Drama & Film"; else -> "Donghua" }
     val sub = when (kind) {
         "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"

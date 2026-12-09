@@ -130,6 +130,9 @@ internal object DramaParse {
         ((root["data"] as? JsonArray) ?: (root["results"] as? JsonArray) ?: (root["items"] as? JsonArray))
             ?.mapNotNull { it as? JsonObject }.orEmpty()
 
+    /** Slug semua kartu di respons daftar `/api/browse` (`data[].slug`); dipakai membuat daftar anime IDLIX untuk dibuang dari rak Top. */
+    fun slugs(raw: String): List<String> = parseObj(raw)?.let { items(it) }.orEmpty().mapNotNull { it.str("slug") }
+
     private fun hasNext(root: JsonObject, got: Int): Boolean {
         val pagination = root["pagination"] as? JsonObject
         if (pagination != null) {

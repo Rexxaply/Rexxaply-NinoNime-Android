@@ -86,13 +86,25 @@ fun epAirTime(a: Anime, k: Int, aired: String?): Long? = epAirMs(a, k) ?: aired?
 /** Ingatan Beranda: posisi carousel Hot 10 (selama aplikasi hidup), daftar Hot 10, dan pilihan tampilan/urutan Musim ini (disimpan di HP). */
 object HomeStore {
     private var sp: SharedPreferences? = null
-    fun init(ctx: Context) { if (sp == null) sp = ctx.getSharedPreferences("ninonime_ui", Context.MODE_PRIVATE) }
+    @Volatile var appCtx: Context? = null
+    /** Rak Beranda yang isinya masih salinan lokal ([ShelfSnapshot]) dan perlu disegarkan di belakang layar. */
+    val stale: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    fun init(ctx: Context) {
+        if (sp == null) {
+            sp = ctx.getSharedPreferences("ninonime_ui", Context.MODE_PRIVATE)
+            appCtx = ctx.applicationContext
+            // salinan lokal rak Beranda: langsung tampil saat dibuka, disegarkan sesudahnya (ShelfLoader)
+            for (k in listOf("anime", "donghua", "end", "movie", "drama")) {
+                if (shelf[k] == null) ShelfSnapshot.load(ctx, k)?.let { shelf[k] = it; stale += k }
+            }
+        }
+    }
 
     /** Halaman carousel Hot 10 yang terakhir berhenti; -1 = belum ada (mulai dari #1). Hanya di memori: aplikasi dibuka ulang → #1. */
     @Volatile var hotPage: Int = -1
     @Volatile var hot: List<Anime>? = null
     /** Rak Tamat / Movie: isi & posisi geser terakhir (selama aplikasi hidup). */
-    val shelf = HashMap<String, List<Anime>>()
+    val shelf = java.util.concurrent.ConcurrentHashMap<String, List<Anime>>()
     val shelfPage = HashMap<String, Int>()
 
     /** Daftar "Musim ini" yang sudah dimuat + halaman berikutnya + posisi gulir Beranda: bertahan selama proses hidup, jadi kembali dari tab lain tidak mengulang dari atas. */
