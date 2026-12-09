@@ -169,11 +169,13 @@ fun TopLeaderSection() {
     LaunchedEffect(Account.profile != null) { Leader.load(period, limit = 3) }
     val board = Leader.boards[period]
     val shape = RoundedCornerShape(22.dp)
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     Row(
         Modifier.fillMaxWidth().height(164.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (wide) Arrangement.spacedBy(56.dp, Alignment.CenterHorizontally) else Arrangement.Start,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(if (wide) Modifier else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 period.tag, color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 9.dp, vertical = 3.dp),

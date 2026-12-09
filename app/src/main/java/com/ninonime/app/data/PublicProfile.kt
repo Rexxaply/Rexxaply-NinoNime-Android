@@ -18,6 +18,9 @@ import java.io.ByteArrayOutputStream
 data class WatchItem(val animeId: Long, val category: String, val sourceId: String, val sourceKey: String, val title: String, val cover: String,
                      val episode: Int, val posMs: Long, val durMs: Long, val atMs: Long)
 
+data class LikedAnime(val animeId: Long, val title: String, val eps: Int)
+data class Activity(val liked: Int, val comments: Int, val replies: Int, val chats: Int, val likedList: List<LikedAnime>)
+
 data class UserComment(val id: Long, val body: String, val createdAt: String, val animeId: Long, val episode: Int)
 
 data class PublicProfile(
@@ -49,6 +52,16 @@ object PublicProfiles {
             streak = (o["streak"] as? JsonPrimitive)?.intOrNull, joined = o.str("joined").orEmpty().take(10),
             last = (o["last"] as? JsonObject)?.let(::watch), song = song,
         )
+    }
+
+    /** Ringkasan aktivitas untuk tab Overview (supabase/nn-profile-activity.sql). */
+    suspend fun activity(uid: String): Activity {
+        val o = Supa.rpc("nn_profile_activity", buildJsonObject { put("p_user", uid) }) as? JsonObject
+        if (o == null || !o.bool("ok")) throw ApiError(o?.str("error") ?: "Aktivitas tidak bisa dimuat.")
+        fun n(k: String) = (o[k] as? JsonPrimitive)?.intOrNull ?: 0
+        val list = (o["liked_list"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { x ->
+            LikedAnime((x["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, x.str("title").orEmpty(), (x["eps"] as? JsonPrimitive)?.intOrNull ?: 0) } }.orEmpty()
+        return Activity(n("liked"), n("comments"), n("replies"), n("chats"), list)
     }
 
     suspend fun comments(uid: String): List<UserComment> =

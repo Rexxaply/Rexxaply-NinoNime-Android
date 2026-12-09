@@ -54,7 +54,10 @@ object ChatPresence {
     @Volatile private var myName = ""
     @Volatile private var myAvatar = ""
 
-    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar)
+    /** Id sesi aplikasi ini: yang mengetik di perangkat lain milik akun yang sama tetap terlihat, hanya diri sendiri yang disembunyikan. */
+    private val sid: String = UUID.randomUUID().toString().take(12)
+
+    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid)
 
     /** Kabari pengguna lain bahwa kamu sedang/berhenti mengetik (hanya bila sudah masuk). Dikirim sebagai pembaruan presence (kecil). */
     fun setTyping(on: Boolean, name: String = "", avatar: String = "") {
@@ -97,7 +100,7 @@ object ChatPresence {
                         joined.set(true)
                         webSocket.send(trackMsg(refN.incrementAndGet()))
                     }
-                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(key)) }      // diri sendiri sudah pasti hadir
+                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(sid)) }      // diri sendiri sudah pasti hadir
                     is PresenceBook.Ev.Beat -> lastAck.set(ev.ref)
                     PresenceBook.Ev.Dead -> { webSocket.cancel(); closed.complete(Unit) }
                     PresenceBook.Ev.None -> {}

@@ -28,7 +28,7 @@ class PresenceBook(private val joinRef: String = "1") {
     }
 
     /** Pengguna yang sedang mengetik (dari data presence): [key] = kunci presence, [avatar] = alamat foto (boleh kosong). */
-    data class Typer(val key: String, val name: String, val avatar: String)
+    data class Typer(val key: String, val name: String, val avatar: String, val sid: String = "")
 
     private val refs = HashMap<String, MutableSet<String>>()
     private val info = HashMap<String, HashMap<String, Typer?>>()
@@ -37,8 +37,8 @@ class PresenceBook(private val joinRef: String = "1") {
     fun reset() { refs.clear(); info.clear() }
 
     /** Yang sedang mengetik selain diri sendiri ([self]), urut kunci supaya tetap. */
-    fun typers(self: String): List<Typer> =
-        info.entries.filter { it.key != self }.sortedBy { it.key }.mapNotNull { e -> e.value.values.firstOrNull { it != null } }
+    fun typers(selfSid: String): List<Typer> =
+        info.entries.sortedBy { it.key }.mapNotNull { e -> e.value.values.firstOrNull { it != null && it.sid != selfSid } }
 
     fun handle(text: String): Ev {
         val o = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return Ev.None
@@ -79,7 +79,7 @@ class PresenceBook(private val joinRef: String = "1") {
             val o = x as? JsonObject ?: continue
             val ref = (o["phx_ref"] as? JsonPrimitive)?.contentOrNull ?: "-"
             val typing = (o["typing"] as? JsonPrimitive)?.booleanOrNull == true
-            m[ref] = if (typing) Typer(key, (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().take(30), (o["avatar"] as? JsonPrimitive)?.contentOrNull.orEmpty()) else null
+            m[ref] = if (typing) Typer(key, (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().take(30), (o["avatar"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["sid"] as? JsonPrimitive)?.contentOrNull.orEmpty()) else null
         }
     }
 
@@ -106,11 +106,11 @@ class PresenceBook(private val joinRef: String = "1") {
             put("access_token", token)
         }, ref, ref)
 
-        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "") = msg(topic, "presence", buildJsonObject {
+        fun track(topic: String, ref: String, onlineAt: String, typing: Boolean = false, name: String = "", avatar: String = "", sid: String = "") = msg(topic, "presence", buildJsonObject {
             put("type", "presence"); put("event", "track")
             put("payload", buildJsonObject {
                 put("online_at", onlineAt)
-                if (typing) { put("typing", true); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
+                if (typing) { put("typing", true); put("sid", sid.take(40)); put("name", name.take(30)); if (avatar.length <= 300) put("avatar", avatar) }
             })
         }, ref)
 

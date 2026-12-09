@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +114,36 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Baris aktivitas: ikon kotak ungu, label, angka, dan panah bila bisa dibuka. */
+@Composable
+private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = false, open: Boolean = false, onClick: (() -> Unit)? = null) {
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, androidx.compose.animation.core.tween(200), label = "rot")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S2.copy(alpha = .55f))
+            .then(if (onClick != null && chevron) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFFA78BFA)))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(NnIcons.get(icon, 2f), null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        Text(label, color = Nn.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(fmtExp(count.toLong()), color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        if (chevron) Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rot })
+    }
+}
+
+@Composable
+private fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(value, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+        Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+    }
+}
+
 @Composable
 private fun WatchRow(w: WatchItem) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,6 +172,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
     var tab by remember(uid) { mutableIntStateOf(0) }
     var comments by remember(uid) { mutableStateOf<List<UserComment>?>(null) }
     var recent by remember(uid) { mutableStateOf<List<WatchItem>?>(null) }
+    var activity by remember(uid) { mutableStateOf<com.ninonime.app.data.Activity?>(null) }
+    var actErr by remember(uid) { mutableStateOf(false) }
     // kembali dari Edit Profil → data dimuat ulang (LaunchedEffect berjalan lagi saat layar dibuat ulang)
     LaunchedEffect(uid) {
         try { p = PublicProfiles.load(uid) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -148,6 +182,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
     val me = p
     LaunchedEffect(me?.uid, tab) {
         val id = me?.uid ?: return@LaunchedEffect
+        if (tab == 0 && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
         if (tab == 1 && comments == null) comments = runCatching { PublicProfiles.comments(id) }.getOrDefault(emptyList())
         if (tab == 2 && recent == null) recent = runCatching { PublicProfiles.recent(id) }.getOrDefault(emptyList())
     }
@@ -167,7 +202,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         val prog = Level.progress(me.exp, me.role)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // banner + tombol
-            Box(Modifier.fillMaxWidth().height(340.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+            Box(Modifier.fillMaxWidth().height(340.dp).clipToBounds().background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.55f to Nn.Bg.copy(alpha = .10f), 0.72f to Nn.Bg.copy(alpha = .35f), 0.88f to Nn.Bg.copy(alpha = .75f), 1f to Nn.Bg)))
@@ -186,7 +221,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 88.dp)
                     Text(
                         "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
-                        modifier = Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(lvi.color).border(1.5.dp, Nn.Bg, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.align(Alignment.Center).offset(x = 32.dp, y = 32.dp).clip(CircleShape).background(lvi.color).border(1.5.dp, Nn.Bg, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -217,11 +252,31 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
                 // kartu statistik
                 val streak = me.streak ?: if (me.mine) Exp.daily?.streak else null
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Stat("Level", "${lvi.lv}", Modifier.weight(1f)); Stat("EXP", fmtExp(me.exp), Modifier.weight(1f))
+                // bar statistik: ikon + angka + keterangan huruf besar, dipisah garis tipis
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(24.dp)).padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
+                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                    StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.25f))
+                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                    StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Stat("Streak", if (streak != null) "$streak hari" else "—", Modifier.weight(1f)); Stat("Bergabung", dmy(me.joined), Modifier.weight(1f))
+                // bergabung: ikon bulat + jumlah hari + tanggal
+                val days = remember(me.joined) { runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull() }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(22.dp)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF34D399).copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                        Icon(NnIcons.get("cal", 2f), null, tint = Color(0xFF34D399), modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(if (days != null) "$days" else "—", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("HARI BERGABUNG", color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(dmy(me.joined), color = Nn.Soft, fontSize = 12.sp)
+                    }
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {
@@ -238,10 +293,28 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     }
                 }
                 when (tab) {
-                    0 -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (prog != null) "${prog.second - prog.first} EXP lagi ke level ${lvi.lv + 1}" else "Level maksimum", color = Nn.Soft, fontSize = 13.sp)
+                    0 -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Overview Aktivitas", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(if (prog != null) "${prog.second - prog.first} EXP lagi ke level ${lvi.lv + 1}" else "Level maksimum", color = Nn.Soft, fontSize = 12.sp)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.S2)) {
                             Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(6.dp).clip(CircleShape).background(lvi.color))
+                        }
+                        val a = activity
+                        if (a == null) Text(if (actErr) "Aktivitas belum bisa dimuat." else "Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        else {
+                            var openLiked by remember { mutableStateOf(false) }
+                            ActRow("heart", "Anime Disukai", a.liked, chevron = a.likedList.isNotEmpty(), open = openLiked) { if (a.likedList.isNotEmpty()) openLiked = !openLiked }
+                            androidx.compose.animation.AnimatedVisibility(openLiked) {
+                                Column(Modifier.fillMaxWidth().padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (x in a.likedList) Text(
+                                        "• " + x.title.ifBlank { "Anime #${x.animeId}" } + if (x.eps > 1) " · ${x.eps} episode" else "",
+                                        color = Nn.Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            ActRow("msg", "Komentar", a.comments, chevron = a.comments > 0) { tab = 1 }
+                            ActRow("reply", "Balasan chat (30 hari)", a.replies)
+                            ActRow("smile", "Obrolan Publik (30 hari)", a.chats)
                         }
                     }
                     1 -> {

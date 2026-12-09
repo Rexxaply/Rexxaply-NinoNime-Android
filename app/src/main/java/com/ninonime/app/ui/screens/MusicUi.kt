@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.draw.clipToBounds
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -122,16 +123,18 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
 private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
-    val disp = remember { FloatArray(com.ninonime.app.data.SpectrumTap.BANDS) }
+    val disp = remember { FloatArray(160) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(34.dp)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
-        val n = com.ninonime.app.data.SpectrumTap.BANDS; val gap = 4.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+        // lebar batang tetap ~6dp; jumlah batang menyesuaikan lebar layar (tablet = lebih banyak)
+        val gap = 4.dp.toPx(); val n = ((size.width + gap) / (6.dp.toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
+        val nb = com.ninonime.app.data.SpectrumTap.BANDS
         val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
         val src = tap?.bands
         for (i in 0 until n) {
             val target = when {
-                live && src != null -> src[i]
+                live && src != null -> src[(i * nb / n).coerceAtMost(nb - 1)]
                 active -> 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * (1 + (i * 7) % 3) + (i * 0.173f) % 1f))).toFloat()
                 else -> 0f
             }
@@ -350,7 +353,7 @@ fun BannerVideo(url: String, modifier: Modifier = Modifier) {
     }
     if (player == null) return
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.clipToBounds(),
         factory = { c ->
             // TextureView (bukan SurfaceView) supaya gradasi/overlay Compose menyatu mulus dengan video
             (android.view.LayoutInflater.from(c).inflate(com.ninonime.app.R.layout.nn_banner_player, null) as PlayerView).apply { this.player = player }
