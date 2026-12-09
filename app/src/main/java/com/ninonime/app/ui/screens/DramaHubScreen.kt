@@ -1,6 +1,23 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -97,6 +114,8 @@ import kotlinx.coroutines.launch
 internal object DramaHubStore {
     val shelves = mutableStateMapOf<DramaShelf, List<Anime>>()
     var genres: List<DramaGenre>? by mutableStateOf(null)
+    /** true setelah Hub pernah tampil penuh dalam proses ini: masuk berikutnya langsung memakai isi tersimpan (tanpa layar muat & animasi masuk). */
+    @Volatile var revealed = false
 }
 
 /** Animasi masuk: nilai 0..1 per elemen, dibaca di `graphicsLayer` saja (tanpa recompose per frame). */
@@ -129,22 +148,35 @@ fun DramaHubScreen(onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { load(force = false) }
 
-    // ---- animasi masuk sinematik: sekali per masuk Hub (tidak berulang saat kembali dari Detail)
-    val played = rememberSaveable { mutableStateOf(false) }
-    val fresh = remember { !played.value }
+    // ---- masuk Hub: pertama kali (belum ada isi tersimpan) → layar muat halus, data + sampul awal disiapkan, lalu satu kali reveal;
+    // sudah pernah tampil di sesi ini → langsung tampil apa adanya (tanpa layar muat, tanpa animasi, tanpa menunda rak bawah)
+    val fresh = remember { !DramaHubStore.revealed }
+    var ready by remember { mutableStateOf(!fresh) }
     val heroA = remember { Animatable(if (fresh) 0f else 1f) }
     val heroS = remember { Animatable(if (fresh) 1.08f else 1f) }
     val glow = remember { Animatable(0f) }
     // 0 judul · 1 info · 2 genre · 3 tombol Tonton · 4 titik halaman · 5..9 rak · 10 Genre Pilihan · 11 Jelajahi Negara
-    val st = remember { List(12) { Animatable(if (fresh) 0f else 1f) } }
-    LaunchedEffect(Unit) {
-        if (!fresh) return@LaunchedEffect
-        played.value = true
+    // rak/genre yang BELUM ada saat Hub dibuka mulai dari 0 dan memudar masuk begitu datanya tiba (tidak muncul mendadak)
+    val st = remember {
+        val others = DramaShelf.values().filter { it != DramaShelf.TRENDING }
+        List(12) { i ->
+            val have = when (i) {
+                in 5..9 -> others.getOrNull(i - 5)?.let { DramaHubStore.shelves[it] != null } ?: true
+                10 -> DramaHubStore.genres != null
+                else -> true
+            }
+            Animatable(if (!fresh && have) 1f else 0f)
+        }
+    }
+    LaunchedEffect(ready) {
+        if (!fresh || !ready) return@LaunchedEffect
+        DramaHubStore.revealed = true
         launch { heroA.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         launch { heroS.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         launch { glow.snapTo(0.22f); glow.animateTo(0f, tween(300)) }
         delay(150)
-        st.forEachIndexed { i, a -> launch { delay(70L * i); a.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) } }
+        (0..4).forEach { i -> launch { delay(70L * i); st[i].animateTo(1f, tween(320, easing = FastOutSlowInEasing)) } }
+        launch { delay(70L * 11); st[11].animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
     }
 
     val cfg = LocalConfiguration.current
@@ -161,6 +193,22 @@ fun DramaHubScreen(onBack: () -> Unit) {
         wide -> ((if (viewH > 0) viewH.toFloat() else cfg.screenHeightDp.toFloat()) * 0.92f - 84f).coerceAtLeast(480f)
         else -> (cfg.screenHeightDp * 0.68f).coerceIn(480f, 540f)
     }.dp
+    // tunggu data utama (banner + rak pertama), siapkan sampul yang langsung terlihat, baru buka layar (maks. 8 dtk + 1,5 dtk + 1 dtk)
+    val ctx = LocalContext.current
+    val bannerNow = rememberUpdatedState(bannerH)
+    LaunchedEffect(Unit) {
+        if (!fresh) return@LaunchedEffect
+        val first = DramaShelf.values().first { it != DramaShelf.TRENDING }
+        withTimeoutOrNull(8_000) { snapshotFlow { DramaHubStore.shelves[DramaShelf.TRENDING] != null }.first { it } }
+        withTimeoutOrNull(1_500) { snapshotFlow { DramaHubStore.shelves[first] != null }.first { it } }
+        val dm = ctx.resources.displayMetrics
+        prefetchHubCovers(
+            ctx, DramaHubStore.shelves[DramaShelf.TRENDING].orEmpty().firstOrNull(), DramaHubStore.shelves[first].orEmpty().take(6),
+            heroPx = coil.size.Size(dm.widthPixels, (bannerNow.value.value * dm.density).toInt().coerceAtLeast(1)), land = land,
+            posterW = (112 * dm.density).toInt(),
+        )
+        ready = true
+    }
     val list = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { (bannerH * 0.4f).toPx() } } }
@@ -169,6 +217,10 @@ fun DramaHubScreen(onBack: () -> Unit) {
     val allEmpty = DramaShelf.values().all { shelves[it]?.isEmpty() == true }
 
     Box(Modifier.fillMaxSize().background(Nn.Bg).onSizeChanged { viewH = with(density) { it.height.toDp().value.toInt() } }) {
+        AnimatedVisibility(
+            visible = ready, modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(380)) + slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 40 },
+        ) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { refreshing = true; load(force = true); refreshing = false } },
@@ -190,14 +242,20 @@ fun DramaHubScreen(onBack: () -> Unit) {
                     val l = shelves[s]
                     when {
                         l == null -> item(key = "sk_${s.key}") { HubSkeleton() }
-                        l.isNotEmpty() -> item(key = "sh_${s.key}") { HubShelf(s, l, Modifier.reveal(st[5 + idx])) }
+                        l.isNotEmpty() -> item(key = "sh_${s.key}") {
+                            RevealOnShow(st[5 + idx], 70L * idx) { HubShelf(s, l, Modifier.reveal(st[5 + idx])) }
+                        }
                     }
                 }
                 val genres = DramaHubStore.genres
-                if (!genres.isNullOrEmpty()) item(key = "genres") { HubGenres(genres, Modifier.reveal(st[10])) { openCat(DramaShelf.GENRE, 0, it.name) } }
+                if (!genres.isNullOrEmpty()) item(key = "genres") {
+                    RevealOnShow(st[10], 0L) { HubGenres(genres, Modifier.reveal(st[10])) { openCat(DramaShelf.GENRE, 0, it.name) } }
+                }
                 item(key = "countries") { HubCountries(DramaCountries.ALL, Modifier.reveal(st[11])) { openCat(DramaShelf.COUNTRY, 0, it.code) } }
             }
         }
+        }
+        AnimatedVisibility(visible = !ready, enter = fadeIn(tween(150)), exit = fadeOut(tween(320))) { HubLoading(bannerH) }
         FloatingTopBar(scrolled, onBack) { searchOpen = true }
     }
 
@@ -583,6 +641,58 @@ private suspend fun playFirst(a: Anime) {
             else PlayerHost.open(a, first.n, eps.size, eps.associateBy { it.n })
         }
         .onFailure { NnToast.show(it.message ?: "Episode belum bisa dimuat.") }
+}
+
+/** Mulai animasi masuk elemen [a] begitu elemennya tampil (rak yang datang belakangan atau baru terlihat setelah digulir); sudah 1 → tidak ada animasi. */
+@Composable
+private fun RevealOnShow(a: Reveal, delayMs: Long, content: @Composable () -> Unit) {
+    LaunchedEffect(a) { if (a.value < 1f) { delay(delayMs); a.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) } }
+    content()
+}
+
+/**
+ * Siapkan sampul yang langsung terlihat sebelum Hub dibuka: banner utama + beberapa poster rak pertama, paralel lewat Coil.
+ * Menunggu paling lama 1 dtk; unduhan yang lebih lambat tetap jalan di belakang (tidak dibatalkan), Hub tidak tertahan.
+ */
+private suspend fun prefetchHubCovers(ctx: android.content.Context, hero: Anime?, posters: List<Anime>, heroPx: coil.size.Size, land: Boolean, posterW: Int) {
+    if (com.ninonime.app.BuildConfig.DEMO_DATA) return
+    val loader = coil.Coil.imageLoader(ctx)
+    val ds = ArrayList<coil.request.Disposable>()
+    fun req(url: String, size: coil.size.Size) = coil.request.ImageRequest.Builder(ctx).data(url).size(size).build()
+    if (hero != null) {
+        // sama dengan yang digambar TrendHero: miring + backdrop → backdrop ukuran asli; selain itu sampul sebesar banner
+        if (land && hero.backdrop.isNotBlank()) ds += loader.enqueue(req(hero.backdrop, coil.size.Size.ORIGINAL))
+        else if (hero.cover.isNotBlank()) ds += loader.enqueue(req(hero.cover, heroPx))
+    }
+    posters.filter { it.cover.isNotBlank() }.forEach { ds += loader.enqueue(req(it.cover, coil.size.Size(posterW, posterW * 285 / 200))) }
+    withTimeoutOrNull(1_000) { ds.forEach { runCatching { it.job.await() } } }
+}
+
+/** Layar muat sebelum Hub dibuka: banner & rak berkilau halus (shimmer) dengan lingkaran aksen merah NinoNime berdenyut di tengah banner. */
+@Composable
+private fun HubLoading(bannerH: Dp) {
+    val inf = rememberInfiniteTransition(label = "dhLoad")
+    val t by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "dhShimmer")
+    val pulse by inf.animateFloat(0.55f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dhPulse")
+    fun shimmer(): Brush {
+        val x = -500f + t * 2200f
+        return Brush.linearGradient(listOf(Nn.S1, Nn.S2, Nn.S1), start = Offset(x, 0f), end = Offset(x + 500f, 220f))
+    }
+    Column(Modifier.fillMaxSize().background(Nn.Bg)) {
+        Box(Modifier.fillMaxWidth().height(bannerH).background(shimmer()), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(96.dp).graphicsLayer { alpha = pulse * 0.55f; scaleX = 0.8f + pulse * 0.35f; scaleY = 0.8f + pulse * 0.35f }
+                    .background(Brush.radialGradient(listOf(Nn.Red.copy(alpha = 0.55f), Color.Transparent)), CircleShape),
+            )
+            CircularProgressIndicator(color = Nn.Red, strokeWidth = 2.5.dp, modifier = Modifier.size(34.dp).graphicsLayer { alpha = 0.6f + pulse * 0.4f })
+        }
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.width(150.dp).height(18.dp).clip(RoundedCornerShape(6.dp)).background(shimmer()))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                repeat(3) { Box(Modifier.width(112.dp).height(160.dp).clip(RoundedCornerShape(12.dp)).background(shimmer())) }
+            }
+        }
+    }
 }
 
 @Composable
