@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 
 /**
  * Kostumisasi tampilan chat milik pengguna: tema bubble, nameplate, dan label rank (indeks tema Sovereign: 0..7 = rank, 8..27 = bingkai toko sov_01..20).
