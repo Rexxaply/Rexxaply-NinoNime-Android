@@ -147,7 +147,6 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
             disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.65f else 0.16f)
-            val lit = (rows * (0.06f + 0.94f * disp[i] * (if (live) 1f else amp))).toInt().coerceIn(1, rows)
             val level = rows * (0.06f + 0.94f * disp[i] * (if (live) 1f else amp))
             val lit = level.toInt().coerceIn(1, rows)
             // puncak: naik seketika, jatuh pelan
