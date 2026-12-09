@@ -86,7 +86,7 @@ object BannerExporter {
         fun cancel() { if (!finished) runCatching { t.cancel() } }
     }
 
-    fun start(ctx: Context, uri: Uri, info: BannerInfo, startMs: Long, endMs: Long, bps: Int, onDone: (File) -> Unit, onError: (String) -> Unit): Handle {
+    fun start(ctx: Context, uri: Uri, info: BannerInfo, startMs: Long, endMs: Long, bps: Int, panX: Float = .5f, panY: Float = .5f, onDone: (File) -> Unit, onError: (String) -> Unit): Handle {
         val app = ctx.applicationContext
         val now = System.currentTimeMillis()
         dir(app).listFiles()?.forEach { if (now - it.lastModified() > 60 * 60 * 1000L) it.delete() }
@@ -98,7 +98,7 @@ object BannerExporter {
         val w = info.w.toFloat(); val h = info.h.toFloat()
         val cw = g[0].toFloat(); val ch = g[1].toFloat()
         if (Math.abs(cw - w) >= 1f || Math.abs(ch - h) >= 1f) {
-            val x0 = (w - cw) / 2; val y0 = (h - ch) / 2        // potong dari tengah, sama dengan yang tampil di profil
+            val x0 = (w - cw) * panX.coerceIn(0f, 1f); val y0 = (h - ch) * panY.coerceIn(0f, 1f)        // posisi kotak potongan (default tengah)
             fx += Crop(x0 / w * 2 - 1, (x0 + cw) / w * 2 - 1, 1 - (y0 + ch) / h * 2, 1 - y0 / h * 2)
         }
         fx += Presentation.createForWidthAndHeight(g[2], g[3], Presentation.LAYOUT_SCALE_TO_FIT)

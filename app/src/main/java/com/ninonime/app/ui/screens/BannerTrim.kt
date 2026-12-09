@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,8 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
     var e by remember { mutableFloatStateOf(0f) }
     var working by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
+    var panX by remember { mutableFloatStateOf(.5f) }
+    var panY by remember { mutableFloatStateOf(.5f) }
     var thumbs by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
     var progress by remember { mutableFloatStateOf(0f) }
     val handle = remember { arrayOfNulls<BannerExporter.Handle>(1) }
@@ -114,7 +118,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
     fun begin(attempt: Int, bps: Int) {
         val i = inf ?: return
         working = true; progress = 0f
-        handle[0] = BannerExporter.start(ctx, uri, i, s.toLong(), e.toLong(), bps,
+        handle[0] = BannerExporter.start(ctx, uri, i, s.toLong(), e.toLong(), bps, panX, panY,
             onDone = { f ->
                 if (f.length() > ProfileMusic.BANNER_MAX_BYTES && attempt < 2) { f.delete(); begin(attempt + 1, (bps * 0.7f).toInt().coerceAtLeast(500_000)) }
                 else if (f.length() > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasil masih di atas 8 MB. Pilih bagian yang lebih pendek.") }
@@ -138,9 +142,41 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
             Box(mod.aspectRatio(BannerExporter.ASPECT).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
                 if (player != null) AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { c -> PlayerView(c).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM; this.player = player } },
+                    factory = { c -> PlayerView(c).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setShutterBackgroundColor(android.graphics.Color.TRANSPARENT); this.player = player } },
                     update = { it.player = player },
                 )
+                // kotak potongan: emas = bagian yang disimpan (5:4), garis putus = kira-kira yang terlihat di HP; di luar kotak digelapkan
+                androidx.compose.foundation.Canvas(
+                    Modifier.fillMaxSize().pointerInput(inf) {
+                        // seret untuk menggeser kotak potongan di atas video
+                        detectDragGestures { change, d ->
+                            change.consume()
+                            val vw = inf.w.toFloat().coerceAtLeast(1f); val vh = inf.h.toFloat().coerceAtLeast(1f)
+                            val sc = minOf(size.width / vw, size.height / vh)
+                            val cw = minOf(vw, vh * BannerExporter.ASPECT); val ch = cw / BannerExporter.ASPECT
+                            val slackX = (vw - cw) * sc; val slackY = (vh - ch) * sc
+                            if (slackX > 1f) panX = (panX + d.x / slackX).coerceIn(0f, 1f)
+                            if (slackY > 1f) panY = (panY + d.y / slackY).coerceIn(0f, 1f)
+                        }
+                    },
+                ) {
+                    val vw = inf.w.toFloat().coerceAtLeast(1f); val vh = inf.h.toFloat().coerceAtLeast(1f)
+                    val sc = minOf(size.width / vw, size.height / vh); val dw = vw * sc; val dh = vh * sc
+                    val ox = (size.width - dw) / 2; val oy = (size.height - dh) / 2
+                    val cw = minOf(vw, vh * BannerExporter.ASPECT) * sc; val ch = cw / BannerExporter.ASPECT
+                    val cx = ox + (dw - cw) * panX; val cy = oy + (dh - ch) * panY
+                    val shade = Color(0xB3000000)
+                    drawRect(shade, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Size(size.width, cy))
+                    drawRect(shade, androidx.compose.ui.geometry.Offset(0f, cy + ch), androidx.compose.ui.geometry.Size(size.width, size.height - cy - ch))
+                    drawRect(shade, androidx.compose.ui.geometry.Offset(0f, cy), androidx.compose.ui.geometry.Size(cx, ch))
+                    drawRect(shade, androidx.compose.ui.geometry.Offset(cx + cw, cy), androidx.compose.ui.geometry.Size(size.width - cx - cw, ch))
+                    drawRect(Nn.Gold, androidx.compose.ui.geometry.Offset(cx, cy), androidx.compose.ui.geometry.Size(cw, ch), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    val pw = minOf(cw, ch * 1.06f); val ph = pw / 1.06f
+                    drawRect(
+                        Color.White.copy(alpha = .85f), androidx.compose.ui.geometry.Offset(cx + (cw - pw) / 2, cy + (ch - ph) / 2), androidx.compose.ui.geometry.Size(pw, ph),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                    )
+                }
                 // penghitung waktu seperti klip: posisi dalam potongan / panjang potongan
                 Text(
                     "${fmt((pos - s).coerceIn(0f, span))} / ${fmt(span)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -156,7 +192,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         }
         val controls: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Geser kedua ujung untuk memilih bagian (maks 8 detik). Pratinjau memperlihatkan bagian yang tampil di banner.", color = Nn.Mu, fontSize = 12.sp)
+                Text("Geser kedua ujung untuk memilih bagian (maks 8 detik). Seret pratinjau untuk menggeser kotak. Kotak emas = bagian yang disimpan sebagai banner (5:4). Garis putus-putus = kira-kira yang terlihat di HP; di tablet hampir seluruh kotak emas terlihat, hanya bagian bawahnya sedikit terpotong.", color = Nn.Mu, fontSize = 12.sp)
                 // jejeran frame: bagian terpilih terang, sisanya gelap; garis putih = posisi putar saat ini
                 Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
                     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
