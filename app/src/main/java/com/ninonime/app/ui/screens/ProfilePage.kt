@@ -56,6 +56,7 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.Exp
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.LikedAnime
 import com.ninonime.app.data.ProfilEdit
 import com.ninonime.app.data.PublicProfile
 import com.ninonime.app.data.PublicProfiles
@@ -115,7 +116,7 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Baris aktivitas: ikon kotak emas (tema NinoNime), label, angka, dan panah bila bisa dibuka. */
+/** Baris aktivitas: ikon kotak merah redup (tema NinoNime), label, angka, dan panah bila bisa dibuka. */
 @Composable
 private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = false, open: Boolean = false, onClick: (() -> Unit)? = null) {
     val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, androidx.compose.animation.core.tween(200), label = "rot")
@@ -125,7 +126,7 @@ private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = f
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFE08A1E)))),
+            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFFB02A30), Color(0xFF7E1D22)))),
             contentAlignment = Alignment.Center,
         ) { Icon(NnIcons.get(icon, 2f), null, tint = Color.White, modifier = Modifier.size(20.dp)) }
         Text(label, color = Nn.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -142,6 +143,28 @@ private fun StatCell(icon: String, tint: Color, value: String, label: String, mo
             Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+    }
+}
+
+/** Satu anime yang disukai: sampul (dari server, atau diambil sendiri bila kosong), judul, jumlah episode disukai. */
+@Composable
+private fun LikedRow(x: LikedAnime) {
+    var cover by remember(x.animeId) { mutableStateOf(x.cover) }
+    LaunchedEffect(x.animeId) {
+        if (cover.isBlank() && x.animeId in 1..Int.MAX_VALUE) cover = runCatching { com.ninonime.app.data.AnimeApi.detail(x.animeId.toInt()).cover }.getOrDefault("")
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(56.dp).height(78.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFE08A1E)))), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("heart", 2f), null, tint = Color(0xFF1A1200), modifier = Modifier.size(20.dp))
+            if (cover.isNotBlank()) AsyncImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(x.title.ifBlank { "Anime #${x.animeId}" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (x.eps > 1) "${x.eps} episode disukai" else "1 episode disukai", color = Nn.Mu, fontSize = 12.sp)
+        }
     }
 }
 
@@ -291,16 +314,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         val a = activity
                         if (a == null) Text(if (actErr) "Aktivitas belum bisa dimuat." else "Memuat…", color = Nn.Mu, fontSize = 13.sp)
                         else {
-                            var openLiked by remember { mutableStateOf(false) }
-                            ActRow("heart", "Anime Disukai", a.liked, chevron = a.likedList.isNotEmpty(), open = openLiked) { if (a.likedList.isNotEmpty()) openLiked = !openLiked }
-                            androidx.compose.animation.AnimatedVisibility(openLiked) {
-                                Column(Modifier.fillMaxWidth().padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    for (x in a.likedList) Text(
-                                        "• " + x.title.ifBlank { "Anime #${x.animeId}" } + if (x.eps > 1) " · ${x.eps} episode" else "",
-                                        color = Nn.Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                            ActRow("heart", "Anime Disukai", a.liked, chevron = a.liked > 0) { tab = 2 }
                             ActRow("msg", "Komentar", a.comments, chevron = a.comments > 0) { tab = 1 }
                             ActRow("reply", "Balasan chat (30 hari)", a.replies)
                             ActRow("smile", "Obrolan Publik (30 hari)", a.chats)
@@ -323,18 +337,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         else if (a.likedList.isEmpty()) Text("Belum ada anime yang disukai.", color = Nn.Mu, fontSize = 13.sp)
                         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             // 5 terbaru
-                            for (x in a.likedList.take(5)) Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFE08A1E)))), contentAlignment = Alignment.Center) {
-                                    Icon(NnIcons.get("heart", 2f), null, tint = Color(0xFF1A1200), modifier = Modifier.size(20.dp))
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(x.title.ifBlank { "Anime #${x.animeId}" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(if (x.eps > 1) "${x.eps} episode disukai" else "1 episode disukai", color = Nn.Mu, fontSize = 12.sp)
-                                }
-                            }
+                            for (x in a.likedList.take(5)) LikedRow(x)
                             if (a.liked > 5) Text("Menampilkan 5 terbaru dari ${a.liked} anime.", color = Nn.Mu, fontSize = 11.sp)
                         }
                     }
@@ -474,9 +477,9 @@ fun EditProfileScreen(onBack: () -> Unit) {
     }
     val videoPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            // sumber boleh sampai 30 MB; hasilnya dipangkas ≤ 8 detik dan dikompres ≤ 8 MB di layar pangkas
+            // sumber boleh sampai 30 MB; hasilnya dipangkas ≤ 8 detik dan dikompres ≤ 15 MB di layar pangkas
             val size = com.ninonime.app.data.Media.sizeOf(ctx, uri)
-            if (size > com.ninonime.app.data.ProfileMusic.BANNER_SOURCE_MAX) warn = "Ukuran videomu ${"%.1f".format(size / 1_000_000f)} MB. Video yang bisa dipilih untuk diedit maksimal 30 MB. Hasil akhirnya otomatis dikompres jadi di bawah 8 MB."
+            if (size > com.ninonime.app.data.ProfileMusic.BANNER_SOURCE_MAX) warn = "Ukuran videomu ${"%.1f".format(size / 1_000_000f)} MB. Video yang bisa dipilih untuk diedit maksimal 30 MB. Hasil akhirnya otomatis dikompres jadi di bawah 15 MB."
             else { trimUri = uri; sub = "trim" }
         }
     }
@@ -525,7 +528,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         act("banner", "Banner dihapus") { if (me.bannerVideo.isNotBlank()) PublicProfiles.removeBannerVideo(); if (me.banner.isNotBlank()) PublicProfiles.removeBanner(me.banner) }
                     }
                 }
-                Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 8 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
+                Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 15 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
                     FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 56.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

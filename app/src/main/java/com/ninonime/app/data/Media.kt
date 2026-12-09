@@ -75,9 +75,9 @@ object Media {
     }
 
     /** Unggah WebP; [kind] = "sticker" | "chat" | "comment". Mengembalikan nama berkas di R2, atau melempar [ApiError]. */
-    suspend fun put(webp: ByteArray, kind: String): String {
+    suspend fun put(webp: ByteArray, kind: String, mime: okhttp3.MediaType = WEBP): String {
         val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk mengunggah.")
-        val req = Request.Builder().url("${StickerConfig.API}/upload?kind=$kind").put(webp.toRequestBody(WEBP))
+        val req = Request.Builder().url("${StickerConfig.API}/upload?kind=$kind").put(webp.toRequestBody(mime))
             .header("Authorization", "Bearer $token").build()
         val (code, text) = try {
             uploadHttp.newCall(req).await().use { r -> r.code to withContext(Dispatchers.IO) { r.body?.string().orEmpty() } }
@@ -85,6 +85,16 @@ object Media {
         val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         if (code !in 200..299) throw ApiError(j?.str("error") ?: "Gagal mengunggah (HTTP $code).")
         return j?.str("key") ?: throw ApiError("Gagal mengunggah.")
+    }
+
+    /** Unggah GIF (avatar/banner) ke R2; [kind] = "avatar" | "banner". Mengembalikan alamat publik penuh. */
+    suspend fun putGif(gif: ByteArray, kind: String): String =
+        StickerConfig.url(put(gif, kind, "image/gif".toMediaType()))
+
+    /** Hapus berkas R2 berdasarkan alamat publiknya; alamat selain milik R2 stiker diabaikan. */
+    suspend fun removeUrl(url: String?) {
+        val base = StickerConfig.url("")
+        if (!url.isNullOrBlank() && url.startsWith(base)) remove(url.removePrefix(base))
     }
 
     /** Hapus berkas milik sendiri di R2. Galat diabaikan (berkas yatim tidak berbahaya). */

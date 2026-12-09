@@ -96,12 +96,12 @@ object ProfileMusic {
         }
     }
 
-    const val BANNER_MAX_BYTES = 8_000_000L
+    const val BANNER_MAX_BYTES = 15_000_000L
     const val BANNER_MAX_MS = 8_000L
     /** Video sumber yang boleh dipilih untuk dipangkas (hasil akhir tetap ≤ [BANNER_MAX_BYTES]). */
     const val BANNER_SOURCE_MAX = 30_000_000L
 
-    /** Cek video banner: MP4, ≤ 8 MB, ≤ 8 detik. Melempar [ApiError] berpesan bila tidak layak. */
+    /** Cek video banner: MP4, ≤ 15 MB, ≤ 8 detik. Melempar [ApiError] berpesan bila tidak layak. */
     suspend fun checkBannerVideo(ctx: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
         val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
         if (mime != "video/mp4") throw ApiError("Banner video harus berformat MP4.")
@@ -120,7 +120,7 @@ object ProfileMusic {
     /** Unggah video banner (hasil pangkas) ke R2 (Worker menghapus yang lama). Mengembalikan alamat publik. */
     suspend fun uploadBannerBytes(bytes: ByteArray): String {
         val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk mengunggah.")
-        if (bytes.size > BANNER_MAX_BYTES) throw ApiError("Video terlalu besar (${"%.1f".format(bytes.size / 1_000_000f)} MB). Maksimal 8 MB.")
+        if (bytes.size > BANNER_MAX_BYTES) throw ApiError("Video terlalu besar (${"%.1f".format(bytes.size / 1_000_000f)} MB). Maksimal 15 MB.")
         val req = Request.Builder().url("$API/banner").put(bytes.toRequestBody("video/mp4".toMediaType())).header("Authorization", "Bearer $token").build()
         val (code, text) = try {
             Media.uploadHttp.newCall(req).await().use { r -> r.code to withContext(Dispatchers.IO) { r.body?.string().orEmpty() } }

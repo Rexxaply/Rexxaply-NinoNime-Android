@@ -9,7 +9,9 @@
  *            ?kind=sticker     (bawaan) stiker  → u/<user-id>/<uuid>.webp   maks MAX_BYTES, MAX_PER_USER buah
  *            ?kind=chat        foto chat publik → c/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_CHAT_PHOTOS buah
  *            ?kind=comment     foto komentar    → k/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_COMMENT_PHOTOS buah
- *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/ atau k/ dengan id pengguna sendiri)
+ *            ?kind=avatar      avatar GIF       → a/<user-id>/<uuid>.gif    badan = GIF, maks MAX_AVATAR_GIF_BYTES, MAX_GIF_PER_USER buah
+ *            ?kind=banner      banner GIF       → g/<user-id>/<uuid>.gif    badan = GIF, maks MAX_BANNER_GIF_BYTES, MAX_GIF_PER_USER buah
+ *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/, k/, a/ atau g/ dengan id pengguna sendiri)
  *   GET    /s/<key>           baca berkas (cadangan bila bucket belum punya domain publik), di-cache 1 tahun
  *
  * Foto chat (c/) sebaiknya dihapus otomatis setelah 30 hari, sama dengan pesan chat:
@@ -28,6 +30,9 @@
  *   MAX_PHOTO_BYTES    batas ukuran satu foto (byte), bawaan 600000
  *   MAX_CHAT_PHOTOS    batas foto chat tersimpan per pengguna, bawaan 300 (foto lama terhapus oleh lifecycle 30 hari)
  *   MAX_COMMENT_PHOTOS batas foto komentar per pengguna, bawaan 500
+ *   MAX_AVATAR_GIF_BYTES batas avatar GIF, bawaan 3000000
+ *   MAX_BANNER_GIF_BYTES batas banner GIF, bawaan 15000000
+ *   MAX_GIF_PER_USER   batas avatar GIF / banner GIF tersimpan per pengguna (masing-masing), bawaan 5
  * Binding R2: STICKERS
  */
 
@@ -83,7 +88,14 @@ function publicUrl(env, url, key) {
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
 }
 
-const KEY_OK = /^[uck]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
+const KEY_OK = /^(?:[uck]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp|[ag]\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif)$/;
+
+/** GIF asli: "GIF87a" atau "GIF89a". */
+function isGif(bytes) {
+  if (bytes.length < 6) return false;
+  const h = String.fromCharCode(...bytes.slice(0, 6));
+  return h === "GIF87a" || h === "GIF89a";
+}
 
 /** Jenis unggahan → awalan folder, batas ukuran, batas jumlah, nama untuk pesan galat. */
 function kindOf(url, env) {
@@ -91,6 +103,8 @@ function kindOf(url, env) {
   const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
   if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
   if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
+  if (kind === "avatar") return { dir: "a", ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
+  if (kind === "banner") return { dir: "g", ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
   if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
   return null;
 }
@@ -111,7 +125,7 @@ export default {
         if (!obj) return fail(404, "Tidak ada");
         return new Response(obj.body, {
           headers: {
-            "content-type": "image/webp",
+            "content-type": key.endsWith(".gif") ? "image/gif" : "image/webp",
             "cache-control": "public, max-age=31536000, immutable",
             etag: obj.httpEtag,
           },
@@ -131,17 +145,22 @@ export default {
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length === 0) return fail(400, "Gambar kosong");
         if (bytes.length > (k.anim || k.max)) return fail(413, `${k.what} terlalu besar`);
-        if (!isWebp(bytes)) return fail(415, "Format harus WebP");
-        // stiker animasi boleh sampai MAX_ANIM_BYTES; yang diam tetap dibatasi MAX_BYTES
-        if (bytes.length > k.max && !isAnimWebp(bytes)) return fail(413, `${k.what} terlalu besar`);
+        if (k.ext === "gif") {
+          if (!isGif(bytes)) return fail(415, "Format harus GIF");
+        } else {
+          if (!isWebp(bytes)) return fail(415, "Format harus WebP");
+          // stiker animasi boleh sampai MAX_ANIM_BYTES; yang diam tetap dibatasi MAX_BYTES
+          if (bytes.length > k.max && !isAnimWebp(bytes)) return fail(413, `${k.what} terlalu besar`);
+        }
 
         // (pemeriksaan awal murah; kepastian kuota ada pada cek ulang setelah put di bawah)
         const listed = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
         if (listed.objects.length >= k.count) return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
 
-        const key = `${k.dir}/${uid}/${crypto.randomUUID()}.webp`;
+        const ext = k.ext || "webp";
+        const key = `${k.dir}/${uid}/${crypto.randomUUID()}.${ext}`;
         await env.STICKERS.put(key, bytes, {
-          httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=31536000, immutable" },
+          httpMetadata: { contentType: "image/" + ext, cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { owner: uid },
         });
 

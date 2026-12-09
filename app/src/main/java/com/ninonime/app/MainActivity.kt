@@ -149,7 +149,10 @@ class MainActivity : ComponentActivity() {
             coil.ImageLoader.Builder(applicationContext)
                 .okHttpClient(com.ninonime.app.data.source.SourceHttp.imageClient)      // DoH Cloudflare + Referer/User-Agent untuk sampul sumber eksternal
                 .respectCacheHeaders(false)
-                .components { add(com.ninonime.app.data.AnimWebpDecoder.Factory()) }      // stiker WebP animasi
+                .components {
+                    add(com.ninonime.app.data.AnimWebpDecoder.Factory())      // stiker WebP animasi
+                    if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory()) else add(coil.decode.GifDecoder.Factory())      // GIF animasi (banner)
+                }
                 .diskCache { coil.disk.DiskCache.Builder().directory(applicationContext.cacheDir.resolve("img")).maxSizeBytes(200L * 1024 * 1024).build() }
                 .memoryCache { coil.memory.MemoryCache.Builder(applicationContext).maxSizePercent(0.2).build() }
                 .build(),

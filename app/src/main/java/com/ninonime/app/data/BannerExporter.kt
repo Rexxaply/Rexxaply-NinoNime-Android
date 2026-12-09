@@ -25,7 +25,7 @@ class BannerInfo(val durMs: Long, val w: Int, val h: Int, val bytes: Long)
 
 /**
  * Pangkas + kompres video banner (Media3 Transformer): potong rentang (maks 8 dtk), potong tengah ke rasio banner 5:4 (bagian yang memang
- * tampil), tanpa audio, lebar maks 1080, bitrate disesuaikan agar hasil ≤ 8 MB tanpa menurunkan ketajaman yang terlihat di banner.
+ * tampil), tanpa audio, lebar maks 1080, bitrate disesuaikan agar hasil ≤ 15 MB tanpa menurunkan ketajaman yang terlihat di banner.
  * Fungsi ekspor dipanggil dari utas utama. Hasil sementara di `cacheDir/banner/`.
  */
 @UnstableApi
@@ -63,17 +63,19 @@ object BannerExporter {
     }
 
     /**
-     * Bitrate video target (bps): sebesar bitrate sumber untuk piksel yang tetap tampil (supaya detail tidak turun),
-     * dibatasi anggaran 8 MB (×0,8 untuk selisih encoder) dan 12 Mbps.
+     * Bitrate video target (bps). Dikodekan ulang, jadi harus lebih tinggi dari sumber supaya tidak pecah (blok/pita warna):
+     * ≥ 1,7× bitrate sumber untuk piksel yang tetap tampil, dan minimal ~0,17 bit per piksel per frame (30 fps).
+     * Batas atas: anggaran 15 MB (×0,85 untuk selisih encoder) dan 14 Mbps.
      */
     fun targetBps(info: BannerInfo, durMs: Long, scale: Float = 1f): Int {
         val sec = (durMs / 1000f).coerceAtLeast(0.5f)
-        val budget = ProfileMusic.BANNER_MAX_BYTES * 8f * 0.8f / sec
+        val budget = ProfileMusic.BANNER_MAX_BYTES * 8f * 0.85f / sec
         val g = geometry(info)
-        val frac = ((g[2] * g[3]).toFloat() / (info.w.toFloat() * info.h)).coerceAtMost(1f)
+        val px = (g[2] * g[3]).toFloat()
+        val frac = (px / (info.w.toFloat() * info.h)).coerceAtMost(1f)
         val srcBps = if (info.bytes > 0) info.bytes * 8f / (info.durMs / 1000f) else 6_000_000f
-        val fidelity = (srcBps * frac).coerceAtLeast(1_500_000f)
-        return (minOf(budget, fidelity, 12_000_000f) * scale).toInt().coerceAtLeast(600_000)
+        val want = maxOf(srcBps * frac * 1.7f, px * 30f * 0.17f)
+        return (minOf(budget, want, 14_000_000f) * scale).toInt().coerceAtLeast(900_000)
     }
 
     /** Perkiraan ukuran hasil (byte). */

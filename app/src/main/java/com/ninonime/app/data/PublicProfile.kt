@@ -18,7 +18,7 @@ import java.io.ByteArrayOutputStream
 data class WatchItem(val animeId: Long, val category: String, val sourceId: String, val sourceKey: String, val title: String, val cover: String,
                      val episode: Int, val posMs: Long, val durMs: Long, val atMs: Long)
 
-data class LikedAnime(val animeId: Long, val title: String, val eps: Int)
+data class LikedAnime(val animeId: Long, val title: String, val eps: Int, val cover: String = "")
 data class Activity(val liked: Int, val comments: Int, val replies: Int, val chats: Int, val likedList: List<LikedAnime>)
 
 data class UserComment(val id: Long, val body: String, val createdAt: String, val animeId: Long, val episode: Int)
@@ -60,7 +60,7 @@ object PublicProfiles {
         if (o == null || !o.bool("ok")) throw ApiError(o?.str("error") ?: "Aktivitas tidak bisa dimuat.")
         fun n(k: String) = (o[k] as? JsonPrimitive)?.intOrNull ?: 0
         val list = (o["liked_list"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { x ->
-            LikedAnime((x["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, x.str("title").orEmpty(), (x["eps"] as? JsonPrimitive)?.intOrNull ?: 0) } }.orEmpty()
+            LikedAnime((x["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, x.str("title").orEmpty(), (x["eps"] as? JsonPrimitive)?.intOrNull ?: 0, x.str("cover").orEmpty()) } }.orEmpty()
         return Activity(n("liked"), n("comments"), n("replies"), n("chats"), list)
     }
 
@@ -91,23 +91,38 @@ object PublicProfiles {
     private fun oldBanner(uid: String, cur: String): String? =
         cur.substringAfter("/object/public/avatars/", "").takeIf { it.startsWith("$uid/banner_") }
 
+    /** Hapus banner lama: berkas R2 (alamat penuh) atau berkas bucket avatars. */
+    private suspend fun dropBanner(uid: String, cur: String) {
+        if (cur.startsWith(StickerConfig.url(""))) Media.removeUrl(cur)
+        else oldBanner(uid, cur)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
+    }
+
     /** Potong 16:9 dari tengah, lebar maks 960 px, JPEG (hemat egress). Simpan di bucket avatars: <uid>/banner_<waktu>.jpg. */
     suspend fun setBanner(ctx: Context, uri: Uri, currentUrl: String) {
         val uid = Supa.session?.userId ?: throw ApiError("Masuk dulu.")
+        val gif = ctx.contentResolver.getType(uri) == "image/gif"
         val bytes = withContext(Dispatchers.IO) {
-            val bmp = Media.loadBitmap(ctx, uri, 1600) ?: throw ApiError("Foto tidak bisa dibaca.")
-            val h = minOf(bmp.height, (bmp.width * 9f / 16f).toInt()); val w = minOf(bmp.width, (h * 16f / 9f).toInt())
-            val crop = Bitmap.createBitmap(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h)
-            val out = if (w > 960) Bitmap.createScaledBitmap(crop, 960, (960f * h / w).toInt().coerceAtLeast(1), true) else crop
-            ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
+            if (gif) {
+                // GIF dipakai apa adanya supaya tetap bergerak (maks sama dengan video banner)
+                val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw ApiError("GIF tidak bisa dibaca.")
+                if (raw.size > ProfileMusic.BANNER_MAX_BYTES) throw ApiError("GIF terlalu besar (${"%.1f".format(raw.size / 1_000_000f)} MB). Maksimal ${ProfileMusic.BANNER_MAX_BYTES / 1_000_000} MB.")
+                raw
+            } else {
+                val bmp = Media.loadBitmap(ctx, uri, 1600) ?: throw ApiError("Foto tidak bisa dibaca.")
+                val h = minOf(bmp.height, (bmp.width * 9f / 16f).toInt()); val w = minOf(bmp.width, (h * 16f / 9f).toInt())
+                val crop = Bitmap.createBitmap(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h)
+                val out = if (w > 960) Bitmap.createScaledBitmap(crop, 960, (960f * h / w).toInt().coerceAtLeast(1), true) else crop
+                ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
+            }
         }
-        val path = "$uid/banner_${System.currentTimeMillis()}.jpg"
-        Supa.storagePut("avatars", path, bytes, "image/jpeg")
+        // GIF → R2 (alamat penuh, tanpa egress Supabase); JPEG tetap di bucket avatars
+        val path = if (gif) Media.putGif(bytes, "banner") else "$uid/banner_${System.currentTimeMillis()}.jpg"
+        if (!gif) Supa.storagePut("avatars", path, bytes, "image/jpeg")
         try {
             val r = Supa.rpc("nn_set_banner", buildJsonObject { put("p_path", path) }) as? JsonObject
             if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan banner.")
-        } catch (e: Exception) { Supa.storageRemove("avatars", path); throw e }
-        oldBanner(uid, currentUrl)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
+        } catch (e: Exception) { if (gif) Media.removeUrl(path) else Supa.storageRemove("avatars", path); throw e }
+        dropBanner(uid, currentUrl)
     }
 
     private suspend fun rpcBannerVideo(url: String?) {
@@ -115,7 +130,7 @@ object PublicProfiles {
         if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan banner video.")
     }
 
-    /** Banner video hasil pangkas (MP4 ≤ 8 MB, tanpa audio): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
+    /** Banner video hasil pangkas (MP4 ≤ 15 MB, tanpa audio): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
     suspend fun setBannerVideoFile(file: java.io.File) {
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
         val url = ProfileMusic.uploadBannerBytes(bytes)
@@ -128,6 +143,6 @@ object PublicProfiles {
         val uid = Supa.session?.userId ?: return
         val r = Supa.rpc("nn_set_banner", buildJsonObject { put("p_path", JsonPrimitive(null as String?)) }) as? JsonObject
         if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menghapus banner.")
-        oldBanner(uid, currentUrl)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
+        dropBanner(uid, currentUrl)
     }
 }

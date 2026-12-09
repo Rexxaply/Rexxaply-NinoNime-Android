@@ -1,5 +1,6 @@
 -- =====================================================================
 -- NinoNime · Overview Aktivitas di profil: jumlah anime disukai, komentar, balasan chat, dan pesan Chat Publik satu pengguna.
+-- Sampul anime disukai diambil dari data tontonan (nn_resume) bila ada; aplikasi mengambil sendiri bila kosong.
 -- Jalankan SEKALI di SQL Editor Supabase (aman diulang). Butuh nn-social.sql (nn_comments), nn-exp.sql (nn_ep_likes), nn-chat.sql (nn_chat).
 -- Catatan: pesan chat dihapus otomatis setelah 30 hari, jadi "Balasan" dan "Obrolan Publik" menghitung 30 hari terakhir.
 -- =====================================================================
@@ -15,9 +16,10 @@ begin
     'replies',  (select count(*) from public.nn_chat where user_id = uid and reply_to is not null and not hidden),
     'chats',    (select count(*) from public.nn_chat where user_id = uid and not hidden),
     'liked_list', (select coalesce(json_agg(x), '[]'::json) from (
-        select anime_id, max(title) as title, count(*) as eps
-        from public.nn_ep_likes where user_id = uid
-        group by anime_id order by max(created_at) desc limit 20) x)
+        select l.anime_id, max(l.title) as title, count(*) as eps,
+               (select r.cover from public.nn_resume r where r.anime_id = l.anime_id and coalesce(r.cover, '') <> '' limit 1) as cover
+        from public.nn_ep_likes l where l.user_id = uid
+        group by l.anime_id order by max(l.created_at) desc limit 20) x)
   );
 end;
 $$;

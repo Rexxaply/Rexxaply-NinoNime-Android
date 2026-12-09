@@ -33,16 +33,26 @@ object ProfilEdit {
         ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
     }
 
+    const val AVATAR_GIF_MAX = 3_000_000
+
     /** Pilih foto → unggah → simpan jalurnya di profil → hapus foto lama. */
     suspend fun setAvatar(ctx: Context, uri: Uri) {
         val uid = Supa.session?.userId ?: throw ApiError("Masuk dulu.")
         val old = (Supa.rest("profiles?id=eq.$uid&select=avatar_path") as? kotlinx.serialization.json.JsonArray)?.firstOrNull()
             ?.let { (it as? JsonObject)?.get("avatar_path") as? JsonPrimitive }?.contentOrNull
-        val path = "$uid/${System.currentTimeMillis()}.jpg"
-        Supa.storagePut("avatars", path, squareJpeg(ctx, uri), "image/jpeg")
+        val gif = ctx.contentResolver.getType(uri) == "image/gif"
+        // GIF dipakai apa adanya supaya avatar tetap bergerak (maks 3 MB karena avatar dimuat di banyak tempat); lainnya jadi JPEG persegi
+        val bytes = if (gif) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw ApiError("GIF tidak bisa dibaca.")
+            if (raw.size > AVATAR_GIF_MAX) throw ApiError("GIF avatar terlalu besar (${"%.1f".format(raw.size / 1_000_000f)} MB). Maksimal ${AVATAR_GIF_MAX / 1_000_000} MB.")
+            raw
+        } else squareJpeg(ctx, uri)
+        // GIF → R2 (alamat penuh disimpan di avatar_path, tanpa egress Supabase); JPEG tetap di Supabase
+        val path = if (gif) Media.putGif(bytes, "avatar") else "$uid/${System.currentTimeMillis()}.jpg"
+        if (!gif) Supa.storagePut("avatars", path, bytes, "image/jpeg")
         try { Supa.patch("profiles?id=eq.$uid", buildJsonObject { put("avatar_path", path) }) }
-        catch (e: Exception) { Supa.storageRemove("avatars", path); throw e }
-        if (!old.isNullOrBlank() && old != path) Supa.storageRemove("avatars", old)
+        catch (e: Exception) { if (gif) Media.removeUrl(path) else Supa.storageRemove("avatars", path); throw e }
+        dropAvatar(old, path)
         Account.refreshProfile()
     }
 
@@ -51,8 +61,13 @@ object ProfilEdit {
         val old = (Supa.rest("profiles?id=eq.$uid&select=avatar_path") as? kotlinx.serialization.json.JsonArray)?.firstOrNull()
             ?.let { (it as? JsonObject)?.get("avatar_path") as? JsonPrimitive }?.contentOrNull
         Supa.patch("profiles?id=eq.$uid", buildJsonObject { put("avatar_path", JsonPrimitive(null as String?)) })
-        if (!old.isNullOrBlank()) Supa.storageRemove("avatars", old)
+        dropAvatar(old, null)
         Account.refreshProfile()
+    }
+
+    private suspend fun dropAvatar(old: String?, keep: String?) {
+        if (old.isNullOrBlank() || old == keep) return
+        if (old.startsWith("https://")) Media.removeUrl(old) else Supa.storageRemove("avatars", old)
     }
 
     /** Ganti username login. Melempar ApiError dengan pesan server bila ditolak. */

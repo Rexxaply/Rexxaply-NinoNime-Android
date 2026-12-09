@@ -30,7 +30,7 @@ Pesan chat publik hanya disimpan 30 hari, fotonya juga perlu ikut terhapus:
 R2 → bucket `ninonime-stickers` → **Settings → Object lifecycle rules → Add rule**
 - Nama: `foto-chat-30-hari`, Prefix: `c/`
 - Centang **Delete objects**, setelah **30 days** → Save.
-Folder `u/` (stiker) dan `k/` (foto komentar) jangan diberi aturan.
+Folder `u/` (stiker), `k/` (foto komentar), `a/` (avatar GIF) dan `g/` (banner GIF) jangan diberi aturan.
 
 ## Pasang lewat terminal (alternatif)
 ```bash

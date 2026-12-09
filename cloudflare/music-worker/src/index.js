@@ -1,0 +1,216 @@
+/**
+ * NinoNime Music Worker — perantara unggah "Musik Profil" ke Cloudflare R2 (pola sama dengan sticker-worker).
+ *
+ * Kunci R2 tidak pernah ada di APK: aplikasi mengirim audio ke Worker ini bersama token login Supabase,
+ * Worker memastikan tokennya sah (bertanya ke Supabase /auth/v1/user), memeriksa tipe & ukuran, lalu menyimpan ke R2.
+ * Tiap pengguna hanya punya SATU lagu: setiap unggahan sukses menghapus lagu lamanya (tidak ada sampah berkas).
+ *
+ * Endpoint
+ *   PUT    /upload          badan = audio (mp3 / m4a / ogg / wav). Header Content-Type wajib salah satu dari ALLOWED.
+ *                           Balasan 201: {"key","url","bytes"}.  Kunci: m/<user-id>/<uuid>.<ext>
+ *   PUT    /banner          badan = video MP4 pendek untuk banner profil (maks BANNER_MAX_BYTES, bawaan 15000000). Kunci: b/<user-id>/<uuid>.mp4
+ *                           Menggantikan video lama milik pengguna. Balasan 201: {"key","url","bytes"}.
+ *   DELETE /banner          hapus video banner milik sendiri
+ *   DELETE /mine            hapus SEMUA lagu milik pengguna (tombol "Hapus Lagu" / ganti ke iTunes). Balasan {"ok":true,"removed":n}
+ *   DELETE /object/<key>    hapus satu berkas milik sendiri
+ *   GET    /s/<key>         baca berkas (cadangan bila bucket belum punya domain publik), mendukung Range, di-cache 1 tahun
+ *   GET    /                cek hidup
+ *
+ * Header untuk PUT/DELETE:  Authorization: Bearer <access_token Supabase>
+ *
+ * Variabel:
+ *   SUPABASE_URL       mis. https://ocersqyrztzegwzjvvoh.supabase.co
+ *   SUPABASE_ANON_KEY  kunci publishable (publik, sama dengan di aplikasi)
+ *   PUBLIC_BASE        alamat publik bucket, mis. https://musik.ninokuu.site (kosong = pakai /s/ dari Worker ini)
+ *   MAX_BYTES          batas ukuran satu lagu (byte), bawaan 8000000
+ * Binding R2: MUSIC
+ */
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+const fail = (status, message) => json({ error: message }, status);
+
+/** Token Supabase → id pengguna (null bila tidak sah). Hasil di-cache 60 detik per token. */
+async function userIdFrom(request, env, ctx) {
+  const auth = request.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return null;
+
+  const cache = caches.default;
+  const cacheKey = new Request("https://auth-cache.internal/" + (await sha256(token)));
+  const hit = await cache.match(cacheKey);
+  if (hit) return (await hit.text()) || null;
+
+  const res = await fetch(env.SUPABASE_URL.replace(/\/+$/, "") + "/auth/v1/user", {
+    headers: { apikey: env.SUPABASE_ANON_KEY, authorization: "Bearer " + token },
+  });
+  if (!res.ok) return null;
+  const user = await res.json().catch(() => null);
+  const id = user && typeof user.id === "string" ? user.id : null;
+  if (id) ctx.waitUntil(cache.put(cacheKey, new Response(id, { headers: { "cache-control": "max-age=60" } })));
+  return id;
+}
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const TYPES = {
+  mp3: { ext: "mp3", ct: "audio/mpeg" },
+  m4a: { ext: "m4a", ct: "audio/mp4" },
+  ogg: { ext: "ogg", ct: "audio/ogg" },
+  wav: { ext: "wav", ct: "audio/wav" },
+};
+/** Content-Type yang diterima → jenis berkas. */
+const ALLOWED = {
+  "audio/mpeg": "mp3", "audio/mp3": "mp3",
+  "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
+};
+const MP4_BRANDS = ["M4A ", "M4B ", "mp42", "isom", "iso2"];
+
+/** Jenis berkas sebenarnya dari byte awal (header Content-Type bisa dipalsukan klien). */
+function sniff(b) {
+  if (b.length < 12) return null;
+  const s = (a, e) => String.fromCharCode(...b.slice(a, e));
+  if (s(0, 4) === "RIFF" && s(8, 12) === "WAVE") return "wav";
+  if (s(0, 4) === "OggS") return "ogg";
+  if (s(4, 8) === "ftyp" && MP4_BRANDS.includes(s(8, 12))) return "m4a";
+  if (s(0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+  return null;
+}
+
+const KEY_OK = /^(m\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(mp3|m4a|ogg|wav)|b\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4)$/;
+/** MP4 video: byte 4-8 = "ftyp" (merek apa pun yang umum untuk video). */
+function isMp4(b) { return b.length >= 12 && String.fromCharCode(...b.slice(4, 8)) === "ftyp"; }
+const CACHE = "public, max-age=31536000, immutable";   // kunci selalu baru (uuid), jadi aman di-cache selamanya
+
+function publicUrl(env, url, key) {
+  const base = (env.PUBLIC_BASE || "").replace(/\/+$/, "");
+  return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    try {
+      if (request.method === "GET" && path === "/") return json({ ok: true, service: "ninonime-music" });
+
+      // ---- baca lagu (cadangan tanpa domain publik); mendukung Range supaya pemutar bisa memuat sebagian ----
+      if (request.method === "GET" && path.startsWith("/s/")) {
+        const key = decodeURIComponent(path.slice(3));
+        if (!KEY_OK.test(key)) return fail(404, "Tidak ada");
+        const head = await env.MUSIC.head(key);
+        if (!head) return fail(404, "Tidak ada");
+        const headers = new Headers({
+          "content-type": head.httpMetadata?.contentType || (key.startsWith("b/") ? "video/mp4" : "audio/mpeg"),
+          "cache-control": CACHE, "accept-ranges": "bytes", etag: head.httpEtag,
+        });
+        const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+        if (m && (m[1] || m[2])) {
+          let start, end;
+          if (m[1] === "") { start = Math.max(0, head.size - Number(m[2])); end = head.size - 1; }
+          else { start = Number(m[1]); end = m[2] === "" ? head.size - 1 : Math.min(Number(m[2]), head.size - 1); }
+          if (start > end || start >= head.size) return new Response(null, { status: 416, headers: { "content-range": `bytes */${head.size}` } });
+          const part = await env.MUSIC.get(key, { range: { offset: start, length: end - start + 1 } });
+          if (!part) return fail(404, "Tidak ada");
+          headers.set("content-range", `bytes ${start}-${end}/${head.size}`);
+          headers.set("content-length", String(end - start + 1));
+          return new Response(part.body, { status: 206, headers });
+        }
+        const obj = await env.MUSIC.get(key);
+        if (!obj) return fail(404, "Tidak ada");
+        headers.set("content-length", String(head.size));
+        return new Response(obj.body, { headers });
+      }
+
+      // ---- unggah (menggantikan lagu lama) ----
+      if (request.method === "PUT" && path === "/upload") {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+
+        const max = Number(env.MAX_BYTES || 8000000);
+        const declared = ALLOWED[(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()];
+        if (!declared) return fail(415, "Format harus MP3, M4A, OGG atau WAV");
+        if (Number(request.headers.get("content-length") || 0) > max) return fail(413, "Lagu terlalu besar");
+
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.length === 0) return fail(400, "Berkas kosong");
+        if (bytes.length > max) return fail(413, "Lagu terlalu besar");
+        const real = sniff(bytes);
+        if (!real || real !== declared) return fail(415, "Isi berkas bukan audio yang valid");
+
+        const t = TYPES[real];
+        const key = `m/${uid}/${crypto.randomUUID()}.${t.ext}`;
+        const saved = await env.MUSIC.put(key, bytes, {
+          httpMetadata: { contentType: t.ct, cacheControl: CACHE },
+          customMetadata: { owner: uid },
+        });
+
+        // Hapus lagu lama: hanya yang diunggah SEBELUM berkas ini, jadi dua unggahan bersamaan tidak saling menghapus (yang terbaru selamat).
+        const listed = await env.MUSIC.list({ prefix: `m/${uid}/` });
+        const old = listed.objects.filter((o) => o.key !== key && o.uploaded.getTime() <= saved.uploaded.getTime()).map((o) => o.key);
+        if (old.length) await env.MUSIC.delete(old);
+
+        return json({ key, url: publicUrl(env, url, key), bytes: bytes.length }, 201);
+      }
+
+      // ---- unggah video banner (menggantikan yang lama) ----
+      if (request.method === "PUT" && path === "/banner") {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        const max = Number(env.BANNER_MAX_BYTES || 15000000);
+        if ((request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "video/mp4") return fail(415, "Banner video harus MP4");
+        if (Number(request.headers.get("content-length") || 0) > max) return fail(413, "Video terlalu besar");
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.length === 0) return fail(400, "Berkas kosong");
+        if (bytes.length > max) return fail(413, "Video terlalu besar");
+        if (!isMp4(bytes)) return fail(415, "Isi berkas bukan MP4 yang valid");
+        const key = `b/${uid}/${crypto.randomUUID()}.mp4`;
+        const saved = await env.MUSIC.put(key, bytes, { httpMetadata: { contentType: "video/mp4", cacheControl: CACHE }, customMetadata: { owner: uid } });
+        const listed = await env.MUSIC.list({ prefix: `b/${uid}/` });
+        const old = listed.objects.filter((o) => o.key !== key && o.uploaded.getTime() <= saved.uploaded.getTime()).map((o) => o.key);
+        if (old.length) await env.MUSIC.delete(old);
+        return json({ key, url: publicUrl(env, url, key), bytes: bytes.length }, 201);
+      }
+
+      // ---- hapus video banner milik sendiri ----
+      if (request.method === "DELETE" && path === "/banner") {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        const listed = await env.MUSIC.list({ prefix: `b/${uid}/` });
+        const keys = listed.objects.map((o) => o.key);
+        if (keys.length) await env.MUSIC.delete(keys);
+        return json({ ok: true, removed: keys.length });
+      }
+
+      // ---- hapus semua lagu milik sendiri ----
+      if (request.method === "DELETE" && path === "/mine") {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        const listed = await env.MUSIC.list({ prefix: `m/${uid}/` });
+        const keys = listed.objects.map((o) => o.key);
+        if (keys.length) await env.MUSIC.delete(keys);
+        return json({ ok: true, removed: keys.length });
+      }
+
+      // ---- hapus satu berkas milik sendiri ----
+      if (request.method === "DELETE" && path.startsWith("/object/")) {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        const key = decodeURIComponent(path.slice(8));
+        if (!KEY_OK.test(key) || key.split("/")[1] !== uid) return fail(403, "Bukan berkas milikmu");
+        await env.MUSIC.delete(key);
+        return json({ ok: true });
+      }
+
+      return fail(404, "Tidak ada");
+    } catch (e) {
+      return fail(500, "Galat server musik");
+    }
+  },
+};

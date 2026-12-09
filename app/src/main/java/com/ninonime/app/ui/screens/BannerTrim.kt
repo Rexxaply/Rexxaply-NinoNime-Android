@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,7 +60,7 @@ import java.io.File
 
 /**
  * Pangkas banner video: pilih rentang (maks 8 detik), lihat pratinjau sebesar tampilan banner, lihat perkiraan ukuran,
- * lalu "Gunakan" → dipotong + dikompres di HP (≤ 8 MB, tanpa suara) dan [onDone] menerima berkasnya.
+ * lalu "Gunakan" → dipotong + dikompres di HP (≤ 15 MB, tanpa suara) dan [onDone] menerima berkasnya.
  */
 @OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
 @Composable
@@ -71,6 +72,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
     var e by remember { mutableFloatStateOf(0f) }
     var working by remember { mutableStateOf(false) }
     var pos by remember { mutableFloatStateOf(0f) }
+    var paused by remember { mutableStateOf(false) }
     var panX by remember { mutableFloatStateOf(.5f) }
     var panY by remember { mutableFloatStateOf(.5f) }
     var thumbs by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
@@ -105,10 +107,12 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         runCatching { ExoPlayer.Builder(ctx).build().apply { setMediaItem(MediaItem.fromUri(uri)); volume = 0f; repeatMode = Player.REPEAT_MODE_OFF; prepare(); playWhenReady = true } }.getOrNull()
     }
     DisposableEffect(player) { onDispose { player?.release() } }
-    LaunchedEffect(player, s, e, working) {
+    LaunchedEffect(player, s, e, working, paused) {
         val p = player ?: return@LaunchedEffect
         if (working) { p.pause(); return@LaunchedEffect }
-        p.seekTo(s.toLong()); p.play()
+        if (paused) { p.pause(); return@LaunchedEffect }
+        if (p.currentPosition < s || p.currentPosition >= e - 60) p.seekTo(s.toLong())
+        p.play()
         while (true) {
             delay(80)
             pos = p.currentPosition.toFloat()
@@ -120,8 +124,9 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         working = true; progress = 0f
         handle[0] = BannerExporter.start(ctx, uri, i, s.toLong(), e.toLong(), bps, panX, panY,
             onDone = { f ->
-                if (f.length() > ProfileMusic.BANNER_MAX_BYTES && attempt < 2) { f.delete(); begin(attempt + 1, (bps * 0.7f).toInt().coerceAtLeast(500_000)) }
-                else if (f.length() > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasil masih di atas 8 MB. Pilih bagian yang lebih pendek.") }
+                val len = f.length()
+                if (len > ProfileMusic.BANNER_MAX_BYTES && attempt < 3) { f.delete(); begin(attempt + 1, (bps * ProfileMusic.BANNER_MAX_BYTES * 0.9f / len.coerceAtLeast(1L)).toInt().coerceAtLeast(700_000)) }
+                else if (len > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasil masih di atas 15 MB. Pilih bagian yang lebih pendek.") }
                 else { working = false; onDone(f) }
             },
             onError = { m -> working = false; NnToast.show(m) })
@@ -177,6 +182,22 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
                     )
                 }
+                // tombol jeda / putar
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp).size(38.dp).clip(CircleShape).background(Color(0x99000000)).clickable(enabled = !working) { paused = !paused },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+                        if (paused) {
+                            val path = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * .15f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * .15f, size.height); close() }
+                            drawPath(path, Color.White)
+                        } else {
+                            val bw = size.width * .3f
+                            drawRect(Color.White, androidx.compose.ui.geometry.Offset(size.width * .1f, 0f), androidx.compose.ui.geometry.Size(bw, size.height))
+                            drawRect(Color.White, androidx.compose.ui.geometry.Offset(size.width * .6f, 0f), androidx.compose.ui.geometry.Size(bw, size.height))
+                        }
+                    }
+                }
                 // penghitung waktu seperti klip: posisi dalam potongan / panjang potongan
                 Text(
                     "${fmt((pos - s).coerceIn(0f, span))} / ${fmt(span)}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -220,7 +241,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
                     colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
                 )
                 Row2("Mulai", fmt(s), "Selesai", fmt(e))
-                Row2("Durasi", "%.1f dtk".format(span / 1000f), "Perkiraan ukuran", "± %.1f MB (maks 8 MB)".format(est / 1_000_000f))
+                Row2("Durasi", "%.1f dtk".format(span / 1000f), "Perkiraan ukuran", "± %.1f MB (maks 15 MB)".format(est / 1_000_000f))
                 Text("Video diperkecil di HP: dipotong sesuai bentuk banner, tanpa suara, dan dikompres tanpa menurunkan ketajaman yang terlihat.", color = Nn.Mu, fontSize = 11.sp)
                 Text(
                     if (working) "Memproses…" else "Gunakan", color = Color(0xFF0B1018), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,

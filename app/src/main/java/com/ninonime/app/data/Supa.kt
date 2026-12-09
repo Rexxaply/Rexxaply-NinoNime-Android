@@ -289,7 +289,7 @@ object Supa {
         runCatching { http.newCall(rb.build()).execute().close() }
         Unit
     }
-    fun publicUrl(bucket: String, path: String) = "$BASE/storage/v1/object/public/$bucket/" + path.split("/").joinToString("/") { enc(it).replace("+", "%20") }
+    fun publicUrl(bucket: String, path: String) = if (path.startsWith("https://")) path else "$BASE/storage/v1/object/public/$bucket/" + path.split("/").joinToString("/") { enc(it).replace("+", "%20") }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }
