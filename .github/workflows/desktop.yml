@@ -1,0 +1,44 @@
+# Membangun aplikasi desktop NinoNime untuk Windows (Compose Desktop). Hanya cabang `desktop`.
+# Hasil (tab Actions → run → Artifacts): installer .exe, installer .msi, dan zip portabel (langsung jalan tanpa pasang).
+name: Build Desktop
+on:
+  push:
+    branches: [desktop]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desktop-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Bangun installer + folder portabel
+        shell: bash
+        run: ./gradlew :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --no-daemon --stacktrace
+
+      - name: Zip portabel
+        shell: pwsh
+        run: Compress-Archive -Path "desktop/build/compose/binaries/main/app/NinoNime" -DestinationPath "NinoNime-portable-win.zip"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: NinoNime-installer-windows
+          path: |
+            desktop/build/compose/binaries/main/exe/*.exe
+            desktop/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: NinoNime-portable-windows
+          path: NinoNime-portable-win.zip
+          if-no-files-found: error

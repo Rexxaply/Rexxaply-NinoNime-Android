@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NinoNime"
 include(":app")
+include(":desktop")
