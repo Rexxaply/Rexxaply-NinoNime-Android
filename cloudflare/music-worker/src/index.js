@@ -3,13 +3,14 @@
  *
  * Kunci R2 tidak pernah ada di APK: aplikasi mengirim audio ke Worker ini bersama token login Supabase,
  * Worker memastikan tokennya sah (bertanya ke Supabase /auth/v1/user), memeriksa tipe & ukuran, lalu menyimpan ke R2.
- * Tiap pengguna hanya punya SATU lagu: setiap unggahan sukses menghapus lagu lamanya (tidak ada sampah berkas).
+ * Tiap pengguna menyimpan paling banyak 2 lagu & 2 video banner terbaru: yang aktif di profil + yang baru diunggah.
+ * Aplikasi menghapus berkas lama sendiri setelah profil tersimpan; sisa 2 ini hanya jaring pengaman bila penyimpanan ke database gagal.
  *
  * Endpoint
  *   PUT    /upload          badan = audio (mp3 / m4a / ogg / wav). Header Content-Type wajib salah satu dari ALLOWED.
  *                           Balasan 201: {"key","url","bytes"}.  Kunci: m/<user-id>/<uuid>.<ext>
  *   PUT    /banner          badan = video MP4 pendek untuk banner profil (maks BANNER_MAX_BYTES, bawaan 15000000). Kunci: b/<user-id>/<uuid>.mp4
- *                           Menggantikan video lama milik pengguna. Balasan 201: {"key","url","bytes"}.
+ *                           Hanya 2 video terbaru milik pengguna yang disimpan. Balasan 201: {"key","url","bytes"}.
  *   DELETE /banner          hapus video banner milik sendiri
  *   DELETE /mine            hapus SEMUA lagu milik pengguna (tombol "Hapus Lagu" / ganti ke iTunes). Balasan {"ok":true,"removed":n}
  *   DELETE /object/<key>    hapus satu berkas milik sendiri
@@ -23,6 +24,7 @@
  *   SUPABASE_ANON_KEY  kunci publishable (publik, sama dengan di aplikasi)
  *   PUBLIC_BASE        alamat publik bucket, mis. https://musik.ninokuu.site (kosong = pakai /s/ dari Worker ini)
  *   MAX_BYTES          batas ukuran satu lagu (byte), bawaan 8000000
+ *   BANNER_MAX_BYTES   batas ukuran video banner (byte), bawaan 15000000
  * Binding R2: MUSIC
  */
 
@@ -87,6 +89,21 @@ const KEY_OK = /^(m\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(mp3|m4a|ogg|wav)|b\/[0-9a-f-
 function isMp4(b) { return b.length >= 12 && String.fromCharCode(...b.slice(4, 8)) === "ftyp"; }
 const CACHE = "public, max-age=31536000, immutable";   // kunci selalu baru (uuid), jadi aman di-cache selamanya
 
+/**
+ * Sisakan [keep] berkas terbaru di [prefix] (termasuk [key] yang baru disimpan), hapus sisanya.
+ * Hanya menyentuh berkas yang diunggah SEBELUM/bersamaan dengan [key], jadi unggahan paralel yang lebih baru tidak ikut terhapus.
+ * Dua berkas disisakan (yang aktif di profil + yang baru) supaya bila penyimpanan ke database gagal, profil tidak menunjuk berkas yang sudah hilang.
+ */
+async function keepNewest(bucket, prefix, keep, key, saved) {
+  const listed = await bucket.list({ prefix });
+  const t = saved.uploaded.getTime();
+  const objs = listed.objects
+    .filter((o) => o.key === key || o.uploaded.getTime() <= t)
+    .sort((a, b) => (a.key === key ? -1 : b.key === key ? 1 : b.uploaded.getTime() - a.uploaded.getTime()));
+  const drop = objs.slice(keep).map((o) => o.key);
+  if (drop.length) await bucket.delete(drop);
+}
+
 function publicUrl(env, url, key) {
   const base = (env.PUBLIC_BASE || "").replace(/\/+$/, "");
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
@@ -128,7 +145,7 @@ export default {
         return new Response(obj.body, { headers });
       }
 
-      // ---- unggah (menggantikan lagu lama) ----
+      // ---- unggah lagu ----
       if (request.method === "PUT" && path === "/upload") {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
@@ -151,15 +168,13 @@ export default {
           customMetadata: { owner: uid },
         });
 
-        // Hapus lagu lama: hanya yang diunggah SEBELUM berkas ini, jadi dua unggahan bersamaan tidak saling menghapus (yang terbaru selamat).
-        const listed = await env.MUSIC.list({ prefix: `m/${uid}/` });
-        const old = listed.objects.filter((o) => o.key !== key && o.uploaded.getTime() <= saved.uploaded.getTime()).map((o) => o.key);
-        if (old.length) await env.MUSIC.delete(old);
+        // Sisakan 2 lagu terbaru (aktif + baru); unggahan paralel yang lebih baru tidak ikut terhapus.
+        await keepNewest(env.MUSIC, `m/${uid}/`, 2, key, saved);
 
         return json({ key, url: publicUrl(env, url, key), bytes: bytes.length }, 201);
       }
 
-      // ---- unggah video banner (menggantikan yang lama) ----
+      // ---- unggah video banner ----
       if (request.method === "PUT" && path === "/banner") {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
@@ -172,9 +187,7 @@ export default {
         if (!isMp4(bytes)) return fail(415, "Isi berkas bukan MP4 yang valid");
         const key = `b/${uid}/${crypto.randomUUID()}.mp4`;
         const saved = await env.MUSIC.put(key, bytes, { httpMetadata: { contentType: "video/mp4", cacheControl: CACHE }, customMetadata: { owner: uid } });
-        const listed = await env.MUSIC.list({ prefix: `b/${uid}/` });
-        const old = listed.objects.filter((o) => o.key !== key && o.uploaded.getTime() <= saved.uploaded.getTime()).map((o) => o.key);
-        if (old.length) await env.MUSIC.delete(old);
+        await keepNewest(env.MUSIC, `b/${uid}/`, 2, key, saved);
         return json({ key, url: publicUrl(env, url, key), bytes: bytes.length }, 201);
       }
 

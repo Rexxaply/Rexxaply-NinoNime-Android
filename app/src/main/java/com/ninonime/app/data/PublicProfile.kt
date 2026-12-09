@@ -131,10 +131,12 @@ object PublicProfiles {
     }
 
     /** Banner video hasil pangkas (MP4 ≤ 15 MB, tanpa audio): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
-    suspend fun setBannerVideoFile(file: java.io.File) {
+    suspend fun setBannerVideoFile(file: java.io.File, prevUrl: String? = null) {
         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
         val url = ProfileMusic.uploadBannerBytes(bytes)
-        try { rpcBannerVideo(url) } catch (e: Exception) { ProfileMusic.removeBannerVideoFile(); throw e }
+        // simpan gagal → buang hanya video baru (video lama yang masih dipakai profil tetap ada); berhasil → buang video lama
+        try { rpcBannerVideo(url) } catch (e: Exception) { ProfileMusic.removeFile(url); throw e }
+        if (prevUrl != url) ProfileMusic.removeFile(prevUrl)
     }
 
     suspend fun removeBannerVideo() { rpcBannerVideo(null); ProfileMusic.removeBannerVideoFile() }

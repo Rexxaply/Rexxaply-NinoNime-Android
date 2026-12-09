@@ -505,7 +505,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
             else {
                 BannerTrimScreen(tu, onBack = { sub = null; trimUri = null }, onDone = { f ->
                     sub = null; trimUri = null
-                    act("bvideo", "Banner video diperbarui") { try { PublicProfiles.setBannerVideoFile(f) } finally { f.delete() } }
+                    act("bvideo", "Banner video diperbarui") { try { PublicProfiles.setBannerVideoFile(f, p?.bannerVideo) } finally { f.delete() } }
                 })
                 return
             }

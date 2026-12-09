@@ -9,9 +9,9 @@
  *            ?kind=sticker     (bawaan) stiker  → u/<user-id>/<uuid>.webp   maks MAX_BYTES, MAX_PER_USER buah
  *            ?kind=chat        foto chat publik → c/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_CHAT_PHOTOS buah
  *            ?kind=comment     foto komentar    → k/<user-id>/<uuid>.webp   maks MAX_PHOTO_BYTES, MAX_COMMENT_PHOTOS buah
- *            ?kind=avatar      avatar GIF       → a/<user-id>/<uuid>.gif    badan = GIF, maks MAX_AVATAR_GIF_BYTES, MAX_GIF_PER_USER buah
- *            ?kind=banner      banner GIF       → g/<user-id>/<uuid>.gif    badan = GIF, maks MAX_BANNER_GIF_BYTES, MAX_GIF_PER_USER buah
- *            ?kind=cover       sampul single lagu unggahan → p/<user-id>/<uuid>.webp  badan = WebP, maks MAX_COVER_BYTES, MAX_COVERS buah
+ *            ?kind=avatar      avatar GIF       → a/<user-id>/<uuid>.gif    badan = GIF, maks MAX_AVATAR_GIF_BYTES; hanya 2 terbaru disimpan
+ *            ?kind=banner      banner GIF       → g/<user-id>/<uuid>.gif    badan = GIF, maks MAX_BANNER_GIF_BYTES; hanya 2 terbaru disimpan
+ *            ?kind=cover       sampul single lagu unggahan → p/<user-id>/<uuid>.webp  badan = WebP, maks MAX_COVER_BYTES; hanya 2 terbaru disimpan
  *   DELETE /object/<key>      hapus berkas milik sendiri (u/, c/, k/, p/, a/ atau g/ dengan id pengguna sendiri)
  *   GET    /s/<key>           baca berkas (cadangan bila bucket belum punya domain publik), di-cache 1 tahun
  *
@@ -86,6 +86,21 @@ function isAnimWebp(bytes) {
   return w <= 512 && h <= 512;
 }
 
+/**
+ * Sisakan [keep] berkas terbaru di [prefix] (termasuk [key] yang baru disimpan), hapus sisanya.
+ * Hanya menyentuh berkas yang diunggah SEBELUM/bersamaan dengan [key], jadi unggahan paralel yang lebih baru tidak ikut terhapus.
+ * Dua berkas disisakan (yang aktif di profil + yang baru) supaya bila penyimpanan ke database gagal, profil tidak menunjuk berkas yang sudah hilang.
+ */
+async function keepNewest(bucket, prefix, keep, key, saved) {
+  const listed = await bucket.list({ prefix });
+  const t = saved.uploaded.getTime();
+  const objs = listed.objects
+    .filter((o) => o.key === key || o.uploaded.getTime() <= t)
+    .sort((a, b) => (a.key === key ? -1 : b.key === key ? 1 : b.uploaded.getTime() - a.uploaded.getTime()));
+  const drop = objs.slice(keep).map((o) => o.key);
+  if (drop.length) await bucket.delete(drop);
+}
+
 function publicUrl(env, url, key) {
   const base = (env.PUBLIC_BASE || "").replace(/\/+$/, "");
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
@@ -106,9 +121,9 @@ function kindOf(url, env) {
   const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
   if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
   if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
-  if (kind === "cover") return { dir: "p", max: Number(env.MAX_COVER_BYTES || 150000), count: Number(env.MAX_COVERS || 5), what: "Sampul" };
-  if (kind === "avatar") return { dir: "a", ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
-  if (kind === "banner") return { dir: "g", ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
+  if (kind === "cover") return { dir: "p", keep: 2, max: Number(env.MAX_COVER_BYTES || 150000), count: Number(env.MAX_COVERS || 5), what: "Sampul" };
+  if (kind === "avatar") return { dir: "a", keep: 2, ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
+  if (kind === "banner") return { dir: "g", keep: 2, ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
   if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
   return null;
 }
@@ -163,10 +178,13 @@ export default {
 
         const ext = k.ext || "webp";
         const key = `${k.dir}/${uid}/${crypto.randomUUID()}.${ext}`;
-        await env.STICKERS.put(key, bytes, {
+        const saved = await env.STICKERS.put(key, bytes, {
           httpMetadata: { contentType: "image/" + ext, cacheControl: "public, max-age=31536000, immutable" },
           customMetadata: { owner: uid },
         });
+
+        // avatar/banner GIF & sampul: hanya 2 berkas terbaru yang disimpan per pengguna (berlaku juga bila Worker ditembak langsung)
+        if (k.keep) await keepNewest(env.STICKERS, `${k.dir}/${uid}/`, k.keep, key, saved);
 
         // Cek ULANG setelah simpan: pemeriksaan di atas (list lalu put) bisa dilewati unggahan paralel dari akun yang sama.
         // Bila jumlah sekarang melebihi batas, buang berkas yang baru ini dan tolak. Bila beberapa unggahan paralel saling

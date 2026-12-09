@@ -96,6 +96,20 @@ object ProfileMusic {
         }
     }
 
+    /**
+     * Hapus satu berkas milik sendiri di R2 musik berdasarkan alamat publiknya (lagu m/ atau video banner b/).
+     * Worker menyimpan 2 berkas terbaru sebagai jaring pengaman; aplikasi menghapus yang lama setelah profil tersimpan. Galat diabaikan.
+     */
+    suspend fun removeFile(url: String?) {
+        if (url.isNullOrBlank() || !url.startsWith("$PUBLIC_BASE/")) return
+        val key = url.removePrefix("$PUBLIC_BASE/")
+        if (!key.startsWith("m/") && !key.startsWith("b/")) return
+        val token = Supa.accessToken() ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { Supa.http.newCall(Request.Builder().url("$API/object/$key").delete().header("Authorization", "Bearer $token").build()).execute().close() }
+        }
+    }
+
     const val BANNER_MAX_BYTES = 15_000_000L
     const val BANNER_MAX_MS = 8_000L
     /** Video sumber yang boleh dipilih untuk dipangkas (hasil akhir tetap ≤ [BANNER_MAX_BYTES]). */
@@ -117,7 +131,7 @@ object ProfileMusic {
         dur
     }
 
-    /** Unggah video banner (hasil pangkas) ke R2 (Worker menghapus yang lama). Mengembalikan alamat publik. */
+    /** Unggah video banner (hasil pangkas) ke R2 (Worker menyisakan 2 terbaru). Mengembalikan alamat publik. */
     suspend fun uploadBannerBytes(bytes: ByteArray): String {
         val token = Supa.accessToken() ?: throw ApiError("Masuk dulu untuk mengunggah.")
         if (bytes.size > BANNER_MAX_BYTES) throw ApiError("Video terlalu besar (${"%.1f".format(bytes.size / 1_000_000f)} MB). Maksimal 15 MB.")
@@ -173,13 +187,17 @@ object ProfileMusic {
         removeMine(); Media.removeUrl(prevArtwork)
     }
 
-    /** Unggah lagu sendiri: unggah (Worker menghapus berkas lama) → simpan; bila simpan gagal, hapus unggahan. */
-    suspend fun setUpload(ctx: Context, a: PickedAudio, title: String, artist: String, startMs: Int, cover: Uri? = null, prevArtwork: String? = null) {
+    /** Unggah lagu sendiri: unggah → simpan; bila simpan gagal, hapus unggahan baru. Setelah tersimpan, lagu & sampul lama dihapus. */
+    suspend fun setUpload(ctx: Context, a: PickedAudio, title: String, artist: String, startMs: Int, cover: Uri? = null, prev: ProfileSong? = null) {
         val coverUrl = cover?.let { uploadCover(ctx, it) }.orEmpty()
         val url = try { upload(ctx, a) } catch (e: Exception) { Media.removeUrl(coverUrl); throw e }
+        // simpan gagal → buang hanya berkas yang baru diunggah; lagu lama yang masih dipakai profil tetap utuh
         try { rpcSet(ProfileSong(url, title, artist, coverUrl, startMs)) }
-        catch (e: Exception) { removeMine(); Media.removeUrl(coverUrl); throw e }
-        if (prevArtwork != coverUrl) Media.removeUrl(prevArtwork)
+        catch (e: Exception) { removeFile(url); Media.removeUrl(coverUrl); throw e }
+        if (prev != null) {
+            if (prev.url != url) removeFile(prev.url)
+            if (prev.artwork != coverUrl) Media.removeUrl(prev.artwork)
+        }
     }
 
     private suspend fun uploadCover(ctx: Context, uri: Uri): String {
