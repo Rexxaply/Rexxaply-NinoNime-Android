@@ -12,9 +12,11 @@ import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.util.Locale
@@ -49,6 +51,8 @@ object DramaSource : VideoSource {
 
     /** Batas waktu hasil tambahan BlurayUFR: sumber utama tidak boleh tertahan oleh situs kedua yang lambat. */
     private const val BLURAY_TIMEOUT_MS = 15_000L
+    /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
+    private const val BACKUP_TTL_MS = 60_000L
 
     /** BlurayUFR sebagai sumber Drama kedua (kosong/gagal = null, bukan galat, karena sumber utama tetap tampil). */
     private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =
@@ -227,28 +231,39 @@ object DramaSource : VideoSource {
     }
 
     /**
-     * Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0); sumber nyata: [DramaFetch.streams] lalu
-     * server Direct Abyss BlurayUFR (dicari paralel, batas [BLURAY_TIMEOUT_MS]) disisipkan sebagai cadangan. Bila sumber utama
-     * gagal tetapi BlurayUFR memberi stream, stream itu yang dipakai.
+     * Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0). Sumber nyata: [DramaFetch.streams] SAJA — hasilnya
+     * langsung dikembalikan tanpa menunggu BlurayUFR, lalu server susulan (NinoNime HD) dimuat pemutar di latar belakang lewat
+     * [backupStreams]. Bila server utama gagal/kosong, barulah BlurayUFR ditunggu penuh (maks. [BLURAY_TIMEOUT_MS]) supaya judul
+     * yang hanya ada di BlurayUFR tetap bisa diputar.
      */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
-        coroutineScope {
-            val backup = async {
-                withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
-                    epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) }
-                }.orEmpty()
+        val primary = runCatching { DramaFetch.streams(episodeKey) }
+        val own = primary.getOrNull()
+        if (!own.isNullOrEmpty()) return@pick own
+        val backup = backupStreams(episodeKey)
+        if (backup.isNotEmpty()) return@pick backup
+        throw primary.exceptionOrNull() ?: ApiError("Belum ada server untuk episode ini.")
+    }
+
+    /** Hasil cadangan BlurayUFR per kunci episode (TTL singkat) supaya pemutar tidak mengambil rantai 5 permintaan dua kali. */
+    private val backupCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<VideoStream>>>()
+
+    /**
+     * Server susulan BlurayUFR (NinoNime HD) untuk [episodeKey]: pencarian judul → detail → halaman episode → iframe → enc-dec,
+     * dibatasi [BLURAY_TIMEOUT_MS]. Hanya dipanggil setelah server utama tampil (lihat [getStreams]), jadi lambatnya tidak
+     * menunda pemutaran. Hasil (termasuk kosong) disimpan [BACKUP_TTL_MS] agar tidak diulang saat episode dibuka ulang.
+     */
+    suspend fun backupStreams(episodeKey: String): List<VideoStream> {
+        if (!live) return emptyList()
+        backupCache[episodeKey]?.let { (at, list) -> if (System.currentTimeMillis() - at < BACKUP_TTL_MS) return list }
+        // Seluruh rantai (pencarian judul → detail → episode → iframe → enc-dec → uji kecepatan host) di IO dan di dalam
+        // batas waktu, jadi tidak menyentuh thread UI dan tidak bisa menggantung pemanggil.
+        val list = withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                runCatching { epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) } }.getOrNull()
             }
-            val primary = runCatching { DramaFetch.streams(episodeKey) }
-            val extra = backup.await()
-            val own = primary.getOrNull()
-            when {
-                own != null -> {
-                    val seen = own.mapTo(HashSet()) { it.url }
-                    own + extra.filter { seen.add(it.url) }
-                }
-                extra.isNotEmpty() -> extra
-                else -> throw primary.exceptionOrNull()!!
-            }
-        }
+        }.orEmpty()
+        backupCache[episodeKey] = System.currentTimeMillis() to list
+        return list
     }
 }

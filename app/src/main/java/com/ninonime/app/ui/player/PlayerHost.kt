@@ -191,6 +191,8 @@ object PlayerHost {
     var hiddenWeb by mutableStateOf<Set<Int>>(emptySet()); private set
     private var timeoutJob: Job? = null
     private var probeJob: Job? = null
+    /** Pencarian server susulan (Drama: NinoNime HD) di latar belakang; tidak menunda tampilnya server utama. */
+    private var extraJob: Job? = null
     private val sniffDisabledEmbeds = HashSet<String>()
     private val sniffFailedUrls = HashSet<String>()
     private var sniffFallbackIdx = -1
@@ -370,7 +372,7 @@ object PlayerHost {
             if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
-        timeoutJob?.cancel(); probeJob?.cancel()
+        timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
         promoteTries = 0
@@ -406,8 +408,40 @@ object PlayerHost {
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
             val pref = Supa.prefs().getString("player_server", null)
             play(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref), resume = true)
+            // Drama: server susulan (NinoNime HD dari BlurayUFR) menyusul di latar belakang — daftar server & pemutaran
+            // sudah jalan, jadi lamanya pencarian BlurayUFR tidak lagi menunda buka episode.
+            if (a.category == ContentCategory.DRAMA) loadExtraServers(a, n, eps[n], list.size)
         }
         startTicker()
+    }
+
+    /**
+     * Muat server susulan Drama ([SourceRegistry.extraStreams]) SETELAH server utama tampil, lalu sisipkan ke [streams] di
+     * belakang (indeks server lama tidak bergeser) dengan deduplikasi URL. Bila semua server yang ada gagal sebelum ini
+     * (`error` terisi), server susulan pertama langsung dicoba. Berjalan di coroutine Main; jaringan tetap suspend, bukan
+     * memblokir UI.
+     */
+    private fun loadExtraServers(a: Anime, n: Int, info: EpInfo?, baseCount: Int) {
+        extraJob?.cancel()
+        extraJob = scope.launch {
+            val r = runCatching { SourceRegistry.extraStreams(a, n, info) }
+            if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
+            val extra = r.getOrNull().orEmpty()
+            if (extra.isEmpty() || anime?.id != a.id || episode != n || streams.size < baseCount) return@launch
+            val seen = streams.mapTo(HashSet()) { it.url }
+            val add = extra.filter { seen.add(it.url) }
+            if (add.isEmpty()) return@launch
+            val firstNew = streams.size
+            streams = streams + add
+            // Bila semua server lama gagal (`error` terisi) server susulan pertama dicoba; bila pemutaran belum bergerak sama
+            // sekali padahal "NinoNime HD" adalah pilihan tersimpan, server itu yang dipakai. Pemutaran yang sudah berjalan
+            // tidak diganggu (tidak melompat/restart hanya karena pencarian latar selesai).
+            val pref = Supa.prefs().getString("player_server", null)
+            val prefIdx = if (pref == null) -1 else (firstNew until streams.size).firstOrNull { streams[it].serverName == pref } ?: -1
+            if (error != null || (prefIdx >= 0 && !playing && posMs == 0L)) {
+                error = null; tried = HashSet(); play(if (prefIdx >= 0) prefIdx else firstNew, resume = true)
+            }
+        }
     }
 
     /**
@@ -422,7 +456,7 @@ object PlayerHost {
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
-        timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel()
+        timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
         promoteTries = 0
@@ -704,7 +738,7 @@ object PlayerHost {
 
     fun close() {
         saveProgress()
-        loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel()
+        loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null

@@ -24,8 +24,10 @@ import com.ninonime.app.data.source.imgAttr
 import com.ninonime.app.data.source.stableId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -68,6 +70,10 @@ object BlurayUfrSource : VideoSource {
     private const val ABYSS_REFERER = "https://abyssplayer.com"
     private const val SUBTITLE_CDN = "https://cdn.iamcdn.net/subtitle"
     private const val DEC_API = "https://enc-dec.app/api/dec-abyss"
+    /** Uji kecepatan host Abyss: baca potongan awal 1,5 MB, anggaran 1,5 dtk, batas total 2,5 dtk per host. */
+    private const val PROBE_BUDGET_MS = 1_500L
+    private const val PROBE_TIMEOUT_MS = 2_500L
+    private const val PROBE_BYTES = 1_500_000L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -355,37 +361,138 @@ object BlurayUfrSource : VideoSource {
         val subtitles = abyssSubtitles(enc)
         val sources = abyssSources(enc) ?: return emptyList()
 
-        data class Quality(val label: String, val height: Int, val url: String)
         val qualities = sources.mapNotNull { obj ->
             if (!isEnabled(obj)) return@mapNotNull null
-            val srcUrl = obj.str("url")?.takeIf { it.startsWith("http", true) } ?: return@mapNotNull null
-            val type = obj.str("type").orEmpty()
-            val height = when {
-                type.contains("1080") -> 1080
-                type.contains("720") -> 720
-                type.contains("480") -> 480
-                type.contains("360") -> 360
-                else -> 0
+            // URL yang benar-benar bisa diputar punya jalur (mis. `/sora/<size>/<token>`). Dekripsi lokal hanya memberi
+            // host saja (`https://xxxx.sssrr.org`) tanpa token, jadi entri itu dilewati agar tidak jadi server rusak.
+            val srcUrl = obj.str("url")?.takeIf { u ->
+                u.startsWith("http", true) && runCatching { java.net.URI(u).rawPath.orEmpty() }.getOrDefault("")
+                    .let { it.isNotBlank() && it != "/" }
+            } ?: return@mapNotNull null
+            // API enc-dec memakai `type`; dekripsi lokal memakai `label`. Keduanya dibaca supaya UI tak pernah menampilkan
+            // "Auto" hanya karena kunci labelnya berbeda.
+            val rawLabel = listOfNotNull(obj.str("type"), obj.str("label"), obj.str("quality"), obj.str("name"))
+                .firstOrNull { it.isNotBlank() }
+            val height = qualityHeight(rawLabel) ?: heightFromResId(obj.str("res_id"))
+            val label = when {
+                height > 0 -> "${height}p"
+                !rawLabel.isNullOrBlank() -> rawLabel
+                else -> "Video"
             }
-            Quality(if (height > 0) "${height}p" else type.ifBlank { "Auto" }, height, srcUrl)
+            AbyssQuality(label, height, srcUrl, obj.str("codec").orEmpty())
+        }.let { list ->
+            // Satu resolusi cukup sekali: bila ada dua entri setinggi sama (mis. 1080p h264 + 1080p av1), utamakan h264
+            // karena lebih didukung dekoder perangkat. Entri tanpa resolusi dikenali dibiarkan apa adanya.
+            list.groupBy { it.height }.values.flatMap { same ->
+                if (same.size <= 1 || same.first().height == 0) same
+                else listOf(same.firstOrNull { it.codec.equals("h264", true) } ?: same.first())
+            }
         }.distinctBy { it.url }.sortedByDescending { it.height }
         if (qualities.isEmpty()) return emptyList()
 
-        // Default pemutaran: 720p, lalu 480p, baru yang tertinggi. Bitrate 1080p (±3,7 Mbps) sering menyamai/melampaui throughput
-        // tunnel Abyss (±450 KB/s) sehingga pemutar berhenti di 00:00; 720p menyisakan ruang buffer. 1080p tetap ada di daftar
-        // varians untuk dipilih manual. (Diukur 9 Des 2026 ke sumber yang sama.)
-        val preferred = qualities.firstOrNull { it.height == 720 }
-            ?: qualities.firstOrNull { it.height == 480 }
-            ?: qualities.first()
+        // Tunnel Abyss berganti-ganti per host (sssrr.org → trycloudflare) dan kecepatannya sangat berbeda: pada uji 9 Des 2026
+        // jalur /sora/ yang SAMA bisa ±0,4 MB/s di satu host dan 8–24 MB/s di host lain, sedangkan tokennya berlaku di semua
+        // host `mp4.domains`. Host tercepat dipilih lewat uji baca 1,5 MB, lalu SEMUA resolusi memakai host itu (1080p pun
+        // lancar). Gagal/timeout = pakai URL asli apa adanya.
+        val host = runCatching { fastestHost(qualities, abyssDomains(enc), refererUrl) }.getOrNull()
+        val fixed = if (host == null) qualities else qualities.map { q -> q.copy(url = onHost(q.url, host)) }
+
+        // Default pemutaran: 720p, lalu 480p, baru yang tertinggi. 720p punya ruang buffer paling lega; 1080p tetap ada di
+        // daftar varians untuk dipilih manual.
+        val preferred = fixed.firstOrNull { it.height == 720 }
+            ?: fixed.firstOrNull { it.height == 480 }
+            ?: fixed.first()
         val headers = abyssHeaders(embedUrl)
-        val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
-        android.util.Log.d("NinoBluray", "Abyss ${embedUrl.substringAfterLast('/')}: ${qualities.map { it.label }} default=${preferred.label}")
+        val variants = fixed.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
+        android.util.Log.d("NinoBluray", "Abyss ${embedUrl.substringAfterLast('/')}: ${fixed.map { "${it.label}/${it.codec}" }} host=${host ?: "asli"} default=${preferred.label}")
         return listOf(
             VideoStream(
-                serverName = "Abyss", quality = preferred.label, url = preferred.url,
+                serverName = "NinoNime HD", quality = preferred.label, url = preferred.url,
                 headers = headers, isEmbed = false, variants = variants, subtitles = subtitles,
             ),
         )
+    }
+
+    private data class AbyssQuality(val label: String, val height: Int, val url: String, val codec: String)
+
+    /** Daftar host depan Abyss (`mp4.domains`) dari payload yang didekripsi sendiri; kosong bila tidak terbaca. */
+    private fun abyssDomains(enc: String): List<String> =
+        ((abyssMedia(enc)?.get("mp4") as? JsonObject)?.get("domains") as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { h -> h.contains("sssrr.org", true) } }
+            .orEmpty()
+
+    /**
+     * Host tercepat di antara [domains] untuk jalur `/sora/` milik [qualities] (sampel 720p). Uji berjalan paralel dengan
+     * anggaran ±1,5 dtk per host; null = tak ada yang menjawab / hanya satu host.
+     */
+    private suspend fun fastestHost(qualities: List<AbyssQuality>, domains: List<String>, referer: String): String? {
+        if (domains.size < 2) return null
+        val sample = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull() ?: return null
+        val uri = runCatching { java.net.URI(sample.url) }.getOrNull() ?: return null
+        val path = (uri.rawPath ?: return null) + (uri.rawQuery?.let { "?$it" } ?: "")
+        val hosts = domains.map { it.substringAfter("://").substringBefore('/').trim() }.filter { it.isNotBlank() }.distinct()
+        if (hosts.size < 2) return null
+        val best = coroutineScope {
+            hosts.map { h -> async { h to runCatching { probeSpeed("https://$h$path", referer) }.getOrDefault(-1L) } }.awaitAll()
+                .filter { it.second > 0 }.maxByOrNull { it.second }
+        }
+        return best?.first
+    }
+
+    /** Kecepatan baca (byte/detik) dari potongan awal [PROBE_BYTES]; -1 bila gagal. Dibatalkan [PROBE_TIMEOUT_MS]. */
+    private suspend fun probeSpeed(url: String, referer: String): Long = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+        val req = okhttp3.Request.Builder().url(url)
+            .header("User-Agent", CHROME_UA).header("Referer", referer).header("Range", "bytes=0-${PROBE_BYTES - 1}").build()
+        SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
+            val src = r.body?.source() ?: return@await -1L
+            if (!r.isSuccessful) return@await -1L
+            val start = android.os.SystemClock.elapsedRealtime()
+            var read = 0L
+            val buf = ByteArray(32 * 1024)
+            while (android.os.SystemClock.elapsedRealtime() - start < PROBE_BUDGET_MS) {
+                val n = src.read(buf)
+                if (n < 0) break
+                read += n
+            }
+            val ms = (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1)
+            read * 1000 / ms
+        }
+    } ?: -1L
+
+    /** URL [url] dengan host diganti [host] (host Abyss saling menggantikan; jalur/token tetap). */
+    private fun onHost(url: String, host: String): String = runCatching {
+        val uri = java.net.URI(url)
+        "https://$host${uri.rawPath}${uri.rawQuery?.let { "?$it" } ?: ""}"
+    }.getOrDefault(url)
+
+    /** Tinggi piksel dari label kualitas ("1080p", "FHD", "720p", "HD", …); null bila tak dikenali. */
+    private fun qualityHeight(raw: String?): Int? {
+        val s = raw?.lowercase(Locale.ROOT) ?: return null
+        return when {
+            s.contains("2160") || s.contains("4k") -> 2160
+            s.contains("1440") -> 1440
+            s.contains("1080") || s.contains("fhd") -> 1080
+            s.contains("720") -> 720
+            s.contains("480") -> 480
+            s.contains("360") -> 360
+            s.contains("240") -> 240
+            s.contains("hd") -> 720          // "HD" polos = 720p
+            s.contains("sd") -> 480          // "SD" polos = 480p
+            else -> null
+        }
+    }
+
+    /**
+     * Cadangan saat label kualitas tidak ada di balasan: `res_id` Abyss memetakan 2/3/4/5/6 → 360p/480p/720p/1080p/2160p
+     * (diukur 9 Des 2026 pada daftar sumber `mp4.sources`).
+     */
+    private fun heightFromResId(raw: String?): Int = when (raw?.trim()?.toIntOrNull()) {
+        2 -> 360
+        3 -> 480
+        4 -> 720
+        5 -> 1080
+        6 -> 2160
+        else -> 0
     }
 
     /**
@@ -424,7 +531,11 @@ object BlurayUfrSource : VideoSource {
     }
 
     /** Dekripsi langsung payload Abyss: `key = md5("user_id:slug:md5_id")`, `iv = key[0..15]`, AES/CTR. */
-    private fun directAbyssSources(enc: String): List<JsonObject>? = runCatching {
+    private fun directAbyssSources(enc: String): List<JsonObject>? =
+        ((abyssMedia(enc)?.get("mp4") as? JsonObject)?.get("sources") as? JsonArray)?.mapNotNull { it as? JsonObject }
+
+    /** Objek `media` Abyss hasil dekripsi AES/CTR sendiri (berisi `mp4.sources`, `mp4.domains`, `mp4.fristDatas`). */
+    private fun abyssMedia(enc: String): JsonObject? = runCatching {
         val root = base64Decode(enc)?.let { String(it, Charsets.ISO_8859_1) }
             ?.let { json.parseToJsonElement(it) as? JsonObject } ?: return null
         val userId = root.str("user_id") ?: return null
@@ -439,10 +550,7 @@ object BlurayUfrSource : VideoSource {
         val cipher = Cipher.getInstance("AES/CTR/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(keyBytes.copyOfRange(0, 16)))
         val decrypted = cipher.doFinal(ByteArray(media.length) { media[it].code.toByte() })
-        val mediaObj = json.parseToJsonElement(String(decrypted, Charsets.UTF_8)) as? JsonObject ?: return null
-        val mp4 = mediaObj["mp4"] as? JsonObject ?: return null
-        val sources = mp4["sources"] as? JsonArray ?: return null
-        sources.mapNotNull { it as? JsonObject }
+        json.parseToJsonElement(String(decrypted, Charsets.UTF_8)) as? JsonObject
     }.getOrNull()
 
     private fun abyssSubtitles(enc: String): List<VideoSubtitle> {

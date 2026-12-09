@@ -233,6 +233,16 @@ object SourceRegistry {
     }
 
     private const val STREAM_GRACE_MS = 4000L
+
+    /**
+     * Server susulan untuk episode [n] judul [a] (Drama: NinoNime HD dari BlurayUFR), dimuat pemutar SETELAH server utama tampil
+     * lalu disisipkan ke daftar "Pilih Server". Kosong untuk kategori lain atau item yang memang berasal dari BlurayUFR.
+     */
+    suspend fun extraStreams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> {
+        if (a.category != ContentCategory.DRAMA) return emptyList()
+        if (sourceFor(a.id, a.category, a.sourceId) !== DramaSource) return emptyList()
+        return DramaSource.backupStreams(episodeKey(a, n, info))
+    }
     /** id judul Samehadaku → kunci judulnya di Kuronime ("" = dicari dan tidak ada); hanya hasil pencarian yang sukses disimpan. */
     private val kuroKeys = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
