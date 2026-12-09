@@ -25,8 +25,8 @@ import com.ninonime.app.data.source.imgAttr
 import com.ninonime.app.data.source.stableId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -72,13 +72,19 @@ object BlurayUfrSource : VideoSource {
     private const val SUBTITLE_CDN = "https://cdn.iamcdn.net/subtitle"
     private const val DEC_API = "https://enc-dec.app/api/dec-abyss"
     /**
-     * Uji kecepatan host Abyss: maksimal [PROBE_HOSTS] host, masing-masing membaca paling banyak [PROBE_BYTES] dengan anggaran
-     * 1,5 dtk dan batas total 2,5 dtk. Sengaja kecil & sedikit karena dijalankan per episode di kuota seluler.
+     * Uji kecepatan host Abyss: [PROBE_HOSTS] kandidat ACAK (tidak selalu terjebak di host depan yang lambat). Setiap host
+     * lebih dulu melewati [PROBE_SKIP_BYTES] byte — burst awal tunnel bisa jauh lebih kencang dari laju sesungguhnya — baru
+     * laju bacanya diukur sampai [PROBE_MEASURE_BYTES], dengan anggaran total [PROBE_BUDGET_MS] dan batas [PROBE_TIMEOUT_MS].
+     * Begitu satu host tembus [FAST_ENOUGH_BPS] langsung dipakai dan probe lain dibatalkan (hemat kuota & cepat).
+     * Pemenang hanya di-cache bila mencapai [CACHE_MIN_BPS]; di bawah itu tidak disimpan agar percobaan berikutnya mencari lagi.
      */
     private const val PROBE_BUDGET_MS = 1_500L
     private const val PROBE_TIMEOUT_MS = 2_500L
-    private const val PROBE_BYTES = 384L * 1024L
-    private const val PROBE_HOSTS = 4
+    private const val PROBE_SKIP_BYTES = 256L * 1024L
+    private const val PROBE_MEASURE_BYTES = 1_000_000L
+    private const val PROBE_HOSTS = 6
+    private const val FAST_ENOUGH_BPS = 2_000_000L
+    private const val CACHE_MIN_BPS = 1_200_000L
     /** Host tercepat disimpan [HOST_CACHE_TTL_MS] (kunci = himpunan host) agar tidak diukur ulang di setiap episode. */
     private const val HOST_CACHE_TTL_MS = 10 * 60_000L
     private const val HOST_CACHE_MAX = 8
@@ -401,8 +407,8 @@ object BlurayUfrSource : VideoSource {
 
         // Tunnel Abyss berganti-ganti per host (sssrr.org → trycloudflare) dan kecepatannya sangat berbeda: pada uji 9 Des 2026
         // jalur /sora/ yang SAMA bisa ±0,4 MB/s di satu host dan 8–24 MB/s di host lain, sedangkan tokennya berlaku di semua
-        // host `mp4.domains`. Maksimal PROBE_HOSTS host diuji baca singkat, pemenangnya disimpan 10 menit, lalu SEMUA resolusi
-        // memakai host itu (1080p pun lancar). Gagal/timeout = pakai URL asli apa adanya.
+        // host `mp4.domains`. Kandidat acak diuji (laju diukur SETELAH burst awal), host pertama yang kencang langsung dipakai
+        // dan probe lain dibatalkan; hanya pemenang ≥ CACHE_MIN_BPS yang disimpan 10 menit. Gagal/timeout = URL asli apa adanya.
         val host = runCatching { fastestHost(qualities, abyssDomains(enc), refererUrl) }.getOrNull()
         val fixed = if (host == null) qualities else qualities.map { q -> q.copy(url = onHost(q.url, host)) }
 
@@ -437,10 +443,12 @@ object BlurayUfrSource : VideoSource {
             .orEmpty()
 
     /**
-     * Host tercepat di antara [domains] untuk jalur `/sora/` milik [qualities] (sampel 720p). Hanya [PROBE_HOSTS] host pertama
-     * yang diuji, masing-masing membaca [PROBE_BYTES]; pemenangnya di-cache [HOST_CACHE_TTL_MS] supaya episode berikutnya tidak
-     * mengulang pengukuran. null = tak ada yang menjawab / hanya satu host.
+     * Host tercepat di antara [domains] untuk jalur `/sora/` milik [qualities] (sampel 720p). [PROBE_HOSTS] kandidat dipilih ACAK
+     * dan diuji bersamaan; hasil diproses begitu tiap probe selesai, jadi host pertama yang mencapai [FAST_ENOUGH_BPS] langsung
+     * menang dan sisa probe dibatalkan. Pemenang hanya disimpan [HOST_CACHE_TTL_MS] bila lajunya ≥ [CACHE_MIN_BPS] — host lambat
+     * tidak di-cache supaya episode berikutnya bisa menemukan host yang lebih baik. null = tak ada yang menjawab / hanya satu host.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun fastestHost(qualities: List<AbyssQuality>, domains: List<String>, referer: String): String? {
         val sample = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull() ?: return null
         val uri = runCatching { java.net.URI(sample.url) }.getOrNull() ?: return null
@@ -449,34 +457,59 @@ object BlurayUfrSource : VideoSource {
         if (hosts.size < 2) return null
         val cacheKey = hosts.sorted().joinToString(",")
         hostCache[cacheKey]?.let { (at, h) -> if (System.currentTimeMillis() - at < HOST_CACHE_TTL_MS && h in hosts) return h }
-        val best = coroutineScope {
-            hosts.take(PROBE_HOSTS).map { h -> async { h to runCatching { probeSpeed("https://$h$path", referer) }.getOrDefault(-1L) } }.awaitAll()
-                .filter { it.second > 0 }.maxByOrNull { it.second }
+        var winner: String? = null
+        var bestSpeed = 0L
+        coroutineScope {
+            val jobs = hosts.shuffled().take(PROBE_HOSTS)
+                .map { h -> async { h to runCatching { probeSpeed("https://$h$path", referer) }.getOrDefault(-1L) } }
+            val pending = jobs.toMutableList()
+            while (pending.isNotEmpty()) {
+                val (host, speed) = select<Pair<String, Long>> { pending.forEach { d -> d.onAwait { it } } }
+                pending.removeAll { it.isCompleted }
+                if (speed > bestSpeed) { bestSpeed = speed; winner = host }
+                if (speed >= FAST_ENOUGH_BPS) break     // sudah jauh di atas kebutuhan 1080p: hentikan sisanya
+            }
+            jobs.forEach { it.cancel() }                // coroutineScope menunggu anak-anaknya; probe yang kalah dibatalkan di sini
         }
-        val winner = best?.first ?: return null
+        val host = winner ?: return null
+        if (bestSpeed < CACHE_MIN_BPS) return host      // pakai yang terbaik dari yang ada, tetapi jangan disimpan
         hostCache.entries.removeIf { System.currentTimeMillis() - it.value.first >= HOST_CACHE_TTL_MS }
         if (hostCache.size >= HOST_CACHE_MAX) hostCache.clear()
-        hostCache[cacheKey] = System.currentTimeMillis() to winner
-        return winner
+        hostCache[cacheKey] = System.currentTimeMillis() to host
+        return host
     }
 
-    /** Kecepatan baca (byte/detik) dari potongan awal [PROBE_BYTES]; -1 bila gagal. Dibatalkan [PROBE_TIMEOUT_MS]. */
+    /**
+     * Laju baca (byte/detik) SETELAH melewati [PROBE_SKIP_BYTES] byte pertama (mengabaikan burst awal), diukur sampai
+     * [PROBE_MEASURE_BYTES] atau anggaran habis; -1 bila gagal/belum sempat terukur. Dibatalkan [PROBE_TIMEOUT_MS].
+     */
     private suspend fun probeSpeed(url: String, referer: String): Long = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
         val req = okhttp3.Request.Builder().url(url)
-            .header("User-Agent", CHROME_UA).header("Referer", referer).header("Range", "bytes=0-${PROBE_BYTES - 1}").build()
+            .header("User-Agent", CHROME_UA).header("Referer", referer)
+            .header("Range", "bytes=0-${PROBE_SKIP_BYTES + PROBE_MEASURE_BYTES - 1}").build()
         SourceHttp.await(SourceHttp.client.newCall(req)) { r ->
             val src = r.body?.source() ?: return@await -1L
             if (!r.isSuccessful) return@await -1L
             val start = android.os.SystemClock.elapsedRealtime()
-            var read = 0L
+            var skipped = 0L
             val buf = ByteArray(32 * 1024)
-            while (android.os.SystemClock.elapsedRealtime() - start < PROBE_BUDGET_MS) {
+            while (skipped < PROBE_SKIP_BYTES && android.os.SystemClock.elapsedRealtime() - start < PROBE_BUDGET_MS) {
+                val n = src.read(buf)
+                if (n < 0) break
+                skipped += n
+            }
+            if (skipped < PROBE_SKIP_BYTES) return@await -1L      // terlalu lambat bahkan untuk melewati burst awal
+            val measureStart = android.os.SystemClock.elapsedRealtime()
+            var read = 0L
+            while (read < PROBE_MEASURE_BYTES && android.os.SystemClock.elapsedRealtime() - start < PROBE_BUDGET_MS) {
                 val n = src.read(buf)
                 if (n < 0) break
                 read += n
             }
-            val ms = (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1)
-            read * 1000 / ms
+            // Jendela ukur minimal 200 ms: satu chunk yang sudah duduk di buffer soket tidak boleh tampak sebagai host kencang
+            // (memicu early-exit / tersimpan di cache). Host yang benar-benar cepat tetap terukur apa adanya.
+            val ms = (android.os.SystemClock.elapsedRealtime() - measureStart).coerceAtLeast(200L)
+            if (read <= 0) -1L else read * 1000 / ms
         }
     } ?: -1L
 
