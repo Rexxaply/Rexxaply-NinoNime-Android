@@ -48,7 +48,7 @@ object DramaSource : VideoSource {
     private fun slice(all: List<Anime>, page: Int): AnimePage = DramaMock.page(all, page).let { (items, next) -> AnimePage(items, next) }
 
     /** Batas waktu hasil tambahan BlurayUFR: sumber utama tidak boleh tertahan oleh situs kedua yang lambat. */
-    private const val BLURAY_TIMEOUT_MS = 6_000L
+    private const val BLURAY_TIMEOUT_MS = 15_000L
 
     /** BlurayUFR sebagai sumber Drama kedua (kosong/gagal = null, bukan galat, karena sumber utama tetap tampil). */
     private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =

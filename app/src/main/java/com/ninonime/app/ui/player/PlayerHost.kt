@@ -276,9 +276,16 @@ object PlayerHost {
     /** Batas resolusi trek adaptif: [auto] = mode Otomatis (dibatasi di perangkat lowTier); false = pilihan manual, tanpa batas. */
     private fun TrackSelectionParameters.Builder.cap(auto: Boolean): TrackSelectionParameters.Builder =
         if (auto && lowTier) setMaxVideoSize(1920, 1080) else setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
-    /** Varian awal: tertinggi, atau (perangkat lowTier) tertinggi yang ≤1080p. Daftar varian terurut dari resolusi tertinggi. */
-    private fun startVariant(vs: List<VideoVariant>): Int =
-        if (vs.isEmpty()) -1 else if (!lowTier) 0 else vs.indexOfFirst { it.height <= 1080 }.takeIf { it >= 0 } ?: 0
+    /**
+     * Varian awal: varian yang URL-nya SAMA dengan URL stream (default pilihan sumber, mis. Abyss 720p), selain itu tertinggi
+     * (perangkat lowTier: tertinggi yang ≤1080p). Daftar varian tetap terurut dari resolusi tertinggi untuk lembar Resolusi.
+     */
+    private fun startVariant(s: VideoStream): Int {
+        val vs = s.variants
+        if (vs.isEmpty()) return -1
+        vs.indexOfFirst { it.url == s.url }.takeIf { it >= 0 }?.let { return it }
+        return if (!lowTier) 0 else vs.indexOfFirst { it.height <= 1080 }.takeIf { it >= 0 } ?: 0
+    }
 
     @OptIn(UnstableApi::class)
     private fun engine(): ExoPlayer = exo ?: ExoPlayer.Builder(
@@ -447,7 +454,7 @@ object PlayerHost {
         val s = streams.getOrNull(i) ?: return
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
-        variantIndex = startVariant(s.variants)      // varian pertama = resolusi tertinggi (perangkat lowTier: tertinggi ≤1080p)
+        variantIndex = startVariant(s)      // default = URL stream itu sendiri (mis. Abyss 720p), bukan selalu yang tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
@@ -874,7 +881,7 @@ object PlayerHost {
             // daftar audio & subtitle tetap milik stream lama bila stream baru tak membawanya, supaya lembar Audio/CC tidak berubah isi
             val merged = ns.copy(audios = s.audios, subtitles = ns.subtitles.ifEmpty { s.subtitles })
             streams = streams.toMutableList().also { it[idx] = merged }
-            variantIndex = if (merged.variants.isEmpty()) -1 else merged.variants.indexOfFirst { prevHeight > 0 && it.height == prevHeight }.takeIf { it >= 0 } ?: startVariant(merged.variants)
+            variantIndex = if (merged.variants.isEmpty()) -1 else merged.variants.indexOfFirst { prevHeight > 0 && it.height == prevHeight }.takeIf { it >= 0 } ?: startVariant(merged)
             quality = variant?.height ?: 0
             audioExt = o.ext; audioPref = o.id; selectedAudioId = o.id
             pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label

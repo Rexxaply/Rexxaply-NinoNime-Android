@@ -371,11 +371,18 @@ object BlurayUfrSource : VideoSource {
         }.distinctBy { it.url }.sortedByDescending { it.height }
         if (qualities.isEmpty()) return emptyList()
 
+        // Default pemutaran: 720p, lalu 480p, baru yang tertinggi. Bitrate 1080p (±3,7 Mbps) sering menyamai/melampaui throughput
+        // tunnel Abyss (±450 KB/s) sehingga pemutar berhenti di 00:00; 720p menyisakan ruang buffer. 1080p tetap ada di daftar
+        // varians untuk dipilih manual. (Diukur 9 Des 2026 ke sumber yang sama.)
+        val preferred = qualities.firstOrNull { it.height == 720 }
+            ?: qualities.firstOrNull { it.height == 480 }
+            ?: qualities.first()
         val headers = abyssHeaders(embedUrl)
         val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
+        android.util.Log.d("NinoBluray", "Abyss ${embedUrl.substringAfterLast('/')}: ${qualities.map { it.label }} default=${preferred.label}")
         return listOf(
             VideoStream(
-                serverName = "Abyss", quality = qualities.first().label, url = qualities.first().url,
+                serverName = "Abyss", quality = preferred.label, url = preferred.url,
                 headers = headers, isEmbed = false, variants = variants, subtitles = subtitles,
             ),
         )

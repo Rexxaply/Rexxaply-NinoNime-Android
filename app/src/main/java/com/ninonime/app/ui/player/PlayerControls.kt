@@ -490,7 +490,11 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     val cg = currentGroup()
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((groups.size * 64 + 20).coerceAtMost(460).dp)) {
         itemsIndexed(groups, key = { _, g -> g.name + g.web }) { _, g ->
-            val sub = g.indices.map { PlayerHost.streams[it].quality }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            // semua resolusi yang tersedia (bukan hanya default): server dengan varian MP4 (mis. Abyss 720p/1080p/480p)
+            val sub = g.indices.flatMap { i ->
+                val st = PlayerHost.streams[i]
+                if (st.variants.size > 1) st.variants.map { it.quality } else listOf(st.quality)
+            }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
             Option(g.name, sub.ifEmpty { null }, g == cg, if (g.web) "WEB" else "Direct") { if (g != cg) switchServer(g); onDismiss() }
         }
     }

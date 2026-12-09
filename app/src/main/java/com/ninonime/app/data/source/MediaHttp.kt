@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import com.ninonime.app.data.clip.ClipMath
 import com.ninonime.app.data.source.drama.StreamSessions
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
  * Satu-satunya jalur jaringan media untuk ExoPlayer: pemutar utama, pratinjau Clip, dan ekspor Clip (Transformer).
@@ -24,12 +26,19 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 object MediaHttp {
+    /**
+     * Klien media: [SourceHttp.client] TANPA `callTimeout`. Batas 60 dtk milik klien sumber dihitung untuk SELURUH panggilan,
+     * termasuk membaca badan balasan — unduhan MP4 lambat (Abyss 1080p ±450 KB/s) bisa terputus di tengah pemutaran dan
+     * pemutar terlihat "muter terus". `readTimeout` 30 dtk tetap menjadi pengaman bila koneksi benar-benar mati.
+     */
+    private val mediaClient: OkHttpClient by lazy { SourceHttp.client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build() }
+
     fun dataSourceFactory(url: String, headers: Map<String, String>): OkHttpDataSource.Factory {
         val reqHeaders = headers.filterKeys { !it.equals("User-Agent", true) && !it.equals("Cookie", true) }
         val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.value?.takeIf { it.isNotBlank() }
         val cookieHost = cookie?.let { url.toHttpUrlOrNull()?.host }
         val tokenInterceptor = StreamSessions.interceptorFor(url)
-        val client = if (tokenInterceptor == null && cookieHost == null) SourceHttp.client else SourceHttp.client.newBuilder().apply {
+        val client = if (tokenInterceptor == null && (cookie == null || cookieHost == null)) mediaClient else mediaClient.newBuilder().apply {
             if (cookie != null && cookieHost != null) addInterceptor { chain ->
                 val r = chain.request()
                 if (r.url.host.equals(cookieHost, true) && r.header("Cookie") == null) chain.proceed(r.newBuilder().header("Cookie", cookie).build())
