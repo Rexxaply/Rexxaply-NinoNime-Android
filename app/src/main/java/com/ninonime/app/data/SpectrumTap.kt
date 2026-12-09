@@ -78,7 +78,8 @@ class SpectrumTap {
             for (k in k0..k1) { val m = sqrt(re[k] * re[k] + im[k] * im[k]); if (m > mx) mx = m }
             val amp = mx / (N / 4f)                                   // ≈ bagian dari skala penuh
             val db = 20f * log10(amp + 1e-6f)
-            out[i] = ((db + 64f + i * 0.55f) / 46f).coerceIn(0f, 1f)  // miring ke treble supaya pita atas tidak mati
+            // jendela 66 dB (sebelumnya 46): bass keras tidak lagi menempel di batas atas sehingga batang tetap naik-turun; bass sedikit diredam, treble sedikit diangkat
+            out[i] = ((db + 72f + i * 0.55f - maxOf(0, 6 - i) * 1.5f) / 66f).coerceIn(0f, 1f)
             f0 = f1
         }
         bands = out; lastAt = now

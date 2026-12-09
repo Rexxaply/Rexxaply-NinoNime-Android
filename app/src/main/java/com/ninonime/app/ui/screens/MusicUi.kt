@@ -125,16 +125,22 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
     val disp = remember { FloatArray(160) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(34.dp)) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(if (wide) 84.dp else 56.dp)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
-        // lebar batang tetap ~6dp; jumlah batang menyesuaikan lebar layar (tablet = lebih banyak)
-        val gap = 4.dp.toPx(); val n = ((size.width + gap) / (6.dp.toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
+        // lebar batang tetap (HP 6dp, tablet 8dp); jumlah batang menyesuaikan lebar layar
+        val gap = (if (wide) 5.dp else 4.dp).toPx(); val n = ((size.width + gap) / ((if (wide) 8.dp else 6.dp).toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
         val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
         val src = tap?.bands
         for (i in 0 until n) {
             val target = when {
-                live && src != null -> src[(i * nb / n).coerceAtMost(nb - 1)]
+                live && src != null -> {
+                    // 28 pita dihaluskan ke n batang (interpolasi), supaya di tablet tidak tampak berundak-undak
+                    val pos = if (n > 1) i * (nb - 1f) / (n - 1) else 0f
+                    val lo = pos.toInt().coerceIn(0, nb - 1); val hi = (lo + 1).coerceAtMost(nb - 1)
+                    src[lo] + (src[hi] - src[lo]) * (pos - lo)
+                }
                 active -> 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * (1 + (i * 7) % 3) + (i * 0.173f) % 1f))).toFloat()
                 else -> 0f
             }
