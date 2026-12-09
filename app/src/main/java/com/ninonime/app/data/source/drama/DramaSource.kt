@@ -54,14 +54,30 @@ object DramaSource : VideoSource {
 
     private fun slice(all: List<Anime>, page: Int): AnimePage = DramaMock.page(all, page).let { (items, next) -> AnimePage(items, next) }
 
-    /** Batas waktu hasil tambahan BlurayUFR: sumber utama tidak boleh tertahan oleh situs kedua yang lambat. */
+    /** Batas waktu pengambilan stream cadangan BlurayUFR (rantai panjang: cari → detail → episode → iframe → dekripsi). */
     private const val BLURAY_TIMEOUT_MS = 15_000L
+    /** Batas waktu BlurayUFR sebagai sumber sekunder untuk DAFTAR (rak, genre, negara, cari): lewat ini, hasil IDLIX/MovieBox tampil tanpanya. */
+    private const val LIST_TIMEOUT_MS = 4_500L
     /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
     private const val BACKUP_TTL_MS = 60_000L
 
-    /** BlurayUFR sebagai sumber Drama kedua (kosong/gagal = null, bukan galat, karena sumber utama tetap tampil). */
+    /** Cache memori halaman daftar: lengkap (kedua sumber menjawab) 5 menit; sebagian (BlurayUFR terlambat/gagal) 1 menit. */
+    private const val PAGE_TTL_MS = 5 * 60_000L
+    private const val PARTIAL_TTL_MS = 60_000L
+    private const val GENRES_TTL_MS = 10 * 60_000L
+    private val pageCache = GenreLogic.TtlLru<String, AnimePage>(64, PAGE_TTL_MS)
+    private val partialCache = GenreLogic.TtlLru<String, AnimePage>(64, PARTIAL_TTL_MS)
+    private val genreListCache = GenreLogic.TtlLru<String, List<DramaGenre>>(1, GENRES_TTL_MS)
+
+    /** Kosongkan cache daftar (tarik-untuk-segarkan di Hub). */
+    fun invalidateCache() { pageCache.clear(); partialCache.clear(); genreListCache.clear() }
+
+    /** BlurayUFR sebagai sumber Drama kedua (kosong/gagal/lambat = null, bukan galat, karena sumber utama tetap tampil). */
     private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =
-        withTimeoutOrNull(BLURAY_TIMEOUT_MS) { runCatching { block() }.getOrNull() }
+        withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { block() }.getOrNull() }
+
+    /** Hasil gabungan + penanda [complete]: false bila BlurayUFR terlambat/gagal (hasil sementara, cache pendek). */
+    private class Merged(val page: AnimePage, val complete: Boolean)
 
     /**
      * Gabung hasil dua sumber utama Drama (IDLIX + MovieBox) dengan BlurayUFR: judul yang sama (dinormalisasi [MovieBoxMatch.norm])
@@ -84,29 +100,53 @@ object DramaSource : VideoSource {
         if (extra == null || extra.items.isEmpty()) primary
         else AnimePage(mergeBluray(primary.items, extra.items), primary.next || extra.next)
 
-    /** Jalankan sumber utama lalu gabung BlurayUFR yang berjalan paralel; di mode contoh tidak ada permintaan tambahan. */
-    private suspend fun merged(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): AnimePage {
-        if (!live) return primary()
+    /**
+     * Jalankan sumber utama dan BlurayUFR PARALEL; sumber utama tidak pernah menunggu BlurayUFR lebih lama dari [LIST_TIMEOUT_MS]
+     * (dihitung sejak keduanya mulai). Di mode contoh tidak ada permintaan tambahan.
+     */
+    private suspend fun mergedFull(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): Merged {
+        if (!live) return Merged(primary(), true)
         return coroutineScope {
             val b = async { bluray { extra() } }
-            mergePages(primary(), b.await())
+            val p = primary()
+            val e = b.await()
+            Merged(mergePages(p, e), e != null)
         }
+    }
+
+    private suspend fun merged(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): AnimePage = mergedFull(primary, extra).page
+
+    /** [key] sudah ada di cache → langsung; selain itu jalankan [block] dan simpan hanya bila tidak kosong (kosong/gagal tidak di-cache). */
+    private suspend fun cachedPage(key: String, block: suspend () -> Merged): AnimePage {
+        if (!live) return block().page
+        (pageCache.get(key) ?: partialCache.get(key))?.let { return it }
+        val m = block()
+        if (m.page.items.isNotEmpty()) (if (m.complete) pageCache else partialCache).put(key, m.page)
+        return m.page
     }
 
     override suspend fun getHot(): List<Anime> = pick({ DramaMock.shelf("hot").take(10) }) { DramaFetch.list("hot", 1).items }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
-    override suspend fun latestPage(page: Int): AnimePage =
-        merged({ pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) } }) {
+    override suspend fun latestPage(page: Int): AnimePage = cachedPage("latest|$page") {
+        mergedFull({ pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) } }) {
             BlurayUfrSource.latestPage(page)
         }
+    }
     override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) { DramaFetch.list("completed", page).items }
     override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) { DramaFetch.list("movies", page).items }
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
 
-    private suspend fun genreResults(genre: String, page: Int): AnimePage =
-        merged({ pick({ slice(DramaMock.byGenre(genre), page) }) { DramaFetch.byGenre(genre, page) } }) {
+    private suspend fun genreResults(genre: String, page: Int): AnimePage = cachedPage("genre|${genre.trim().lowercase(Locale.ROOT)}|$page") {
+        mergedFull({ pick({ slice(DramaMock.byGenre(genre), page) }) { DramaFetch.byGenre(genre, page) } }) {
             BlurayUfrSource.genrePage(genre, page)
         }
+    }
+
+    private suspend fun countryResults(code: String, page: Int): AnimePage = cachedPage("country|${code.trim().uppercase(Locale.ROOT)}|$page") {
+        mergedFull({ pick({ slice(DramaMock.byCountry(code), page) }) { DramaFetch.byCountry(code, page) } }) {
+            BlurayUfrSource.byCountry(code, page)
+        }
+    }
 
     // ------------------------------------------------------------------------------------------------------------ Hub Drama
     /**
@@ -114,8 +154,10 @@ object DramaSource : VideoSource {
      * Mode contoh: [DramaMock.section]; sumber nyata: [DramaFetch.section] → [DramaParse.section]. Film di rak film saja ([DramaShelf.moviesOnly]).
      */
     suspend fun section(shelf: DramaShelf, page: Int = 1): AnimePage {
-        val page0 = merged({ pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) } }) {
-            BlurayUfrSource.section(shelf, page)
+        val page0 = cachedPage("section|${shelf.key}|$page") {
+            mergedFull({ pick({ slice(DramaMock.section(shelf), page) }) { DramaParse.section(shelf, DramaFetch.section(shelf, page)) } }) {
+                BlurayUfrSource.section(shelf, page)
+            }
         }
         // Top Jepang/Korea: hasil gabungan dua sumber diurutkan ulang menurut skor (per halaman); tanpa skor di belakang
         return if (shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA) page0.copy(items = DramaScore.rank(page0.items) { it.score }) else page0
@@ -135,11 +177,19 @@ object DramaSource : VideoSource {
     suspend fun genres(): List<DramaGenre> {
         val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
-        val primary = runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList())
-        val bluray = withTimeoutOrNull(BLURAY_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty()
-        return (primary + bluray)
+        genreListCache.get("genres")?.let { return it }
+        // IDLIX dan BlurayUFR paralel; BlurayUFR dibatasi LIST_TIMEOUT_MS
+        val all = coroutineScope {
+            val primary = async { runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList()) }
+            val bluray = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty() }
+            primary.await() + bluray.await()
+        }
+        val out = all
             .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
-            .distinctBy { it.name.lowercase(Locale.ROOT) }.ifEmpty { fallback }
+            .distinctBy { it.name.lowercase(Locale.ROOT) }
+        if (out.isEmpty()) return fallback
+        genreListCache.put("genres", out)
+        return out
     }
 
     /**
@@ -149,12 +199,8 @@ object DramaSource : VideoSource {
      */
     override suspend fun browse(b: com.ninonime.app.data.Browse, page: Int): AnimePage {
         val r = when (b.kind) {
-            DramaShelf.GENRE -> merged({ pick({ slice(DramaMock.byGenre(b.q), page) }) { DramaFetch.byGenre(b.q, page) } }) {
-                BlurayUfrSource.genrePage(b.q, page)
-            }
-            DramaShelf.COUNTRY -> merged({ pick({ slice(DramaMock.byCountry(b.q), page) }) { DramaFetch.byCountry(b.q, page) } }) {
-                BlurayUfrSource.byCountry(b.q, page)
-            }
+            DramaShelf.GENRE -> genreResults(b.q, page)
+            DramaShelf.COUNTRY -> countryResults(b.q, page)
             DramaShelf.SEARCH -> searchPage(b.q, "", page)
             else -> section(DramaShelf.fromKind(b.kind) ?: DramaShelf.LATEST_SERIES, page)
         }

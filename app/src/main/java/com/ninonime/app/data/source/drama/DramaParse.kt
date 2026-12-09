@@ -84,16 +84,35 @@ internal object DramaParse {
     /** Jumlah suara bila sumber memberinya (`voteCount` / `vote_count` / `votes`); null bila tidak ada satu pun. */
     private fun JsonObject.votesOf(): Int? = intOf("voteCount") ?: intOf("vote_count") ?: intOf("votes")
 
+    /** Kunci yang mungkin memuat genre: nama (`genres`), teks tunggal (`genre`), atau ID TMDB (`genre_ids` / `genreIds`). */
+    private val GENRE_KEYS = listOf("genres", "genre", "genre_ids", "genreIds", "genreIDs")
+
+    /**
+     * Genre dari semua kunci di [GENRE_KEYS]. Elemen bisa berupa objek (`name`/`title`/`label`/`slug`/`id`), string, atau ID angka TMDB
+     * (16 = Animation, lewat [DramaScore.genreToken]); nilai teks tunggal dipecah di koma/garis tegak. ID tak dikenal dibuang.
+     */
     private fun JsonObject.genresOf(): List<String> {
-        val arr = this["genres"] as? JsonArray ?: return emptyList()
-        return arr.mapNotNull { el ->
-            when (el) {
-                is JsonObject -> el.str("name")
-                is JsonPrimitive -> el.takeIf { it !is JsonNull }?.contentOrNull?.takeIf { it.isNotBlank() }
-                else -> null
+        val out = LinkedHashSet<String>()
+        for (k in GENRE_KEYS) {
+            when (val v = this[k]) {
+                is JsonArray -> v.forEach { el ->
+                    when (el) {
+                        is JsonObject -> (el.str("name") ?: el.str("title") ?: el.str("label") ?: el.str("slug") ?: el.str("id"))
+                            ?.let { DramaScore.genreToken(it) }?.let { out += it }
+                        is JsonPrimitive -> if (el !is JsonNull) el.contentOrNull?.let { DramaScore.genreToken(it) }?.let { out += it }
+                        else -> Unit
+                    }
+                }
+                is JsonPrimitive -> if (v !is JsonNull) v.contentOrNull?.let { out += DramaScore.splitGenres(it) }
+                else -> Unit
             }
-        }.distinct()
+        }
+        return out.toList()
     }
+
+    /** true bila kolom jenis/kategori sendiri menyebut animasi/anime (cadangan bila `genres` kosong atau tak terbaca). */
+    private fun JsonObject.animeFlag(): Boolean =
+        listOf("type", "category", "kind", "subType", "contentCategory").any { k -> str(k)?.let { DramaScore.isAnimeGenre(it) } == true }
 
     private fun image(path: String?): String {
         if (path.isNullOrBlank()) return ""
@@ -148,7 +167,7 @@ internal object DramaParse {
         val genres = o.genresOf().toMutableList()
         // rak Top Jepang/Korea khusus live-action: buang anime/animasi; skor hanya dipakai bila meyakinkan (lihat DramaScore)
         val topShelf = shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA
-        if (topShelf && DramaScore.hasAnimeGenre(genres)) return null
+        if (topShelf && (DramaScore.hasAnimeGenre(genres) || o.animeFlag())) return null
         val score = o.dblOf("voteAverage").let { if (topShelf) DramaScore.trusted(it, o.votesOf()) else it }
         if (shelf == DramaShelf.TOP_JAPAN && "Jepang" !in genres) genres += "Jepang"
         if (shelf == DramaShelf.TOP_KOREA && "Korea" !in genres) genres += "Korea"

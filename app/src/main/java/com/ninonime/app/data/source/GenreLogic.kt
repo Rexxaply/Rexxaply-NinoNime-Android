@@ -141,6 +141,7 @@ object GenreLogic {
             return e.second
         }
         @Synchronized fun put(k: K, v: V) { map[k] = now() to v }
+        @Synchronized fun clear() { map.clear() }
         @get:Synchronized val size: Int get() = map.size
     }
 }

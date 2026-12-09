@@ -33,4 +33,19 @@ class DramaScoreTest {
         val out = DramaScore.rank(listOf("a" to null, "b" to 7.0, "c" to 8.5, "d" to null, "e" to 7.0)) { it.second }
         assertEquals(listOf("c", "b", "e", "a", "d"), out.map { it.first })
     }
+
+    @Test fun idGenreTmdbDipetakan() {
+        assertEquals("Animation", DramaScore.tmdbGenre(16))
+        assertEquals("Animation", DramaScore.genreToken("16"))
+        assertTrue(DramaScore.hasAnimeGenre(listOfNotNull(DramaScore.genreToken("18"), DramaScore.genreToken("16"))))
+        assertNull(DramaScore.genreToken("999999"))
+        assertNull(DramaScore.genreToken("  "))
+        assertEquals("Drama", DramaScore.genreToken(" Drama "))
+    }
+
+    @Test fun teksGenreDipecah() {
+        assertEquals(listOf("Drama", "Animation"), DramaScore.splitGenres("Drama, 16"))
+        assertEquals(listOf("Crime", "Mystery"), DramaScore.splitGenres("Crime|Mystery"))
+        assertTrue(DramaScore.splitGenres("").isEmpty())
+    }
 }

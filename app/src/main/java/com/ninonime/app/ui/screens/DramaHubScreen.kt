@@ -120,9 +120,11 @@ fun DramaHubScreen(onBack: () -> Unit) {
     val open = LocalOpenAnime.current
 
     suspend fun load(force: Boolean) = coroutineScope {
-        val jobs = DramaShelf.values().filter { force || DramaHubStore.shelves[it] == null }.map { s ->
+        // tarik-untuk-segarkan membuang cache daftar Drama; rak yang kosong (gagal/kosong sebelumnya) dicoba lagi tiap membuka Hub
+        if (force) com.ninonime.app.data.source.drama.DramaSource.invalidateCache()
+        val jobs = DramaShelf.values().filter { force || DramaHubStore.shelves[it].let { l -> l == null || l.isEmpty() } }.map { s ->
             async { DramaHubStore.shelves[s] = runCatching { SourceRegistry.dramaShelf(s).items }.getOrDefault(emptyList()) }
-        } + (if (force || DramaHubStore.genres == null) listOf(async { DramaHubStore.genres = runCatching { SourceRegistry.dramaGenres() }.getOrDefault(emptyList()) }) else emptyList())
+        } + (if (force || DramaHubStore.genres.isNullOrEmpty()) listOf(async { DramaHubStore.genres = runCatching { SourceRegistry.dramaGenres() }.getOrDefault(emptyList()) }) else emptyList())
         jobs.awaitAll()
     }
     LaunchedEffect(Unit) { load(force = false) }

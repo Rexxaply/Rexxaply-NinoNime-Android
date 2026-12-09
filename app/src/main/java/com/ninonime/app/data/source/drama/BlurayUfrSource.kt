@@ -23,8 +23,12 @@ import com.ninonime.app.data.source.fixUrl
 import com.ninonime.app.data.source.genreToSlug
 import com.ninonime.app.data.source.imgAttr
 import com.ninonime.app.data.source.stableId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -190,6 +194,39 @@ object BlurayUfrSource : VideoSource {
         return if (p <= 1) "$base/?s=$enc" else "$base/page/$p/?s=$enc"
     }
 
+    /** Judul animasi menurut arsip `/genre/animation` BlurayUFR (id kartu + judul ternormalisasi), untuk menyaring rak Top Jepang/Korea. */
+    private class AnimeSet(val ids: Set<Int>, val titles: Set<String>) {
+        fun has(a: Anime): Boolean = a.id in ids || MovieBoxMatch.norm(a.title).let { it.isNotEmpty() && it in titles }
+    }
+
+    private const val ANIME_PAGES = 3
+    private const val ANIME_WAIT_MS = 2_500L
+    private const val ANIME_TTL_MS = 30 * 60_000L
+    private val animeCache = GenreLogic.TtlLru<String, AnimeSet>(1, ANIME_TTL_MS)
+    private val animeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var animeJob: Deferred<AnimeSet>? = null
+
+    private suspend fun loadAnimeSet(): AnimeSet = coroutineScope {
+        val items = (1..ANIME_PAGES).map { p ->
+            async { runCatching { parseCatalog(doc(listUrl("/genre/animation", p))) }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
+        AnimeSet(items.map { it.id }.toSet(), items.mapNotNull { MovieBoxMatch.norm(it.title).takeIf { n -> n.isNotEmpty() } }.toSet())
+    }
+
+    /**
+     * Himpunan animasi dari cache 30 menit. Bila belum ada, satu pemuatan di latar belakang dipakai bersama (berjalan terus
+     * walau penunggu menyerah) dan pemanggil menunggu paling lama [ANIME_WAIT_MS]; null = belum siap, jangan menyaring.
+     */
+    private suspend fun animeSet(): AnimeSet? {
+        animeCache.get("animation")?.let { return it }
+        val job = synchronized(animeScope) {
+            animeJob?.takeIf { it.isActive } ?: animeScope.async {
+                loadAnimeSet().also { if (it.ids.isNotEmpty()) animeCache.put("animation", it) }
+            }.also { animeJob = it }
+        }
+        return withTimeoutOrNull(ANIME_WAIT_MS) { job.await() }?.takeIf { it.ids.isNotEmpty() }
+    }
+
     /**
      * Satu rak Hub Drama versi BlurayUFR. Filter jenis disamakan dengan aturan [DramaParse.section]: rak film hanya film,
      * rak series hanya series, Top Jepang/Korea hanya series dengan label negaranya. Galat jaringan dilempar ke pemanggil.
@@ -203,10 +240,17 @@ object BlurayUfrSource : VideoSource {
             DramaShelf.LATEST_SERIES -> "/tv" to null
             DramaShelf.LATEST_MOVIES -> "/" to null
         }
-        val doc = doc(listUrl(path, page))
+        val top = shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA
+        // himpunan judul animasi dimuat PARALEL dengan halaman daftar (maks. ANIME_WAIT_MS); bila belum siap, rak tampil tanpa saringan itu
+        val (doc, anime) = coroutineScope {
+            val a = if (top) async { animeSet() } else null
+            val d = doc(listUrl(path, page))
+            d to a?.await()
+        }
         var items = parseCatalog(doc)
         items = when (shelf) {
-            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items.filter { it.type != "Movie" && !DramaScore.hasAnimeGenre(it.genres) }
+            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items
+                .filter { it.type != "Movie" && !DramaScore.hasAnimeGenre(it.genres) && anime?.has(it) != true }
                 .map { a -> a.copy(score = DramaScore.trusted(a.score, null)) }
                 .map { a -> country?.let { c -> a.copy(genres = (a.genres + c).distinct()) } ?: a }
             DramaShelf.BOX_MOVIES, DramaShelf.LATEST_MOVIES -> items.filter { it.type == "Movie" }

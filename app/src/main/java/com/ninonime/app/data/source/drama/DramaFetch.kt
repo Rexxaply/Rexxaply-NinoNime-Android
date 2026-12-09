@@ -158,18 +158,22 @@ internal object DramaFetch {
      * @param code kode ISO-2 (mis. "KR"); kode tidak valid ditolak sebelum permintaan dikirim.
      * @param page nomor halaman mulai 1 (paginasi dari sumber, sama dengan genre).
      */
-    suspend fun byCountry(code: String, page: Int): AnimePage {
+    suspend fun byCountry(code: String, page: Int): AnimePage = coroutineScope {
         val c = DramaCountries.clean(code) ?: throw ApiError("Negara tidak dikenal.")
         val p = page.coerceAtLeast(1)
+        // MovieBox dimulai BERSAMAAN dengan IDLIX (IDLIX kosong untuk banyak negara, mis. ID; menunggunya dulu hanya menambah waktu).
+        // Bila IDLIX berisi, permintaan MovieBox dibatalkan. MovieBox tidak boleh menahan tampilan bila lambat.
+        val movieBoxDef = async { withTimeoutOrNull(7_000) { runCatching { MovieBoxFetch.countryPage(c, p) }.getOrNull() } }
         val idlix = runCatching { DramaParse.list(get("/api/browse?page=$p&limit=36&sort=popular&country=$c")) }
         val idlixPage = idlix.getOrNull()
-        if (idlixPage != null && idlixPage.items.isNotEmpty()) return idlixPage
-        // MovieBox tidak boleh menahan tampilan bila lambat; galatnya tidak menggagalkan halaman IDLIX yang memang kosong
-        val movieBox = withTimeoutOrNull(7_000) {
-            runCatching { MovieBoxFetch.countryPage(c, p) }.getOrNull()
+        if (idlixPage != null && idlixPage.items.isNotEmpty()) {
+            movieBoxDef.cancel()
+            return@coroutineScope idlixPage
         }
-        if (movieBox != null && movieBox.items.isNotEmpty()) return movieBox
-        return idlixPage ?: throw (idlix.exceptionOrNull() ?: ApiError("Gagal memuat data drama."))
+        // galat MovieBox tidak menggagalkan halaman IDLIX yang memang kosong
+        val movieBox = movieBoxDef.await()
+        if (movieBox != null && movieBox.items.isNotEmpty()) return@coroutineScope movieBox
+        idlixPage ?: throw (idlix.exceptionOrNull() ?: ApiError("Gagal memuat data drama."))
     }
 
     /**
