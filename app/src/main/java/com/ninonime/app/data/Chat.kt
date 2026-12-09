@@ -55,7 +55,7 @@ object Chat {
     /** Pengguna lain yang sedang mengetik di Chat Publik (dari presence realtime). */
     var typers by mutableStateOf<List<PresenceBook.Typer>>(emptyList())
         private set
-    fun setTypers(l: List<PresenceBook.Typer>) { if (typers != l) typers = l }
+    fun updateTypers(l: List<PresenceBook.Typer>) { if (typers != l) typers = l }
 
     /** Angka dari Realtime Presence ([ChatPresence]); null = presence tidak tersambung → kembali memakai angka RPC (ping tiap menit). */
     fun setOnlineLive(n: Int?) { if (n == null) { presenceLive = false } else { presenceLive = true; if (online != n) online = n } }

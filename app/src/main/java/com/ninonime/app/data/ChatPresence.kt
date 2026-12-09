@@ -71,12 +71,12 @@ object ChatPresence {
             while (true) {
                 val joined = runCatching { connectOnce() }.getOrDefault(false)
                 Chat.setOnlineLive(null)           // tidak tersambung: kembali ke angka RPC
-                Chat.setTypers(emptyList())
+                Chat.updateTypers(emptyList())
                 backoff = if (joined) 2_000L else (backoff * 2).coerceAtMost(30_000L)
                 delay(backoff)
             }
         } finally {
-            Chat.setOnlineLive(null); Chat.setTypers(emptyList())
+            Chat.setOnlineLive(null); Chat.updateTypers(emptyList())
         }
     }
 
@@ -97,7 +97,7 @@ object ChatPresence {
                         joined.set(true)
                         webSocket.send(trackMsg(refN.incrementAndGet()))
                     }
-                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.setTypers(book.typers(key)) }      // diri sendiri sudah pasti hadir
+                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(key)) }      // diri sendiri sudah pasti hadir
                     is PresenceBook.Ev.Beat -> lastAck.set(ev.ref)
                     PresenceBook.Ev.Dead -> { webSocket.cancel(); closed.complete(Unit) }
                     PresenceBook.Ev.None -> {}
