@@ -1,10 +1,7 @@
 package com.ninonime.desktop.ui.common
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -54,6 +51,7 @@ fun PosterCard(title: Title, onOpen: () -> Unit, modifier: Modifier = Modifier) 
     val focused by source.collectIsFocusedAsState()
     val active = hovered || focused
     val scale by animateFloatAsState(if (active) 1.05f else 1f, tween(140))
+    val playAlpha by animateFloatAsState(if (active) 1f else 0f, tween(120))
     val shape = RoundedCornerShape(12.dp)
 
     Column(
@@ -69,10 +67,11 @@ fun PosterCard(title: Title, onOpen: () -> Unit, modifier: Modifier = Modifier) 
                 .border(BorderStroke(if (active) 1.5.dp else 0.dp, NinoColors.Accent.copy(alpha = 0.85f)), shape),
         ) {
             PosterArt(title, Modifier.matchParentSize())
-            AnimatedVisibility(active, Modifier.align(Alignment.Center), enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(NinoColors.Accent), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Putar", tint = Color(0xFF10101A), modifier = Modifier.size(30.dp))
-                }
+            Box(
+                Modifier.align(Alignment.Center).graphicsLayer { alpha = playAlpha }.size(48.dp).clip(CircleShape).background(NinoColors.Accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "Putar", tint = Color(0xFF10101A), modifier = Modifier.size(30.dp))
             }
             Text(
                 "★ %.1f".format(title.rating), color = NinoColors.Star, style = MaterialTheme.typography.labelSmall,
