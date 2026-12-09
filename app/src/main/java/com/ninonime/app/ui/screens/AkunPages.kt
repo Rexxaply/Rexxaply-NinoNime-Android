@@ -112,9 +112,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "restore" -> PageFrameFixed("Pulihkan data", back) { RestorePage() }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
-        "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
-        "store" -> PageFrame("Store", { AkunStore.page = "akun" }) { StorePage() }
-        "style" -> PageFrame("Tampilan chat", { AkunStore.page = "akun" }) { StylePage() }
+        "store" -> PageFrame("Store", back) { StorePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }
         "terms" -> PageFrame("Ketentuan pengguna", back) { DocPage(TERMS_INTRO, TERMS) }
@@ -183,7 +181,6 @@ private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.L
 // ---------------------------------------------------------------------------------------------------
 @Composable
 private fun AkunInfoPage(onKeypass: () -> Unit) {
-    ProfilSection()
     Text("MASUK & KEAMANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     Group {
         InfoRow("mail", "Email", Supa.session?.email.orEmpty())

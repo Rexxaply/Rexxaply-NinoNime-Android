@@ -66,13 +66,16 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
     var askOut by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
     val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { com.ninonime.app.data.Wallet.refresh() } }
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
         ProfileCard { openTab("profile/me") }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("user", Nn.Gold, "Akun", "Username · Store · bingkai avatar · tampilan chat · email · password") { AkunStore.page = "akun" }
+            KpRow("user", Nn.Gold, "Akun", "Email · password · keypass · konten 18+") { AkunStore.page = "akun" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("star", Nn.Gold, "Store", "Bingkai avatar & gaya chat · ${com.ninonime.app.data.Wallet.coins} koin") { AkunStore.page = "store" }
         }
         if (Account.isAdmin) {
             Section("Developer")

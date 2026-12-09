@@ -102,10 +102,10 @@ object PublicProfiles {
         if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan banner video.")
     }
 
-    /** Banner video MP4 (≤8 MB, ≤8 dtk, diputar berulang tanpa suara): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
-    suspend fun setBannerVideo(ctx: Context, uri: Uri) {
-        ProfileMusic.checkBannerVideo(ctx, uri)
-        val url = ProfileMusic.uploadBannerVideo(ctx, uri)
+    /** Banner video hasil pangkas (MP4 ≤ 8 MB, tanpa audio): unggah → simpan alamat; bila simpan gagal, hapus unggahan. */
+    suspend fun setBannerVideoFile(file: java.io.File) {
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val url = ProfileMusic.uploadBannerBytes(bytes)
         try { rpcBannerVideo(url) } catch (e: Exception) { ProfileMusic.removeBannerVideoFile(); throw e }
     }
 
