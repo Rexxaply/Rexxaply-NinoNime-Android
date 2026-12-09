@@ -473,7 +473,11 @@ fun EditProfileScreen(onBack: () -> Unit) {
         }
     }
     val bannerPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) act("banner", "Banner diperbarui") { PublicProfiles.setBanner(ctx, uri, p?.banner.orEmpty()) }
+        if (uri != null) act("banner", "Banner diperbarui") {
+            PublicProfiles.setBanner(ctx, uri, p?.banner.orEmpty())
+            // video banner menimpa gambar/GIF di profil, jadi dilepas supaya gambar yang baru benar-benar tampil
+            if (p?.bannerVideo.orEmpty().isNotBlank()) PublicProfiles.removeBannerVideo()
+        }
     }
     val videoPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
