@@ -1,0 +1,61 @@
+package com.ninonime.app.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Satu baris peringkat. [exp] = EXP pada periode terpilih, [total] = EXP semua waktu (dipakai menghitung level). */
+data class LeaderEntry(
+    val rank: Int, val uid: String, val name: String, val username: String, val avatar: String, val verified: Boolean,
+    val role: String, val frame: String, val exp: Long, val total: Long,
+)
+
+data class LeaderBoard(val items: List<LeaderEntry>, val me: LeaderEntry?)
+
+/** Periode papan peringkat: kode server + label. */
+enum class LeaderPeriod(val code: String, val label: String, val tag: String) {
+    Day("day", "Hari Ini", "Hari ini"), Week("week", "Minggu Ini", "Minggu ini"),
+    Month("month", "Bulan Ini", "Bulan ini"), All("all", "Semua Waktu", "Semua waktu"),
+}
+
+/** Top Leader (supabase/nn-leader.sql): urut EXP tertinggi, akun developer disaring di server. Cache 90 dtk per periode. */
+object Leader {
+    private const val TTL_MS = 90_000L
+    val boards = mutableStateMapOf<LeaderPeriod, LeaderBoard>()
+    var failed by mutableStateOf(false)
+    private val at = HashMap<LeaderPeriod, Long>()
+
+    private fun entry(o: JsonObject) = LeaderEntry(
+        rank = (o["rank"] as? JsonPrimitive)?.intOrNull ?: 0, uid = o.str("uid").orEmpty(),
+        name = o.str("name").orEmpty().ifBlank { "pengguna" }, username = o.str("username").orEmpty(),
+        avatar = o.str("avatar")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(),
+        verified = o.bool("verified"), role = o.str("role") ?: "user", frame = o.str("frame") ?: "rank",
+        exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, total = (o["total"] as? JsonPrimitive)?.longOrNull ?: 0L,
+    )
+
+    fun clear() { boards.clear(); at.clear(); failed = false }
+
+    /** Muat papan [p]; lewati bila masih segar kecuali [force]. Papan lama tetap tampil bila gagal (tanpa kedip). */
+    suspend fun load(p: LeaderPeriod, limit: Int = 50, force: Boolean = false) {
+        if (Supa.session == null) return
+        val last = at[p]
+        if (!force && last != null && System.currentTimeMillis() - last < TTL_MS && boards[p] != null) return
+        try {
+            val o = Supa.rpc("nn_leaderboard", buildJsonObject { put("p_period", p.code); put("p_limit", limit) }) as? JsonObject
+                ?: throw ApiError("Kosong")
+            val items = (o["items"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::entry) }.orEmpty()
+            boards[p] = LeaderBoard(items, (o["me"] as? JsonObject)?.let(::entry))
+            at[p] = System.currentTimeMillis()
+            failed = false
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { if (boards[p] == null) failed = true }
+    }
+}

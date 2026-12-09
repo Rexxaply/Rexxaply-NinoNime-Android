@@ -1,0 +1,322 @@
+package com.ninonime.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.Exp
+import com.ninonime.app.data.Level
+import com.ninonime.app.data.ProfilEdit
+import com.ninonime.app.data.PublicProfile
+import com.ninonime.app.data.PublicProfiles
+import com.ninonime.app.data.UserComment
+import com.ninonime.app.data.WatchItem
+import com.ninonime.app.data.Wallet
+import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.launch
+
+private fun dmy(iso: String): String = iso.split("-").takeIf { it.size == 3 }?.let { "${it[2]}/${it[1]}/${it[0]}" } ?: "—"
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, color = Nn.Mu, fontSize = 11.sp)
+        Text(value, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun WatchRow(w: WatchItem) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(56.dp).height(78.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
+            if (w.cover.isNotBlank()) AsyncImage(w.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 12.sp)
+            if (w.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
+                Box(Modifier.fillMaxWidth((w.posMs.toFloat() / w.durMs).coerceIn(.02f, 1f)).height(4.dp).clip(CircleShape).background(Nn.Gold))
+            }
+        }
+    }
+}
+
+/**
+ * Halaman profil: [uid] null = milik sendiri (ada tombol Edit Profil), selain itu profil publik read-only.
+ * Tanpa tautan media sosial dan tanpa daftar teman.
+ */
+@Composable
+fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var p by remember(uid) { mutableStateOf<PublicProfile?>(null) }
+    var err by remember(uid) { mutableStateOf<String?>(null) }
+    var tab by remember(uid) { mutableIntStateOf(0) }
+    var comments by remember(uid) { mutableStateOf<List<UserComment>?>(null) }
+    var recent by remember(uid) { mutableStateOf<List<WatchItem>?>(null) }
+    // kembali dari Edit Profil → data dimuat ulang (LaunchedEffect berjalan lagi saat layar dibuat ulang)
+    LaunchedEffect(uid) {
+        try { p = PublicProfiles.load(uid) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { err = (e as? ApiError)?.message ?: "Profil tidak bisa dimuat." }
+    }
+    val me = p
+    LaunchedEffect(me?.uid, tab) {
+        val id = me?.uid ?: return@LaunchedEffect
+        if (tab == 1 && comments == null) comments = runCatching { PublicProfiles.comments(id) }.getOrDefault(emptyList())
+        if (tab == 2 && recent == null) recent = runCatching { PublicProfiles.recent(id) }.getOrDefault(emptyList())
+    }
+    Column(Modifier.fillMaxSize().background(Nn.Bg)) {
+        if (me == null) {
+            Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
+                if (err == null) CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
+                else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(err.orEmpty(), color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    Text("Kembali", color = Nn.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onBack).padding(10.dp))
+                }
+            }
+            return@Column
+        }
+        val frame = if (me.mine) Wallet.frame else me.frame
+        val lvi = Level.of(me.exp, me.role)
+        val prog = Level.progress(me.exp, me.role)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // banner + tombol
+            Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+                if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent, Color(0x99000000)))))
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                        Icon(NnIcons.get("back", 2.2f), "Kembali", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (me.mine) Text(
+                        "Edit Profil", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            // avatar menimpa tepi bawah banner
+            Row(Modifier.padding(horizontal = 20.dp).offset(y = (-44).dp), verticalAlignment = Alignment.Bottom) {
+                Box {
+                    FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 88.dp)
+                    Text(
+                        "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
+                        modifier = Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(lvi.color).border(1.5.dp, Nn.Bg, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                RankPill(lvi.rank, lvi.color, Modifier.padding(bottom = 10.dp))
+            }
+            Column(Modifier.padding(horizontal = 20.dp).offset(y = (-34).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (me.verified) Icon(NnIcons.get("check", 2.8f), "Terverifikasi", tint = Color(0xFF0B1018), modifier = Modifier.size(16.dp).clip(CircleShape).background(Color(0xFF5DD39E)).padding(2.dp))
+                    }
+                    if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
+                    if (me.bio.isNotBlank()) Text(me.bio, color = Nn.Soft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                // kartu statistik
+                val streak = me.streak ?: if (me.mine) Exp.daily?.streak else null
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Stat("Level", "${lvi.lv}", Modifier.weight(1f)); Stat("EXP", fmtExp(me.exp), Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Stat("Streak", if (streak != null) "$streak hari" else "—", Modifier.weight(1f)); Stat("Bergabung", dmy(me.joined), Modifier.weight(1f))
+                }
+                me.song?.let { ProfileMusicCard(it) }
+                me.last?.let {
+                    Text("Terakhir Ditonton", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                    WatchRow(it)
+                }
+                // tab aktivitas
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((i, t) in listOf("Overview", "Komentar", "Riwayat").withIndex()) {
+                        Text(
+                            t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Color(0xFF0B1018) else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
+                            modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Nn.Gold else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
+                        )
+                    }
+                }
+                when (tab) {
+                    0 -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (prog != null) "${prog.second - prog.first} EXP lagi ke level ${lvi.lv + 1}" else "Level maksimum", color = Nn.Soft, fontSize = 13.sp)
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.S2)) {
+                            Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(6.dp).clip(CircleShape).background(lvi.color))
+                        }
+                    }
+                    1 -> {
+                        val c = comments
+                        if (c == null) Text("Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        else if (c.isEmpty()) Text("Belum ada komentar.", color = Nn.Mu, fontSize = 13.sp)
+                        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (x in c) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(x.body, color = Nn.Tx, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                                Text(dmy(x.createdAt) + if (x.episode > 0) " · Episode ${x.episode}" else "", color = Nn.Mu, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    else -> {
+                        val r = recent
+                        if (r == null) Text("Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        else if (r.isEmpty()) Text("Belum ada riwayat tontonan.", color = Nn.Mu, fontSize = 13.sp)
+                        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (w in r) WatchRow(w) }
+                    }
+                }
+                Spacer(Modifier.height(90.dp)); Spacer(Modifier.navigationBarsPadding())
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditBlock(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        content()
+    }
+}
+
+@Composable
+private fun SmallBtn(text: String, enabled: Boolean = true, danger: Boolean = false, filled: Boolean = false, onClick: () -> Unit) {
+    val c = if (danger) Color(0xFFFF6B70) else Nn.Gold
+    Text(
+        text, color = if (filled) Color(0xFF0B1018) else c, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.clip(CircleShape).then(if (filled) Modifier.background(c) else Modifier.border(1.dp, c, CircleShape))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** Edit Profil: banner, foto avatar, bingkai, nama tampilan, username, bio, dan Musik Profil. Tiap bagian disimpan sendiri-sendiri. */
+@Composable
+fun EditProfileScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sub by remember { mutableStateOf<String?>(null) }
+    var p by remember { mutableStateOf<PublicProfile?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    var uname by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    LaunchedEffect(reload) {
+        val x = runCatching { PublicProfiles.load(null) }.getOrNull() ?: return@LaunchedEffect
+        if (p == null) { name = Account.nnName.orEmpty(); uname = Account.username.orEmpty(); bio = x.bio }
+        p = x
+    }
+    fun act(id: String, ok: String, f: suspend () -> Unit) {
+        if (busy != null) return
+        busy = id
+        scope.launch {
+            try { f(); if (ok.isNotEmpty()) NnToast.show(ok); reload++ }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: e.message ?: "Gagal.") }
+            busy = null
+        }
+    }
+    val bannerPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) act("banner", "Banner diperbarui") { PublicProfiles.setBanner(ctx, uri, p?.banner.orEmpty()) }
+    }
+    val avatarPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) act("avatar", "Foto profil diperbarui") { ProfilEdit.setAvatar(ctx, uri) }
+    }
+    when (sub) {
+        "frame" -> { PageFrameFixed("Bingkai avatar", { sub = null; reload++ }) { FramePage() }; return }
+        "music" -> { MusicPickerScreen(p?.song, onBack = { sub = null; reload++ }, onChanged = { reload++ }); return }
+    }
+    val me = p
+    PageFrameFixed("Edit Profil", onBack) {
+        if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            EditBlock("Banner") {
+                Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+                    if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallBtn(if (busy == "banner") "Mengunggah…" else "Ganti banner", busy == null) { bannerPick.launch("image/*") }
+                    if (me.banner.isNotBlank()) SmallBtn("Hapus", busy == null, danger = true) { act("banner", "Banner dihapus") { PublicProfiles.removeBanner(me.banner) } }
+                }
+            }
+            EditBlock("Foto & bingkai") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 64.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
+                            if (me.avatar.isNotBlank()) SmallBtn("Hapus", busy == null, danger = true) { act("avatar", "Foto dihapus") { ProfilEdit.removeAvatar() } }
+                        }
+                        SmallBtn("Pilih bingkai", busy == null) { sub = "frame" }
+                    }
+                }
+            }
+            EditBlock("Nama tampilan") {
+                NnField("Nama tampilan", name, { name = it.take(30) }, hint = "Kosongkan untuk memakai nama akun.")
+                SmallBtn(if (busy == "name") "Menyimpan…" else "Simpan", busy == null, filled = true) { act("name", "Nama tampilan disimpan") { ProfilEdit.changeDisplayName(name) } }
+            }
+            EditBlock("Username") {
+                NnField("Username", uname, { uname = it.lowercase().take(20) })
+                SmallBtn(if (busy == "uname") "Menyimpan…" else "Simpan", busy == null && uname.isNotBlank() && uname != Account.username, filled = true) { act("uname", "Username diganti") { ProfilEdit.changeUsername(uname) } }
+            }
+            EditBlock("Bio") {
+                NnField("Bio singkat", bio, { bio = it.take(160) }, hint = "${bio.length}/160")
+                SmallBtn(if (busy == "bio") "Menyimpan…" else "Simpan", busy == null, filled = true) { act("bio", "Bio disimpan") { PublicProfiles.setBio(bio) } }
+            }
+            EditBlock("Musik Profil") {
+                val s = me.song
+                Text(if (s != null) "${s.title.ifBlank { "Lagu tanpa judul" }}${if (s.artist.isNotBlank()) " · ${s.artist}" else ""}" else "Belum ada lagu.", color = Nn.Soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallBtn(if (s != null) "Ganti lagu" else "Pilih lagu", busy == null) { sub = "music" }
+                    if (s != null) SmallBtn(if (busy == "music") "Menghapus…" else "Hapus Lagu", busy == null, danger = true) { act("music", "Lagu profil dihapus") { com.ninonime.app.data.ProfileMusic.clear() } }
+                }
+            }
+        }
+    }
+}

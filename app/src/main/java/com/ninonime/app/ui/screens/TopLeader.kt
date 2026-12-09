@@ -1,0 +1,266 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.Leader
+import com.ninonime.app.data.LeaderEntry
+import com.ninonime.app.data.LeaderPeriod
+import com.ninonime.app.data.Level
+import com.ninonime.app.ui.common.AvatarImage
+import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.theme.Nn
+
+private val GOLD = Color(0xFFF2B33D)
+private val SILVER = Color(0xFFC9D2E3)
+private val BRONZE = Color(0xFFCD7F32)
+private fun medal(rank: Int) = when (rank) { 1 -> GOLD; 2 -> SILVER; else -> BRONZE }
+internal fun fmtExp(v: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(v)
+
+/** Avatar + bingkai pengguna mana pun (bingkai & level dari data server), tanpa bergantung pada Wallet milik sendiri. */
+@Composable
+internal fun FrameAvatar(name: String, url: String, frame: String, exp: Long, role: String, size: Dp, modifier: Modifier = Modifier) {
+    val lvi = remember(exp, role) { Level.of(exp, role) }
+    val tier = Frames.tierOf(lvi.lv)
+    Box(modifier.padding(frameMargin(frame, tier, size)).size(size + 6.dp)) {
+        Box(Modifier.fillMaxSize().frameRing(frame, lvi.color, tier)) {
+            Box(Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
+                if (url.isNotEmpty()) AvatarImage(url, Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ExpPill(exp: Long, modifier: Modifier = Modifier, small: Boolean = false) {
+    Text(
+        "${fmtExp(exp)} EXP", color = Nn.Gold, fontSize = if (small) 10.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = if (small) 7.dp else 10.dp, vertical = if (small) 2.dp else 3.dp),
+    )
+}
+
+@Composable
+private fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+    Text(
+        "$rank", color = Color(0xFF0B1018), fontSize = (size.value * .55f).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+        modifier = modifier.size(size).clip(CircleShape).background(medal(rank)).border(1.5.dp, Nn.S1, CircleShape).padding(top = (size.value * .12f).dp),
+    )
+}
+
+@Composable
+private fun shimmerBrush(): Brush {
+    val inf = rememberInfiniteTransition(label = "lbShimmer")
+    val t by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "lbT")
+    val x = -400f + t * 1800f
+    return Brush.linearGradient(listOf(Nn.S1, Nn.S2, Nn.S1), start = Offset(x, 0f), end = Offset(x + 400f, 160f))
+}
+
+/** Satu kolom podium: [e] bisa null (belum ada peserta). [big] = juara 1 (lebih tinggi, mahkota). */
+@Composable
+private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.then(if (e != null) Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onOpen(e.uid) } else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (rank == 1) Text("♛", color = GOLD, fontSize = if (mini) 16.sp else 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.height(if (mini) 18.dp else 28.dp))
+        else Spacer(Modifier.height(if (mini) 18.dp else 28.dp))
+        Box(contentAlignment = Alignment.BottomCenter) {
+            if (e != null) FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, avatar)
+            else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Nn.S2))
+            RankBadge(rank, Modifier.align(Alignment.BottomCenter), if (mini) 18.dp else 24.dp)
+        }
+        Spacer(Modifier.height(if (mini) 4.dp else 8.dp))
+        Text(
+            e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        if (e != null) ExpPill(e.exp, small = mini)
+    }
+}
+
+/** Podium Top 3: #2 kiri, #1 tengah (lebih tinggi), #3 kanan. */
+@Composable
+private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val a1 = if (mini) 50.dp else 84.dp; val a23 = if (mini) 38.dp else 64.dp
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (mini) 2.dp else 10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
+        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp))
+        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp))
+        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp))
+    }
+}
+
+/** Widget Beranda: tag periode + judul + "Lihat semua" di kiri, mini podium di kanan. Tinggi tetap supaya tidak bergeser saat data tiba. */
+@Composable
+fun TopLeaderSection() {
+    val open = LocalOpenTab.current
+    val period = LeaderPeriod.All
+    LaunchedEffect(Account.profile != null) { Leader.load(period, limit = 3) }
+    val board = Leader.boards[period]
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().height(164.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                period.tag, color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+            Text("Top Leader", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text(
+                "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+        Box(Modifier.width(220.dp).fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            when {
+                board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { open("profile/$it") }, modifier = Modifier.padding(bottom = 10.dp))
+                board != null || Leader.failed -> Text("Belum ada peringkat", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                else -> {
+                    val sh = shimmerBrush()
+                    Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                        for (h in listOf(76.dp, 96.dp, 70.dp)) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(h * .5f).clip(CircleShape).background(sh))
+                            Box(Modifier.width(52.dp).height(9.dp).clip(RoundedCornerShape(5.dp)).background(sh))
+                            Box(Modifier.width(44.dp).height(13.dp).clip(CircleShape).background(sh))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Halaman penuh "Level & Rank": ringkasan level sendiri, filter periode, podium Top 3, daftar #4 ke bawah. */
+@Composable
+fun LeaderScreen(onBack: () -> Unit) {
+    val open = LocalOpenTab.current
+    var period by remember { mutableStateOf(LeaderPeriod.All) }
+    LaunchedEffect(period) { Leader.load(period) }
+    val board = Leader.boards[period]
+    val p = Account.profile
+    val lvi = Level.of(p?.exp ?: 0, p?.role.orEmpty())
+    val prog = Level.progress(p?.exp ?: 0, p?.role.orEmpty())
+    PageFrameFixed("Level & Rank", onBack) {
+        // ringkasan akun sendiri
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RankPill(lvi.rank, lvi.color)
+                    Text("Level ${lvi.lv} · ${fmtExp(p?.exp ?: 0)} EXP", fontSize = 13.sp, color = Nn.Soft)
+                }
+                val me = board?.me
+                Text(
+                    if (me != null) "#${me.rank}" else "—", color = Nn.Gold, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nn.S2)) {
+                Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).height(5.dp).clip(CircleShape).background(lvi.color))
+            }
+            Text(
+                when {
+                    p?.role == "developer" -> "Akun developer tidak ikut peringkat."
+                    board?.me == null && board != null -> "Belum ada EXP di periode ini."
+                    prog != null -> "${prog.second - prog.first} EXP lagi ke level berikutnya"
+                    else -> "Level maksimum"
+                }, fontSize = 12.sp, color = Nn.Mu,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        // filter periode
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (pp in LeaderPeriod.entries) {
+                val on = pp == period
+                Text(
+                    pp.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color(0xFF0B1018) else Nn.Soft, maxLines = 1, softWrap = false,
+                    modifier = Modifier.clip(CircleShape).background(if (on) Nn.Gold else Nn.S1).border(1.dp, if (on) Nn.Gold else Nn.Line, CircleShape)
+                        .clickable { period = pp }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        when {
+            board == null && !Leader.failed -> {
+                val sh = shimmerBrush()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(20.dp)).background(sh))
+                    repeat(5) { Box(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(16.dp)).background(sh)) }
+                }
+            }
+            board == null || board.items.isEmpty() ->
+                Text(if (board == null) "Peringkat belum bisa dimuat. Tarik ke halaman lain lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center)
+            else -> {
+                Podium(board!!.items.take(3), mini = false, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(14.dp))
+                val rest = board!!.items.drop(3)
+                if (rest.isNotEmpty()) Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(vertical = 6.dp),
+                ) {
+                    for (e in rest) LeaderRow(e) { open("profile/${e.uid}") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderRow(e: LeaderEntry, onClick: () -> Unit) {
+    val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
+        FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, 38.dp)
+        Column(Modifier.weight(1f)) {
+            Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ExpPill(e.exp)
+    }
+}

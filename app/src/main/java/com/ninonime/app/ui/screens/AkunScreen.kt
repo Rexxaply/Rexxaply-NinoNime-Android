@@ -65,10 +65,11 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
     val scope = rememberCoroutineScope()
     var askOut by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
+    val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
-        ProfileCard { AkunStore.page = "level" }
+        ProfileCard { openTab("profile/me") }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
             KpRow("user", Nn.Gold, "Akun", "Username · Store · bingkai avatar · tampilan chat · email · password") { AkunStore.page = "akun" }

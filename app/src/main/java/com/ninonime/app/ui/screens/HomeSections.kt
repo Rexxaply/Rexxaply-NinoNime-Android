@@ -184,6 +184,7 @@ fun LazyListScope.homeSections() {
     item(key = "last", contentType = "last") {
         if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
+    item(key = "leader", contentType = "leader") { Column { TopLeaderSection(); SectionDivider() } }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
     item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }

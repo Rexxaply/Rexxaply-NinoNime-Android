@@ -63,10 +63,10 @@ object Media {
     }
 
     /** Klien unggah: DNS bertenggat + batas total satu panggilan 40 dtk, supaya spinner tidak berputar tanpa ujung. */
-    private val uploadHttp by lazy { Supa.http.newBuilder().dns(boundedDns).callTimeout(40, TimeUnit.SECONDS).build() }
+    internal val uploadHttp by lazy { Supa.http.newBuilder().dns(boundedDns).callTimeout(40, TimeUnit.SECONDS).build() }
 
     /** Panggil OkHttp tanpa memblokir thread; dibatalkan seketika bila coroutine dibatalkan. */
-    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { runCatching { cancel() } }
         enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(e) }

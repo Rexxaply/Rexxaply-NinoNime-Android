@@ -310,7 +310,7 @@ fun App() {
             },
             LocalOpenTab provides { r: String ->
                 // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>")
-                if (r == "chat" || r == "discuss" || r == "mature" || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
+                if (r == "chat" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
@@ -367,6 +367,28 @@ fun App() {
                     TwoPane("mature") { com.ninonime.app.ui.screens.MatureFolderScreen(onBack = { nav.popBackStack() }) }
                 }
             }
+            composable(
+                "leader",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { com.ninonime.app.ui.screens.LeaderScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "profile/{uid}", arguments = listOf(navArgument("uid") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                // "me" = profil sendiri; selain itu uid pengguna (profil publik). Membuka uid sendiri juga ditampilkan sebagai profil sendiri.
+                val id = e.arguments?.getString("uid")?.takeIf { it != "me" && it != com.ninonime.app.data.Supa.session?.userId }
+                com.ninonime.app.ui.screens.ProfileScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("profile-edit") })
+            }
+            composable(
+                "profile-edit",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { com.ninonime.app.ui.screens.EditProfileScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
@@ -461,7 +483,7 @@ private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
 private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
-    route == "discuss" || route?.startsWith("thread/") == true
+    route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 
 /** Layar tunggu saat server utama sedang tidak terjangkau tetapi kamu sudah masuk di sana. */

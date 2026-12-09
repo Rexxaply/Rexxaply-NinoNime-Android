@@ -1,0 +1,95 @@
+package com.ninonime.app.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
+
+/** Tontonan terakhir (nn_resume) yang tampil di kartu "Terakhir Ditonton" dan tab Riwayat. */
+data class WatchItem(val animeId: Long, val category: String, val sourceId: String, val sourceKey: String, val title: String, val cover: String,
+                     val episode: Int, val posMs: Long, val durMs: Long, val atMs: Long)
+
+data class UserComment(val id: Long, val body: String, val createdAt: String, val animeId: Long, val episode: Int)
+
+data class PublicProfile(
+    val uid: String, val mine: Boolean, val name: String, val username: String, val bio: String, val avatar: String, val banner: String,
+    val verified: Boolean, val exp: Long, val role: String, val frame: String, val streak: Int?, val joined: String,
+    val last: WatchItem?, val song: ProfileSong?,
+)
+
+/** Profil publik & edit profil (supabase/nn-profile-page.sql). Tanpa media sosial dan tanpa daftar teman. */
+object PublicProfiles {
+    private fun watch(o: JsonObject) = WatchItem(
+        (o["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, o.str("category") ?: "ANIME", o.str("source_id").orEmpty(), o.str("source_key").orEmpty(),
+        o.str("title").orEmpty(), o.str("cover").orEmpty(), (o["episode"] as? JsonPrimitive)?.intOrNull ?: 0,
+        (o["pos_ms"] as? JsonPrimitive)?.longOrNull ?: 0L, (o["dur_ms"] as? JsonPrimitive)?.longOrNull ?: 0L, (o["at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L,
+    )
+
+    suspend fun load(uid: String?): PublicProfile {
+        val o = Supa.rpc("nn_public_profile", buildJsonObject { if (uid != null) put("p_user", uid) }) as? JsonObject
+        if (o == null || !o.bool("ok")) throw ApiError(o?.str("error") ?: "Profil tidak bisa dimuat.")
+        val song = o.str("music_url")?.takeIf { it.isNotBlank() }?.let {
+            ProfileSong(it, o.str("music_title").orEmpty(), o.str("music_artist").orEmpty(), o.str("music_artwork").orEmpty(), (o["music_start_ms"] as? JsonPrimitive)?.intOrNull ?: 0)
+        }
+        return PublicProfile(
+            uid = o.str("uid").orEmpty(), mine = o.bool("mine"), name = o.str("name").orEmpty().ifBlank { "pengguna" }, username = o.str("username").orEmpty(),
+            bio = o.str("bio").orEmpty(), avatar = o.str("avatar")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(),
+            banner = o.str("banner")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(),
+            verified = o.bool("verified"), exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, role = o.str("role") ?: "user", frame = o.str("frame") ?: "rank",
+            streak = (o["streak"] as? JsonPrimitive)?.intOrNull, joined = o.str("joined").orEmpty().take(10),
+            last = (o["last"] as? JsonObject)?.let(::watch), song = song,
+        )
+    }
+
+    suspend fun comments(uid: String): List<UserComment> =
+        (Supa.rpc("nn_user_comments", buildJsonObject { put("p_user", uid); put("p_limit", 20) }) as? JsonArray)?.mapNotNull {
+            (it as? JsonObject)?.let { c -> UserComment((c["id"] as? JsonPrimitive)?.longOrNull ?: 0L, c.str("body").orEmpty(), c.str("created_at").orEmpty().take(10),
+                (c["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, (c["episode"] as? JsonPrimitive)?.intOrNull ?: 0) }
+        }.orEmpty()
+
+    suspend fun recent(uid: String): List<WatchItem> =
+        (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
+
+    suspend fun setBio(bio: String) {
+        val r = Supa.rpc("nn_set_bio", buildJsonObject { put("p_bio", bio.trim()) }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan bio.")
+    }
+
+    private fun oldBanner(uid: String, cur: String): String? =
+        cur.substringAfter("/object/public/avatars/", "").takeIf { it.startsWith("$uid/banner_") }
+
+    /** Potong 16:9 dari tengah, lebar maks 960 px, JPEG (hemat egress). Simpan di bucket avatars: <uid>/banner_<waktu>.jpg. */
+    suspend fun setBanner(ctx: Context, uri: Uri, currentUrl: String) {
+        val uid = Supa.session?.userId ?: throw ApiError("Masuk dulu.")
+        val bytes = withContext(Dispatchers.IO) {
+            val bmp = Media.loadBitmap(ctx, uri, 1600) ?: throw ApiError("Foto tidak bisa dibaca.")
+            val h = minOf(bmp.height, (bmp.width * 9f / 16f).toInt()); val w = minOf(bmp.width, (h * 16f / 9f).toInt())
+            val crop = Bitmap.createBitmap(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h)
+            val out = if (w > 960) Bitmap.createScaledBitmap(crop, 960, (960f * h / w).toInt().coerceAtLeast(1), true) else crop
+            ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
+        }
+        val path = "$uid/banner_${System.currentTimeMillis()}.jpg"
+        Supa.storagePut("avatars", path, bytes, "image/jpeg")
+        try {
+            val r = Supa.rpc("nn_set_banner", buildJsonObject { put("p_path", path) }) as? JsonObject
+            if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan banner.")
+        } catch (e: Exception) { Supa.storageRemove("avatars", path); throw e }
+        oldBanner(uid, currentUrl)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
+    }
+
+    suspend fun removeBanner(currentUrl: String) {
+        val uid = Supa.session?.userId ?: return
+        val r = Supa.rpc("nn_set_banner", buildJsonObject { put("p_path", JsonPrimitive(null as String?)) }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menghapus banner.")
+        oldBanner(uid, currentUrl)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
+    }
+}

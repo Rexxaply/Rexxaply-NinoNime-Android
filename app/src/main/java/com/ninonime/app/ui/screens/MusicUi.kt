@@ -1,0 +1,279 @@
+package com.ninonime.app.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import coil.compose.AsyncImage
+import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.ItunesTrack
+import com.ninonime.app.data.PickedAudio
+import com.ninonime.app.data.ProfileMusic
+import com.ninonime.app.data.ProfileSong
+import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Pemutar sebuah klip: dari [startMs] sampai maks 30 dtk, diulang terus. Dilepas saat keluar dari layar, dijeda saat aplikasi ke latar. */
+@Composable
+private fun rememberClipPlayer(url: String?, startMs: Int, autoPlay: Boolean, loop: Boolean): ExoPlayer? {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val player = remember(url, startMs) {
+        if (url.isNullOrBlank()) null else runCatching {
+            val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs.toLong()).setEndPositionMs(startMs + ProfileMusic.CLIP_MS.toLong()).build()
+            ExoPlayer.Builder(ctx).build().apply {
+                setMediaItem(MediaItem.Builder().setUri(url).setClippingConfiguration(clip).build())
+                repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                prepare(); playWhenReady = autoPlay
+            }
+        }.getOrNull()
+    }
+    DisposableEffect(player, owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) player?.pause() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); player?.release() }
+    }
+    return player
+}
+
+@Composable
+private fun rememberIsPlaying(p: ExoPlayer?): Boolean {
+    var on by remember(p) { mutableStateOf(p?.isPlaying == true) }
+    DisposableEffect(p) {
+        val l = object : Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { on = isPlaying } }
+        p?.addListener(l)
+        onDispose { p?.removeListener(l) }
+    }
+    return on
+}
+
+@Composable
+private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(Nn.Gold).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get(if (playing) "pause" else "play", 2f), if (playing) "Jeda" else "Putar", tint = Color(0xFF0B1018), modifier = Modifier.size(size * .5f))
+    }
+}
+
+/** Kartu Musik Profil di halaman profil: otomatis diputar berulang (maks 30 dtk) selama halaman terlihat; bisa dijeda. */
+@Composable
+fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
+    var paused by remember(song.url) { mutableStateOf(false) }
+    val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true)
+    val playing = rememberIsPlaying(player)
+    LaunchedEffect(paused, player) { if (paused) player?.pause() else player?.play() }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
+            if (song.artwork.isNotBlank()) AsyncImage(song.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(song.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (song.artist.isNotBlank()) Text(song.artist, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        PlayDot(playing && !paused) { paused = !paused }
+    }
+}
+
+private fun fmtClock(ms: Long): String { val s = (ms / 1000).toInt(); return "%d:%02d".format(s / 60, s % 60) }
+
+/**
+ * Pilih Musik Profil: A) cari lagu di iTunes (preview 30 dtk), B) unggah lagu sendiri (maks 8 MB, klip ≤ 30 dtk).
+ * [current] = lagu sekarang (untuk tombol Hapus Lagu). [onChanged] dipanggil setelah tersimpan/terhapus.
+ */
+@Composable
+fun MusicPickerScreen(current: ProfileSong?, onBack: () -> Unit, onChanged: () -> Unit) {
+    val appCtx = LocalContext.current.applicationContext
+    var tab by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun run(ok: String, f: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { f(); NnToast.show(ok); onChanged() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: e.message ?: "Gagal.") }
+            busy = false
+        }
+    }
+    PageFrameFixed("Musik Profil", onBack) {
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(Nn.S1).padding(4.dp)) {
+            for ((i, t) in listOf("Cari di iTunes", "Unggah lagu").withIndex()) {
+                Text(
+                    t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Color(0xFF0B1018) else Nn.Soft, maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Nn.Gold else Color.Transparent).clickable { tab = i }.padding(vertical = 9.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (tab == 0) ItunesTab(busy) { t -> run("Lagu profil disimpan") { ProfileMusic.setItunes(t) } }
+        else UploadTab(busy) { a, title, artist, start -> run("Lagu profil disimpan") { ProfileMusic.setUpload(appCtx, a, title, artist, start) } }
+        if (current != null) {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                if (busy) "Memproses…" else "Hapus Lagu", color = Color(0xFFFF6B70), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Color(0x55FF6B70), RoundedCornerShape(14.dp))
+                    .clickable(enabled = !busy) { run("Lagu profil dihapus") { ProfileMusic.clear() } }.padding(vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<ItunesTrack>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var previewUrl by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(q) {
+        val s = q.trim()
+        if (s.length < 2) { results = emptyList(); note = ""; loading = false; return@LaunchedEffect }
+        delay(400)     // debounce
+        loading = true; note = ""
+        try { results = ProfileMusic.search(s); if (results.isEmpty()) note = "Tidak ada lagu dengan preview untuk \"$s\"." }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { results = emptyList(); note = (e as? ApiError)?.message ?: "Pencarian gagal. Cek koneksi." }
+        loading = false
+    }
+    val player = rememberClipPlayer(previewUrl, 0, autoPlay = true, loop = false)
+    val playing = rememberIsPlaying(player)
+    NnField("Cari lagu atau artis", q, { q = it }, placeholder = "Contoh: Lemon Kenshi Yonezu")
+    Spacer(Modifier.height(10.dp))
+    if (loading) Text("Mencari…", color = Nn.Mu, fontSize = 12.sp)
+    if (note.isNotEmpty()) Text(note, color = Nn.Mu, fontSize = 12.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (t in results) {
+            val on = previewUrl == t.previewUrl
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AsyncImage(t.artwork, null, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2), contentScale = ContentScale.Crop)
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artist, color = Nn.Mu, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                PlayDot(on && playing, 34.dp) { if (on && playing) player?.pause() else if (on) player?.play() else previewUrl = t.previewUrl }
+                Text(
+                    "Pilih", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(CircleShape).border(1.dp, Nn.Gold, CircleShape).clickable(enabled = !busy) { onPick(t) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+    if (results.isNotEmpty()) Text("Pratinjau 30 detik dari iTunes.", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun UploadTab(busy: Boolean, onSave: (PickedAudio, String, String, Int) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf<PickedAudio?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var start by remember { mutableStateOf(0f) }
+    var committed by remember { mutableStateOf(0) }
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        checking = true
+        scope.launch {
+            try { val a = ProfileMusic.check(ctx, uri); picked = a; start = 0f; committed = 0 }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: "Lagu tidak bisa dibuka."); picked = null }
+            checking = false
+        }
+    }
+    val a = picked
+    val maxStart = ((a?.durationMs ?: 0L) - ProfileMusic.CLIP_MS).coerceAtLeast(0L)
+    val player = rememberClipPlayer(a?.uri?.toString(), committed, autoPlay = false, loop = true)
+    val playing = rememberIsPlaying(player)
+    Text(
+        if (checking) "Memeriksa…" else if (a == null) "Pilih lagu dari HP" else "Ganti lagu", color = Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Nn.Gold, RoundedCornerShape(14.dp))
+            .clickable(enabled = !checking && !busy) { launcher.launch("audio/*") }.padding(vertical = 12.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+    Text("MP3, M4A, OGG atau WAV · maksimal 8 MB.", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    if (a != null) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PlayDot(playing) { if (playing) player?.pause() else player?.play() }
+            Column(Modifier.weight(1f)) {
+                Text("Durasi ${fmtClock(a.durationMs)} · ${"%.1f".format(a.bytes / 1_000_000f)} MB", color = Nn.Tx, fontSize = 13.sp)
+                Text(if (a.durationMs > ProfileMusic.CLIP_MS) "Lagu akan diputar 30 detik dari titik yang kamu pilih." else "Lagu diputar penuh, berulang.", color = Nn.Mu, fontSize = 11.sp)
+            }
+        }
+        if (maxStart > 0) {
+            Text("Mulai dari ${fmtClock(start.toLong())} sampai ${fmtClock(start.toLong() + ProfileMusic.CLIP_MS)}", color = Nn.Soft, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            Slider(
+                value = start, onValueChange = { start = it }, onValueChangeFinished = { committed = start.toInt() }, valueRange = 0f..maxStart.toFloat(),
+                colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        NnField("Judul (opsional)", title, { title = it.take(80) })
+        Spacer(Modifier.height(8.dp))
+        NnField("Artis (opsional)", artist, { artist = it.take(80) })
+        Spacer(Modifier.height(14.dp))
+        Text(
+            if (busy) "Mengunggah…" else "Simpan sebagai Musik Profil", color = Color(0xFF0B1018), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Gold)
+                .clickable(enabled = !busy) { player?.pause(); onSave(a, title.trim(), artist.trim(), if (maxStart > 0) start.toInt() else 0) }.padding(vertical = 13.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
