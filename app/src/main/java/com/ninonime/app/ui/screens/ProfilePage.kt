@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -137,8 +138,8 @@ private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = f
 private fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(18.dp))
-            Text(value, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
+            Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
     }
@@ -202,7 +203,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         val prog = Level.progress(me.exp, me.role)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // banner + tombol
-            Box(Modifier.fillMaxWidth().height(340.dp).clipToBounds().background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+            Box(Modifier.fillMaxWidth().height(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 420.dp else 340.dp).zIndex(1f).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.55f to Nn.Bg.copy(alpha = .10f), 0.72f to Nn.Bg.copy(alpha = .35f), 0.88f to Nn.Bg.copy(alpha = .75f), 1f to Nn.Bg)))
@@ -252,31 +253,19 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
                 // kartu statistik
                 val streak = me.streak ?: if (me.mine) Exp.daily?.streak else null
-                // bar statistik: ikon + angka + keterangan huruf besar, dipisah garis tipis
+                // bar statistik: ikon + angka + keterangan huruf besar, dipisah garis tipis (termasuk hari bergabung)
+                val days = remember(me.joined) { runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull() }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(24.dp)).padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.25f))
+                    StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
                     Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
                     StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-                }
-                // bergabung: ikon bulat + jumlah hari + tanggal
-                val days = remember(me.joined) { runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull() }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(22.dp)).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF34D399).copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get("cal", 2f), null, tint = Color(0xFF34D399), modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text(if (days != null) "$days" else "—", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("HARI BERGABUNG", color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(dmy(me.joined), color = Nn.Soft, fontSize = 12.sp)
-                    }
+                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI", Modifier.weight(1f))
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {

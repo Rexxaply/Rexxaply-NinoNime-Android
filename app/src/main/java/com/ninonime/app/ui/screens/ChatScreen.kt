@@ -287,6 +287,7 @@ fun ChatScreen(onBack: () -> Unit) {
     }
 
     // tanda online tiap menit (angka cadangan bila presence realtime belum tersambung)
+    LaunchedEffect(Unit) { com.ninonime.app.data.Style.sync() }
     LaunchedEffect(Unit) { while (true) { delay(60_000); Chat.ping() } }
     // kabari yang lain bahwa kamu sedang mengetik (berhenti otomatis 4 detik setelah ketikan terakhir / saat kolom kosong)
     var typingSent by remember { mutableStateOf(false) }

@@ -38,6 +38,7 @@ import com.ninonime.app.ui.theme.Nn
  */
 @Composable
 internal fun StylePage() {
+    androidx.compose.runtime.LaunchedEffect(Unit) { Style.sync() }
     val pr = Account.profile
     val lv = Level.of(pr?.exp ?: 0, pr?.role.orEmpty())
     val tier = Frames.tierOf(lv.lv)

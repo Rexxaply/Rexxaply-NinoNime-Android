@@ -113,10 +113,16 @@ internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
-    Text(
-        "$rank", color = Color(0xFF0B1018), fontSize = (size.value * .55f).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-        modifier = modifier.size(size).clip(CircleShape).background(medal(rank)).border(1.5.dp, Nn.S1, CircleShape).padding(top = (size.value * .12f).dp),
-    )
+    // angka di tengah lingkaran: tanpa padding font bawaan supaya tidak turun
+    Box(modifier.size(size).clip(CircleShape).background(medal(rank)).border(1.5.dp, Nn.S1, CircleShape), contentAlignment = Alignment.Center) {
+        Text(
+            "$rank", color = Color(0xFF0B1018), fontSize = (size.value * .55f).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
+            ),
+        )
+    }
 }
 
 @Composable
@@ -161,9 +167,47 @@ private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> 
     }
 }
 
-/** Widget Beranda: tag periode + judul + "Lihat semua" di kiri, mini podium di kanan. Tinggi tetap supaya tidak bergeser saat data tiba. */
+/** Widget Beranda. HP: satu kartu (Semua waktu). Tablet: tiga kartu berdampingan (Hari ini, Mingguan, Semua waktu). */
 @Composable
 fun TopLeaderSection() {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    if (!wide) { TopLeaderPhone(); return }
+    val open = LocalOpenTab.current
+    val periods = listOf(LeaderPeriod.Day to "Hari Ini", LeaderPeriod.Week to "Mingguan", LeaderPeriod.All to "Semua Waktu")
+    for ((p, _) in periods) LaunchedEffect(p, Account.profile != null) { Leader.load(p, limit = 3) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((p, title) in periods) {
+            val board = Leader.boards[p]
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.weight(1f).height(196.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TOP LEADER", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                    Text(
+                        "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
+                    when {
+                        board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { open("profile/$it") }, modifier = Modifier.padding(bottom = 10.dp))
+                        board != null || Leader.failed -> Text("Belum ada peringkat", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                        else -> Box(Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(shimmerBrush()))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Widget Beranda (HP): tag periode + judul + "Lihat semua" di kiri, mini podium di kanan. Tinggi tetap supaya tidak bergeser saat data tiba. */
+@Composable
+private fun TopLeaderPhone() {
     val open = LocalOpenTab.current
     val period = LeaderPeriod.All
     LaunchedEffect(Account.profile != null) { Leader.load(period, limit = 3) }

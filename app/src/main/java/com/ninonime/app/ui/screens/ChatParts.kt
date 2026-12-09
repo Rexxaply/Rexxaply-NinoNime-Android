@@ -163,8 +163,8 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
     val l = m.level
     val tier = Frames.tierOf(l.lv)
     // milik sendiri mengikuti kostumisasi (Akun → Tampilan chat), pesan orang lain mengikuti rank mereka
-    val npIdx = if (m.mine) Style.nameOr(tier) else tier
-    val lbIdx = if (m.mine) Style.labelOr(tier) else tier
+    val npIdx = if (m.mine) Style.nameOr(tier) else m.sName.takeIf { it in 0 until Sov.COUNT } ?: tier
+    val lbIdx = if (m.mine) Style.labelOr(tier) else m.sLabel.takeIf { it in 0 until Sov.COUNT } ?: tier
     val hasNp = Sov.supported && Sov.nameplateRes(npIdx) != 0
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
@@ -347,7 +347,7 @@ internal fun ChatBubble(
                         Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else {
-                    val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else Frames.tierOf(m.level.lv)
+                    val tier = if (mine) Style.chatOr(Frames.tierOf(m.level.lv)) else m.sChat.takeIf { it in 0 until Sov.COUNT } ?: Frames.tierOf(m.level.lv)
                     val emph = when { picked -> Nn.Gold.copy(alpha = 0.7f); hit -> Nn.Gold.copy(alpha = 0.55f); else -> null }
                     Column(
                         Modifier.widthIn(max = 290.dp).padding(vertical = if (Sov.supported && tier >= 5) 6.dp else 0.dp)
