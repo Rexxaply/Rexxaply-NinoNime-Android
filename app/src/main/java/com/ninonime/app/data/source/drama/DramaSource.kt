@@ -12,11 +12,16 @@ import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.util.Locale
@@ -245,25 +250,39 @@ object DramaSource : VideoSource {
         throw primary.exceptionOrNull() ?: ApiError("Belum ada server untuk episode ini.")
     }
 
-    /** Hasil cadangan BlurayUFR per kunci episode (TTL singkat) supaya pemutar tidak mengambil rantai 5 permintaan dua kali. */
-    private val backupCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<VideoStream>>>()
+    /**
+     * Hasil cadangan BlurayUFR per kunci episode, disimpan sebagai [Deferred] supaya panggilan bersamaan untuk episode yang sama
+     * (buka ulang cepat, atau fallback + susulan) berbagi SATU rantai permintaan, bukan mengulanginya. Maksimal
+     * [BACKUP_CACHE_MAX] entri (tertua dibuang) dan entri kedaluwarsa disapu setiap kali menulis, jadi tidak tumbuh liar.
+     */
+    private val backupCache = LinkedHashMap<String, Pair<Long, Deferred<List<VideoStream>>>>()
+    private val backupLock = Mutex()
+    private val backupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val BACKUP_CACHE_MAX = 20
 
     /**
      * Server susulan BlurayUFR (NinoNime HD) untuk [episodeKey]: pencarian judul → detail → halaman episode → iframe → enc-dec,
      * dibatasi [BLURAY_TIMEOUT_MS]. Hanya dipanggil setelah server utama tampil (lihat [getStreams]), jadi lambatnya tidak
      * menunda pemutaran. Hasil (termasuk kosong) disimpan [BACKUP_TTL_MS] agar tidak diulang saat episode dibuka ulang.
+     * Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri berhenti maksimal [BLURAY_TIMEOUT_MS].
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         if (!live) return emptyList()
-        backupCache[episodeKey]?.let { (at, list) -> if (System.currentTimeMillis() - at < BACKUP_TTL_MS) return list }
-        // Seluruh rantai (pencarian judul → detail → episode → iframe → enc-dec → uji kecepatan host) di IO dan di dalam
-        // batas waktu, jadi tidak menyentuh thread UI dan tidak bisa menggantung pemanggil.
-        val list = withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                runCatching { epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) } }.getOrNull()
+        val job = backupLock.withLock {
+            val now = System.currentTimeMillis()
+            backupCache.entries.removeAll { now - it.value.first >= BACKUP_TTL_MS }
+            backupCache[episodeKey]?.second ?: backupScope.async { fetchBackup(episodeKey) }.also {
+                if (backupCache.size >= BACKUP_CACHE_MAX) backupCache.remove(backupCache.keys.first())
+                backupCache[episodeKey] = now to it
             }
-        }.orEmpty()
-        backupCache[episodeKey] = System.currentTimeMillis() to list
-        return list
+        }
+        // Pembatalan milik pemanggil (pindah episode / tutup pemutar) harus tetap diteruskan, bukan ditelan jadi daftar kosong.
+        return try { job.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }
+
+    /** Rantai pengambilan cadangan di IO: tidak menyentuh thread UI dan tidak bisa menggantung pemanggil. */
+    private suspend fun fetchBackup(episodeKey: String): List<VideoStream> =
+        withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
+            runCatching { epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) } }.getOrNull()
+        }.orEmpty()
 }

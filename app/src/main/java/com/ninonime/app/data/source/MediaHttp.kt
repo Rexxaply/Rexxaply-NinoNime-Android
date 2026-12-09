@@ -54,12 +54,13 @@ object MediaHttp {
             .setDefaultRequestProperties(reqHeaders)
     }
 
-    /** MediaSource.Factory untuk [url]: file lokal tanpa header; selain itu lewat [dataSourceFactory]. */
+    /**
+     * MediaSource.Factory untuk [url]: file lokal tanpa header; selain itu lewat [dataSourceFactory]. Dipakai pratinjau & ekspor
+     * Clip, jadi perilakunya persis bawaan Media3 (jumlah retry default, tanpa penelanan galat subtitle) supaya kegagalan
+     * ekspor/pratinjau cepat terlihat. Pemutar memakai pabriknya sendiri di [playerMediaSource].
+     */
     fun mediaSourceFactory(ctx: Context, url: String, headers: Map<String, String>): MediaSource.Factory =
-        if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx)
-        else DefaultMediaSourceFactory(ctx)
-            .setDataSourceFactory(TolerantTextDataSource.Factory(dataSourceFactory(url, headers)))
-            .setLoadErrorHandlingPolicy(MediaLoadErrorPolicy())
+        if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx) else DefaultMediaSourceFactory(ctx).setDataSourceFactory(dataSourceFactory(url, headers))
 
     /**
      * MediaSource pemutar untuk [url] + subtitle sideload, memakai cara standar Media3: subtitle dipasang sebagai
@@ -86,8 +87,17 @@ object MediaHttp {
                 .build()
         }
         if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
-        return mediaSourceFactory(ctx, url, headers).createMediaSource(builder.build())
+        // Hanya pemutar: galat subtitle ditelan (URL persis dari [subtitles], bukan tebakan ekstensi) dan status transien
+        // dicoba ulang. Jumlah retry tetap bawaan Media3, sehingga sumber lain tidak berubah perilakunya.
+        val factory = if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx)
+        else DefaultMediaSourceFactory(ctx)
+            .setDataSourceFactory(TolerantTextDataSource.Factory(dataSourceFactory(url, headers), subtitles.mapTo(HashSet()) { textKey(it.url) }))
+            .setLoadErrorHandlingPolicy(MediaLoadErrorPolicy())
+        return factory.createMediaSource(builder.build())
     }
+
+    /** Kunci perbandingan URL teks: query & fragment dibuang (token CDN boleh berubah, berkasnya tetap sama). */
+    private fun textKey(url: String): String = url.substringBefore('?').substringBefore('#')
 
     /** MediaItem dengan MIME eksplisit (HLS walau URL tidak berakhiran `.m3u8`, mis. master Pentos). */
     fun itemBuilder(url: String, isHls: Boolean): MediaItem.Builder = MediaItem.Builder().setUri(url).apply {
@@ -99,14 +109,14 @@ object MediaHttp {
     }
 
     /**
-     * Kebijakan galat media: status 404/410/429/5xx dari CDN Abyss (tunnel `trycloudflare` yang berganti-ganti) dianggap
-     * transien dan dicoba ulang beberapa kali, jadi `ERROR_CODE_IO_BAD_HTTP_STATUS` tidak langsung membuang server.
-     * Selain itu perilakunya sama dengan Media3 (galat teks/subtitle tetap ditangani [TolerantTextDataSource]).
+     * Kebijakan galat media pemutar: hanya status yang BENAR-BENAR transien (429 = dibatasi, 5xx = CDN/tunnel Abyss yang
+     * berganti-ganti) yang diberi jeda coba ulang singkat; 404/410 dan galat lain mengikuti Media3 apa adanya. Jumlah retry
+     * memakai bawaan [DefaultLoadErrorHandlingPolicy] sehingga sumber non-Abyss tidak berubah perilakunya.
      */
-    private class MediaLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(6) {
+    private class MediaLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val code = (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-            val transient = code != null && (code == 404 || code == 410 || code == 429 || code >= 500)
+            val transient = code != null && (code == 429 || code >= 500)
             if (transient && info.errorCount <= 3) return 500L * info.errorCount
             return super.getRetryDelayMsFor(info)
         }
@@ -114,17 +124,20 @@ object MediaHttp {
 
     /**
      * DataSource yang membuat berkas subtitle yang gagal dimuat (403/404 di CDN subtitle, host mati, atau koneksi putus)
-     * menjadi trek kosong, bukan `ERROR_CODE_IO_BAD_HTTP_STATUS` yang ikut menggagalkan video utama. Hanya URL berekstensi
-     * subtitle yang ditelan; video, HLS, dan segmen apa pun diteruskan apa adanya.
+     * menjadi trek kosong, bukan `ERROR_CODE_IO_BAD_HTTP_STATUS` yang ikut menggagalkan video utama. Media3 1.5 memasang
+     * subtitle sideload lewat `SingleSampleMediaSource` TANPA `treatLoadErrorsAsEndOfStream`, jadi galatnya memang fatal.
+     * Yang ditelan HANYA URL yang benar-benar diminta sebagai subtitle ([textUrls] dari daftar subtitle stream, tanpa
+     * query/fragment) — bukan tebakan ekstensi, sehingga URL subtitle tanpa `.srt`/`.vtt` tetap aman dan URL video/HLS
+     * tidak pernah ikut tertelan.
      */
-    private class TolerantTextDataSource(private val upstream: DataSource) : DataSource {
+    private class TolerantTextDataSource(private val upstream: DataSource, private val textUrls: Set<String>) : DataSource {
         private var empty = false
 
         override fun addTransferListener(transferListener: TransferListener) = upstream.addTransferListener(transferListener)
 
         override fun open(dataSpec: DataSpec): Long {
             empty = false
-            if (!isSubtitle(dataSpec.uri)) return upstream.open(dataSpec)
+            if (textKey(dataSpec.uri.toString()) !in textUrls) return upstream.open(dataSpec)
             return try {
                 upstream.open(dataSpec)
             } catch (e: HttpDataSource.HttpDataSourceException) {
@@ -142,17 +155,10 @@ object MediaHttp {
         override fun getResponseHeaders(): Map<String, List<String>> =
             if (upstream is HttpDataSource) upstream.responseHeaders else emptyMap()
 
-        override fun close() { if (!empty) upstream.close() }
+        override fun close() { runCatching { upstream.close() } }   // open yang gagal bisa meninggalkan koneksi setengah terbuka
 
-        private fun isSubtitle(uri: Uri): Boolean {
-            val path = uri.toString().substringBefore('?').substringBefore('#').lowercase()
-            return TEXT_EXT.any { path.endsWith(it) }
+        class Factory(private val upstream: DataSource.Factory, private val textUrls: Set<String>) : DataSource.Factory {
+            override fun createDataSource(): DataSource = TolerantTextDataSource(upstream.createDataSource(), textUrls)
         }
-
-        class Factory(private val upstream: DataSource.Factory) : DataSource.Factory {
-            override fun createDataSource(): DataSource = TolerantTextDataSource(upstream.createDataSource())
-        }
-
-        companion object { private val TEXT_EXT = listOf(".srt", ".vtt", ".ass", ".ssa") }
     }
 }

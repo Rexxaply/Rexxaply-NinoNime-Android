@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
@@ -341,6 +342,7 @@ object PlayerHost {
      * untuk galat jaringan, atau kelas exception (mis. IllegalStateException Media3) beserta stack trace-nya.
      */
     private fun logPlayerError(err: PlaybackException) {
+        if (!BuildConfig.DEV) return      // rilis: tidak memenuhi logcat dengan URL bertoken & stack trace
         Log.w(TAG, "PlayerError ${err.errorCodeName}: ${err.message} server=${stream?.serverName}", err)
         var c: Throwable? = err.cause
         var depth = 0
@@ -435,11 +437,13 @@ object PlayerHost {
             streams = streams + add
             // Bila semua server lama gagal (`error` terisi) server susulan pertama dicoba; bila pemutaran belum bergerak sama
             // sekali padahal "NinoNime HD" adalah pilihan tersimpan, server itu yang dipakai. Pemutaran yang sudah berjalan
-            // tidak diganggu (tidak melompat/restart hanya karena pencarian latar selesai).
+            // tidak diganggu (tidak melompat/restart hanya karena pencarian latar selesai). Pemulihan otomatis ini TIDAK
+            // menyimpan preferensi server — bawaan hanya berubah lewat pilihan eksplisit pengguna.
             val pref = Supa.prefs().getString("player_server", null)
             val prefIdx = if (pref == null) -1 else (firstNew until streams.size).firstOrNull { streams[it].serverName == pref } ?: -1
             if (error != null || (prefIdx >= 0 && !playing && posMs == 0L)) {
-                error = null; tried = HashSet(); play(if (prefIdx >= 0) prefIdx else firstNew, resume = true)
+                error = null; tried = HashSet()
+                playInternal(if (prefIdx >= 0) prefIdx else firstNew, resume = true, saveServerPref = false)
             }
         }
     }
@@ -559,8 +563,8 @@ object PlayerHost {
     ) {
         // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,
         // Referer/Origin tetap, token CDN Pentos ditempel/diperbarui interceptor sesi. Lihat [com.ninonime.app.data.source.MediaHttp].
-        // Subtitle sideload memakai DataSource ber-header yang sama DAN galat muatnya dianggap akhir stream, jadi subtitle 403/404
-        // (mis. cdn.iamcdn.net) tidak menggagalkan video utamanya.
+        // Subtitle sideload memakai DataSource ber-header yang sama; galat muatnya ditelan menjadi trek kosong oleh
+        // TolerantTextDataSource (hanya untuk URL subtitle itu), jadi subtitle 403/404 (mis. cdn.iamcdn.net) tidak menggagalkan video.
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true)

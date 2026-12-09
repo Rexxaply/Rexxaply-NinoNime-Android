@@ -1,5 +1,6 @@
 package com.ninonime.app.data.source.drama
 
+import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ApiError
@@ -70,10 +71,18 @@ object BlurayUfrSource : VideoSource {
     private const val ABYSS_REFERER = "https://abyssplayer.com"
     private const val SUBTITLE_CDN = "https://cdn.iamcdn.net/subtitle"
     private const val DEC_API = "https://enc-dec.app/api/dec-abyss"
-    /** Uji kecepatan host Abyss: baca potongan awal 1,5 MB, anggaran 1,5 dtk, batas total 2,5 dtk per host. */
+    /**
+     * Uji kecepatan host Abyss: maksimal [PROBE_HOSTS] host, masing-masing membaca paling banyak [PROBE_BYTES] dengan anggaran
+     * 1,5 dtk dan batas total 2,5 dtk. Sengaja kecil & sedikit karena dijalankan per episode di kuota seluler.
+     */
     private const val PROBE_BUDGET_MS = 1_500L
     private const val PROBE_TIMEOUT_MS = 2_500L
-    private const val PROBE_BYTES = 1_500_000L
+    private const val PROBE_BYTES = 384L * 1024L
+    private const val PROBE_HOSTS = 4
+    /** Host tercepat disimpan [HOST_CACHE_TTL_MS] (kunci = himpunan host) agar tidak diukur ulang di setiap episode. */
+    private const val HOST_CACHE_TTL_MS = 10 * 60_000L
+    private const val HOST_CACHE_MAX = 8
+    private val hostCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -392,8 +401,8 @@ object BlurayUfrSource : VideoSource {
 
         // Tunnel Abyss berganti-ganti per host (sssrr.org → trycloudflare) dan kecepatannya sangat berbeda: pada uji 9 Des 2026
         // jalur /sora/ yang SAMA bisa ±0,4 MB/s di satu host dan 8–24 MB/s di host lain, sedangkan tokennya berlaku di semua
-        // host `mp4.domains`. Host tercepat dipilih lewat uji baca 1,5 MB, lalu SEMUA resolusi memakai host itu (1080p pun
-        // lancar). Gagal/timeout = pakai URL asli apa adanya.
+        // host `mp4.domains`. Maksimal PROBE_HOSTS host diuji baca singkat, pemenangnya disimpan 10 menit, lalu SEMUA resolusi
+        // memakai host itu (1080p pun lancar). Gagal/timeout = pakai URL asli apa adanya.
         val host = runCatching { fastestHost(qualities, abyssDomains(enc), refererUrl) }.getOrNull()
         val fixed = if (host == null) qualities else qualities.map { q -> q.copy(url = onHost(q.url, host)) }
 
@@ -404,7 +413,9 @@ object BlurayUfrSource : VideoSource {
             ?: fixed.first()
         val headers = abyssHeaders(embedUrl)
         val variants = fixed.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
-        android.util.Log.d("NinoBluray", "Abyss ${embedUrl.substringAfterLast('/')}: ${fixed.map { "${it.label}/${it.codec}" }} host=${host ?: "asli"} default=${preferred.label}")
+        if (BuildConfig.DEV) {
+            android.util.Log.d("NinoBluray", "Abyss ${embedUrl.substringAfterLast('/')}: ${fixed.map { "${it.label}/${it.codec}" }} host=${host ?: "asli"} default=${preferred.label}")
+        }
         return listOf(
             VideoStream(
                 serverName = "NinoNime HD", quality = preferred.label, url = preferred.url,
@@ -415,28 +426,38 @@ object BlurayUfrSource : VideoSource {
 
     private data class AbyssQuality(val label: String, val height: Int, val url: String, val codec: String)
 
-    /** Daftar host depan Abyss (`mp4.domains`) dari payload yang didekripsi sendiri; kosong bila tidak terbaca. */
+    /** Host depan Abyss (`mp4.domains`) yang SAH: diurai lewat URI lalu cocokkan akhiran host, bukan `contains` mentah. */
     private fun abyssDomains(enc: String): List<String> =
         ((abyssMedia(enc)?.get("mp4") as? JsonObject)?.get("domains") as? JsonArray)
-            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { h -> h.contains("sssrr.org", true) } }
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?.mapNotNull { raw ->
+                runCatching { java.net.URI(if (raw.contains("://")) raw else "https://$raw").host }.getOrNull()
+            }
+            ?.filter { h -> h.equals("sssrr.org", true) || h.endsWith(".sssrr.org", true) }
             .orEmpty()
 
     /**
-     * Host tercepat di antara [domains] untuk jalur `/sora/` milik [qualities] (sampel 720p). Uji berjalan paralel dengan
-     * anggaran ±1,5 dtk per host; null = tak ada yang menjawab / hanya satu host.
+     * Host tercepat di antara [domains] untuk jalur `/sora/` milik [qualities] (sampel 720p). Hanya [PROBE_HOSTS] host pertama
+     * yang diuji, masing-masing membaca [PROBE_BYTES]; pemenangnya di-cache [HOST_CACHE_TTL_MS] supaya episode berikutnya tidak
+     * mengulang pengukuran. null = tak ada yang menjawab / hanya satu host.
      */
     private suspend fun fastestHost(qualities: List<AbyssQuality>, domains: List<String>, referer: String): String? {
-        if (domains.size < 2) return null
         val sample = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull() ?: return null
         val uri = runCatching { java.net.URI(sample.url) }.getOrNull() ?: return null
         val path = (uri.rawPath ?: return null) + (uri.rawQuery?.let { "?$it" } ?: "")
-        val hosts = domains.map { it.substringAfter("://").substringBefore('/').trim() }.filter { it.isNotBlank() }.distinct()
+        val hosts = domains.distinct()
         if (hosts.size < 2) return null
+        val cacheKey = hosts.sorted().joinToString(",")
+        hostCache[cacheKey]?.let { (at, h) -> if (System.currentTimeMillis() - at < HOST_CACHE_TTL_MS && h in hosts) return h }
         val best = coroutineScope {
-            hosts.map { h -> async { h to runCatching { probeSpeed("https://$h$path", referer) }.getOrDefault(-1L) } }.awaitAll()
+            hosts.take(PROBE_HOSTS).map { h -> async { h to runCatching { probeSpeed("https://$h$path", referer) }.getOrDefault(-1L) } }.awaitAll()
                 .filter { it.second > 0 }.maxByOrNull { it.second }
         }
-        return best?.first
+        val winner = best?.first ?: return null
+        hostCache.entries.removeIf { System.currentTimeMillis() - it.value.first >= HOST_CACHE_TTL_MS }
+        if (hostCache.size >= HOST_CACHE_MAX) hostCache.clear()
+        hostCache[cacheKey] = System.currentTimeMillis() to winner
+        return winner
     }
 
     /** Kecepatan baca (byte/detik) dari potongan awal [PROBE_BYTES]; -1 bila gagal. Dibatalkan [PROBE_TIMEOUT_MS]. */
