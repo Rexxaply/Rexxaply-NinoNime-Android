@@ -9,7 +9,7 @@ begin
   if uid is null then return json_build_object('ok', false, 'error', 'Masuk dulu.'); end if;
   if b is not null and char_length(b) > 160 then return json_build_object('ok', false, 'error', 'Bio maksimal 160 karakter.'); end if;
   if not exists (select 1 from public.nn_profiles where user_id = uid) then return json_build_object('ok', false, 'error', 'Buat username dulu di Edit Profil, lalu coba lagi.'); end if;
- set bio = b where user_id = uid;
+  update public.nn_profiles set bio = b where user_id = uid;
   return json_build_object('ok', true, 'bio', b);
 end;
 $$;
@@ -23,7 +23,7 @@ begin
     return json_build_object('ok', false, 'error', 'Jalur banner tidak valid.');
   end if;
   if not exists (select 1 from public.nn_profiles where user_id = uid) then return json_build_object('ok', false, 'error', 'Buat username dulu di Edit Profil, lalu coba lagi.'); end if;
- set banner_path = p where user_id = uid;
+  update public.nn_profiles set banner_path = p where user_id = uid;
   return json_build_object('ok', true);
 end;
 $$;
@@ -37,7 +37,7 @@ begin
     return json_build_object('ok', false, 'error', 'Alamat video tidak valid.');
   end if;
   if not exists (select 1 from public.nn_profiles where user_id = uid) then return json_build_object('ok', false, 'error', 'Buat username dulu di Edit Profil, lalu coba lagi.'); end if;
- set banner_video = u where user_id = uid;
+  update public.nn_profiles set banner_video = u where user_id = uid;
   return json_build_object('ok', true);
 end;
 $$;
@@ -48,7 +48,7 @@ declare uid uuid := auth.uid();
 begin
   if uid is null then return json_build_object('ok', false, 'error', 'Masuk dulu.'); end if;
   if not exists (select 1 from public.nn_profiles where user_id = uid) then return json_build_object('ok', false, 'error', 'Buat username dulu di Edit Profil, lalu coba lagi.'); end if;
- set history_public = coalesce(p_public, true) where user_id = uid;
+  update public.nn_profiles set history_public = coalesce(p_public, true) where user_id = uid;
   return json_build_object('ok', true, 'history_public', coalesce(p_public, true));
 end;
 $$;
