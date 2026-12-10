@@ -85,14 +85,14 @@ internal fun StorePage() {
         Text("Cara dapat koin", style = MaterialTheme.typography.titleSmall)
         for ((a, b) in listOf(
             "Bonus harian" to "+30 · hari ke-7 beruntun +50 lagi",
-            "Selesai 1 episode" to "+5 · maks 75 per hari",
+            "Selesai menonton" to "+5 / +12 / +25 menurut durasi · maks 100 per hari",
             "Chat publik" to "+1 · maks 10 per hari",
             "Komentar" to "+3 · maks 30 per hari",
         )) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(a, style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
             Text(b, style = MaterialTheme.typography.bodySmall, color = Nn.Gold)
         }
-        Text("Login dan nonton rutin 2 minggu ≈ 700 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+        Text("Login dan nonton rutin 2 minggu ≈ 800 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
     }
     Text(
         if (Wallet.premiumUntil.isNotEmpty()) "Bingkai Trakteer aktif sampai ${Wallet.premiumUntil}, lalu terkunci dan kembali ke bingkai rank."

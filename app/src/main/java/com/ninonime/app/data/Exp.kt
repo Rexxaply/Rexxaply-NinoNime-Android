@@ -23,7 +23,7 @@ object Exp {
     /** Status login harian (dari daily_status). */
     data class Daily(val streak: Int, val best: Int, val claimed: Boolean, val day: Int)
     /** Progres harian NinoNime. */
-    data class Today(val watch: Int, val watchCap: Int, val episode: Int, val episodeCap: Int, val like: Int, val likeCap: Int)
+    data class Today(val watch: Int, val watchCap: Int, val episode: Int, val episodeCap: Int, val like: Int, val likeCap: Int, val coin: Int = 0, val coinCap: Int = 100)
     data class Entry(val kind: String, val amount: Int, val note: String, val at: Long)
     data class Bar(val label: String, val v: Int)
     data class TopAnime(val id: Long, val title: String, val cover: String, val minutes: Int, val eps: Int)
@@ -54,7 +54,7 @@ object Exp {
             // nn-exp.sql belum dijalankan: tetap ambil status login Ninokuu
             daily = dailyOf(Supa.rpc("daily_status") as? JsonObject); return
         }
-        today = Today(o.i("watch"), o.i("watch_cap"), o.i("episode"), o.i("episode_cap"), o.i("like"), o.i("like_cap"))
+        today = Today(o.i("watch"), o.i("watch_cap"), o.i("episode"), o.i("episode_cap"), o.i("like"), o.i("like_cap"), o.i("coin"), o.i("coin_cap").takeIf { it > 0 } ?: 100)
         daily = dailyOf(o["daily"] as? JsonObject)
     }
 
@@ -106,8 +106,12 @@ object Exp {
         return o?.i("gained") ?: 0
     }
 
-    suspend fun episodeDone(a: Anime, ep: Int): Pair<Int, Int> {
-        val o = Supa.rpc("nn_episode_done", buildJsonObject { put("p_anime", a.id.toLong()); put("p_episode", ep); put("p_title", a.title); put("p_cover", a.cover); put("p_genres", a.genres.joinToString(",")) }) as? JsonObject
+    /** Selesai menonton: hadiah berjenjang menurut durasi video, divalidasi server (durasi, posisi ≥ 85%, menit aktif ≥ 70% durasi). */
+    suspend fun episodeDone(a: Anime, ep: Int, durSec: Int, posSec: Int): Pair<Int, Int> {
+        val o = Supa.rpc("nn_episode_done", buildJsonObject {
+            put("p_anime", a.id.toLong()); put("p_episode", ep); put("p_title", a.title); put("p_cover", a.cover); put("p_genres", a.genres.joinToString(","))
+            put("p_duration_sec", durSec); put("p_pos_sec", posSec)
+        }) as? JsonObject
         return (o?.i("gained") ?: 0) to (o?.i("coins") ?: 0)
     }
 
@@ -125,7 +129,7 @@ object Exp {
     /** Label jenis EXP untuk Riwayat. */
     fun label(kind: String): String = when (kind) {
         "login" -> "Login harian"; "streak7" -> "7 hari beruntun"
-        "nn_watch" -> "Menonton"; "nn_episode" -> "Selesai episode"; "nn_like_ep" -> "Like episode"
+        "nn_watch" -> "Menonton video"; "nn_episode" -> "Selesai menonton"; "nn_like_ep" -> "Like episode"
         "read" -> "Baca chapter"; "like_comic" -> "Like seri komik"; "like_chapter" -> "Like chapter"; "library" -> "Simpan ke koleksi"
         else -> kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }

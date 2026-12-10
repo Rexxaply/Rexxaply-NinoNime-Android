@@ -13,8 +13,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * EXP dari menonton: tiap 60 detik putar NYATA (video berjalan, bukan dijeda/buffer) → nn_watch_tick (+5 EXP);
- * posisi ≥ 90% durasi → nn_episode_done (+10 EXP, +5 koin) sekali per episode. Batas & anti-curang dicek server (nn-exp.sql).
+ * EXP dari menonton: tiap 60 detik putar NYATA (video berjalan, bukan dijeda/buffer) → nn_watch_tick (+5 EXP, maks 90 menit/hari; menit tetap dicatat setelahnya);
+ * posisi ≥ 85% durasi → nn_episode_done (hadiah berjenjang menurut durasi) sekali per episode. Batas & anti-curang dicek server (nn-exp.sql).
  * Stream embed (WebView) tidak terhitung karena aplikasi tidak bisa membaca apakah videonya benar-benar diputar. 18+ tidak dicatat.
  */
 internal object WatchExp {
@@ -23,7 +23,7 @@ internal object WatchExp {
     private var key = ""
     private var secs = 0
     private val done = HashSet<String>()
-    /** Menit nyata yang sudah dikirim per episode (sesi ini); selesai baru dikirim setelah ≥ 3 menit, sama dengan syarat server. */
+    /** Menit nyata yang sudah dikirim per episode (sesi ini); selesai baru dikirim setelah ≥ 70% durasi (pra-cek; server memeriksa ulang dari semua sesi). */
     private val ticks = HashMap<String, Int>()
 
     fun start(ctx: Context) {
@@ -43,10 +43,11 @@ internal object WatchExp {
                     if (secs >= 60) { secs = 0; ticks[k] = (ticks[k] ?: 0) + 1; launch { runCatching { Exp.watchTick(a, ep) } } }
                 }
                 val dur = PlayerHost.durMs
-                if (dur > 0 && PlayerHost.posMs >= dur * 0.9 && (ticks[k] ?: 0) >= 3 && done.add(k)) {
+                if (dur > 0 && PlayerHost.posMs >= dur * 0.85 && (ticks[k] ?: 0) * 60_000L >= dur * 0.7 && done.add(k)) {
+                    val durSec = (dur / 1000).toInt(); val posSec = (PlayerHost.posMs / 1000).toInt()
                     launch {
-                        runCatching { Exp.episodeDone(a, ep) }.onSuccess { (exp, coin) ->
-                            if (exp > 0) com.ninonime.app.ui.common.NnToast.show("Episode selesai · +$exp EXP" + if (coin > 0) " · +$coin koin" else "")
+                        runCatching { Exp.episodeDone(a, ep, durSec, posSec) }.onSuccess { (exp, coin) ->
+                            if (exp > 0) com.ninonime.app.ui.common.NnToast.show("Selesai menonton · +$exp EXP" + if (coin > 0) " · +$coin koin" else "")
                         }
                     }
                 }
