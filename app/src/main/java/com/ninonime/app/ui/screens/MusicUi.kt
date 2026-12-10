@@ -283,7 +283,15 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
     var previewUrl by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(q) {
         val s = q.trim()
-        if (s.length < 2) { results = emptyList(); note = ""; loading = false; return@LaunchedEffect }
+        if (s.length < 2) {
+            // kolom kosong → tampilkan lagu trending minggu ini
+            loading = true; note = ""
+            try { results = ProfileMusic.trending() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { results = emptyList() }
+            loading = false
+            return@LaunchedEffect
+        }
         delay(400)     // debounce
         loading = true; note = ""
         try { results = ProfileMusic.search(s); if (results.isEmpty()) note = "Tidak ada lagu dengan preview untuk \"$s\"." }
@@ -295,7 +303,8 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
     val playing = rememberIsPlaying(player)
     NnField("Cari lagu atau artis", q, { q = it }, placeholder = "Contoh: Lemon Kenshi Yonezu")
     Spacer(Modifier.height(10.dp))
-    if (loading) Text("Mencari…", color = Nn.Mu, fontSize = 12.sp)
+    if (q.trim().length < 2 && results.isNotEmpty()) Text("Trending minggu ini", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    if (loading) Text(if (q.trim().length < 2) "Memuat lagu trending…" else "Mencari…", color = Nn.Mu, fontSize = 12.sp)
     if (note.isNotEmpty()) Text(note, color = Nn.Mu, fontSize = 12.sp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (t in results) {
@@ -317,7 +326,7 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
             }
         }
     }
-    if (results.isNotEmpty()) Text("Pratinjau 30 detik dari iTunes.", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+    if (results.isNotEmpty()) Text(if (q.trim().length < 2) "Tangga lagu iTunes Indonesia. Pratinjau 30 detik." else "Pratinjau 30 detik dari iTunes.", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
