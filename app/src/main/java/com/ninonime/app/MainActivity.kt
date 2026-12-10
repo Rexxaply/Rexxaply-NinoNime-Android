@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
         requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         Supa.init(applicationContext)
+        com.ninonime.app.data.ErrorLog.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
         coil.Coil.setImageLoader(
             coil.ImageLoader.Builder(applicationContext)
@@ -182,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 App(); com.ninonime.app.ui.common.UpdatePrompt()
                 val ready = com.ninonime.app.data.Updater.ready && com.ninonime.app.data.Updater.whatsNew == null
                 androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) askPush() }
+                androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) com.ninonime.app.data.ErrorLog.flush() }
                 androidx.compose.runtime.LaunchedEffect(com.ninonime.app.data.Supa.session?.userId) { com.ninonime.app.data.MatureMode.syncAccess() }      // izin 18+ per akun; keluar akun → terkunci
             }
         }
@@ -208,6 +210,15 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(0)
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
         if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
+        // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>), selain itu diabaikan
+        val uid = runCatching {
+            val d = i?.data ?: return@runCatching null
+            val segs = d.pathSegments
+            val ok = (d.scheme == "https" && d.host == "ninokuu.site" && segs.size == 3 && segs[0] == "ninonime" && segs[1] == "u") ||
+                (d.scheme == "ninonime" && d.host == "u" && segs.size == 1)
+            (if (ok) segs.last().lowercase() else null)?.takeIf { com.ninonime.app.data.ShareLink.CODE.matches(it) }
+        }.getOrNull()
+        if (uid != null) { i?.data = null; com.ninonime.app.data.PushOpen.profile.value = uid }
     }
 }
 
@@ -293,6 +304,14 @@ fun App() {
         // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
         if (!intro || introReady) {
             val pushId = com.ninonime.app.data.PushOpen.anime.intValue
+            val profId = com.ninonime.app.data.PushOpen.profile.value
+            LaunchedEffect(profId, session != null) {
+                if (profId.isNotEmpty() && session != null) {
+                    com.ninonime.app.data.PushOpen.profile.value = ""
+                    val target = com.ninonime.app.data.ShareLink.resolve(profId)
+                    if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
+                }
+            }
             LaunchedEffect(pushId) { if (pushId != 0) { com.ninonime.app.data.PushOpen.anime.intValue = 0; nav.navigate("detail/$pushId/push?cat=ANIME&src=") } }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {

@@ -404,7 +404,7 @@ object PlayerHost {
             if (l.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
             loading = false
             val list = l.getOrNull().orEmpty()
-            if (list.isEmpty()) { error = l.exceptionOrNull()?.message ?: "Belum ada server untuk episode ini."; return@launch }
+            if (list.isEmpty()) { error = l.exceptionOrNull()?.message ?: "Belum ada server untuk episode ini."; com.ninonime.app.data.ErrorLog.report("source", anime?.sourceId.orEmpty().ifBlank { "?" }, error.orEmpty()); return@launch }
             streams = list
             // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
@@ -736,7 +736,7 @@ object PlayerHost {
             }
         }
         val next = streams.indices.firstOrNull { it !in tried && it !in failed }
-        if (next != null) play(next, resume = false) else { statusText = null; error = msg; playing = false }
+        if (next != null) play(next, resume = false) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
     }
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 

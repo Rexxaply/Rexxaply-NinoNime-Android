@@ -36,15 +36,15 @@ internal suspend fun saveToGallery(ctx: Context, bmp: Bitmap, name: String): Boo
 }
 
 /** Bagikan PNG lewat lembar bagikan Android (file sementara di cache, dibuka lewat FileProvider). */
-internal suspend fun shareImage(ctx: Context, bmp: Bitmap, text: String) {
+internal suspend fun shareImage(ctx: Context, bmp: Bitmap, text: String, fileName: String = "rekap-ninonime.png", title: String = "Bagikan rekap") {
     val f = withContext(Dispatchers.IO) {
-        File(ctx.cacheDir, "share").apply { mkdirs() }.let { File(it, "rekap-ninonime.png") }.also { out -> out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        File(ctx.cacheDir, "share").apply { mkdirs() }.let { File(it, fileName) }.also { out -> out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_TEXT, text); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    ctx.startActivity(Intent.createChooser(send, "Bagikan rekap").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    ctx.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Tempel kartu di kanvas 1080x1920 (9:16) bertema merek NinoNime supaya pas untuk story. */

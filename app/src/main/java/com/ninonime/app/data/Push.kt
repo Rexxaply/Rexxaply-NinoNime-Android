@@ -35,7 +35,11 @@ import kotlinx.serialization.json.put
  * Token perangkat disimpan di nn_push_tokens (supabase/nn-push.sql). Nilai Firebase kosong → semua fungsi di sini diam (push mati).
  */
 /** Anime yang dibuka dari ketukan notifikasi (0 = tidak ada). MainActivity mengisinya, App membukanya sekali lalu mengosongkan. */
-object PushOpen { val anime = androidx.compose.runtime.mutableIntStateOf(0) }
+object PushOpen {
+    val anime = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Kode bagikan profil dari tautan (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
+    val profile = androidx.compose.runtime.mutableStateOf("")
+}
 
 object Push {
     const val CHANNEL = "nn_default"

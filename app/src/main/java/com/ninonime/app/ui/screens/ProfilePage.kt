@@ -279,6 +279,14 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                                         .padding(horizontal = 8.dp, vertical = 3.dp))
                             }
                         }
+                        var showShare by remember(me.uid) { mutableStateOf(false) }
+                        Text("Bagikan", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Nn.Gold.copy(alpha = .14f)).clickable { showShare = true }
+                                .padding(horizontal = 8.dp, vertical = 3.dp))
+                        if (showShare) {
+                            val dayCount = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull()
+                            ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount) { showShare = false }
+                        }
                     }
                     if (me.bio.isNotBlank()) Text(me.bio, color = Nn.Soft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                 }

@@ -22,7 +22,7 @@ data class LeaderBoard(val items: List<LeaderEntry>, val me: LeaderEntry?)
 
 /** Periode papan peringkat: kode server + label. */
 enum class LeaderPeriod(val code: String, val label: String, val tag: String) {
-    Day("day", "Hari Ini", "Hari ini"), Week("week", "Minggu Ini", "Minggu ini"),
+    Day("day", "Hari Ini", "Hari ini"), Week("week", "Minggu Ini", "Minggu ini"), LastWeek("lastweek", "Minggu Lalu", "Minggu lalu"),
     Month("month", "Bulan Ini", "Bulan ini"), All("all", "Semua Waktu", "Semua waktu"),
 }
 

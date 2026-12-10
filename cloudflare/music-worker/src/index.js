@@ -109,6 +109,46 @@ function publicUrl(env, url, key) {
   return base ? `${base}/${key}` : `${url.origin}/s/${key}`;
 }
 
+/**
+ * Pemeriksa berkas yatim (hanya admin). Admin dipastikan lewat RPC nn_media_used() dengan token milik pemanggil (hanya admin yang lolos);
+ * hasilnya daftar kunci yang masih dipakai database. Berkas di R2 yang TIDAK ada di daftar dan sudah lebih dari 3 hari dianggap yatim.
+ * Bawaan hanya melaporkan (lihat-dulu); hapus sungguhan hanya bila ?apply=1, maks 500 berkas per panggilan.
+ */
+async function orphanReport(request, env, bucket, prefixes, apply) {
+  const auth = request.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ")) return fail(401, "Sesi tidak sah, masuk ulang");
+  const res = await fetch(env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/rpc/nn_media_used", {
+    method: "POST",
+    headers: { apikey: env.SUPABASE_ANON_KEY, authorization: auth, "content-type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) return fail(403, "Khusus admin");
+  const used = new Set(await res.json().catch(() => []));
+  const cutoff = Date.now() - 3 * 24 * 3600 * 1000;
+  const orphans = [];
+  let scanned = 0;
+  for (const prefix of prefixes) {
+    let cursor;
+    for (let page = 0; page < 20; page++) {
+      const l = await bucket.list({ prefix, cursor, limit: 1000 });
+      for (const o of l.objects) {
+        scanned++;
+        if (!used.has(o.key) && o.uploaded.getTime() < cutoff) orphans.push({ key: o.key, size: o.size });
+      }
+      if (!l.truncated) break;
+      cursor = l.cursor;
+    }
+  }
+  const bytes = orphans.reduce((a, o) => a + o.size, 0);
+  let deleted = 0;
+  if (apply && orphans.length) {
+    const drop = orphans.slice(0, 500).map((o) => o.key);
+    await bucket.delete(drop);
+    deleted = drop.length;
+  }
+  return json({ scanned, orphans: orphans.length, bytes, sample: orphans.slice(0, 5).map((o) => o.key), deleted });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -220,6 +260,9 @@ export default {
         await env.MUSIC.delete(key);
         return json({ ok: true });
       }
+
+      // ---- berkas yatim (admin): lihat dulu, hapus hanya dengan ?apply=1 ----
+      if (request.method === "GET" && path === "/admin/orphans") return orphanReport(request, env, env.MUSIC, ["m/", "b/"], url.searchParams.get("apply") === "1");
 
       return fail(404, "Tidak ada");
     } catch (e) {
