@@ -25,8 +25,14 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 ## Drama & Film: gerbang "Coming Soon" di `main` (JANGAN DILUPAKAN saat merge)
 - Fitur Drama & Film hanya terbuka penuh di build `dev` (`BuildConfig.DEV`). Di build global (`main`) ia tampil sebagai teaser **Coming Soon**
   (kartu di Beranda, tab Cari berbadge "Soon"), rute `drama` / `drama-*`, Detail, dan Pemutar Drama diblokir, dan judul Drama disembunyikan dari Riwayat & Favorit.
-- Saklarnya `DramaConfig.RELEASED` (`data/source/drama/DramaConfig.kt`), sengaja `false` sampai sumber nyata siap dirilis ke global. Mengisi `BASE_URL` saja TIDAK membuka Drama di `main`.
-- Sebelum "update" (→ `main`): pastikan `RELEASED` masih `false` kecuali Reza minta merilis. Uji pemetaannya: `jvm-tests` (`DramaGateTest`).
+- Saklarnya `DramaConfig.RELEASED` (`data/source/drama/DramaConfig.kt`). Sekarang `true` (Drama sudah dirilis ke global sejak v1.3.0). Uji pemetaannya: `jvm-tests` (`DramaGateTest`).
+
+## Mode Baca (Ninokuu di dalam NinoNime): gerbang `KomikConfig.RELEASED` (JANGAN DILUPAKAN saat merge)
+- Saklarnya `KomikConfig.RELEASED` (`data/komik/KomikConfig.kt`) = **`false`** dan HARUS tetap `false` sampai Reza memberi izin eksplisit merilis Mode Baca ke publik.
+- Build `dev` (`BuildConfig.DEV`): Mode Baca penuh. Build `main` dengan `RELEASED=false`: tombol "Beralih ke Ninokuu" hanya memunculkan dialog "Segera hadir" (tanpa splash, tanpa layar komik),
+  `AppMode` dipaksa Tonton, dan rute `k-*` diblokir (dialihkan ke Beranda Tonton). Logikanya murni di `KomikGate` (uji: `KomikGateTest`).
+- Sebelum "update" (→ `main`): pastikan `RELEASED` masih `false`.
+- Data komik lewat Edge Function `ninokuu-api` (global; Komiku/Kiryuu/BacaKomik) dan jaringan HP untuk Shinigami; gambar langsung dari situs asal (tidak lewat Supabase).
 
 ## Build
 - Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.

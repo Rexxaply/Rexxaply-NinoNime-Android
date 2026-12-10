@@ -1,0 +1,111 @@
+package com.ninonime.app.data.komik
+
+import java.net.URLDecoder
+import java.util.Base64
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Satu komik di daftar (Beranda / Cari). [src] = id sumber (komiku, kiryuu, bacakomik, shinigami, …). */
+data class KomikItem(val src: String, val id: String, val title: String, val cover: String, val type: String, val score: String, val alt: String)
+
+data class KomikPageList(val items: List<KomikItem>, val hasNext: Boolean)
+
+data class KomikChapter(val id: String, val ch: String, val title: String, val at: String, val url: String)
+
+data class KomikDetail(
+    val src: String, val id: String, val title: String, val cover: String, val desc: String, val status: String,
+    val tags: List<String>, val author: String, val score: String, val views: String, val url: String,
+    val chapters: List<KomikChapter>, val moreOffset: Int?,
+)
+
+/** Galat dari server/sumber. [blocked] = sumber menolak server (Cloudflare) → coba lewat jaringan HP. */
+class KomikError(message: String, val blocked: Boolean = false) : Exception(message)
+
+/** Pembaca JSON longgar: nilai bisa string/angka/null atau tidak ada. */
+internal fun JsonElement?.str(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
+internal fun JsonElement?.arr(): JsonArray = this as? JsonArray ?: JsonArray(emptyList())
+
+object KomikModels {
+    /** Jika respons berisi {error, blocked} lempar [KomikError]. */
+    fun checkError(o: JsonObject) {
+        val e = o["error"].str()
+        if (e.isNotEmpty()) throw KomikError(e, (o["blocked"] as? JsonPrimitive)?.contentOrNull == "true")
+    }
+
+    private fun item(src: String, o: JsonObject): KomikItem? {
+        val id = o["id"].str()
+        if (id.isEmpty()) return null
+        return KomikItem(src, id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["type"].str(), o["score"].str(), o["alt"].str())
+    }
+
+    fun parseBrowse(src: String, o: JsonObject): KomikPageList {
+        checkError(o)
+        val items = o["items"].arr().mapNotNull { (it as? JsonObject)?.let { x -> item(src, x) } }
+        val next = (o["hasNext"] as? JsonPrimitive)?.contentOrNull
+        return KomikPageList(items, next == "true")
+    }
+
+    fun parseChapters(a: JsonArray): List<KomikChapter> = a.mapNotNull {
+        val c = it as? JsonObject ?: return@mapNotNull null
+        val id = c["id"].str()
+        if (id.isEmpty()) null else KomikChapter(id, c["ch"].str(), c["title"].str(), c["at"].str(), c["url"].str())
+    }
+
+    fun parseDetail(src: String, id: String, o: JsonObject): KomikDetail {
+        checkError(o)
+        val m = o["manga"].obj() ?: throw KomikError("Komik tidak ditemukan")
+        val tags = m["tags"].arr().mapNotNull { t -> (t as? JsonObject)?.get("name").str().ifEmpty { t.str() }.ifEmpty { null } }
+        return KomikDetail(
+            src, id, m["title"].str(), KomikImg.direct(m["cover"].str()), m["desc"].str(), m["status"].str(), tags,
+            m["author"].str(), m["score"].str(), m["views"].str(), m["url"].str(),
+            parseChapters(o["chapters"].arr()), o["more"].obj()?.get("offset").str().toIntOrNull(),
+        )
+    }
+
+    /** Sambungan daftar chapter ("more_chapters"): {chapters:[…], more?:{offset}} */
+    fun parseMore(o: JsonObject): Pair<List<KomikChapter>, Int?> {
+        checkError(o)
+        return parseChapters(o["chapters"].arr()) to o["more"].obj()?.get("offset").str().toIntOrNull()
+    }
+}
+
+/** Gambar: alamat proxy server (…/functions/v1/ninokuu-api?img=…&ref=…) dibuka kembali jadi alamat asli (hemat egress Supabase). */
+object KomikImg {
+    private val PROXY = Regex("/functions/v1/ninokuu-api(-dev)?\\?")
+
+    /** Alamat asli bila [url] adalah alamat proxy; selain itu apa adanya. */
+    fun direct(url: String): String = parts(url).first
+
+    /** (alamat asli, Referer yang diminta proxy atau ""). */
+    fun parts(url: String): Pair<String, String> {
+        val m = PROXY.find(url) ?: return url to ""
+        val q = url.substring(m.range.last + 1).split('&').mapNotNull {
+            val i = it.indexOf('='); if (i < 0) null else it.substring(0, i) to runCatching { URLDecoder.decode(it.substring(i + 1), "UTF-8") }.getOrDefault("")
+        }.toMap()
+        val d = q["img"].orEmpty()
+        return if (d.startsWith("https://", ignoreCase = true)) d to q["ref"].orEmpty() else url to ""
+    }
+
+    /** Referer bawaan untuk sampul: asal (scheme://host/) situs gambar. */
+    fun originOf(url: String): String {
+        val i = url.indexOf("://"); if (i < 0) return ""
+        val j = url.indexOf('/', i + 3)
+        return (if (j < 0) url else url.substring(0, j)) + "/"
+    }
+}
+
+/** Id rute: sumber + id komik dijadikan satu bagian rute aman (id Komiku berupa URL penuh, mengandung '/'). */
+object KomikRoute {
+    fun enc(src: String, id: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString("$src\n$id".toByteArray(Charsets.UTF_8))
+    fun dec(s: String): Pair<String, String>? = runCatching {
+        val t = String(Base64.getUrlDecoder().decode(s), Charsets.UTF_8)
+        val i = t.indexOf('\n'); if (i <= 0) null else t.substring(0, i) to t.substring(i + 1)
+    }.getOrNull()?.takeIf { it.second.isNotEmpty() }
+}

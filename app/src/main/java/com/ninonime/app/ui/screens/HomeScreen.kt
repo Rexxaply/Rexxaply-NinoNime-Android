@@ -110,6 +110,8 @@ fun HomeScreen() {
                     ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+                // pindah ke Mode Baca (Ninokuu); gerbang tertutup → label "Segera hadir"
+                com.ninonime.app.ui.komik.SwitchModeButton("Beralih ke Ninokuu", soonBadge = true, modifier = Modifier.padding(top = 14.dp))
                 Spacer(Modifier.height(24.dp))
             }
         }

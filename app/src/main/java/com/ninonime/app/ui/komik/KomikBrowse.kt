@@ -1,0 +1,81 @@
+package com.ninonime.app.ui.komik
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ninonime.app.data.komik.KomikApi
+import com.ninonime.app.data.komik.KomikError
+import com.ninonime.app.data.komik.KomikItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** Keadaan daftar komik berhalaman (dipakai Beranda & Cari). Satu kali muat per kunci (sumber+filter); halaman berikutnya saat mendekati ujung. */
+class KomikListState {
+    var items by mutableStateOf<List<KomikItem>>(emptyList()); private set
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var hasNext by mutableStateOf(false); private set
+    private var page = 0
+    private var job: Job? = null
+
+    fun reset() { job?.cancel(); items = emptyList(); page = 0; hasNext = false; error = null; loading = false }
+
+    fun more(scope: kotlinx.coroutines.CoroutineScope, load: suspend (Int) -> com.ninonime.app.data.komik.KomikPageList) {
+        if (loading || (page > 0 && !hasNext)) return
+        loading = true; error = null
+        val next = page + 1
+        job = scope.launch {
+            try {
+                val r = load(next)
+                val seen = items.mapTo(HashSet()) { it.src + "|" + it.id }
+                items = items + r.items.filter { seen.add(it.src + "|" + it.id) }
+                hasNext = r.hasNext; page = next
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: KomikError) { error = e.message
+            } catch (e: Exception) { error = "Gagal memuat komik." }
+            loading = false
+        }
+    }
+}
+
+/** Grid komik dengan muat-otomatis di ujung. [header] disusun sebagai item penuh di atas grid. */
+@Composable
+fun KomikGrid(
+    state: KomikListState, onOpen: (KomikItem) -> Unit, onLoad: () -> Unit, gridState: LazyGridState = rememberLazyGridState(),
+    empty: String = "Tidak ada komik.", header: @Composable () -> Unit,
+) {
+    val nearEnd by remember { derivedStateOf { val l = gridState.layoutInfo; val last = l.visibleItemsInfo.lastOrNull()?.index ?: 0; l.totalItemsCount > 0 && last >= l.totalItemsCount - 7 } }
+    LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.items.isNotEmpty()) onLoad() }
+    LazyVerticalGrid(
+        GridCells.Fixed(3), Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
+        items(state.items, key = { it.src + "|" + it.id }) { KomikCard(it) { onOpen(it) } }
+        if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
+        state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad) } }
+        if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty) }
+    }
+}

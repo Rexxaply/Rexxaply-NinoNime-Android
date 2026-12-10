@@ -70,6 +70,21 @@ enum class Tab(val route: String, val icon: String, val label: String) {
     Cari("cari", "search", "Cari"),
     Favorit("favorit", "heart", "Favorit"),
     Akun("akun", "user", "Akun"),
+
+    // Mode Baca (Ninokuu): hanya muncul bila gerbang KomikConfig terbuka. Akun dipakai bersama kedua mode.
+    KHome("k-home", "home", "Beranda"),
+    KCari("k-cari", "search", "Cari"),
+    KKoleksi("k-koleksi", "heart", "Koleksi"),
+    KRiwayat("k-riwayat", "clock", "Riwayat");
+
+    val isRead: Boolean get() = route.startsWith("k-")
+
+    companion object {
+        /** Tab Mode Tonton (tampilan & urutan tidak berubah). */
+        val WATCH = listOf(Home, Jadwal, Cari, Favorit, Akun)
+        /** Tab Mode Baca. */
+        val READ = listOf(KHome, KCari, KKoleksi, KRiwayat, Akun)
+    }
 }
 
 /**
@@ -89,6 +104,7 @@ fun BottomBar(
     collapsed: Boolean = false, onExpand: () -> Unit = {}, backdrop: GraphicsLayer? = null,
     origin: Offset = Offset.Zero,   // letak isi (sumber kaca) di layar; isi bisa lebih sempit dari layar di tablet
     hide: Float = 0f,       // 0 = tampil, 1 = meluncur turun keluar layar (halaman dalam)
+    tabs: List<Tab> = Tab.WATCH,
 ) {
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
     BoxWithConstraints(
@@ -135,7 +151,6 @@ fun BottomBar(
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = .10f), 0.5f to Color.Transparent)))
             // isi bilah selalu ditata selebar penuh dan di-klip oleh kapsul yang menyempit (tata letak tab tidak berubah)
             BoxWithConstraints(Modifier.requiredWidth(full).fillMaxHeight().padding(6.dp)) {
-                val tabs = Tab.entries
                 val tw = maxWidth / tabs.size
                 val twPx = with(LocalDensity.current) { tw.toPx() }
                 val innerPx = with(LocalDensity.current) { maxWidth.toPx() }
