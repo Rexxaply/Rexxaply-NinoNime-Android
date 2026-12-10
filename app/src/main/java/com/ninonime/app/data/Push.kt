@@ -42,7 +42,8 @@ object PushOpen {
 }
 
 object Push {
-    const val CHANNEL = "nn_default"
+    /** Saluran tingkat TINGGI (pop-up melayang). Id baru karena Android tidak mengizinkan menaikkan tingkat saluran yang sudah dibuat ("nn_default"/"nn_update" lama dihapus). */
+    const val CHANNEL = "nn_notif_hi"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var ready = false
 
@@ -71,16 +72,18 @@ object Push {
         }
     }
 
-    const val CHANNEL_UPDATE = "nn_update"
+    const val CHANNEL_UPDATE = "nn_update_hi"
 
     private fun channel(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        // saluran lama (tingkat DEFAULT, tanpa pop-up) diganti saluran baru bertingkat HIGH
+        listOf("nn_default", "nn_update").forEach { runCatching { nm.deleteNotificationChannel(it) } }
         if (nm.getNotificationChannel(CHANNEL_UPDATE) == null) nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_UPDATE, "Pembaruan aplikasi", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Versi baru NinoNime tersedia" },
+            NotificationChannel(CHANNEL_UPDATE, "Pembaruan aplikasi", NotificationManager.IMPORTANCE_HIGH).apply { description = "Versi baru NinoNime tersedia" },
         )
         if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Pemberitahuan NinoNime", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Episode baru, balasan, dan pengumuman" },
+            NotificationChannel(CHANNEL, "Pemberitahuan NinoNime", NotificationManager.IMPORTANCE_HIGH).apply { description = "Episode baru, balasan, dan pengumuman" },
         )
     }
 
@@ -122,7 +125,7 @@ object Push {
         val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, if (link != null) CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
+            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).build()
         runCatching { NotificationManagerCompat.from(ctx).notify(System.currentTimeMillis().toInt(), n) }
     }
 }
