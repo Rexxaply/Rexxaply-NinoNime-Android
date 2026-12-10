@@ -132,7 +132,7 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
         val gap = (if (wide) 5.dp else 4.dp).toPx(); val n = ((size.width + gap) / ((if (wide) 8.dp else 6.dp).toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
         val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
-        val src = tap?.bands
+        val src = tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
         for (i in 0 until n) {
             val target = when {
                 live && src != null -> {

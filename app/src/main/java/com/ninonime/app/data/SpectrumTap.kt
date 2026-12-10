@@ -18,7 +18,25 @@ import kotlin.math.sqrt
  */
 @UnstableApi
 class SpectrumTap {
-    companion object { const val BANDS = 28; private const val N = 1024 }
+    companion object {
+        const val BANDS = 28; private const val N = 1024
+        /** Selang antara PCM dibaca di jalur audio dan benar-benar terdengar (buffer AudioTrack + keluaran perangkat); diukur dari rekaman layar ±440 ms. */
+        const val LAG_NS = 430_000_000L
+        private const val KEEP = 64
+    }
+
+    private val lock = Any()
+    private val hist = Array(KEEP) { FloatArray(BANDS) }
+    private val histAt = LongArray(KEEP)
+    private var histN = 0
+
+    /** Spektrum yang sedang terdengar saat [nowNs]: entri terbaru yang umurnya ≥ [LAG_NS]. Null bila belum ada (masih mengisi jeda). */
+    fun bandsAt(nowNs: Long): FloatArray? = synchronized(lock) {
+        val cut = nowNs - LAG_NS
+        var best = -1
+        for (k in 0 until minOf(histN, KEEP)) if (histAt[k] in 1..cut && (best < 0 || histAt[k] > histAt[best])) best = k
+        if (best < 0) null else hist[best]
+    }
 
     @Volatile var bands: FloatArray = FloatArray(BANDS)
         private set
@@ -39,6 +57,7 @@ class SpectrumTap {
 
     val sink = object : TeeAudioProcessor.AudioBufferSink {
         override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
+            synchronized(lock) { histN = 0; for (k in 0 until KEEP) histAt[k] = 0L }
             rate = sampleRateHz.coerceAtLeast(8000); ch = channelCount.coerceAtLeast(1); pcm16 = encoding == C.ENCODING_PCM_16BIT
             fill = 0
         }
@@ -83,6 +102,7 @@ class SpectrumTap {
             f0 = f1
         }
         bands = out; lastAt = now
+        synchronized(lock) { val k = histN % KEEP; out.copyInto(hist[k]); histAt[k] = now; histN++ }
     }
 
     private fun fft() {
