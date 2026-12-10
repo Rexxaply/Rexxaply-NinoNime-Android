@@ -406,7 +406,15 @@ private fun UploadTab(busy: Boolean, savedUrl: String?, onSave: (PickedAudio, St
 @Composable
 fun BannerVideoGate(url: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val metered = remember { runCatching { (ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered }.getOrDefault(false) }
+    // WiFi / LAN dianggap gratis walau Android menandainya "berbayar" (sebagian WiFi/ROM menandai begitu); selain itu ikut tanda jaringan
+    val metered = remember {
+        runCatching {
+            val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            val wifi = caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+            !wifi && cm.isActiveNetworkMetered
+        }.getOrDefault(false)
+    }
     var play by remember(url) { mutableStateOf(!metered) }
     Box(modifier) {
         if (play) BannerVideo(url, Modifier.fillMaxSize())
