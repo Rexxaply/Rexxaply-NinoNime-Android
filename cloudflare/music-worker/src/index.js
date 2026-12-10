@@ -123,7 +123,12 @@ async function orphanReport(request, env, bucket, prefixes, apply) {
     body: "{}",
   });
   if (!res.ok) return fail(403, "Khusus admin");
-  const used = new Set(await res.json().catch(() => []));
+  // Fail-closed: tanpa daftar "dipakai" yang sah, tidak ada yang boleh dianggap yatim (daftar kosong palsu = semua berkas dihapus).
+  if (res.status !== 200) return fail(502, "Daftar media terpakai tidak valid (status " + res.status + "), tidak ada yang dihapus");
+  const list = await res.json().catch(() => null);
+  if (!Array.isArray(list) || list.some((k) => typeof k !== "string")) return fail(502, "Daftar media terpakai tidak valid (bukan array teks), tidak ada yang dihapus");
+  if (apply && list.length === 0) return fail(409, "Daftar media terpakai kosong, penghapusan ditolak. Periksa dulu nn_media_used()");
+  const used = new Set(list);
   const cutoff = Date.now() - 3 * 24 * 3600 * 1000;
   const orphans = [];
   let scanned = 0;

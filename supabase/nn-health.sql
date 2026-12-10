@@ -86,6 +86,7 @@ begin
       union all select substring(np.banner_video from '^https://musik\.ninokuu\.site/(.+)$') from public.nn_profiles np where np.banner_video is not null
       union all select substring(np.profile_music_url from '^https://musik\.ninokuu\.site/(.+)$') from public.nn_profiles np where np.profile_music_url is not null
       union all select substring(np.profile_music_artwork from '^https://stiker\.ninokuu\.site/(.+)$') from public.nn_profiles np where np.profile_music_artwork is not null
+      union all select c.sticker_key from public.nn_chat c where c.sticker_key is not null
     ) q where k is not null), '{}');
 end;
 $$;
