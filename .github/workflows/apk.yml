@@ -117,3 +117,16 @@ jobs:
           fi
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
           gh release create "$TAG" "$OUT" update.json $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+
+      # Push pembaruan ke semua perangkat lewat FCM topic (hanya rilis main). Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
+      - name: Push pembaruan (FCM)
+        if: ${{ env.TAG == 'apk-terbaru' }}
+        continue-on-error: true
+        env:
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          FCM_TOPIC: ninonime_updates
+        run: |
+          if [ -z "$FCM_SERVICE_ACCOUNT_JSON" ]; then echo "::warning::Secret FCM_SERVICE_ACCOUNT_JSON belum diisi, push pembaruan dilewati."; exit 0; fi
+          export NOTIFY_VERSION="$VER"
+          export NOTIFY_BODY="$(sed 's/\r$//; /^[[:space:]]*$/d' CHANGELOG.txt 2>/dev/null | head -2 | tr '\n' ' ')"
+          node tools/fcm-notify.mjs

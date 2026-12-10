@@ -60,6 +60,8 @@ object Push {
             }
             FirebaseMessaging.getInstance().isAutoInitEnabled = true
             ready = true
+            // pemberitahuan pembaruan aplikasi: topic terpisah untuk build dev & global (dikirim dari CI saat rilis main)
+            FirebaseMessaging.getInstance().subscribeToTopic(if (BuildConfig.DEV) "ninonime_dev_updates" else "ninonime_updates")
         }
     }
 
@@ -69,9 +71,14 @@ object Push {
         }
     }
 
+    const val CHANNEL_UPDATE = "nn_update"
+
     private fun channel(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL_UPDATE) == null) nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATE, "Pembaruan aplikasi", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Versi baru NinoNime tersedia" },
+        )
         if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Pemberitahuan NinoNime", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Episode baru, balasan, dan pengumuman" },
         )
@@ -99,12 +106,21 @@ object Push {
         }
     }
 
-    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String) {
+    /** Hanya tautan https ke ninokuu.site (host persis, tanpa userinfo/port lain) yang boleh dibuka dari notifikasi. */
+    internal fun safeUrl(raw: String): android.net.Uri? {
+        val u = runCatching { android.net.Uri.parse(raw.trim()) }.getOrNull() ?: return null
+        val ok = u.scheme == "https" && u.host == "ninokuu.site" && u.userInfo == null && (u.port == -1 || u.port == 443) && (u.path ?: "").startsWith("/")
+        return if (ok) u else null
+    }
+
+    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, url: String = "") {
         if (!canPost(ctx)) return
         channel(ctx)
-        val open = Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_kind", kind) }
+        val link = if (url.isNotBlank()) safeUrl(url) else null
+        if (kind == "update" && link == null) return                       // pembaruan tanpa tautan sah: abaikan
+        val open = if (link != null) Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_kind", kind) }
         val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
+        val n = NotificationCompat.Builder(ctx, if (link != null) CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
         runCatching { NotificationManagerCompat.from(ctx).notify(System.currentTimeMillis().toInt(), n) }
@@ -119,6 +135,14 @@ class PushService : FirebaseMessagingService() {
         val d = m.data
         val title = d["title"] ?: m.notification?.title ?: return
         val body = d["body"] ?: m.notification?.body.orEmpty()
-        Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, d["kind"].orEmpty())
+        val kind = d["kind"].orEmpty()
+        if (kind == "update") {
+            // hanya jika versi di pesan LEBIH BARU dari yang terpasang (perbandingan angka, bukan string)
+            val v = d["version"].orEmpty()
+            if (v.isBlank() || !Updater.newer(v, BuildConfig.VERSION_NAME)) return
+            Push.show(applicationContext, title, body, 0, kind, d["url"].orEmpty())
+            return
+        }
+        Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, kind)
     }
 }
