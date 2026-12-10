@@ -12,9 +12,11 @@ object ShareLink {
 
     /** Kode bagikan milik [uid] (dibuat server bila belum ada); null bila gagal. */
     suspend fun code(uid: String): String? =
-        runCatching { (Supa.rpc("nn_share_code", buildJsonObject { put("p_uid", uid) }) as? JsonPrimitive)?.contentOrNull }.getOrNull()?.takeIf { CODE.matches(it) }
+        try { (Supa.rpc("nn_share_code", buildJsonObject { put("p_uid", uid) }) as? JsonPrimitive)?.contentOrNull?.takeIf { CODE.matches(it) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     /** Tukar kode dari tautan menjadi UID; null bila tidak sah. */
     suspend fun resolve(code: String): String? =
-        runCatching { (Supa.rpc("nn_profile_by_code", buildJsonObject { put("p_code", code) }) as? JsonPrimitive)?.contentOrNull }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+        try { (Supa.rpc("nn_profile_by_code", buildJsonObject { put("p_code", code) }) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && it != "null" } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 }

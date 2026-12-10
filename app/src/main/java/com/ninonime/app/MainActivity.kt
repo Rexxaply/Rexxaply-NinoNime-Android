@@ -307,8 +307,9 @@ fun App() {
             val profId = com.ninonime.app.data.PushOpen.profile.value
             LaunchedEffect(profId, session != null) {
                 if (profId.isNotEmpty() && session != null) {
-                    com.ninonime.app.data.PushOpen.profile.value = ""
+                    // tukar kode dulu, baru kosongkan: mengosongkan lebih dulu memulai ulang efek ini dan membatalkan penukaran yang sedang jalan
                     val target = com.ninonime.app.data.ShareLink.resolve(profId)
+                    com.ninonime.app.data.PushOpen.profile.value = ""
                     if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
                 }
             }

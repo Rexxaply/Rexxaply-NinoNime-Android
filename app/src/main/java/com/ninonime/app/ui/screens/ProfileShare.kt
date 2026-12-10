@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -57,13 +58,14 @@ import kotlinx.coroutines.launch
 
 /** Kartu profil yang dibagikan sebagai gambar (banner, foto + bingkai, nama, level, statistik). Banner video tidak dipakai (hanya gambar/GIF). */
 @Composable
-private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?) {
+private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?) {
     val shape = RoundedCornerShape(30.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Nn.Bg).border(1.dp, Color.White.copy(alpha = .08f), shape),
     ) {
         Box(Modifier.fillMaxWidth().height(150.dp)) {
             if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
+            else if (bannerFrame != null) Image(bannerFrame, null, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
             else Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.linearGradient(listOf(Nn.Red.copy(alpha = .55f), Nn.Gold.copy(alpha = .35f)))))
             Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Nn.Bg)))
             Box(Modifier.align(Alignment.BottomCenter).offset(y = 46.dp)) { FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 92.dp) }
@@ -87,6 +89,31 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
                 ShareStat("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
                 Box(Modifier.width(1.dp).height(30.dp).background(Nn.Line))
                 ShareStat("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+            }
+            me.song?.let { sg ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
+                        Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                        if (sg.artwork.isNotBlank()) AsyncImage(sg.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(sg.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (sg.artist.isNotBlank()) Text(sg.artist, color = Nn.Mu, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            me.last?.let { w ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) {
+                        if (w.cover.isNotBlank()) AsyncImage(w.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Terakhir Ditonton", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 11.sp)
+                    }
+                }
             }
             Image(painterResource(R.drawable.logo), "NinoNime", Modifier.padding(top = 8.dp).height(34.dp))
         }
@@ -128,11 +155,27 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
     var busy by remember { mutableStateOf(false) }
     var code by remember(me.uid) { mutableStateOf<String?>(null) }
     LaunchedEffect(me.uid) { code = com.ninonime.app.data.ShareLink.code(me.uid) }
+    // banner video tidak bisa jadi gambar → ambil satu bingkai (detik ke-1) supaya kartu tetap punya banner
+    var bannerFrame by remember(me.uid) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    val needFrame = me.banner.isBlank() && me.bannerVideo.isNotBlank()
+    var frameDone by remember(me.uid) { mutableStateOf(!needFrame) }
+    LaunchedEffect(me.bannerVideo) {
+        if (!needFrame) return@LaunchedEffect
+        bannerFrame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(me.bannerVideo, HashMap<String, String>())
+                r.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.asImageBitmap()
+            } catch (e: Exception) { null } finally { runCatching { r.release() } }
+        }
+        frameDone = true
+    }
+    val ready = code != null && frameDone
     val link = code?.let { com.ninonime.app.data.ShareLink.url(it) }
     val who = if (me.username.isNotBlank()) "${me.name} (@${me.username})" else me.name
     val text = "Lihat profil $who di NinoNime, Level ${lvi.lv}." + (link?.let { "\n$it" } ?: "")
     fun run(action: suspend (android.graphics.Bitmap) -> Unit) {
-        if (busy || code == null) return
+        if (busy || !ready) return
         busy = true
         scope.launch {
             runCatching { action(storyBitmap(captureCard(layer))) }.onFailure { NnToast.show(it.message ?: "Gagal membuat gambar profil.") }
@@ -144,15 +187,15 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)).background(Nn.S1).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days) }
-            ShareBtn("Bagikan gambar", "send", true, busy || code == null) { run { bmp -> shareImage(ctx, bmp, text, "profil-ninonime.png", "Bagikan profil") } }
-            ShareBtn("Simpan ke galeri", "image", false, busy || code == null) {
+            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame) }
+            ShareBtn("Bagikan gambar", "send", true, busy || !ready) { run { bmp -> shareImage(ctx, bmp, text, "profil-ninonime.png", "Bagikan profil") } }
+            ShareBtn("Simpan ke galeri", "image", false, busy || !ready) {
                 run { bmp ->
                     val ok = saveToGallery(ctx, bmp, "NinoNime-Profil-${me.username.ifBlank { "profil" }}")
                     NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.")
                 }
             }
-            ShareBtn("Bagikan tautan saja", "msg", false, busy || code == null) {
+            ShareBtn("Bagikan tautan saja", "msg", false, busy || !ready) {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text) }
                 runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Bagikan profil").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
