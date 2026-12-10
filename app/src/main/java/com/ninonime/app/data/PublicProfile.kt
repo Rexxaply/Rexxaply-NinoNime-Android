@@ -37,7 +37,24 @@ object PublicProfiles {
         (o["pos_ms"] as? JsonPrimitive)?.longOrNull ?: 0L, (o["dur_ms"] as? JsonPrimitive)?.longOrNull ?: 0L, (o["at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L,
     )
 
-    suspend fun load(uid: String?): PublicProfile {
+    // Cache memori untuk profil ORANG LAIN: dibuka lagi dalam TTL tidak mengunduh ulang. Profil sendiri tak pernah di-cache
+    // (selalu segar setelah Edit Profil / tontonan baru). Hilang saat aplikasi ditutup.
+    private class Hit(val at: Long, val v: Any)
+    private val memo = HashMap<String, Hit>()
+    private const val TTL_MS = 5 * 60_000L
+    private fun isOther(uid: String?) = uid != null && uid != Supa.session?.userId
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> cached(uid: String?, kind: String, fetch: suspend () -> T): T {
+        if (!isOther(uid)) return fetch()
+        val k = "$kind|$uid"
+        synchronized(memo) { memo[k] }?.takeIf { System.currentTimeMillis() - it.at < TTL_MS }?.let { return it.v as T }
+        return fetch().also { v -> synchronized(memo) { if (memo.size > 60) memo.clear(); memo[k] = Hit(System.currentTimeMillis(), v) } }
+    }
+
+    suspend fun load(uid: String?): PublicProfile = cached(uid, "p") { loadNet(uid) }
+
+    private suspend fun loadNet(uid: String?): PublicProfile {
         val o = Supa.rpc("nn_public_profile", buildJsonObject { if (uid != null) put("p_user", uid) }) as? JsonObject
         if (o == null || !o.bool("ok")) throw ApiError(o?.str("error") ?: "Profil tidak bisa dimuat.")
         val song = o.str("music_url")?.takeIf { it.isNotBlank() }?.let {
@@ -55,7 +72,9 @@ object PublicProfiles {
     }
 
     /** Ringkasan aktivitas untuk tab Overview (supabase/nn-profile-activity.sql). */
-    suspend fun activity(uid: String): Activity {
+    suspend fun activity(uid: String): Activity = cached(uid, "a") { activityNet(uid) }
+
+    private suspend fun activityNet(uid: String): Activity {
         val o = Supa.rpc("nn_profile_activity", buildJsonObject { put("p_user", uid) }) as? JsonObject
         if (o == null || !o.bool("ok")) throw ApiError(o?.str("error") ?: "Aktivitas tidak bisa dimuat.")
         fun n(k: String) = (o[k] as? JsonPrimitive)?.intOrNull ?: 0
@@ -64,13 +83,17 @@ object PublicProfiles {
         return Activity(n("liked"), n("comments"), n("replies"), n("chats"), list)
     }
 
-    suspend fun comments(uid: String): List<UserComment> =
+    suspend fun comments(uid: String): List<UserComment> = cached(uid, "c") { commentsNet(uid) }
+
+    private suspend fun commentsNet(uid: String): List<UserComment> =
         (Supa.rpc("nn_user_comments", buildJsonObject { put("p_user", uid); put("p_limit", 20) }) as? JsonArray)?.mapNotNull {
             (it as? JsonObject)?.let { c -> UserComment((c["id"] as? JsonPrimitive)?.longOrNull ?: 0L, c.str("body").orEmpty(), c.str("created_at").orEmpty().take(10),
                 (c["anime_id"] as? JsonPrimitive)?.longOrNull ?: 0L, (c["episode"] as? JsonPrimitive)?.intOrNull ?: 0) }
         }.orEmpty()
 
-    suspend fun recent(uid: String): List<WatchItem> =
+    suspend fun recent(uid: String): List<WatchItem> = cached(uid, "r") { recentNet(uid) }
+
+    private suspend fun recentNet(uid: String): List<WatchItem> =
         (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
 
     /** Tampilkan / sembunyikan riwayat tontonan (dan "Terakhir Ditonton") dari profil publik. */

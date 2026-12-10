@@ -232,7 +232,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
             // banner + tombol
             Box(Modifier.fillMaxWidth().height(if (wide) 480.dp else 340.dp).zIndex(1f).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
+                if (me.bannerVideo.isNotBlank()) BannerVideoGate(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(if (wide) Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.62f to Nn.Bg.copy(alpha = .05f), 0.78f to Nn.Bg.copy(alpha = .40f), 0.92f to Nn.Bg.copy(alpha = .78f), 1f to Nn.Bg)
                     else Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.5f to Nn.Bg.copy(alpha = .05f), 0.68f to Nn.Bg.copy(alpha = .30f), 0.84f to Nn.Bg.copy(alpha = .66f), 0.95f to Nn.Bg.copy(alpha = .90f), 1f to Nn.Bg)))
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -538,7 +538,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         .clickable(enabled = busy == null) { bannerPick.launch("image/*") },
                 ) {
                     if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (me.bannerVideo.isNotBlank()) BannerVideo(me.bannerVideo, Modifier.fillMaxSize())
+                    if (me.bannerVideo.isNotBlank()) BannerVideoGate(me.bannerVideo, Modifier.fillMaxSize())
                     Text(if (busy == "banner" || busy == "bvideo") "Mengunggah…" else "Ketuk untuk ganti banner", color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }

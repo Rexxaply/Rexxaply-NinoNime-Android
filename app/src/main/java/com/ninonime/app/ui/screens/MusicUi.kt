@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -396,6 +397,29 @@ private fun UploadTab(busy: Boolean, savedUrl: String?, onSave: (PickedAudio, St
     }
 }
 
+/**
+ * Pintu hemat data untuk video banner: di jaringan tidak terukur (WiFi) langsung diputar; di data seluler / jaringan berbayar
+ * banner tetap statis (gambar banner) dan video baru diunduh & diputar setelah pengguna mengetuk "Putar banner".
+ * Hanya banner; avatar tidak terpengaruh.
+ */
+@Composable
+fun BannerVideoGate(url: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val metered = remember { runCatching { (ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered }.getOrDefault(false) }
+    var play by remember(url) { mutableStateOf(!metered) }
+    Box(modifier) {
+        if (play) BannerVideo(url, Modifier.fillMaxSize())
+        else Row(
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars).padding(top = 10.dp).clip(RoundedCornerShape(50))
+                .background(Color(0x99000000)).clickable { play = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(13.dp))
+            Text("Putar banner (pakai data)", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+    }
+}
+
 /** Banner video: diputar berulang tanpa suara selama terlihat; dijeda saat aplikasi ke latar, dilepas saat keluar dari halaman. */
 @OptIn(UnstableApi::class)
 @Composable
@@ -404,7 +428,8 @@ fun BannerVideo(url: String, modifier: Modifier = Modifier) {
     val owner = LocalLifecycleOwner.current
     val player = remember(url) {
         runCatching {
-            ExoPlayer.Builder(ctx).build().apply {
+            // video banner di-cache ke disk (maks 60 MB, LRU): diunduh sekali, putaran & kunjungan berikutnya dibaca dari cache
+            ExoPlayer.Builder(ctx).setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(BannerCache.factory(ctx))).build().apply {
                 setMediaItem(MediaItem.fromUri(url)); volume = 0f; repeatMode = Player.REPEAT_MODE_ONE
                 prepare(); playWhenReady = true
             }
@@ -459,4 +484,22 @@ private fun SongCoverEditor(artwork: String, busy: Boolean, onPick: (Uri) -> Uni
         Text("Foto single", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         CoverPickerRow(artwork, enabled = !busy, onPick = { pick.launch("image/*") }, onRemove = onRemove)
     }
+}
+
+/** Cache disk video banner profil (satu instance per proses; SimpleCache tidak boleh dibuka dua kali pada folder yang sama). */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+object BannerCache {
+    private var cache: androidx.media3.datasource.cache.SimpleCache? = null
+
+    @Synchronized
+    private fun get(ctx: android.content.Context): androidx.media3.datasource.cache.SimpleCache = cache ?: androidx.media3.datasource.cache.SimpleCache(
+        java.io.File(ctx.applicationContext.cacheDir, "banner_video"),
+        androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(60L * 1024 * 1024),
+        androidx.media3.database.StandaloneDatabaseProvider(ctx.applicationContext),
+    ).also { cache = it }
+
+    fun factory(ctx: android.content.Context): androidx.media3.datasource.DataSource.Factory =
+        androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(get(ctx))
+            .setUpstreamDataSourceFactory(androidx.media3.datasource.DefaultHttpDataSource.Factory())
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 }
