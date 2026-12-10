@@ -89,41 +89,34 @@ fun KomikChip(label: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 
-@Composable
-fun SourceChips(cur: String, onPick: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(0.dp)) {
-        items(KOMIK_SOURCES, key = { it.id }) { s -> KomikChip(s.name, s.id == cur) { onPick(s.id) } }
-    }
-}
-
-/** Kepala Mode Baca: logo kata "Ninokuu", tombol Beralih ke NinoNime, Chat Publik (layar chat NinoNime yang sama), lonceng. */
+/** Kepala Mode Baca: judul halaman di kiri; di kanan tombol Beralih ke NinoNime, Chat Publik (layar chat NinoNime yang sama), lonceng. */
 @Composable
 fun KomikHeader(title: String = "Ninokuu") {
-    Column {
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChatButton(); NotifBell()
+            SwitchModeButton(toRead = false); ChatButton(); NotifBell()
         }
-    }
-    SwitchModeButton("Beralih ke NinoNime", modifier = Modifier.padding(top = 12.dp))
     }
 }
 
-/** Tombol beralih mode (dipakai di Beranda NinoNime dan Beranda Ninokuu). */
+/**
+ * Tombol beralih mode, di kiri tombol Chat (Beranda NinoNime & header Ninokuu). Dua baris supaya muat di layar sempit:
+ * "Beralih ke" / tujuan. Gerbang Mode Baca tertutup → baris atas "Segera hadir" (emas).
+ */
 @Composable
-fun SwitchModeButton(label: String, modifier: Modifier = Modifier, soonBadge: Boolean = false) {
+fun SwitchModeButton(toRead: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
+    val soon = toRead && !com.ninonime.app.data.komik.KomikConfig.open
     Row(
-        modifier.height(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { AppMode.requestSwitch() }.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.height(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { AppMode.requestSwitch() }.padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Gold, modifier = Modifier.size(16.dp))
-        Text(label, color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        if (soonBadge && !com.ninonime.app.data.komik.KomikConfig.open) Text(
-            "Segera hadir", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x26F2B33D)).padding(horizontal = 7.dp, vertical = 2.dp), maxLines = 1,
-        )
+        Column(verticalArrangement = Arrangement.Center) {
+            Text(if (soon) "Segera hadir" else "Beralih ke", color = if (soon) Nn.Gold else Nn.Mu, fontSize = 9.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(if (toRead) "Ninokuu" else "NinoNime", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
@@ -139,6 +132,53 @@ fun KomikMessage(text: String, retry: (() -> Unit)? = null, modifier: Modifier =
         if (retry != null) {
             Spacer(Modifier.height(10.dp))
             Text("Coba lagi", color = Nn.Gold, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).clickable(onClick = retry).padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+    }
+}
+
+/** Pilihan tampilan & kategori yang dibagi antara Beranda dan Pencarian (bertahan selama aplikasi terbuka). */
+object KomikBrowseState {
+    var listLayout by androidx.compose.runtime.mutableStateOf(false)
+    /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
+    var pendingType by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var pendingSrc by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var pendingFocus by androidx.compose.runtime.mutableStateOf(false)
+}
+
+/** Kartu baris (tampilan daftar): sampul kecil + judul + tipe/skor. */
+@Composable
+fun KomikRowCard(item: KomikItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KomikCover(item.cover, item.src, item.title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val meta = listOf(item.type.replaceFirstChar { it.uppercase() }, if (item.score.isNotEmpty()) "★ ${item.score}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
+            if (meta.isNotEmpty()) Text(meta, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Tombol ikon persegi membulat (filter, tata letak). */
+@Composable
+fun KomikIconBtn(icon: String, desc: String, on: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.size(36.dp).clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(NnIcons.get(icon, 2f), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
+}
+
+/** Pill sumber; sumber yang belum siap (WestManga) hanya memunculkan toast. */
+@Composable
+fun SourcePills(cur: String, onPick: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(KOMIK_SOURCES, key = { it.id }) { s ->
+            KomikChip(s.name, s.id == cur) { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
         }
     }
 }

@@ -74,8 +74,7 @@ enum class Tab(val route: String, val icon: String, val label: String) {
     // Mode Baca (Ninokuu): hanya muncul bila gerbang KomikConfig terbuka. Akun dipakai bersama kedua mode.
     KHome("k-home", "home", "Beranda"),
     KCari("k-cari", "search", "Cari"),
-    KKoleksi("k-koleksi", "heart", "Koleksi"),
-    KRiwayat("k-riwayat", "clock", "Riwayat");
+    KFavorit("k-favorit", "heart", "Favorit");
 
     val isRead: Boolean get() = route.startsWith("k-")
 
@@ -83,7 +82,7 @@ enum class Tab(val route: String, val icon: String, val label: String) {
         /** Tab Mode Tonton (tampilan & urutan tidak berubah). */
         val WATCH = listOf(Home, Jadwal, Cari, Favorit, Akun)
         /** Tab Mode Baca. */
-        val READ = listOf(KHome, KCari, KKoleksi, KRiwayat, Akun)
+        val READ = listOf(KHome, KCari, KFavorit, Akun)
     }
 }
 
@@ -106,6 +105,7 @@ fun BottomBar(
     hide: Float = 0f,       // 0 = tampil, 1 = meluncur turun keluar layar (halaman dalam)
     tabs: List<Tab> = Tab.WATCH,
 ) {
+    val readMode = tabs === Tab.READ
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "navMin")
     BoxWithConstraints(
         modifier
@@ -189,13 +189,13 @@ fun BottomBar(
                         ) {
                             val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
                             Icon(
-                                NnIcons.get(t.icon), contentDescription = null, tint = c,
+                                NnIcons.get(if (readMode && t == Tab.Akun) "dots" else t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {
                                     if (on) { translationY = 8.dp.toPx() * p; val k = 1f + 0.08f * p; scaleX = k; scaleY = k }
                                 },
                             )
                             Text(
-                                t.label, color = c, fontFamily = Jakarta, fontSize = 11.sp,
+                                if (readMode && t == Tab.Akun) "Lainnya" else t.label, color = c, fontFamily = Jakarta, fontSize = 11.sp,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.padding(top = 3.dp).graphicsLayer { if (on) alpha = (1f - p * 4f).coerceAtLeast(0f) },
                                 maxLines = 1,

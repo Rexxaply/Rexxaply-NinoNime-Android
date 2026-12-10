@@ -63,17 +63,17 @@ class KomikListState {
 @Composable
 fun KomikGrid(
     state: KomikListState, onOpen: (KomikItem) -> Unit, onLoad: () -> Unit, gridState: LazyGridState = rememberLazyGridState(),
-    empty: String = "Tidak ada komik.", header: @Composable () -> Unit,
+    empty: String = "Tidak ada komik.", list: Boolean = false, header: @Composable () -> Unit,
 ) {
     val nearEnd by remember { derivedStateOf { val l = gridState.layoutInfo; val last = l.visibleItemsInfo.lastOrNull()?.index ?: 0; l.totalItemsCount > 0 && last >= l.totalItemsCount - 7 } }
     LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.items.isNotEmpty()) onLoad() }
     LazyVerticalGrid(
-        GridCells.Fixed(3), Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
+        GridCells.Fixed(if (list) 1 else 3), Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
-        items(state.items, key = { it.src + "|" + it.id }) { KomikCard(it) { onOpen(it) } }
+        items(state.items, key = { it.src + "|" + it.id }) { if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
         if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
         state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad) } }
         if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty) }

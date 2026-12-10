@@ -96,7 +96,7 @@ fun HomeScreen() {
             Column {
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ChatButton(); NotifBell() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
                 }
                 Spacer(Modifier.height(22.dp))
                 Text(
@@ -110,8 +110,6 @@ fun HomeScreen() {
                     ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
                     modifier = Modifier.padding(top = 6.dp),
                 )
-                // pindah ke Mode Baca (Ninokuu); gerbang tertutup → label "Segera hadir"
-                com.ninonime.app.ui.komik.SwitchModeButton("Beralih ke Ninokuu", soonBadge = true, modifier = Modifier.padding(top = 14.dp))
                 Spacer(Modifier.height(24.dp))
             }
         }

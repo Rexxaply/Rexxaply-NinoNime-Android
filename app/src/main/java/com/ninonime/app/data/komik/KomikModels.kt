@@ -109,3 +109,25 @@ object KomikRoute {
         val i = t.indexOf('\n'); if (i <= 0) null else t.substring(0, i) to t.substring(i + 1)
     }.getOrNull()?.takeIf { it.second.isNotEmpty() }
 }
+
+/** Waktu relatif ("4 mnt lalu") dari stempel ISO-8601 dan jam sekarang (ms). Kosong bila tidak terbaca. Murni supaya bisa diuji. */
+object KomikTime {
+    fun epochMs(iso: String): Long? = runCatching { java.time.Instant.parse(iso).toEpochMilli() }.getOrNull()
+        ?: runCatching { java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+
+    fun ago(iso: String, nowMs: Long): String {
+        val t = epochMs(iso) ?: return ""
+        val m = ((nowMs - t) / 60_000).coerceAtLeast(0)
+        return when {
+            m < 1 -> "baru saja"
+            m < 60 -> "$m mnt lalu"
+            m < 60 * 24 -> "${m / 60} jam lalu"
+            m < 60 * 24 * 30 -> "${m / (60 * 24)} hari lalu"
+            m < 60 * 24 * 365 -> "${m / (60 * 24 * 30)} bln lalu"
+            else -> "${m / (60 * 24 * 365)} thn lalu"
+        }
+    }
+
+    /** "BARU" bila chapter dirilis dalam 7 hari terakhir. */
+    fun isNew(iso: String, nowMs: Long): Boolean = epochMs(iso)?.let { nowMs - it in 0..7L * 24 * 3_600_000 } ?: false
+}

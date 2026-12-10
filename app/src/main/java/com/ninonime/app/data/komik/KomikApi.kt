@@ -17,11 +17,12 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Sumber komik yang tersedia di Mode Baca (Tahap 1). WestManga menyusul di Tahap 2. */
-data class KomikSource(val id: String, val name: String, val viaPhone: Boolean = false)
+data class KomikSource(val id: String, val name: String, val viaPhone: Boolean = false, val ready: Boolean = true)
 
 val KOMIK_SOURCES = listOf(
-    KomikSource("komiku", "Komiku"), KomikSource("kiryuu", "Kiryuu"),
-    KomikSource("bacakomik", "BacaKomik"), KomikSource("shinigami", "Shinigami", viaPhone = true),
+    KomikSource("komiku", "Komiku"), KomikSource("kiryuu", "Kiryuu"), KomikSource("shinigami", "Shinigami", viaPhone = true),
+    KomikSource("westmanga", "WestManga", ready = false),      // menyusul di Tahap 2 (butuh token kunjungan lewat HP)
+    KomikSource("bacakomik", "BacaKomik"),
 )
 
 /**
@@ -64,10 +65,19 @@ object KomikApi {
         return KomikModels.parseBrowse(src, o)
     }
 
+    // cache detail 5 menit (halaman Unduh membuka detail yang sama; hemat egress Supabase)
+    private val dcache = HashMap<String, Pair<Long, KomikDetail>>()
+
     suspend fun detail(src: String, id: String): KomikDetail {
-        if (isDirect(src)) return KomikDirect.detail(id)
-        val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })
-        return KomikModels.parseDetail(src, id, o)
+        val k = "$src|$id"
+        dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
+        val d = if (isDirect(src)) KomikDirect.detail(id) else {
+            val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })
+            KomikModels.parseDetail(src, id, o)
+        }
+        if (dcache.size > 30) dcache.clear()
+        dcache[k] = System.currentTimeMillis() to d
+        return d
     }
 
     /** Sambungan daftar chapter untuk seri yang chapternya dipotong server (offset dari [KomikDetail.moreOffset]). */

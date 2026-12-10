@@ -40,4 +40,14 @@ class KomikModelsTest {
         assertEquals("komiku" to id, KomikRoute.dec(KomikRoute.enc("komiku", id)))
         assertNull(KomikRoute.dec("%%%"))
     }
+
+    @Test fun relativeTime() {
+        val now = java.time.Instant.parse("2026-12-11T00:00:00Z").toEpochMilli()
+        assertEquals("4 mnt lalu", com.ninonime.app.data.komik.KomikTime.ago("2026-12-10T23:56:00Z", now))
+        assertEquals("3 jam lalu", com.ninonime.app.data.komik.KomikTime.ago("2026-12-10T21:00:00Z", now))
+        assertEquals("2 hari lalu", com.ninonime.app.data.komik.KomikTime.ago("2026-12-09", now))
+        assertEquals("", com.ninonime.app.data.komik.KomikTime.ago("bukan tanggal", now))
+        assertTrue(com.ninonime.app.data.komik.KomikTime.isNew("2026-12-09T00:00:00Z", now))
+        assertFalse(com.ninonime.app.data.komik.KomikTime.isNew("2026-11-01T00:00:00Z", now))
+    }
 }

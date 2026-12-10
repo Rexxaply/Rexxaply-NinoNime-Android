@@ -97,7 +97,9 @@ import com.ninonime.app.data.komik.KomikRoute
 import com.ninonime.app.ui.komik.KomikDetailScreen
 import com.ninonime.app.ui.komik.KomikHome
 import com.ninonime.app.ui.komik.KomikSearch
-import com.ninonime.app.ui.komik.KomikSoonPane
+import com.ninonime.app.ui.komik.KomikFavorit
+import com.ninonime.app.ui.komik.KomikUnduhScreen
+import com.ninonime.app.ui.komik.DownloadBanner
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.auth.AuthScreen
@@ -372,11 +374,11 @@ fun App() {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
                     t.isRead -> if (KomikConfig.open) when (t) {
-                        Tab.KHome -> KomikHome { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) })
                         Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
-                        Tab.KKoleksi -> KomikSoonPane("Koleksi", "Koleksi & rak bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
-                        else -> KomikSoonPane("Riwayat", "Riwayat bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
+                        else -> KomikFavorit { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                     } else Box(Modifier.fillMaxSize())
+                    t == Tab.Akun && readMode -> com.ninonime.app.ui.komik.KomikMore(onKeypass = { goTab(nav, homeTab) }, onAdmin = { nav.navigate("admin") })
                     t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, homeTab) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
                     Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
@@ -401,7 +403,21 @@ fun App() {
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
                 val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
-                if (ref != null && KomikConfig.open) KomikDetailScreen(ref.first, ref.second, onBack = { nav.popBackStack() })
+                if (ref != null && KomikConfig.open) KomikDetailScreen(
+                    ref.first, ref.second, onBack = { nav.popBackStack() },
+                    onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
+                    onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
+                )
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-unduh/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) KomikUnduhScreen(ref.first, ref.second, onBack = { nav.popBackStack() })
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -508,6 +524,8 @@ fun App() {
             tabs = barTabs,
         )
         }
+        // kapsul unduhan komik (Mode Baca): mengikuti pindah layar, di atas bilah bawah atau di atas layar Detail/Unduh
+        if (AppMode.read && KomikConfig.open) DownloadBanner(top = barHide >= 0.5f)
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
@@ -555,7 +573,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 
