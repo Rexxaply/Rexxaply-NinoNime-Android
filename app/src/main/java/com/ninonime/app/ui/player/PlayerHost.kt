@@ -390,7 +390,11 @@ object PlayerHost {
         // episode sudah diunduh: putar file lokal (offline), tanpa permintaan jaringan; tidak mengubah server bawaan
         com.ninonime.app.data.download.Downloads.fileFor(a.id, n)?.let { (f, rec) ->
             loading = false
-            streams = listOf(VideoStream("Unduhan", rec.resolution.ifBlank { "Lokal" }, android.net.Uri.fromFile(f).toString()))
+            // subtitle eksternal yang ikut terunduh dipasang dari berkas lokal; berkas yang sudah dihapus pengguna dilewati
+            // (video tetap diputar tanpa subtitle itu)
+            val localSubs = rec.subs.filter { s -> s.path.isNotEmpty() && java.io.File(s.path).exists() }
+                .map { s -> VideoSubtitle(s.label, android.net.Uri.fromFile(java.io.File(s.path)).toString(), s.language, s.default) }
+            streams = listOf(VideoStream("Unduhan", rec.resolution.ifBlank { "Lokal" }, android.net.Uri.fromFile(f).toString(), subtitles = localSubs))
             playInternal(0, resume = true, saveServerPref = false)
             startTicker()
             return

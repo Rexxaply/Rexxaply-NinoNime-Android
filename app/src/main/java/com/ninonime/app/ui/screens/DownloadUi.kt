@@ -112,26 +112,34 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
     val pop by animateFloatAsState(if (st == DlState.DONE) 1f else .6f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium), label = "dlpop")
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var picks by remember { mutableStateOf<List<VideoStream>?>(null) }
+    var picks by remember { mutableStateOf<List<VideoStream>?>(null) }      // null + sheet terbuka = sedang memuat
+    var sheet by remember { mutableStateOf(false) }
+    var pickErr by remember { mutableStateOf<String?>(null) }
     var askDelete by remember { mutableStateOf(false) }
 
     fun start(s: VideoStream) {
         val ok = Downloads.enqueue(a, n, info?.key.orEmpty(), s)
         NnToast.show(if (ok) "${com.ninonime.app.data.EpCode.eps(a.category, n)} (${s.quality}) masuk antrean unduhan" else "Episode ini sudah diunduh atau ada di antrean")
     }
+    fun onList(list: List<VideoStream>) {
+        when {
+            list.isEmpty() -> pickErr = "Episode ini belum mendukung unduhan langsung (hanya tersedia server WEB/HLS)."
+            list.size == 1 -> { sheet = false; start(list[0]) }      // hanya satu resolusi yang benar-benar ada: langsung unduh yang itu
+            else -> picks = list
+        }
+    }
     fun begin() {
-        if (busy) return
+        if (busy || sheet) return
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
+        sheet = true; picks = null; pickErr = null
+        // daftar stream sudah ada di memori (episode ini sedang dibuka di pemutar) → pakai langsung tanpa memuat ulang
+        val mem = PlayerHost.takeIf { it.anime?.id == a.id && it.episode == n }?.streams?.let { Downloads.candidatesOf(it) }.orEmpty()
+        if (mem.isNotEmpty()) { onList(mem); return }
         busy = true
         scope.launch {
             val l = runCatching { Downloads.candidates(a, n, info) }
             busy = false
-            val list = l.getOrNull().orEmpty()
-            when {
-                list.isEmpty() -> NnToast.show(if (l.isFailure) "Gagal memuat server. Coba lagi." else "Tidak ada server Direct untuk diunduh (hanya server WEB)")
-                list.size == 1 -> start(list[0])
-                else -> picks = list
-            }
+            if (l.isFailure) pickErr = "Gagal memuat server. Coba lagi." else onList(l.getOrNull().orEmpty())
         }
     }
 
@@ -171,7 +179,16 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
         }
     }
 
-    picks?.let { l -> ResolutionPicker(a, n, l, onPick = { picks = null; start(it) }, onDismiss = { picks = null }) }
+    if (sheet) ResolutionPicker(
+        a, n, picks, pickErr,
+        suggested = picks?.let { Downloads.suggest(it, com.ninonime.app.data.Supa.prefs().getString("dl_res", "").orEmpty()) },
+        onPick = { s ->
+            // ingat resolusi pilihan sebagai awal di unduhan berikutnya; stream yang dikirim ke antrean persis yang diketuk
+            com.ninonime.app.data.Supa.prefs().edit().putString("dl_res", s.quality).apply()
+            sheet = false; picks = null; start(s)
+        },
+        onDismiss = { sheet = false; picks = null; pickErr = null },
+    )
     if (askDelete) NnAlert(
         onDismissRequest = { askDelete = false }, danger = true,
         title = { Text("Hapus unduhan?") },
@@ -184,7 +201,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
 /** Pilih resolusi (dengan nama server) dari stream Direct yang bisa diunduh. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: (VideoStream) -> Unit, onDismiss: () -> Unit) {
+private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>?, error: String?, suggested: VideoStream?, onPick: (VideoStream) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -192,6 +209,13 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text(if (a.category == com.ninonime.app.data.ContentCategory.DRAMA) "Unduh ${com.ninonime.app.data.EpCode.label(a.category, n)}" else "Unduh episode $n", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             Text("${a.title} · pilih resolusi", fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
+            if (list == null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (error == null) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Nn.RedT, strokeWidth = 2.dp)
+                    Text(error ?: "Mengambil daftar resolusi…", fontSize = 13.5.sp, color = if (error == null) Nn.Soft else Nn.Mu)
+                }
+                return@Column
+            }
             LazyColumn(Modifier.fillMaxWidth().height((list.size * 64 + 8).coerceAtMost(420).dp)) {
                 items(list) { s ->
                     val shape = RoundedCornerShape(14.dp)
@@ -203,6 +227,8 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
                             Text(s.quality.ifBlank { "Direct" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
                             Text(com.ninonime.app.ui.player.serverDisplayName(s.serverName.replace(Regex("""\s+#\d+$"""), "")), fontSize = 12.sp, color = Nn.Mu)
                         }
+                        if (s === suggested) Text("Disarankan", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Ok,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Ok.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         Text("Direct", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         Icon(PIcons.get("download", 2.2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
@@ -497,6 +523,7 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
     val first = l.first()
     // ketuk judul: daftar episode disembunyikan; ketuk lagi: ditampilkan (diingat per anime)
     var hidden by androidx.compose.runtime.saveable.rememberSaveable(first.animeId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp)) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { hidden = !hidden }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(54.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) { CoverImage(first.cover, first.title, Modifier.fillMaxSize()) }
@@ -522,6 +549,25 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
                 Column(Modifier.weight(1f)) {
                     Text(com.ninonime.app.data.EpCode.label(e.category, e.episode), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
                     Text("${e.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(e.server)} · ${mbText(e.bytes)}", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (Downloads.needsSubs(e)) {
+                    val busy = Downloads.subKey(e) in Downloads.subBusy
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).border(1.dp, Nn.Line, RoundedCornerShape(50))
+                            .clickable(enabled = !busy) {
+                                scope.launch {
+                                    NnToast.show(when (val r = Downloads.fetchSubtitles(e)) {
+                                        is Downloads.SubResult.Ok -> "Subtitle berhasil diunduh"
+                                        Downloads.SubResult.NoSub -> "Episode ini tidak memiliki subtitle eksternal"
+                                        is Downloads.SubResult.Fail -> r.msg.ifEmpty { return@launch }
+                                    })
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Nn.RedT, strokeWidth = 1.5.dp)
+                        Text(if (busy) "Mengunduh…" else "Unduh Sub", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (busy) Nn.Mu else Nn.Soft)
+                    }
                 }
                 Icon(NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDeleteEp(e) }.padding(7.dp))
             }

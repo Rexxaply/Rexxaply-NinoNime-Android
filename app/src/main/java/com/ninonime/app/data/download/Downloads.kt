@@ -14,11 +14,13 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoSubtitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONArray
@@ -52,6 +54,8 @@ object Downloads {
         var total by mutableStateOf(0L)
         var speed by mutableStateOf(0L)
         var err by mutableStateOf("")
+        /** Subtitle terpisah (softsub) dari sumber; diunduh berdampingan dengan video saat unduhan selesai. */
+        var subs: List<VideoSubtitle> = emptyList()
         val fraction: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
     }
 
@@ -59,12 +63,21 @@ object Downloads {
     data class Item(
         val animeId: Int, val title: String, val cover: String, val category: String, val sourceId: String, val sourceKey: String,
         val episode: Int, val resolution: String, val server: String, val path: String, val bytes: Long, val at: Long,
+        /** Subtitle lokal yang terunduh bersama video (kosong = tak ada / unduhan lama). */
+        val subs: List<SubFile> = emptyList(),
+        /** Kunci episode di sumber (untuk mengambil ulang stream); kosong pada unduhan lama, dicari lewat daftar episode. */
+        val epKey: String = "",
+        /** Sudah dicek: sumber memang tidak punya subtitle eksternal untuk episode ini (tombol "Unduh Sub" disembunyikan). */
+        val subNone: Boolean = false,
     ) {
         fun toAnime() = Anime(
             id = animeId, title = title, cover = cover, sourceId = sourceId, sourceKey = sourceKey,
             category = runCatching { ContentCategory.valueOf(category) }.getOrDefault(ContentCategory.ANIME),
         )
     }
+
+    /** Berkas subtitle lokal milik satu episode: [mime] = `text/vtt` / `application/x-subrip` / `text/x-ssa`. */
+    data class SubFile(val path: String, val label: String, val language: String, val mime: String, val default: Boolean = false)
 
     val jobs = mutableStateListOf<Job>()
     val items = mutableStateListOf<Item>()
@@ -102,7 +115,9 @@ object Downloads {
         val arr = JSONArray()
         items.forEach {
             arr.put(JSONObject().put("a", it.animeId).put("t", it.title).put("c", it.cover).put("cat", it.category).put("sid", it.sourceId).put("sk", it.sourceKey)
-                .put("e", it.episode).put("r", it.resolution).put("s", it.server).put("p", it.path).put("b", it.bytes).put("at", it.at))
+                .put("e", it.episode).put("r", it.resolution).put("s", it.server).put("p", it.path).put("b", it.bytes).put("at", it.at)
+                .put("ek", it.epKey).put("sn", it.subNone)
+                .put("ss", JSONArray().also { sa -> it.subs.forEach { f -> sa.put(JSONObject().put("p", f.path).put("l", f.label).put("g", f.language).put("m", f.mime).put("d", f.default)) } }))
         }
         indexFile.writeText(arr.toString())
     }
@@ -114,7 +129,8 @@ object Downloads {
             arr.put(JSONObject().put("id", it.id).put("a", it.animeId).put("t", it.title).put("c", it.cover).put("cat", it.category).put("sid", it.sourceId).put("sk", it.sourceKey)
                 .put("e", it.episode).put("k", it.epKey).put("s", it.server).put("r", it.resolution).put("u", it.url)
                 .put("h", JSONObject(it.headers)).put("paused", it.state == St.PAUSED || it.state == St.ERROR)
-                .put("pq", it.preferredQuality).put("ps", it.preferredServer).put("bid", it.batchId).put("bt", it.batchTotal))
+                .put("pq", it.preferredQuality).put("ps", it.preferredServer).put("bid", it.batchId).put("bt", it.batchTotal)
+                .put("sub", JSONArray().also { sa -> it.subs.forEach { v -> sa.put(JSONObject().put("l", v.label).put("u", v.url).put("g", v.language).put("d", v.default)) } }))
         }
         queueFile.writeText(arr.toString())
     }
@@ -128,7 +144,10 @@ object Downloads {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val it = Item(o.getInt("a"), o.getString("t"), o.optString("c"), o.optString("cat", "ANIME"), o.optString("sid"), o.optString("sk"),
-                        o.getInt("e"), o.optString("r"), o.optString("s"), o.getString("p"), o.optLong("b"), o.optLong("at"))
+                        o.getInt("e"), o.optString("r"), o.optString("s"), o.getString("p"), o.optLong("b"), o.optLong("at"),
+                        o.optJSONArray("ss")?.let { sa -> (0 until sa.length()).mapNotNull { k -> sa.optJSONObject(k)?.let { x ->
+                            SubFile(x.optString("p"), x.optString("l"), x.optString("g"), x.optString("m"), x.optBoolean("d")) }?.takeIf { f -> f.path.isNotEmpty() } } }.orEmpty(),
+                        o.optString("ek"), o.optBoolean("sn"))
                     if (File(it.path).exists()) items.add(it)      // file dihapus dari luar aplikasi → catatan dilupakan
                 }
             }
@@ -140,6 +159,8 @@ object Downloads {
                     val j = Job(o.getString("id"), o.getInt("a"), o.getString("t"), o.optString("c"), o.optString("cat", "ANIME"), o.optString("sid"), o.optString("sk"),
                         o.getInt("e"), o.optString("k"), o.optString("s"), o.optString("r"), o.optString("u"), h,
                         o.optString("pq"), o.optString("ps"), o.optString("bid"), o.optInt("bt"))
+                    j.subs = o.optJSONArray("sub")?.let { sa -> (0 until sa.length()).mapNotNull { k -> sa.optJSONObject(k)?.let { x ->
+                        VideoSubtitle(x.optString("l"), x.optString("u"), x.optString("g"), x.optBoolean("d")) }?.takeIf { v -> v.url.isNotEmpty() } } }.orEmpty()
                     j.state = if (o.optBoolean("paused")) St.PAUSED else St.QUEUED
                     val part = partFile(j); j.done = if (part.exists()) part.length() else 0L
                     jobs.add(j)
@@ -167,13 +188,30 @@ object Downloads {
     private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
     private fun resNum(q: String) = RES_NUM.find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
-    /** Stream Direct yang bisa diunduh sebagai file: bukan WEB, bukan HLS/DASH, bukan Mega; resolusi tertinggi dulu, satu per server+resolusi. */
-    suspend fun candidates(a: Anime, ep: Int, info: EpInfo?): List<VideoStream> {
-        val all = SourceRegistry.streams(a, ep, info, extras = false)   // HLS NinoNime VIP tak bisa diunduh sebagai berkas
-        return all.filter { !it.isEmbed && it.url.startsWith("http", true) && !it.url.contains(".m3u8", true) && !it.url.contains(".mpd", true) && !it.serverName.contains("mega", true) }
+    /**
+     * Pecah stream yang membawa beberapa varian resolusi (satu server, banyak MP4: MovieBox / NinoNime HD) menjadi satu
+     * [VideoStream] per varian MP4, lengkap dengan URL & header varian itu. Tanpa ini hanya varian teratas yang terlihat dan
+     * unduhan diam-diam memakai resolusi tertinggi (mis. 1440p/2K) walau pengguna menginginkan yang lain.
+     */
+    private fun expandVariants(list: List<VideoStream>): List<VideoStream> = list.flatMap { s ->
+        val direct = s.variants.filter { v -> !v.isHls && v.url.startsWith("http", true) && !v.url.contains(".m3u8", true) && !v.url.contains(".mpd", true) }
+        if (s.isEmbed || direct.isEmpty()) listOf(s)
+        else direct.map { v -> s.copy(quality = v.quality.ifBlank { s.quality }, url = v.url, headers = v.headers.ifEmpty { s.headers }, isHls = false, variants = emptyList()) }
+    }
+
+    /** Dari daftar stream mana pun: hanya yang bisa diunduh sebagai file (bukan WEB, HLS/DASH, Mega); resolusi tertinggi dulu, satu per server+resolusi. */
+    fun candidatesOf(all: List<VideoStream>): List<VideoStream> =
+        expandVariants(all).filter { !it.isEmbed && !it.isHls && it.url.startsWith("http", true) && !it.url.contains(".m3u8", true) && !it.url.contains(".mpd", true) && !it.serverName.contains("mega", true) }
+            .distinctBy { it.url }      // URL sama (varian ganda) cukup sekali
             .distinctBy { it.serverName.replace(Regex("""\s+#\d+$"""), "") + "|" + it.quality }
             .sortedByDescending { resNum(it.quality) }
-    }
+
+    /** Stream Direct yang bisa diunduh sebagai file untuk episode [ep] (mengambil daftar stream dari sumber). */
+    suspend fun candidates(a: Anime, ep: Int, info: EpInfo?): List<VideoStream> =
+        candidatesOf(SourceRegistry.streams(a, ep, info, extras = false))   // HLS NinoNime VIP tak bisa diunduh sebagai berkas
+
+    /** Pilihan awal di sheet resolusi: favorit pengguna [pref] bila ada; kalau tidak ada, yang terdekat di bawah / sama dengan; tak pernah melompat ke atas bila ada yang lebih rendah. */
+    fun suggest(list: List<VideoStream>, pref: String): VideoStream? = pick(list, pref.ifBlank { "720p" }, "")
 
     // ------------------------------------------------------------------------------------------------ aksi
 
@@ -183,6 +221,7 @@ object Downloads {
         if (item(a.id, ep) != null || job(a.id, ep) != null) return false
         val j = Job(System.currentTimeMillis().toString(36) + (0..999).random(), a.id, a.title, a.cover, a.category.name, a.sourceId, a.sourceKey, ep, epKey,
             s.serverName.replace(Regex("""\s+#\d+$"""), ""), s.quality.ifBlank { "Direct" }, s.url, s.headers)
+        j.subs = s.subtitles
         jobs.add(j); saveJobs(); kick()
         return true
     }
@@ -235,6 +274,7 @@ object Downloads {
     }
 
     fun delete(it: Item) {
+        it.subs.forEach { f -> runCatching { File(f.path).delete() } }
         runCatching { File(it.path).delete(); File(it.path).parentFile?.takeIf { d -> d.list().isNullOrEmpty() }?.delete() }
         items.remove(it); saveItems()
     }
@@ -269,10 +309,10 @@ object Downloads {
     private suspend fun refreshUrl(j: Job): Boolean {
         val a = Anime(id = j.animeId, title = j.title, cover = j.cover, sourceId = j.sourceId, sourceKey = j.sourceKey,
             category = runCatching { ContentCategory.valueOf(j.category) }.getOrDefault(ContentCategory.ANIME))
-        val list = runCatching { SourceRegistry.streams(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey), extras = false) }.getOrNull().orEmpty()
-        val s = list.firstOrNull { !it.isEmbed && it.quality == j.resolution && it.serverName.startsWith(j.server) }
-            ?: list.firstOrNull { !it.isEmbed && it.serverName.startsWith(j.server) } ?: return false
-        j.url = s.url; j.headers = s.headers; saveJobs()
+        val list = candidatesOf(runCatching { SourceRegistry.streams(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey), extras = false) }.getOrNull().orEmpty())
+        // resolusi harus PERSIS sama: tak ada pengalihan diam-diam ke resolusi lain (mis. tertinggi) saat tautan diperbarui
+        val s = list.firstOrNull { it.quality.ifBlank { "Direct" } == j.resolution && it.serverName.startsWith(j.server) } ?: return false
+        j.url = s.url; j.headers = s.headers; j.subs = s.subtitles.ifEmpty { j.subs }; saveJobs()
         return true
     }
 
@@ -283,7 +323,8 @@ object Downloads {
         if (list.isEmpty()) return null
         val target = if (pq == "max") Int.MAX_VALUE else resNum(pq).takeIf { it > 0 } ?: Int.MAX_VALUE
         val res = list.map { resNum(it.quality) }.distinct()
-        val chosen = res.filter { it <= target }.maxOrNull() ?: (res.maxOrNull() ?: 0)
+        // tak ada yang <= target: ambil yang TERENDAH di atasnya (terdekat), bukan yang tertinggi
+        val chosen = res.filter { it <= target }.maxOrNull() ?: (res.filter { it > 0 }.minOrNull() ?: 0)
         val same = list.filter { resNum(it.quality) == chosen }
         if (ps != "priority") return same.first()
         return same.minByOrNull { s -> SRV_PRIORITY.indexOfFirst { s.serverName.contains(it, true) }.let { i -> if (i < 0) 99 else i } }
@@ -296,7 +337,7 @@ object Downloads {
             category = runCatching { ContentCategory.valueOf(j.category) }.getOrDefault(ContentCategory.ANIME))
         val list = runCatching { candidates(a, j.episode, EpInfo(j.episode, "", "", false, j.epKey)) }.getOrElse { throw IOException("Gagal memuat server") }
         val s = pick(list, j.preferredQuality, j.preferredServer) ?: throw IOException("Tidak ada server Direct")
-        j.url = s.url; j.headers = s.headers
+        j.url = s.url; j.headers = s.headers; j.subs = s.subtitles
         j.server = s.serverName.replace(Regex("""\s+#\d+$"""), ""); j.resolution = s.quality.ifBlank { "Direct" }
         saveJobs()
     }
@@ -369,15 +410,161 @@ object Downloads {
         }
     }
 
-    private fun finish(j: Job, part: File) {
+    private suspend fun finish(j: Job, part: File) {
         val dir = File(baseDir(), safe(j.title)).apply { mkdirs() }
         val name = "Episode %02d - %s - %s.mp4".format(Locale.US, j.episode, safe(j.resolution), safe(j.server))
         val dest = File(dir, name)
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) { part.copyTo(dest, overwrite = true); part.delete() }
-        item(j.animeId, j.episode)?.let { items.remove(it) }
-        items.add(Item(j.animeId, j.title, j.cover, j.category, j.sourceId, j.sourceKey, j.episode, j.resolution, j.server, dest.absolutePath, dest.length(), System.currentTimeMillis()))
+        // unduhan ulang episode yang sama: subtitle lama ikut dibuang supaya tidak jadi file sampah
+        item(j.animeId, j.episode)?.let { old -> old.subs.forEach { f -> runCatching { File(f.path).delete() } }; items.remove(old) }
+        val subs = runCatching { downloadSubs(j.subs, j.headers, dest) }.getOrDefault(emptyList())     // subtitle gagal TIDAK boleh menggagalkan video
+        items.add(Item(j.animeId, j.title, j.cover, j.category, j.sourceId, j.sourceKey, j.episode, j.resolution, j.server, dest.absolutePath, dest.length(), System.currentTimeMillis(), subs, j.epKey))
         jobs.remove(j); j.speed = 0
         saveItems(); saveJobs()
+    }
+
+    // ------------------------------------------------------------------------------------------------ subtitle
+
+    private const val SUB_MAX = 2L * 1024 * 1024      // subtitle teks: lebih besar dari 2 MB dianggap bukan subtitle
+    private val subHttp by lazy { http.newBuilder().callTimeout(20, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
+
+    /** Ekstensi berkas dari URL (hanya yang dikenal), atau null bila URL tak punya ekstensi jelas. */
+    private fun subExtOfUrl(url: String): String? =
+        when (url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase(Locale.US)) {
+            "vtt" -> "vtt"; "srt" -> "srt"; "ass" -> "ass"; "ssa" -> "ssa"; else -> null
+        }
+
+    /** Tentukan ekstensi dari header Content-Type, lalu dari baris awal isi: WEBVTT → vtt, [Script Info] → ass, selain itu srt. */
+    private fun subExtSniff(contentType: String, text: String): String {
+        val ct = contentType.lowercase(Locale.US)
+        when {
+            "vtt" in ct -> return "vtt"
+            "subrip" in ct || "srt" in ct -> return "srt"
+            "ssa" in ct || "ass" in ct -> return "ass"
+        }
+        val head = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(400)
+        return when {
+            head.startsWith("WEBVTT") -> "vtt"
+            head.contains("[Script Info]", true) -> "ass"
+            else -> "srt"
+        }
+    }
+
+    private fun subMime(ext: String) = when (ext) {
+        "vtt" -> "text/vtt"
+        "ass", "ssa" -> "text/x-ssa"
+        else -> "application/x-subrip"
+    }
+
+    /**
+     * Unduh semua subtitle eksternal [Job.subs] ke folder video, bernama `<nama video>.<bahasa>[-n].<ext>`; bahasa kembar / kosong
+     * diberi akhiran indeks (`.id.vtt`, `.id-2.vtt`) supaya tidak saling menimpa. Header sama dengan unduhan video (Referer dsb.)
+     * agar tidak 403. Satu subtitle gagal / terlalu besar / berupa halaman web → dilewati, yang lain tetap lanjut.
+     */
+    private fun downloadSubs(subs: List<VideoSubtitle>, headers: Map<String, String>, video: File): List<SubFile> {
+        if (subs.isEmpty()) return emptyList()
+        val base = video.name.removeSuffix(".mp4")
+        val used = HashMap<String, Int>()
+        val out = ArrayList<SubFile>()
+        for (sub in subs) {
+            val tmp = File(video.parentFile, "$base.sub.tmp")
+            try {
+                val rb = Request.Builder().url(sub.url)
+                headers.forEach { (k, v) -> rb.header(k, v) }
+                if (headers.keys.none { it.equals("User-Agent", true) }) rb.header("User-Agent", SourceHttp.UA)
+                var ctype = ""
+                var bytes: ByteArray? = null
+                subHttp.newCall(rb.build()).execute().use { r ->
+                    if (!r.isSuccessful) return@use
+                    ctype = r.header("Content-Type").orEmpty()
+                    if (ctype.contains("text/html", true)) return@use
+                    val body = r.body ?: return@use
+                    if (body.contentLength() > SUB_MAX) return@use
+                    val buf = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(16 * 1024)
+                    var tooBig = false
+                    body.byteStream().use { ins ->
+                        while (true) {
+                            val n = ins.read(chunk); if (n < 0) break
+                            buf.write(chunk, 0, n)
+                            if (buf.size() > SUB_MAX) { tooBig = true; break }
+                        }
+                    }
+                    if (!tooBig) bytes = buf.toByteArray()
+                }
+                val data = bytes?.takeIf { it.isNotEmpty() } ?: continue
+                val text = String(data, 0, minOf(data.size, 600), Charsets.UTF_8)
+                if (text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("<")) continue      // halaman web / galat, bukan subtitle
+                val ext = subExtOfUrl(sub.url) ?: subExtSniff(ctype, text)
+                val lang = sub.language.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "").take(8).ifEmpty { "und" }
+                val n = (used[lang] ?: 0) + 1; used[lang] = n
+                val f = File(video.parentFile, "$base.${if (n == 1) lang else "$lang-$n"}.$ext")
+                tmp.writeBytes(data)
+                if (f.exists()) f.delete()
+                if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true) }
+                out.add(SubFile(f.absolutePath, sub.label, sub.language, subMime(ext), sub.default))
+            } catch (e: Exception) {
+                // lewati subtitle ini saja
+            } finally { runCatching { tmp.delete() } }
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------------------------------------ unduh subtitle susulan
+
+    /** Hasil [fetchSubtitles]: berhasil (jumlah berkas), sumber tak punya subtitle eksternal, atau gagal (pesan untuk pengguna). */
+    sealed class SubResult {
+        data class Ok(val n: Int) : SubResult()
+        object NoSub : SubResult()
+        data class Fail(val msg: String) : SubResult()
+    }
+
+    /** Episode yang sedang diambil subtitlenya (kunci [subKey]); UI menampilkan loading dan menolak klik ganda. */
+    val subBusy = mutableStateListOf<String>()
+    fun subKey(it: Item) = "${it.animeId}|${it.episode}"
+
+    /** Tombol "Unduh Sub": hanya Drama/Film, belum dicek "tak ada subtitle", dan belum ada satu pun berkas subtitle lokal yang valid. */
+    fun needsSubs(it: Item) = it.category == ContentCategory.DRAMA.name && !it.subNone && it.subs.none { f -> File(f.path).exists() }
+
+    /**
+     * Ambil subtitle eksternal untuk episode yang sudah telanjur diunduh tanpa subtitle, tanpa menyentuh file videonya. Stream diambil
+     * ulang dari sumber (kunci episode dari catatan, atau dicari lewat daftar episode untuk unduhan lama), lalu subtitle diunduh
+     * dengan header stream itu lewat [downloadSubs] yang sama dengan jalur unduhan biasa.
+     */
+    suspend fun fetchSubtitles(item: Item): SubResult {
+        val key = subKey(item)
+        if (key in subBusy) return SubResult.Fail("")
+        subBusy.add(key)
+        try { return withContext(Dispatchers.IO) { doFetchSubs(item) } } finally { subBusy.remove(key) }
+    }
+
+    private suspend fun doFetchSubs(item: Item): SubResult {
+        val video = File(item.path)
+        if (!video.exists()) return SubResult.Fail("File video tidak ditemukan")
+        val netErr = SubResult.Fail("Gagal mengambil subtitle, periksa koneksi")
+        val a = item.toAnime()
+        var ek = item.epKey
+        val streams = try {
+            if (ek.isEmpty()) ek = SourceRegistry.episodes(a).firstOrNull { it.n == item.episode }?.key.orEmpty()
+            SourceRegistry.streams(a, item.episode, EpInfo(item.episode, "", "", false, ek), extras = false)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { return netErr }
+        if (streams.isEmpty()) return netErr
+        val withSubs = streams.filter { !it.isEmbed && it.subtitles.isNotEmpty() }
+        if (withSubs.isEmpty()) { update(item) { it.copy(subNone = true, epKey = ek) }; return SubResult.NoSub }
+        // utamakan stream yang sama dengan unduhan (server + resolusi), lalu server yang sama, lalu apa saja yang punya subtitle
+        val s = withSubs.firstOrNull { it.serverName.startsWith(item.server) && it.quality == item.resolution }
+            ?: withSubs.firstOrNull { it.serverName.startsWith(item.server) } ?: withSubs.first()
+        item.subs.forEach { f -> runCatching { File(f.path).delete() } }      // catatan lama yang berkasnya hilang / usang
+        val files = downloadSubs(s.subtitles, s.headers, video)
+        if (files.isEmpty()) return netErr
+        update(item) { it.copy(subs = files, epKey = ek, subNone = false) }
+        return SubResult.Ok(files.size)
+    }
+
+    private fun update(old: Item, f: (Item) -> Item) {
+        val i = items.indexOfFirst { it.animeId == old.animeId && it.episode == old.episode }
+        if (i >= 0) { items[i] = f(items[i]); saveItems() }
     }
 }
