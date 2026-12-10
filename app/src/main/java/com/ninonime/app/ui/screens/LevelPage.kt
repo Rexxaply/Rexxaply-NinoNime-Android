@@ -240,10 +240,10 @@ private fun Summary() {
         Way("flame", Orange, "7 hari beruntun", "+50 EXP", "Bonus tiap akhir minggu (Day 7, 14, 21, …)",
             (if (claimed) inWeek else inWeek - 1) / 7f, "${if (claimed) inWeek else inWeek - 1}/7 hari minggu ini")
         WayDiv()
-        Way("tv", Nn.Red, "Menonton video", "+5 EXP", "Per 1 menit video benar-benar diputar · maks 90 menit/hari (450 EXP)",
+        Way("tv", Nn.Red, "Menonton video", "+5 EXP", "Tiap 1 menit menonton · maks 90 menit/hari",
             (t?.watch ?: 0) / (t?.watchCap ?: 90).toFloat(), "${t?.watch ?: 0}/${t?.watchCap ?: 90} menit hari ini")
         WayDiv()
-        Way("check", Ok, "Selesai menonton", "+10–50 EXP", "Sekali per episode/film, menurut durasi: < 35 mnt +10 EXP +5 koin · 35–75 mnt +25 EXP +12 koin · > 75 mnt +50 EXP +25 koin. Wajib menonton ≥ 70% durasi sampai ≥ 85%. Plafon 200 EXP & 100 koin per hari.",
+        Way("check", Ok, "Selesai menonton", "+10–50 EXP", "Sekali per episode/film · bonus +5 sampai +25 koin sesuai durasi.",
             (t?.episode ?: 0) / (t?.episodeCap ?: 200).toFloat(), "${t?.episode ?: 0}/${t?.episodeCap ?: 200} EXP · ${t?.coin ?: 0}/${t?.coinCap ?: 100} koin hari ini")
         WayDiv()
         Way("heart", Color(0xFFFF6B9A), "Like episode", "+3 EXP", "Sekali per episode",
@@ -370,7 +370,7 @@ private fun Ladder() {
                 }
                 Text("Tangga level", style = MaterialTheme.typography.titleSmall)
             }
-            Text("Angka EXP = total yang dibutuhkan untuk mencapai level itu. Kurva berjenjang: makin tinggi level, makin besar kenaikannya, sampai Lv. 99 di ${fmt(Level.total(99))} EXP.", style = MaterialTheme.typography.bodySmall)
+            Text("Total EXP yang dibutuhkan tiap level. Makin tinggi level, makin besar EXP yang diperlukan.", style = MaterialTheme.typography.bodySmall)
         }
         val state = rememberLazyListState()
         LaunchedEffect(lv.lv) { state.scrollToItem((lv.lv - 2).coerceAtLeast(0)) }
@@ -388,7 +388,7 @@ private fun Ladder() {
                     Text(st.name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = st.color, maxLines = 1,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(st.color.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                     Text("${fmt(Level.total(n))} EXP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-                    Text(if (n < 99) "+${fmt(Level.need(n))} ke Lv. ${n + 1}" else "Maksimal", fontSize = 11.sp, color = Nn.Mu, maxLines = 1)
+                    Text(if (n < 99) "+${fmt(Level.need(n))} ke Lv. ${n + 1}" else "500.000+", fontSize = 11.sp, color = Nn.Mu, maxLines = 1)
                 }
             }
         }
