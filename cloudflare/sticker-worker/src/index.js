@@ -174,7 +174,7 @@ async function orphanReport(request, env, bucket, prefixes, apply) {
   return json({ scanned, orphans: orphans.length, bytes, sample: orphans.slice(0, 5).map((o) => o.key), deleted });
 }
 
-export default {
+const inner = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -260,5 +260,24 @@ export default {
     } catch (e) {
       return fail(500, "Galat server stiker");
     }
+  },
+};
+
+// CORS: aplikasi web Ninokuu (bukan hanya app Android) mengunggah avatar GIF langsung ke Worker ini. Autentikasi memakai header
+// Authorization (tanpa cookie), jadi asal mana pun boleh memanggil; tanpa token yang sah unggah/hapus tetap ditolak.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-max-age": "86400",
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    const res = await inner.fetch(request, env, ctx);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
+    return out;
   },
 };

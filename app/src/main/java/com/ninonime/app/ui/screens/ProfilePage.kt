@@ -264,7 +264,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         if (me.verified) VerifiedBadge(20.dp)
                         if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
-                        RankPill(lvi.rank, lvi.color, Modifier.height(26.dp))
+                        RankPill(lvi.rank, lvi.color, Modifier.height(26.dp), own = me.mine)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
