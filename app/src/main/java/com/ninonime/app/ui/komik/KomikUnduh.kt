@@ -73,7 +73,7 @@ fun KomikUnduhScreen(src: String, id: String, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.align(Alignment.CenterStart)) { RoundBtn("back", "Kembali", 42.dp, onBack) }
+            Box(Modifier.align(Alignment.CenterStart)) { RoundBtn("back", "Kembali", 42.dp, onClick = onBack) }
             Text("Unduh chapter", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         val x = d
