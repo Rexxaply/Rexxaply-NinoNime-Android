@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,21 +65,25 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Nn.Bg).border(1.dp, Color.White.copy(alpha = .08f), shape),
     ) {
-        Box(Modifier.fillMaxWidth().height(150.dp)) {
-            if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
-            else if (bannerFrame != null) Image(bannerFrame, null, Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
-            else Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.linearGradient(listOf(Nn.Red.copy(alpha = .55f), Nn.Gold.copy(alpha = .35f)))))
-            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Nn.Bg)))
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = 46.dp)) { FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 92.dp) }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.height(54.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (me.verified) VerifiedBadge(20.dp)
+        // banner memenuhi header sampai label Rank (gradasi ke latar), lalu sisanya (statistik dst.) di bawahnya
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.matchParentSize()) {
+                if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else if (bannerFrame != null) Image(bannerFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Nn.Red.copy(alpha = .55f), Nn.Gold.copy(alpha = .35f)))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Nn.Bg.copy(alpha = .15f), 0.45f to Nn.Bg.copy(alpha = .35f), 0.8f to Nn.Bg.copy(alpha = .85f), 1f to Nn.Bg)))
             }
-            if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
-            RankPill(lvi.rank, lvi.color, Modifier.height(28.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 72.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 92.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (me.verified) VerifiedBadge(20.dp)
+                }
+                if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Tx.copy(alpha = .75f), fontSize = 13.sp)
+                RankPill(lvi.rank, lvi.color, Modifier.height(28.dp))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp)).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -91,28 +96,36 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
                 Box(Modifier.width(1.dp).height(30.dp).background(Nn.Line))
                 ShareStat("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
             }
+            val card = RoundedCornerShape(18.dp)
             me.song?.let { sg ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(card).background(Brush.horizontalGradient(listOf(Nn.Gold.copy(alpha = .16f), Nn.S1))).border(1.dp, Nn.Gold.copy(alpha = .28f), card).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
+                        Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
                         if (sg.artwork.isNotBlank()) AsyncImage(sg.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(sg.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (sg.artist.isNotBlank()) Text(sg.artist, color = Nn.Mu, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("MUSIK PROFIL", color = Nn.Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                        Text(sg.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (sg.artist.isNotBlank()) Text(sg.artist, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            me.last?.let { w ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) {
+            // Terakhir Ditonton ikut pengaturan privasi: disembunyikan bila pemilik menyetel riwayat privat
+            if (me.historyPublic) me.last?.let { w ->
+                Row(
+                    Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.width(48.dp).height(68.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
                         if (w.cover.isNotBlank()) AsyncImage(w.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Terakhir Ditonton", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 11.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("TERAKHIR DITONTON", color = Nn.Red, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                        Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
                     }
                 }
             }
