@@ -1,10 +1,6 @@
-Baru: sistem ranking Top Leader
-Baru: Top Leader Minggu Lalu
-Baru: Profil Akun lengkap dengan banner, foto profil, dan statistik
-Baru: Musik Profil, pasang lagu favoritmu, ada pilihan lagu trending
-Baru: bagikan profil sebagai gambar atau tautan
-Baru: indikator mengetik dan animasi pesan masuk di Chat Publik
-Baru: animasi pemuatan pada katalog Drama & Film
-Perbaikan: katalog Drama & Film lebih cepat dan lebih rapi
-Perbaikan: tampilan Chat Publik dan Profil di HP dan tablet
-Perbaikan: equalizer Musik Profil lebih sinkron dengan suara
+Baru: subtitle ikut terunduh bersama video Drama & Film dan tampil otomatis saat offline
+Baru: tombol Unduh Sub untuk episode Drama & Film yang sudah terunduh tanpa subtitle
+Baru: pilihan resolusi unduhan hanya menampilkan resolusi yang tersedia dan mengingat pilihan terakhirmu
+Baru: banner video profil bisa diputar manual saat memakai data seluler
+Perbaikan: unduhan Drama & Film tidak lagi dipaksa ke resolusi tertinggi
+Perbaikan: membuka profil lebih hemat kuota
