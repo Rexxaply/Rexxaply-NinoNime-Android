@@ -5,3 +5,4 @@ Baru: banner video profil bisa diputar manual saat memakai data seluler
 Perbaikan: unduhan Drama & Film tidak lagi dipaksa ke resolusi tertinggi
 Perbaikan: membuka profil lebih hemat kuota
 Perbaikan: banner video profil langsung diputar saat memakai WiFi
+Perbaikan: label rank di profil orang lain kini sesuai rank mereka
