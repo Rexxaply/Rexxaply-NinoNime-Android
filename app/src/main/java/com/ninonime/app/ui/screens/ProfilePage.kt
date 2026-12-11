@@ -454,6 +454,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var catalog by remember { mutableStateOf<List<com.ninonime.app.data.CosmeticItem>?>(null) }
     var owned by remember { mutableStateOf<Set<String>>(emptySet()) }
     var sheet by remember { mutableStateOf<String?>(null) }
+    var legacy by remember { mutableStateOf<String?>(null) }
     val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
     LaunchedEffect(Unit) { eq = com.ninonime.app.data.Cosmetics.equippedOf(com.ninonime.app.data.Supa.session?.userId.orEmpty()) }
     LaunchedEffect(sheet) {
@@ -552,8 +553,6 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 return
             }
         }
-        "style" -> { PageFrameFixed("Tampilan chat", { sub = null; reload++ }) { StylePage() }; return }
-        "frame" -> { PageFrameFixed("Bingkai avatar", { sub = null; reload++ }) { FramePage() }; return }
         "music" -> { MusicPickerScreen(p?.song, onBack = { sub = null; reload++ }, onChanged = { reload++ }); return }
     }
     val me = p
@@ -654,8 +653,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 for ((type, label, icon) in listOf(Triple(com.ninonime.app.data.Cosmetics.FRAME, "Avatar Frame", "user"), Triple(com.ninonime.app.data.Cosmetics.EFFECT, "Profile Effect", "sparkle"), Triple(com.ninonime.app.data.Cosmetics.NAMEPLATE, "Nameplate", "star"))) {
                     DecoRow(label, eq.of(type)?.name ?: "Tidak ada", icon) { sheet = type }
                 }
-                DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { sub = "frame" }
-                DecoRow("Tampilan chat", "Bubble & label rank", "msg") { sub = "style" }
+                DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { legacy = "frame" }
+                DecoRow("Tampilan chat", "Bubble & label rank", "msg") { legacy = "style" }
                 if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
@@ -670,6 +669,22 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dirty && !unameBlocked && themeValid) Nn.Gold else Nn.S1)
                     .clickable(enabled = dirty && !unameBlocked && themeValid && busy == null) { saveAll() }.padding(vertical = 14.dp),
             )
+        }
+    }
+    legacy?.let { k ->
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { legacy = null; reload++ },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Nn.S1, contentColor = Nn.Tx,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (k == "frame") "Bingkai lama" else "Tampilan chat", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    if (k == "frame") FramePage() else StylePage()
+                    Spacer(Modifier.height(24.dp)); Spacer(Modifier.navigationBarsPadding())
+                }
+            }
         }
     }
     sheet?.let { t ->

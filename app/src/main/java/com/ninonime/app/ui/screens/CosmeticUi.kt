@@ -254,13 +254,7 @@ internal fun CosmeticSheet(
             Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
                 if (catalog == null) Text("Memuat katalog…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                 FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("None", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    Tile(Modifier.weight(1f), selected = false, onClick = onShop) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(22.dp))
-                            Text("Toko", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("Tanpa", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     for (ci in items) Tile(Modifier.weight(1f), selected = sel?.id == ci.id, onClick = { sel = ci }, label = ci.name) {
                         AsyncImage(ci.staticUrl, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
                         if (ci.id !in owned) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
@@ -269,7 +263,7 @@ internal fun CosmeticSheet(
                         if (ci.id == cur?.id) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
                     }
                     // sisa sel supaya baris terakhir tidak melebar
-                    val total = 2 + items.size
+                    val total = 1 + items.size
                     repeat((3 - total % 3) % 3) { Box(Modifier.weight(1f)) }
                 }
             }
