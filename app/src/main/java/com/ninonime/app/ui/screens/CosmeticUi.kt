@@ -140,7 +140,7 @@ internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, ex
 private val tintCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 private val reserveCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
-/** Hasil analisis gambar nameplate: warna dominan (null = terlalu sedikit gambar) dan porsi lebar kanan yang ditempati ilustrasi (0–.38). */
+/** Hasil analisis gambar nameplate: warna dominan (null = terlalu sedikit gambar) dan porsi lebar kanan yang ditempati ilustrasi (0–.5). */
 internal class NpInfo(val tint: Color?, val reserve: Float)
 
 /** Warna dominan + lebar area ilustrasi nameplate (piksel berbobot alpha dari static_url kecil), di-cache per URL. */
@@ -162,8 +162,8 @@ internal fun rememberNameplateInfo(url: String): NpInfo {
                 sr += ((p shr 16) and 255) * a; sg += ((p shr 8) and 255) * a; sb += (p and 255) * a; sw += a
                 if (a > .6 && x < artStart) artStart = x
             }
-            // ilustrasi mulai di artStart/w; sisakan itu di kanan (maks 38% lebar agar angka tetap muat) + sedikit jarak
-            val reserve = if (artStart >= w) 0f else ((1f - artStart.toFloat() / w) * 1.15f + .03f).coerceIn(0f, .38f)
+            // ilustrasi mulai di artStart/w; sisakan itu di kanan (maks 50% lebar) + sedikit jarak
+            val reserve = if (artStart >= w) 0f else ((1f - artStart.toFloat() / w) * 1.15f + .03f).coerceIn(0f, .5f)
             reserveCache[url] = reserve
             if (sw >= 4) {
                 val col = android.graphics.Color.rgb((sr / sw).toInt(), (sg / sw).toInt(), (sb / sw).toInt())
@@ -197,8 +197,11 @@ internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, anim
     }
     Box(if (bg != null) modifier.background(bg) else modifier) {
         // isi penuh sampai ujung (tidak ada celah/sudut kotak), yang terpotong hanya sisi kiri; ilustrasi di kanan tetap utuh
-        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), endCrop = true)
-        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
+        // gambar selalu berproporsi asli (lebar penuh, rasio 448:84) dan rata kanan: kartu setinggi apa pun, ilustrasi tidak membesar atau terpotong
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth().aspectRatio(448f / 84f)) {
+            if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), endCrop = true)
+            else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
+        }
         Box(Modifier.fillMaxSize().background(Color(0x1F000000)))
     }
 }
@@ -256,22 +259,48 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
         // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
         val reserve = if (nameplate != null) rememberNameplateInfo(nameplate.staticUrl).reserve else 0f
-        val info = remember(exp, role) { Level.of(exp, role) }
-        val prog = remember(exp, role) { Level.progress(exp, role) }
-        Column(Modifier.fillMaxWidth(1f - reserve), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                StatCell("star", (theme?.accent ?: Nn.Gold), "$lv", "LEVEL", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
-                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "${streak}" else "—", "STREAK", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                StatCell("cal", Color(0xFF34D399), if (days != null) "${days}" else "—", "HARI AKUN", Modifier.weight(1.25f))
+        StatGrid(lv, exp, role, theme?.accent ?: Nn.Gold, streak, days, nameplate != null, Modifier.fillMaxWidth(1f - reserve))
+    }
+}
+
+/**
+ * Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: dengan nameplate: 2x2 (Level + rank, Total EXP, Streak, Umur akun); tanpa nameplate: 4 kolom sejajar seperti semula. Tanpa bar EXP.
+ * Lebar dibatasi pemanggil (dikurangi ruang ilustrasi nameplate) sehingga tidak ada yang tertutup.
+ */
+@Composable
+internal fun StatGrid(lv: Int, exp: Long, role: String, accent: Color, streak: Int?, days: Long?, withPlate: Boolean, modifier: Modifier = Modifier) {
+    if (!withPlate) {
+        // tanpa nameplate: susunan semula, 4 kolom sejajar
+        Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatCell("star", accent, "$lv", "LEVEL", Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+            StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
+            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+            StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+            StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+        }
+        return
+    }
+    // dengan nameplate: 2x2 di sisi kiri supaya ilustrasi di kanan tidak tertutup
+    val info = remember(exp, role) { Level.of(exp, role) }
+    @Composable fun Tile(icon: String, tint: Color, value: String, label: String, labelColor: Color, m: Modifier) {
+        Column(m, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(15.dp))
+                Text(value, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             }
-            // kemajuan ke level berikutnya: bar tipis saja supaya kartu tetap pendek dan nameplate tidak membesar/terpotong
-            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp).height(4.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
-                Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(info.color))
-            }
+            Text(label, color = labelColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Column(modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile("star", accent, "Lv $lv", info.rank.uppercase(), info.color, Modifier.weight(1f))
+            Tile("sparkle", Color(0xFFA78BFA), fmtExp(exp), "TOTAL EXP", Nn.Soft, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile("flame", Color(0xFFFF8A3D), if (streak != null) "$streak hari" else "—", "STREAK", Nn.Soft, Modifier.weight(1f))
+            Tile("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "UMUR AKUN", Nn.Soft, Modifier.weight(1f))
         }
     }
 }

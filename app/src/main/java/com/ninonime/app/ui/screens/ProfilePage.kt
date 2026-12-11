@@ -319,25 +319,10 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
                         .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    // nameplate jadi latar kartu; isi satu baris ringkas dan lebarnya dikurangi ruang ilustrasi (per nameplate) supaya tidak tertutup
+                    // nameplate jadi latar kartu; isi 2x2 dan lebarnya dikurangi ruang ilustrasi (per nameplate) supaya tidak tertutup
                     eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
                     val npReserve = eqp.nameplate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-                    val prog = remember(me.exp, me.role) { Level.progress(me.exp, me.role) }
-                    Column(Modifier.fillMaxWidth(1f - npReserve), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
-                            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                            StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
-                            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                            StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "${streak}" else "—", "STREAK", Modifier.weight(1f))
-                            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                            StatCell("cal", Color(0xFF34D399), if (days != null) "${days}" else "—", "HARI AKUN", Modifier.weight(1.25f))
-                        }
-                        // kemajuan ke level berikutnya: bar tipis saja supaya kartu tetap pendek dan nameplate tidak membesar/terpotong
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 12.dp).height(4.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
-                            Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(lvi.color))
-                        }
-                    }
+                    StatGrid(lvi.lv, me.exp, me.role, Nn.Gold, streak, days, eqp.nameplate != null, Modifier.fillMaxWidth(1f - npReserve))
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {
