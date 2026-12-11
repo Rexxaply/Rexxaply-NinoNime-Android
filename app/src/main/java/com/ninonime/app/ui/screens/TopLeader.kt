@@ -148,22 +148,12 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
             RankBadge(rank, Modifier.align(Alignment.BottomCenter), if (mini) 18.dp else 24.dp)
         }
         Spacer(Modifier.height(if (mini) 4.dp else 8.dp))
-        val plate = eq?.nameplate
-        // nameplate jadi latar blok nama + EXP (seperti baris anggota Discord), bulat di ujung
-        Box(
-            Modifier.then(if (plate != null) Modifier.width(if (mini) 76.dp else 108.dp).clip(RoundedCornerShape(12.dp)) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
-            Column(Modifier.padding(vertical = if (plate != null) 5.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
-                )
-                Spacer(Modifier.height(3.dp))
-                if (e != null) ExpPill(e.exp, small = mini)
-            }
-        }
+        Text(
+            e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        if (e != null) ExpPill(e.exp, small = mini)
     }
 }
 

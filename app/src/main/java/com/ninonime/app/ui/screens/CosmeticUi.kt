@@ -256,23 +256,21 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
         // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
         val reserve = if (nameplate != null) rememberNameplateInfo(nameplate.staticUrl).reserve else 0f
-        // sama dengan kartu stat di halaman profil: 2x2 di kiri + bar kemajuan, lebar dikurangi ruang ilustrasi nameplate
         val info = remember(exp, role) { Level.of(exp, role) }
         val prog = remember(exp, role) { Level.progress(exp, role) }
-        Column(Modifier.fillMaxWidth(1f - reserve).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                StatTile("star", theme?.accent ?: Nn.Gold, "Level $lv", info.rank.uppercase(), Modifier.weight(1f), info.color)
-                StatTile("sparkle", Color(0xFFA78BFA), fmtExp(exp), "TOTAL EXP", Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth(1f - reserve), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatCell("star", (theme?.accent ?: Nn.Gold), "$lv", "LEVEL", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
+                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "${streak}" else "—", "STREAK", Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                StatCell("cal", Color(0xFF34D399), if (days != null) "${days}" else "—", "HARI AKUN", Modifier.weight(1.25f))
             }
-            Row(Modifier.fillMaxWidth()) {
-                StatTile("flame", Color(0xFFFF8A3D), if (streak != null) "$streak hari" else "—", "STREAK", Modifier.weight(1f))
-                StatTile("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "UMUR AKUN", Modifier.weight(1f))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
-                    Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(info.color))
-                }
-                Text(if (prog != null) "${fmtExp(prog.second - prog.first)} EXP lagi ke Level ${lv + 1}" else "Level tertinggi tercapai", color = Nn.Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // kemajuan ke level berikutnya: bar tipis saja supaya kartu tetap pendek dan nameplate tidak membesar/terpotong
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp).height(4.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
+                Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(info.color))
             }
         }
     }
