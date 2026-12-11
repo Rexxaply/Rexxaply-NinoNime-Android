@@ -444,7 +444,7 @@ private fun Modifier.offset27(): Modifier = this.then(Modifier.layout { m, c ->
 
 /** Mahkota emas (digambar ulang dari SVG .t10-crown di web, kotak 64×52). */
 @Composable
-private fun Crown(modifier: Modifier = Modifier) {
+internal fun Crown(modifier: Modifier = Modifier) {
     val body = remember { PathParser().parsePathString("M6 40 2 12l16 12L32 4l14 20 16-12-4 28Z").toPath() }
     Canvas(modifier.size(width = 44.dp, height = 36.dp)) {
         val k = size.width / 64f

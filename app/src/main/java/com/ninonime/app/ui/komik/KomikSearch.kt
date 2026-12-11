@@ -1,29 +1,40 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,48 +45,60 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikApi
+import com.ninonime.app.data.komik.KomikError
+import com.ninonime.app.data.komik.KomikFilterData
+import com.ninonime.app.data.komik.KomikFilters
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 
 private val TYPES = listOf("" to "Semua", "manga" to "Manga", "manhwa" to "Manhwa", "manhua" to "Manhua")
-private val STATUSES = listOf("" to "Semua status", "ongoing" to "Berjalan", "completed" to "Tamat")
+private val STATUS_NAME = mapOf("" to "Semua", "ongoing" to "Berjalan", "completed" to "Tamat", "hiatus" to "Hiatus")
 
-/** Pencarian (mengikuti Ninokuu): kolom cari + tombol filter, pill sumber, chip tipe + tata letak, "Terbaru di …", grid. */
+/** Filter Pencarian aktif (bertahan selama aplikasi terbuka). */
+object KomikSearchState {
+    var src by mutableStateOf("komiku")
+    var type by mutableStateOf("")
+    var status by mutableStateOf("")
+    val genres = mutableStateListOf<String>()
+    val active: Int get() = (if (type.isNotEmpty()) 1 else 0) + (if (status.isNotEmpty()) 1 else 0) + genres.size
+}
+
+/** Pencarian (susunan Ninokuu): kolom cari + tombol filter (lembar penuh), pemilih sumber menyatu, chip tipe putih, grid/daftar. */
 @Composable
 fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
+    val S = KomikSearchState
     var q by rememberSaveable { mutableStateOf("") }
     var applied by rememberSaveable { mutableStateOf("") }
-    var src by rememberSaveable { mutableStateOf("komiku") }
-    var type by rememberSaveable { mutableStateOf("") }
-    var status by rememberSaveable { mutableStateOf("") }
-    var showStatus by rememberSaveable { mutableStateOf(false) }
+    var filterOpen by remember { mutableStateOf(false) }
     val st = remember { KomikListState() }
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val fr = remember { FocusRequester() }
-    // datang dari Beranda ("Jelajah kategori" / "Lihat semua"): terapkan sekali
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
-        KomikBrowseState.pendingType?.let { type = it; KomikBrowseState.pendingType = null }
-        KomikBrowseState.pendingSrc?.let { src = it; KomikBrowseState.pendingSrc = null }
+        KomikBrowseState.pendingType?.let { S.type = it; KomikBrowseState.pendingType = null }
+        KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear() }; KomikBrowseState.pendingSrc = null }
         if (KomikBrowseState.pendingFocus) { KomikBrowseState.pendingFocus = false; delay(150); runCatching { fr.requestFocus() } }
     }
     LaunchedEffect(q) { if (q != applied) { delay(500); applied = q } }
-    fun load() = st.more(scope) { p -> KomikApi.browse(src, q = applied.trim(), type = type, status = status, page = p) }
-    LaunchedEffect(applied, src, type, status) { st.reset(); load() }
-    val srcName = KOMIK_SOURCES.firstOrNull { it.id == src }?.name.orEmpty()
+    val gkey = S.genres.joinToString(",")
+    fun load() = st.more(scope) { p -> KomikApi.browse(S.src, q = applied.trim(), type = S.type, status = S.status, page = p, genres = S.genres.toList()) }
+    LaunchedEffect(applied, S.src, S.type, S.status, gkey) { st.reset(); load() }
     KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Komik tidak ditemukan.", list = KomikBrowseState.listLayout) {
         Column {
-            Text("Pencarian", color = Nn.Tx, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+            Text("Pencarian", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))
             val shape = RoundedCornerShape(14.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -87,31 +110,129 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                     BasicTextField(
                         q, { q = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { applied = q; focus.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(fr),
+                        modifier = Modifier.weight(1f).focusRequester(fr),
                         decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
                     )
+                    if (q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { q = ""; applied = "" })
                 }
-                Box(
-                    Modifier.size(48.dp).clip(shape).background(if (showStatus || status.isNotEmpty()) androidx.compose.ui.graphics.Color(0x29E0242B) else Nn.S1).border(1.dp, Nn.Line, shape)
-                        .clickable { showStatus = !showStatus },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(NnIcons.get("filter", 2f), "Filter", tint = Nn.Tx, modifier = Modifier.size(19.dp)) }
+                KomikIconBtn("filter", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
-            Spacer(Modifier.height(12.dp))
-            SourcePills(src) { src = it }
-            if (showStatus) {
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(STATUSES, key = { it.first }) { (k, n) -> KomikChip(n, status == k) { status = k } } }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(TYPES, key = { it.first }) { (k, n) -> KomikChip(n, type == k) { type = k } } }
+            SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear() } }
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(TYPES, key = { it.first }) { (k, n) -> TypeChip(n, S.type == k) { S.type = k } } }
                 KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
             }
+            val bits = listOfNotNull(typeName(S.type).ifEmpty { null }, STATUS_NAME[S.status]?.takeIf { S.status.isNotEmpty() }, if (S.genres.isNotEmpty()) "${S.genres.size} genre" else null)
             Text(
-                if (applied.isBlank()) "Terbaru di $srcName" else "Hasil di $srcName", color = Nn.Mu, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+                (if (applied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
+                color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
         }
+    }
+    if (filterOpen) FilterSheet(onClose = { filterOpen = false })
+}
+
+/** Lembar Filter (Ninokuu filters.js): Tipe komik, Status, Genre, Demografis, Tema, Konten; Reset + Terapkan filter. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(onClose: () -> Unit) {
+    val S = KomikSearchState
+    var type by remember { mutableStateOf(S.type) }
+    var status by remember { mutableStateOf(S.status) }
+    val picked = remember { mutableStateListOf<String>().apply { addAll(S.genres) } }
+    var data by remember { mutableStateOf<KomikFilterData?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    val openGroups = remember { mutableStateListOf<String>() }
+    LaunchedEffect(S.src, tick) {
+        err = null
+        try { data = KomikApi.filters(S.src) } catch (e: KomikError) { err = if (e.blocked) "${srcName(S.src)} menolak server. Genre belum bisa dimuat." else e.message } catch (e: Exception) { err = "Daftar genre belum bisa dimuat." }
+    }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxH = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxH).navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Filter", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(srcName(S.src), color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    Text("Hanya pilihan yang tersedia di sumber ini", color = Nn.Mu, fontSize = 11.5.sp)
+                }
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(Nn.S2).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(NnIcons.get("x", 2f), "Tutup", tint = Nn.Tx, modifier = Modifier.size(17.dp)) }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 12.dp)) {
+                FilterHead("Tipe komik", "Asal komik")
+                Segmented(TYPES, type) { type = it }
+                FilterHead("Status", "Masih berjalan atau sudah tamat")
+                val sts = listOf("") + (data?.status ?: listOf("ongoing", "completed")).let { if ("hiatus" !in it) it + "hiatus" else it }
+                Segmented(sts.map { it to (STATUS_NAME[it] ?: typeName(it)) }, status) { status = it }
+                val d = data
+                when {
+                    err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
+                    d == null -> KomikLoading()
+                    else -> {
+                        val g = KomikFilters.group(d.genres)
+                        val full = picked.size >= d.maxGenres
+                        listOf(Triple("genre", "Genre", "Romance, slice of life, komedi, dan lainnya"), Triple("demo", "Demografis", "Target pembaca: shounen, seinen, josei, dll."),
+                            Triple("tema", "Tema", "Fantasy, isekai, harem, dan lainnya"), Triple("konten", "Konten", "Konten dewasa atau sensitif")).forEach { (k, title, sub) ->
+                            val list = g[k].orEmpty(); if (list.isEmpty()) return@forEach
+                            val n = list.count { it.id in picked }
+                            FilterHead(title + if (n > 0) "  ($n)" else "", sub)
+                            val open = k in openGroups
+                            val shown = if (open || list.size <= 9) list else list.take(9)
+                            Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                shown.chunked(3).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { x ->
+                                            val on = x.id in picked
+                                            GenreTile(x.name, on, enabled = on || !full, Modifier.weight(1f)) { if (on) picked.remove(x.id) else picked.add(x.id) }
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                            if (list.size > 9) Text(
+                                if (open) "Ringkas ⌃" else "Lihat semua ${list.size} ⌄", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { if (open) openGroups.remove(k) else openGroups.add(k) }.padding(8.dp),
+                            )
+                        }
+                        if (full) Text("Maksimal ${d.maxGenres} genre sekaligus.", color = Nn.Gold, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Color(0xFF121826)).padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).clickable { type = ""; status = ""; picked.clear() }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) { Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp)); Text("Reset", color = Nn.Mu, fontWeight = FontWeight.SemiBold) }
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red)
+                        .clickable { S.type = type; S.status = status; S.genres.clear(); S.genres.addAll(picked); onClose() },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Terapkan filter", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterHead(title: String, sub: String) {
+    Column(Modifier.padding(top = 18.dp, bottom = 10.dp)) {
+        Text(title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(sub, color = Nn.Mu, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun GenreTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.heightIn(min = 44.dp).clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, color = if (on) Nn.RedT else if (enabled) Nn.Soft else Nn.Mu.copy(alpha = .45f), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 3)
     }
 }

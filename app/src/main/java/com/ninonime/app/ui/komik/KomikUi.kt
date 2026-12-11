@@ -1,13 +1,21 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -16,29 +24,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ninonime.app.R
 import com.ninonime.app.data.AppMode
 import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikDirect
@@ -48,6 +61,20 @@ import com.ninonime.app.ui.screens.ChatButton
 import com.ninonime.app.ui.screens.NotifBell
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+
+/** Sumber yang tidak memberi skor (Ninokuu: NO_SCORE). */
+private val NO_SCORE = setOf("komiku")
+
+/** Skor "7,0" (koma, 1 desimal) atau "" bila tidak ada / sumber tanpa skor. */
+fun scoreText(score: String, src: String): String {
+    if (src in NO_SCORE) return ""
+    val v = score.replace(',', '.').toDoubleOrNull() ?: return ""
+    if (v <= 0 || v > 10) return ""
+    return String.format(java.util.Locale("id"), "%.1f", v)
+}
+
+fun typeName(t: String): String = when (t.lowercase()) { "manga" -> "Manga"; "manhwa" -> "Manhwa"; "manhua" -> "Manhua"; else -> t.replaceFirstChar { it.uppercase() } }
+fun srcName(id: String): String = KOMIK_SOURCES.firstOrNull { it.id == id }?.name ?: id
 
 /** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). */
 @Composable
@@ -64,23 +91,51 @@ fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Mod
     AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
 }
 
-/** Kartu komik di grid. */
+/** Lencana skor "★ 7,0" di pojok poster. */
+@Composable
+fun ScoreTag(score: String, src: String, modifier: Modifier = Modifier) {
+    val t = scoreText(score, src); if (t.isEmpty()) return
+    Row(
+        modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xCC0B1018)).padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(10.dp))
+        Text(t, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+    }
+}
+
+/** Kartu grid 3 kolom (Ninokuu .gcard): poster + skor kanan atas, judul di bawah, tipe di bawah judul. */
 @Composable
 fun KomikCard(item: KomikItem, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             KomikCover(item.cover, item.src, item.title, Modifier.fillMaxSize())
-            if (item.score.isNotEmpty() || item.type.isNotEmpty()) Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))).padding(8.dp, 18.dp, 8.dp, 6.dp),
-            ) {
-                Text(listOf(item.type.replaceFirstChar { it.uppercase() }, if (item.score.isNotEmpty()) "★ ${item.score}" else "").filter { it.isNotEmpty() }.joinToString(" · "), color = Color.White, fontSize = 11.sp, maxLines = 1)
-            }
+            ScoreTag(item.score, item.src, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
-        Text(item.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp))
+        Text(item.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 1.dp, end = 1.dp))
+        if (item.type.isNotEmpty()) Text(typeName(item.type), color = Nn.Mu, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 1.dp, top = 1.dp))
     }
 }
 
-/** Chip pilihan (sumber, tipe, status, urutan). */
+/** Baris ringkas (tampilan daftar, Ninokuu .mn-row): sampul kecil, judul, "Sumber · Tipe". */
+@Composable
+fun KomikRowCard(item: KomikItem, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KomikCover(item.cover, item.src, item.title, Modifier.size(width = 44.dp, height = 58.dp).clip(RoundedCornerShape(8.dp)).background(Nn.S2))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Nn.Ok))
+                Text(listOf(srcName(item.src), typeName(item.type)).filter { it.isNotEmpty() }.joinToString(" · "), color = Nn.Mu, fontSize = 11.5.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Chip biasa (outline; aktif merah muda). */
 @Composable
 fun KomikChip(label: String, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
@@ -91,21 +146,54 @@ fun KomikChip(label: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Kepala Mode Baca: judul halaman di kiri; di kanan tombol Beralih ke NinoNime, Chat Publik (layar chat NinoNime yang sama), lonceng. */
+/** Chip tipe (Semua/Manga/…): aktif = putih solid teks gelap (Ninokuu .chip.on). */
 @Composable
-fun KomikHeader(title: String = "Ninokuu") {
+fun TypeChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    val bg by animateColorAsState(if (on) Color.White else Nn.S1, tween(160), label = "tc")
+    Text(
+        label, color = if (on) Nn.Bg else Nn.Soft, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+        modifier = Modifier.clip(shape).background(bg).border(1.dp, if (on) Color.White else Nn.Line, shape).clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 7.dp),
+    )
+}
+
+/**
+ * Pemilih sumber gaya Ninokuu (.seg): satu wadah membulat menyatu, sumber aktif merah solid teks putih.
+ * Sumber yang belum siap (WestManga) hanya memunculkan toast.
+ */
+@Composable
+fun SourceSegmented(cur: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).horizontalScroll(rememberScrollState()).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        KOMIK_SOURCES.forEach { s ->
+            val on = s.id == cur
+            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, tween(180), label = "srcSeg")
+            Box(
+                Modifier.height(34.dp).clip(RoundedCornerShape(11.dp)).background(bg)
+                    .clickable { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(s.name, color = if (on) Color.White else Nn.Mu, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
+        }
+    }
+}
+
+/** Kepala Mode Baca: logo Ninokuu (Beranda) atau judul halaman; di kanan tombol Beralih, Chat Publik, lonceng. */
+@Composable
+fun KomikHeader(title: String? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        if (title == null) Image(painterResource(R.drawable.nk_wordmark), contentDescription = "Ninokuu", modifier = Modifier.height(34.dp))
+        else Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SwitchModeButton(toRead = false); ChatButton(); NotifBell()
         }
     }
 }
 
-/**
- * Tombol beralih mode, di kiri tombol Chat (Beranda NinoNime & header Ninokuu). Dua baris supaya muat di layar sempit:
- * "Beralih ke" / tujuan. Gerbang Mode Baca tertutup → baris atas "Segera hadir" (emas).
- */
+/** Tombol beralih mode, di kiri tombol Chat. Dua baris: "Beralih ke" / tujuan. Gerbang tertutup → "Segera hadir" (emas). */
 @Composable
 fun SwitchModeButton(toRead: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
@@ -122,6 +210,63 @@ fun SwitchModeButton(toRead: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** Tombol ikon persegi membulat (urutan, tata letak, filter). [badge] = angka kecil merah (jumlah filter aktif). */
+@Composable
+fun KomikIconBtn(icon: String, desc: String, on: Boolean = false, size: Dp = 36.dp, badge: Int = 0, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box {
+        Box(
+            Modifier.size(size).clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, shape).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
+        if (badge > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 0.dp).size(16.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
+            Text("$badge", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Pilihan tampilan & kategori yang dibagi antara Beranda dan Pencarian (bertahan selama aplikasi terbuka). */
+object KomikBrowseState {
+    var listLayout by mutableStateOf(false)
+    /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
+    var pendingType by mutableStateOf<String?>(null)
+    var pendingSrc by mutableStateOf<String?>(null)
+    var pendingFocus by mutableStateOf(false)
+}
+
+/** Kilau kerangka (shimmer) untuk muatan: satu nilai bersama, digambar sebagai gradien bergeser. */
+@Composable
+fun shimmerBrush(): Brush {
+    val t = rememberInfiniteTransition(label = "shim")
+    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "shimX")
+    return Brush.linearGradient(
+        listOf(Nn.S1, Color(0xFF222C3B), Nn.S1),
+        start = androidx.compose.ui.geometry.Offset(x * 600f - 300f, 0f), end = androidx.compose.ui.geometry.Offset(x * 600f + 300f, 300f),
+    )
+}
+
+/** Kerangka kartu grid (poster + 2 baris teks). */
+@Composable
+fun SkeletonCard(brush: Brush) {
+    Column {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(brush))
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.85f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(brush))
+        Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.45f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(brush))
+    }
+}
+
+/** Kerangka baris (tampilan daftar). */
+@Composable
+fun SkeletonRow(brush: Brush) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 44.dp, height = 58.dp).clip(RoundedCornerShape(8.dp)).background(brush))
+        Column(Modifier.weight(1f)) {
+            Box(Modifier.fillMaxWidth(0.7f).height(11.dp).clip(RoundedCornerShape(5.dp)).background(brush))
+            Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.35f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(brush))
+        }
+    }
+}
+
 @Composable
 fun KomikLoading(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp)) }
@@ -134,53 +279,6 @@ fun KomikMessage(text: String, retry: (() -> Unit)? = null, modifier: Modifier =
         if (retry != null) {
             Spacer(Modifier.height(10.dp))
             Text("Coba lagi", color = Nn.Gold, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).clickable(onClick = retry).padding(horizontal = 14.dp, vertical = 8.dp))
-        }
-    }
-}
-
-/** Pilihan tampilan & kategori yang dibagi antara Beranda dan Pencarian (bertahan selama aplikasi terbuka). */
-object KomikBrowseState {
-    var listLayout by androidx.compose.runtime.mutableStateOf(false)
-    /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
-    var pendingType by androidx.compose.runtime.mutableStateOf<String?>(null)
-    var pendingSrc by androidx.compose.runtime.mutableStateOf<String?>(null)
-    var pendingFocus by androidx.compose.runtime.mutableStateOf(false)
-}
-
-/** Kartu baris (tampilan daftar): sampul kecil + judul + tipe/skor. */
-@Composable
-fun KomikRowCard(item: KomikItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        KomikCover(item.cover, item.src, item.title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
-        Column(Modifier.weight(1f)) {
-            Text(item.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val meta = listOf(item.type.replaceFirstChar { it.uppercase() }, if (item.score.isNotEmpty()) "★ ${item.score}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        }
-        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** Tombol ikon persegi membulat (filter, tata letak). */
-@Composable
-fun KomikIconBtn(icon: String, desc: String, on: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier.size(36.dp).clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, shape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(NnIcons.get(icon, 2f), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
-}
-
-/** Pill sumber; sumber yang belum siap (WestManga) hanya memunculkan toast. */
-@Composable
-fun SourcePills(cur: String, onPick: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(KOMIK_SOURCES, key = { it.id }) { s ->
-            KomikChip(s.name, s.id == cur) { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
         }
     }
 }

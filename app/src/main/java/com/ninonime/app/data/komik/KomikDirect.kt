@@ -28,13 +28,14 @@ object KomikDirect {
     private fun score(o: JsonObject): String = num(o, "rating", "score", "average_rating").ifEmpty { num(o["stats"].obj(), "rating", "score") }
     private val STATUS = mapOf("1" to "ongoing", "2" to "completed", "3" to "hiatus")
 
-    suspend fun browse(q: String, type: String, status: String, sort: String, page: Int, limit: Int): KomikPageList {
+    suspend fun browse(q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String> = emptyList()): KomikPageList {
         val lim = limit.coerceIn(1, 30)
         val p = StringBuilder("limit=$lim&offset=${(page.coerceAtLeast(1) - 1) * lim}&sort_order=desc")
         p.append("&sort=").append(when (sort) { "popular" -> "popularity"; "rating" -> "rating"; else -> "latest" })
         if (q.isNotBlank()) p.append("&q=").append(enc(q))
         if (type.isNotEmpty()) p.append("&format=").append(enc(type))
         if (status.isNotEmpty()) p.append("&status=").append(enc(status))
+        if (genres.isNotEmpty()) p.append("&genre_include=").append(enc(genres.joinToString(","))).append("&genre_include_mode=and")
         val j = get("/v1/manga/list?$p")
         val items = j["data"].arr().mapNotNull {
             val m = it as? JsonObject ?: return@mapNotNull null
@@ -66,11 +67,12 @@ object KomikDirect {
         val chs = chapters(id)
         val tax = d["taxonomy"].obj()
         fun names(k: String) = tax?.get(k).arr().mapNotNull { (it as? JsonObject)?.get("name").str().ifEmpty { null } }
+        val fmt = names("Format").firstOrNull { it.lowercase() in KomikFilters.TYPES }.orEmpty().lowercase()
         return KomikDetail(
             "shinigami", id, d["title"].str(), cover(d), d["description"].str().trim(),
             STATUS[d["status"].str()] ?: d["status_name"].str().lowercase(),
             (names("Genre") + names("Format")).take(8), names("Author").joinToString(", "), score(d),
-            num(d, "view_count", "views").ifEmpty { num(d["stats"].obj(), "view_count", "views") }, "$SITE/series/$id", chs, null,
+            num(d, "view_count", "views").ifEmpty { num(d["stats"].obj(), "view_count", "views") }, "$SITE/series/$id", chs, null, type = fmt, publisher = names("Publisher").firstOrNull().orEmpty(),
         )
     }
 

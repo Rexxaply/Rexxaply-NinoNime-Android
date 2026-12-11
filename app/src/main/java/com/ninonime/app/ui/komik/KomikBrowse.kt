@@ -70,11 +70,13 @@ fun KomikGrid(
     LazyVerticalGrid(
         GridCells.Fixed(if (list) 1 else 3), Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
         items(state.items, key = { it.src + "|" + it.id }) { if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
-        if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
+        // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
+        if (state.loading && state.items.isEmpty()) items(if (list) 6 else 9, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
+        else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
         state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad) } }
         if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty) }
     }

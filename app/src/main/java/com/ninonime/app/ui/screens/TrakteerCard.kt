@@ -44,7 +44,7 @@ private val TkBrush = Brush.linearGradient(listOf(Color(0xFFF2B33D), Color(0xFFE
 /** Kartu dukungan Trakteer (sama seperti Ninokuu): ketuk → lembar penjelasan → buka Trakteer di browser. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrakteerCard() {
+fun TrakteerCard(app: String = "NinoNime") {
     var open by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     Row(
@@ -57,7 +57,7 @@ fun TrakteerCard() {
             Icon(NnIcons.get("gift", 2f), null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Traktir NinoNime", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Traktir $app", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Gratis & tanpa iklan berkat dukunganmu. Kirim hadiah kecil lewat Trakteer.", fontSize = 12.5.sp, lineHeight = 17.sp, color = Nn.Mu)
         }
         Icon(NnIcons.get("chev", 2.4f), null, tint = Nn.Gold, modifier = Modifier.size(18.dp))
@@ -74,8 +74,8 @@ fun TrakteerCard() {
             Box(Modifier.size(68.dp).clip(RoundedCornerShape(22.dp)).background(TkBrush), contentAlignment = Alignment.Center) {
                 Icon(NnIcons.get("gift", 1.8f), null, tint = Color.White, modifier = Modifier.size(34.dp))
             }
-            Text("Dukung NinoNime", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text("NinoNime tetap gratis & tanpa iklan. Hadiahmu membantu:", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
+            Text("Dukung $app", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Text("$app tetap gratis & tanpa iklan. Hadiahmu membantu:", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x0AFFFFFF)).padding(6.dp)) {
                 TkItem("cloud", "Biaya server", "supaya nonton, chat, & notifikasi tetap lancar")
                 TkItem("star", "Fitur baru", "update rutin & perbaikan bug lebih cepat")

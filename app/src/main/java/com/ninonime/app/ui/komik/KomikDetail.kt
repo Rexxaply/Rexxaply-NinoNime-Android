@@ -1,6 +1,12 @@
 package com.ninonime.app.ui.komik
 
-import android.content.Intent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,92 +78,83 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit) {
+fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit) {
     var d by remember { mutableStateOf<KomikDetail?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
-    var chapters by remember { mutableStateOf<List<KomikChapter>>(emptyList()) }
-    var more by remember { mutableStateOf<Int?>(null) }
-    var loadingMore by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var showAll by rememberSaveable { mutableStateOf(false) }
     var fav by rememberSaveable { mutableStateOf(false) }
     var bell by rememberSaveable { mutableStateOf(false) }
+    var like by rememberSaveable { mutableStateOf(false) }
     var similar by remember { mutableStateOf<List<KomikItem>>(emptyList()) }
+    var similarByGenre by remember { mutableStateOf(false) }
     var otherSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
     val now = remember { System.currentTimeMillis() }
+    val list = rememberLazyListState()
 
     LaunchedEffect(src, id, tick) {
         d = null; err = null
-        try { KomikApi.detail(src, id).also { d = it; chapters = it.chapters; more = it.moreOffset } }
-        catch (e: KomikError) { err = e.message } catch (e: Exception) { err = "Gagal memuat komik." }
+        try { d = KomikApi.detail(src, id) } catch (e: KomikError) { err = e.message } catch (e: Exception) { err = "Gagal memuat komik." }
     }
-    LaunchedEffect(src, id) {
-        similar = runCatching { KomikApi.browse(src, sort = "popular", limit = 14).items.filter { it.id != id }.take(12) }.getOrDefault(emptyList())
-    }
-    fun loadMore() {
-        val off = more ?: return
-        if (loadingMore) return
-        loadingMore = true
-        scope.launch {
-            try { val (c, next) = KomikApi.moreChapters(src, id, off); val seen = chapters.mapTo(HashSet()) { it.id }; chapters = chapters + c.filter { seen.add(it.id) }; more = next }
-            catch (e: Exception) { NnToast.show("Gagal memuat chapter berikutnya.") }
-            loadingMore = false
-        }
+    // "Mirip ini": genre pertama seri ini di sumber yang sama (id genre dari daftar filter sumber); bila tidak ada → populer
+    LaunchedEffect(d?.id) {
+        val x = d ?: return@LaunchedEffect
+        val gid = runCatching { KomikApi.filters(src).genres }.getOrNull().orEmpty()
+            .firstOrNull { g -> x.tags.any { it.equals(g.name, true) && it.lowercase() !in com.ninonime.app.data.komik.KomikFilters.TYPES } }?.id
+        similarByGenre = gid != null
+        similar = runCatching { KomikApi.browse(src, sort = "popular", limit = 14, genres = listOfNotNull(gid)).items.filter { it.id != id }.take(12) }.getOrDefault(emptyList())
     }
     val readSoon = { NnToast.show("Pembaca chapter hadir di tahap berikutnya.") }
     val x = d
+    val chapters = x?.chapters.orEmpty()
     val first = chapters.lastOrNull()      // chapter paling awal (daftar dari server: terbaru di atas)
     val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
+    // judul muncul di tengah bilah atas setelah kepala (sampul + judul) tergulir lewat
+    val pastHead by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 520 } }
+    val barBg by animateColorAsState(if (pastHead) Color(0xF20B1018) else Color.Transparent, tween(200), label = "barBg")
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
-        // hero: sampul diburamkan sebagai latar
-        if (x != null) Box(Modifier.fillMaxWidth().height(330.dp)) {
-            KomikCover(x.cover, x.src, x.title, Modifier.fillMaxSize().blur(26.dp).alpha(.55f))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x660B1018), Nn.Bg))))
+        // latar blur sampul DIAM di belakang (parallax lembut: bergeser 30% dari gulir kepala), gradasi gelap ke bawah
+        if (x != null) Box(
+            Modifier.fillMaxWidth().height(420.dp).graphicsLayer {
+                val off = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 2000f
+                translationY = -off * 0.3f
+                alpha = (1f - off / 1400f).coerceIn(0.25f, 1f)
+            },
+        ) {
+            KomikCover(x.cover, x.src, x.title, Modifier.fillMaxSize().blur(28.dp).alpha(.6f))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B1018), 0.55f to Color(0xD90B1018), 1f to Nn.Bg)))
         }
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundBtn("down", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
-                    Row(
-                        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
-                            .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) { Icon(NnIcons.get("info", 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
-                }
-            }
-            when {
-                err != null -> KomikMessage(err!!, retry = { tick++ })
-                x == null -> KomikLoading()
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
-                    item(key = "top") {
+        when {
+            err != null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikMessage(err!!, retry = { tick++ }) }
+            x == null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikLoading() }
+            else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
+                item(key = "top") {
+                    Column(Modifier.statusBarsPadding().padding(top = 66.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            KomikCover(x.cover, x.src, x.title, Modifier.width(126.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(Nn.S2))
+                            KomikCover(x.cover, x.src, x.title, Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    KOMIK_SOURCES.firstOrNull { it.id == src }?.name.orEmpty(), color = Nn.Mu, fontSize = 10.5.sp,
+                                    listOf(srcName(src), typeName(x.type)).filter { it.isNotEmpty() }.joinToString(" · "), color = Nn.Soft, fontSize = 10.5.sp,
                                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x66141B27)).padding(horizontal = 9.dp, vertical = 3.dp),
                                 )
-                                Text(x.title, color = Nn.Tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                Text(x.title, color = Nn.Tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 24.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (x.score.isNotEmpty()) Text("★ ${x.score}", color = Nn.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    val (st, col) = when (x.status) { "ongoing" -> "Berlanjut" to Nn.Ok; "completed" -> "Tamat" to Nn.Mu; "hiatus" -> "Hiatus" to Nn.Gold; else -> x.status.replaceFirstChar { it.uppercase() } to Nn.Mu }
+                                    val sc = scoreText(x.score, src)
+                                    if (sc.isNotEmpty()) Text("★ $sc", color = Nn.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    val (st, col) = when (x.status) { "ongoing" -> "Berlangsung" to Nn.Ok; "completed" -> "Tamat" to Nn.Mu; "hiatus" -> "Hiatus" to Nn.Gold; else -> x.status.replaceFirstChar { it.uppercase() } to Nn.Mu }
                                     if (st.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Box(Modifier.size(7.dp).clip(CircleShape).background(col)); Text(st, color = col, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                val sub = listOf(if (x.views.isNotEmpty()) "${x.views} dibaca" else "", x.tags.firstOrNull { it.lowercase() in listOf("manga", "manhwa", "manhua") }.orEmpty()).filter { it.isNotEmpty() }.joinToString("  ·  ")
-                                if (sub.isNotEmpty()) Text(sub, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                                if (x.author.isNotEmpty()) Text(x.author, color = Nn.Mu, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                if (x.views.isNotEmpty()) InfoLine("eye", fmtViews(x.views))
+                                if (x.publisher.isNotEmpty()) InfoLine("building", x.publisher)
+                                if (x.author.isNotEmpty()) InfoLine("user", x.author)
                                 val upd = chapters.firstOrNull()?.at?.let { KomikTime.ago(it, now) }.orEmpty()
-                                Text("${chapters.size} chapter" + if (upd.isNotEmpty()) " · update $upd" else "", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 3.dp))
+                                Text("${chapters.size} chapter" + if (upd.isNotEmpty()) " · update $upd" else "", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
-                        // baris aksi
+                        // baris aksi: [Mulai baca] [Favorit] [Lonceng] [Like]
                         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).clickable(onClick = readSoon),
@@ -168,10 +165,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             }
                             RoundBtn("heart", "Favorit", 48.dp, on = fav) { fav = !fav; NnToast.show(if (fav) "Ditambahkan ke Favorit" else "Dihapus dari Favorit") }
                             RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell) { bell = !bell; NnToast.show(if (bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
-                            RoundBtn("send", "Bagikan", 48.dp) {
-                                val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${x.title}\n${x.url}") }
-                                ctx.startActivity(Intent.createChooser(i, null))
-                            }
+                            RoundBtn("like", "Suka seri ini", 48.dp, on = like) { like = !like }
                         }
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
@@ -179,52 +173,62 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         ) { Icon(NnIcons.get("updown", 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  Cari di sumber lain", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         if (x.tags.isNotEmpty()) FlowChips(x.tags, Modifier.padding(top = 14.dp))
                         if (x.desc.isNotEmpty()) Text(
-                            buildAnn("Sinopsis ", x.title, x.desc), color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+                            buildAnn("Sinopsis ", x.title, x.desc), color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 14.dp).clickable { expanded = !expanded },
                         )
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle("Chapter")
-                            Text(
-                                if (showAll) "Ringkas" else "Lihat semua (${chapters.size})", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { showAll = !showAll }.padding(4.dp),
-                            )
+                            Text("Lihat semua (${chapters.size})  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onChapters).padding(4.dp))
                         }
                     }
-                    val shown = if (showAll) chapters else chapters.take(3)
-                    items(shown, key = { it.id }) { c -> ChapterRow(c, now, saved, readSoon) }
-                    if (showAll && more != null) item(key = "more") {
-                        Text(if (loadingMore) "Memuat…" else "Muat chapter lainnya", color = Nn.Gold, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clickable(enabled = !loadingMore) { loadMore() }.padding(16.dp))
-                    }
-                    if (similar.isNotEmpty()) item(key = "similar") {
-                        Column {
-                            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                SectionTitle("Mirip ini")
-                                Text("${KOMIK_SOURCES.firstOrNull { it.id == src }?.name.orEmpty()} · populer", color = Nn.Mu, fontSize = 11.5.sp)
-                            }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(similar, key = { it.id }) { it2 ->
-                                    Column(Modifier.width(108.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpen(it2.src, it2.id) }) {
-                                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-                                            KomikCover(it2.cover, it2.src, it2.title, Modifier.fillMaxSize())
-                                            if (it2.score.isNotEmpty()) Text("★ ${it2.score}", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(50)).background(Color(0xAA000000)).padding(horizontal = 6.dp, vertical = 2.dp))
-                                        }
-                                        Text(it2.title, color = Nn.Tx, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                                    }
-                                }
-                            }
+                }
+                items(chapters.take(4), key = { it.id }) { c -> ChapterRow(c, now, saved, readSoon) }
+                if (similar.isNotEmpty()) item(key = "similar") {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            SectionTitle("Mirip ini")
+                            Text("${srcName(src)} · ${if (similarByGenre) "genre sama" else "populer"}", color = Nn.Mu, fontSize = 11.5.sp)
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(similar, key = { it.id }) { it2 -> Box(Modifier.width(108.dp)) { KomikCard(it2) { onOpen(it2.src, it2.id) } } }
                         }
                     }
-                    item(key = "comments") {
-                        Column(Modifier.fillMaxWidth()) {
-                            SectionTitle("Komentar", Modifier.padding(top = 24.dp, bottom = 10.dp))
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(NnIcons.get("msg", 2f), null, tint = Nn.Mu, modifier = Modifier.size(22.dp))
-                                Text("Belum ada komentar", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                                Text("Komentar seri hadir di tahap berikutnya.", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+                item(key = "comments") {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            SectionTitle("Komentar")
+                            Text("Tulis komentar  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { NnToast.show("Komentar seri hadir di tahap berikutnya.") }.padding(4.dp))
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(NnIcons.get("msg", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
+                            Column {
+                                Text("Belum ada komentar", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Jadilah yang pertama berkomentar tentang komik ini", color = Nn.Mu, fontSize = 11.5.sp)
                             }
                         }
                     }
                 }
+            }
+        }
+        // bilah atas lengket: transparan di atas hero, jadi pekat + judul di tengah setelah kepala tergulir
+        Box(Modifier.fillMaxWidth().background(barBg).statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
+                    Row(
+                        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
+                            .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(pastHead && x != null, Modifier.align(Alignment.Center).padding(horizontal = 104.dp), enter = fadeIn(), exit = fadeOut()) {
+                Text(x?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // bar bawah lengket
@@ -246,6 +250,25 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     if (otherSheet && x != null) OtherSourcesSheet(x, onClose = { otherSheet = false }, onOpen = { s, i -> otherSheet = false; onOpen(s, i) })
 }
 
+/** "94rb", "1,9jt" dari angka pembaca; teks lain apa adanya. */
+internal fun fmtViews(v: String): String {
+    val n = v.replace(".", "").replace(",", "").toLongOrNull() ?: return v
+    val id = java.util.Locale("id")
+    return when {
+        n >= 1_000_000 -> String.format(id, "%.1fjt", n / 1_000_000.0).replace(",0jt", "jt")
+        n >= 1_000 -> "${n / 1000}rb"
+        else -> "$n"
+    }
+}
+
+@Composable
+private fun InfoLine(icon: String, text: String) {
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(KomikIcons.get(icon), null, tint = Nn.Mu, modifier = Modifier.size(13.dp))
+        Text(text, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 private fun buildAnn(label: String, title: String, desc: String): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
     withStyle(androidx.compose.ui.text.SpanStyle(color = Nn.Mu)) { append(label) }
     withStyle(androidx.compose.ui.text.SpanStyle(color = Nn.Tx, fontWeight = FontWeight.Bold)) { append(title) }
@@ -257,7 +280,7 @@ internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit
     Box(
         Modifier.size(size).clip(CircleShape).background(if (on) Color(0x33E0242B) else Color(0x99141B27)).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(NnIcons.get(icon, 2f), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(if (size > 44.dp) 20.dp else 19.dp)) }
+    ) { Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(if (size > 44.dp) 20.dp else 19.dp)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

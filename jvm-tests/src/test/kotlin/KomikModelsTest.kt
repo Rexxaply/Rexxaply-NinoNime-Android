@@ -50,4 +50,16 @@ class KomikModelsTest {
         assertTrue(com.ninonime.app.data.komik.KomikTime.isNew("2026-12-09T00:00:00Z", now))
         assertFalse(com.ninonime.app.data.komik.KomikTime.isNew("2026-11-01T00:00:00Z", now))
     }
+
+    @Test fun filtersAreGroupedLikeNinokuu() {
+        val d = com.ninonime.app.data.komik.KomikFilters.parse(j("""{"genres":[{"id":"1","name":"Action"},{"id":"2","name":"Isekai"},{"id":"3","name":"Seinen"},{"id":"4","name":"Ecchi"},{"id":"5","name":"Manhwa"},{"name":"tanpa id"}],"maxGenres":5}"""))
+        assertEquals(5, d.maxGenres); assertEquals(listOf("ongoing", "completed"), d.status)
+        val g = com.ninonime.app.data.komik.KomikFilters.group(d.genres)
+        assertEquals(listOf("Action"), g["genre"]!!.map { it.name }); assertEquals(listOf("Isekai"), g["tema"]!!.map { it.name })
+        assertEquals(listOf("Seinen"), g["demo"]!!.map { it.name }); assertEquals(listOf("Ecchi"), g["konten"]!!.map { it.name })
+    }
+    @Test fun detailTypeFallsBackToTags() {
+        val d = KomikModels.parseDetail("kiryuu", "x", j("""{"manga":{"title":"T","tags":["Action","Manhwa"],"publisher":"Naver"},"chapters":[]}"""))
+        assertEquals("manhwa", d.type); assertEquals("Naver", d.publisher)
+    }
 }

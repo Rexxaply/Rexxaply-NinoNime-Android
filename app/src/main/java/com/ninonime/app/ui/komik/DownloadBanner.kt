@@ -75,7 +75,7 @@ fun DownloadBanner(top: Boolean) {
                     }
                     if (job != null) Text("${(job.percent * 100).toInt()}%", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (done) Nn.Ok.copy(alpha = .22f) else Color(0x33E0242B)), contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get(if (done) "check" else "down", 2.4f), null, tint = if (done) Nn.Ok else Nn.RedT, modifier = Modifier.size(16.dp))
+                        Icon(KomikIcons.get(if (done) "check" else "download", 2.4f), null, tint = if (done) Nn.Ok else Nn.RedT, modifier = Modifier.size(16.dp))
                     }
                 }
                 ProgressBar(job?.percent ?: 1f, if (done) Nn.Ok else Nn.Red, Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp))

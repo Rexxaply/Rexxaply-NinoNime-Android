@@ -77,7 +77,7 @@ private fun UnduhanPane() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(NnIcons.get("layers", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+                Icon(KomikIcons.get("folder"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
                 Column { Text("Lokasi penyimpanan", color = Nn.Mu, fontSize = 10.5.sp); Text("Internal / Documents / Ninokuu", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }

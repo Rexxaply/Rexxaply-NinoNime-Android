@@ -407,7 +407,19 @@ fun App() {
                     ref.first, ref.second, onBack = { nav.popBackStack() },
                     onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
                     onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
+                    onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
                 )
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-chapters/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikChapterList(ref.first, ref.second, onBack = { nav.popBackStack() },
+                    onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) })
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -573,7 +585,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 

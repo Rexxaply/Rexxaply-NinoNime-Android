@@ -146,7 +146,7 @@ private fun UnduhBody(x: KomikDetail) {
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(NnIcons.get("layers", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+                    Icon(KomikIcons.get("folder"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
                     Column { Text("Simpan ke", color = Nn.Mu, fontSize = 10.5.sp); Text("Documents / Ninokuu / ${x.title}", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -180,7 +180,7 @@ private fun UnduhBody(x: KomikDetail) {
                 }.padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(NnIcons.get("down", 2f), null, tint = if (n > 0) Color.White else Nn.Mu, modifier = Modifier.size(17.dp))
+                Icon(KomikIcons.get("download"), null, tint = if (n > 0) Color.White else Nn.Mu, modifier = Modifier.size(17.dp))
                 Text("Unduh", color = if (n > 0) Color.White else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }

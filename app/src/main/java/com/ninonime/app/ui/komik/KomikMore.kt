@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.komik
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -30,58 +31,64 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Account
+import com.ninonime.app.data.Exp
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Push
-import com.ninonime.app.data.Supa
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.data.komik.KomikDownloads
 import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.NnAlert
-import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.common.NnTextButton
+import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.screens.AkunPage
 import com.ninonime.app.ui.screens.AkunStore
-import com.ninonime.app.ui.screens.DataSection
 import com.ninonime.app.ui.screens.ProfileCard
 import com.ninonime.app.ui.screens.TrakteerCard
 import com.ninonime.app.ui.theme.Nn
-import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
 /**
- * Tab "Lainnya" Mode Baca (susunan seperti Ninokuu). Kartu profil (avatar + bingkai + rank), Akun, Level & Rank, data, Traktir,
- * dan halaman turunannya memakai komponen & halaman native NinoNime; layar Akun Mode Tonton tidak diubah.
- * Halaman turunan (Akun, Level & Rank, Backup, Tentang, …) dibuka lewat [AkunStore.page] seperti di Akun biasa.
+ * Tab "Lainnya" Mode Baca (susunan Ninokuu). Kartu profil (avatar + bingkai + rank), Akun, Level & Rank, dan Traktir memakai
+ * komponen native NinoNime; layar Akun Mode Tonton tidak diubah. Halaman turunan dibuka lewat [AkunStore.page]
+ * (nilai "k-…" = halaman Mode Baca di KomikPages.kt; selain itu halaman Akun NinoNime), jadi bilah bawah tetap tersembunyi.
  */
 @Composable
 fun KomikMore(onAdmin: () -> Unit, onKeypass: () -> Unit) {
     val page = AkunStore.page
     val scroll = rememberScrollState()
-    if (page != null) AkunPage(page, onKeypass) else MoreHome(onAdmin, scroll)
+    when {
+        page == null -> MoreHome(onAdmin, scroll)
+        page.startsWith("k-") -> KomikSubPage(page) { AkunStore.page = null }
+        else -> AkunPage(page, onKeypass)
+    }
 }
 
 @Composable
 private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.ScrollState) {
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val openTab = LocalOpenTab.current
     var askOut by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { Wallet.refresh() } }
+    var askCache by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { Wallet.refresh() }; runCatching { Exp.refresh() } }
     val lvi = Level.of(Account.profile?.exp ?: 0, Account.profile?.role.orEmpty())
+    val streak = Exp.daily?.streak ?: 0
+    val notifOn = remember { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    var cacheMb by remember { mutableStateOf(cacheBytes(ctx) / 1_048_576.0) }
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Lainnya", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
         ProfileCard { openTab("profile/me") }
         MoreSection("Akun")
-        Group {
-            MoreRow("user", "Akun", "Foto profil · nama tampilan · email · password") { AkunStore.page = "akun" }
-        }
+        Group { MoreRow("user", "Akun", "Foto profil · nama tampilan · email · password") { AkunStore.page = "akun" } }
         if (Account.isAdmin) {
             MoreSection("Developer")
             Group { MoreRow("shield", "Panel developer", "Moderasi, pengumuman, statistik", onClick = onAdmin) }
@@ -91,39 +98,58 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         val dlSub = when {
             dl != null -> "Mengunduh ${dl.title} · ${(dl.percent * 100).toInt()}%"
             KomikDownloads.doneNote != null -> KomikDownloads.doneNote.orEmpty()
-            else -> "${KomikDownloads.saved.size} file tersimpan · ${"%.1f".format(KomikDownloads.savedMb)} MB"
+            else -> "${KomikDownloads.saved.size} file tersimpan"
         }
         Group {
-            MoreRow("star", "Level & Rank", "${lvi.rank} · Lv ${lvi.lv}") { AkunStore.page = "level" }
+            MoreRow("star", "Level & Rank", "${lvi.rank} · Lv ${lvi.lv}" + if (streak > 0) " · 🔥 $streak hari" else "") { AkunStore.page = "level" }
             Divider()
-            MoreRow("cal", "Rekap bacaan", "Mingguan · bulanan · bagikan sebagai gambar") { NnToast.show("Rekap bacaan hadir di tahap berikutnya.") }
+            MoreRow("chart", "Rekap bacaan", "7 & 30 hari · bagikan sebagai gambar") { AkunStore.page = "k-recap" }
             Divider()
-            MoreRow("down", "Unduhan", dlSub) { KomikFavState.sub = "unduhan"; openTab("k-favorit") }
+            MoreRow("download", "Unduhan", dlSub) { KomikFavState.sub = "unduhan"; openTab("k-favorit") }
             Divider()
             MoreRow("clock", "Riwayat baca", "Judul yang pernah kamu baca") { KomikFavState.sub = "riwayat"; openTab("k-favorit") }
             Divider()
-            MoreRow("filter", "Pengaturan", "Pembaca, tampilan, notifikasi chapter") { NnToast.show("Pengaturan baca hadir di tahap berikutnya.") }
+            MoreRow("sliders", "Pengaturan", "Mode baca · gulir otomatis · tampilan layar · efek avatar") { AkunStore.page = "k-settings" }
         }
-        DataSection()
+        MoreSection("Data & penyimpanan")
+        Group {
+            MoreRow("cloud", "Backup data offline", "Simpan koleksi, riwayat, dan pengaturan ke file") { AkunStore.page = "k-backup" }
+            Divider()
+            MoreRow("refresh", "Pulihkan data", "Dari file backup") { AkunStore.page = "k-restore" }
+            Divider()
+            MoreRow("import", "Impor dari aplikasi lain", "Koleksi & riwayat dari backup BacaKomik") { AkunStore.page = "k-import" }
+            Divider()
+            MoreRow("trash", "Bersihkan cache", (if (cacheMb < 0.05) "Cache kosong" else "±${"%.0f".format(cacheMb)} MB di HP") + " · gambar sampul & halaman") { cacheMb = cacheBytes(ctx) / 1_048_576.0; askCache = true }
+        }
         MoreSection("Traktir Ninokuu")
-        TrakteerCard()
+        TrakteerCard(app = "Ninokuu")
         MoreSection("Dukungan")
         Group {
-            MoreRow("info", "Tentang aplikasi", "Versi ${BuildConfig.VERSION_NAME} · periksa pembaruan") { AkunStore.page = "about" }
+            MoreRow("bell", "Notifikasi HP", if (notifOn) "Aktif · HP terdaftar · ketuk untuk kirim tes" else "Mati · ketuk untuk mengaktifkan") {
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
             Divider()
-            MoreRow("shield", "Kebijakan privasi", "") { AkunStore.page = "privacy" }
+            MoreRow("bug", "Lapor bug & saran", "Lewat server Discord Ninokuu") { NnToast.show("Server Discord Ninokuu sedang disiapkan") }
             Divider()
-            MoreRow("doc", "Ketentuan pengguna", "") { AkunStore.page = "terms" }
+            MoreRow("sparkle", "Yang baru di versi ini", "Fitur baru & panduan bergambar") { NnToast.show("Catatan versi Mode Baca hadir saat dirilis.") }
+            Divider()
+            MoreRow("info", "Tentang aplikasi", "Versi ${BuildConfig.VERSION_NAME} · cek pembaruan") { AkunStore.page = "k-about" }
+            Divider()
+            MoreRow("shield", "Kebijakan privasi", "") { AkunStore.page = "k-privacy" }
+            Divider()
+            MoreRow("doc", "Ketentuan pengguna", "") { AkunStore.page = "k-terms" }
         }
-        MoreSection("Sesi")
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).clickable { askOut = true }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(NnIcons.get("out", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
-            Text("Keluar", style = MaterialTheme.typography.titleSmall, color = Nn.RedT)
+        Spacer(Modifier.height(12.dp))
+        Group {
+            Row(
+                Modifier.fillMaxWidth().clickable { askOut = true }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(KomikIcons.get("out"), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
+                Text("Keluar", style = MaterialTheme.typography.titleSmall, color = Nn.RedT)
+            }
         }
-        Text("NinoNime versi ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), textAlign = TextAlign.Center)
+        Text("Ninokuu di NinoNime · versi ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 22.dp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(130.dp))
     }
     if (askOut) NnAlert(
@@ -132,32 +158,44 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         dismissButton = { NnTextButton({ askOut = false }) { Text("Batal") } },
         confirmButton = { NnTextButton({ askOut = false; scope.launch { AkunStore.page = null; Push.unregister(); Account.signOut(); NnToast.show("Kamu sudah keluar") } }) { Text("Keluar") } },
     )
+    if (askCache) NnAlert(
+        onDismissRequest = { askCache = false }, containerColor = Nn.S2,
+        title = { Text("Bersihkan cache?", style = MaterialTheme.typography.titleMedium) },
+        text = { Text("±${"%.0f".format(cacheMb)} MB gambar sampul & halaman dihapus dari HP. Koleksi, riwayat & login tetap aman.") },
+        dismissButton = { NnTextButton({ askCache = false }) { Text("Batal") } },
+        confirmButton = { NnTextButton({ askCache = false; scope.launch { clearImageCache(ctx); cacheMb = 0.0; NnToast.show("Cache dibersihkan") } }) { Text("Bersihkan") } },
+    )
+}
+
+private fun cacheBytes(ctx: android.content.Context): Long = coil.Coil.imageLoader(ctx).diskCache?.size ?: 0L
+private suspend fun clearImageCache(ctx: android.content.Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val l = coil.Coil.imageLoader(ctx); l.memoryCache?.clear(); l.diskCache?.clear()
 }
 
 @Composable
-private fun MoreSection(t: String) {
+internal fun MoreSection(t: String) {
     Text(t.uppercase(), style = MaterialTheme.typography.labelSmall, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), letterSpacing = 1.2.sp)
 }
 
 @Composable
-private fun Group(content: @Composable () -> Unit) {
+internal fun Group(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) { content() }
 }
 
 @Composable
-private fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line)) }
+internal fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line)) }
 
 @Composable
-private fun MoreRow(icon: String, title: String, sub: String, onClick: () -> Unit) {
+internal fun MoreRow(icon: String, title: String, sub: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(NnIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+        Icon(KomikIcons.get(icon), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
-        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+        Icon(KomikIcons.get("chev"), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
 }

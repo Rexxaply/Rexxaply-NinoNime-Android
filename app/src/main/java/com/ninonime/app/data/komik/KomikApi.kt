@@ -56,11 +56,11 @@ object KomikApi {
 
     private fun isDirect(src: String) = KOMIK_SOURCES.firstOrNull { it.id == src }?.viaPhone == true
 
-    suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24): KomikPageList {
-        if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit)
+    suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList()): KomikPageList {
+        if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit, genres)
         val o = call(buildJsonObject {
             put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
-            put("genres", JsonArray(emptyList())); put("sort", sort); put("page", page); put("limit", limit)
+            put("genres", JsonArray(genres.map { JsonPrimitive(it) })); put("sort", sort); put("page", page); put("limit", limit)
         })
         return KomikModels.parseBrowse(src, o)
     }
@@ -84,5 +84,37 @@ object KomikApi {
     suspend fun moreChapters(src: String, id: String, offset: Int): Pair<List<KomikChapter>, Int?> {
         val o = call(buildJsonObject { put("action", "more_chapters"); put("source", src); put("comic_id", id); put("offset", offset) })
         return KomikModels.parseMore(o)
+    }
+
+    // daftar genre per sumber: disimpan sehari di HP (jarang berubah; hemat egress)
+    private val fmem = HashMap<String, KomikFilterData>()
+    suspend fun filters(src: String): KomikFilterData {
+        fmem[src]?.let { return it }
+        val sp = Supa.prefs(); val k = "nk_flt_$src"
+        runCatching {
+            val c = parser.parseToJsonElement(sp.getString(k, null) ?: "").jsonObject
+            if (System.currentTimeMillis() - (c["at"] as JsonPrimitive).content.toLong() < 86_400_000) return KomikFilters.parse(c["d"]!!.jsonObject).also { fmem[src] = it }
+        }
+        val o = call(buildJsonObject { put("action", "filters"); put("source", src) })
+        val d = KomikFilters.parse(o)
+        fmem[src] = d
+        sp.edit().putString(k, buildJsonObject { put("at", System.currentTimeMillis()); put("d", o) }.toString()).apply()
+        return d
+    }
+
+    /** Bacaan terakhir (tabel history Ninokuu; hanya baca). */
+    data class LastRead(val src: String, val id: String, val title: String, val cover: String, val chapter: String, val page: Int)
+    suspend fun lastRead(): LastRead? {
+        val a = Supa.rest("history?select=source,comic_id,title,cover,chapter,page&order=read_at.desc&limit=1") as? JsonArray ?: return null
+        val o = a.firstOrNull() as? JsonObject ?: return null
+        val id = o["comic_id"].str(); if (id.isEmpty()) return null
+        return LastRead(o["source"].str(), id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["chapter"].str(), o["page"].str().toIntOrNull() ?: 1)
+    }
+
+    /** Waktu baca chapter (read_log Ninokuu; hanya baca) sejak [sinceIso], untuk Rekap bacaan. */
+    data class ReadLog(val src: String, val id: String, val at: String)
+    suspend fun readLog(sinceIso: String): List<ReadLog> {
+        val a = Supa.rest("read_log?select=source,comic_id,read_at&read_at=gte.$sinceIso&order=read_at.desc&limit=3000") as? JsonArray ?: return emptyList()
+        return a.mapNotNull { e -> (e as? JsonObject)?.let { ReadLog(it["source"].str(), it["comic_id"].str(), it["read_at"].str()) } }
     }
 }

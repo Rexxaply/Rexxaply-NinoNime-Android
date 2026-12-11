@@ -21,7 +21,7 @@ data class KomikChapter(val id: String, val ch: String, val title: String, val a
 data class KomikDetail(
     val src: String, val id: String, val title: String, val cover: String, val desc: String, val status: String,
     val tags: List<String>, val author: String, val score: String, val views: String, val url: String,
-    val chapters: List<KomikChapter>, val moreOffset: Int?,
+    val chapters: List<KomikChapter>, val moreOffset: Int?, val type: String = "", val publisher: String = "",
 )
 
 /** Galat dari server/sumber. [blocked] = sumber menolak server (Cloudflare) → coba lewat jaringan HP. */
@@ -66,6 +66,8 @@ object KomikModels {
             src, id, m["title"].str(), KomikImg.direct(m["cover"].str()), m["desc"].str(), m["status"].str(), tags,
             m["author"].str(), m["score"].str(), m["views"].str(), m["url"].str(),
             parseChapters(o["chapters"].arr()), o["more"].obj()?.get("offset").str().toIntOrNull(),
+            type = m["type"].str().ifEmpty { tags.firstOrNull { it.lowercase() in KomikFilters.TYPES }.orEmpty() }.lowercase(),
+            publisher = m["publisher"].str(),
         )
     }
 
@@ -130,4 +132,43 @@ object KomikTime {
 
     /** "BARU" bila chapter dirilis dalam 7 hari terakhir. */
     fun isNew(iso: String, nowMs: Long): Boolean = epochMs(iso)?.let { nowMs - it in 0..7L * 24 * 3_600_000 } ?: false
+}
+
+/** Satu genre dari penyedia (id dipakai saat browse, name untuk tampilan). */
+data class KomikGenre(val id: String, val name: String)
+data class KomikFilterData(val genres: List<KomikGenre>, val status: List<String>, val maxGenres: Int)
+
+/** Pengelompokan genre seperti filters.js Ninokuu: Genre / Demografis / Tema / Konten (label format disembunyikan). */
+object KomikFilters {
+    val TYPES = setOf("manga", "manhwa", "manhua")
+    private fun norm(n: String) = n.lowercase().replace(Regex("[-_]"), " ").replace(Regex("\\s+"), " ").trim()
+    private val DEMO = setOf("shounen", "shonen", "shoujo", "shojo", "seinen", "josei", "kodomo")
+    private val KONTEN = setOf("ecchi", "gore", "sexual violence", "smut", "mature", "adult", "hentai", "violence", "shotacon", "lolicon", "trauma", "yaoi", "yuri", "shounen ai", "shoujo ai", "doujinshi")
+    private val TEMA = setOf("fantasy", "dark fantasy", "isekai", "harem", "reverse harem", "reincarnation", "regression", "mc rebirth", "time travel", "magic", "magical girls",
+        "martial art", "martial arts", "murim", "wuxia", "xianxia", "xuanhuan", "cultivation", "system", "game", "video games", "survival", "apocalypse", "post apocalyptic",
+        "monster", "monsters", "monster girls", "demon", "demons", "ghosts", "vampire", "zombies", "villainess", "revenge", "military", "police", "medical", "cooking", "music",
+        "office workers", "academy", "school", "school life", "sport", "sports", "super power", "supernatural", "supranatural", "mecha", "gender bender", "genderswap",
+        "crossdressing", "beasts", "knight", "sword fight", "sword master", "swormanship", "blacksmith", "genius", "strategy", "slow life", "gyaru", "fight")
+    private val HIDE = setOf("comic", "manga", "manhwa", "manhua", "webtoon", "webtoons", "web comic", "long strip", "mangatoon", "latest", "dra", "shoujo(g)", "entertainment")
+
+    /** Kunci grup: "genre", "demo", "tema", "konten". */
+    fun group(list: List<KomikGenre>): Map<String, List<KomikGenre>> {
+        val g = linkedMapOf("genre" to mutableListOf<KomikGenre>(), "demo" to mutableListOf(), "tema" to mutableListOf(), "konten" to mutableListOf())
+        for (x in list) {
+            val n = norm(x.name)
+            if (n in HIDE) continue
+            g.getValue(when (n) { in DEMO -> "demo"; in KONTEN -> "konten"; in TEMA -> "tema"; else -> "genre" }) += x
+        }
+        return g
+    }
+
+    fun parse(o: JsonObject): KomikFilterData {
+        KomikModels.checkError(o)
+        val genres = o["genres"].arr().mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val id = x["id"].str(); if (id.isEmpty()) null else KomikGenre(id, x["name"].str().ifEmpty { id })
+        }
+        val st = o["status"].arr().map { it.str() }.filter { it.isNotEmpty() }.ifEmpty { listOf("ongoing", "completed") }
+        return KomikFilterData(genres, st, o["maxGenres"].str().toIntOrNull() ?: 10)
+    }
 }
