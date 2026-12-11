@@ -6,7 +6,7 @@
 //        CATATAN: aplikasi harus berlangganan topic ini (Push.kt, seperti ninonime_updates) dan menampilkan data.kind == "promo" — tahap UI/aplikasi berikutnya.
 //
 // Deploy:  supabase functions deploy promo-broadcast          (verifikasi JWT gerbang TETAP aktif)
-// Rahasia: supabase secrets set FCM_SERVICE_ACCOUNT_JSON="$(cat service-account.json)"     (akun layanan Firebase yang sama dengan CI; jangan di repo)
+// Rahasia: FCM_SERVICE_ACCOUNT_JSON (atau nama lama FCM_SERVICE_ACCOUNT yang sudah ada di proyek) = seluruh isi JSON akun layanan Firebase; jangan di repo.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { accessToken, parseServiceAccount, sendToTopic } from "./fcm.ts";
 import { blocker, buildData, parseRequest, topics, type PromoRow } from "./rules.ts";
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   const pr = parseRequest(body);
   if (!pr.ok) return json({ ok: false, error: pr.error }, 400);
 
-  const sa = parseServiceAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
+  const sa = parseServiceAccount(Deno.env.get("FCM_SERVICE_ACCOUNT_JSON") ?? Deno.env.get("FCM_SERVICE_ACCOUNT"));
   if (!sa) return json({ ok: false, error: "Akun layanan FCM di server belum diatur." }, 500);
   const list = topics(Deno.env.get("FCM_PROMO_TOPICS"));
   if (list.length === 0) return json({ ok: false, error: "Topic FCM tidak valid." }, 500);
