@@ -152,7 +152,7 @@ internal fun StatTile(icon: String, tint: Color, value: String, label: String, m
 internal fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
+            if (icon.startsWith("stat:")) StatIcon(icon.removePrefix("stat:"), 18.dp) else Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
             Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1, softWrap = false)
@@ -319,10 +319,11 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
                         .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    // nameplate jadi latar kartu; isi 2x2 dan lebarnya dikurangi ruang ilustrasi (per nameplate) supaya tidak tertutup
-                    eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
-                    val npReserve = eqp.nameplate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-                    StatGrid(lvi.lv, me.exp, me.role, Nn.Gold, streak, days, eqp.nameplate != null, Modifier.fillMaxWidth(1f - npReserve))
+                    // nameplate tampil utuh sebagai pita di atas kartu (rasio asli, tidak terpotong); angka statistik tetap 4 kolom di bawahnya
+                    Column(Modifier.fillMaxWidth()) {
+                        eqp.nameplate?.let { NameplateStrip(it, lvi.lv, me.exp, me.role) }
+                        StatGrid(lvi.lv, me.exp, Nn.Gold, streak, Modifier.fillMaxWidth())
+                    }
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {

@@ -254,53 +254,41 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
 internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, days: Long? = null, animated: Boolean = true, modifier: Modifier = Modifier, role: String = "user") {
     val shape = RoundedCornerShape(18.dp)
     Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
-        // warna tema tetap jadi dasar; nameplate transparan ditumpuk di atasnya (bukan menggantikannya)
+        // warna tema jadi dasar; ada nameplate → pita nameplate utuh di atas, angka statistik tetap 4 kolom di bawahnya
         if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
-        if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
-        // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
-        val reserve = if (nameplate != null) rememberNameplateInfo(nameplate.staticUrl).reserve else 0f
-        StatGrid(lv, exp, role, theme?.accent ?: Nn.Gold, streak, days, nameplate != null, Modifier.fillMaxWidth(1f - reserve))
+        Column(Modifier.fillMaxWidth()) {
+            if (nameplate != null) NameplateStrip(nameplate, lv, exp, role, animated = animated)
+            StatGrid(lv, exp, theme?.accent ?: Nn.Gold, streak, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: 3 kolom sejajar (Level, EXP, Streak) dengan ikon berwarna. */
+@Composable
+internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, modifier: Modifier = Modifier) {
+    Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        StatCell("stat:level", accent, "$lv", "LEVEL", Modifier.weight(1f))
+        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+        StatCell("stat:exp", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.4f))
+        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+        StatCell("stat:streak", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
     }
 }
 
 /**
- * Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: dengan nameplate: 2x2 (Level + rank, Total EXP, Streak, Umur akun); tanpa nameplate: 4 kolom sejajar seperti semula. Tanpa bar EXP.
- * Lebar dibatasi pemanggil (dikurangi ruang ilustrasi nameplate) sehingga tidak ada yang tertutup.
+ * Pita nameplate di atas kartu statistik: tampil utuh dengan rasio aslinya (448:84), jadi tidak ada bagian yang dibesarkan atau terpotong.
+ * Teks level + rank di kiri; lebarnya dikurangi ruang ilustrasi nameplate sehingga tidak menimpanya.
  */
 @Composable
-internal fun StatGrid(lv: Int, exp: Long, role: String, accent: Color, streak: Int?, days: Long?, withPlate: Boolean, modifier: Modifier = Modifier) {
-    if (!withPlate) {
-        // tanpa nameplate: susunan semula, 4 kolom sejajar
-        Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatCell("star", accent, "$lv", "LEVEL", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-            StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
-            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-            StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-            StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
-        }
-        return
-    }
-    // dengan nameplate: 2x2 di sisi kiri supaya ilustrasi di kanan tidak tertutup
+internal fun NameplateStrip(plate: CosmeticItem, lv: Int, exp: Long, role: String, modifier: Modifier = Modifier, animated: Boolean = true) {
     val info = remember(exp, role) { Level.of(exp, role) }
-    @Composable fun Tile(icon: String, tint: Color, value: String, label: String, labelColor: Color, m: Modifier) {
-        Column(m, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(15.dp))
-                Text(value, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-            }
-            Text(label, color = labelColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
-    }
-    Column(modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("star", accent, "Lv $lv", info.rank.uppercase(), info.color, Modifier.weight(1f))
-            Tile("sparkle", Color(0xFFA78BFA), fmtExp(exp), "TOTAL EXP", Nn.Soft, Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("flame", Color(0xFFFF8A3D), if (streak != null) "$streak hari" else "—", "STREAK", Nn.Soft, Modifier.weight(1f))
-            Tile("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "UMUR AKUN", Nn.Soft, Modifier.weight(1f))
+    val reserve = rememberNameplateInfo(plate.staticUrl).reserve
+    Box(modifier.fillMaxWidth().aspectRatio(448f / 84f)) {
+        NameplateBg(plate, Modifier.matchParentSize(), animated)
+        Row(Modifier.fillMaxWidth(1f - reserve).fillMaxHeight().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatIcon("level", 18.dp)
+            Text("Lv $lv", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Text(info.rank.uppercase(), color = info.color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }
