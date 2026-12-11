@@ -24,6 +24,8 @@ object KomikIcons {
         "phone" to listOf("M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z", "M11 18h2"),
         "circle" to listOf("M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0"),
         "sortDown" to listOf("M7 4v16", "m3 16 4 4 4-4", "M14 6h7M14 11h5M14 16h3"),
+        "funnel" to listOf("M3 6h18", "M7 12h10", "M10 18h4"),
+        "swap" to listOf("M7 4 3 8l4 4", "M3 8h13", "m17 20 4-4-4-4", "M21 16H8"),
         "sortUp" to listOf("M7 20V4", "m3 8 4-4 4 4", "M14 6h3M14 11h5M14 16h7"),
     )
     private val cache = HashMap<String, ImageVector>()

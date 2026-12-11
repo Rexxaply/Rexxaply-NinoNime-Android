@@ -38,23 +38,26 @@ class KomikListState {
     var hasNext by mutableStateOf(false); private set
     private var page = 0
     private var job: Job? = null
+    private var gen = 0         // naik tiap reset: hasil permintaan lama (filter/sumber sebelumnya) tidak boleh menimpa yang baru
 
-    fun reset() { job?.cancel(); items = emptyList(); page = 0; hasNext = false; error = null; loading = false }
+    fun reset() { gen++; job?.cancel(); items = emptyList(); page = 0; hasNext = false; error = null; loading = false }
 
     fun more(scope: kotlinx.coroutines.CoroutineScope, load: suspend (Int) -> com.ninonime.app.data.komik.KomikPageList) {
         if (loading || (page > 0 && !hasNext)) return
         loading = true; error = null
         val next = page + 1
+        val g = gen
         job = scope.launch {
             try {
                 val r = load(next)
+                if (g != gen) return@launch
                 val seen = items.mapTo(HashSet()) { it.src + "|" + it.id }
                 items = items + r.items.filter { seen.add(it.src + "|" + it.id) }
                 hasNext = r.hasNext; page = next
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
-            } catch (e: KomikError) { error = e.message
-            } catch (e: Exception) { error = "Gagal memuat komik." }
-            loading = false
+            } catch (e: KomikError) { if (g == gen) error = e.message
+            } catch (e: Exception) { if (g == gen) error = "Gagal memuat komik." }
+            if (g == gen) loading = false
         }
     }
 }

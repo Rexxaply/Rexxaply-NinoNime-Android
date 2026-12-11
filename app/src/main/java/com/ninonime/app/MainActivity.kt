@@ -257,7 +257,6 @@ fun App() {
     // Mode Tonton/Baca dimuat per akun (Mode Baca hanya aktif bila gerbang KomikConfig terbuka; selain itu selalu Tonton)
     remember(session.userId) { AppMode.load() }
     val readMode = AppMode.read
-    val barTabs = if (readMode) Tab.READ else Tab.WATCH
     val homeTab = if (readMode) Tab.KHome else Tab.Home
     // online realtime (Supabase Realtime Presence): selagi aplikasi terlihat dan sudah masuk akun, seperti Ninokuu; ke latar → untrack + soket ditutup
     val presenceOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -268,6 +267,10 @@ fun App() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
+    // rute tab komik (k-*) selalu berarti Mode Baca: bilah bawah mengikuti rute aktif, jadi isi & tab tidak pernah tidak sinkron
+    val routeRead = route?.startsWith("k-") == true
+    val barRead = readMode || (routeRead && KomikConfig.open)
+    val barTabs = if (barRead) Tab.READ else Tab.WATCH
     val inDetail = isInner(route)     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
@@ -313,6 +316,8 @@ fun App() {
     // mode berganti → ke Beranda mode itu (halaman dalam mode lama ikut ditutup; posisi tab tiap mode diingat)
     var lastRead by remember { mutableStateOf(readMode) }
     LaunchedEffect(readMode) { if (readMode != lastRead) { lastRead = readMode; goTab(nav, homeTab) } }
+    // sedang di layar komik tapi mode tersimpan masih Tonton (mis. state tertinggal) → samakan tanpa memindahkan layar
+    LaunchedEffect(routeRead) { if (routeRead && KomikConfig.open && !AppMode.read) { lastRead = true; AppMode.ensureRead() } }
     // gerbang tertutup: rute komik tidak pernah boleh terbuka (mis. sisa rute dari tautan/pemulihan state) → Beranda Tonton
     LaunchedEffect(route) { if (!KomikGate.routeAllowed(route, KomikConfig.open)) goTab(nav, Tab.Home) }
     var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
@@ -527,12 +532,13 @@ fun App() {
         if (side != null && barHide < 1f) SideRail(
             current = tab, onSelect = { goTab(nav, it) }, left = side == NavPos.LEFT,
             modifier = Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide, tabs = barTabs,
+            collapsed = navMin.value && !barRead, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide, tabs = barTabs,
         )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (side == null && barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
+            // Mode Baca: bilah tetap utuh saat digulir / memuat (tidak mengecil jadi 1 tombol)
+            collapsed = navMin.value && !barRead, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
             tabs = barTabs,
         )
         }

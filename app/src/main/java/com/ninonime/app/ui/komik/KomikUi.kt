@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -193,20 +195,30 @@ fun KomikHeader(title: String? = null) {
     }
 }
 
-/** Tombol beralih mode, di kiri tombol Chat. Dua baris: "Beralih ke" / tujuan. Gerbang tertutup → "Segera hadir" (emas). */
+/**
+ * Tombol beralih mode, di kiri tombol Chat: kotak ikon 42dp seragam dengan Chat & Lonceng, berisi logo mini aplikasi tujuan
+ * dan lencana panah-tukar emas kecil di pojok. Gerbang tertutup (build main) → titik emas + dialog "Segera hadir".
+ */
 @Composable
 fun SwitchModeButton(toRead: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     val soon = toRead && !com.ninonime.app.data.komik.KomikConfig.open
-    Row(
-        modifier.height(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { AppMode.requestSwitch() }.padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    Box(
+        modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { AppMode.requestSwitch() }
+            .semantics { contentDescription = if (soon) "Ninokuu segera hadir" else "Beralih ke " + if (toRead) "Ninokuu" else "NinoNime" },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Gold, modifier = Modifier.size(16.dp))
-        Column(verticalArrangement = Arrangement.Center) {
-            Text(if (soon) "Segera hadir" else "Beralih ke", color = if (soon) Nn.Gold else Nn.Mu, fontSize = 9.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(if (toRead) "Ninokuu" else "NinoNime", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(if (toRead) com.ninonime.app.R.drawable.nk_logo else com.ninonime.app.R.drawable.nn_icon), null,
+            modifier = Modifier.size(if (toRead) 26.dp else 24.dp).clip(RoundedCornerShape(7.dp)),
+        )
+        // lencana tukar (emas) di pojok kanan bawah
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(13.dp).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFFE9A3), Nn.Gold))).border(1.dp, Nn.S1, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(KomikIcons.get("swap", 3f), null, tint = Color(0xFF2A1600), modifier = Modifier.size(8.dp)) }
+        if (soon) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(7.dp).clip(CircleShape).background(Nn.Gold))
     }
 }
 

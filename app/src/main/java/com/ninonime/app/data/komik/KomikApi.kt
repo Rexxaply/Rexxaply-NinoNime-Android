@@ -56,13 +56,27 @@ object KomikApi {
 
     private fun isDirect(src: String) = KOMIK_SOURCES.firstOrNull { it.id == src }?.viaPhone == true
 
+    // Komiku: server sering ditolak Cloudflare → 30 menit ke depan diambil lewat jaringan HP (seperti Ninokuu APK)
+    @Volatile private var komikuViaPhone = 0L
+    private fun komikuPhone(src: String) = src == "komiku" && System.currentTimeMillis() < komikuViaPhone
+    private suspend fun <T> komikuFallback(src: String, server: suspend () -> T, phone: suspend () -> T): T {
+        if (komikuPhone(src)) return phone()
+        return try { server() } catch (e: KomikError) {
+            if (src != "komiku" || !e.blocked) throw e
+            komikuViaPhone = System.currentTimeMillis() + 30 * 60_000L
+            phone()
+        }
+    }
+
     suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList()): KomikPageList {
         if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit, genres)
-        val o = call(buildJsonObject {
-            put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
-            put("genres", JsonArray(genres.map { JsonPrimitive(it) })); put("sort", sort); put("page", page); put("limit", limit)
-        })
-        return KomikModels.parseBrowse(src, o)
+        return komikuFallback(src, {
+            val o = call(buildJsonObject {
+                put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
+                put("genres", JsonArray(genres.map { JsonPrimitive(it) })); put("sort", sort); put("page", page); put("limit", limit)
+            })
+            KomikModels.parseBrowse(src, o)
+        }, { KomikuDirect.browse(q, type, status, sort, page, limit, genres) })
     }
 
     // cache detail 5 menit (halaman Unduh membuka detail yang sama; hemat egress Supabase)
@@ -71,10 +85,10 @@ object KomikApi {
     suspend fun detail(src: String, id: String): KomikDetail {
         val k = "$src|$id"
         dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
-        val d = if (isDirect(src)) KomikDirect.detail(id) else {
+        val d = if (isDirect(src)) KomikDirect.detail(id) else komikuFallback(src, {
             val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })
             KomikModels.parseDetail(src, id, o)
-        }
+        }, { KomikuDirect.detail(id) })
         if (dcache.size > 30) dcache.clear()
         dcache[k] = System.currentTimeMillis() to d
         return d

@@ -47,4 +47,11 @@ object AppMode {
     }
 
     fun finish() { switchingTo = null }
+
+    /** Menyamakan mode ke Baca tanpa splash (layar komik sudah terbuka, tapi pilihan tersimpan tertinggal). */
+    fun ensureRead() {
+        if (!KomikConfig.open || wantRead) return
+        wantRead = true
+        Supa.prefs().edit().putString(key(), "read").apply()
+    }
 }

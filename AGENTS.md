@@ -32,7 +32,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Build `dev` (`BuildConfig.DEV`): Mode Baca penuh. Build `main` dengan `RELEASED=false`: tombol "Beralih ke Ninokuu" hanya memunculkan dialog "Segera hadir" (tanpa splash, tanpa layar komik),
   `AppMode` dipaksa Tonton, dan rute `k-*` diblokir (dialihkan ke Beranda Tonton). Logikanya murni di `KomikGate` (uji: `KomikGateTest`).
 - Sebelum "update" (→ `main`): pastikan `RELEASED` masih `false`.
-- Data komik lewat Edge Function `ninokuu-api` (global; Komiku/Kiryuu/BacaKomik) dan jaringan HP untuk Shinigami; gambar langsung dari situs asal (tidak lewat Supabase).
+- Data komik lewat Edge Function `ninokuu-api` (global; Komiku/Kiryuu/BacaKomik) dan jaringan HP untuk Shinigami; Komiku pindah ke jaringan HP (`KomikuDirect`) selama 30 menit bila server ditolak Cloudflare. Gambar langsung dari situs asal (tidak lewat Supabase).
 
 ## Build
 - Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.

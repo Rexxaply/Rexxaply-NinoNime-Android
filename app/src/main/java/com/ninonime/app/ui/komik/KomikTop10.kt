@@ -112,9 +112,14 @@ private fun TopCard(page: Int, rank: Int, it: KomikItem, cw: Dp, dist: () -> Flo
     Box(
         Modifier.width(cw).padding(top = 34.dp, bottom = 26.dp)
             .graphicsLayer {
-                val m = kotlin.math.min(1f, abs(dist()))
+                val d = dist().coerceIn(-1.6f, 1.6f)
+                val m = kotlin.math.min(1f, abs(d))
                 val sc = 1f - m * 0.15f
-                scaleX = sc; scaleY = sc; alpha = 1f - m * 0.5f
+                scaleX = sc; scaleY = sc; alpha = 1f - m * 0.45f
+                // coverflow 3D: kartu samping sedikit berputar menghadap tengah (perspektif halus) dan agak turun
+                rotationY = -d * 14f
+                cameraDistance = 14f * density
+                translationY = m * 6.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0.6f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
@@ -128,7 +133,14 @@ private fun TopCard(page: Int, rank: Int, it: KomikItem, cw: Dp, dist: () -> Flo
                 }
                 .clip(shape).background(Nn.S1).border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
-            KomikCover(it.cover, it.src, it.title, Modifier.fillMaxSize())
+            // parallax: sampul diperbesar sedikit dan bergeser berlawanan arah geser (seperti carousel 10 Hot Anime)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val stepPx = constraints.maxWidth.toFloat()
+                KomikCover(it.cover, it.src, it.title, Modifier.fillMaxSize().graphicsLayer {
+                    translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
+                    scaleX = 1.18f; scaleY = 1.18f
+                })
+            }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E))))
             Box(
                 Modifier.align(Alignment.TopStart).padding(10.dp).size(30.dp).clip(RoundedCornerShape(9.dp))

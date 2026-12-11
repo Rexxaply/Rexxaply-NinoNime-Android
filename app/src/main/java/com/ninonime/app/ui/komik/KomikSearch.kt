@@ -2,7 +2,9 @@ package com.ninonime.app.ui.komik
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,7 +117,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                     )
                     if (q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { q = ""; applied = "" })
                 }
-                KomikIconBtn("filter", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
+                KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
             SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear() } }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +148,13 @@ private fun FilterSheet(onClose: () -> Unit) {
     val openGroups = remember { mutableStateListOf<String>() }
     LaunchedEffect(S.src, tick) {
         err = null
-        try { data = KomikApi.filters(S.src) } catch (e: KomikError) { err = if (e.blocked) "${srcName(S.src)} menolak server. Genre belum bisa dimuat." else e.message } catch (e: Exception) { err = "Daftar genre belum bisa dimuat." }
+        try {
+            val d = KomikApi.filters(S.src)
+            // pilihan yang tidak didukung sumber ini dibuang (seperti filters.js Ninokuu)
+            if (status.isNotEmpty() && status !in d.status) status = ""
+            picked.retainAll { id -> d.genres.any { it.id == id } }
+            data = d
+        } catch (e: KomikError) { err = if (e.blocked) "${srcName(S.src)} menolak server. Genre belum bisa dimuat." else e.message } catch (e: Exception) { err = "Daftar genre belum bisa dimuat." }
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val maxH = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
@@ -166,7 +174,8 @@ private fun FilterSheet(onClose: () -> Unit) {
                 FilterHead("Tipe komik", "Asal komik")
                 Segmented(TYPES, type) { type = it }
                 FilterHead("Status", "Masih berjalan atau sudah tamat")
-                val sts = listOf("") + (data?.status ?: listOf("ongoing", "completed")).let { if ("hiatus" !in it) it + "hiatus" else it }
+                // hanya status yang benar-benar didukung sumber (mis. Komiku tanpa Hiatus)
+                val sts = listOf("") + (data?.status ?: listOf("ongoing", "completed"))
                 Segmented(sts.map { it to (STATUS_NAME[it] ?: typeName(it)) }, status) { status = it }
                 val d = data
                 when {
@@ -175,30 +184,32 @@ private fun FilterSheet(onClose: () -> Unit) {
                     else -> {
                         val g = KomikFilters.group(d.genres)
                         val full = picked.size >= d.maxGenres
+                        if (d.maxGenres < 10) LimitNote(srcName(S.src), d.maxGenres, picked.size)
                         listOf(Triple("genre", "Genre", "Romance, slice of life, komedi, dan lainnya"), Triple("demo", "Demografis", "Target pembaca: shounen, seinen, josei, dll."),
                             Triple("tema", "Tema", "Fantasy, isekai, harem, dan lainnya"), Triple("konten", "Konten", "Konten dewasa atau sensitif")).forEach { (k, title, sub) ->
                             val list = g[k].orEmpty(); if (list.isEmpty()) return@forEach
                             val n = list.count { it.id in picked }
                             FilterHead(title + if (n > 0) "  ($n)" else "", sub)
                             val open = k in openGroups
-                            val shown = if (open || list.size <= 9) list else list.take(9)
+                            // yang dipilih selalu terlihat walau grup diringkas
+                            val shown = if (open || list.size <= 12) list else { val sel = list.filter { it.id in picked }; sel + list.filter { it.id !in picked }.take((9 - sel.size).coerceAtLeast(0)) }
                             Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 shown.chunked(3).forEach { row ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { x ->
                                             val on = x.id in picked
-                                            GenreTile(x.name, on, enabled = on || !full, Modifier.weight(1f)) { if (on) picked.remove(x.id) else picked.add(x.id) }
+                                            GenreTile(niceName(x.name), on, enabled = on || !full, Modifier.weight(1f)) { if (on) picked.remove(x.id) else picked.add(x.id) }
                                         }
                                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
-                            if (list.size > 9) Text(
+                            if (list.size > 12) Text(
                                 if (open) "Ringkas ⌃" else "Lihat semua ${list.size} ⌄", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { if (open) openGroups.remove(k) else openGroups.add(k) }.padding(8.dp),
                             )
                         }
-                        if (full) Text("Maksimal ${d.maxGenres} genre sekaligus.", color = Nn.Gold, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp))
+                        if (full && d.maxGenres >= 10) Text("Maksimal ${d.maxGenres} genre sekaligus.", color = Nn.Gold, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp))
                     }
                 }
             }
@@ -225,14 +236,48 @@ private fun FilterHead(title: String, sub: String) {
     }
 }
 
+/** Label genre rapi: huruf awal tiap kata kapital ("dark fantasy" → "Dark Fantasy"); singkatan/angka dibiarkan. */
+private fun niceName(n: String): String = n.trim().split(Regex("\\s+")).joinToString(" ") { w -> if (w.any { it.isUpperCase() }) w else w.replaceFirstChar { it.uppercase() } }
+
+/** Banner batas genre (.flt-lim Ninokuu), mis. Komiku maksimal 2 genre/tag. */
+@Composable
+private fun LimitNote(src: String, max: Int, n: Int) {
+    val full = n >= max
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp).clip(shape)
+            .background(if (full) Color(0x1AE0242B) else Color(0x14F2B33D))
+            .border(1.dp, if (full) Color(0x66FF6B70) else Color(0x4DF2B33D), shape).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(NnIcons.get("info", 2f), null, tint = if (full) Nn.RedT else Nn.Gold, modifier = Modifier.size(16.dp))
+        Text(
+            if (full) androidx.compose.ui.text.AnnotatedString("Sudah $max dari $max genre/tag. Hapus salah satu untuk ganti.")
+            else androidx.compose.ui.text.buildAnnotatedString {
+                append("$src maksimal ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append("$max genre/tag"); pop()
+                append(" sekaligus · dipilih $n/$max")
+            },
+            color = if (full) Color(0xFFFFD3D5) else Color(0xFFE9DDBF), fontSize = 12.sp, lineHeight = 16.sp,
+        )
+    }
+}
+
+/** Tile genre gaya .ftile Ninokuu: permukaan gelap solid tanpa garis, aktif merah solid. */
 @Composable
 private fun GenreTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFE0242B) else Nn.S2, tween(150), label = "ftile")
     Box(
-        modifier.heightIn(min = 44.dp).clip(shape).background(if (on) Color(0x29E0242B) else Nn.S1).border(1.dp, if (on) Nn.Red else Nn.Line, shape)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
+        modifier.heightIn(min = 46.dp).clip(shape).background(bg)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.35f }
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name, color = if (on) Nn.RedT else if (enabled) Nn.Soft else Nn.Mu.copy(alpha = .45f), fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 3)
+        Text(
+            name, color = if (on) Color.White else Color(0xFFD5DAE3), fontSize = 12.5.sp, lineHeight = 15.sp,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, softWrap = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
