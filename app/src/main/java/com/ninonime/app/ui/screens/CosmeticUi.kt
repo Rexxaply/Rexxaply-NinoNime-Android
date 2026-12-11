@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -122,14 +123,51 @@ internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, ex
     }
 }
 
-/** Latar kartu stat dari nameplate (rasio ±4,8:1, mengisi penuh) + scrim gelap tipis agar teks stat & label rank tetap tajam. */
+private val tintCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+/** Warna dominan nameplate (rata-rata piksel berbobot alpha dari static_url kecil), di-cache per URL. Null = belum ada / terlalu sedikit gambar. */
+@Composable
+private fun rememberNameplateTint(url: String): Color? {
+    val ctx = LocalContext.current
+    val t by produceState<Color?>(tintCache[url]?.let { Color(it) }, url) {
+        if (value == null) value = runCatching {
+            val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(96, 18).allowHardware(false).build())
+            val bmp = ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching null
+            val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+            var sr = 0.0; var sg = 0.0; var sb = 0.0; var sw = 0.0
+            for (p in px) {
+                val a = (p ushr 24) / 255.0
+                if (a < .15) continue
+                sr += ((p shr 16) and 255) * a; sg += ((p shr 8) and 255) * a; sb += (p and 255) * a; sw += a
+            }
+            if (sw < 4) return@runCatching null
+            val col = android.graphics.Color.rgb((sr / sw).toInt(), (sg / sw).toInt(), (sb / sw).toInt())
+            tintCache[url] = col
+            Color(col)
+        }.getOrNull()
+    }
+    return t
+}
+
+/**
+ * Latar kartu stat dari nameplate (rasio ±4,8:1). Seperti Discord: warna latar otomatis mengikuti nameplate (dominan warna gambarnya,
+ * gelap di kiri tempat teks, makin terang ke kanan tempat ilustrasi), lalu gambar transparan ditumpuk di atasnya + scrim tipis.
+ */
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
-    Box(modifier) {
+    val tint = rememberNameplateTint(item.staticUrl)
+    val bg = remember(tint) {
+        tint?.let {
+            val hsv = FloatArray(3); android.graphics.Color.colorToHSV(it.toArgb(), hsv)
+            val s = (hsv[1] * 1.1f).coerceAtMost(1f)
+            Brush.horizontalGradient(listOf(Color.hsv(hsv[0], s * .8f, .13f), Color.hsv(hsv[0], s, .30f), Color.hsv(hsv[0], s, .48f)))
+        }
+    }
+    Box(if (bg != null) modifier.background(bg) else modifier) {
         // Fit (bukan Crop) + sedikit jarak di kanan: ilustrasi di sisi kanan nameplate tidak terpotong
         if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize().padding(end = 8.dp))
         else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize().padding(end = 8.dp), contentScale = ContentScale.Fit)
-        Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+        Box(Modifier.fillMaxSize().background(Color(0x1F000000)))
     }
 }
 
@@ -181,8 +219,9 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
 internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, days: Long? = null, animated: Boolean = true, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
     Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
+        // warna tema tetap jadi dasar; nameplate transparan ditumpuk di atasnya (bukan menggantikannya)
+        if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
-        else if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
