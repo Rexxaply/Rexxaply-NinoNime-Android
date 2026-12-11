@@ -77,7 +77,7 @@ import kotlinx.coroutines.delay
  * Cache memori sengaja dimatikan supaya drawable animasi tidak dibagi antar tampilan (disk cache Coil tetap, jadi tidak mengunduh ulang).
  */
 @Composable
-internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean = false, crop: Boolean = false, onEnd: (() -> Unit)? = null) {
+internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean = false, crop: Boolean = false, endCrop: Boolean = false, onEnd: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val d by produceState<Drawable?>(null, url) {
         value = runCatching {
@@ -87,12 +87,25 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
     }
     val end by rememberUpdatedState(onEnd)
     AndroidView(
-        factory = { c -> ImageView(c).apply { scaleType = if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER } },
+        factory = { c ->
+            ImageView(c).apply {
+                scaleType = if (endCrop) ImageView.ScaleType.MATRIX else if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                // endCrop: isi penuh (tanpa celah) lalu potong sisi KIRI saja, sisi kanan (tempat ilustrasi nameplate) tetap utuh
+                if (endCrop) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    val iv = v as ImageView; val dr = iv.drawable
+                    if (dr != null && dr.intrinsicWidth > 0 && dr.intrinsicHeight > 0 && iv.width > 0 && iv.height > 0) {
+                        val sc = maxOf(iv.width.toFloat() / dr.intrinsicWidth, iv.height.toFloat() / dr.intrinsicHeight)
+                        iv.imageMatrix = android.graphics.Matrix().apply { setScale(sc, sc); postTranslate(iv.width - dr.intrinsicWidth * sc, (iv.height - dr.intrinsicHeight * sc) / 2f) }
+                    }
+                }
+            }
+        },
         modifier = modifier,
         update = { v ->
             val dr = d
             if (v.drawable !== dr) {
                 v.setImageDrawable(dr)
+                if (endCrop) v.requestLayout()
                 if (dr != null && Build.VERSION.SDK_INT >= 28 && dr is AnimatedImageDrawable) {
                     dr.stop()
                     if (once) {
@@ -124,29 +137,42 @@ internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, ex
 }
 
 private val tintCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+private val reserveCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
-/** Warna dominan nameplate (rata-rata piksel berbobot alpha dari static_url kecil), di-cache per URL. Null = belum ada / terlalu sedikit gambar. */
+/** Hasil analisis gambar nameplate: warna dominan (null = terlalu sedikit gambar) dan porsi lebar kanan yang ditempati ilustrasi (0–.38). */
+internal class NpInfo(val tint: Color?, val reserve: Float)
+
+/** Warna dominan + lebar area ilustrasi nameplate (piksel berbobot alpha dari static_url kecil), di-cache per URL. */
 @Composable
-private fun rememberNameplateTint(url: String): Color? {
+internal fun rememberNameplateInfo(url: String): NpInfo {
     val ctx = LocalContext.current
-    val t by produceState<Color?>(tintCache[url]?.let { Color(it) }, url) {
-        if (value == null) value = runCatching {
+    val info by produceState(NpInfo(tintCache[url]?.let { Color(it) }, reserveCache[url] ?: 0f), url) {
+        if (!tintCache.containsKey(url) && !reserveCache.containsKey(url)) runCatching {
             val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(96, 18).allowHardware(false).build())
-            val bmp = ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching null
-            val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+            val bmp = ((r as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching
+            val w = bmp.width; val h = bmp.height
+            val px = IntArray(w * h).also { bmp.getPixels(it, 0, w, 0, 0, w, h) }
             var sr = 0.0; var sg = 0.0; var sb = 0.0; var sw = 0.0
-            for (p in px) {
+            var artStart = w
+            for (y in 0 until h) for (x in 0 until w) {
+                val p = px[y * w + x]
                 val a = (p ushr 24) / 255.0
                 if (a < .15) continue
                 sr += ((p shr 16) and 255) * a; sg += ((p shr 8) and 255) * a; sb += (p and 255) * a; sw += a
+                if (a > .6 && x < artStart) artStart = x
             }
-            if (sw < 4) return@runCatching null
-            val col = android.graphics.Color.rgb((sr / sw).toInt(), (sg / sw).toInt(), (sb / sw).toInt())
-            tintCache[url] = col
-            Color(col)
-        }.getOrNull()
+            // ilustrasi mulai di artStart/w; sisakan itu di kanan (maks 38% lebar agar angka tetap muat) + sedikit jarak
+            val reserve = if (artStart >= w) 0f else ((1f - artStart.toFloat() / w) * 1.15f + .03f).coerceIn(0f, .38f)
+            reserveCache[url] = reserve
+            if (sw >= 4) {
+                val col = android.graphics.Color.rgb((sr / sw).toInt(), (sg / sw).toInt(), (sb / sw).toInt())
+                tintCache[url] = col
+                value = NpInfo(Color(col), reserve)
+            } else value = NpInfo(null, reserve)
+            Unit
+        }
     }
-    return t
+    return info
 }
 
 /**
@@ -155,7 +181,7 @@ private fun rememberNameplateTint(url: String): Color? {
  */
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val auto = rememberNameplateTint(item.staticUrl)
+    val auto = rememberNameplateInfo(item.staticUrl).tint
     // warna dari admin (bila ada) menimpa warna otomatis dari gambar
     val manual by produceState<Color?>(null, item.id) {
         value = runCatching { Cosmetics.nameplateColors()[item.id]?.let { Color(android.graphics.Color.parseColor(it)) } }.getOrNull()
@@ -169,9 +195,9 @@ internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, anim
         }
     }
     Box(if (bg != null) modifier.background(bg) else modifier) {
-        // Fit (bukan Crop) + sedikit jarak di kanan: ilustrasi di sisi kanan nameplate tidak terpotong
-        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize().padding(end = 8.dp))
-        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize().padding(end = 8.dp), contentScale = ContentScale.Fit)
+        // isi penuh sampai ujung (tidak ada celah/sudut kotak), yang terpotong hanya sisi kiri; ilustrasi di kanan tetap utuh
+        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), endCrop = true)
+        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
         Box(Modifier.fillMaxSize().background(Color(0x1F000000)))
     }
 }
@@ -228,7 +254,8 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
         // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).padding(end = if (nameplate != null) 56.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        val reserve = if (nameplate != null) rememberNameplateInfo(nameplate.staticUrl).reserve else 0f
+        Row(Modifier.fillMaxWidth(1f - reserve).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
             StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
