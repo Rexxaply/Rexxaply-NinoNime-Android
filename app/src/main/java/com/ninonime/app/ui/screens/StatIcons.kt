@@ -36,6 +36,12 @@ private val STAT_ICONS: Map<String, List<StatLayer>> = mapOf(
         StatLayer("M10 5c.7 4.4 2.8 7.2 7.8 8.8-5 1.6-7.1 4.4-7.8 8.8-.7-4.4-2.8-7.2-7.8-8.8C7.2 12.2 9.3 9.4 10 5z", 0xFFC4B5FD, 0xFF7C3AED, diag = true),
         StatLayer("M19 2c.3 1.7 1 2.5 2.7 3-1.7.5-2.4 1.3-2.7 3-.3-1.7-1-2.5-2.7-3 1.7-.5 2.4-1.3 2.7-3z", 0xFFC4B5FD),
     ),
+    "join" to listOf(
+        StatLayer("M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", 0xFF5EEAD4, 0xFF059669),
+        StatLayer("M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3H3z", 0xFFFFFFFF, alpha = .32f),
+        StatLayer("M8 2.5v3M16 2.5v3", stroke = 0xFF065F46, sw = 2f),
+        StatLayer("M7.5 12.5h3v3h-3z M13.5 12.5h3v3h-3z", 0xFFFFFFFF, alpha = .85f),
+    ),
     "streak" to listOf(
         StatLayer("M12.5 2c.4 3.1 2.3 4.7 3.9 6.6C18.1 10.6 19 12.4 19 14.5a7 7 0 0 1-14 0c0-2.2 1-4 2.4-5.4.2 1.4.9 2.4 1.9 2.9C9 8.3 10.3 4.4 12.5 2z", 0xFFFF7A2F),
         StatLayer("M12 21a3.6 3.6 0 0 1-3.6-3.6c0-1.7 1.1-2.7 2-3.7.4.9 1 1.3 1.6 1.5.2-1.1.7-2 1.4-2.7.9 1 2.2 2.2 2.2 4.9A3.6 3.6 0 0 1 12 21z", 0xFFFFC857),

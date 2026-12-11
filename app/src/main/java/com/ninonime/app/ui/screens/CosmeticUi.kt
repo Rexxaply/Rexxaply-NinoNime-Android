@@ -258,20 +258,50 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
         Column(Modifier.fillMaxWidth()) {
             if (nameplate != null) NameplateStrip(nameplate, lv, exp, role, animated = animated)
-            StatGrid(lv, exp, theme?.accent ?: Nn.Gold, streak, Modifier.fillMaxWidth())
+            StatGrid(lv, exp, theme?.accent ?: Nn.Gold, streak, days, nameplate == null, Modifier.fillMaxWidth().plateFade(nameplate))
         }
     }
 }
 
-/** Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: 3 kolom sejajar (Level, EXP, Streak) dengan ikon berwarna. */
+/** Warna nameplate (manual dari admin bila ada, selain itu warna dominan gambarnya) untuk gradasi lembut di bagian bawah kartu stat. */
 @Composable
-internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, modifier: Modifier = Modifier) {
+internal fun nameplateTint(item: CosmeticItem?): Color? {
+    if (item == null) return null
+    val auto = rememberNameplateInfo(item.staticUrl).tint
+    val manual by produceState<Color?>(null, item.id) {
+        value = runCatching { Cosmetics.nameplateColors()[item.id]?.let { Color(android.graphics.Color.parseColor(it)) } }.getOrNull()
+    }
+    return manual ?: auto
+}
+
+/** Gradasi tipis dari warna nameplate di atas, memudar ke bawah; dipasang di bagian angka statistik di bawah pita. */
+@Composable
+internal fun Modifier.plateFade(item: CosmeticItem?): Modifier {
+    val t = nameplateTint(item) ?: return this
+    return background(Brush.verticalGradient(listOf(t.copy(alpha = .32f), t.copy(alpha = .06f))))
+}
+
+/** "12 Sep 2026" dari jumlah hari sejak bergabung. */
+private fun joinDateText(days: Long): String {
+    val d = java.time.LocalDate.now().minusDays(days)
+    val mon = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")[d.monthValue - 1]
+    return "${d.dayOfMonth} $mon ${d.year}"
+}
+
+/** Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: 4 kolom sejajar (Level, EXP, Streak, Hari bergabung + tanggalnya) dengan ikon berwarna. */
+@Composable
+internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, days: Long?, showLevel: Boolean, modifier: Modifier = Modifier) {
     Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatCell("stat:level", accent, "$lv", "LEVEL", Modifier.weight(1f))
-        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-        StatCell("stat:exp", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.4f))
-        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-        StatCell("stat:streak", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
+        // dengan nameplate, level sudah tampil di pitanya → kolom level dihilangkan dan sisanya bergeser
+        if (showLevel) {
+            StatCell("stat:level", accent, "$lv", "LEVEL", Modifier.weight(.85f))
+            Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+        }
+        StatCell("stat:exp", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
+        Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+        StatCell("stat:streak", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(.95f))
+        Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+        StatCell("stat:join", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI BERGABUNG", Modifier.weight(1.45f), sub = days?.let(::joinDateText))
     }
 }
 
@@ -282,13 +312,12 @@ internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, modifier:
 @Composable
 internal fun NameplateStrip(plate: CosmeticItem, lv: Int, exp: Long, role: String, modifier: Modifier = Modifier, animated: Boolean = true) {
     val info = remember(exp, role) { Level.of(exp, role) }
-    val reserve = rememberNameplateInfo(plate.staticUrl).reserve
     Box(modifier.fillMaxWidth().aspectRatio(448f / 84f)) {
         NameplateBg(plate, Modifier.matchParentSize(), animated)
-        Row(Modifier.fillMaxWidth(1f - reserve).fillMaxHeight().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxHeight().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatIcon("level", 18.dp)
             Text("Lv $lv", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-            Text(info.rank.uppercase(), color = info.color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(info.rank.uppercase(), color = info.color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false)
         }
     }
 }

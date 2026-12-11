@@ -149,13 +149,14 @@ internal fun StatTile(icon: String, tint: Color, value: String, label: String, m
 }
 
 @Composable
-internal fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
+internal fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier, sub: String? = null) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (icon.startsWith("stat:")) StatIcon(icon.removePrefix("stat:"), 18.dp) else Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
             Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
-        Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1, softWrap = false)
+        Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = if (sub != null) .6.sp else 1.4.sp, maxLines = 1, softWrap = false)
+        if (sub != null) Text(sub, color = Nn.Soft, fontSize = 10.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -322,7 +323,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     // nameplate tampil utuh sebagai pita di atas kartu (rasio asli, tidak terpotong); angka statistik tetap 4 kolom di bawahnya
                     Column(Modifier.fillMaxWidth()) {
                         eqp.nameplate?.let { NameplateStrip(it, lvi.lv, me.exp, me.role) }
-                        StatGrid(lvi.lv, me.exp, Nn.Gold, streak, Modifier.fillMaxWidth())
+                        StatGrid(lvi.lv, me.exp, Nn.Gold, streak, days, eqp.nameplate == null, Modifier.fillMaxWidth().plateFade(eqp.nameplate))
                     }
                 }
                 me.song?.let { ProfileMusicCard(it) }
