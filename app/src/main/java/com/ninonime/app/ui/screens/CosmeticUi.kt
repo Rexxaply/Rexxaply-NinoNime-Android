@@ -218,7 +218,7 @@ internal fun CosmeticSheet(
             Text("Ganti ${TYPE_TITLE[type].orEmpty()}", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             // ---- area Live Preview per jenis ----
             when (type) {
-                Cosmetics.FRAME -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Cosmetics.FRAME -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) { CosmeticAvatar(preview.name, preview.avatar, preview.oldFrame, preview.exp, preview.role, tryEq.frame, 88.dp) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Di chat & diskusi", color = Nn.Mu, fontSize = 11.sp)
@@ -232,7 +232,7 @@ internal fun CosmeticSheet(
                     }
                 }
                 Cosmetics.EFFECT -> ProfilePreviewCard(preview, tryEq)
-                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SkelRow()
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, preview.days)
@@ -259,18 +259,28 @@ internal fun CosmeticSheet(
             // ---- grid 3 kolom ----
             Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
                 if (catalog == null) Text("Memuat katalog…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
-                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("None", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    for (ci in items) Tile(Modifier.weight(1f), selected = sel?.id == ci.id, onClick = { sel = ci }, label = ci.name) {
-                        AsyncImage(ci.staticUrl, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
-                        if (ci.id !in owned) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
-                            Icon(NnIcons.get("lock", 2f), "Terkunci", tint = Color.White, modifier = Modifier.size(13.dp))
+                // baris eksplisit (bukan FlowRow + weight): tinggi tiap kotak ikut lebar kolom, jadi baris tidak saling menimpa
+                val cols = if (type == Cosmetics.NAMEPLATE) 2 else 3
+                val ratio = if (type == Cosmetics.NAMEPLATE) 2.6f else 1f
+                // efek profil hanya partikel tipis di atas transparan: beri latar bergradasi agar tidak tampak kosong/hitam
+                val tileBg: androidx.compose.ui.graphics.Brush = if (type == Cosmetics.EFFECT) Brush.linearGradient(listOf(Color(0xFF3B4A7A), Color(0xFF6B4A8F))) else androidx.compose.ui.graphics.SolidColor(Nn.S2)
+                val cells: List<CosmeticItem?> = listOf<CosmeticItem?>(null) + items
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (rowItems in cells.chunked(cols)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (ci in rowItems) {
+                                if (ci == null) Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }, ratio = ratio, bg = tileBg) { Text("None", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                else Tile(Modifier.weight(1f), selected = sel?.id == ci.id, onClick = { sel = ci }, label = ci.name, ratio = ratio, bg = tileBg) {
+                                    AsyncImage(ci.staticUrl, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+                                    if (ci.id !in owned) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
+                                        Icon(NnIcons.get("lock", 2f), "Terkunci", tint = Color.White, modifier = Modifier.size(13.dp))
+                                    }
+                                    if (ci.id == cur?.id) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                                }
+                            }
+                            repeat(cols - rowItems.size) { Box(Modifier.weight(1f)) }
                         }
-                        if (ci.id == cur?.id) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
                     }
-                    // sisa sel supaya baris terakhir tidak melebar
-                    val total = 1 + items.size
-                    repeat((3 - total % 3) % 3) { Box(Modifier.weight(1f)) }
                 }
             }
             // ---- CTA lengket ----
@@ -289,10 +299,10 @@ internal fun CosmeticSheet(
 }
 
 @Composable
-private fun Tile(modifier: Modifier, selected: Boolean, onClick: () -> Unit, label: String? = null, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+private fun Tile(modifier: Modifier, selected: Boolean, onClick: () -> Unit, label: String? = null, ratio: Float = 1f, bg: androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.SolidColor(Nn.S2), content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Nn.Bg)
+            Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(14.dp)).background(bg)
                 .border(if (selected) 2.dp else 1.dp, if (selected) Nn.Gold else Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center, content = content,
         )
