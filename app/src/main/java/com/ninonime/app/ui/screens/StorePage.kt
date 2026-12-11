@@ -39,7 +39,7 @@ import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
 /**
- * Store: semua item berbayar di satu tempat. Satu bingkai toko membuka satu paket: bingkai avatar + tema bubble chat, nameplate, dan label rank
+ * Store: semua item berbayar di satu tempat. Satu bingkai toko membuka satu paket: bingkai avatar + tema bubble chat dan label rank
  * dengan nama yang sama (dipilih di Tampilan chat). Dibeli dengan koin, atau khusus pendukung Trakteer.
  */
 @Composable
@@ -57,7 +57,7 @@ internal fun StorePage() {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("${Wallet.coins} koin", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
-            Text("Satu item = bingkai avatar + bubble chat + nameplate + label rank bertema sama.", style = MaterialTheme.typography.bodySmall)
+            Text("Satu item = bingkai avatar + bubble chat + label rank bertema sama.", style = MaterialTheme.typography.bodySmall)
         }
         DevBtn(if (Wallet.dailyReady) "Ambil bonus" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
     }
@@ -99,7 +99,7 @@ internal fun StorePage() {
         else "Item bertanda Trakteer tidak dijual dengan koin. Sekali top up minimal Rp20.000 membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
 }
 
-/** Satu paket di Store: pratinjau bingkai avatar, bubble chat, nameplate, dan label rank dengan tema yang sama. */
+/** Satu paket di Store: pratinjau bingkai avatar, bubble chat, dan label rank dengan tema yang sama. */
 @Composable
 private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, rank: String, busy: Boolean, onClick: () -> Unit) {
     val owned = f.id in Wallet.owned
@@ -130,7 +130,7 @@ private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.co
                 price != null -> DevBtn("Beli · $price", if (Wallet.coins >= price) Nn.Gold else Nn.Mu, onClick)
             }
         }
-        // pratinjau tema yang sama untuk bubble chat, nameplate, dan label rank
+        // pratinjau tema yang sama untuk bubble chat dan label rank
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Column(Modifier.chatFrame(idx).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Halo semuanya!", fontSize = 13.sp, color = Nn.Tx)
@@ -138,8 +138,7 @@ private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.co
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            val has = Sov.supported && Sov.nameplateRes(idx) != 0
-            Text("Kamu", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.nameplate(idx).padding(horizontal = if (has) 10.dp else 0.dp, vertical = if (has) 3.dp else 0.dp))
+            Text("Kamu", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             RankPlate(rank, idx, Modifier.weight(1f, fill = false).height(24.dp))
         }
     }

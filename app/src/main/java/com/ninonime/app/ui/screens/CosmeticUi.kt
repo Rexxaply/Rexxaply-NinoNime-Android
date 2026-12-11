@@ -1,0 +1,300 @@
+package com.ninonime.app.ui.screens
+
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Animatable2
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.widget.ImageView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.ninonime.app.data.CosmeticItem
+import com.ninonime.app.data.Cosmetics
+import com.ninonime.app.data.Level
+import com.ninonime.app.ui.common.AvatarImage
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
+
+/**
+ * WebP animasi dari URL (R2) di dalam Compose. [once] = putar satu kali lalu panggil [onEnd] (dipakai intro profile_effect);
+ * selain itu berulang. Hanya dipakai di area pratinjau/profil; thumbnail grid memakai static_url lewat AsyncImage.
+ * Cache memori sengaja dimatikan supaya drawable animasi tidak dibagi antar tampilan (disk cache Coil tetap, jadi tidak mengunduh ulang).
+ */
+@Composable
+internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean = false, crop: Boolean = false, onEnd: (() -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val d by produceState<Drawable?>(null, url) {
+        value = runCatching {
+            val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build())
+            (r as? SuccessResult)?.drawable
+        }.getOrNull()
+    }
+    val end by rememberUpdatedState(onEnd)
+    AndroidView(
+        factory = { c -> ImageView(c).apply { scaleType = if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER } },
+        modifier = modifier,
+        update = { v ->
+            val dr = d
+            if (v.drawable !== dr) {
+                v.setImageDrawable(dr)
+                if (dr != null && Build.VERSION.SDK_INT >= 28 && dr is AnimatedImageDrawable) {
+                    dr.stop()
+                    if (once) {
+                        dr.repeatCount = 0
+                        dr.registerAnimationCallback(object : Animatable2.AnimationCallback() { override fun onAnimationEnd(drawable: Drawable?) { end?.invoke() } })
+                    } else dr.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    dr.start()
+                } else if (dr != null && once) end?.invoke()      // gambar diam / Android < 9: tidak ada intro, langsung lanjut
+            }
+        },
+    )
+    DisposableEffect(d) { onDispose { val x = d; if (Build.VERSION.SDK_INT >= 28 && x is AnimatedImageDrawable) x.stop() } }
+}
+
+/** Avatar bundar + bingkai kosmetik v2 (skala dari katalog: ukuran bingkai = ukuran avatar × scale). Tanpa bingkai v2 → bingkai lama ([fallbackFrame]). */
+@Composable
+internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, exp: Long, role: String, frame: CosmeticItem?, size: Dp, animated: Boolean = true) {
+    if (frame == null) { FrameAvatar(name, url, fallbackFrame, exp, role, size); return }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+            Text(name.take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
+            if (url.isNotEmpty()) AvatarImage(url, Modifier.fillMaxSize())
+        }
+        val fs = size * frame.scale
+        if (animated) AnimWebp(frame.animatedUrl, Modifier.requiredSize(fs))
+        else AsyncImage(frame.staticUrl, null, Modifier.requiredSize(fs), contentScale = ContentScale.Fit)
+    }
+}
+
+/** Latar kartu stat dari nameplate (rasio ±4,8:1, mengisi penuh) + scrim gelap tipis agar teks stat & label rank tetap tajam. */
+@Composable
+internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
+    Box(modifier) {
+        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), crop = true)
+        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+    }
+}
+
+/** Efek profil di atas kartu: intro diputar 1× (bila ada) lalu animasi utama berulang. Pengaman: intro yang tak kunjung selesai dilewati setelah 12 detik. */
+@Composable
+internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
+    var loop by remember(item.id) { mutableStateOf(item.introUrl == null) }
+    LaunchedEffect(item.id) { if (!loop) { delay(12_000); loop = true } }
+    Box(modifier) {
+        if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize())
+        else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, onEnd = { loop = true })
+    }
+}
+
+/** Data pratinjau kartu profil (dari form Edit Profil yang sedang dibuka). */
+internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String)
+
+/** Live Preview kartu profil: banner, avatar + bingkai, nama, label rank, tema warna, kartu stat (nameplate) dan efek profil. */
+@Composable
+internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipped, modifier: Modifier = Modifier) {
+    val lvi = Level.of(d.exp, d.role)
+    val shape = RoundedCornerShape(22.dp)
+    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(if (d.theme != null) 1.5.dp else 1.dp, d.theme?.accent ?: Nn.Line, shape)) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(110.dp).background(d.theme?.brush ?: Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+                if (d.banner.isNotBlank()) AsyncImage(d.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Nn.S1)))
+            }
+            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.offset(y = (-26).dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CosmeticAvatar(d.name, d.avatar, d.oldFrame, d.exp, d.role, eq.frame, 64.dp)
+                }
+                Column(Modifier.offset(y = (-26).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(d.name.ifBlank { "Nama tampilan" }, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        // latar gelap tipis di belakang label rank: tetap terbaca di atas warna tema apa pun
+                        Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp)) { RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true) }
+                    }
+                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate)
+                }
+            }
+        }
+        eq.effect?.let { EffectLayer(it, Modifier.matchParentSize()) }
+    }
+}
+
+/** Baris statistik (Level · EXP) dengan latar tema atau nameplate; dipakai di pratinjau kartu dan sheet Nameplate. */
+@Composable
+internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, animated: Boolean = true, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
+        if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
+        else if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
+            StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
+        }
+    }
+}
+
+private val TYPE_TITLE = mapOf(Cosmetics.FRAME to "Avatar Frame", Cosmetics.EFFECT to "Profile Effect", Cosmetics.NAMEPLATE to "Nameplate")
+
+/**
+ * Bottom sheet seragam untuk tiga kosmetik: pratinjau langsung di atas, grid 3 kolom (None · Toko · item), CTA lengket di bawah.
+ * Item terkunci tetap bisa dicoba (try-on) di pratinjau; CTA berubah jadi "Buka Toko". Thumbnail memakai static_url (ringan).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun CosmeticSheet(
+    type: String, catalog: List<CosmeticItem>?, owned: Set<String>, equipped: com.ninonime.app.data.Equipped, preview: PreviewData,
+    busy: Boolean, onEquip: (CosmeticItem?) -> Unit, onShop: () -> Unit, onDismiss: () -> Unit,
+) {
+    val items = remember(catalog, type) { catalog.orEmpty().filter { it.type == type } }
+    var sel by remember(type) { mutableStateOf(equipped.of(type)) }       // null = None
+    val cur = equipped.of(type)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // pratinjau = kondisi terpasang + item yang sedang dicoba pada slot sheet ini
+    val tryEq = equipped.with(type, sel)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Nn.S1, contentColor = Nn.Tx) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(TYPE_TITLE[type].orEmpty(), color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            // ---- area Live Preview per jenis ----
+            when (type) {
+                Cosmetics.FRAME -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) { CosmeticAvatar(preview.name, preview.avatar, preview.oldFrame, preview.exp, preview.role, tryEq.frame, 88.dp) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Di chat & diskusi", color = Nn.Mu, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CosmeticAvatar(preview.name, preview.avatar, preview.oldFrame, preview.exp, preview.role, tryEq.frame, 36.dp) }
+                            Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Nn.S2).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(preview.name.ifBlank { "Kamu" }, color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("Halo semua!", color = Nn.Soft, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                Cosmetics.EFFECT -> ProfilePreviewCard(preview, tryEq)
+                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1.copy(alpha = .5f)))
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate)
+                        Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp).align(Alignment.CenterHorizontally)) {
+                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1.copy(alpha = .5f)))
+                }
+            }
+            // nama + status item yang sedang dicoba
+            val s = sel
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(s?.name ?: "Tanpa ${TYPE_TITLE[type].orEmpty()}", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        s == null -> "Lepas kosmetik dari profilmu."
+                        s.id == cur?.id -> "Sedang terpasang"
+                        s.id in owned -> "Dimiliki · siap dipasang"
+                        else -> "Terkunci" + (s.price?.let { " · $it koin" } ?: "") + " · coba dulu di pratinjau"
+                    }, color = Nn.Mu, fontSize = 12.sp,
+                )
+            }
+            // ---- grid 3 kolom ----
+            Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
+                if (catalog == null) Text("Memuat katalog…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("None", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Tile(Modifier.weight(1f), selected = false, onClick = onShop) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(22.dp))
+                            Text("Toko", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    for (ci in items) Tile(Modifier.weight(1f), selected = sel?.id == ci.id, onClick = { sel = ci }, label = ci.name) {
+                        AsyncImage(ci.staticUrl, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+                        if (ci.id !in owned) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+                            Icon(NnIcons.get("lock", 2f), "Terkunci", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        if (ci.id == cur?.id) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
+                    }
+                    // sisa sel supaya baris terakhir tidak melebar
+                    val total = 2 + items.size
+                    repeat((3 - total % 3) % 3) { Box(Modifier.weight(1f)) }
+                }
+            }
+            // ---- CTA lengket ----
+            val locked = s != null && s.id !in owned
+            val same = (s?.id) == cur?.id
+            val label = when { locked -> "Buka Toko"; s == null -> if (cur == null) "Tidak ada yang dilepas" else "Lepas"; same -> "Terpasang"; else -> "Pasang" }
+            val enabled = !busy && (locked || !same)
+            Text(
+                if (busy) "Menyimpan…" else label, color = if (enabled) Color(0xFF0B1018) else Nn.Mu, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (enabled) Nn.Gold else Nn.S2)
+                    .clickable(enabled = enabled) { if (locked) onShop() else onEquip(s) }.padding(vertical = 14.dp),
+            )
+            Box(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun Tile(modifier: Modifier, selected: Boolean, onClick: () -> Unit, label: String? = null, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Bg)
+                .border(if (selected) 2.dp else 1.dp, if (selected) Nn.Gold else Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center, content = content,
+        )
+        if (label != null) Text(label, color = Nn.Mu, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

@@ -1,0 +1,78 @@
+package com.ninonime.app.data
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/** Satu kosmetik v2 (supabase/nn-cosmetics-v2.sql). Aset WebP ada di R2: [staticUrl] untuk thumbnail, [animatedUrl]/[introUrl] hanya untuk pratinjau/profil. */
+data class CosmeticItem(
+    val id: String, val slug: String, val name: String, val type: String, val rarity: String, val obtain: String,
+    val animatedUrl: String, val staticUrl: String, val introUrl: String?, val scale: Float,
+    val price: Int?, val tag: String?, val isNew: Boolean, val isLimited: Boolean,
+)
+
+/** Slot terpasang milik satu pengguna. */
+data class Equipped(val frame: CosmeticItem? = null, val nameplate: CosmeticItem? = null, val effect: CosmeticItem? = null) {
+    fun of(type: String): CosmeticItem? = when (type) { Cosmetics.FRAME -> frame; Cosmetics.NAMEPLATE -> nameplate; else -> effect }
+    fun with(type: String, item: CosmeticItem?): Equipped = when (type) {
+        Cosmetics.FRAME -> copy(frame = item); Cosmetics.NAMEPLATE -> copy(nameplate = item); else -> copy(effect = item)
+    }
+}
+
+object Cosmetics {
+    const val FRAME = "avatar_frame"
+    const val NAMEPLATE = "nameplate"
+    const val EFFECT = "profile_effect"
+    private const val COLS = "id,slug,name,type,rarity,obtain_method,animated_url,static_url,intro_url,scale,price_coins,tag,is_new,is_limited"
+
+    fun parse(o: JsonObject): CosmeticItem? {
+        val id = o.str("id") ?: return null
+        val type = o.str("type") ?: return null
+        val animated = o.str("animated_url") ?: return null
+        val static = o.str("static_url") ?: animated
+        return CosmeticItem(
+            id, o.str("slug").orEmpty(), o.str("name").orEmpty(), type, o.str("rarity") ?: "common", o.str("obtain_method") ?: "shop",
+            animated, static, o.str("intro_url")?.takeIf { it.isNotBlank() },
+            (o["scale"] as? JsonPrimitive)?.content?.toFloatOrNull()?.coerceIn(.5f, 3f) ?: 1.22f,
+            (o["price_coins"] as? JsonPrimitive)?.intOrNull, o.str("tag"),
+            (o["is_new"] as? JsonPrimitive)?.booleanOrNull ?: false, (o["is_limited"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        )
+    }
+
+    /** Katalog aktif (semua tipe), urut sesuai panel admin. Dimuat saat sheet kosmetik pertama dibuka. */
+    suspend fun catalog(): List<CosmeticItem> =
+        (Supa.rest("cosmetic_items?is_active=eq.true&select=$COLS&order=sort_order.asc,created_at.desc&limit=200") as? JsonArray)
+            ?.mapNotNull { (it as? JsonObject)?.let(::parse) }.orEmpty()
+
+    /** Id item yang dimiliki pengguna yang sedang masuk (RLS membatasi ke miliknya sendiri). */
+    suspend fun ownedIds(): Set<String> =
+        (Supa.rest("user_cosmetics?select=item_id&limit=500") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.str("item_id") }?.toSet().orEmpty()
+
+    // Cache memori untuk slot ORANG LAIN (5 menit); milik sendiri selalu segar.
+    private class Hit(val at: Long, val v: Equipped)
+    private val memo = HashMap<String, Hit>()
+    private const val TTL_MS = 5 * 60_000L
+
+    /** Kosmetik terpasang milik [uid] (publik dibaca semua). Satu permintaan kecil dengan embed. Gagal → kosong, profil tetap tampil. */
+    suspend fun equippedOf(uid: String): Equipped {
+        val other = uid != Supa.session?.userId
+        if (other) synchronized(memo) { memo[uid] }?.takeIf { System.currentTimeMillis() - it.at < TTL_MS }?.let { return it.v }
+        val sel = "frame:cosmetic_items!avatar_frame_id($COLS),plate:cosmetic_items!nameplate_id($COLS),effect:cosmetic_items!profile_effect_id($COLS)"
+        val row = runCatching { (Supa.rest("user_equipped_cosmetics?user_id=eq.$uid&select=$sel&limit=1") as? JsonArray)?.firstOrNull() as? JsonObject }.getOrNull()
+        val e = Equipped(
+            (row?.get("frame") as? JsonObject)?.let(::parse), (row?.get("plate") as? JsonObject)?.let(::parse), (row?.get("effect") as? JsonObject)?.let(::parse),
+        )
+        if (other) synchronized(memo) { if (memo.size > 60) memo.clear(); memo[uid] = Hit(System.currentTimeMillis(), e) }
+        return e
+    }
+
+    /** Pasang ([item] != null) atau lepas (null) satu slot milik sendiri (supabase/nn-cosmetics-equip.sql). */
+    suspend fun equip(type: String, item: CosmeticItem?) {
+        val r = Supa.rpc("nn_cosmetic_equip", buildJsonObject { put("p_slot", type); if (item != null) put("p_item", item.id) }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal memasang item.")
+    }
+}

@@ -27,6 +27,7 @@ data class PublicProfile(
     val uid: String, val mine: Boolean, val name: String, val username: String, val bio: String, val avatar: String, val banner: String, val bannerVideo: String, val historyPublic: Boolean,
     val verified: Boolean, val exp: Long, val role: String, val frame: String, val streak: Int?, val joined: String,
     val last: WatchItem?, val song: ProfileSong?,
+    val primaryColor: String? = null, val accentColor: String? = null,   // tema profil kustom (#RRGGBB), null = bawaan
 )
 
 /** Profil publik & edit profil (supabase/nn-profile-page.sql). Tanpa media sosial dan tanpa daftar teman. */
@@ -68,6 +69,7 @@ object PublicProfiles {
             verified = o.bool("verified"), exp = (o["exp"] as? JsonPrimitive)?.longOrNull ?: 0L, role = o.str("role") ?: "user", frame = o.str("frame") ?: "rank",
             streak = (o["streak"] as? JsonPrimitive)?.intOrNull, joined = o.str("joined").orEmpty().take(10),
             last = (o["last"] as? JsonObject)?.let(::watch), song = song,
+            primaryColor = o.str("primary_color")?.takeIf { ProfileThemeMath.isHex(it) }, accentColor = o.str("accent_color")?.takeIf { ProfileThemeMath.isHex(it) },
         )
     }
 
@@ -95,6 +97,15 @@ object PublicProfiles {
 
     private suspend fun recentNet(uid: String): List<WatchItem> =
         (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
+
+    /** Simpan tema profil milik sendiri (supabase/nn-profile-theme.sql). null/kosong pada keduanya = kembali ke bawaan. */
+    suspend fun setTheme(primary: String?, accent: String?) {
+        val r = Supa.rpc("nn_profile_theme_set", buildJsonObject {
+            if (primary != null) put("p_primary", primary)
+            if (accent != null) put("p_accent", accent)
+        }) as? JsonObject
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: "Gagal menyimpan tema.")
+    }
 
     /** Tampilkan / sembunyikan riwayat tontonan (dan "Terakhir Ditonton") dari profil publik. */
     suspend fun setHistoryPublic(on: Boolean) {

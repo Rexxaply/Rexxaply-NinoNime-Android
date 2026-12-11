@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 
 private const val LB_W = 400f; private const val LB_H = 100f; private const val LB_CAP = 60f
-private const val NP_W = 520f; private const val NP_H = 120f; private const val NP_CAP = 54f
 
 /** Detak sederhana supaya WebP animasi digambar ulang tiap frame. */
 
@@ -59,21 +58,5 @@ internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier) {
                 color = if (ti < 3) th.c3.copy(alpha = .9f) else Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             )
         }
-    }
-}
-
-/** Latar nama pengirim (rank 4 ke atas): 3-slice WebP animasi di belakang teks. Rank 1–3 tanpa latar. */
-@Composable
-internal fun Modifier.nameplate(tier: Int): Modifier {
-    val ti = tier.coerceIn(0, Sov.COUNT - 1)
-    if (!Sov.supported || Sov.nameplateRes(ti) == 0) return this
-    val ctx = LocalContext.current
-    val t = rememberFxTick()
-    val fxOn = LocalFxOn.current
-    return this.drawBehind {
-        if (fxTick(t, fxOn) < 0) return@drawBehind
-        val d = Sov.load(ctx, Sov.nameplateRes(ti), 520, 120) ?: return@drawBehind
-        val k = size.height / (NP_H * .87f)
-        drawIntoCanvas { c -> Sov.threeSlice(c.nativeCanvas, d, NP_W, NP_H, NP_CAP, RectF(-14f * k, -8f * k, size.width + 14f * k, size.height + 8f * k), k) }
     }
 }

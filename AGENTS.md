@@ -97,6 +97,13 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
    Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (pakai source_id + source_key dari nn_bot_ep_state,
    seperti komiku()/shinigami() di pengecek chapter Ninokuu) supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
 7. Peringatan pembaruan APK ✅ (`data/Updater.kt` + `update.json` di rilis, popup `ui/common/UpdateDialog.kt`, catatan versi `ui/common/WhatsNew.kt`)
+## Panel Admin (Kosmetik, Bundle, Promo) — folder `admin/`
+- Web ringan JS biasa (ES modules, TANPA build), dipublikasikan ke GitHub Pages oleh `.github/workflows/admin-pages.yml` (pengaktifan Pages: Settings → Pages → Source = GitHub Actions). `apk.yml` mengabaikan perubahan `admin/**`.
+- Login Supabase Auth lalu `nn_is_staff()` / `is_developer()`; tab Audit Log hanya developer. Hak sebenarnya dijaga RLS & RPC (skema: `supabase/nn-cosmetics-v2.sql`, pencarian user: `nn-cosmetics-v2-staff.sql`); menu panel hanya tampilan.
+- Unggah aset: Edge Function `r2-presign-upload` → PUT langsung ke R2 (CORS bucket: contoh `admin/r2-cors.json`). Push promo: `promo-broadcast`.
+- `admin/vendor/supabase.js` = supabase-js UMD (v2.120.0) yang dibundel lokal agar CSP ketat (`script-src 'self'`); jangan memuat skrip dari CDN. Tanpa `innerHTML`/gaya inline (CSP). `admin/config.js` hanya kunci publik.
+- Uji: `TZ=America/New_York node admin/test/rules.test.mjs` (aturan murni, semua waktu panel = WIB).
+
 ## Aturan egress server (wajib)
 - Server Supabase Cloud berbatas egress (free 5 GB). Semua pemrosesan jalan di HP: kompres foto, stiker/WebP, cache gambar (Coil disk 200 MB, abaikan header cache).
 - Yang boleh lewat server: REST/RPC kecil, avatar (256 px JPEG q72), dan sampul anime (dari CDN sumber, bukan Supabase). Video/stream TIDAK PERNAH lewat Supabase.
@@ -106,14 +113,23 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - Semua bingkai lama (lukisan PNG, painter Kotlin, WebP Ninokuu/toko lama) sudah dihapus. Sekarang satu sistem: `ui/screens/Sov.kt` (pemuat + gambar 9-slice/3-slice) dengan WebP di `res/raw/sov_*`.
 - Avatar: `sov_av_r1..r8` (rank) dan `sov_av_s01..s20` (toko, id `sov_01..sov_20` di `nn_frame_shop`); kanvas 256, lubang foto r=60. `FrameUi.kt` (`frameRing`).
 - Bubble chat (`ChatFrame.kt`, `Modifier.chatFrame`): isi gradien warna rank (`Sov.theme`) + `sov_cx_rN` (partikel, menutup) + `sov_cf_rN` (bingkai 9-slice melar) + `sov_co_rN` (ornamen tetap). Rank 1–3 hanya bingkai tipis.
-- Label rank (`RankPlate.kt`): `sov_lb_rN` 3-slice, teks digambar Compose. Nameplate nama pengirim: `sov_np_rN` (rank 4+).
-- Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label/nameplate; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.
+- Label rank (`RankPlate.kt`): `sov_lb_rN` 3-slice, teks digambar Compose.
+- Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.
 - Katalog toko: `supabase/nn-frame-sovereign.sql` (hapus 6 bingkai lama + isi 20 baru; harga usulan). Android < 9 memakai cincin polos berwarna rank.
 
 ### Kostumisasi tampilan chat
-- `data/Style.kt` menyimpan pilihan bubble / nameplate / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
-- Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki). Nameplate hanya idx ≥ 3.
+- `data/Style.kt` menyimpan pilihan bubble / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
+- Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki).
 - Gaya kustom hanya terlihat lokal (pesan sendiri + profil); pesan orang lain memakai gaya rank sampai server Ninokuu menyertakan pilihan gaya.
+
+### Tema profil kustom (primary & accent)
+- SQL `supabase/nn-profile-theme.sql`: kolom `nn_profiles.profile_primary_color/profile_accent_color` (#RRGGBB, CHECK), RPC `nn_profile_theme_set` (milik sendiri; NULL = bawaan), dibaca lewat `nn_public_profile`.
+- Aplikasi: `ui/screens/ProfileTheme.kt` (halaman Edit Profil → Tema profil + pratinjau) dan render di `ProfilePage.kt`. Hitungan kontras/scrim murni di `data/ProfileThemeMath.kt` (uji: `ProfileThemeMathTest`). Skema `nameplate` kosmetik v2 dipakai nanti sebagai latar kartu statistik.
+
+### Kosmetik v2 di Edit Profil (avatar_frame · profile_effect · nameplate)
+- Data: `data/Cosmetics.kt` (katalog aktif, kepemilikan, slot terpasang; embed REST publik), pasang/lepas lewat RPC `nn_cosmetic_equip` (`supabase/nn-cosmetics-equip.sql`, jalankan setelah nn-cosmetics-v2.sql).
+- UI: `ui/screens/CosmeticUi.kt` (`AnimWebp`, `CosmeticAvatar`, `NameplateBg`, `EffectLayer`, `ProfilePreviewCard`, `CosmeticSheet`). Grid memakai `static_url`; `animated_url`/`intro_url` hanya di pratinjau dan profil. Intro diputar 1× lalu animasi berulang. Nameplate = latar kartu stat (+ scrim gelap).
+- "Buka Toko" masih mengarah ke Store lama (`AkunStore.page = "store"`); beli item v2 lewat RPC `purchase_cosmetic` belum ada UI-nya.
 
 ### EXP, login harian, rekap (satu EXP dengan Ninokuu)
 - SQL `supabase/nn-exp.sql` (jalankan setelah nn-profil.sql): nn_watch_tick (+5 EXP/menit putar nyata, maks 60 menit/hari), nn_episode_done (+10 EXP +2 koin, sekali/episode, maks 20/hari, wajib ≥3 menit ditonton), nn_ep_like (+3 EXP, sekali/episode, maks 30/hari), nn_exp_today, nn_recap('week'|'month'|'year'). Semua EXP masuk `profiles.exp` + `exp_log` milik Ninokuu.

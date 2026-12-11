@@ -163,15 +163,12 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
     val l = m.level
     val tier = Frames.tierOf(l.lv)
     // milik sendiri mengikuti kostumisasi (Akun → Tampilan chat), pesan orang lain mengikuti rank mereka
-    val npIdx = if (m.mine) Style.nameOr(tier) else m.sName.takeIf { it in 0 until Sov.COUNT } ?: tier
     val lbIdx = if (m.mine) Style.labelOr(tier) else m.sLabel.takeIf { it in 0 until Sov.COUNT } ?: tier
-    val hasNp = Sov.supported && Sov.nameplateRes(npIdx) != 0
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             if (m.mine) "Kamu" else m.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (m.mine) Nn.Tx else l.color,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).nameplate(npIdx).padding(horizontal = if (hasNp) 8.dp else 0.dp, vertical = if (hasNp) 2.dp else 0.dp)
-                .clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
+            modifier = Modifier.weight(1f, fill = false).clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)

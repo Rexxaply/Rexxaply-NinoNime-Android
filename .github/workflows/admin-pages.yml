@@ -1,0 +1,54 @@
+# Menerbitkan Panel Admin NinoNime (folder admin/, JS biasa tanpa build) ke GitHub Pages.
+# Alamat: https://rexxaply.github.io/Rexxaply-NinoNime-Android/
+# SEKALI SAJA di pengaturan repo: Settings → Pages → Source = "GitHub Actions".
+# Bila ingin menguji dari cabang dev: Settings → Environments → github-pages → "Deployment branches" → tambahkan `dev`
+# (bawaan hanya cabang utama; tanpa ini, job deploy dari dev ditolak, tapi build APK tidak terpengaruh).
+# Kunci di admin/config.js hanya kunci publik; tidak ada secret yang dipakai.
+name: Deploy Panel Admin
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ["admin/**", ".github/workflows/admin-pages.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: admin-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Periksa berkas panel
+        run: |
+          test -f admin/index.html && test -f admin/config.js && test -f admin/vendor/supabase.js
+          if grep -Eq 'sb_secret_|service_role' admin/config.js; then echo "::error::config.js berisi kunci rahasia."; exit 1; fi
+          # r2-cors.json hanya panduan untuk dashboard Cloudflare; tidak perlu ikut diterbitkan
+          rm -f admin/r2-cors.json
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: admin
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

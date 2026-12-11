@@ -21,7 +21,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Satu jam efek untuk SEMUA bingkai/bubble/label/nameplate (bukan satu animasi per elemen).
+ * Satu jam efek untuk SEMUA bingkai/bubble/label (bukan satu animasi per elemen).
  * - Berdetak ~25x per detik dan hanya berjalan selama ada efek yang tampil.
  * - Nilainya WAJIB dibaca di dalam lambda gambar (drawBehind/drawWithContent): yang terjadi hanya gambar ulang,
  *   tidak menyusun ulang (recompose) pesan/kartu — inilah yang dulu membuat chat publik & Store terasa berat.

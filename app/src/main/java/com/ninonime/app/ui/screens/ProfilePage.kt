@@ -137,7 +137,7 @@ private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = f
 }
 
 @Composable
-private fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
+internal fun StatCell(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(16.dp))
@@ -205,6 +205,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         catch (e: Exception) { err = (e as? ApiError)?.message ?: "Profil tidak bisa dimuat." }
     }
     val me = p
+    var eqp by remember(uid) { mutableStateOf(com.ninonime.app.data.Equipped()) }
+    LaunchedEffect(me?.uid) { me?.uid?.let { eqp = com.ninonime.app.data.Cosmetics.equippedOf(it) } }
     LaunchedEffect(me?.uid, tab) {
         val id = me?.uid ?: return@LaunchedEffect
         if ((tab == 0 || tab == 2) && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
@@ -225,12 +227,15 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         val frame = if (me.mine) Wallet.frame else me.frame
         val lvi = Level.of(me.exp, me.role)
         val prog = Level.progress(me.exp, me.role)
+        val th = remember(me.primaryColor, me.accentColor) { ProfileTheme.of(me.primaryColor, me.accentColor) }   // tema kustom pemilik profil (null = bawaan)
+        val accent = th?.accent ?: Nn.Gold
+        val onAccent = th?.onAccent ?: Color(0xFF0B1018)
         // blok nama/bio/statistik naik menimpa dasar banner (tablet 100dp, HP 72dp sampai baris username) (lebih sedikit area hitam, banner lebih banyak terlihat)
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
         val pull = if (wide) 100.dp else 72.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // banner + tombol
-            Box(Modifier.fillMaxWidth().height(if (wide) 480.dp else 340.dp).zIndex(1f).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
+            Box(Modifier.fillMaxWidth().height(if (wide) 480.dp else 340.dp).zIndex(1f).background(if (th != null) th.brush else Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (me.bannerVideo.isNotBlank()) BannerVideoGate(me.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(if (wide) Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.62f to Nn.Bg.copy(alpha = .05f), 0.78f to Nn.Bg.copy(alpha = .40f), 0.92f to Nn.Bg.copy(alpha = .78f), 1f to Nn.Bg)
@@ -241,13 +246,14 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     }
                     Spacer(Modifier.weight(1f))
                     if (me.mine) Text(
-                        "Edit Profil", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 8.dp),
+                        "Edit Profil", color = onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(accent).clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
+                eqp.effect?.let { EffectLayer(it, Modifier.fillMaxSize()) }
                 // avatar di dasar banner (sampai garis bawah banner)
                 Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 12.dp - pull)) {
-                    FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 88.dp)
+                    CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqp.frame, 88.dp)
                     Text(
                         "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
                         modifier = Modifier.align(Alignment.Center).offset(x = 32.dp, y = 32.dp).clip(CircleShape).background(lvi.color).border(1.5.dp, Nn.Bg, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
@@ -264,7 +270,10 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         if (me.verified) VerifiedBadge(20.dp)
                         if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
-                        RankPill(lvi.rank, lvi.color, Modifier.height(26.dp), own = me.mine)
+                        // bila memakai tema kustom, label rank diberi latar gelap tipis supaya tetap terbaca di atas warna apa pun
+                        Box(Modifier.then(if (th != null) Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp) else Modifier)) {
+                            RankPill(lvi.rank, lvi.color, Modifier.height(26.dp), own = me.mine)
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
@@ -280,8 +289,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                             }
                         }
                         var showShare by remember(me.uid) { mutableStateOf(false) }
-                        Text("Bagikan", color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Nn.Gold.copy(alpha = .14f)).clickable { showShare = true }
+                        Text("Bagikan", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = .14f)).clickable { showShare = true }
                                 .padding(horizontal = 8.dp, vertical = 3.dp))
                         if (showShare) {
                             val dayCount = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull()
@@ -294,17 +303,21 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 val streak = me.streak ?: if (me.mine) Exp.daily?.streak else null
                 // bar statistik: ikon + angka + keterangan huruf besar, dipisah garis tipis (termasuk hari bergabung)
                 val days = remember(me.joined) { runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull() }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(24.dp)).padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
+                        .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
-                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                    StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+                    // nameplate = latar kartu stat; scrim gelap tipis di dalam NameplateBg menjaga angka & label tetap tajam
+                    eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                        StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                        StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
+                        StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+                    }
                 }
                 me.song?.let { ProfileMusicCard(it) }
                 me.last?.let {
@@ -315,8 +328,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((i, t) in listOf("Overview", "Komentar", "Disukai", "Riwayat").withIndex()) {
                         Text(
-                            t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) Color(0xFF0B1018) else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
-                            modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) Nn.Gold else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
+                            t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) onAccent else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
+                            modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) accent else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
                         )
                     }
                 }
@@ -392,7 +405,7 @@ private fun NnToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun EditBlock(title: String, content: @Composable () -> Unit) {
+internal fun EditBlock(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         content()
@@ -400,7 +413,7 @@ private fun EditBlock(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SmallBtn(text: String, enabled: Boolean = true, danger: Boolean = false, filled: Boolean = false, onClick: () -> Unit) {
+internal fun SmallBtn(text: String, enabled: Boolean = true, danger: Boolean = false, filled: Boolean = false, onClick: () -> Unit) {
     val c = if (danger) Color(0xFFFF6B70) else Nn.Gold
     Text(
         text, color = if (filled) Color(0xFF0B1018) else c, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -431,11 +444,30 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var uname0 by remember { mutableStateOf("@") }
     var bio0 by remember { mutableStateOf("") }
     var hist0 by remember { mutableStateOf(true) }
+    // tema profil (kosong = bawaan); *0 = nilai tersimpan
+    var primary by remember { mutableStateOf("") }
+    var accent by remember { mutableStateOf("") }
+    var primary0 by remember { mutableStateOf("") }
+    var accent0 by remember { mutableStateOf("") }
+    // kosmetik v2: terpasang, katalog (dimuat saat sheet pertama dibuka), kepemilikan, sheet yang terbuka
+    var eq by remember { mutableStateOf(com.ninonime.app.data.Equipped()) }
+    var catalog by remember { mutableStateOf<List<com.ninonime.app.data.CosmeticItem>?>(null) }
+    var owned by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
+    LaunchedEffect(Unit) { eq = com.ninonime.app.data.Cosmetics.equippedOf(com.ninonime.app.data.Supa.session?.userId.orEmpty()) }
+    LaunchedEffect(sheet) {
+        if (sheet != null && catalog == null) {
+            runCatching { owned = com.ninonime.app.data.Cosmetics.ownedIds() }
+            catalog = runCatching { com.ninonime.app.data.Cosmetics.catalog() }.getOrDefault(emptyList())
+        }
+    }
     LaunchedEffect(reload) {
         val x = runCatching { PublicProfiles.load(null) }.getOrNull() ?: return@LaunchedEffect
         if (p == null) {
             name = Account.nnName.orEmpty(); uname = "@" + Account.username.orEmpty(); bio = x.bio; hist = x.historyPublic
             name0 = name; uname0 = uname; bio0 = bio; hist0 = hist
+            primary = x.primaryColor.orEmpty(); accent = x.accentColor.orEmpty(); primary0 = primary; accent0 = accent
         }
         p = x
     }
@@ -472,16 +504,18 @@ fun EditProfileScreen(onBack: () -> Unit) {
         }
     }
     val unameBlocked = uname != uname0 && unameState != "ok"
-    val dirty = name != name0 || uname != uname0 || bio != bio0
+    val themeValid = (primary.isEmpty() || com.ninonime.app.data.ProfileThemeMath.isHex(primary)) && (accent.isEmpty() || com.ninonime.app.data.ProfileThemeMath.isHex(accent))
+    val dirty = name != name0 || uname != uname0 || bio != bio0 || primary != primary0 || accent != accent0
     /** Simpan semua perubahan teks berurutan; berhenti di galat pertama (yang sudah tersimpan tetap tersimpan). */
     fun saveAll() {
-        if (busy != null || !dirty || unameBlocked) return
+        if (busy != null || !dirty || unameBlocked || !themeValid) return
         busy = "save"
         scope.launch {
             try {
                 if (name != name0) { ProfilEdit.changeDisplayName(name); name0 = name }
                 if (uname != uname0) { ProfilEdit.changeUsername(uname.removePrefix("@")); uname0 = uname }
                 if (bio != bio0) { PublicProfiles.setBio(bio); bio0 = bio }
+                if (primary != primary0 || accent != accent0) { PublicProfiles.setTheme(primary.ifEmpty { null }, accent.ifEmpty { null }); primary0 = primary; accent0 = accent }
                 NnToast.show("Profil disimpan"); reload++
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: e.message ?: "Gagal menyimpan."); reload++ }
@@ -531,7 +565,12 @@ fun EditProfileScreen(onBack: () -> Unit) {
     }
     PageFrameFixed("Edit Profil", onBack) {
         if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
+        val pd = PreviewData(name.ifBlank { me.name }, me.avatar, me.banner, me.exp, me.role,
+            if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Live Preview: berubah langsung saat nama, tema, dan kosmetik diubah
+            Text("Pratinjau kartu profil", color = Nn.Mu, fontSize = 12.sp)
+            ProfilePreviewCard(pd, eq)
             EditBlock("Tampilan") {
                 Box(
                     Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))
@@ -549,15 +588,10 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     }
                 }
                 Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 15 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    FrameAvatar(me.name, me.avatar, Wallet.frame, me.exp, me.role, 56.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
-                            SmallBtn("Bingkai", busy == null) { sub = "frame" }
-                        }
-                        SmallBtn("Tampilan chat", busy == null) { sub = "style" }
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
+                    SmallBtn("Bingkai lama", busy == null) { sub = "frame" }
+                    SmallBtn("Tampilan chat", busy == null) { sub = "style" }
                 }
             }
             EditBlock("Info") {
@@ -601,6 +635,26 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            EditBlock("Tema profil") {
+                ThemePicker(primary, accent) { a, b -> primary = a; accent = b }
+                Text("Kontras teks dan label rank dijaga otomatis meski warnamu terang. Tersimpan bersama tombol Simpan.", color = Nn.Mu, fontSize = 11.sp)
+            }
+            EditBlock("Kosmetik") {
+                for ((type, label, icon) in listOf(Triple(com.ninonime.app.data.Cosmetics.FRAME, "Avatar Frame", "user"), Triple(com.ninonime.app.data.Cosmetics.EFFECT, "Profile Effect", "sparkle"), Triple(com.ninonime.app.data.Cosmetics.NAMEPLATE, "Nameplate", "star"))) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Bg).clickable { sheet = type }.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(NnIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(label, color = Nn.Mu, fontSize = 11.sp)
+                            Text(eq.of(type)?.name ?: "Tidak ada", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu.", color = Nn.Mu, fontSize = 11.sp)
+            }
             EditBlock("Musik Profil") {
                 val s = me.song
                 Text(if (s != null) "${s.title.ifBlank { "Lagu tanpa judul" }}${if (s.artist.isNotBlank()) " · ${s.artist}" else ""}" else "Belum ada lagu.", color = Nn.Soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -609,10 +663,31 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
             }
             Text(
-                if (busy == "save") "Menyimpan…" else "Simpan", color = if (dirty && !unameBlocked) Color(0xFF0B1018) else Nn.Mu, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dirty && !unameBlocked) Nn.Gold else Nn.S1)
-                    .clickable(enabled = dirty && !unameBlocked && busy == null) { saveAll() }.padding(vertical = 14.dp),
+                if (busy == "save") "Menyimpan…" else "Simpan", color = if (dirty && !unameBlocked && themeValid) Color(0xFF0B1018) else Nn.Mu, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (dirty && !unameBlocked && themeValid) Nn.Gold else Nn.S1)
+                    .clickable(enabled = dirty && !unameBlocked && themeValid && busy == null) { saveAll() }.padding(vertical = 14.dp),
             )
         }
+    }
+    sheet?.let { t ->
+        CosmeticSheet(
+            t, catalog, owned, eq,
+            PreviewData(name.ifBlank { me?.name.orEmpty() }, me?.avatar.orEmpty(), me?.banner.orEmpty(), me?.exp ?: 0L, me?.role ?: "user",
+                if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame),
+            busy == "equip",
+            onEquip = { item ->
+                if (busy == null) {
+                    busy = "equip"
+                    scope.launch {
+                        try { com.ninonime.app.data.Cosmetics.equip(t, item); eq = eq.with(t, item); NnToast.show(if (item == null) "Kosmetik dilepas" else "${item.name} dipasang"); sheet = null }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: "Gagal memasang item.") }
+                        busy = null
+                    }
+                }
+            },
+            onShop = { sheet = null; AkunStore.page = "store"; openTab("akun") },
+            onDismiss = { sheet = null },
+        )
     }
 }
