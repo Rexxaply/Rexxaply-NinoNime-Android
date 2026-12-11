@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -237,7 +238,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
                         // latar gelap tipis di belakang label rank: tetap terbaca di atas warna tema apa pun
                         Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp)) { RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true) }
                     }
-                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, d.days)
+                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, d.days, role = d.role)
                 }
             }
         }
@@ -247,7 +248,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
 
 /** Baris statistik (Level · EXP) dengan latar tema atau nameplate; dipakai di pratinjau kartu dan sheet Nameplate. */
 @Composable
-internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, days: Long? = null, animated: Boolean = true, modifier: Modifier = Modifier) {
+internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, days: Long? = null, animated: Boolean = true, modifier: Modifier = Modifier, role: String = "user") {
     val shape = RoundedCornerShape(18.dp)
     Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
         // warna tema tetap jadi dasar; nameplate transparan ditumpuk di atasnya (bukan menggantikannya)
@@ -255,14 +256,24 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
         // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
         val reserve = if (nameplate != null) rememberNameplateInfo(nameplate.staticUrl).reserve else 0f
-        Row(Modifier.fillMaxWidth(1f - reserve).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
-            StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
-            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
-            StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
-            StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+        // sama dengan kartu stat di halaman profil: 2x2 di kiri + bar kemajuan, lebar dikurangi ruang ilustrasi nameplate
+        val info = remember(exp, role) { Level.of(exp, role) }
+        val prog = remember(exp, role) { Level.progress(exp, role) }
+        Column(Modifier.fillMaxWidth(1f - reserve).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                StatTile("star", theme?.accent ?: Nn.Gold, "Level $lv", info.rank.uppercase(), Modifier.weight(1f), info.color)
+                StatTile("sparkle", Color(0xFFA78BFA), fmtExp(exp), "TOTAL EXP", Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                StatTile("flame", Color(0xFFFF8A3D), if (streak != null) "$streak hari" else "—", "STREAK", Modifier.weight(1f))
+                StatTile("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "UMUR AKUN", Modifier.weight(1f))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
+                    Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(info.color))
+                }
+                Text(if (prog != null) "${fmtExp(prog.second - prog.first)} EXP lagi ke Level ${lv + 1}" else "Level tertinggi tercapai", color = Nn.Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -307,7 +318,7 @@ internal fun CosmeticSheet(
                 else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SkelRow()
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, preview.days)
+                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, preview.days, role = preview.role)
                         Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp).align(Alignment.CenterHorizontally)) {
                             val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true)
                         }

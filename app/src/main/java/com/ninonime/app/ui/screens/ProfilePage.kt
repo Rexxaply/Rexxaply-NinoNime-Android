@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -133,6 +134,18 @@ private fun ActRow(icon: String, label: String, count: Int, chevron: Boolean = f
         Text(label, color = Nn.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(fmtExp(count.toLong()), color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
         if (chevron) Icon(NnIcons.get("chev", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rot })
+    }
+}
+
+/** Sel statistik rata kiri: ikon + nilai besar, keterangan huruf besar di bawahnya ([labelColor] bila perlu diwarnai, mis. rank). */
+@Composable
+internal fun StatTile(icon: String, tint: Color, value: String, label: String, modifier: Modifier = Modifier, labelColor: Color = Nn.Soft) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(17.dp))
+            Text(value, color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(label, color = labelColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -307,15 +320,29 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
                         .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    // nameplate tidak lagi di sini: tampil sebagai latar baris pengguna (Peringkat), seperti daftar anggota Discord
-                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                        StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
-                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                        StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
-                        StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+                    // nameplate jadi latar kartu lagi; isi disusun 2x2 di sisi kiri dan lebarnya dikurangi ruang ilustrasi (per nameplate) supaya tidak tertutup
+                    eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
+                    val npReserve = eqp.nameplate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
+                    val prog = remember(me.exp, me.role) { Level.progress(me.exp, me.role) }
+                    Column(Modifier.fillMaxWidth(1f - npReserve).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            StatTile("star", Nn.Gold, "Level ${lvi.lv}", lvi.rank.uppercase(), Modifier.weight(1f), lvi.color)
+                            StatTile("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "TOTAL EXP", Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth()) {
+                            StatTile("flame", Color(0xFFFF8A3D), if (streak != null) "$streak hari" else "—", "STREAK", Modifier.weight(1f))
+                            StatTile("cal", Color(0xFF34D399), if (days != null) "$days hari" else "—", "UMUR AKUN", Modifier.weight(1f))
+                        }
+                        // kemajuan ke level berikutnya
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Nn.Bg.copy(alpha = .55f))) {
+                                Box(Modifier.fillMaxWidth(if (prog == null) 1f else (prog.first.toFloat() / prog.second).coerceIn(.02f, 1f)).fillMaxHeight().clip(CircleShape).background(lvi.color))
+                            }
+                            Text(
+                                if (prog != null) "${fmtExp(prog.second - prog.first)} EXP lagi ke Level ${lvi.lv + 1}" else "Level tertinggi tercapai",
+                                color = Nn.Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 me.song?.let { ProfileMusicCard(it) }
@@ -655,7 +682,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { legacy = "frame" }
                 DecoRow("Tampilan chat", "Bubble & label rank", "msg") { legacy = "style" }
-                if (eq.nameplate != null) Text("Nameplate tampil sebagai latar barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
+                if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu dan baris barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
                 val s = me.song

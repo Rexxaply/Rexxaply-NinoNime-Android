@@ -136,35 +136,45 @@ private fun shimmerBrush(): Brush {
 
 /** Satu kolom podium: [e] bisa null (belum ada peserta). [big] = juara 1 (lebih tinggi, mahkota). */
 @Composable
-private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eq: com.ninonime.app.data.Equipped? = null) {
     Column(
         modifier.then(if (e != null) Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onOpen(e.uid) } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(if (mini) 18.dp else 28.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(if (mini) 22.dp else 34.dp) }
         Box(contentAlignment = Alignment.BottomCenter) {
-            if (e != null) FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, avatar)
+            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, avatar, animated = false)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Nn.S2))
             RankBadge(rank, Modifier.align(Alignment.BottomCenter), if (mini) 18.dp else 24.dp)
         }
         Spacer(Modifier.height(if (mini) 4.dp else 8.dp))
-        Text(
-            e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
-        )
-        Spacer(Modifier.height(3.dp))
-        if (e != null) ExpPill(e.exp, small = mini)
+        val plate = eq?.nameplate
+        // nameplate jadi latar blok nama + EXP (seperti baris anggota Discord), bulat di ujung
+        Box(
+            Modifier.then(if (plate != null) Modifier.width(if (mini) 76.dp else 108.dp).clip(RoundedCornerShape(12.dp)) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
+            Column(Modifier.padding(vertical = if (plate != null) 5.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
+                )
+                Spacer(Modifier.height(3.dp))
+                if (e != null) ExpPill(e.exp, small = mini)
+            }
+        }
     }
 }
 
 /** Podium Top 3: #2 kiri, #1 tengah (lebih tinggi), #3 kanan. */
 @Composable
-private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs: Map<String, com.ninonime.app.data.Equipped> = emptyMap()) {
     val a1 = if (mini) 50.dp else 84.dp; val a23 = if (mini) 38.dp else 64.dp
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (mini) 2.dp else 10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
-        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp))
-        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp))
-        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp))
+        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(1)?.uid?.let { eqs[it] })
+        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp), eq = items.getOrNull(0)?.uid?.let { eqs[it] })
+        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(2)?.uid?.let { eqs[it] })
     }
 }
 
@@ -310,15 +320,15 @@ fun LeaderScreen(onBack: () -> Unit) {
                 Text(if (board == null) "Peringkat belum bisa dimuat. Tarik ke halaman lain lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center)
             else -> {
-                Podium(board!!.items.take(3), mini = false, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth())
+                val eqs by produceState(emptyMap<String, com.ninonime.app.data.Equipped>(), board!!.items.map { it.uid }) {
+                    value = com.ninonime.app.data.Cosmetics.equippedMany(board!!.items.map { it.uid })
+                }
+                Podium(board!!.items.take(3), mini = false, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
                 Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(vertical = 6.dp),
                 ) {
-                    val eqs by produceState(emptyMap<String, com.ninonime.app.data.Equipped>(), rest.map { it.uid }) {
-                        value = com.ninonime.app.data.Cosmetics.equippedMany(rest.map { it.uid })
-                    }
                     for (e in rest) LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }
                 }
             }
@@ -330,27 +340,24 @@ fun LeaderScreen(onBack: () -> Unit) {
 private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
     val plate = eq?.nameplate
-    // seperti daftar anggota Discord: nameplate jadi latar seluruh baris (bulat di ujung), ilustrasinya di kanan tidak tertimpa teks
+    // nameplate hanya jadi latar blok nama + level (nomor, avatar, dan EXP tetap polos); ilustrasi di kanan blok disisakan ruangnya
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = if (plate != null) 8.dp else 0.dp, vertical = if (plate != null) 2.dp else 0.dp)
-            .clip(RoundedCornerShape(if (plate != null) 14.dp else 0.dp)).clickable(onClick = onClick),
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
-        Row(
-            Modifier.fillMaxWidth(1f - reserve).padding(horizontal = if (plate != null) 6.dp else 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("${e.rank}", color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-            CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
-            Column(Modifier.weight(1f)) {
+        Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
+        CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
+        Box(Modifier.weight(1f).then(if (plate != null) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier)) {
+            if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
+            Column(Modifier.fillMaxWidth(1f - reserve).padding(horizontal = if (plate != null) 10.dp else 0.dp, vertical = if (plate != null) 5.dp else 0.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (e.verified) VerifiedBadge(14.dp)
                 }
                 Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            ExpPill(e.exp)
         }
+        ExpPill(e.exp)
     }
 }
