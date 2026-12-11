@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,8 +126,9 @@ internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, ex
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
     Box(modifier) {
-        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), crop = true)
-        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        // Fit (bukan Crop) + sedikit jarak di kanan: ilustrasi di sisi kanan nameplate tidak terpotong
+        if (animated) AnimWebp(item.animatedUrl, Modifier.fillMaxSize().padding(end = 8.dp))
+        else AsyncImage(item.staticUrl, null, Modifier.fillMaxSize().padding(end = 8.dp), contentScale = ContentScale.Fit)
         Box(Modifier.fillMaxSize().background(Color(0x66000000)))
     }
 }
@@ -143,7 +145,7 @@ internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
 }
 
 /** Data pratinjau kartu profil (dari form Edit Profil yang sedang dibuka). */
-internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String)
+internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String, val streak: Int? = null, val days: Long? = null)
 
 /** Live Preview kartu profil: banner, avatar + bingkai, nama, label rank, tema warna, kartu stat (nameplate) dan efek profil. */
 @Composable
@@ -166,7 +168,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
                         // latar gelap tipis di belakang label rank: tetap terbaca di atas warna tema apa pun
                         Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp)) { RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true) }
                     }
-                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate)
+                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, d.days)
                 }
             }
         }
@@ -176,7 +178,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
 
 /** Baris statistik (Level · EXP) dengan latar tema atau nameplate; dipakai di pratinjau kartu dan sheet Nameplate. */
 @Composable
-internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, animated: Boolean = true, modifier: Modifier = Modifier) {
+internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, days: Long? = null, animated: Boolean = true, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
     Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
@@ -185,6 +187,10 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
             StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
             StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
+            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
+            StatCell("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
+            StatCell("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
         }
     }
 }
@@ -209,7 +215,7 @@ internal fun CosmeticSheet(
     val tryEq = equipped.with(type, sel)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Nn.S1, contentColor = Nn.Tx) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(TYPE_TITLE[type].orEmpty(), color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Ganti ${TYPE_TITLE[type].orEmpty()}", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             // ---- area Live Preview per jenis ----
             when (type) {
                 Cosmetics.FRAME -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -227,38 +233,38 @@ internal fun CosmeticSheet(
                 }
                 Cosmetics.EFFECT -> ProfilePreviewCard(preview, tryEq)
                 else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.Bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1.copy(alpha = .5f)))
+                    SkelRow()
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate)
+                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, preview.days)
                         Box(Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp).align(Alignment.CenterHorizontally)) {
                             val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, Modifier.height(24.dp), own = true)
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1.copy(alpha = .5f)))
+                    SkelRow()
                 }
             }
             // nama + status item yang sedang dicoba
             val s = sel
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(s?.name ?: "Tanpa ${TYPE_TITLE[type].orEmpty()}", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(s?.name ?: "None", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        s == null -> "Lepas dekorasi dari profilmu."
+                        s == null -> "Lepas dekorasi dari profilmu"
                         s.id == cur?.id -> "Sedang terpasang"
                         s.id in owned -> "Dimiliki · siap dipasang"
-                        else -> "Terkunci" + (s.price?.let { " · $it koin" } ?: "") + " · coba dulu di pratinjau"
-                    }, color = Nn.Mu, fontSize = 12.sp,
+                        else -> "Buka Toko untuk membeli dan memiliki item ini" + (s.price?.let { " · $it koin" } ?: "")
+                    }, color = Nn.Mu, fontSize = 12.sp, textAlign = TextAlign.Center,
                 )
             }
             // ---- grid 3 kolom ----
-            Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
                 if (catalog == null) Text("Memuat katalog…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                 FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("Tanpa", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    Tile(Modifier.weight(1f), selected = sel == null, onClick = { sel = null }) { Text("None", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     for (ci in items) Tile(Modifier.weight(1f), selected = sel?.id == ci.id, onClick = { sel = ci }, label = ci.name) {
                         AsyncImage(ci.staticUrl, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
-                        if (ci.id !in owned) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
-                            Icon(NnIcons.get("lock", 2f), "Terkunci", tint = Color.White, modifier = Modifier.size(20.dp))
+                        if (ci.id !in owned) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
+                            Icon(NnIcons.get("lock", 2f), "Terkunci", tint = Color.White, modifier = Modifier.size(13.dp))
                         }
                         if (ci.id == cur?.id) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(Color(0xFF4ADE80)))
                     }
@@ -286,10 +292,24 @@ internal fun CosmeticSheet(
 private fun Tile(modifier: Modifier, selected: Boolean, onClick: () -> Unit, label: String? = null, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(
-            Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Bg)
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Nn.Bg)
                 .border(if (selected) 2.dp else 1.dp, if (selected) Nn.Gold else Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center, content = content,
         )
         if (label != null) Text(label, color = Nn.Mu, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Baris kerangka ala daftar anggota (avatar bulat + garis) di sekitar pratinjau nameplate. */
+@Composable
+private fun SkelRow() {
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(26.dp).clip(CircleShape).background(Nn.S1.copy(alpha = .7f)))
+        Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Nn.S1.copy(alpha = .7f)))
+        Box(Modifier.weight(.35f))
+    }
+}
+
+/** Jumlah hari sejak akun dibuat (null bila tanggal tidak valid). */
+internal fun daysSince(joined: String?): Long? =
+    runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(joined.orEmpty().take(10)), java.time.LocalDate.now()) }.getOrNull()

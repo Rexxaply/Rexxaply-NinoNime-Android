@@ -565,7 +565,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
     PageFrameFixed("Edit Profil", onBack) {
         if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
         val pd = PreviewData(name.ifBlank { me.name }, me.avatar, me.banner, me.exp, me.role,
-            if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame)
+            if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
+            me.streak ?: if (me.mine) Exp.daily?.streak else null, daysSince(me.joined))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Live Preview: berubah langsung saat nama, tema, dan kosmetik diubah
             Text("Pratinjau kartu profil", color = Nn.Mu, fontSize = 12.sp)
@@ -691,7 +692,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
         CosmeticSheet(
             t, catalog, if (me?.role == "developer") catalog.orEmpty().map { it.id }.toSet() else owned, eq,
             PreviewData(name.ifBlank { me?.name.orEmpty() }, me?.avatar.orEmpty(), me?.banner.orEmpty(), me?.exp ?: 0L, me?.role ?: "user",
-                if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame),
+                if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
+                me?.let { m -> m.streak ?: if (m.mine) Exp.daily?.streak else null }, daysSince(me?.joined)),
             busy == "equip",
             onEquip = { item ->
                 if (busy == null) {
