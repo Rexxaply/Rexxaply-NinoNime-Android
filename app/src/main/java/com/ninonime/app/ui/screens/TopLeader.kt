@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -315,7 +316,10 @@ fun LeaderScreen(onBack: () -> Unit) {
                 if (rest.isNotEmpty()) Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(vertical = 6.dp),
                 ) {
-                    for (e in rest) LeaderRow(e) { open("profile/${e.uid}") }
+                    val eqs by produceState(emptyMap<String, com.ninonime.app.data.Equipped>(), rest.map { it.uid }) {
+                        value = com.ninonime.app.data.Cosmetics.equippedMany(rest.map { it.uid })
+                    }
+                    for (e in rest) LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }
                 }
             }
         }
@@ -323,21 +327,30 @@ fun LeaderScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun LeaderRow(e: LeaderEntry, onClick: () -> Unit) {
+private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val plate = eq?.nameplate
+    // seperti daftar anggota Discord: nameplate jadi latar seluruh baris (bulat di ujung), ilustrasinya di kanan tidak tertimpa teks
+    val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = if (plate != null) 8.dp else 0.dp, vertical = if (plate != null) 2.dp else 0.dp)
+            .clip(RoundedCornerShape(if (plate != null) 14.dp else 0.dp)).clickable(onClick = onClick),
     ) {
-        Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-        FrameAvatar(e.name, e.avatar, e.frame, e.total, e.role, 38.dp)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (e.verified) VerifiedBadge(14.dp)
+        if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
+        Row(
+            Modifier.fillMaxWidth(1f - reserve).padding(horizontal = if (plate != null) 6.dp else 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("${e.rank}", color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
+            CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (e.verified) VerifiedBadge(14.dp)
+                }
+                Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ExpPill(e.exp)
         }
-        ExpPill(e.exp)
     }
 }

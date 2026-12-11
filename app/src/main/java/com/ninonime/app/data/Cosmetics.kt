@@ -84,6 +84,34 @@ object Cosmetics {
         return e
     }
 
+    /**
+     * Kosmetik terpasang banyak pengguna sekaligus (satu permintaan) untuk daftar seperti Peringkat. Yang sudah ada di cache (5 menit) tidak diminta lagi;
+     * gagal → pengguna itu dianggap tanpa kosmetik, daftar tetap tampil.
+     */
+    suspend fun equippedMany(uids: List<String>): Map<String, Equipped> {
+        val now = System.currentTimeMillis()
+        val out = HashMap<String, Equipped>()
+        val need = ArrayList<String>()
+        synchronized(memo) {
+            for (u in uids.distinct()) { val h = memo[u]; if (h != null && now - h.at < TTL_MS) out[u] = h.v else need.add(u) }
+        }
+        if (need.isEmpty()) return out
+        val sel = "user_id,frame:cosmetic_items!avatar_frame_id($COLS),plate:cosmetic_items!nameplate_id($COLS),effect:cosmetic_items!profile_effect_id($COLS)"
+        val rows = runCatching { Supa.rest("user_equipped_cosmetics?user_id=in.(${need.joinToString(",")})&select=$sel&limit=${need.size}") as? JsonArray }.getOrNull()
+            ?: return out
+        val got = HashMap<String, Equipped>()
+        for (r in rows) {
+            val o = r as? JsonObject ?: continue
+            val id = o.str("user_id") ?: continue
+            got[id] = Equipped((o["frame"] as? JsonObject)?.let(::parse), (o["plate"] as? JsonObject)?.let(::parse), (o["effect"] as? JsonObject)?.let(::parse))
+        }
+        synchronized(memo) {
+            if (memo.size > 120) memo.clear()
+            for (u in need) { val e = got[u] ?: Equipped(); memo[u] = Hit(now, e); out[u] = e }
+        }
+        return out
+    }
+
     /** Pasang ([item] != null) atau lepas (null) satu slot milik sendiri (supabase/nn-cosmetics-equip.sql). */
     suspend fun equip(type: String, item: CosmeticItem?) {
         val r = Supa.rpc("nn_cosmetic_equip", buildJsonObject { put("p_slot", type); if (item != null) put("p_item", item.id) }) as? JsonObject

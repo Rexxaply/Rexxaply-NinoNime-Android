@@ -307,10 +307,8 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
                         .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    // nameplate = latar kartu stat; scrim gelap tipis di dalam NameplateBg menjaga angka & label tetap tajam
-                    eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
-                    val npReserve = eqp.nameplate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-                    Row(Modifier.fillMaxWidth(1f - npReserve).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // nameplate tidak lagi di sini: tampil sebagai latar baris pengguna (Peringkat), seperti daftar anggota Discord
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
                         StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
@@ -657,7 +655,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { legacy = "frame" }
                 DecoRow("Tampilan chat", "Bubble & label rank", "msg") { legacy = "style" }
-                if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu.", color = Nn.Mu, fontSize = 11.sp)
+                if (eq.nameplate != null) Text("Nameplate tampil sebagai latar barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
                 val s = me.song
