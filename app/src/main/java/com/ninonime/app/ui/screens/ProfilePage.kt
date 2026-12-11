@@ -309,7 +309,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 ) {
                     // nameplate = latar kartu stat; scrim gelap tipis di dalam NameplateBg menjaga angka & label tetap tajam
                     eqp.nameplate?.let { NameplateBg(it, Modifier.matchParentSize()) }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp).padding(end = if (eqp.nameplate != null) 56.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatCell("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(34.dp).background(Nn.Line))
                         StatCell("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))

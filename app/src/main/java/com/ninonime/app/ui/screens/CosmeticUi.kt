@@ -151,7 +151,7 @@ private fun rememberNameplateTint(url: String): Color? {
 
 /**
  * Latar kartu stat dari nameplate (rasio ±4,8:1). Seperti Discord: warna latar otomatis mengikuti nameplate (dominan warna gambarnya,
- * gelap di kiri tempat teks, makin terang ke kanan tempat ilustrasi), lalu gambar transparan ditumpuk di atasnya + scrim tipis.
+ * hampir hitam di kiri tempat teks, plum/warna gelap makin pekat ke kanan tempat ilustrasi), lalu gambar transparan ditumpuk di atasnya + scrim tipis.
  */
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
@@ -165,7 +165,7 @@ internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, anim
         tint?.let {
             val hsv = FloatArray(3); android.graphics.Color.colorToHSV(it.toArgb(), hsv)
             val s = (hsv[1] * 1.1f).coerceAtMost(1f)
-            Brush.horizontalGradient(listOf(Color.hsv(hsv[0], s * .8f, .13f), Color.hsv(hsv[0], s, .30f), Color.hsv(hsv[0], s, .48f)))
+            Brush.horizontalGradient(listOf(Color.hsv(hsv[0], s * .25f, .08f), Color.hsv(hsv[0], s * .75f, .17f), Color.hsv(hsv[0], s * .85f, .30f)))
         }
     }
     Box(if (bg != null) modifier.background(bg) else modifier) {
@@ -227,7 +227,8 @@ internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: Cosmet
         // warna tema tetap jadi dasar; nameplate transparan ditumpuk di atasnya (bukan menggantikannya)
         if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
         if (nameplate != null) NameplateBg(nameplate, Modifier.matchParentSize(), animated)
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ada nameplate: sisakan ruang di kanan untuk ilustrasinya supaya tidak tertimpa angka/teks
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).padding(end = if (nameplate != null) 56.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             StatCell("star", theme?.accent ?: Nn.Gold, "$lv", "LEVEL", Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
             StatCell("sparkle", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))

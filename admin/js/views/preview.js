@@ -72,5 +72,5 @@ function plateGradient(hex) {
   let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   hh = Math.round(((hh * 60) + 360) % 360); const s = mx ? Math.min(1, (d / mx) * 1.1) : 0;
   const hsv = (v, k) => { const S = s * k, c = v * S, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = v - c; const [R, G, B] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x]; return `rgb(${Math.round((R + m) * 255)},${Math.round((G + m) * 255)},${Math.round((B + m) * 255)})`; };
-  return `linear-gradient(90deg, ${hsv(.13, .8)}, ${hsv(.30, 1)}, ${hsv(.48, 1)})`;
+  return `linear-gradient(90deg, ${hsv(.08, .25)}, ${hsv(.17, .75)}, ${hsv(.30, .85)})`;
 }
