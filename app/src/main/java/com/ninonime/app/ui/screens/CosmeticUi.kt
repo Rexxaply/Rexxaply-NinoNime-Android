@@ -274,11 +274,11 @@ internal fun nameplateTint(item: CosmeticItem?): Color? {
     return manual ?: auto
 }
 
-/** Gradasi tipis dari warna nameplate di atas, memudar ke bawah; dipasang di bagian angka statistik di bawah pita. */
+/** Gradasi tipis dari warna nameplate: samar di atas (menyambung ke pita), makin pekat ke bawah; dipasang di bagian angka statistik di bawah pita. */
 @Composable
 internal fun Modifier.plateFade(item: CosmeticItem?): Modifier {
     val t = nameplateTint(item) ?: return this
-    return background(Brush.verticalGradient(listOf(t.copy(alpha = .32f), t.copy(alpha = .06f))))
+    return background(Brush.verticalGradient(listOf(t.copy(alpha = .06f), t.copy(alpha = .34f))))
 }
 
 /** "12 Sep 2026" dari jumlah hari sejak bergabung. */
@@ -291,16 +291,16 @@ private fun joinDateText(days: Long): String {
 /** Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: 4 kolom sejajar (Level, EXP, Streak, Hari bergabung + tanggalnya) dengan ikon berwarna. */
 @Composable
 internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, days: Long?, showLevel: Boolean, modifier: Modifier = Modifier) {
-    Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
         // dengan nameplate, level sudah tampil di pitanya → kolom level dihilangkan dan sisanya bergeser
         if (showLevel) {
             StatCell("stat:level", accent, "$lv", "LEVEL", Modifier.weight(.85f))
-            Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+            Box(Modifier.width(1.dp).height(40.dp).background(Nn.Line))
         }
         StatCell("stat:exp", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1.3f))
-        Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+        Box(Modifier.width(1.dp).height(40.dp).background(Nn.Line))
         StatCell("stat:streak", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(.95f))
-        Box(Modifier.width(1.dp).height(44.dp).background(Nn.Line))
+        Box(Modifier.width(1.dp).height(40.dp).background(Nn.Line))
         StatCell("stat:join", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI BERGABUNG", Modifier.weight(1.45f), sub = days?.let(::joinDateText))
     }
 }
