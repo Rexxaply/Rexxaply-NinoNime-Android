@@ -48,5 +48,6 @@ export async function uploadR2({ folder, filename, file }) {
     throw new Error("Unggahan ke R2 gagal terkirim. Biasanya aturan CORS bucket belum dipasang untuk alamat panel ini (lihat r2-cors.json).");
   }
   if (!res.ok) throw new Error(`R2 menolak unggahan (HTTP ${res.status}). Cek kunci/bucket R2 di secret Supabase.`);
-  return { url: p.publicUrl, key: p.key };
+  // ?v=<waktu>: aplikasi menyimpan gambar berdasarkan URL (tanpa cek cache header), jadi berkas yang ditimpa butuh URL baru agar tidak tertahan versi lama. R2 mengabaikan query ini.
+  return { url: p.publicUrl + (p.publicUrl.includes("?") ? "&" : "?") + "v=" + Date.now().toString(36), key: p.key };
 }
