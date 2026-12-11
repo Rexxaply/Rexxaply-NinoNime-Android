@@ -155,7 +155,12 @@ private fun rememberNameplateTint(url: String): Color? {
  */
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val tint = rememberNameplateTint(item.staticUrl)
+    val auto = rememberNameplateTint(item.staticUrl)
+    // warna dari admin (bila ada) menimpa warna otomatis dari gambar
+    val manual by produceState<Color?>(null, item.id) {
+        value = runCatching { Cosmetics.nameplateColors()[item.id]?.let { Color(android.graphics.Color.parseColor(it)) } }.getOrNull()
+    }
+    val tint = manual ?: auto
     val bg = remember(tint) {
         tint?.let {
             val hsv = FloatArray(3); android.graphics.Color.colorToHSV(it.toArgb(), hsv)

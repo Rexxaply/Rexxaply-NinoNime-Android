@@ -46,7 +46,10 @@ export function previewBox() {
       stage.firstChild.lastChild.style.width = size + "px";
       stage.firstChild.lastChild.style.height = size + "px";
     } else if (f.type === "nameplate") {
-      stage.replaceChildren(h("div", { class: "pv-plate" }, img(u, "pv-plate-img"), h("span", { class: "pv-plate-t" }, "Nama Pengguna")));
+      const plate = h("div", { class: "pv-plate" }, img(u, "pv-plate-img"), h("span", { class: "pv-plate-t" }, "Nama Pengguna"));
+      const bg = plateGradient(f.bg_color);
+      if (bg) { plate.style.background = bg; plate.style.borderRadius = "14px"; }
+      stage.replaceChildren(plate);
     } else {
       const eff = img(u, "pv-effect");
       eff.style.transform = `scale(${frameSize(1, f.scale)})`;
@@ -59,4 +62,15 @@ export function previewBox() {
     }
   }
   return { el, update(f) { last = f; draw(); } };
+}
+
+/** Gradasi latar nameplate seperti di aplikasi (gelap di kiri → terang di kanan). null bila warna kosong/tidak valid. */
+function plateGradient(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return null;
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hh = 0; if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  hh = Math.round(((hh * 60) + 360) % 360); const s = mx ? Math.min(1, (d / mx) * 1.1) : 0;
+  const hsv = (v, k) => { const S = s * k, c = v * S, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = v - c; const [R, G, B] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x]; return `rgb(${Math.round((R + m) * 255)},${Math.round((G + m) * 255)},${Math.round((B + m) * 255)})`; };
+  return `linear-gradient(90deg, ${hsv(.13, .8)}, ${hsv(.30, 1)}, ${hsv(.48, 1)})`;
 }

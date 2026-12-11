@@ -48,6 +48,20 @@ object Cosmetics {
         (Supa.rest("cosmetic_items?is_active=eq.true&select=$COLS&order=sort_order.asc,created_at.desc&limit=200") as? JsonArray)
             ?.mapNotNull { (it as? JsonObject)?.let(::parse) }.orEmpty()
 
+    private var bgMemo: Pair<Long, Map<String, String>>? = null
+
+    /** Warna latar nameplate yang ditetapkan admin (id → #RRGGBB). Kolom/jaringan gagal → kosong (aplikasi pakai warna otomatis dari gambar); dicoba lagi ±1 menit. */
+    suspend fun nameplateColors(): Map<String, String> {
+        val now = System.currentTimeMillis()
+        bgMemo?.let { if (now - it.first < TTL_MS) return it.second }
+        val m = runCatching {
+            (Supa.rest("cosmetic_items?type=eq.nameplate&bg_color=not.is.null&select=id,bg_color&limit=200") as? JsonArray)
+                ?.mapNotNull { (it as? JsonObject)?.let { o -> val id = o.str("id"); val c = o.str("bg_color"); if (id != null && c != null) id to c else null } }?.toMap().orEmpty()
+        }.getOrNull()
+        bgMemo = (if (m != null) now else now - TTL_MS + 60_000L) to (m ?: emptyMap())
+        return m ?: emptyMap()
+    }
+
     /** Id item yang dimiliki pengguna yang sedang masuk (RLS membatasi ke miliknya sendiri). */
     suspend fun ownedIds(): Set<String> =
         (Supa.rest("user_cosmetics?select=item_id&limit=500") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.str("item_id") }?.toSet().orEmpty()

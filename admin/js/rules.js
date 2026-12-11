@@ -1,5 +1,11 @@
 // Aturan murni panel (tanpa DOM / jaringan): validasi form = cermin batasan di nn-cosmetics-v2.sql. Diuji di test/rules.test.mjs.
 
+/** Template warna latar nameplate (kosong = otomatis dari gambar). */
+export const NAMEPLATE_COLORS = [
+  ["Merah", "#E0242B"], ["Oranye", "#F08A2B"], ["Emas", "#E0A526"], ["Hijau", "#2FBF71"], ["Toska", "#18B8C9"], ["Biru", "#3B82F6"],
+  ["Indigo", "#5B5BD6"], ["Ungu", "#8B5CF6"], ["Pink", "#EC4899"], ["Merah muda", "#F472B6"], ["Abu", "#8A94A6"], ["Hitam", "#2A2F3A"],
+];
+export const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 export const TYPES = ["avatar_frame", "nameplate", "profile_effect"];
 export const TYPE_LABEL = { avatar_frame: "Bingkai avatar", nameplate: "Nameplate", profile_effect: "Efek profil" };
 export const RARITIES = ["common", "rare", "epic", "legendary", "special"];
@@ -68,13 +74,18 @@ export function validateItem(f) {
   if (tag && tag.length > 24) e.push("Tag maksimal 24 karakter.");
   const sort_order = blank(f.sort_order) ? 0 : Number(f.sort_order);
   if (!Number.isInteger(sort_order)) e.push("Urutan harus bilangan bulat.");
+  // warna latar nameplate: hanya dikirim bila diisi, atau bila kolomnya sudah ada (supaya bisa dikosongkan lagi); tanpa kolom di DB, simpan biasa tetap jalan
+  const bgRaw = blank(f.bg_color) ? "" : String(f.bg_color).trim();
+  if (f.type === "nameplate" && bgRaw && !HEX_RE.test(bgRaw)) e.push("Warna latar harus format #RRGGBB.");
+  const extra = {};
+  if (f.type === "nameplate" ? (bgRaw || f.bg_col) : f.bg_col) extra.bg_color = f.type === "nameplate" && bgRaw ? bgRaw.toUpperCase() : null;
   return {
     errors: e,
     value: {
       slug, name, description, type: f.type, rarity: f.rarity, obtain_method: f.obtain_method, required_role,
       animated_url, static_url, intro_url: f.type === "profile_effect" ? intro_url : null,
       scale: Math.round(scale * 100) / 100, price_coins, tag,
-      is_new: !!f.is_new, is_limited: !!f.is_limited, is_active: !!f.is_active, sort_order,
+      is_new: !!f.is_new, is_limited: !!f.is_limited, is_active: !!f.is_active, sort_order, ...extra,
     },
   };
 }

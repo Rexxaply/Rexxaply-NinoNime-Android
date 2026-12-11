@@ -48,6 +48,14 @@ assert.equal(R.promoStatus({ ...row, ends_at: "2026-12-12T09:00:00Z" }, now), "b
 assert.equal(R.pushBlocker(row, now), null); assert.match(R.pushBlocker({ ...row, push_sent_at: "x" }, now), /sudah/);
 assert.match(R.pushBlocker({ ...row, is_active: false }, now), /nonaktif/); assert.match(R.pushBlocker({ ...row, ends_at: "2026-12-12T09:00:00Z" }, now), /berakhir/);
 
+// warna latar nameplate
+r = R.validateItem({ ...item, type: "nameplate", bg_color: "#e0242b" }); assert.deepEqual(r.errors, []); assert.equal(r.value.bg_color, "#E0242B");
+r = R.validateItem({ ...item, type: "nameplate", bg_color: "" }); assert.ok(!("bg_color" in r.value));                       // tanpa kolom di DB: tidak dikirim
+r = R.validateItem({ ...item, type: "nameplate", bg_color: "", bg_col: true }); assert.equal(r.value.bg_color, null);        // kolom ada: bisa dikosongkan
+r = R.validateItem({ ...item, type: "avatar_frame", bg_color: "#E0242B", bg_col: true }); assert.equal(r.value.bg_color, null); // tipe lain: dibersihkan
+bad({ type: "nameplate", bg_color: "merah" }, /#RRGGBB/);
+assert.equal(R.NAMEPLATE_COLORS.length, 12); assert.ok(R.NAMEPLATE_COLORS.every(([, c]) => R.HEX_RE.test(c)));
+
 // bundle
 const b = { slug: "paket-natal", name: "Natal", description: "", price_coins: "500", original_price_coins: "900", banner_url: "", rarity: "epic", available_from: "", available_until: "", sort_order: 0, is_active: true };
 assert.deepEqual(R.validateBundle(b, ["a", "b"]).errors, []);

@@ -55,16 +55,16 @@ export function katalog() {
   }
 
   function form(item) {
-    const f = item ? { ...item, price_coins: item.price_coins ?? "", required_role: item.required_role ?? "", intro_url: item.intro_url ?? "", tag: item.tag ?? "" }
+    const f = item ? { ...item, bg_col: "bg_color" in item, bg_color: item.bg_color ?? "", price_coins: item.price_coins ?? "", required_role: item.required_role ?? "", intro_url: item.intro_url ?? "", tag: item.tag ?? "" }
       : { slug: "", name: "", description: "", type: "avatar_frame", rarity: "common", obtain_method: "shop", required_role: "", animated_url: "", static_url: "",
-          intro_url: "", scale: 1.22, price_coins: "", tag: "", is_new: false, is_limited: false, is_active: true, sort_order: 0 };
+          intro_url: "", bg_color: "", scale: 1.22, price_coins: "", tag: "", is_new: false, is_limited: false, is_active: true, sort_order: 0 };
     const up = { folder: "regular", base: item ? item.slug : "" };
     const pv = previewBox();
     const sync = () => pv.update(f);
     const errHost = h("div");
     const urlInputs = {};
 
-    const typeSel = bindSelect(f, "type", opt(R.TYPES, R.TYPE_LABEL), () => { introBox.hidden = f.type !== "profile_effect"; sync(); });
+    const typeSel = bindSelect(f, "type", opt(R.TYPES, R.TYPE_LABEL), () => { introBox.hidden = f.type !== "profile_effect"; bgBox.hidden = f.type !== "nameplate"; sync(); });
     const scaleNum = h("input", { type: "number", step: "0.01", min: "0.5", max: "3", value: f.scale });
     const scaleRng = h("input", { type: "range", step: "0.01", min: "0.5", max: "3", value: f.scale });
     scaleNum.oninput = () => { f.scale = scaleNum.value; scaleRng.value = scaleNum.value; sync(); };
@@ -91,6 +91,24 @@ export function katalog() {
       return h("div", { class: "slot" }, field(label, input, hint), h("div", { class: "row gap wrap" }, file, btn), msg);
     }
 
+    // warna latar nameplate: template + pemilih bebas; kosong = otomatis dari warna gambar (aplikasi menghitungnya sendiri)
+    const bgHex = h("input", { type: "text", maxlength: "7", placeholder: "otomatis", value: f.bg_color || "", style: { width: "110px" } });
+    const bgPick = h("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(f.bg_color || "") ? f.bg_color : "#8B5CF6" });
+    const bgSw = h("div", { class: "row gap wrap" });
+    const bgSet = (v) => { f.bg_color = v; bgHex.value = v; if (/^#[0-9a-f]{6}$/i.test(v)) bgPick.value = v; drawSw(); sync(); };
+    function drawSw() {
+      bgSw.replaceChildren(
+        h("button", { class: "btn sm" + (f.bg_color ? "" : " primary"), type: "button", onclick: () => bgSet("") }, "Otomatis"),
+        ...R.NAMEPLATE_COLORS.map(([n, c]) => h("button", { type: "button", title: n + " " + c, "aria-label": n, onclick: () => bgSet(c),
+          style: { width: "28px", height: "28px", borderRadius: "8px", background: c, cursor: "pointer", border: (f.bg_color || "").toUpperCase() === c ? "2px solid #fff" : "1px solid #3a4558" } })));
+    }
+    bgHex.oninput = () => { f.bg_color = bgHex.value.trim(); if (/^#[0-9a-f]{6}$/i.test(f.bg_color)) bgPick.value = f.bg_color; drawSw(); sync(); };
+    bgPick.oninput = () => bgSet(bgPick.value.toUpperCase());
+    drawSw();
+    const bgBox = h("div", null, field("Warna latar nameplate (opsional)", h("div", { class: "col gap" }, bgSw, h("div", { class: "row gap" }, bgPick, bgHex)),
+      "Otomatis = aplikasi memakai warna dominan gambar. Pilih template atau warna sendiri untuk menimpanya. Butuh kolom bg_color (supabase/nn-cosmetics-bgcolor.sql)."));
+    bgBox.hidden = f.type !== "nameplate";
+
     const introBox = h("div", null, slot("intro_url", "URL intro (opsional, *_intro_anim.webp)", "Hanya efek profil: diputar sekali saat profil dibuka."));
     introBox.hidden = f.type !== "profile_effect";
 
@@ -109,6 +127,7 @@ export function katalog() {
           field("Tag", bindInput(f, "tag", { maxlength: 24, placeholder: "mis. Natal" }))),
         h("div", { class: "grid3" }, field("Urutan", bindInput(f, "sort_order", { type: "number", step: "1" })),
           field("Scale", h("div", { class: "row gap" }, scaleNum, scaleRng), "Default 1,22."), h("div")),
+        bgBox,
         h("div", { class: "row gap wrap" }, bindCheck(f, "is_new", "Baru"), bindCheck(f, "is_limited", "Terbatas"), bindCheck(f, "is_active", "Aktif")),
         h("fieldset", null, h("legend", null, "Aset di Cloudflare R2"),
           h("div", { class: "grid2" },
