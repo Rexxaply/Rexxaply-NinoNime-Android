@@ -102,7 +102,8 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
             }
         },
     )
-    DisposableEffect(d) { onDispose { val x = d; if (Build.VERSION.SDK_INT >= 28 && x is AnimatedImageDrawable) x.stop() } }
+    // x ditangkap saat efek dibuat: kalau dibaca di onDispose, yang terhenti justru drawable baru (bukan yang lama) dan animasi mati
+    DisposableEffect(d) { val x = d; onDispose { if (Build.VERSION.SDK_INT >= 28 && x is AnimatedImageDrawable) x.stop() } }
 }
 
 /** Avatar bundar + bingkai kosmetik v2 (skala dari katalog: ukuran bingkai = ukuran avatar × scale). Tanpa bingkai v2 → bingkai lama ([fallbackFrame]). */
@@ -242,7 +243,7 @@ internal fun CosmeticSheet(
                 Text(s?.name ?: "Tanpa ${TYPE_TITLE[type].orEmpty()}", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        s == null -> "Lepas kosmetik dari profilmu."
+                        s == null -> "Lepas dekorasi dari profilmu."
                         s.id == cur?.id -> "Sedang terpasang"
                         s.id in owned -> "Dimiliki · siap dipasang"
                         else -> "Terkunci" + (s.price?.let { " · $it koin" } ?: "") + " · coba dulu di pratinjau"

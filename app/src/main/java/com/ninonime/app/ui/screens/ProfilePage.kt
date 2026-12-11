@@ -590,8 +590,6 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 15 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
-                    SmallBtn("Bingkai lama", busy == null) { sub = "frame" }
-                    SmallBtn("Tampilan chat", busy == null) { sub = "style" }
                 }
             }
             EditBlock("Info") {
@@ -639,20 +637,25 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 ThemePicker(primary, accent) { a, b -> primary = a; accent = b }
                 Text("Kontras teks dan label rank dijaga otomatis meski warnamu terang. Tersimpan bersama tombol Simpan.", color = Nn.Mu, fontSize = 11.sp)
             }
-            EditBlock("Kosmetik") {
-                for ((type, label, icon) in listOf(Triple(com.ninonime.app.data.Cosmetics.FRAME, "Avatar Frame", "user"), Triple(com.ninonime.app.data.Cosmetics.EFFECT, "Profile Effect", "sparkle"), Triple(com.ninonime.app.data.Cosmetics.NAMEPLATE, "Nameplate", "star"))) {
+            EditBlock("Dekorasi") {
+                @Composable fun DecoRow(label: String, value: String, icon: String, onClick: () -> Unit) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Bg).clickable { sheet = type }.padding(horizontal = 12.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.Bg).clickable(enabled = busy == null, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(NnIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, color = Nn.Mu, fontSize = 11.sp)
-                            Text(eq.of(type)?.name ?: "Tidak ada", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(value, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
                     }
                 }
+                for ((type, label, icon) in listOf(Triple(com.ninonime.app.data.Cosmetics.FRAME, "Avatar Frame", "user"), Triple(com.ninonime.app.data.Cosmetics.EFFECT, "Profile Effect", "sparkle"), Triple(com.ninonime.app.data.Cosmetics.NAMEPLATE, "Nameplate", "star"))) {
+                    DecoRow(label, eq.of(type)?.name ?: "Tidak ada", icon) { sheet = type }
+                }
+                DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { sub = "frame" }
+                DecoRow("Tampilan chat", "Bubble & label rank", "msg") { sub = "style" }
                 if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
@@ -671,7 +674,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     }
     sheet?.let { t ->
         CosmeticSheet(
-            t, catalog, owned, eq,
+            t, catalog, if (me?.role == "developer") catalog.orEmpty().map { it.id }.toSet() else owned, eq,
             PreviewData(name.ifBlank { me?.name.orEmpty() }, me?.avatar.orEmpty(), me?.banner.orEmpty(), me?.exp ?: 0L, me?.role ?: "user",
                 if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame),
             busy == "equip",
@@ -679,7 +682,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 if (busy == null) {
                     busy = "equip"
                     scope.launch {
-                        try { com.ninonime.app.data.Cosmetics.equip(t, item); eq = eq.with(t, item); NnToast.show(if (item == null) "Kosmetik dilepas" else "${item.name} dipasang"); sheet = null }
+                        try { com.ninonime.app.data.Cosmetics.equip(t, item); eq = eq.with(t, item); NnToast.show(if (item == null) "Dekorasi dilepas" else "${item.name} dipasang"); sheet = null }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { NnToast.show((e as? ApiError)?.message ?: "Gagal memasang item.") }
                         busy = null
