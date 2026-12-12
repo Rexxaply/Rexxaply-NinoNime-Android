@@ -194,10 +194,10 @@ internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifie
             .padding(start = ((spec.xl + 6f) * u).dp, end = ((spec.w - spec.xr + 8f) * u).dp),
         contentAlignment = Alignment.Center,
     ) {
-        val fs = (12.5f * u).sp
+        val fs = (14f * u).sp
         val shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f * u * 2f), 2f * u * 2f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4f * u).dp)) {
-            AnimatedRankEmblem(tier, animate, Modifier.size((23f * u).dp), label)
+            AnimatedRankEmblem(tier, animate, Modifier.size((24f * u).dp), label)
             Text(
                 label.uppercase(), color = tier.textColor, fontWeight = FontWeight.ExtraBold, fontSize = fs, letterSpacing = (.6f * u).sp,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, style = TextStyle(shadow = shadow),

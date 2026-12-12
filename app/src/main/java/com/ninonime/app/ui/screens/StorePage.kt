@@ -137,9 +137,5 @@ private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.co
                 Text("12.00", fontSize = 9.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Kamu", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-            RankPlate(rank, idx, Modifier.weight(1f, fill = false).height(24.dp))
-        }
     }
 }

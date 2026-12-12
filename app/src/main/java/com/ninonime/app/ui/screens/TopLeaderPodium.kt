@@ -124,7 +124,7 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.height(30.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(32.dp) }
-            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = false)
+            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
             Spacer(Modifier.height(6.dp))
             Text(

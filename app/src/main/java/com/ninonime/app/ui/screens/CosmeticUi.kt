@@ -269,7 +269,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(d.name.ifBlank { "Nama tampilan" }, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     }
-                    RankPill(lvi.rank, lvi.color, Modifier.height(48.dp), own = true, animate = true, lv = lvi.lv, ornate = true) // bingkai rank v3 (buram, terbaca di atas tema warna apa pun)
+                    RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 44.dp) // bingkai rank v3 (buram, terbaca di atas tema warna apa pun)
                     StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, role = d.role)
                 }
             }
@@ -300,38 +300,31 @@ internal fun StatCardBody(lv: Int, exp: Long, accent: Color, streak: Int?, namep
     val info = remember(exp, role) { Level.of(exp, role) }
     Box(Modifier.fillMaxWidth().height(76.dp).clipToBounds()) {
         NameplateBg(nameplate, Modifier.matchParentSize(), animated, cover = true)
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xEB080C14), .66f to Color.Transparent, 1f to Color.Transparent)))
-        // rata kiri dengan grid yang sama: kolom ikon (20dp) lalu kolom teks. Ikon bintang Level, ikon EXP, dan "Lv"/angka EXP sejajar lurus;
-        // EXP dan STREAK berbagi lebar sama sehingga angka & labelnya rapi satu garis kiri.
-        Column(
-            Modifier.fillMaxWidth(.66f).fillMaxHeight().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(20.dp), contentAlignment = Alignment.CenterStart) { StatIcon("level", 18.dp) }
-                Spacer(Modifier.width(8.dp))
-                Text("Lv $lv", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                Spacer(Modifier.width(8.dp))
-                Text(info.rank.uppercase(), color = info.color, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false)
-            }
-            Row(Modifier.fillMaxWidth()) {
-                NameplateStat("stat:exp", fmtExp(exp), "EXP", Modifier.weight(1f))
-                NameplateStat("stat:streak", if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-            }
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xEB080C14), .72f to Color.Transparent, 1f to Color.Transparent)))
+        // tiga statistik sejajar (Level · EXP · Streak) di area gelap kiri: ikon di atas, angka, lalu label; pemisah tipis di antaranya.
+        // Nama rank tidak diulang di sini karena sudah ada di bingkai rank di atas kartu.
+        Row(Modifier.fillMaxWidth(.72f).fillMaxHeight().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            NameplateStat("level", "$lv", "LEVEL", Modifier.weight(1f))
+            NpDivider()
+            NameplateStat("exp", fmtExp(exp), "EXP", Modifier.weight(1.25f))
+            NpDivider()
+            NameplateStat("streak", if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
         }
     }
 }
 
-/** Satu statistik rata kiri untuk kartu bernameplate: ikon di kolom 20dp, angka di atas label, keduanya sejajar kiri. */
+@Composable
+private fun NpDivider() {
+    Box(Modifier.width(1.dp).height(34.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .22f), Color.Transparent))))
+}
+
+/** Satu statistik kartu bernameplate: ikon, angka tebal, label kecil; semuanya rata tengah di kolomnya. */
 @Composable
 private fun NameplateStat(icon: String, value: String, label: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.CenterStart) { StatIcon(icon.removePrefix("stat:"), 18.dp) }
-        Spacer(Modifier.width(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(value, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-            Text(label, color = Nn.Mu, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, lineHeight = 12.sp, maxLines = 1, softWrap = false)
-        }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        StatIcon(icon, 18.dp)
+        Text(value, color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+        Text(label, color = Color.White.copy(alpha = .62f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, lineHeight = 11.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -398,7 +391,7 @@ internal fun CosmeticSheet(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, role = preview.role)
                         Box(Modifier.align(Alignment.CenterHorizontally)) {
-                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, Modifier.height(48.dp), own = true, animate = true, lv = lvi.lv, ornate = true)
+                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 44.dp)
                         }
                     }
                     SkelRow()

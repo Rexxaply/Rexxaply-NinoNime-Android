@@ -43,7 +43,7 @@ internal fun StylePage() {
     val lv = Level.of(pr?.exp ?: 0, pr?.role.orEmpty())
     val tier = Frames.tierOf(lv.lv)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Pilihanmu tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka seiring naik rank; tema spesial terbuka dengan memiliki bingkainya di toko.", style = MaterialTheme.typography.bodySmall)
+        Text("Pilihanmu tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka seiring naik rank; tema spesial terbuka dengan memiliki bingkainya di toko. Label rank otomatis memakai bingkai bawaan rank-mu.", style = MaterialTheme.typography.bodySmall)
         Section("Bubble chat", "chat", tier, lv.rank, allowNone = false) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Column(Modifier.chatFrame(Style.chatOr(tier)).padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -51,9 +51,6 @@ internal fun StylePage() {
                     Text("12.00", fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
                 }
             }
-        }
-        Section("Label rank", "label", tier, lv.rank, allowNone = false) {
-            Box(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp)) { RankPlate(lv.rank, Style.labelOr(tier), Modifier.height(26.dp), sub = "Lv. ${fmtExp(lv.lv.toLong())}") }
         }
     }
 }

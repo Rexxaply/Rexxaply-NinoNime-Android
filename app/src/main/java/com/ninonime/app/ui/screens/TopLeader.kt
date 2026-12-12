@@ -265,7 +265,7 @@ fun LeaderScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RankPill(lvi.rank, lvi.color, lv = lvi.lv)
+                    RankPill(lvi.rank, lvi.color, lv = lvi.lv, height = 44.dp)
                     Text("Level ${lvi.lv} · ${fmtExp(p?.exp ?: 0)} EXP", fontSize = 13.sp, color = Nn.Soft)
                 }
                 val me = board?.me
@@ -345,7 +345,7 @@ private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onCli
                     Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (e.verified) VerifiedBadge(14.dp)
                 }
-                Text("${lvi.rank} · Lv ${lvi.lv}", color = lvi.color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 40.dp)
             }
         }
         ExpPill(e.exp)
