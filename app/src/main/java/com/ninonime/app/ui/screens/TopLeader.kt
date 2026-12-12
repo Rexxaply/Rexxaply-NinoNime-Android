@@ -117,7 +117,7 @@ internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+internal fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.dp) {
     // angka di tengah lingkaran: tanpa padding font bawaan supaya tidak turun
     Box(modifier.size(size).clip(CircleShape).background(medal(rank)).border(1.5.dp, Nn.S1, CircleShape), contentAlignment = Alignment.Center) {
         Text(
@@ -182,7 +182,7 @@ private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> 
 @Composable
 fun TopLeaderSection() {
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-    if (!wide) { TopLeaderPhone(); return }
+    if (!wide) { TopLeaderCard(); return }
     val open = LocalOpenTab.current
     val periods = listOf(LeaderPeriod.Day to "Hari Ini", LeaderPeriod.Week to "Mingguan", LeaderPeriod.All to "Semua Waktu")
     for ((p, _) in periods) LaunchedEffect(p, Account.profile != null) { Leader.load(p, limit = 3) }
