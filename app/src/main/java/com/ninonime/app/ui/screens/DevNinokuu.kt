@@ -69,7 +69,7 @@ internal fun DevNinokuu() {
         Text("• Otomatis: Shinigami langsung dari HP; Komiku lewat server, pindah ke HP 30 menit bila server ditolak Cloudflare.", fontSize = 12.sp, color = Nn.Soft)
         Text("• Langsung dari HP: jaringan HP pengguna yang membuka situs (hemat server, tapi tiap HP bisa beda hasil).", fontSize = 12.sp, color = Nn.Soft)
         Text("• Lewat server: Edge Function ninokuu-api. Pakai bila jalur HP rusak, selama situsnya tidak menolak server.", fontSize = 12.sp, color = Nn.Soft)
-        Text("Kiryuu, WestManga, dan BacaKomik belum punya jalur HP di NinoNime, jadi selalu lewat server.", fontSize = 11.5.sp, color = Nn.Mu)
+        Text("Komiku, Shinigami, dan WestManga punya jalur HP. Kiryuu dan BacaKomik selalu lewat server. Untuk WestManga, Otomatis = HP dulu (token kunjungan), server bila HP gagal.", fontSize = 11.5.sp, color = Nn.Mu)
     }
 }
 

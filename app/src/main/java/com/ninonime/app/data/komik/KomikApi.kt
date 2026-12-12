@@ -21,7 +21,7 @@ data class KomikSource(val id: String, val name: String, val viaPhone: Boolean =
 
 val KOMIK_SOURCES = listOf(
     KomikSource("komiku", "Komiku"), KomikSource("kiryuu", "Kiryuu"), KomikSource("shinigami", "Shinigami", viaPhone = true),
-    KomikSource("westmanga", "WestManga", ready = false),      // menyusul di Tahap 2 (butuh token kunjungan lewat HP)
+    KomikSource("westmanga", "WestManga"),                      // token kunjungan lewat HP ([KomikWestDirect]); cadangan lewat server
     KomikSource("bacakomik", "BacaKomik"),
 )
 
@@ -56,11 +56,23 @@ object KomikApi {
 
     // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP, Komiku lewat server dengan
     // cadangan HP), "app" = selalu langsung dari HP, "server" = selalu lewat server (cadangan HP dimatikan).
-    // Sumber tanpa jalur HP di aplikasi ini (Kiryuu, BacaKomik, WestManga) selalu lewat server.
+    // Jalur HP: Komiku (cadangan), Shinigami, WestManga. Kiryuu dan BacaKomik selalu lewat server.
     private fun isDirect(src: String) = when (KomikSourceConfig.mode(src)) {
         "app" -> src == "shinigami"
         "server" -> false
         else -> KOMIK_SOURCES.firstOrNull { it.id == src }?.viaPhone == true
+    }
+
+    /**
+     * WestManga: Otomatis = lewat jaringan HP (token kunjungan) lalu server bila HP gagal; Langsung dari HP = hanya HP;
+     * Lewat server = hanya server. Dipakai bersama panel Developer → Ninokuu.
+     */
+    private suspend fun <T> west(phone: suspend () -> T, server: suspend () -> T): T = when (KomikSourceConfig.mode("westmanga")) {
+        "app" -> phone()
+        "server" -> server()
+        else -> try { phone() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: KomikError) {
+            if (e.blocked) server() else throw e
+        }
     }
 
     // Komiku: server sering ditolak Cloudflare → 30 menit ke depan diambil lewat jaringan HP (seperti Ninokuu APK)
@@ -78,6 +90,7 @@ object KomikApi {
 
     suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList()): KomikPageList {
         if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit, genres)
+        if (src == "westmanga") return west({ KomikWestDirect.browse(q, type, status, sort, page, limit, genres) }, { serverBrowse(src, q, type, status, sort, page, limit, genres) })
         return komikuFallback(src, {
             val o = call(buildJsonObject {
                 put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
@@ -87,13 +100,22 @@ object KomikApi {
         }, { KomikuDirect.browse(q, type, status, sort, page, limit, genres) })
     }
 
+    private suspend fun serverBrowse(src: String, q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String>): KomikPageList {
+        val o = call(buildJsonObject {
+            put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
+            put("genres", JsonArray(genres.map { JsonPrimitive(it) })); put("sort", sort); put("page", page); put("limit", limit)
+        })
+        return KomikModels.parseBrowse(src, o)
+    }
+
     // cache detail 5 menit (halaman Unduh membuka detail yang sama; hemat egress Supabase)
     private val dcache = HashMap<String, Pair<Long, KomikDetail>>()
 
     suspend fun detail(src: String, id: String): KomikDetail {
         val k = "$src|$id"
         dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
-        val d = if (isDirect(src)) KomikDirect.detail(id) else komikuFallback(src, {
+        val serverDetail: suspend () -> KomikDetail = { KomikModels.parseDetail(src, id, call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })) }
+        val d = if (isDirect(src)) KomikDirect.detail(id) else if (src == "westmanga") west({ KomikWestDirect.detail(id) }, serverDetail) else komikuFallback(src, {
             val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })
             KomikModels.parseDetail(src, id, o)
         }, { KomikuDirect.detail(id) })
@@ -117,8 +139,9 @@ object KomikApi {
             val c = parser.parseToJsonElement(sp.getString(k, null) ?: "").jsonObject
             if (System.currentTimeMillis() - (c["at"] as JsonPrimitive).content.toLong() < 86_400_000) return KomikFilters.parse(c["d"]!!.jsonObject).also { fmem[src] = it }
         }
-        val o = call(buildJsonObject { put("action", "filters"); put("source", src) })
-        val d = KomikFilters.parse(o)
+        val d = if (src == "westmanga") west({ KomikWestDirect.filters() }, { KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) })) })
+        else KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) }))
+        val o = buildJsonObject { put("genres", JsonArray(d.genres.map { g -> buildJsonObject { put("id", g.id); put("name", g.name) } })); put("status", JsonArray(d.status.map { JsonPrimitive(it) })); put("maxGenres", d.maxGenres) }
         fmem[src] = d
         sp.edit().putString(k, buildJsonObject { put("at", System.currentTimeMillis()); put("d", o) }.toString()).apply()
         return d

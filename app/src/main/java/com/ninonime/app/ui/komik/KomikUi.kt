@@ -89,7 +89,16 @@ fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Mod
         return
     }
     val ctx = LocalContext.current
-    val req = ImageRequest.Builder(ctx).data(real).apply { if (src == "shinigami") addHeader("Referer", KomikDirect.REFERER) }.crossfade(true).build()
+    val req = ImageRequest.Builder(ctx).data(real).apply {
+        when (src) {
+            "shinigami" -> addHeader("Referer", KomikDirect.REFERER)
+            "westmanga" -> addHeader("Referer", com.ninonime.app.data.komik.KomikWestDirect.referer)
+            // Kiryuu & BacaKomik: sampul sering menolak permintaan tanpa Referer situsnya
+            "kiryuu", "bacakomik" -> addHeader("Referer", KomikImg.parts(url).second.ifEmpty {
+                com.ninonime.app.data.komik.KomikSourceConfig.site(src, com.ninonime.app.data.komik.KomikSourceConfig.DEFS.first { it.id == src }.site) + "/"
+            })
+        }
+    }.crossfade(true).build()
     AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
 }
 

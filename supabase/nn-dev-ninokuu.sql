@@ -161,3 +161,4 @@ returns json language sql stable security definer set search_path to 'public' as
     order by h.read_at desc limit least(greatest(coalesce(p_limit, 12), 1), 30)) x;
 $$;
 grant execute on function public.nn_user_recent_read(uuid, integer) to authenticated;
+revoke all on function public.nn_user_recent_read(uuid, integer) from public, anon;

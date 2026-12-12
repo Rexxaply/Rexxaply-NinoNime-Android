@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,14 @@ object KomikSearchState {
     var type by mutableStateOf("")
     var status by mutableStateOf("")
     val genres = mutableStateListOf<String>()
+    // Draf filter tersimpan: lembar ditutup tanpa "Terapkan" pun pilihan, grup "Lihat semua" yang terbuka, dan posisi gulir tetap
+    var draftOn by mutableStateOf(false)
+    var dType by mutableStateOf("")
+    var dStatus by mutableStateOf("")
+    val dGenres = mutableStateListOf<String>()
+    val openGroups = mutableStateListOf<String>()
+    var scroll = 0
+    fun resetDraft() { draftOn = false; openGroups.clear(); scroll = 0 }
     val active: Int get() = (if (type.isNotEmpty()) 1 else 0) + (if (status.isNotEmpty()) 1 else 0) + genres.size
 }
 
@@ -89,8 +98,8 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
     val focus = LocalFocusManager.current
     val fr = remember { FocusRequester() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
-        KomikBrowseState.pendingType?.let { S.type = it; KomikBrowseState.pendingType = null }
-        KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear() }; KomikBrowseState.pendingSrc = null }
+        KomikBrowseState.pendingType?.let { S.type = it; S.draftOn = false; KomikBrowseState.pendingType = null }
+        KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() }; KomikBrowseState.pendingSrc = null }
         if (KomikBrowseState.pendingFocus) { KomikBrowseState.pendingFocus = false; delay(150); runCatching { fr.requestFocus() } }
     }
     LaunchedEffect(C.searchQ) { if (C.searchQ != C.searchApplied) { delay(500); C.searchApplied = C.searchQ } }
@@ -126,7 +135,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                 }
                 KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
-            SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear() } }
+            SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() } }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(TYPES, key = { it.first }) { (k, n) -> TypeChip(n, S.type == k) { S.type = k } } }
                 KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
@@ -146,13 +155,18 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
 @Composable
 private fun FilterSheet(onClose: () -> Unit) {
     val S = KomikSearchState
-    var type by remember { mutableStateOf(S.type) }
-    var status by remember { mutableStateOf(S.status) }
-    val picked = remember { mutableStateListOf<String>().apply { addAll(S.genres) } }
+    // mulai dari draf tersimpan bila ada; kalau tidak, dari filter yang sedang berlaku
+    if (!S.draftOn) { S.dType = S.type; S.dStatus = S.status; S.dGenres.clear(); S.dGenres.addAll(S.genres) }
+    var type by remember { mutableStateOf(S.dType) }
+    var status by remember { mutableStateOf(S.dStatus) }
+    val picked = S.dGenres
+    fun keep() { S.dType = type; S.dStatus = status; S.draftOn = true }
     var data by remember { mutableStateOf<KomikFilterData?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
-    val openGroups = remember { mutableStateListOf<String>() }
+    val openGroups = S.openGroups
+    val scroll = rememberScrollState(S.scroll)
+    DisposableEffect(Unit) { onDispose { S.scroll = scroll.value } }
     LaunchedEffect(S.src, tick) {
         err = null
         try {
@@ -177,13 +191,13 @@ private fun FilterSheet(onClose: () -> Unit) {
                 }
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(Nn.S2).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(NnIcons.get("x", 2f), "Tutup", tint = Nn.Tx, modifier = Modifier.size(17.dp)) }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 12.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 12.dp)) {
                 FilterHead("Tipe komik", "Asal komik")
-                Segmented(TYPES, type) { type = it }
+                Segmented(TYPES, type) { type = it; keep() }
                 FilterHead("Status", "Masih berjalan atau sudah tamat")
                 // hanya status yang benar-benar didukung sumber (mis. Komiku tanpa Hiatus)
                 val sts = listOf("") + (data?.status ?: listOf("ongoing", "completed"))
-                Segmented(sts.map { it to (STATUS_NAME[it] ?: typeName(it)) }, status) { status = it }
+                Segmented(sts.map { it to (STATUS_NAME[it] ?: typeName(it)) }, status) { status = it; keep() }
                 val d = data
                 when {
                     err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
@@ -199,20 +213,22 @@ private fun FilterSheet(onClose: () -> Unit) {
                             FilterHead(title + if (n > 0) "  ($n)" else "", sub)
                             val open = k in openGroups
                             // yang dipilih selalu terlihat walau grup diringkas
-                            val shown = if (open || list.size <= 12) list else { val sel = list.filter { it.id in picked }; sel + list.filter { it.id !in picked }.take((9 - sel.size).coerceAtLeast(0)) }
+                            // urutan asli dipertahankan: memilih tidak memindahkan tile ke depan
+                            val shown = if (open || list.size <= 12) list else list.take(9)
+                            val hidden = if (open || list.size <= 12) 0 else list.drop(9).count { it.id in picked }
                             Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 shown.chunked(3).forEach { row ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { x ->
                                             val on = x.id in picked
-                                            GenreTile(niceName(x.name), on, enabled = on || !full, Modifier.weight(1f)) { if (on) picked.remove(x.id) else picked.add(x.id) }
+                                            GenreTile(niceName(x.name), on, enabled = on || !full, Modifier.weight(1f)) { if (on) picked.remove(x.id) else picked.add(x.id); keep() }
                                         }
                                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }
                             if (list.size > 12) Text(
-                                if (open) "Ringkas ⌃" else "Lihat semua ${list.size} ⌄", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                                if (open) "Ringkas ⌃" else "Lihat semua ${list.size}" + (if (hidden > 0) " · $hidden dipilih di dalamnya" else "") + " ⌄", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { if (open) openGroups.remove(k) else openGroups.add(k) }.padding(8.dp),
                             )
                         }
@@ -222,12 +238,12 @@ private fun FilterSheet(onClose: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().background(Color(0xFF121826)).padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).clickable { type = ""; status = ""; picked.clear() }.padding(horizontal = 14.dp),
+                    Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).clickable { type = ""; status = ""; picked.clear(); keep() }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) { Icon(NnIcons.get("refresh", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp)); Text("Reset", color = Nn.Mu, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red)
-                        .clickable { S.type = type; S.status = status; S.genres.clear(); S.genres.addAll(picked); onClose() },
+                        .clickable { S.type = type; S.status = status; S.genres.clear(); S.genres.addAll(picked); S.draftOn = false; onClose() },
                     contentAlignment = Alignment.Center,
                 ) { Text("Terapkan filter", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
             }
@@ -274,9 +290,10 @@ private fun LimitNote(src: String, max: Int, n: Int) {
 @Composable
 private fun GenreTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFE0242B) else Nn.S2, tween(150), label = "ftile")
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0x29E0242B) else Nn.S2, tween(150), label = "ftile")
+    val bd by androidx.compose.animation.animateColorAsState(if (on) Color(0x99FF6B70) else Color.Transparent, tween(150), label = "ftileB")
     Box(
-        modifier.heightIn(min = 46.dp).clip(shape).background(bg)
+        modifier.heightIn(min = 46.dp).clip(shape).background(bg).border(1.dp, bd, shape)
             .graphicsLayer { alpha = if (enabled) 1f else 0.35f }
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,

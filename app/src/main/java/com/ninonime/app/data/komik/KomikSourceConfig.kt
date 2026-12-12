@@ -30,7 +30,7 @@ object KomikSourceConfig {
         Def("komiku", "Komiku", "https://komiku.org", "https://api.komiku.org", "https://thumbnail.komiku.to", direct = true),
         Def("kiryuu", "Kiryuu", "https://v7.kiryuu.to"),
         Def("shinigami", "Shinigami", "https://s1.shinigami.mx", "https://api.shinigami.io", direct = true),
-        Def("westmanga", "WestManga", "https://v1.westmanga.my,https://v1.westmanga.top", multi = true),
+        Def("westmanga", "WestManga", "https://v1.westmanga.my,https://v1.westmanga.top", direct = true, multi = true),
         Def("bacakomik", "BacaKomik", "https://bacakomik.my"),
     )
     val MODES = listOf("auto" to "Otomatis", "app" to "Langsung dari HP", "server" to "Lewat server")
