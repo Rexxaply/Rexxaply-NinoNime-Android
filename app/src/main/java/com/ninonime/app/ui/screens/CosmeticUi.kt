@@ -133,9 +133,22 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
     DisposableEffect(d) { val x = d; onDispose { if (Build.VERSION.SDK_INT >= 28 && x is AnimatedImageDrawable) x.stop() } }
 }
 
+/** Foto bulat tanpa bingkai (ruang sama dengan avatar berbingkai v2) — penahan sementara selama kosmetik dimuat. */
+@Composable
+private fun PlainAvatar(name: String, url: String, size: Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(size).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+            Text(name.take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
+            if (url.isNotEmpty()) AvatarImage(url, Modifier.fillMaxSize())
+        }
+    }
+}
+
 /** Avatar bundar + bingkai kosmetik v2 (skala dari katalog: ukuran bingkai = ukuran avatar × scale). Tanpa bingkai v2 → bingkai lama ([fallbackFrame]). */
 @Composable
-internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, exp: Long, role: String, frame: CosmeticItem?, size: Dp, animated: Boolean = true, photoScale: Float = 1f) {
+internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, exp: Long, role: String, frame: CosmeticItem?, size: Dp, animated: Boolean = true, photoScale: Float = 1f, hold: Boolean = false) {
+    // hold: kosmetik belum selesai dimuat → foto polos dulu, jangan tampilkan bingkai lama yang nanti berganti (kedip)
+    if (frame == null && hold) { PlainAvatar(name, url, size); return }
     if (frame == null) { FrameAvatar(name, url, fallbackFrame, exp, role, size); return }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         // [photoScale] > 1: foto diperbesar sampai menyentuh lubang bingkai (bagian tepinya tertutup bingkai di atasnya)

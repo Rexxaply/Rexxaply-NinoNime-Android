@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -65,9 +66,12 @@ internal fun fmtExp(v: Long): String = java.text.NumberFormat.getIntegerInstance
 internal fun FrameAvatar(name: String, url: String, frame: String, exp: Long, role: String, size: Dp, modifier: Modifier = Modifier) {
     val lvi = remember(exp, role) { Level.of(exp, role) }
     val tier = Frames.tierOf(lvi.lv)
-    Box(modifier.padding(frameMargin(frame, tier, size)).size(size + 6.dp)) {
-        Box(Modifier.fillMaxSize().frameRing(frame, lvi.color, tier)) {
-            Box(Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+    // Kotak luar menyisakan ruang untuk sayap/api bingkai; kotak dalam PERSEGI TETAP (requiredSize) supaya sempitnya induk (mis. kolom podium)
+    // tidak memencet salah satu sisinya → bingkai & foto tetap bulat dan sepusat, bukan lonjong.
+    val box = size + 6.dp
+    Box(modifier.size(box + frameMargin(frame, tier, size) * 2), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(box).frameRing(frame, lvi.color, tier)) {
+            Box(Modifier.requiredSize(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
                 Text(name.take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
                 if (url.isNotEmpty()) AvatarImage(url, Modifier.fillMaxSize())
             }
@@ -143,7 +147,7 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
     ) {
         Box(Modifier.height(if (mini) 18.dp else 28.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(if (mini) 22.dp else 34.dp) }
         Box(contentAlignment = Alignment.BottomCenter) {
-            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, avatar, animated = false)
+            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, avatar, animated = true)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Nn.S2))
             RankBadge(rank, Modifier.align(Alignment.BottomCenter), if (mini) 18.dp else 24.dp)
         }
@@ -310,10 +314,11 @@ fun LeaderScreen(onBack: () -> Unit) {
                 Text(if (board == null) "Peringkat belum bisa dimuat. Tarik ke halaman lain lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center)
             else -> {
-                val eqs by produceState(emptyMap<String, com.ninonime.app.data.Equipped>(), board!!.items.map { it.uid }) {
+                val eqsN by produceState<Map<String, com.ninonime.app.data.Equipped>?>(null, board!!.items.map { it.uid }) {
                     value = com.ninonime.app.data.Cosmetics.equippedMany(board!!.items.map { it.uid })
                 }
-                BigThree(board!!.items.take(3), period.label, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
+                val eqs = eqsN ?: emptyMap()
+                BigThree(board!!.items.take(3), period.label, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs, eqsReady = eqsN != null)
                 Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(

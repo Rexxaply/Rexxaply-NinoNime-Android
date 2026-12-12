@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 
 /** Kartu profil yang dibagikan sebagai gambar (banner, foto + bingkai, nama, level, statistik). Banner video tidak dipakai (hanya gambar/GIF). */
 @Composable
-private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?) {
+private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?, eqFrame: com.ninonime.app.data.CosmeticItem? = null) {
     val shape = RoundedCornerShape(30.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Nn.Bg).border(1.dp, Color.White.copy(alpha = .08f), shape),
@@ -74,7 +74,8 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Nn.Bg.copy(alpha = .15f), 0.45f to Nn.Bg.copy(alpha = .35f), 0.8f to Nn.Bg.copy(alpha = .85f), 1f to Nn.Bg)))
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 72.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FrameAvatar(me.name, me.avatar, frame, me.exp, me.role, 92.dp)
+                // komponen yang sama dengan profil/peringkat; gambar statis karena kartu ini direkam jadi gambar (WebP animasi tidak ikut terekam)
+                CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqFrame, 88.dp, animated = false)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (me.verified) VerifiedBadge(20.dp)
@@ -162,7 +163,7 @@ private fun ShareBtn(text: String, icon: String, filled: Boolean, busy: Boolean,
 
 /** Pratinjau kartu profil + Bagikan gambar / Simpan ke galeri / Bagikan tautan. Memakai pembantu yang sama dengan Rekap (RecapShare.kt). */
 @Composable
-internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, onClose: () -> Unit) {
+internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, eqFrame: com.ninonime.app.data.CosmeticItem? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
@@ -201,7 +202,7 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)).background(Nn.S1).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame) }
+            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame, eqFrame) }
             ShareBtn("Bagikan gambar", "send", true, busy || !ready) { run { bmp -> shareImage(ctx, bmp, text, "profil-ninonime.png", "Bagikan profil") } }
             ShareBtn("Simpan ke galeri", "image", false, busy || !ready) {
                 run { bmp ->

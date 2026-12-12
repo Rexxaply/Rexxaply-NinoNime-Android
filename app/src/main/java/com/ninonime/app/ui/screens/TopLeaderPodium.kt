@@ -45,7 +45,7 @@ import com.ninonime.app.ui.theme.Nn
  * Widget Beranda tetap memakai podium mini lama.
  */
 @Composable
-internal fun BigThree(items: List<LeaderEntry>, periodLabel: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs: Map<String, Equipped> = emptyMap()) {
+internal fun BigThree(items: List<LeaderEntry>, periodLabel: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs: Map<String, Equipped> = emptyMap(), eqsReady: Boolean = true) {
     val shape = RoundedCornerShape(24.dp)
     val tick = rememberFxTick(); val fxOn = LocalFxOn.current // satu jam efek bersama; dibaca hanya saat menggambar
     Column(
@@ -63,9 +63,9 @@ internal fun BigThree(items: List<LeaderEntry>, periodLabel: String, onOpen: (St
             )
         }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-            Slot(items.getOrNull(1), 2, 62.dp, 54.dp, onOpen, Modifier.weight(1f), eqs)
-            Slot(items.getOrNull(0), 1, 84.dp, 82.dp, onOpen, Modifier.weight(1.12f), eqs)
-            Slot(items.getOrNull(2), 3, 62.dp, 42.dp, onOpen, Modifier.weight(1f), eqs)
+            Slot(items.getOrNull(1), 2, 62.dp, 54.dp, onOpen, Modifier.weight(1f), eqs, eqsReady)
+            Slot(items.getOrNull(0), 1, 84.dp, 82.dp, onOpen, Modifier.weight(1.12f), eqs, eqsReady)
+            Slot(items.getOrNull(2), 3, 62.dp, 42.dp, onOpen, Modifier.weight(1f), eqs, eqsReady)
         }
     }
 }
@@ -114,7 +114,7 @@ private fun DrawScope.spotlight(t: Float) {
 }
 
 @Composable
-private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (String) -> Unit, modifier: Modifier, eqs: Map<String, Equipped>) {
+private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (String) -> Unit, modifier: Modifier, eqs: Map<String, Equipped>, eqsReady: Boolean) {
     val lvi = remember(e?.total, e?.role) { e?.let { Level.of(it.total, it.role) } }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
@@ -124,7 +124,7 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.height(30.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(32.dp) }
-            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, photoScale = 1.14f)
+            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
             Spacer(Modifier.height(6.dp))
             Text(

@@ -43,6 +43,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -220,6 +222,32 @@ private fun WatchRow(w: WatchItem) {
  */
 @Composable
 fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    // hanya tablet landscape; portrait (HP maupun tablet) tetap tampilan biasa
+    if (cfg.screenWidthDp < 600 || cfg.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) { ProfileBody(uid, onBack, onEdit) {}; return }
+    // Tablet landscape: profil tampil ringkas seperti di HP (kolom di tengah), sisi kiri-kanan berisi banner/foto yang diburamkan.
+    var bg by remember(uid) { mutableStateOf<String?>(null) }
+    val narrow = remember(cfg) { android.content.res.Configuration(cfg).apply { screenWidthDp = PHONE_W } }
+    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+        bg?.takeIf { it.isNotBlank() }?.let {
+            AsyncImage(it, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xB30B1018), Color(0x800B1018), Color(0xB30B1018)))))
+        Box(
+            Modifier.align(Alignment.Center).fillMaxHeight().width(PHONE_W.dp)
+                .shadow(24.dp, RoundedCornerShape(0.dp), clip = false).background(Nn.Bg),
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides narrow) {
+                ProfileBody(uid, onBack, onEdit) { bg = it }
+            }
+        }
+    }
+}
+
+private const val PHONE_W = 430
+
+@Composable
+private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, onBg: (String) -> Unit) {
     BackHandler(onBack = onBack)
     var p by remember(uid) { mutableStateOf<PublicProfile?>(null) }
     var err by remember(uid) { mutableStateOf<String?>(null) }
@@ -234,8 +262,10 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         catch (e: Exception) { err = (e as? ApiError)?.message ?: "Profil tidak bisa dimuat." }
     }
     val me = p
-    var eqp by remember(uid) { mutableStateOf(com.ninonime.app.data.Equipped()) }
-    LaunchedEffect(me?.uid) { me?.uid?.let { eqp = com.ninonime.app.data.Cosmetics.equippedOf(it) } }
+    val peeked = remember(uid) { com.ninonime.app.data.Cosmetics.peek(uid ?: com.ninonime.app.data.Supa.session?.userId.orEmpty()) }
+    var eqp by remember(uid) { mutableStateOf(peeked ?: com.ninonime.app.data.Equipped()) }
+    var eqpReady by remember(uid) { mutableStateOf(peeked != null) }
+    LaunchedEffect(me?.uid) { me?.uid?.let { eqp = com.ninonime.app.data.Cosmetics.equippedOf(it); eqpReady = true } }
     LaunchedEffect(me?.uid, tab) {
         val id = me?.uid ?: return@LaunchedEffect
         if ((tab == 0 || tab == 2) && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
@@ -253,6 +283,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
             }
             return@Column
         }
+        LaunchedEffect(me.banner, me.avatar) { onBg(me.banner.ifBlank { me.avatar }) }
         val frame = if (me.mine) Wallet.frame else me.frame
         val lvi = Level.of(me.exp, me.role)
         val prog = Level.progress(me.exp, me.role)
@@ -283,8 +314,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
                 // avatar di dasar banner (sampai garis bawah banner)
                 Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 12.dp - pull)) {
-                    CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqp.frame, 88.dp)
-                    LevelHex(lvi.lv, Frames.tierOf(lvi.lv), 32.dp, Modifier.align(Alignment.Center).offset(x = 32.dp, y = 32.dp))
+                    CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqp.frame, 88.dp, hold = !eqpReady)
                 }
             }
             Column(Modifier.zIndex(2f).layout { m, c ->
@@ -318,7 +348,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         ShareChip { showShare = true }
                         if (showShare) {
                             val dayCount = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull()
-                            ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount) { showShare = false }
+                            ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount, eqp.frame) { showShare = false }
                         }
                     }
                     if (me.bio.isNotBlank()) Text(me.bio, color = Nn.Soft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))

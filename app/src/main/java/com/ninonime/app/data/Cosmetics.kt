@@ -70,6 +70,9 @@ object Cosmetics {
     private class Hit(val at: Long, val v: Equipped)
     private val memo = HashMap<String, Hit>()
     private const val TTL_MS = 5 * 60_000L
+    // Terakhir diketahui (termasuk milik sendiri, tanpa kedaluwarsa): dipakai sebagai nilai awal layar supaya bingkai tidak berganti rupa setelah data tiba.
+    private val last = HashMap<String, Equipped>()
+    fun peek(uid: String): Equipped? = synchronized(last) { last[uid] } ?: synchronized(memo) { memo[uid]?.v }
 
     /** Kosmetik terpasang milik [uid] (publik dibaca semua). Satu permintaan kecil dengan embed. Gagal → kosong, profil tetap tampil. */
     suspend fun equippedOf(uid: String): Equipped {
@@ -81,6 +84,7 @@ object Cosmetics {
             (row?.get("frame") as? JsonObject)?.let(::parse), (row?.get("plate") as? JsonObject)?.let(::parse), (row?.get("effect") as? JsonObject)?.let(::parse),
         )
         if (other) synchronized(memo) { if (memo.size > 60) memo.clear(); memo[uid] = Hit(System.currentTimeMillis(), e) }
+        if (row != null) synchronized(last) { if (last.size > 200) last.clear(); last[uid] = e }
         return e
     }
 

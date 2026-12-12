@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -125,27 +126,16 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
 // Bagian bersama
 // ---------------------------------------------------------------------------------------------------
 
-/** Foto profil Ninokuu (atau inisial) dalam lingkaran berbingkai warna rank, dengan angka level di pojok. */
+/** Foto profil sendiri, polos & minimalis: komponen avatar yang sama dengan profil/peringkat (bingkai kosmetik terpasang), tanpa lencana level. */
 @Composable
 internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback: String) {
-    val tier = Frames.tierOf(lv); val fr = com.ninonime.app.data.Wallet.frame
-    // lencana level digambar di luar bingkai (setelah bingkai) supaya angkanya tidak tertutup api/sayap bingkai
-    Box(Modifier.padding(frameMargin(fr, tier, size)).size(size + 6.dp)) {
-        Box(Modifier.fillMaxSize().frameRing(fr, color, tier)) {
-            Box(
-                Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2),
-                contentAlignment = Alignment.Center,
-            ) {
-                val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
-                Text(ini, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
-                p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxSize()) }
-            }
-        }
-        Text(
-            "$lv", fontSize = (size.value * .2f).coerceAtLeast(10f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).clip(CircleShape).background(color).border(1.5.dp, Nn.S1, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
-        )
-    }
+    val uid = com.ninonime.app.data.Supa.session?.userId.orEmpty()
+    val peeked = remember(uid) { if (uid.isEmpty()) null else com.ninonime.app.data.Cosmetics.peek(uid) }
+    var eq by remember(uid) { mutableStateOf(peeked) }
+    var ready by remember(uid) { mutableStateOf(uid.isEmpty() || peeked != null) }
+    LaunchedEffect(uid) { if (uid.isNotEmpty()) { eq = com.ninonime.app.data.Cosmetics.equippedOf(uid); ready = true } }
+    val name = p?.name?.takeIf { it.isNotBlank() } ?: fallback
+    CosmeticAvatar(name, p?.avatar.orEmpty(), com.ninonime.app.data.Wallet.frame, p?.exp ?: 0L, p?.role.orEmpty(), eq?.frame, size, hold = !ready)
 }
 
 @Composable
