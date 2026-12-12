@@ -190,7 +190,7 @@ private fun LikedRow(x: LikedAnime) {
  * ditutup lapisan kaca (kilau diagonal, bias cahaya di tepi atas, garis tepi gradasi terang) sehingga warna sampul menembus lembut di belakang isi kartu.
  */
 @Composable
-private fun WatchRow(w: WatchItem) {
+internal fun WatchRow(w: WatchItem) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .38f), Color.White.copy(alpha = .06f), Color.White.copy(alpha = .20f))), shape)) {
@@ -348,7 +348,7 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                         ShareChip { showShare = true }
                         if (showShare) {
                             val dayCount = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull()
-                            ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount, eqp.frame) { showShare = false }
+                            ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount, eqp) { showShare = false }
                         }
                     }
                     if (me.bio.isNotBlank()) Text(me.bio, color = Nn.Soft, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))

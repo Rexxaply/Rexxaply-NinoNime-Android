@@ -181,6 +181,23 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier, days: Lon
     val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true, tap = tap)
     val playing = rememberIsPlaying(player)
     LaunchedEffect(paused, player) { if (paused) player?.pause() else player?.play() }
+    MusicCardBody(song, modifier, days) {
+        EqualizerBars(playing && !paused, tap)
+        PlayDot(playing && !paused) { paused = !paused }
+    }
+}
+
+/** Tampilan yang sama dengan [ProfileMusicCard] tanpa pemutar (kartu Bagikan profil yang direkam jadi gambar). */
+@Composable
+fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null) {
+    MusicCardBody(song, modifier, days) {
+        EqualizerBars(false, null)
+        PlayDot(false) {}
+    }
+}
+
+@Composable
+private fun MusicCardBody(song: ProfileSong, modifier: Modifier, days: Long?, trailing: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
         if (song.artwork.isNotBlank()) {
@@ -202,8 +219,7 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier, days: Lon
                     Text(song.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (song.artist.isNotBlank()) Text(song.artist, color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                EqualizerBars(playing && !paused, tap)
-                PlayDot(playing && !paused) { paused = !paused }
+                trailing()
             }
             if (days != null) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x26FFFFFF)))

@@ -168,7 +168,7 @@ private fun Summary() {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RankPill(lv.rank, lv.color, lv = lv.lv, height = 40.dp)
+                RankPill(lv.rank, lv.color, animate = true, lv = lv.lv, height = 40.dp)
                 Text("%,d EXP".format(ID, p?.exp ?: 0), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Text(
                     when {
@@ -410,7 +410,7 @@ private fun Ladder() {
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RankPlate(st.name, i, height = 44.dp)
+                        RankPlate(st.name, i, animate = cur, height = 44.dp)
                         Text("Lv ${st.from}–${st.to} · mulai ${fmt(Level.total(st.from))} EXP", style = MaterialTheme.typography.bodySmall)
                     }
                     when {

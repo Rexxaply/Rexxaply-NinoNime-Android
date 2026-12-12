@@ -140,14 +140,14 @@ private fun shimmerBrush(): Brush {
 
 /** Satu kolom podium: [e] bisa null (belum ada peserta). [big] = juara 1 (lebih tinggi, mahkota). */
 @Composable
-private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eq: com.ninonime.app.data.Equipped? = null) {
+private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eq: com.ninonime.app.data.Equipped? = null, hold: Boolean = false) {
     Column(
         modifier.then(if (e != null) Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onOpen(e.uid) } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.height(if (mini) 18.dp else 28.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(if (mini) 22.dp else 34.dp) }
         Box(contentAlignment = Alignment.BottomCenter) {
-            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, avatar, animated = true)
+            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, avatar, animated = true, hold = hold)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Nn.S2))
             RankBadge(rank, Modifier.align(Alignment.BottomCenter), if (mini) 18.dp else 24.dp)
         }
@@ -163,12 +163,18 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
 
 /** Podium Top 3: #2 kiri, #1 tengah (lebih tinggi), #3 kanan. */
 @Composable
-private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs: Map<String, com.ninonime.app.data.Equipped> = emptyMap()) {
+private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs0: Map<String, com.ninonime.app.data.Equipped>? = null) {
     val a1 = if (mini) 50.dp else 84.dp; val a23 = if (mini) 38.dp else 64.dp
+    // kosmetik terpasang dimuat di sini juga (widget Beranda), supaya bingkainya sama dengan Big 3 di halaman Peringkat
+    val uids = items.map { it.uid }
+    val loaded by produceState(eqs0 ?: uids.mapNotNull { u -> com.ninonime.app.data.Cosmetics.peek(u)?.let { u to it } }.toMap().takeIf { it.size == uids.size }, uids, eqs0) {
+        if (eqs0 == null) value = com.ninonime.app.data.Cosmetics.equippedMany(uids)
+    }
+    val eqs = loaded ?: emptyMap(); val ready = loaded != null
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (mini) 2.dp else 10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
-        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(1)?.uid?.let { eqs[it] })
-        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp), eq = items.getOrNull(0)?.uid?.let { eqs[it] })
-        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(2)?.uid?.let { eqs[it] })
+        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(1)?.uid?.let { eqs[it] }, hold = !ready)
+        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp), eq = items.getOrNull(0)?.uid?.let { eqs[it] }, hold = !ready)
+        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(2)?.uid?.let { eqs[it] }, hold = !ready)
     }
 }
 
@@ -269,7 +275,7 @@ fun LeaderScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RankPill(lvi.rank, lvi.color, lv = lvi.lv, height = 44.dp)
+                    RankPill(lvi.rank, lvi.color, animate = true, lv = lvi.lv, height = 44.dp)
                     Text("Level ${lvi.lv} · ${fmtExp(p?.exp ?: 0)} EXP", fontSize = 13.sp, color = Nn.Soft)
                 }
                 val me = board?.me

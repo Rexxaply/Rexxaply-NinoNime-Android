@@ -173,8 +173,9 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
         if (m.verified) VerifiedDot()
         RolePill(m.role)
         // daftar chat/diskusi: cukup emblem rank (tanpa pil/teks); diam supaya scroll ringan, kecuali Dragon Emperor (jarang)
-        RankEmblem(if (lbIdx < RankTier.ALL.size) lbIdx else tier.coerceIn(0, RankTier.ALL.size - 1), l.rank, size = 20.dp, animate = (if (lbIdx < RankTier.ALL.size) lbIdx else tier) == RankTier.ALL.size - 1)
-        Text("Lv. ${l.lv}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
+        // emblem + level menyatu dalam satu bingkai rank v3; diam supaya scroll ringan, kecuali Dragon Emperor (jarang)
+        val ci = (if (lbIdx < RankTier.ALL.size) lbIdx else tier).coerceIn(0, RankTier.ALL.size - 1)
+        RankFrame(ci, "Lv. ${l.lv}", height = 32.dp, animate = ci == RankTier.ALL.size - 1 && LocalFxOn.current.value, emblem = true)
     }
 }
 

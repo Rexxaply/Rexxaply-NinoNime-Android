@@ -163,14 +163,7 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
 /** Pil level ringkas: emblem rank v2 + "Lv. N" (nama rank lengkap ada di profil), berborder warna rank. */
 @Composable
 private fun LevelChip(lv: Int, rank: String) {
+    // bingkai rank v3 statis (tanpa animasi supaya ringan): emblem + "Lv. N" menyatu dalam satu bingkai
     val ti = Frames.tierOf(lv).coerceIn(0, RankTier.ALL.size - 1)
-    val t = RankTier.ALL[ti]
-    Row(
-        Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(t.bgStart, t.bgEnd))).border(1.dp, t.border1.copy(alpha = .75f), CircleShape)
-            .padding(start = 4.dp, end = 9.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        RankEmblem(ti, rank, size = 18.dp)
-        Text("Lv. $lv", color = t.textColor, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-    }
+    RankFrame(ti, "Lv. $lv", height = 34.dp, animate = false, emblem = true)
 }

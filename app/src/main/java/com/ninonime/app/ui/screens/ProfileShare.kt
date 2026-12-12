@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 
 /** Kartu profil yang dibagikan sebagai gambar (banner, foto + bingkai, nama, level, statistik). Banner video tidak dipakai (hanya gambar/GIF). */
 @Composable
-private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?, eqFrame: com.ninonime.app.data.CosmeticItem? = null) {
+private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?, eq: com.ninonime.app.data.Equipped = com.ninonime.app.data.Equipped()) {
     val shape = RoundedCornerShape(30.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Nn.Bg).border(1.dp, Color.White.copy(alpha = .08f), shape),
@@ -75,7 +75,7 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 72.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // komponen yang sama dengan profil/peringkat; gambar statis karena kartu ini direkam jadi gambar (WebP animasi tidak ikut terekam)
-                CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqFrame, 88.dp, animated = false)
+                CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eq.frame, 88.dp, animated = false)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(me.name, color = Nn.Tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (me.verified) VerifiedBadge(20.dp)
@@ -85,64 +85,23 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp)).padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // sama persis dengan halaman profil: kartu stat (tema + nameplate), Musik Profil (+ hari bergabung), Terakhir Ditonton
+            val th = remember(me.primaryColor, me.accentColor) { ProfileTheme.of(me.primaryColor, me.accentColor) }
+            Box(
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
+                    .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
             ) {
-                ShareStat("star", Nn.Gold, "${lvi.lv}", "LEVEL", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(30.dp).background(Nn.Line))
-                ShareStat("sparkle", Color(0xFFA78BFA), fmtExp(me.exp), "EXP", Modifier.weight(1.3f))
-                Box(Modifier.width(1.dp).height(30.dp).background(Nn.Line))
-                ShareStat("flame", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(30.dp).background(Nn.Line))
-                ShareStat("cal", Color(0xFF34D399), if (days != null) "$days" else "—", "HARI AKUN", Modifier.weight(1.25f))
+                StatCardBody(lvi.lv, me.exp, Nn.Gold, streak, eq.nameplate, me.role, animated = false)
             }
-            val card = RoundedCornerShape(18.dp)
-            me.song?.let { sg ->
-                Row(
-                    Modifier.fillMaxWidth().clip(card).background(Brush.horizontalGradient(listOf(Nn.Gold.copy(alpha = .16f), Nn.S1))).border(1.dp, Nn.Gold.copy(alpha = .28f), card).padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-                        Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
-                        if (sg.artwork.isNotBlank()) AsyncImage(sg.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("MUSIK PROFIL", color = Nn.Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-                        Text(sg.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (sg.artist.isNotBlank()) Text(sg.artist, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            val lagu = me.song
+            if (lagu != null) ProfileMusicCardStatic(lagu, days = days) else if (days != null) JoinCard(days)
             // Terakhir Ditonton ikut pengaturan privasi: disembunyikan bila pemilik menyetel riwayat privat
             if (me.historyPublic) me.last?.let { w ->
-                Row(
-                    Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.width(48.dp).height(68.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
-                        if (w.cover.isNotBlank()) AsyncImage(w.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TERAKHIR DITONTON", color = Nn.Red, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-                        Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
-                    }
-                }
+                Text("Terakhir Ditonton", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                WatchRow(w)
             }
             Image(painterResource(R.drawable.logo), "NinoNime", Modifier.padding(top = 8.dp).height(34.dp))
         }
-    }
-}
-
-@Composable
-private fun ShareStat(icon: String, tint: Color, value: String, label: String, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(NnIcons.get(icon, 2f), null, tint = tint, modifier = Modifier.size(14.dp))
-            Text(value, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        }
-        Text(label, color = Nn.Mu, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -163,7 +122,7 @@ private fun ShareBtn(text: String, icon: String, filled: Boolean, busy: Boolean,
 
 /** Pratinjau kartu profil + Bagikan gambar / Simpan ke galeri / Bagikan tautan. Memakai pembantu yang sama dengan Rekap (RecapShare.kt). */
 @Composable
-internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, eqFrame: com.ninonime.app.data.CosmeticItem? = null, onClose: () -> Unit) {
+internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, eq: com.ninonime.app.data.Equipped = com.ninonime.app.data.Equipped(), onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
@@ -202,7 +161,7 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)).background(Nn.S1).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame, eqFrame) }
+            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame, eq) }
             ShareBtn("Bagikan gambar", "send", true, busy || !ready) { run { bmp -> shareImage(ctx, bmp, text, "profil-ninonime.png", "Bagikan profil") } }
             ShareBtn("Simpan ke galeri", "image", false, busy || !ready) {
                 run { bmp ->
