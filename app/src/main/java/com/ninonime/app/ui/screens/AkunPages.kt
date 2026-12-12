@@ -149,9 +149,9 @@ internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback:
 }
 
 @Composable
-internal fun RankPill(rank: String, color: Color, modifier: Modifier = Modifier, own: Boolean = true) {
+internal fun RankPill(rank: String, color: Color, modifier: Modifier = Modifier, own: Boolean = true, animate: Boolean = false, lv: Int? = null, ornate: Boolean = false) {
     val ti = com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0)
-    RankPlate(rank, if (own) com.ninonime.app.data.Style.labelOr(ti) else ti, modifier)
+    RankPlate(rank, if (own) com.ninonime.app.data.Style.labelOr(ti) else ti, modifier, animate, sub = lv?.let { "Lv. ${fmtExp(it.toLong())}" }, ornate = ornate)
 }
 
 @Composable

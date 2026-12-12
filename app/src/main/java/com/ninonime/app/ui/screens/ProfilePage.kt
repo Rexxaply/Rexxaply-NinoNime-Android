@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -268,10 +269,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 // avatar di dasar banner (sampai garis bawah banner)
                 Box(Modifier.align(Alignment.BottomStart).padding(start = 20.dp).offset(y = 12.dp - pull)) {
                     CosmeticAvatar(me.name, me.avatar, frame, me.exp, me.role, eqp.frame, 88.dp)
-                    Text(
-                        "${lvi.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
-                        modifier = Modifier.align(Alignment.Center).offset(x = 32.dp, y = 32.dp).clip(CircleShape).background(lvi.color).border(1.5.dp, Nn.Bg, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
+                    LevelHex(lvi.lv, Frames.tierOf(lvi.lv), 32.dp, Modifier.align(Alignment.Center).offset(x = 32.dp, y = 32.dp))
                 }
             }
             Column(Modifier.zIndex(2f).layout { m, c ->
@@ -284,11 +282,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         if (me.verified) VerifiedBadge(20.dp)
                         if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
-                        // bila memakai tema kustom, label rank diberi latar gelap tipis supaya tetap terbaca di atas warna apa pun
-                        Box(Modifier.then(if (th != null) Modifier.clip(CircleShape).background(Nn.Bg.copy(alpha = .72f)).padding(2.dp) else Modifier)) {
-                            RankPill(lvi.rank, lvi.color, Modifier.height(26.dp), own = me.mine)
-                        }
                     }
+                    // bingkai rank v3 berornamen (animasi penuh); frame buram sendiri jadi tetap terbaca di atas tema warna apa pun
+                    RankPill(lvi.rank, lvi.color, Modifier.height(48.dp), own = me.mine, animate = true, lv = lvi.lv, ornate = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
                         if (me.mine) {
@@ -303,9 +299,7 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                             }
                         }
                         var showShare by remember(me.uid) { mutableStateOf(false) }
-                        Text("Bagikan", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = .14f)).clickable { showShare = true }
-                                .padding(horizontal = 8.dp, vertical = 3.dp))
+                        ShareChip { showShare = true }
                         if (showShare) {
                             val dayCount = runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull()
                             ProfileShareDialog(me, frame, lvi, me.streak ?: if (me.mine) Exp.daily?.streak else null, dayCount) { showShare = false }
@@ -718,5 +712,24 @@ fun EditProfileScreen(onBack: () -> Unit) {
             onShop = { sheet = null; AkunStore.page = "store"; openTab("akun") },
             onDismiss = { sheet = null },
         )
+    }
+}
+
+/** Tombol "Bagikan" kecil gaya Ninokuu: pil dengan garis tepi tipis, ikon berbagi (3 titik tersambung) + teks. */
+@Composable
+private fun ShareChip(onClick: () -> Unit) {
+    val line = Nn.Soft
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).border(1.dp, Nn.Soft.copy(alpha = .45f), RoundedCornerShape(50)).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+            val w = size.width; val r = w * .15f; val sw = w * .09f
+            val a = Offset(w * .78f, w * .20f); val b = Offset(w * .22f, w * .50f); val c = Offset(w * .78f, w * .80f)
+            drawLine(line, b, a, sw); drawLine(line, b, c, sw)
+            for (p in listOf(a, b, c)) drawCircle(line, r, p)
+        }
+        Text("Bagikan", color = Nn.Soft, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

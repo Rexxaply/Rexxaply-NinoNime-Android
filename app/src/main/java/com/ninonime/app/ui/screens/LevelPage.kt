@@ -168,7 +168,7 @@ private fun Summary() {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RankPill(lv.rank, lv.color, Modifier.height(26.dp))
+                RankPill(lv.rank, lv.color, Modifier.height(26.dp), lv = lv.lv)
                 Text("%,d EXP".format(ID, p?.exp ?: 0), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Text(
                     when {

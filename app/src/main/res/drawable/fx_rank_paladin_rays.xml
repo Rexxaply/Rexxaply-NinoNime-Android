@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rank NinoNime v3 (fx_rank_paladin_rays.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="151dp" android:height="60dp"
+    android:viewportWidth="151" android:viewportHeight="60">
+    <group>
+        <clip-path android:pathData="M27.7,17.5 H119.3 L126.5,24.7 V37.3 L119.3,44.5 H27.7 L20.5,37.3 V24.7 Z"/>
+        <path
+            android:pathData="M58.8,17.0 L70.8,17.0 L56.8,45.0 L44.8,45.0 Z" android:fillColor="#FFFEF08A" android:fillAlpha="0.09"/>
+        <path
+            android:pathData="M105.0,17.0 L117.0,17.0 L103.0,45.0 L91.0,45.0 Z" android:fillColor="#FFFFFBEB" android:fillAlpha="0.11"/>
+        <path
+            android:pathData="M117.0,24.1 L117.9,26.1 L119.9,27.0 L117.9,27.9 L117.0,29.9 L116.1,27.9 L114.1,27.0 L116.1,26.1 Z" android:fillColor="#FFFFFBEB" android:fillAlpha="0.82"/>
+        <path
+            android:pathData="M111.95,41.5a1.05,1.05 0 1,0 2.1,0a1.05,1.05 0 1,0 -2.1,0z" android:fillColor="#FFFEF08A" android:fillAlpha="0.82"/>
+        <path
+            android:pathData="M63.05,20.5a0.95,0.95 0 1,0 1.9,0a0.95,0.95 0 1,0 -1.9,0z" android:fillColor="#FFFDE047" android:fillAlpha="0.82"/>
+    </group>
+</vector>

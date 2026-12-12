@@ -53,7 +53,7 @@ internal fun StylePage() {
             }
         }
         Section("Label rank", "label", tier, lv.rank, allowNone = false) {
-            Box(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp)) { RankPlate(lv.rank, Style.labelOr(tier), Modifier.height(26.dp)) }
+            Box(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp)) { RankPlate(lv.rank, Style.labelOr(tier), Modifier.height(26.dp), sub = "Lv. ${fmtExp(lv.lv.toLong())}") }
         }
     }
 }

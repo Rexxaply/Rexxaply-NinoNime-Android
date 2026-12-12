@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rank NinoNime v3 (fx_rank_archmage_aura.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="165dp" android:height="60dp"
+    android:viewportWidth="165" android:viewportHeight="60">
+    <path
+        android:pathData="M30.0,15.0 H133.0 C141.0,15.0 143.0,20.0 147.0,31.0 C143.0,42.0 141.0,47.0 133.0,47.0 H30.0 C22.0,47.0 20.0,42.0 16.0,31.0 C20.0,20.0 22.0,15.0 30.0,15.0 Z" android:strokeColor="#FFA855F7" android:strokeAlpha="0.28" android:strokeWidth="6"/>
+</vector>

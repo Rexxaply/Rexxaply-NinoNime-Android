@@ -265,7 +265,7 @@ fun LeaderScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RankPill(lvi.rank, lvi.color)
+                    RankPill(lvi.rank, lvi.color, lv = lvi.lv)
                     Text("Level ${lvi.lv} · ${fmtExp(p?.exp ?: 0)} EXP", fontSize = 13.sp, color = Nn.Soft)
                 }
                 val me = board?.me
@@ -313,7 +313,7 @@ fun LeaderScreen(onBack: () -> Unit) {
                 val eqs by produceState(emptyMap<String, com.ninonime.app.data.Equipped>(), board!!.items.map { it.uid }) {
                     value = com.ninonime.app.data.Cosmetics.equippedMany(board!!.items.map { it.uid })
                 }
-                Podium(board!!.items.take(3), mini = false, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
+                BigThree(board!!.items.take(3), period.label, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
                 Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(

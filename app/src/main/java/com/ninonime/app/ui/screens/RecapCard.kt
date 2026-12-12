@@ -147,7 +147,7 @@ private fun RecapHeader() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Lv. ${lv.lv}", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1,
                     modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .3f)).border(1.dp, Nn.Gold.copy(alpha = .5f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp))
-                RankPill(lv.rank, lv.color, Modifier.weight(1f, fill = false))
+                RankPill(lv.rank, lv.color, Modifier.weight(1f, fill = false), lv = lv.lv)
             }
         }
     }
