@@ -297,9 +297,10 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                         if (me.verified) VerifiedBadge(20.dp)
                         if (me.role == "developer") Text("DEV", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                        // emblem rank berdiri sendiri di samping nama, lalu bingkai rank v3 (nama rank + level) sejajar di baris yang sama
+                        RankEmblem(Frames.tierOf(lvi.lv), lvi.rank, size = 26.dp, animate = true)
+                        RankPill(lvi.rank, lvi.color, own = me.mine, animate = true, lv = lvi.lv, height = 36.dp, emblem = false)
                     }
-                    // bingkai rank v3 berornamen (animasi penuh); frame buram sendiri jadi tetap terbaca di atas tema warna apa pun
-                    RankPill(lvi.rank, lvi.color, own = me.mine, animate = true, lv = lvi.lv, height = 44.dp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
                         if (me.mine) {

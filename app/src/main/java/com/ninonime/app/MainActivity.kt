@@ -315,9 +315,16 @@ fun App() {
     val barHide by animateFloatAsState(if (route == "admin" || route == "mature" || inDetail || com.ninonime.app.ui.screens.paneOpen(route) || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     // mode berganti → ke Beranda mode itu (halaman dalam mode lama ikut ditutup; posisi tab tiap mode diingat)
     var lastRead by remember { mutableStateOf(readMode) }
-    LaunchedEffect(readMode) { if (readMode != lastRead) { lastRead = readMode; goTab(nav, homeTab) } }
-    // sedang di layar komik tapi mode tersimpan masih Tonton (mis. state tertinggal) → samakan tanpa memindahkan layar
-    LaunchedEffect(routeRead) { if (routeRead && KomikConfig.open && !AppMode.read) { lastRead = true; AppMode.ensureRead() } }
+    // tumpukan layar mode lama dibuang seluruhnya: Beranda mode baru jadi dasar tumpukan, jadi tombol kembali tidak pernah bisa menyeberang ke mode lain
+    LaunchedEffect(readMode) { if (readMode != lastRead) { lastRead = readMode; resetHome(nav, homeTab) } }
+    // mode tersimpan adalah satu-satunya penentu: tab mode lain yang muncul (sisa tumpukan/pemulihan state) dialihkan ke Beranda mode aktif,
+    // tidak pernah mengubah mode. Mode hanya berganti lewat tombol Beralih.
+    LaunchedEffect(route, readMode) {
+        if (AppMode.switchingTo != null || route == null) return@LaunchedEffect
+        val watchOnly = Tab.WATCH.any { it.route == route } && Tab.READ.none { it.route == route }
+        if (readMode && watchOnly) resetHome(nav, Tab.KHome)
+        else if (!readMode && routeRead && KomikConfig.open) resetHome(nav, Tab.Home)
+    }
     // gerbang tertutup: rute komik tidak pernah boleh terbuka (mis. sisa rute dari tautan/pemulihan state) → Beranda Tonton
     LaunchedEffect(route) { if (!KomikGate.routeAllowed(route, KomikConfig.open)) goTab(nav, Tab.Home) }
     var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
@@ -564,9 +571,20 @@ fun App() {
 }
 
 /** Pindah tab tanpa menumpuk riwayat (seperti aplikasi Android pada umumnya); posisi tiap tab diingat. */
-private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
+/** Ganti mode: kosongkan seluruh tumpukan lalu buka Beranda [t] sebagai satu-satunya dasar. */
+private fun resetHome(nav: androidx.navigation.NavHostController, t: Tab) {
     nav.navigate(t.route) {
-        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        popUpTo(nav.graph.id) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
+    // dasar tumpukan = Beranda mode aktif (bukan start destination awal NavHost, yang bisa milik mode lain)
+    val home = if (AppMode.read) Tab.KHome.route else Tab.Home.route
+    val hasHome = runCatching { nav.getBackStackEntry(home) }.isSuccess
+    nav.navigate(t.route) {
+        if (hasHome) popUpTo(home) { saveState = true } else popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

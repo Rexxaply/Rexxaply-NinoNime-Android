@@ -135,10 +135,11 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
 
 /** Avatar bundar + bingkai kosmetik v2 (skala dari katalog: ukuran bingkai = ukuran avatar × scale). Tanpa bingkai v2 → bingkai lama ([fallbackFrame]). */
 @Composable
-internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, exp: Long, role: String, frame: CosmeticItem?, size: Dp, animated: Boolean = true) {
+internal fun CosmeticAvatar(name: String, url: String, fallbackFrame: String, exp: Long, role: String, frame: CosmeticItem?, size: Dp, animated: Boolean = true, photoScale: Float = 1f) {
     if (frame == null) { FrameAvatar(name, url, fallbackFrame, exp, role, size); return }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+        // [photoScale] > 1: foto diperbesar sampai menyentuh lubang bingkai (bagian tepinya tertutup bingkai di atasnya)
+        Box(Modifier.requiredSize(size * photoScale).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
             Text(name.take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
             if (url.isNotEmpty()) AvatarImage(url, Modifier.fillMaxSize())
         }
@@ -268,8 +269,9 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
                 Column(Modifier.offset(y = (-26).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(d.name.ifBlank { "Nama tampilan" }, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        RankEmblem(Frames.tierOf(lvi.lv), lvi.rank, size = 24.dp, animate = true)
+                        RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 34.dp, emblem = false)
                     }
-                    RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 44.dp) // bingkai rank v3 (buram, terbaca di atas tema warna apa pun)
                     StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, role = d.role)
                 }
             }

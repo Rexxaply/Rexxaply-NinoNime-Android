@@ -103,16 +103,24 @@ internal val FRAMES: List<FrameSpec> = listOf(
 @Composable
 private fun painterOrNull(id: Int): Painter? = if (id != 0) painterResource(id) else null
 
-/** Gambar [painter] pada bingkai dengan lebar [widthU] satuan (>= lebar alami): segmen tetap 1:1, segmen regang dilebarkan. [s] = piksel per satuan. */
+/**
+ * Gambar [painter] pada bingkai dengan lebar [widthU] satuan (>= lebar alami): segmen tetap 1:1, segmen regang dilebarkan. [s] = piksel per satuan.
+ * Painter SELALU digambar pada ukuran alaminya (cache bitmap VectorPainter tidak berganti ukuran di tengah satu frame — dulu itu membuat
+ * segmen tengah ikut menampilkan isi segmen lain, bingkai tampak terpotong); peregangan dilakukan dengan transformasi skala horizontal.
+ */
 private fun DrawScope.drawStretched(painter: Painter, spec: FrameSpec, widthU: Float, s: Float, alpha: Float = 1f) {
     val f = if (spec.stretchLen > 0f) 1f + (widthU - spec.w).coerceAtLeast(0f) / spec.stretchLen else 1f
+    val natural = Size(spec.w * s, size.height)
     var dx = 0f
     for ((a, b, st) in spec.segs) {
         val k = if (st) f else 1f
         val x0 = dx * s; val x1 = (dx + (b - a) * k) * s
-        clipRect(left = x0, top = 0f, right = x1, bottom = size.height) {
-            translate(left = (dx - a * k) * s) {
-                with(painter) { draw(Size(spec.w * k * s, size.height), alpha) }
+        // tumpang tindih 0,5 px supaya tidak ada garis celah di sambungan
+        clipRect(left = x0 - .5f, top = -size.height, right = x1 + .5f, bottom = size.height * 2) {
+            translate(left = x0) {
+                scale(scaleX = k, scaleY = 1f, pivot = Offset.Zero) {
+                    translate(left = -a * s) { with(painter) { draw(natural, alpha) } }
+                }
             }
         }
         dx += (b - a) * k
@@ -127,7 +135,7 @@ private fun flick(t: Float, n: Int, off: Float = 0f): Float {
 }
 
 @Composable
-internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifier, height: Dp = 48.dp, animate: Boolean = true, sub: String? = null) {
+internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifier, height: Dp = 48.dp, animate: Boolean = true, sub: String? = null, emblem: Boolean = true) {
     val ti = tierIdx.coerceIn(0, FRAMES.size - 1)
     val spec = FRAMES[ti]; val tier = RankTier.ALL[ti]
     val u = height.value / FR_H                      // dp per satuan
@@ -197,7 +205,7 @@ internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifie
         val fs = (14f * u).sp
         val shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f * u * 2f), 2f * u * 2f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4f * u).dp)) {
-            AnimatedRankEmblem(tier, animate, Modifier.size((24f * u).dp), label)
+            if (emblem) AnimatedRankEmblem(tier, animate, Modifier.size((24f * u).dp), label)
             Text(
                 label.uppercase(), color = tier.textColor, fontWeight = FontWeight.ExtraBold, fontSize = fs, letterSpacing = (.6f * u).sp,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, style = TextStyle(shadow = shadow),

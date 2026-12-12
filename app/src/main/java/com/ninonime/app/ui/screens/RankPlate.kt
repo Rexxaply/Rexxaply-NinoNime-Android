@@ -13,9 +13,9 @@ import com.ninonime.app.data.Level
  * [label] = teks utama (kosong = nama rank), [sub] = teks kedua yang lebih redup (mis. "Lv. 70").
  */
 @Composable
-internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier, animate: Boolean = false, label: String? = null, sub: String? = null, height: Dp = 40.dp) {
+internal fun RankPlate(rank: String, tier: Int, modifier: Modifier = Modifier, animate: Boolean = false, label: String? = null, sub: String? = null, height: Dp = 40.dp, emblem: Boolean = true) {
     val own = remember(rank) { Level.ladder.indexOfFirst { it.name.equals(rank, ignoreCase = true) } }
     val ti = (if (own >= 0) own else tier).coerceIn(0, RankTier.ALL.size - 1)
     val fx = LocalFxOn.current.value
-    RankFrame(ti, label ?: rank, modifier, height, animate = animate && fx, sub = sub)
+    RankFrame(ti, label ?: rank, modifier, height, animate = animate && fx, sub = sub, emblem = emblem)
 }
