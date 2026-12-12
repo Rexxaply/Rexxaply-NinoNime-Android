@@ -212,8 +212,9 @@ internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
     var loop by remember(item.id) { mutableStateOf(item.introUrl == null) }
     LaunchedEffect(item.id) { if (!loop) { delay(12_000); loop = true } }
     Box(modifier) {
-        if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize())
-        else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, onEnd = { loop = true })
+        // aset efek berbentuk potret (±280x548): diisi penuh selebar kartu (crop) seperti efek profil Discord, bukan diperkecil muat di tengah
+        if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), crop = true)
+        else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, crop = true, onEnd = { loop = true })
     }
 }
 
@@ -274,11 +275,11 @@ internal fun nameplateTint(item: CosmeticItem?): Color? {
     return manual ?: auto
 }
 
-/** Gradasi tipis dari warna nameplate: samar di atas (menyambung ke pita), makin pekat ke bawah; dipasang di bagian angka statistik di bawah pita. */
+/** Gradasi mendatar seperti pita nameplate: gelap di kiri, makin berwarna ke kanan; dipasang di bagian angka statistik di bawah pita. */
 @Composable
 internal fun Modifier.plateFade(item: CosmeticItem?): Modifier {
     val t = nameplateTint(item) ?: return this
-    return background(Brush.verticalGradient(listOf(t.copy(alpha = .06f), t.copy(alpha = .34f))))
+    return background(Brush.horizontalGradient(listOf(Color(0x33000000), t.copy(alpha = .12f), t.copy(alpha = .42f))))
 }
 
 /** "12 Sep 2026" dari jumlah hari sejak bergabung. */
