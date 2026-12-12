@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
  * Cache memori sengaja dimatikan supaya drawable animasi tidak dibagi antar tampilan (disk cache Coil tetap, jadi tidak mengunduh ulang).
  */
 @Composable
-internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean = false, crop: Boolean = false, endCrop: Boolean = false, onEnd: (() -> Unit)? = null) {
+internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean = false, crop: Boolean = false, endCrop: Boolean = false, topCrop: Boolean = false, onEnd: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val d by produceState<Drawable?>(null, url) {
         value = runCatching {
@@ -90,8 +90,16 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
     AndroidView(
         factory = { c ->
             ImageView(c).apply {
-                scaleType = if (endCrop) ImageView.ScaleType.MATRIX else if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                scaleType = if (endCrop || topCrop) ImageView.ScaleType.MATRIX else if (crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 // endCrop: isi penuh (tanpa celah) lalu potong sisi KIRI saja, sisi kanan (tempat ilustrasi nameplate) tetap utuh
+                // topCrop: isi penuh selebar tampilan, menempel di atas; yang terpotong hanya sisi bawah (efek profil Discord)
+                if (topCrop) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    val iv = v as ImageView; val dr = iv.drawable
+                    if (dr != null && dr.intrinsicWidth > 0 && dr.intrinsicHeight > 0 && iv.width > 0 && iv.height > 0) {
+                        val sc = maxOf(iv.width.toFloat() / dr.intrinsicWidth, iv.height.toFloat() / dr.intrinsicHeight)
+                        iv.imageMatrix = android.graphics.Matrix().apply { setScale(sc, sc); postTranslate((iv.width - dr.intrinsicWidth * sc) / 2f, 0f) }
+                    }
+                }
                 if (endCrop) addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                     val iv = v as ImageView; val dr = iv.drawable
                     if (dr != null && dr.intrinsicWidth > 0 && dr.intrinsicHeight > 0 && iv.width > 0 && iv.height > 0) {
@@ -106,7 +114,7 @@ internal fun AnimWebp(url: String, modifier: Modifier = Modifier, once: Boolean 
             val dr = d
             if (v.drawable !== dr) {
                 v.setImageDrawable(dr)
-                if (endCrop) v.requestLayout()
+                if (endCrop || topCrop) v.requestLayout()
                 if (dr != null && Build.VERSION.SDK_INT >= 28 && dr is AnimatedImageDrawable) {
                     dr.stop()
                     if (once) {
@@ -213,8 +221,8 @@ internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
     LaunchedEffect(item.id) { if (!loop) { delay(12_000); loop = true } }
     Box(modifier) {
         // aset efek berbentuk potret (±280x548): diisi penuh selebar kartu (crop) seperti efek profil Discord, bukan diperkecil muat di tengah
-        if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), crop = true)
-        else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, crop = true, onEnd = { loop = true })
+        if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), topCrop = true)
+        else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, topCrop = true, onEnd = { loop = true })
     }
 }
 
