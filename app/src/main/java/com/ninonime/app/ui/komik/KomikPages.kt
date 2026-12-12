@@ -200,7 +200,7 @@ private fun RecapPage(onBack: () -> Unit) {
                 val top = keys.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3).map { (k, n) ->
                     val m = meta[k]; Triple(m?.first.orEmpty(), m?.second.orEmpty(), n)
                 }
-                val data = KomikRecap(period, inRange.size, keys.toSet().size, perDay.count { it > 0 }, if (period == "month") today.dayOfMonth else today.dayOfWeek.value, Account.profile?.exp ?: 0, perDay, top)
+                val data = KomikRecap(period, inRange.size, keys.toSet().size, perDay.count { it > 0 }, if (period == "month") today.dayOfMonth else today.dayOfWeek.value, (Account.profile?.exp ?: 0L).toInt(), perDay, top)
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { KomikRecapCard(data) }
                     fun run(action: suspend (android.graphics.Bitmap) -> Unit) {
