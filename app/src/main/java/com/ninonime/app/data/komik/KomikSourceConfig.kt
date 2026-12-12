@@ -53,6 +53,7 @@ object KomikSourceConfig {
             loaded = true
             all = parse(Supa.json.parseToJsonElement(sp.getString(K, null) ?: "{}").jsonObject)
             updatedAt = sp.getLong(K_AT, 0L)
+            KomikImg.coverHost = coverHost("komiku")
         }
     }
 
@@ -62,7 +63,7 @@ object KomikSourceConfig {
     }.toMap()
 
     private fun store(o: JsonObject) {
-        all = parse(o); updatedAt = System.currentTimeMillis()
+        all = parse(o); KomikImg.coverHost = coverHost("komiku"); updatedAt = System.currentTimeMillis()
         Supa.prefs().edit().putString(K, o.toString()).putLong(K_AT, updatedAt).apply()
     }
 
