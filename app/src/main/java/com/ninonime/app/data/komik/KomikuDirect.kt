@@ -37,7 +37,9 @@ object KomikuDirect {
     private fun cover(c: String, w: Int): String = runCatching {
         val u = URI(c.substringBefore('?'))
         val m = Regex("^(thumbnail|img|cover)\\.komiku\\.([a-z]+)$", RegexOption.IGNORE_CASE).find(u.host ?: "") ?: return c.substringBefore('?')
-        val host = "${m.groupValues[1].lowercase()}.komiku.org"
+        // sampul (thumbnail) kini di .to — thumbnail.komiku.org sudah tidak ada di DNS; img/cover tetap .org
+        val kind = m.groupValues[1].lowercase()
+        val host = "$kind.komiku.${if (kind == "thumbnail") "to" else "org"}"
         val q = if (host.startsWith("thumbnail.")) "?w=$w" else ""
         "${u.scheme}://$host${u.rawPath}$q"
     }.getOrDefault(c)

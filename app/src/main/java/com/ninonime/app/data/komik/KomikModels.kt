@@ -85,8 +85,18 @@ object KomikImg {
     /** Alamat asli bila [url] adalah alamat proxy; selain itu apa adanya. */
     fun direct(url: String): String = parts(url).first
 
+    private val DEAD_THUMB = Regex("^https://thumbnail\\.komiku\\.(?!to/)[a-z]+/", RegexOption.IGNORE_CASE)
+
+    /** thumbnail.komiku.org (dan domain lama lain) sudah tidak ada di DNS → thumbnail.komiku.to. Berlaku juga untuk sampul lama yang tersimpan (riwayat/koleksi). */
+    fun liveThumb(u: String): String = DEAD_THUMB.replaceFirst(u, "https://thumbnail.komiku.to/")
+
     /** (alamat asli, Referer yang diminta proxy atau ""). */
     fun parts(url: String): Pair<String, String> {
+        val (a, r) = rawParts(url)
+        return liveThumb(a) to r
+    }
+
+    private fun rawParts(url: String): Pair<String, String> {
         val m = PROXY.find(url) ?: return url to ""
         val q = url.substring(m.range.last + 1).split('&').mapNotNull {
             val i = it.indexOf('='); if (i < 0) null else it.substring(0, i) to runCatching { URLDecoder.decode(it.substring(i + 1), "UTF-8") }.getOrDefault("")
