@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -219,7 +220,7 @@ internal const val WIND = 5   // garis angin: goresan tipis melintas mendatar di
 internal const val METEOR = 6 // bintang jatuh diagonal (dari kanan-atas ke kiri-bawah) dengan ekor; [Spark.x] = awal horizontal, [Spark.y] = awal vertikal
 internal const val LEAF = 7   // daun/serpih kecil yang melayang miring
 
-internal val GOLD = Color(0xFFFDE047)
+internal val RANK_GOLD = Color(0xFFFDE047)
 
 // Tiap rank punya karakter partikel sendiri:
 // Paladin = debu cahaya suci (titik lembut + bintang kecil, lambat), Archmage = bintang & gelembung arkana,
@@ -237,10 +238,10 @@ internal val HERO_SPARKS = listOf(
     Spark(.10f, .00f, 1, .060f, TWINKLE, y = .20f), Spark(.17f, .50f, 1, .045f, TWINKLE, y = .80f),
 )
 internal val DRAGON_SPARKS = listOf(
-    Spark(.34f, .00f, 1, .090f, STAR, GOLD), Spark(.52f, .25f, 1, .100f, STAR, GOLD), Spark(.70f, .50f, 1, .095f, STAR, GOLD), Spark(.86f, .75f, 1, .085f, STAR, GOLD),
+    Spark(.34f, .00f, 1, .090f, STAR, RANK_GOLD), Spark(.52f, .25f, 1, .100f, STAR, RANK_GOLD), Spark(.70f, .50f, 1, .095f, STAR, RANK_GOLD), Spark(.86f, .75f, 1, .085f, STAR, RANK_GOLD),
     Spark(.44f, .10f, 2, .055f, BUBBLE), Spark(.62f, .55f, 2, .050f, BUBBLE), Spark(.78f, .85f, 2, .055f, BUBBLE),
-    Spark(.40f, .60f, 3, .040f, EMBER, GOLD), Spark(.58f, .90f, 3, .040f, EMBER, GOLD), Spark(.92f, .40f, 3, .040f, EMBER, GOLD),
-    Spark(.10f, .00f, 1, .065f, TWINKLE, GOLD, y = .22f), Spark(.17f, .50f, 1, .050f, TWINKLE, y = .78f),
+    Spark(.40f, .60f, 3, .040f, EMBER, RANK_GOLD), Spark(.58f, .90f, 3, .040f, EMBER, RANK_GOLD), Spark(.92f, .40f, 3, .040f, EMBER, RANK_GOLD),
+    Spark(.10f, .00f, 1, .065f, TWINKLE, RANK_GOLD, y = .22f), Spark(.17f, .50f, 1, .050f, TWINKLE, y = .78f),
 )
 
 /**
