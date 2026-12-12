@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -157,26 +158,43 @@ fun BottomBar(
                 val twPx = with(LocalDensity.current) { tw.toPx() }
                 val innerPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val idx = tabs.indexOf(current).coerceAtLeast(0)
-                // penanda "morph" ala iOS: tepi depan melaju lebih cepat dari tepi belakang → kapsul meregang ke arah tujuan lalu menyusut
-                // kembali selebar satu tab saat tiba (pegas sedikit memantul)
-                var prevIdx by remember { mutableStateOf(idx) }
-                val fwd = idx >= prevIdx
-                SideEffect { prevIdx = idx }
-                val lead = spring<Dp>(dampingRatio = 0.72f, stiffness = 900f)
-                val trail = spring<Dp>(dampingRatio = 0.80f, stiffness = 260f)
-                val left by animateDpAsState(tw * idx, if (fwd) trail else lead, label = "indL")
-                val right by animateDpAsState(tw * (idx + 1), if (fwd) lead else trail, label = "indR")
+                // penanda kaca cair "morph" (rasa yang sama dengan LvTabs di Top Leader: ALL · 30D · 7D): tepi depan melaju, tepi belakang menyusul
+                // dengan pegas lembut → kapsul meregang ke arah tujuan, menipis sedikit seperti tetesan, lalu mengendap pas di tab baru.
+                // Posisi dihitung dalam satuan tab, dibaca hanya di fase tata letak/gambar (tanpa recompose tiap frame).
+                val l = remember { androidx.compose.animation.core.Animatable(idx.toFloat()) }
+                val r = remember { androidx.compose.animation.core.Animatable(idx + 1f) }
+                androidx.compose.runtime.LaunchedEffect(idx) {
+                    val right = idx + 1f > r.value
+                    launch { l.animateTo(idx.toFloat(), spring(.8f, if (right) 520f else 300f)) }
+                    launch { r.animateTo(idx + 1f, spring(.8f, if (right) 300f else 520f)) }
+                }
                 if (current != null) {
+                    val pillShape = RoundedCornerShape(INNER_R)
                     Box(
                         Modifier
-                            .offset(x = left)
-                            .width((right - left).coerceAtLeast(tw * .6f))
+                            .offset { androidx.compose.ui.unit.IntOffset((l.value * twPx).roundToInt(), 0) }
                             .fillMaxHeight()
-                            .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
-                            .clip(RoundedCornerShape(INNER_R))
+                            .layout { m, c ->
+                                val w = ((r.value - l.value) * twPx).roundToInt().coerceAtLeast((twPx * .6f).roundToInt())
+                                val pl = m.measure(c.copy(minWidth = w, maxWidth = w))
+                                layout(w, pl.height) { pl.place(0, 0) }
+                            }
+                            .graphicsLayer {
+                                val st = ((r.value - l.value) - 1f).coerceIn(0f, 1.2f)        // seberapa meregang
+                                scaleY = 1f - .07f * st
+                                alpha = (1f - p * 5f).coerceAtLeast(0f)
+                            }
+                            .clip(pillShape)
                             .background(Color(0x29E0242B))
-                            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(INNER_R)),
-                    )
+                            .border(1.dp, Color.White.copy(alpha = .10f), pillShape),
+                    ) {
+                        // kilau kaca: menguat selagi kapsul meregang, hilang saat diam
+                        Box(
+                            Modifier.matchParentSize()
+                                .graphicsLayer { alpha = (((r.value - l.value) - 1f) * 1.6f).coerceIn(0f, .9f) }
+                                .background(Brush.verticalGradient(0f to Color.White.copy(alpha = .22f), .55f to Color(0x14FF6B70), 1f to Color(0x33E0242B))),
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     for ((i, t) in tabs.withIndex()) {
@@ -197,7 +215,7 @@ fun BottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
+                            val c by androidx.compose.animation.animateColorAsState(if (on) Nn.RedT else Color(0xFFC2C9D6), tween(180), label = "navTx")
                             Icon(
                                 NnIcons.get(if (readMode && t == Tab.Akun) "dots" else t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {

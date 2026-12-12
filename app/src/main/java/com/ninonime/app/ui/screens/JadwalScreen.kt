@@ -87,6 +87,7 @@ import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.komik.track
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -318,9 +319,14 @@ fun JadwalScreen() {
         }
     }
     val dayBar: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f), compact) { goDay(d) }
-            if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f), compact) { goDay(DITUNDA) }
+        val track = com.ninonime.app.ui.komik.rememberMorphTrack()
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            // kapsul merah meregang dari hari lama ke hari baru dengan pegas (sama dengan tab lain)
+            com.ninonime.app.ui.komik.MorphPill(track, if (sel == DITUNDA) ORDER.size else ORDER.indexOf(sel).coerceAtLeast(0), Nn.Red, 14.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ORDER.forEachIndexed { i, d -> DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f).track(track, i), compact) { goDay(d) } }
+                if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f).track(track, ORDER.size), compact) { goDay(DITUNDA) }
+            }
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -475,7 +481,7 @@ private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, mo
     if (compact) {
         // layar lebar: satu baris "Sen 30" (+ titik emas kecil bila hari ini), tinggi ±34dp
         Row(
-            modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(vertical = 7.dp),
+            modifier.clip(shape).clickable(onClick = onClick).padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)
@@ -486,7 +492,7 @@ private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, mo
         return
     }
     Column(
-        modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
+        modifier.clip(shape).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -85,16 +86,7 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
 /** Tab di halaman pemutar: Episode / Komentar. */
 @Composable
 internal fun PlayerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(3.dp)) {
-        listOf("Episode (${PlayerHost.total})", "Komentar").forEachIndexed { i, t ->
-            val on = tab == i
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, label = "ptab")
-            Text(
-                t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onTab(i) }.padding(vertical = 8.dp),
-            )
-        }
-    }
+    Box(modifier) { com.ninonime.app.ui.screens.LvTabs(listOf("Episode (${PlayerHost.total})", "Komentar"), tab, onSel = onTab) }
 }
 
 /** Komentar di pemutar: ruang yang SAMA dengan Info anime, tetapi dikunci hanya ke episode yang sedang diputar (tanpa pindah ke anime / episode lain). */

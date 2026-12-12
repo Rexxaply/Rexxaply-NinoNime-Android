@@ -283,7 +283,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipp
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(d.name.ifBlank { "Nama tampilan" }, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         RankEmblem(Frames.tierOf(lvi.lv), lvi.rank, size = 24.dp, animate = true)
-                        RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 34.dp, emblem = false)
+                        RankPill(lvi.rank, lvi.color, own = true, animate = true, height = 34.dp, emblem = false)
                     }
                     StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, role = d.role)
                 }
@@ -406,7 +406,7 @@ internal fun CosmeticSheet(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, role = preview.role)
                         Box(Modifier.align(Alignment.CenterHorizontally)) {
-                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, own = true, animate = true, lv = lvi.lv, height = 44.dp)
+                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, own = true, animate = true, height = 44.dp)
                         }
                     }
                     SkelRow()

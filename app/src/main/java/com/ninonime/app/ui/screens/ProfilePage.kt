@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -350,7 +351,7 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                         else if (me.role == "moderator") Text("MOD", color = Color(0xFF6FC3F2), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF6FC3F2).copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         // emblem rank berdiri sendiri di samping nama, lalu bingkai rank v3 (nama rank + level) sejajar di baris yang sama
                         RankEmblem(Frames.tierOf(lvi.lv), lvi.rank, size = 26.dp, animate = true)
-                        RankPill(lvi.rank, lvi.color, own = me.mine, animate = true, lv = lvi.lv, height = 36.dp, emblem = false)
+                        RankPill(lvi.rank, lvi.color, own = me.mine, animate = true, height = 36.dp, emblem = false)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Mu, fontSize = 13.sp)
@@ -391,13 +392,9 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                     WatchRow(it)
                 }
                 // tab aktivitas
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((i, t) in listOf("Overview", "Komentar", "Disukai", "Riwayat", "Bacaan").withIndex()) {
-                        Text(
-                            t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) onAccent else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
-                            modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) accent else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
-                        )
-                    }
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState())) {
+                    MorphChips(listOf("Overview", "Komentar", "Disukai", "Riwayat", "Bacaan").mapIndexed { i, t -> "$i" to t }, "$tab", plain = false,
+                        pill = accent, activeFg = onAccent, idleFg = Nn.Soft, border = Color.Transparent, padH = 13.dp, padV = 9.dp, gap = 6.dp, fontSize = 12.sp) { tab = it.toInt() }
                 }
                 when (tab) {
                     0 -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

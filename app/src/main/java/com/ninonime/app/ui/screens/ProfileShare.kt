@@ -81,7 +81,7 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
                     if (me.verified) VerifiedBadge(20.dp)
                 }
                 if (me.username.isNotBlank()) Text("@${me.username}", color = Nn.Tx.copy(alpha = .75f), fontSize = 13.sp)
-                RankPill(lvi.rank, lvi.color, own = me.mine, lv = lvi.lv, height = 40.dp)
+                RankPill(lvi.rank, lvi.color, own = me.mine, height = 40.dp)
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

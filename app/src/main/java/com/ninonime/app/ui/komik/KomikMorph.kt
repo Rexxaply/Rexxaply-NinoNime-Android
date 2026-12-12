@@ -53,8 +53,8 @@ fun MorphPill(t: MorphTrack, sel: Int, color: Color, radius: Dp, modifier: Modif
         val tl = x.toFloat(); val tr = (x + w).toFloat()
         if (first[0]) { first[0] = false; l.snapTo(tl); r.snapTo(tr); return@LaunchedEffect }
         val fwd = tl >= l.value
-        val lead = spring<Float>(dampingRatio = .72f, stiffness = 900f)
-        val trail = spring<Float>(dampingRatio = .8f, stiffness = 260f)
+        val lead = spring<Float>(dampingRatio = .8f, stiffness = 520f)
+        val trail = spring<Float>(dampingRatio = .8f, stiffness = 300f)
         launch { l.animateTo(tl, if (fwd) trail else lead) }
         launch { r.animateTo(tr, if (fwd) lead else trail) }
     }

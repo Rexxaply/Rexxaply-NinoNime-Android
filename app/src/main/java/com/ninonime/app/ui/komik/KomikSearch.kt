@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -137,7 +138,9 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
             }
             SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() } }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(TYPES, key = { it.first }) { (k, n) -> TypeChip(n, S.type == k) { S.type = k } } }
+                Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                    com.ninonime.app.ui.screens.MorphChips(TYPES, S.type, pill = Color.White, activeFg = Nn.Bg, idleFg = Nn.Soft, padH = 15.dp, padV = 7.dp, fontSize = 13.sp) { S.type = it }
+                }
                 KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
             }
             val bits = listOfNotNull(typeName(S.type).ifEmpty { null }, STATUS_NAME[S.status]?.takeIf { S.status.isNotEmpty() }, if (S.genres.isNotEmpty()) "${S.genres.size} genre" else null)
