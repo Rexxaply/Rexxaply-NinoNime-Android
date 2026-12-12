@@ -9,17 +9,17 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Shinigami langsung dari jaringan HP (server ditolak Cloudflare). Alamat bisa diganti lewat baris `sources` di app_config
- * (belum dibaca di Tahap 1; dipakai nilai bawaan yang sama dengan Ninokuu).
+ * (Panel developer → Domain Ninokuu, [KomikSourceConfig]); kosong = bawaan yang sama dengan Ninokuu.
  */
 object KomikDirect {
-    private const val API = "https://api.shinigami.io"
-    private const val SITE = "https://s1.shinigami.mx"
-    private val H = mapOf("Origin" to SITE, "Referer" to "$SITE/")
+    private val API get() = KomikSourceConfig.api("shinigami", "https://api.shinigami.io")
+    private val SITE get() = KomikSourceConfig.site("shinigami", "https://s1.shinigami.mx")
+    private val H get() = mapOf("Origin" to SITE, "Referer" to "$SITE/")
     private val parser = Json { ignoreUnknownKeys = true; isLenient = true }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private suspend fun get(path: String): JsonObject {
-        val text = try { SourceHttp.get(API + path, H) } catch (e: Exception) { throw KomikError("Shinigami tidak bisa dihubungi dari jaringanmu.", blocked = true) }
+        val text = try { SourceHttp.get(API + path, H) } catch (e: Exception) { KomikSourceConfig.onDirectFail(); throw KomikError("Shinigami tidak bisa dihubungi dari jaringanmu.", blocked = true) }
         return runCatching { parser.parseToJsonElement(text).jsonObject }.getOrNull() ?: throw KomikError("Respons Shinigami tidak terbaca.")
     }
 
@@ -77,5 +77,5 @@ object KomikDirect {
     }
 
     /** Referer yang dibutuhkan situs gambar Shinigami. */
-    const val REFERER = "$SITE/"
+    val REFERER get() = "$SITE/"
 }

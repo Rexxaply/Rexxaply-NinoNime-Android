@@ -205,12 +205,17 @@ internal fun Label(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Segmented(items: List<Pair<String, String>>, cur: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Row(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(4.dp)) {
-        items.forEach { (k, n) ->
-            val on = k == cur
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, tween(180), label = "seg")
-            Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onPick(k) }, contentAlignment = Alignment.Center) {
-                Text(n, color = if (on) Color.White else Nn.Mu, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    val track = rememberMorphTrack()
+    val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(4.dp)) {
+        MorphPill(track, sel, Nn.Red, 11.dp, Modifier.height(38.dp))
+        Row(Modifier.fillMaxWidth()) {
+            items.forEachIndexed { i, (k, n) ->
+                val on = k == cur
+                val tx by animateColorAsState(if (on) Color.White else Nn.Mu, tween(200), label = "segTx")
+                Box(Modifier.weight(1f).track(track, i).height(38.dp).clip(RoundedCornerShape(11.dp)).clickable { onPick(k) }, contentAlignment = Alignment.Center) {
+                    Text(n, color = tx, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                }
             }
         }
     }

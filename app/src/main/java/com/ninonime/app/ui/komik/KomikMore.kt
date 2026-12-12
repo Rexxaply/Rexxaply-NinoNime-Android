@@ -158,13 +158,7 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         dismissButton = { NnTextButton({ askOut = false }) { Text("Batal") } },
         confirmButton = { NnTextButton({ askOut = false; scope.launch { AkunStore.page = null; Push.unregister(); Account.signOut(); NnToast.show("Kamu sudah keluar") } }) { Text("Keluar") } },
     )
-    if (askCache) NnAlert(
-        onDismissRequest = { askCache = false }, containerColor = Nn.S2,
-        title = { Text("Bersihkan cache?", style = MaterialTheme.typography.titleMedium) },
-        text = { Text("±${"%.0f".format(cacheMb)} MB gambar sampul & halaman dihapus dari HP. Koleksi, riwayat & login tetap aman.") },
-        dismissButton = { NnTextButton({ askCache = false }) { Text("Batal") } },
-        confirmButton = { NnTextButton({ askCache = false; scope.launch { clearImageCache(ctx); cacheMb = 0.0; NnToast.show("Cache dibersihkan") } }) { Text("Bersihkan") } },
-    )
+    if (askCache) com.ninonime.app.ui.screens.CacheDialog(onClose = { askCache = false; cacheMb = cacheBytes(ctx) / 1_048_576.0 }, komik = true)
 }
 
 private fun cacheBytes(ctx: android.content.Context): Long = coil.Coil.imageLoader(ctx).diskCache?.size ?: 0L

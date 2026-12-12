@@ -44,6 +44,17 @@ import com.ninonime.app.data.komik.KomikTime
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.screens.AkunStore
 import com.ninonime.app.ui.screens.PageFrameFixed
+import com.ninonime.app.ui.screens.KomikRecap
+import com.ninonime.app.ui.screens.KomikRecapCard
+import com.ninonime.app.ui.screens.RecapButton
+import com.ninonime.app.ui.screens.captureCard
+import com.ninonime.app.ui.screens.recapTitle
+import com.ninonime.app.ui.screens.saveToGallery
+import com.ninonime.app.ui.screens.shareImage
+import com.ninonime.app.ui.screens.storyBitmap
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import kotlinx.coroutines.launch
 import com.ninonime.app.ui.theme.Nn
 import java.time.LocalDate
 import java.time.ZoneId
@@ -151,56 +162,65 @@ private fun SetToggle(t: String, sub: String, v: Boolean, onChange: (Boolean) ->
 
 @Composable
 private fun RecapPage(onBack: () -> Unit) {
-    var days by remember { mutableStateOf(7) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var period by remember { mutableStateOf("week") }
     var logs by remember { mutableStateOf<List<KomikApi.ReadLog>?>(null) }
+    var meta by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        try { logs = KomikApi.readLog(LocalDate.now().minusDays(30).toString()) } catch (e: Exception) { err = "Rekap belum bisa dimuat." }
+    var busy by remember { mutableStateOf(false) }
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val wib = ZoneId.of("Asia/Jakarta")
+    LaunchedEffect(tick) {
+        err = null
+        try {
+            logs = KomikApi.readLog(LocalDate.now(wib).minusDays(35).toString())
+            meta = runCatching { KomikApi.historyMeta() }.getOrDefault(emptyMap())
+        } catch (e: Exception) { err = "Rekap belum bisa dimuat." }
     }
-    PageFrameFixed("Rekap bacaan", onBack) {
-        Segmented(listOf("7" to "Mingguan (7 hari)", "30" to "Bulanan (30 hari)"), "$days") { days = it.toInt() }
+    PageFrameFixed("Rekap bacaan", onBack, trailing = {
+        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { logs = null; tick++ }, contentAlignment = Alignment.Center) {
+            Icon(com.ninonime.app.ui.theme.NnIcons.get("refresh", 2.2f), "Muat ulang", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+        }
+    }) {
+        val periods = listOf("week" to "Mingguan", "month" to "Bulanan")
+        com.ninonime.app.ui.screens.LvTabs(periods.map { it.second }, periods.indexOfFirst { it.first == period }, listOf("Minggu ini", "Bulan ini")) { period = periods[it].first }
         val l = logs
         when {
             err != null -> KomikMessage(err.orEmpty())
             l == null -> KomikLoading()
             else -> {
-                val zone = ZoneId.systemDefault()
-                val today = LocalDate.now()
-                val from = today.minusDays(days - 1L)
-                val inRange = l.mapNotNull { r -> KomikTime.epochMs(r.at)?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() to r } }.filter { !it.first.isBefore(from) }
-                val perDay = (0 until days).map { i -> val d = from.plusDays(i.toLong()); d to inRange.count { it.first == d } }
-                val series = inRange.map { it.second.src + "|" + it.second.id }.toSet().size
-                val active = perDay.count { it.second > 0 }
-                val maxV = (perDay.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-                val card = RoundedCornerShape(22.dp)
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 14.dp).clip(card).background(Brush.verticalGradient(listOf(Color(0xFF1A1F2D), Nn.S1))).border(1.dp, Nn.Line, card).padding(18.dp),
-                ) {
-                    Text("NINOKUU · ${days} HARI TERAKHIR", color = Nn.Mu, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text("Rekap $days Hari", color = Nn.Tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
-                    Text("${from.dayOfMonth}–${today.dayOfMonth} ${MONTHS[today.monthValue - 1]} ${today.year}", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33000000)).padding(14.dp)) {
-                        Big("${inRange.size}", "CHAPTER", "dibaca sampai habis", Modifier.weight(1f))
-                        Big("$series", "SERIES", "judul berbeda", Modifier.weight(1f))
-                    }
-                    // grafik per hari
-                    Row(Modifier.fillMaxWidth().height(90.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (days == 7) 10.dp else 2.dp), verticalAlignment = Alignment.Bottom) {
-                        perDay.forEach { (_, v) ->
-                            Box(Modifier.weight(1f).fillMaxHeight((0.06f + 0.94f * v / maxV).coerceAtMost(1f)).clip(RoundedCornerShape(4.dp)).background(if (v > 0) Nn.Red else Nn.S2))
+                val today = LocalDate.now(wib)
+                val from = if (period == "month") today.withDayOfMonth(1) else today.minusDays((today.dayOfWeek.value - 1).toLong())
+                val inRange = l.mapNotNull { r -> KomikTime.epochMs(r.at)?.let { java.time.Instant.ofEpochMilli(it).atZone(wib).toLocalDate() to r } }.filter { !it.first.isBefore(from) }
+                val slots = if (period == "month") today.lengthOfMonth() else 7
+                val perDay = (0 until slots).map { i -> val d = from.plusDays(i.toLong()); inRange.count { it.first == d } }
+                val keys = inRange.map { it.second.src + "|" + it.second.id }
+                val top = keys.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3).map { (k, n) ->
+                    val m = meta[k]; Triple(m?.first.orEmpty(), m?.second.orEmpty(), n)
+                }
+                val data = KomikRecap(period, inRange.size, keys.toSet().size, perDay.count { it > 0 }, if (period == "month") today.dayOfMonth else today.dayOfWeek.value, Account.profile?.exp ?: 0, perDay, top)
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { KomikRecapCard(data) }
+                    fun run(action: suspend (android.graphics.Bitmap) -> Unit) {
+                        if (busy) return
+                        busy = true
+                        scope.launch {
+                            runCatching { action(storyBitmap(captureCard(layer))) }.onFailure { NnToast.show(it.message ?: "Gagal membuat gambar rekap.") }
+                            busy = false
                         }
                     }
-                    if (inRange.isEmpty()) Text("Belum ada chapter yang dibaca sampai habis di periode ini.", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp))
-                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Small("${"%,d".format(Account.profile?.exp ?: 0)}", "EXP")
-                        Small("$active/$days", "Harian")
-                        Small("$series", "Judul")
+                    val label = recapTitle(period)
+                    RecapButton("Bagikan", "send", true, busy, Modifier.fillMaxWidth()) { run { bmp -> shareImage(ctx, bmp, "$label-ku di Ninokuu", "rekap-ninokuu.png") } }
+                    RecapButton("Simpan ke galeri", "image", false, busy, Modifier.fillMaxWidth()) {
+                        run { bmp ->
+                            val ok = saveToGallery(ctx, bmp, "Ninokuu-${label.replace(' ', '-')}")
+                            NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.")
+                        }
                     }
-                    Image(painterResource(R.drawable.nk_wordmark), "Ninokuu", modifier = Modifier.padding(top = 16.dp).height(26.dp))
+                    Text("Dibagikan sebagai gambar 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
-                Box(
-                    Modifier.fillMaxWidth().padding(top = 16.dp).height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red).clickable { NnToast.show("Bagikan sebagai gambar hadir di tahap berikutnya.") },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Bagikan", color = Color.White, fontWeight = FontWeight.Bold) }
             }
         }
     }

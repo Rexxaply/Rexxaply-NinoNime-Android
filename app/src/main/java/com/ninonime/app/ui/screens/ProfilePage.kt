@@ -216,6 +216,25 @@ internal fun WatchRow(w: WatchItem) {
     }
 }
 
+/** Satu bacaan Ninokuu di tab Bacaan: sampul, judul, chapter + halaman terakhir, waktu baca. */
+@Composable
+private fun ReadRow(x: com.ninonime.app.data.ReadItem) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(56.dp).height(78.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+            if (x.cover.isNotBlank()) AsyncImage(x.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(x.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(buildString { if (x.chapter.isNotBlank()) append("Chapter ${x.chapter.removePrefix("Chapter ").removePrefix("chapter ")}"); if (x.page > 1) append(" · hal. ${x.page}") }.ifBlank { "Ninokuu" }, color = Nn.Soft, fontSize = 12.sp, maxLines = 1)
+            if (x.atMs > 0) Text(dmy(java.time.Instant.ofEpochMilli(x.atMs).toString().take(10)), color = Nn.Mu, fontSize = 11.sp)
+        }
+    }
+}
+
 /**
  * Halaman profil: [uid] null = milik sendiri (ada tombol Edit Profil), selain itu profil publik read-only.
  * Tanpa tautan media sosial dan tanpa daftar teman.
@@ -254,6 +273,7 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
     var tab by remember(uid) { mutableIntStateOf(0) }
     var comments by remember(uid) { mutableStateOf<List<UserComment>?>(null) }
     var recent by remember(uid) { mutableStateOf<List<WatchItem>?>(null) }
+    var reads by remember(uid) { mutableStateOf<List<com.ninonime.app.data.ReadItem>?>(null) }
     var activity by remember(uid) { mutableStateOf<com.ninonime.app.data.Activity?>(null) }
     var actErr by remember(uid) { mutableStateOf(false) }
     // kembali dari Edit Profil → data dimuat ulang (LaunchedEffect berjalan lagi saat layar dibuat ulang)
@@ -271,6 +291,7 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
         if ((tab == 0 || tab == 2) && activity == null) runCatching { PublicProfiles.activity(id) }.onSuccess { activity = it; actErr = false }.onFailure { actErr = true }
         if (tab == 1 && comments == null) comments = runCatching { PublicProfiles.comments(id) }.getOrDefault(emptyList())
         if (tab == 3 && recent == null) recent = runCatching { PublicProfiles.recent(id) }.getOrDefault(emptyList())
+        if (tab == 4 && reads == null) reads = runCatching { PublicProfiles.recentRead(id, me?.mine == true) }.getOrDefault(emptyList())
     }
     Column(Modifier.fillMaxSize().background(Nn.Bg)) {
         if (me == null) {
@@ -371,9 +392,9 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                 }
                 // tab aktivitas
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((i, t) in listOf("Overview", "Komentar", "Disukai", "Riwayat").withIndex()) {
+                    for ((i, t) in listOf("Overview", "Komentar", "Disukai", "Riwayat", "Bacaan").withIndex()) {
                         Text(
-                            t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) onAccent else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
+                            t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (tab == i) onAccent else Nn.Soft, textAlign = TextAlign.Center, maxLines = 1,
                             modifier = Modifier.weight(1f).clip(CircleShape).background(if (tab == i) accent else Nn.S1).clickable { tab = i }.padding(vertical = 9.dp),
                         )
                     }
@@ -414,6 +435,13 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                             for (x in a.likedList.take(5)) LikedRow(x)
                             if (a.liked > 5) Text("Menampilkan 5 terbaru dari ${a.liked} anime.", color = Nn.Mu, fontSize = 11.sp)
                         }
+                    }
+                    4 -> {
+                        val r = reads
+                        if (!me.mine && !me.historyPublic) Text("Pemilik profil menyembunyikan riwayat bacaannya.", color = Nn.Mu, fontSize = 13.sp)
+                        else if (r == null) Text("Memuat…", color = Nn.Mu, fontSize = 13.sp)
+                        else if (r.isEmpty()) Text("Belum ada riwayat bacaan.", color = Nn.Mu, fontSize = 13.sp)
+                        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (x in r) ReadRow(x) }
                     }
                     else -> {
                         val r = recent

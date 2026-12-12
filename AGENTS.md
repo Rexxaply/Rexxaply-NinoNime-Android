@@ -139,3 +139,11 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 ### Performa efek (wajib diikuti)
 - Semua efek Sovereign memakai satu jam bersama `FxClock` (~25 fps, `ui/screens/FxClock.kt`). Detak hanya dibaca di dalam lambda gambar lewat `fxTick(t, LocalFxOn.current)` → gambar ulang, bukan recompose. Jangan menambah `rememberInfiniteTransition` per elemen.
 - Daftar kartu di kolom yang digulir (Store, Bingkai, Tangga) dibungkus `FxWhenVisible { }` supaya efek berhenti saat di luar layar.
+
+### Panel developer: tab Ninokuu & Database (SQL `supabase/nn-dev-ninokuu.sql`)
+- Tab **Ninokuu**: domain utama, alamat API, domain sampul (Komiku), dan cara ambil data (Otomatis / Langsung dari HP / Lewat server) per sumber komik.
+  Ditulis ke baris `sources` di `app_config` (sama dengan Panel developer Ninokuu PWA) lewat RPC `nn_source_config_set`; dibaca `data/komik/KomikSourceConfig.kt`
+  (salinan di HP, segarkan ≤ 6 jam, 10 menit bila jalur HP gagal). Menyimpan dari panel Ninokuu PWA (`set_source_config`) menghapus kolom `cover` sumber itu.
+- Tab **Database**: ukuran DB vs 500 MB, tabel terbesar, Storage, dan pembersihan data tidak penting (`nn_dev_db`, `nn_dev_clean`, daftar putih jenis; tiap hapus dicatat di `admin_audit_logs`).
+- File yang sama juga berisi `nn_user_recent_read` (tab Bacaan di profil orang lain).
+

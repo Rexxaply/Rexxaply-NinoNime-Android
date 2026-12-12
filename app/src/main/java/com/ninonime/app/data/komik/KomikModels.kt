@@ -88,7 +88,12 @@ object KomikImg {
     private val DEAD_THUMB = Regex("^https://thumbnail\\.komiku\\.(?!to/)[a-z]+/", RegexOption.IGNORE_CASE)
 
     /** thumbnail.komiku.org (dan domain lama lain) sudah tidak ada di DNS → thumbnail.komiku.to. Berlaku juga untuk sampul lama yang tersimpan (riwayat/koleksi). */
-    fun liveThumb(u: String): String = DEAD_THUMB.replaceFirst(u, "https://thumbnail.komiku.to/")
+    /** Domain sampul Komiku bisa diganti lewat Panel developer → Domain Ninokuu (kosong = thumbnail.komiku.to). */
+    private val ANY_THUMB = Regex("^https://thumbnail\\.komiku\\.[a-z]+/", RegexOption.IGNORE_CASE)
+    fun liveThumb(u: String): String {
+        val h = runCatching { KomikSourceConfig.coverHost("komiku") }.getOrDefault("")
+        return if (h.isNotEmpty()) ANY_THUMB.replaceFirst(u, "https://$h/") else DEAD_THUMB.replaceFirst(u, "https://thumbnail.komiku.to/")
+    }
 
     /** (alamat asli, Referer yang diminta proxy atau ""). */
     fun parts(url: String): Pair<String, String> {

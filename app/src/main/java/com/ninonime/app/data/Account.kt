@@ -52,7 +52,7 @@ object Account {
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
     }
-    fun clear() { access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code

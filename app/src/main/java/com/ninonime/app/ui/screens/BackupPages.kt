@@ -60,7 +60,7 @@ import kotlinx.serialization.json.put
 
 private const val BACKUP_KIND = "ninonime-backup"
 
-private fun fmtSize(b: Long): String = when {
+internal fun fmtSize(b: Long): String = when {
     b >= 1_048_576 -> (b / 1_048_576.0).let { if (it >= 10) "${it.toInt()} MB" else "%.1f MB".format(it) }
     b > 0 -> "${maxOf(1, b / 1024)} KB"
     else -> "0 KB"
@@ -109,10 +109,11 @@ private fun DataRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
 }
 
 @Composable
-private fun CacheDialog(onClose: () -> Unit) {
+internal fun CacheDialog(onClose: () -> Unit, komik: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val (img, data) = remember { cacheParts(ctx) }
+    val (img, data0) = remember { cacheParts(ctx) }
+    val data = if (komik) 0L else data0
     var busy by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
     Dialog(onDismissRequest = { if (!busy) onClose() }) {
@@ -122,12 +123,12 @@ private fun CacheDialog(onClose: () -> Unit) {
                 Text("±${fmtSize(img + data)}", fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
                 Text("perkiraan cache di HP", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu)
             }
-            CacheLine("image", "Gambar sampul & avatar", fmtSize(img))
+            CacheLine("image", if (komik) "Gambar sampul & halaman" else "Gambar sampul & avatar", fmtSize(img))
             Box(Modifier.height(8.dp))
-            CacheLine("tv", "Data anime & jadwal", fmtSize(data))
+            if (komik) CacheLine("book", "Daftar & detail komik", "di memori") else CacheLine("tv", "Data anime & jadwal", fmtSize(data))
             Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 Icon(NnIcons.get("shield", 2f), null, tint = Color(0xFF5DD39E), modifier = Modifier.size(20.dp))
-                Text("Favorit, riwayat & login tetap aman", style = MaterialTheme.typography.bodyMedium, color = Nn.Soft)
+                Text(if (komik) "Koleksi, riwayat & login tetap aman" else "Favorit, riwayat & login tetap aman", style = MaterialTheme.typography.bodyMedium, color = Nn.Soft)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DialogBtn("Batal", Nn.S2, Nn.Tx, Modifier.weight(1f)) { if (!busy) onClose() }
@@ -138,8 +139,9 @@ private fun CacheDialog(onClose: () -> Unit) {
                         withContext(Dispatchers.IO) {
                             val l = coil.Coil.imageLoader(ctx)
                             l.memoryCache?.clear(); l.diskCache?.clear()
-                            com.ninonime.app.data.AnimeApi.clearCache()
+                            if (!komik) com.ninonime.app.data.AnimeApi.clearCache()
                         }
+                        if (komik) com.ninonime.app.ui.komik.KomikCache.clear()   // state Compose: di utas utama
                         com.ninonime.app.ui.common.NnToast.show("Cache dibersihkan")
                         onClose()
                     }

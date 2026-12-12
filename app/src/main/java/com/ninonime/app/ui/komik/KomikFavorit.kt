@@ -24,6 +24,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +57,23 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Favorit", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
         Segmented(SUBS, sub) { KomikFavState.sub = it }
-        when (sub) {
-            "unduhan" -> UnduhanPane()
-            "koleksi" -> Soon("Koleksi & rak bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
-            else -> Soon("Riwayat bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
+        // isi sub-tab berganti dengan geser pendek searah + pudar (pegas tanpa pantulan), seirama dengan kapsul penanda yang meregang
+        androidx.compose.animation.AnimatedContent(
+            sub,
+            transitionSpec = {
+                val d = if (SUBS.indexOfFirst { it.first == targetState } >= SUBS.indexOfFirst { it.first == initialState }) 1 else -1
+                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(1f, 520f)) { d * it / 8 } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(170)) { -d * it / 12 } +
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
+            },
+            label = "favSub",
+        ) { sb ->
+            when (sb) {
+                "unduhan" -> UnduhanPane()
+                "koleksi" -> Soon("Koleksi & rak bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
+                else -> Soon("Riwayat bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
+            }
         }
     }
 }
@@ -74,7 +88,8 @@ private fun UnduhanPane() {
     var cancelAsk by remember { mutableStateOf(false) }
     var delAsk by remember { mutableStateOf<DlSaved?>(null) }
     val card = RoundedCornerShape(16.dp)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val listState = remember { KomikCache.favLists.getOrPut("unduhan") { androidx.compose.foundation.lazy.LazyListState() } }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(KomikIcons.get("folder"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))

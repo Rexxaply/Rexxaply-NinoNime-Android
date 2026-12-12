@@ -9,6 +9,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,10 +78,11 @@ import kotlinx.coroutines.launch
  * (BARU / TERAKHIR DIBACA / ikon unduh), "Mirip ini", Komentar, dan bar bawah. Pembaca chapter, favorit, notifikasi & komentar
  * disambungkan di Tahap 2; tombolnya sudah ada dan hanya mengubah tampilan.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit) {
-    var d by remember { mutableStateOf<KomikDetail?>(null) }
+    // detail yang baru saja dibuka disimpan di KomikCache: kembali dari daftar chapter / membuka lagi langsung tampil (posisi gulir ikut utuh)
+    var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
     var err by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -93,8 +96,9 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val list = rememberLazyListState()
 
     LaunchedEffect(src, id, tick) {
+        if (tick == 0) KomikCache.detail(src, id)?.let { d = it; return@LaunchedEffect }
         d = null; err = null
-        try { d = KomikApi.detail(src, id) } catch (e: KomikError) { err = e.message } catch (e: Exception) { err = "Gagal memuat komik." }
+        try { d = KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } } catch (e: KomikError) { err = e.message } catch (e: Exception) { err = "Gagal memuat komik." }
     }
     // "Mirip ini": genre pertama seri ini di sumber yang sama (id genre dari daftar filter sumber); bila tidak ada → populer
     LaunchedEffect(d?.id) {
@@ -127,7 +131,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         }
         when {
             err != null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikMessage(err!!, retry = { tick++ }) }
-            x == null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikLoading() }
+            x == null -> DetailSkeleton()
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
                 item(key = "top") {
                     Column(Modifier.statusBarsPadding().padding(top = 66.dp)) {
@@ -231,23 +235,70 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                 Text(x?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        // bar bawah lengket
-        if (x != null) {
-            val shape = RoundedCornerShape(22.dp)
-            Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(58.dp)
-                    .clip(shape).background(Color(0xF2141B27)).border(1.dp, Nn.Line, shape).clickable(onClick = readSoon).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x29E0242B)), contentAlignment = Alignment.Center) { Icon(NnIcons.get("play", 2f), null, tint = Nn.RedT, modifier = Modifier.size(16.dp)) }
-                Text("Mulai baca", color = Nn.RedT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("Chapter ${first?.ch.orEmpty().ifEmpty { "1" }}", color = Nn.Tx, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Icon(NnIcons.get("chev", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
-            }
+        // bar "Mulai baca" (Ninokuu .rfab): meluncur naik dari bawah sekali saat isi siap, kurva iOS (0.32, 0.72, 0, 1) 460 ms + jeda 120 ms;
+        // saat kembali ke Beranda/tab ikut meluncur turun bersama halaman
+        val barIn = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+        barIn.targetState = x != null
+        val anim = com.ninonime.app.ui.common.LocalAnimScope.current
+        androidx.compose.animation.AnimatedVisibility(
+            barIn, Modifier.align(Alignment.BottomCenter).then(
+                if (anim != null) with(anim) { Modifier.animateEnterExit(enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.slideOutVertically(tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(.4f, 0f, 1f, 1f))) { it + 120 } + fadeOut(tween(300))) } else Modifier,
+            ),
+            enter = androidx.compose.animation.slideInVertically(tween(460, delayMillis = 120, easing = RfabEase)) { it + 120 },
+            exit = androidx.compose.animation.slideOutVertically(tween(300)) { it + 120 },
+        ) {
+            ReadFab(first?.ch.orEmpty().ifEmpty { "1" }, onClick = readSoon)
         }
     }
 
     if (otherSheet && x != null) OtherSourcesSheet(x, onClose = { otherSheet = false }, onOpen = { s, i -> otherSheet = false; onOpen(s, i) })
+}
+
+private val RfabEase = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
+/** Bar lengket "Mulai baca · Chapter N" (Ninokuu .rfab-wrap): kapsul kaca 64 dp + gradasi gelap di belakangnya, ditekan mengecil 96%. */
+@Composable
+private fun ReadFab(ch: String, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val k by androidx.compose.animation.core.animateFloatAsState(if (pressed) .96f else 1f, androidx.compose.animation.core.spring(.6f, 700f), label = "rfabPress")
+    val shape = RoundedCornerShape(32.dp)
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD90B1018), Nn.Bg)))) {
+        Row(
+            Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 26.dp, bottom = 14.dp).fillMaxWidth().height(64.dp)
+                .graphicsLayer { scaleX = k; scaleY = k }
+                .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape).background(Color(0xEB161C2A))
+                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .18f), Color.White.copy(alpha = .05f))), shape)
+                .clickable(interactionSource = src, indication = null, onClick = onClick).padding(start = 10.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x2EE0242B)), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("play", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
+            }
+            Text("Mulai baca", color = Nn.RedT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Chapter $ch", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(NnIcons.get("chev", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Kerangka Detail saat memuat (seperti Ninokuu): sampul + baris judul, tombol, dan baris-baris chapter yang berkilau. */
+@Composable
+private fun DetailSkeleton() {
+    val b = shimmerBrush()
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp).padding(top = 66.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(b))
+            Column(Modifier.weight(1f).padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(70.dp).height(14.dp).clip(RoundedCornerShape(7.dp)).background(b))
+                Box(Modifier.fillMaxWidth(.9f).height(20.dp).clip(RoundedCornerShape(8.dp)).background(b))
+                Box(Modifier.fillMaxWidth(.6f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(b))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(b))
+        repeat(6) { Box(Modifier.fillMaxWidth().height(if (it == 0) 72.dp else 52.dp).clip(RoundedCornerShape(14.dp)).background(b)) }
+    }
 }
 
 /** "94rb", "1,9jt" dari angka pembaca; teks lain apa adanya. */

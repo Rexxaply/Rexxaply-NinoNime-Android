@@ -40,7 +40,12 @@ class KomikListState {
     private var job: Job? = null
     private var gen = 0         // naik tiap reset: hasil permintaan lama (filter/sumber sebelumnya) tidak boleh menimpa yang baru
 
-    fun reset() { gen++; job?.cancel(); items = emptyList(); page = 0; hasNext = false; error = null; loading = false }
+    /** Waktu halaman pertama berhasil dimuat (0 = belum); dipakai cache tab supaya data lama dimuat ulang diam-diam. */
+    var loadedAt = 0L; private set
+    /** Sudah ada isi (atau sedang dimuat) → tidak perlu dimuat ulang saat tab dibuka lagi. */
+    val warm: Boolean get() = items.isNotEmpty() || loading
+
+    fun reset() { gen++; job?.cancel(); items = emptyList(); page = 0; hasNext = false; error = null; loading = false; loadedAt = 0L }
 
     fun more(scope: kotlinx.coroutines.CoroutineScope, load: suspend (Int) -> com.ninonime.app.data.komik.KomikPageList) {
         if (loading || (page > 0 && !hasNext)) return
@@ -54,7 +59,8 @@ class KomikListState {
                 val seen = items.mapTo(HashSet()) { it.src + "|" + it.id }
                 items = items + r.items.filter { seen.add(it.src + "|" + it.id) }
                 hasNext = r.hasNext; page = next
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                if (next == 1) loadedAt = System.currentTimeMillis()
+            } catch (e: kotlinx.coroutines.CancellationException) { if (g == gen) loading = false; throw e
             } catch (e: KomikError) { if (g == gen) error = e.message
             } catch (e: Exception) { if (g == gen) error = "Gagal memuat komik." }
             if (g == gen) loading = false

@@ -81,12 +81,11 @@ object KomikSearchState {
 @Composable
 fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
     val S = KomikSearchState
-    var q by rememberSaveable { mutableStateOf("") }
-    var applied by rememberSaveable { mutableStateOf("") }
+    // kata kunci, hasil, dan posisi gulir disimpan di KomikCache (pindah tab lalu kembali: tetap di tempat yang sama)
+    val C = KomikCache
     var filterOpen by remember { mutableStateOf(false) }
-    val st = remember { KomikListState() }
-    val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
+    val st = C.searchList
+    val grid = C.searchGrid
     val focus = LocalFocusManager.current
     val fr = remember { FocusRequester() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
@@ -94,10 +93,18 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
         KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear() }; KomikBrowseState.pendingSrc = null }
         if (KomikBrowseState.pendingFocus) { KomikBrowseState.pendingFocus = false; delay(150); runCatching { fr.requestFocus() } }
     }
-    LaunchedEffect(q) { if (q != applied) { delay(500); applied = q } }
+    LaunchedEffect(C.searchQ) { if (C.searchQ != C.searchApplied) { delay(500); C.searchApplied = C.searchQ } }
     val gkey = S.genres.joinToString(",")
-    fun load() = st.more(scope) { p -> KomikApi.browse(S.src, q = applied.trim(), type = S.type, status = S.status, page = p, genres = S.genres.toList()) }
-    LaunchedEffect(applied, S.src, S.type, S.status, gkey) { st.reset(); load() }
+    fun load() = st.more(C.scope) { p -> KomikApi.browse(S.src, q = C.searchApplied.trim(), type = S.type, status = S.status, page = p, genres = S.genres.toList()) }
+    LaunchedEffect(C.searchApplied, S.src, S.type, S.status, gkey) {
+        val key = listOf(C.searchApplied.trim(), S.src, S.type, S.status, gkey).joinToString("|")
+        // filter berubah → mulai dari awal (dan gulir ke atas); sama seperti terakhir → pakai yang tersimpan
+        val changed = key != C.searchKey
+        if (changed || C.stale(st) || (st.error != null && st.items.isEmpty())) {
+            if (changed && C.searchKey != null) runCatching { grid.scrollToItem(0) }
+            C.searchKey = key; st.reset(); load()
+        } else if (!st.warm) load()
+    }
     KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Komik tidak ditemukan.", list = KomikBrowseState.listLayout) {
         Column {
             Text("Pencarian", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
@@ -110,12 +117,12 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                 ) {
                     Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
                     BasicTextField(
-                        q, { q = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { applied = q; focus.clearFocus() }),
+                        C.searchQ, { C.searchQ = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { C.searchApplied = C.searchQ; focus.clearFocus() }),
                         modifier = Modifier.weight(1f).focusRequester(fr),
-                        decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
+                        decorationBox = { inner -> Box { if (C.searchQ.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
                     )
-                    if (q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { q = ""; applied = "" })
+                    if (C.searchQ.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { C.searchQ = ""; C.searchApplied = "" })
                 }
                 KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
@@ -126,7 +133,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
             }
             val bits = listOfNotNull(typeName(S.type).ifEmpty { null }, STATUS_NAME[S.status]?.takeIf { S.status.isNotEmpty() }, if (S.genres.isNotEmpty()) "${S.genres.size} genre" else null)
             Text(
-                (if (applied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
+                (if (C.searchApplied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
                 color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
         }

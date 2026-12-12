@@ -92,19 +92,24 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
     val src = KomikHomeState.src
     val sort = KomikHomeState.sort[src]?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
     var sortSheet by remember { mutableStateOf(false) }
-    val st = remember { KomikListState() }
-    val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    var top by remember { mutableStateOf<List<KomikItem>>(emptyList()) }
-    var topErr by remember { mutableStateOf<String?>(null) }
-    var last by remember { mutableStateOf<KomikApi.LastRead?>(null) }
-    LaunchedEffect(Unit) { last = runCatching { KomikApi.lastRead() }.getOrNull() }
+    // isi & posisi gulir disimpan di KomikCache: pindah tab lalu kembali tidak memuat ulang dan tidak melompat ke atas
+    val st = KomikCache.homeList(src, sort)
+    val grid = KomikCache.homeGrid
+    val top = KomikCache.homeTop[src].orEmpty()
+    val topErr = KomikCache.homeTopErr[src]
+    val last = KomikCache.lastRead
+    LaunchedEffect(Unit) { runCatching { KomikApi.lastRead() }.onSuccess { KomikCache.lastRead = it } }
     LaunchedEffect(src) {
-        top = emptyList(); topErr = null
-        runCatching { KomikApi.browse(src, sort = "popular", limit = 10).items.take(10) }.onSuccess { top = it }.onFailure { topErr = it.message }
+        if (!KomikCache.topStale(src)) return@LaunchedEffect
+        KomikCache.homeTopErr.remove(src)
+        runCatching { KomikApi.browse(src, sort = "popular", limit = 10).items.take(10) }
+            .onSuccess { KomikCache.putTop(src, it) }.onFailure { if (KomikCache.homeTop[src] == null) KomikCache.homeTopErr[src] = it.message.orEmpty() }
     }
-    fun load() = st.more(scope) { p -> KomikApi.browse(src, sort = sort, page = p, limit = 15) }
-    LaunchedEffect(src, sort) { st.reset(); load() }
+    fun load() = st.more(KomikCache.scope) { p -> KomikApi.browse(src, sort = sort, page = p, limit = 15) }
+    LaunchedEffect(src, sort) {
+        if (KomikCache.stale(st) || (st.error != null && st.items.isEmpty())) st.reset()
+        if (!st.warm) load()
+    }
     KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout) {
         Column {
             KomikHeader()
@@ -118,6 +123,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
                     modifier = Modifier.padding(top = 6.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KomikHomeState.quote = (qi + 1) % QUOTES.size },
                 )
             }
+            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
             last?.let { l ->
                 Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
                 ResumeCard(l) { onOpen(l.src, l.id) }

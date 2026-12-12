@@ -54,12 +54,20 @@ object KomikApi {
         } catch (e: IOException) { throw KomikError("Jaringan bermasalah. Coba lagi.") }
     }
 
-    private fun isDirect(src: String) = KOMIK_SOURCES.firstOrNull { it.id == src }?.viaPhone == true
+    // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP, Komiku lewat server dengan
+    // cadangan HP), "app" = selalu langsung dari HP, "server" = selalu lewat server (cadangan HP dimatikan).
+    // Sumber tanpa jalur HP di aplikasi ini (Kiryuu, BacaKomik, WestManga) selalu lewat server.
+    private fun isDirect(src: String) = when (KomikSourceConfig.mode(src)) {
+        "app" -> src == "shinigami"
+        "server" -> false
+        else -> KOMIK_SOURCES.firstOrNull { it.id == src }?.viaPhone == true
+    }
 
     // Komiku: server sering ditolak Cloudflare → 30 menit ke depan diambil lewat jaringan HP (seperti Ninokuu APK)
     @Volatile private var komikuViaPhone = 0L
-    private fun komikuPhone(src: String) = src == "komiku" && System.currentTimeMillis() < komikuViaPhone
+    private fun komikuPhone(src: String) = src == "komiku" && (KomikSourceConfig.mode("komiku") == "app" || System.currentTimeMillis() < komikuViaPhone)
     private suspend fun <T> komikuFallback(src: String, server: suspend () -> T, phone: suspend () -> T): T {
+        if (src == "komiku" && KomikSourceConfig.mode("komiku") == "server") return server()
         if (komikuPhone(src)) return phone()
         return try { server() } catch (e: KomikError) {
             if (src != "komiku" || !e.blocked) throw e
@@ -130,5 +138,11 @@ object KomikApi {
     suspend fun readLog(sinceIso: String): List<ReadLog> {
         val a = Supa.rest("read_log?select=source,comic_id,read_at&read_at=gte.$sinceIso&order=read_at.desc&limit=3000") as? JsonArray ?: return emptyList()
         return a.mapNotNull { e -> (e as? JsonObject)?.let { ReadLog(it["source"].str(), it["comic_id"].str(), it["read_at"].str()) } }
+    }
+
+    /** Judul + sampul tiap komik di riwayat ("source|comic_id" -> judul to sampul), untuk daftar "paling sering dibaca" di rekap. */
+    suspend fun historyMeta(): Map<String, Pair<String, String>> {
+        val a = Supa.rest("history?select=source,comic_id,title,cover&order=read_at.desc&limit=500") as? JsonArray ?: return emptyMap()
+        return a.mapNotNull { e -> (e as? JsonObject)?.let { (it["source"].str() + "|" + it["comic_id"].str()) to (it["title"].str() to KomikImg.direct(it["cover"].str())) } }.toMap()
     }
 }

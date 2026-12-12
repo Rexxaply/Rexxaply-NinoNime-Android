@@ -21,6 +21,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.source.samehadaku.SamehadakuSource.init(applicationContext)
         // config jarak jauh: cache HP langsung dipakai, pembaruan dari server di latar belakang (tidak menahan Beranda)
         com.ninonime.app.data.config.RemoteConfig.init(applicationContext)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.ninonime.app.data.config.RemoteConfig.refresh() }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.ninonime.app.data.config.RemoteConfig.refresh(); runCatching { com.ninonime.app.data.komik.KomikSourceConfig.refresh() } }
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)
@@ -258,6 +260,16 @@ fun App() {
     remember(session.userId) { AppMode.load() }
     val readMode = AppMode.read
     val homeTab = if (readMode) Tab.KHome else Tab.Home
+    // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
+    val orientCtx = LocalContext.current
+    LaunchedEffect(readMode) {
+        var c: android.content.Context? = orientCtx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        (c as? android.app.Activity)?.let { a ->
+            if (a.resources.configuration.smallestScreenWidthDp >= 600)
+                a.requestedOrientation = if (readMode) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
     // online realtime (Supabase Realtime Presence): selagi aplikasi terlihat dan sudah masuk akun, seperti Ninokuu; ke latar → untrack + soket ditutup
     val presenceOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(presenceOwner, session.userId) {
@@ -378,10 +390,10 @@ fun App() {
             for (t in Tab.entries) composable(
                 t.route,
                 // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
-                enterTransition = { if (isTab(initialState.destination.route)) fadeIn(tween(TAB_IN, easing = LinearEasing)) else fadeIn() },
-                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
-                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
-                popExitTransition = { if (isTab(targetState.destination.route)) fadeOut(tween(TAB_OUT, easing = LinearEasing)) else fadeOut() },
+                enterTransition = { if (isTab(initialState.destination.route)) (if (AppMode.read) readTabIn(initialState.destination.route, t.route) else fadeIn(tween(TAB_IN, easing = LinearEasing))) else fadeIn() },
+                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> if (AppMode.read) readTabOut(t.route, targetState.destination.route) else fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
+                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> if (AppMode.read) readTabIn(initialState.destination.route, t.route) else fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
+                popExitTransition = { if (isTab(targetState.destination.route)) (if (AppMode.read) readTabOut(t.route, targetState.destination.route) else fadeOut(tween(TAB_OUT, easing = LinearEasing))) else fadeOut() },
             ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
@@ -415,12 +427,14 @@ fun App() {
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
                 val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
-                if (ref != null && KomikConfig.open) KomikDetailScreen(
-                    ref.first, ref.second, onBack = { nav.popBackStack() },
-                    onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
-                    onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
-                    onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
-                )
+                if (ref != null && KomikConfig.open) CompositionLocalProvider(LocalAnimScope provides this) {
+                    KomikDetailScreen(
+                        ref.first, ref.second, onBack = { nav.popBackStack() },
+                        onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
+                        onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
+                        onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
+                    )
+                }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -597,6 +611,23 @@ private const val FLY_FADE = 140
 private const val TAB_IN = 120
 private const val TAB_OUT = 80
 private fun isTab(route: String?) = route != null && Tab.entries.any { it.route == route }
+
+/**
+ * Pindah tab Mode Baca (Ninokuu, gaya iOS): layar baru meluncur pendek dari arah tab tujuan (kanan bila tab di kanan) dengan pegas
+ * tanpa pantulan sambil memudar & sedikit membesar dari 98%; layar lama memudar cepat sambil bergeser sedikit ke arah berlawanan.
+ * Isi tab disimpan (KomikCache), jadi yang bergerak sudah berisi, bukan kerangka kosong.
+ */
+private fun readIdx(route: String?) = Tab.READ.indexOfFirst { it.route == route }
+private fun readDir(from: String?, to: String?): Int = if (readIdx(to) >= readIdx(from)) 1 else -1
+private fun readTabIn(from: String?, to: String?): EnterTransition {
+    val d = readDir(from, to)
+    return slideInHorizontally(spring(dampingRatio = 1f, stiffness = 520f)) { w -> d * w / 9 } +
+        fadeIn(tween(210, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) + scaleIn(spring(dampingRatio = 1f, stiffness = 520f), initialScale = .98f)
+}
+private fun readTabOut(from: String?, to: String?): ExitTransition {
+    val d = readDir(from, to)
+    return slideOutHorizontally(tween(180, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) { w -> -d * w / 14 } + fadeOut(tween(130, easing = LinearEasing))
+}
 /**
  * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
  * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.

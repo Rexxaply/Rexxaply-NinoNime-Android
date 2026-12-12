@@ -18,6 +18,9 @@ import java.io.ByteArrayOutputStream
 data class WatchItem(val animeId: Long, val category: String, val sourceId: String, val sourceKey: String, val title: String, val cover: String,
                      val episode: Int, val posMs: Long, val durMs: Long, val atMs: Long)
 
+/** Satu bacaan terakhir Ninokuu (tabel history) untuk tab "Bacaan" di profil. */
+data class ReadItem(val src: String, val id: String, val title: String, val cover: String, val chapter: String, val page: Int, val atMs: Long)
+
 data class LikedAnime(val animeId: Long, val title: String, val eps: Int, val cover: String = "")
 data class Activity(val liked: Int, val comments: Int, val replies: Int, val chats: Int, val likedList: List<LikedAnime>)
 
@@ -97,6 +100,16 @@ object PublicProfiles {
 
     private suspend fun recentNet(uid: String): List<WatchItem> =
         (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
+
+    private fun readOf(o: JsonObject) = ReadItem(
+        o.str("source").orEmpty(), o.str("comic_id").orEmpty(), o.str("title").orEmpty(), com.ninonime.app.data.komik.KomikImg.direct(o.str("cover").orEmpty()),
+        o.str("chapter").orEmpty(), (o["page"] as? JsonPrimitive)?.intOrNull ?: 1, com.ninonime.app.data.komik.KomikTime.epochMs(o.str("read_at").orEmpty()) ?: 0L,
+    )
+
+    /** Bacaan terakhir. Milik sendiri dibaca langsung dari tabel history; orang lain lewat nn_user_recent_read (supabase/nn-profile-bacaan.sql). */
+    suspend fun recentRead(uid: String, mine: Boolean): List<ReadItem> =
+        if (mine) (Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=12") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty()
+        else cached(uid, "b") { (Supa.rpc("nn_user_recent_read", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty() }
 
     /** Simpan tema profil milik sendiri (supabase/nn-profile-theme.sql). null/kosong pada keduanya = kembali ke bawaan. */
     suspend fun setTheme(primary: String?, accent: String?) {

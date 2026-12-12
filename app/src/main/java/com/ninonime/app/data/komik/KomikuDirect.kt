@@ -14,16 +14,17 @@ import org.jsoup.nodes.Element
  * [KomikApi] menandai Komiku "lewat HP" selama 30 menit lalu memanggil objek ini.
  */
 object KomikuDirect {
-    private const val SITE = "https://komiku.org"
-    private const val API = "https://api.komiku.org"
-    private val H = mapOf(
+    // domain bisa diganti lewat Panel developer → Domain Ninokuu (KomikSourceConfig)
+    private val SITE get() = KomikSourceConfig.site("komiku", "https://komiku.org")
+    private val API get() = KomikSourceConfig.api("komiku", "https://api.komiku.org")
+    private val H get() = mapOf(
         "Accept" to "text/html,application/xhtml+xml,*/*;q=0.8", "Accept-Language" to "id-ID,id;q=0.9,en;q=0.7",
         "Referer" to "$SITE/", "Sec-Fetch-Dest" to "document", "Sec-Fetch-Mode" to "navigate", "Sec-Fetch-Site" to "same-origin",
     )
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private suspend fun html(url: String): Document = try { SourceHttp.doc(url, H) }
-        catch (e: Exception) { throw KomikError("Komiku tidak bisa dijangkau dari HP: ${e.message ?: "jaringan bermasalah"}", blocked = true) }
+        catch (e: Exception) { KomikSourceConfig.onDirectFail(); throw KomikError("Komiku tidak bisa dijangkau dari HP: ${e.message ?: "jaringan bermasalah"}", blocked = true) }
 
     private fun txt(e: Element?) = e?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
     private fun imgOf(im: Element?): String {
@@ -39,7 +40,7 @@ object KomikuDirect {
         val m = Regex("^(thumbnail|img|cover)\\.komiku\\.([a-z]+)$", RegexOption.IGNORE_CASE).find(u.host ?: "") ?: return c.substringBefore('?')
         // sampul (thumbnail) kini di .to — thumbnail.komiku.org sudah tidak ada di DNS; img/cover tetap .org
         val kind = m.groupValues[1].lowercase()
-        val host = "$kind.komiku.${if (kind == "thumbnail") "to" else "org"}"
+        val host = if (kind == "thumbnail") KomikSourceConfig.coverHost("komiku").ifEmpty { "thumbnail.komiku.to" } else "$kind.komiku.org"
         val q = if (host.startsWith("thumbnail.")) "?w=$w" else ""
         "${u.scheme}://$host${u.rawPath}$q"
     }.getOrDefault(c)

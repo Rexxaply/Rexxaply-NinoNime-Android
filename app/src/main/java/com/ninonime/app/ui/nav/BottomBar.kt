@@ -48,6 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -155,12 +157,20 @@ fun BottomBar(
                 val twPx = with(LocalDensity.current) { tw.toPx() }
                 val innerPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val idx = tabs.indexOf(current).coerceAtLeast(0)
-                val x by animateDpAsState(tw * idx, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "ind")
+                // penanda "morph" ala iOS: tepi depan melaju lebih cepat dari tepi belakang → kapsul meregang ke arah tujuan lalu menyusut
+                // kembali selebar satu tab saat tiba (pegas sedikit memantul)
+                var prevIdx by remember { mutableStateOf(idx) }
+                val fwd = idx >= prevIdx
+                SideEffect { prevIdx = idx }
+                val lead = spring<Dp>(dampingRatio = 0.72f, stiffness = 900f)
+                val trail = spring<Dp>(dampingRatio = 0.80f, stiffness = 260f)
+                val left by animateDpAsState(tw * idx, if (fwd) trail else lead, label = "indL")
+                val right by animateDpAsState(tw * (idx + 1), if (fwd) lead else trail, label = "indR")
                 if (current != null) {
                     Box(
                         Modifier
-                            .offset(x = x)
-                            .width(tw)
+                            .offset(x = left)
+                            .width((right - left).coerceAtLeast(tw * .6f))
                             .fillMaxHeight()
                             .graphicsLayer { alpha = (1f - p * 5f).coerceAtLeast(0f) }
                             .clip(RoundedCornerShape(INNER_R))

@@ -166,19 +166,23 @@ fun TypeChip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 fun SourceSegmented(cur: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).horizontalScroll(rememberScrollState()).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        KOMIK_SOURCES.forEach { s ->
-            val on = s.id == cur
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, tween(180), label = "srcSeg")
-            Box(
-                Modifier.height(34.dp).clip(RoundedCornerShape(11.dp)).background(bg)
-                    .clickable { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(s.name, color = if (on) Color.White else Nn.Mu, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
+    val track = rememberMorphTrack()
+    val sel = KOMIK_SOURCES.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(4.dp)) {
+        // kapsul merah yang meregang dari pilihan lama ke pilihan baru (morph ala iOS)
+        MorphPill(track, sel, Nn.Red, 11.dp, Modifier.height(34.dp))
+        // 5 sumber selalu muat dalam satu baris (lebar sama, tanpa geser); nama panjang mengecil lewat ukuran huruf
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            KOMIK_SOURCES.forEachIndexed { i, s ->
+                val on = s.id == cur
+                val tx by animateColorAsState(if (on) Color.White else Nn.Mu, tween(200), label = "srcSegTx")
+                Box(
+                    Modifier.weight(1f).track(track, i).height(34.dp).clip(RoundedCornerShape(11.dp))
+                        .clickable { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(s.name, color = tx, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, letterSpacing = (-.1).sp) }
+            }
         }
     }
 }
