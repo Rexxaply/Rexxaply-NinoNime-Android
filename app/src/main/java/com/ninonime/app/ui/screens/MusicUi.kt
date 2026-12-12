@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -55,6 +57,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.ItunesTrack
 import com.ninonime.app.data.PickedAudio
@@ -117,29 +120,28 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
 
 
 /**
- * Visualizer batang: mengikuti spektrum lagu yang benar-benar diputar ([tap], FFT dari PCM). Bila data belum mengalir (mis. format audio tidak didukung)
- * kembali ke gerak tiruan. Mengecil saat dijeda.
+ * Equalizer ringkas di sebelah tombol putar/jeda: 9 batang tipis keabu-abuan, mengikuti spektrum lagu yang benar-benar diputar ([tap], FFT dari PCM).
+ * Bila data belum mengalir (mis. format audio tidak didukung) kembali ke gerak tiruan. Mengecil saat dijeda.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
-    val disp = remember { FloatArray(160) }
+    val n = 9
+    val disp = remember { FloatArray(n) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(if (wide) 84.dp else 56.dp)) {
+    val tint by androidx.compose.animation.animateColorAsState(if (active) Color(0xFFC3C8D2) else Color(0xFF6B7280), androidx.compose.animation.core.tween(400), label = "eqTint")
+    androidx.compose.foundation.Canvas(modifier.width(51.dp).height(28.dp)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
-        // lebar batang tetap (HP 6dp, tablet 8dp); jumlah batang menyesuaikan lebar layar
-        val gap = (if (wide) 5.dp else 4.dp).toPx(); val n = ((size.width + gap) / ((if (wide) 8.dp else 6.dp).toPx() + gap)).toInt().coerceIn(12, 160); val bw = (size.width - gap * (n - 1)) / n
+        val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
         val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
         val src = tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
         for (i in 0 until n) {
             val target = when {
                 live && src != null -> {
-                    // 28 pita dihaluskan ke n batang (interpolasi), supaya di tablet tidak tampak berundak-undak
-                    val pos = if (n > 1) i * (nb - 1f) / (n - 1) else 0f
+                    val pos = i * (nb - 1f) / (n - 1)
                     val lo = pos.toInt().coerceIn(0, nb - 1); val hi = (lo + 1).coerceAtMost(nb - 1)
                     src[lo] + (src[hi] - src[lo]) * (pos - lo)
                 }
@@ -148,41 +150,66 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
             disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.65f else 0.16f)
-            val h = size.height * (0.08f + 0.92f * disp[i] * (if (live) 1f else amp)).coerceIn(0.06f, 1f)
-            drawRoundRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFE08A), Color(0xFFF2B33D).copy(alpha = .55f)), startY = size.height - h, endY = size.height),
-                androidx.compose.ui.geometry.Offset(i * (bw + gap), size.height - h), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2),
-            )
+            val h = size.height * (0.16f + 0.84f * disp[i] * (if (live) 1f else amp)).coerceIn(0.12f, 1f)
+            drawRoundRect(tint, androidx.compose.ui.geometry.Offset(i * (bw + gap), (size.height - h) / 2), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
         }
     }
+}
+
+/** Baris hari bergabung: ikon kalender + tanggal + jumlah hari. Dipakai di kartu Musik Profil dan kartu sendiri bila belum ada lagu. */
+@Composable
+private fun JoinRow(days: Long, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatIcon("join", 16.dp)
+        Text("Bergabung ${joinDateText(days)}", color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        Text("· $days hari", color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Kartu hari bergabung tersendiri (dipakai di profil yang belum punya Musik Profil). */
+@Composable
+fun JoinCard(days: Long, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(horizontal = 14.dp, vertical = 12.dp)) { JoinRow(days) }
 }
 
 /** Kartu Musik Profil di halaman profil: otomatis diputar berulang (maks 30 dtk) selama halaman terlihat; bisa dijeda. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier) {
+fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null) {
     var paused by remember(song.url) { mutableStateOf(false) }
     val tap = remember(song.url) { com.ninonime.app.data.SpectrumTap() }
     val player = rememberClipPlayer(song.url, song.startMs, autoPlay = true, loop = true, tap = tap)
     val playing = rememberIsPlaying(player)
     LaunchedEffect(paused, player) { if (paused) player?.pause() else player?.play() }
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
-            if (song.artwork.isNotBlank()) AsyncImage(song.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+        if (song.artwork.isNotBlank()) {
+            // latar: sampul yang diburamkan. Dimuat sangat kecil (32 px) lalu direntangkan penuh, hasilnya buram di semua versi Android (tanpa pustaka tambahan)
+            AsyncImage(
+                ImageRequest.Builder(ctx).data(song.artwork).size(32, 32).build(), null,
+                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+            )
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x990A0E16), Color(0xC20A0E16)))))
         }
-        Column(Modifier.weight(1f)) {
-            Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(song.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (song.artist.isNotBlank()) Text(song.artist, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
+                    Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
+                    if (song.artwork.isNotBlank()) AsyncImage(song.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(song.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (song.artist.isNotBlank()) Text(song.artist, color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                EqualizerBars(playing && !paused, tap)
+                PlayDot(playing && !paused) { paused = !paused }
+            }
+            if (days != null) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x26FFFFFF)))
+                JoinRow(days)
+            }
         }
-        PlayDot(playing && !paused) { paused = !paused }
-    }
-    EqualizerBars(playing && !paused, tap)
     }
 }
 

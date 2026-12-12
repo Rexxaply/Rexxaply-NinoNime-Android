@@ -315,19 +315,16 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
                 // kartu statistik
                 val streak = me.streak ?: if (me.mine) Exp.daily?.streak else null
-                // bar statistik: ikon + angka + keterangan huruf besar, dipisah garis tipis (termasuk hari bergabung)
-                val days = remember(me.joined) { runCatching { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(me.joined.take(10)), java.time.LocalDate.now()) }.getOrNull() }
+                // hari bergabung tampil di kartu Musik Profil (atau kartu sendiri bila belum ada lagu)
+                val days = remember(me.joined) { daysSince(me.joined) }
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).then(if (th != null) Modifier.background(th.brush) else Modifier.background(Nn.S1))
                         .border(if (th != null) 1.5.dp else 1.dp, th?.accent ?: Nn.Line, RoundedCornerShape(24.dp)),
                 ) {
-                    // nameplate tampil utuh sebagai pita di atas kartu (rasio asli, tidak terpotong); angka statistik tetap 4 kolom di bawahnya
-                    Column(Modifier.fillMaxWidth()) {
-                        eqp.nameplate?.let { NameplateStrip(it, lvi.lv, me.exp, me.role) }
-                        StatGrid(lvi.lv, me.exp, Nn.Gold, streak, days, eqp.nameplate == null, Modifier.fillMaxWidth().plateFade(eqp.nameplate))
-                    }
+                    StatCardBody(lvi.lv, me.exp, Nn.Gold, streak, eqp.nameplate, me.role)
                 }
-                me.song?.let { ProfileMusicCard(it) }
+                val lagu = me.song
+                if (lagu != null) ProfileMusicCard(lagu, days = days) else if (days != null) JoinCard(days)
                 me.last?.let {
                     Text("Terakhir Ditonton", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     WatchRow(it)
@@ -578,7 +575,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
         if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
         val pd = PreviewData(name.ifBlank { me.name }, me.avatar, me.banner, me.exp, me.role,
             if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
-            me.streak ?: if (me.mine) Exp.daily?.streak else null, daysSince(me.joined))
+            me.streak ?: if (me.mine) Exp.daily?.streak else null)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Live Preview: berubah langsung saat nama, tema, dan kosmetik diubah
             Text("Pratinjau kartu profil", color = Nn.Mu, fontSize = 12.sp)
@@ -705,7 +702,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
             t, catalog, if (me?.role == "developer") catalog.orEmpty().map { it.id }.toSet() else owned, eq,
             PreviewData(name.ifBlank { me?.name.orEmpty() }, me?.avatar.orEmpty(), me?.banner.orEmpty(), me?.exp ?: 0L, me?.role ?: "user",
                 if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
-                me?.let { m -> m.streak ?: if (m.mine) Exp.daily?.streak else null }, daysSince(me?.joined)),
+                me?.let { m -> m.streak ?: if (m.mine) Exp.daily?.streak else null }),
             busy == "equip",
             onEquip = { item ->
                 if (busy == null) {
