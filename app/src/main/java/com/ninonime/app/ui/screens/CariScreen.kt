@@ -325,14 +325,14 @@ fun CariScreen() {
                 if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
                 val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
-                gridItems(shown, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
+                gridItems(shown.distinctBy { it.id }, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             } else LazyColumn(
                 state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items(hydrated ?: l.orEmpty(), key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
         }

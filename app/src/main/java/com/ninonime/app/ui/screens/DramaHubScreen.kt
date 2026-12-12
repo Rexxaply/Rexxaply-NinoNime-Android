@@ -324,7 +324,7 @@ private fun HubShelf(s: DramaShelf, l: List<Anime>, modifier: Modifier = Modifie
         ShelfHead(s)
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // from unik per rak: judul yang sama di dua rak tidak berebut kunci sampul bersama
-            items(l.take(12), key = { it.id }) { a ->
+            items(l.distinctBy { it.id }.take(12), key = { it.id }) { a ->
                 GridItem(a, null, Modifier.width(112.dp), from = "dh-${s.key}", label = if (a.type.equals("Movie", true)) "Film" else null)
             }
         }
@@ -401,7 +401,7 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
     }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(h)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { l[it].id }) { i -> HeroPage(l[i], wide, heroA, heroS, st) }
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { "${l[it].id}#$it" }) { i -> HeroPage(l[i], wide, heroA, heroS, st) }
             // kilasan cahaya merah tipis saat masuk
             Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = glow.value }
@@ -450,7 +450,7 @@ private fun LandscapeHero(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(h)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), key = { l[it].id }) { i -> HeroPage(l[i], wide = true, heroA, heroS, st, land = true) }
+            HorizontalPager(pager, Modifier.fillMaxSize(), key = { "${l[it].id}#$it" }) { i -> HeroPage(l[i], wide = true, heroA, heroS, st, land = true) }
             Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = glow.value }
                     .background(Brush.radialGradient(listOf(Color(0xFFE0242B), Color.Transparent))),

@@ -782,7 +782,7 @@ private fun ShelfSection(kind: String) {
                 state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(shown, key = { it.id }) { a ->
+                items(shown.distinctBy { it.id }, key = { it.id }) { a ->
                     GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null, showCat = kind == "end" || kind == "movie")
                 }
             }
@@ -910,7 +910,7 @@ private fun LastWatchedSection() {
         }
     }
     LazyRow(modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(l, key = { it.animeId }) { e ->
+        items(l.distinctBy { it.animeId }, key = { it.animeId }) { e ->
             Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(
                     Modifier.fillMaxWidth().sharedCover(coverKey(e.animeId, "last"), 14.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))

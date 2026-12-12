@@ -71,7 +71,9 @@ object KomikApi {
         "app" -> phone()
         "server" -> server()
         else -> try { phone() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: KomikError) {
-            if (e.blocked) server() else throw e
+            if (!e.blocked) throw e
+            // dua-duanya gagal: tampilkan alasan keduanya supaya kelihatan jalur mana yang ditolak
+            try { server() } catch (e2: KomikError) { throw KomikError("${e.message} · ${e2.message}", blocked = true) }
         }
     }
 

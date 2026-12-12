@@ -553,13 +553,13 @@ fun App() {
         if (side != null && barHide < 1f) SideRail(
             current = tab, onSelect = { goTab(nav, it) }, left = side == NavPos.LEFT,
             modifier = Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd),
-            collapsed = navMin.value && !barRead, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide, tabs = barTabs,
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide, tabs = barTabs,
         )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (side == null && barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
-            // Mode Baca: bilah tetap utuh saat digulir / memuat (tidak mengecil jadi 1 tombol)
-            collapsed = navMin.value && !barRead, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
+            // gulir ke bawah → bilah mengecil jadi 1 tombol (Mode Tonton & Mode Baca)
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
             tabs = barTabs,
         )
         }
@@ -619,15 +619,10 @@ private fun isTab(route: String?) = route != null && Tab.entries.any { it.route 
  */
 private fun readIdx(route: String?) = Tab.READ.indexOfFirst { it.route == route }
 private fun readDir(from: String?, to: String?): Int = if (readIdx(to) >= readIdx(from)) 1 else -1
-private fun readTabIn(from: String?, to: String?): EnterTransition {
-    val d = readDir(from, to)
-    return slideInHorizontally(spring(dampingRatio = 1f, stiffness = 520f)) { w -> d * w / 9 } +
-        fadeIn(tween(210, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) + scaleIn(spring(dampingRatio = 1f, stiffness = 520f), initialScale = .98f)
-}
-private fun readTabOut(from: String?, to: String?): ExitTransition {
-    val d = readDir(from, to)
-    return slideOutHorizontally(tween(180, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) { w -> -d * w / 14 } + fadeOut(tween(130, easing = LinearEasing))
-}
+private fun readTabIn(from: String?, to: String?): EnterTransition =
+    // "fade through": layar lama lenyap dulu, baru layar baru memudar masuk dengan sedikit membesar dari 99%; tanpa geser samping & tanpa dua layar menumpuk (tidak bikin pusing)
+    fadeIn(tween(240, delayMillis = 110, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) + scaleIn(tween(300, delayMillis = 110, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), initialScale = .99f)
+private fun readTabOut(from: String?, to: String?): ExitTransition = fadeOut(tween(110, easing = LinearEasing))
 /**
  * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
  * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.

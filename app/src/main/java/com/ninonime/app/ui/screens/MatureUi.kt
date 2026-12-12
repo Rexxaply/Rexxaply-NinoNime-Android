@@ -333,7 +333,7 @@ private fun Grid(l: List<Anime>, cols: Int, from: String) = Column(verticalArran
 
 @Composable
 private fun Shelf(l: List<Anime>, from: String) = LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 4.dp)) {
-    items(l, key = { it.id }) { GridItem(it, episodeSummary(it), Modifier.width(if (gridCols() >= 5) 100.dp else 112.dp), from = from) }
+    items(l.distinctBy { it.id }, key = { it.id }) { GridItem(it, episodeSummary(it), Modifier.width(if (gridCols() >= 5) 100.dp else 112.dp), from = from) }
 }
 
 /** Pengganti tombol Simpan/lonceng di Info judul 18+: Favorit lokal saja (tidak ke nn_saved, tanpa notifikasi). */

@@ -165,8 +165,8 @@ fun BottomBar(
                 val r = remember { androidx.compose.animation.core.Animatable(idx + 1f) }
                 androidx.compose.runtime.LaunchedEffect(idx) {
                     val right = idx + 1f > r.value
-                    launch { l.animateTo(idx.toFloat(), spring(.8f, if (right) 520f else 300f)) }
-                    launch { r.animateTo(idx + 1f, spring(.8f, if (right) 300f else 520f)) }
+                    launch { l.animateTo(idx.toFloat(), spring(.85f, if (right) 330f else 190f)) }
+                    launch { r.animateTo(idx + 1f, spring(.85f, if (right) 190f else 330f)) }
                 }
                 if (current != null) {
                     val pillShape = RoundedCornerShape(INNER_R)
@@ -215,7 +215,7 @@ fun BottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            val c by androidx.compose.animation.animateColorAsState(if (on) Nn.RedT else Color(0xFFC2C9D6), tween(180), label = "navTx")
+                            val c by androidx.compose.animation.animateColorAsState(if (on) Nn.RedT else Color(0xFFC2C9D6), tween(280), label = "navTx")
                             Icon(
                                 NnIcons.get(if (readMode && t == Tab.Akun) "dots" else t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {

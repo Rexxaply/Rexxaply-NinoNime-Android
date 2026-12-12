@@ -230,10 +230,20 @@ private fun FilterSheet(onClose: () -> Unit) {
                                     }
                                 }
                             }
-                            if (list.size > 12) Text(
-                                if (open) "Ringkas ⌃" else "Lihat semua ${list.size}" + (if (hidden > 0) " · $hidden dipilih di dalamnya" else "") + " ⌄", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { if (open) openGroups.remove(k) else openGroups.add(k) }.padding(8.dp),
-                            )
+                            if (list.size > 12) {
+                                // tombol lebar bergaris (bukan tautan teks): panah berputar halus saat grup dibuka/diringkas
+                                val rot by androidx.compose.animation.core.animateFloatAsState(if (open) -90f else 90f, androidx.compose.animation.core.spring(.85f, 420f), label = "seeAll")
+                                val sh = RoundedCornerShape(14.dp)
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(sh).background(Color(0x14E0242B)).border(1.dp, Color(0x40FF6B70), sh)
+                                        .clickable { if (open) openGroups.remove(k) else openGroups.add(k) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(if (open) "Ringkas" else "Lihat semua ${list.size}", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    if (!open && hidden > 0) Text("  ·  $hidden dipilih", color = Nn.Mu, fontSize = 12.sp)
+                                    Icon(NnIcons.get("chev", 2.4f), null, tint = Nn.RedT, modifier = Modifier.padding(start = 8.dp).size(16.dp).graphicsLayer { rotationZ = rot })
+                                }
+                            }
                         }
                         if (full && d.maxGenres >= 10) Text("Maksimal ${d.maxGenres} genre sekaligus.", color = Nn.Gold, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp))
                     }

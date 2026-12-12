@@ -38,10 +38,34 @@ object KomikWestDirect {
         else -> base + (if (u.startsWith("/")) "" else "/") + u
     }
 
+    private const val UA = "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    /**
+     * GET lewat OkHttp (DoH); bila Cloudflare membalas 403 coba sekali lagi lewat HttpURLConnection bawaan Android: Ninokuu (Capacitor) memakai
+     * jalur itu dan lolos, sedangkan sidik TLS OkHttp kadang ditolak Cloudflare.
+     */
+    private suspend fun fetch(url: String, headers: Map<String, String>): String =
+        try { SourceHttp.get(url, headers) }
+        catch (e: CancellationException) { throw e }
+        catch (e: ApiError) {
+            if (e.status != 403) throw e
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                try {
+                    c.connectTimeout = 15_000; c.readTimeout = 20_000
+                    c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Accept", "application/json, text/plain, */*")
+                    headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                    val code = c.responseCode
+                    if (code !in 200..299) throw ApiError("Sumber membalas HTTP $code", code)
+                    c.inputStream.bufferedReader().use { it.readText() }
+                } finally { c.disconnect() }
+            }
+        }
+
     private suspend fun token(b: String, force: Boolean): String {
         if (!force && tok != null && System.currentTimeMillis() < tokExp - 5 * 60_000L) return tok.orEmpty()
         try {
-            val j = parser.parseToJsonElement(SourceHttp.get("$b/api/visit-token")).jsonObject
+            val j = parser.parseToJsonElement(fetch("$b/api/visit-token", emptyMap())).jsonObject
             if (j["status"].str().let { it == "true" } && j["token"].str().isNotEmpty()) {
                 tok = j["token"].str()
                 tokExp = j["expires_at"].str().toLongOrNull()?.times(1000) ?: (System.currentTimeMillis() + 3600_000L)
@@ -60,13 +84,13 @@ object KomikWestDirect {
             for (force in listOf(false, true)) {
                 try {
                     val t = token(b, force)
-                    val text = SourceHttp.get(b + path, if (t.isNotEmpty()) mapOf("X-WM-Visit" to t, "Referer" to "$b/") else mapOf("Referer" to "$b/"))
+                    val text = fetch(b + path, if (t.isNotEmpty()) mapOf("X-WM-Visit" to t, "Referer" to "$b/") else mapOf("Referer" to "$b/"))
                     return parser.parseToJsonElement(text).jsonObject
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { last = e; if (!(e is ApiError && (e.status == 403 || e.status == 404))) break }
             }
         }
-        throw KomikError("WestManga tidak bisa dihubungi dari HP: ${last?.message ?: "jaringan bermasalah"}", blocked = true).also { KomikSourceConfig.onDirectFail() }
+        throw KomikError("WestManga dari HP: ${last?.message ?: "jaringan bermasalah"}", blocked = true).also { KomikSourceConfig.onDirectFail() }
     }
 
     private val TYPE = mapOf("JP" to "manga", "KR" to "manhwa", "CN" to "manhua")

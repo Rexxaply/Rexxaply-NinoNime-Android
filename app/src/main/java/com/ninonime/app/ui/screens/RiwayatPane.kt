@@ -113,7 +113,7 @@ internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, 
             }
         }
         if (shown.isEmpty()) item(key = "none") { Text("Tidak ada yang cocok.", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 20.dp)) }
-        itemsIndexed(rest, key = { _, e -> e.animeId }) { i, e ->
+        itemsIndexed(rest.distinctBy { it.animeId }, key = { _, e -> e.animeId }) { i, e ->
             Column(Modifier.animateItem()) {
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
                 HistoryRow(

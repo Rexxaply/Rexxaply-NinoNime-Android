@@ -618,7 +618,7 @@ private fun RelatedSection(items: List<Anime>?, onOpen: (Anime) -> Unit) {
         if (items == null) Row(Modifier.padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(3) { Box(Modifier.width(112.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S1)) }
         } else LazyRow(contentPadding = PaddingValues(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(items, key = { it.id }) { r ->
+            items(items.distinctBy { it.id }, key = { it.id }) { r ->
                 Column(Modifier.width(112.dp).clickable { onOpen(r) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.fillMaxWidth().sharedCover(coverKey(r.id, "rel")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
                         CoverImage(r.cover, r.title, Modifier.fillMaxSize())
