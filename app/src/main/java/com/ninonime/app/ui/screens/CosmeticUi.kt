@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
@@ -212,6 +213,16 @@ internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, anim
         }
         Box(Modifier.fillMaxSize().background(Color(0x1F000000)))
     }
+}
+
+/** Rasio lebar:tinggi aset efek profil (280×548). */
+internal const val EFFECT_ASPECT = 280f / 548f
+
+/** Overlay selebar induk dan setinggi lebar/[aspect], menempel di atas induk dan melaporkan tinggi 0 supaya tidak memperpanjang halaman yang bisa digulir. */
+internal fun Modifier.topOverlay(aspect: Float): Modifier = this.layout { m, c ->
+    val w = c.maxWidth
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, (w / aspect).toInt()))
+    layout(w, 0) { p.place(0, 0) }
 }
 
 /** Efek profil di atas kartu: intro diputar 1× (bila ada) lalu animasi utama berulang. Pengaman: intro yang tak kunjung selesai dilewati setelah 12 detik. */

@@ -246,8 +246,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
         // blok nama/bio/statistik naik menimpa dasar banner (tablet 100dp, HP 72dp sampai baris username) (lebih sedikit area hitam, banner lebih banyak terlihat)
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
         val pull = if (wide) 100.dp else 72.dp
-        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
             // banner + tombol
             Box(Modifier.fillMaxWidth().height(if (wide) 480.dp else 340.dp).zIndex(1f).background(if (th != null) th.brush else Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -388,8 +389,9 @@ fun ProfileScreen(uid: String?, onBack: () -> Unit, onEdit: () -> Unit) {
                 Spacer(Modifier.height(90.dp)); Spacer(Modifier.navigationBarsPadding())
             }
         }
-        // efek profil menutupi seluruh kartu profil (banner sampai konten) selebar layar, menempel di atas — seperti di Discord
-        eqp.effect?.let { EffectLayer(it, Modifier.fillMaxSize()) }
+        // efek profil menutupi kartu profil dari atas selebar layar dan ikut bergulir bersama kontennya (bukan tertempel di layar), seperti di Discord
+        eqp.effect?.let { EffectLayer(it, Modifier.topOverlay(EFFECT_ASPECT)) }
+        }
         }
     }
 }
