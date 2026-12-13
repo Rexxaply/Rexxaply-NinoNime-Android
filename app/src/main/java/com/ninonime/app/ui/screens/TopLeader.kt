@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -366,7 +367,7 @@ internal fun MemberRow(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             // kolom teks berhenti sebelum ilustrasi, tapi tidak pernah lebih sempit dari 200 dp: ilustrasi besar boleh tertimpa sedikit,
             // yang tidak boleh adalah nama, pil level, dan EXP ikut terjepit sampai hilang
-            val left = 14.dp + (if (rank != null) 38.dp else 0.dp) + 48.dp   // padding + nomor + avatar + jarak
+            val left = 14.dp + (if (rank != null) 38.dp else 0.dp) + 66.dp   // padding + nomor + slot avatar + jarak
             val colFull = (maxWidth - left - 14.dp).coerceAtLeast(0.dp)
             // rank bernama panjang (Hero of Legend, Dragon Emperor) pilnya lebih lebar dari sisa ruang di samping nama: pil pindah ke baris sendiri
             // dan kolom memakai lebar penuh (pil boleh menimpa ilustrasi, tidak boleh terpotong)
@@ -381,7 +382,10 @@ internal fun MemberRow(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (rank != null) Text(rank, color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-                avatar()
+                // slot avatar berukuran tetap: bingkai berbeda-beda ukuran layoutnya (sayap/api), tanpa ini nama bergeser antar baris
+                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { avatar() }
+                }
                 // nama + pil level berdampingan, EXP di bawahnya; kolom berhenti sebelum ilustrasi sehingga sisi kanan nameplate kosong
                 Column(Modifier.weight(1f).padding(end = colFull - colAvail), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

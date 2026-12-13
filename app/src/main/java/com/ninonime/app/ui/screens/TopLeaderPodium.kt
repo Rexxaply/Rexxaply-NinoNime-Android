@@ -158,30 +158,57 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
 
 /** Pil level ringkas: emblem rank v2 + "Lv. N" (nama rank lengkap ada di profil), berborder warna rank. */
 
+/** Teks satu baris yang mengecil otomatis (dari [maxSp] sampai [minSp]) bila tidak muat; baru dipotong "…" kalau di ukuran terkecil pun masih kepanjangan. */
+@Composable
+private fun FitText(text: String, color: Color, maxSp: Float, minSp: Float, weight: FontWeight, modifier: Modifier = Modifier) {
+    var size by remember(text) { androidx.compose.runtime.mutableFloatStateOf(maxSp) }
+    Text(
+        text, color = color, fontSize = size.sp, fontWeight = weight, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        onTextLayout = { if (it.hasVisualOverflow && size > minSp) size = (size - .5f).coerceAtLeast(minSp) },
+    )
+}
+
 /**
- * Label juara di dalam kolom podium, tepat di atas EXP: bingkai rank berornamen sebagai latar, di badannya nameplate Discord pemain berisi
- * nama + ikon rank + level (satu baris). Tinggi bingkai disesuaikan supaya lebar alaminya muat di kolom (rank tinggi bingkainya lebih lebar, jadi lebih pendek).
+ * Label juara di dalam kolom podium, tepat di atas EXP. Dua baris dibungkus satu border bergaya rank (gradasi + garis tepi + permata di kedua sisi,
+ * digambar langsung supaya bisa memanjang ke bawah): baris 1 = nama (mengecil otomatis sesuai panjang) + ikon rank, baris 2 = nama rank + level.
+ * Latar bagian dalam = nameplate Discord pemain (diredupkan agar teks terbaca), gelap polos bila tidak punya.
  */
 @Composable
 private fun PodiumTag(e: LeaderEntry, lvi: com.ninonime.app.data.LevelInfo, eqs: Map<String, Equipped>) {
     val ti = Frames.tierOf(lvi.lv).coerceIn(0, RankTier.ALL.size - 1)
+    val tier = RankTier.ALL[ti]
     val plate = eqs[e.uid]?.nameplate
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val h = minOf(40.dp, maxWidth * (60f / FRAMES[ti].w))
-        val bodyH = h * (27f / 60f) // tinggi badan dalam bingkai (y 17,5–44,5 dari 60)
-        val fs = (bodyH.value * .8f).coerceIn(9f, 12f)
-        RankFrame(ti, "", Modifier.width(maxWidth), height = h, animate = false, emblem = false, body = {
-            Box(Modifier.fillMaxWidth().height(bodyH).clip(RoundedCornerShape(4.dp)).then(if (plate == null) Modifier.background(Color(0x66000000)) else Modifier)) {
-                if (plate != null) {
-                    NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
-                    Box(Modifier.matchParentSize().background(Color(0x59000000))) // diredupkan supaya teks terbaca di atas ilustrasi
-                }
-                Row(Modifier.fillMaxSize().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(e.name, color = Nn.Tx, fontSize = fs.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    RankEmblem(ti, lvi.rank, size = bodyH.coerceAtLeast(12.dp))
-                    Text("${lvi.lv}", color = Nn.Soft, fontSize = (fs - 1f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+    val shape = RoundedCornerShape(12.dp)
+    val inner = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 3.dp)
+            .drawBehind {
+                // permata kecil di tengah kedua sisi, ciri bingkai rank
+                val r = 4.dp.toPx(); val cy = size.height / 2
+                for (cx in floatArrayOf(0f, size.width)) {
+                    val d = Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }
+                    drawPath(d, tier.border1)
                 }
             }
-        })
+            .clip(shape).background(Brush.verticalGradient(listOf(tier.bgStart, tier.bgEnd)))
+            .border(1.5.dp, Brush.horizontalGradient(listOf(tier.border1, tier.border2, tier.border1)), shape)
+            .padding(3.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().clip(inner).then(if (plate == null) Modifier.background(Color(0x66000000)) else Modifier)) {
+            if (plate != null) {
+                NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
+                Box(Modifier.matchParentSize().background(Color(0x59000000)))
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FitText(e.name, Nn.Tx, maxSp = 13f, minSp = 9f, weight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                    RankEmblem(ti, lvi.rank, size = 16.dp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FitText(lvi.rank.uppercase(), tier.textColor, maxSp = 10f, minSp = 7f, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f, fill = false))
+                    Text("Lv. ${lvi.lv}", color = tier.textColor.copy(alpha = .75f), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            }
+        }
     }
 }
