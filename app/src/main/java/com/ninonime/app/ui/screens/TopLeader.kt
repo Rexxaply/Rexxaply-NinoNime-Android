@@ -328,9 +328,12 @@ fun LeaderScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1),
                 ) {
-                    for (e in rest) LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }
+                    rest.forEachIndexed { i, e ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(Nn.Line))
+                        LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }
+                    }
                 }
             }
         }
@@ -341,33 +344,29 @@ fun LeaderScreen(onBack: () -> Unit) {
 private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
     val plate = eq?.nameplate
-    // nameplate jadi latar satu kartu bulat yang membungkus avatar + nama + level (seperti daftar anggota Discord);
-    // nomor dan EXP tetap di luar kartu. Ilustrasi di kanan kartu disisakan ruangnya hanya untuk NAMA, bukan untuk pil level.
+    // gaya daftar anggota Discord: nameplate membentang penuh selebar baris (tepi ke tepi, tanpa sudut), isi baris di atasnya,
+    // ilustrasi utuh di kanan. Kolom teks (nama, level, EXP) berhenti sebelum ilustrasi.
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-    val inset = if (plate != null) 8.dp else 0.dp
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            // latar dipotong bulat sendiri (bukan seluruh isi) supaya bingkai avatar yang lebih besar dari avatar tidak terpotong
-            if (plate != null) NameplateBg(plate, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)), animated = false)
-            val namePad = (maxWidth * reserve - inset).coerceAtLeast(0.dp)
+    Box(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val namePad = if (plate != null) maxWidth * (reserve * 1.15f) else 0.dp
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text("${e.rank}", color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
                 CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(end = namePad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // nama + pil level berdampingan, EXP di bawahnya; seluruh kolom berhenti sebelum ilustrasi sehingga sisi kanan nameplate kosong
+                Column(Modifier.weight(1f).padding(end = namePad), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (e.verified) VerifiedBadge(14.dp)
+                        RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 30.dp)
                     }
-                    RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 40.dp)
+                    ExpPill(e.exp)
                 }
             }
         }
-        ExpPill(e.exp)
     }
 }
