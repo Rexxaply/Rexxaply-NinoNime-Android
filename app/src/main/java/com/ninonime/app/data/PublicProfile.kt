@@ -99,7 +99,7 @@ object PublicProfiles {
     suspend fun recent(uid: String): List<WatchItem> = cached(uid, "r") { recentNet(uid) }
 
     private suspend fun recentNet(uid: String): List<WatchItem> =
-        (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
+        (Supa.rpc("nn_user_recent_watch", buildJsonObject { put("p_user", uid); put("p_limit", 10) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::watch) }.orEmpty()
 
     private fun readOf(o: JsonObject) = ReadItem(
         o.str("source").orEmpty(), o.str("comic_id").orEmpty(), o.str("title").orEmpty(), com.ninonime.app.data.komik.KomikImg.direct(o.str("cover").orEmpty()),
@@ -108,8 +108,8 @@ object PublicProfiles {
 
     /** Bacaan terakhir. Milik sendiri dibaca langsung dari tabel history; orang lain lewat nn_user_recent_read (supabase/nn-profile-bacaan.sql). */
     suspend fun recentRead(uid: String, mine: Boolean): List<ReadItem> =
-        if (mine) (Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=12") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty()
-        else cached(uid, "b") { (Supa.rpc("nn_user_recent_read", buildJsonObject { put("p_user", uid); put("p_limit", 12) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty() }
+        if (mine) (Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=10") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty()
+        else cached(uid, "b") { (Supa.rpc("nn_user_recent_read", buildJsonObject { put("p_user", uid); put("p_limit", 10) }) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::readOf) }.orEmpty() }
 
     /** Simpan tema profil milik sendiri (supabase/nn-profile-theme.sql). null/kosong pada keduanya = kembali ke bawaan. */
     suspend fun setTheme(primary: String?, accent: String?) {

@@ -184,7 +184,7 @@ fun SourceSegmented(cur: String, modifier: Modifier = Modifier, onPick: (String)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             KOMIK_SOURCES.forEachIndexed { i, s ->
                 val on = s.id == cur
-                val tx by animateColorAsState(if (on) Color.White else Nn.Mu, tween(200), label = "srcSegTx")
+                val tx = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, track.cover(i))
                 Box(
                     Modifier.weight(1f).track(track, i).height(34.dp).clip(RoundedCornerShape(11.dp))
                         .clickable { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }

@@ -56,19 +56,24 @@ internal fun MorphChips(items: List<Pair<String, String>>, selected: String, mod
         launch { l.animateTo(x, spring(.8f, if (right) 520f else 300f)) }
         launch { r.animateTo(x + w, spring(.8f, if (right) 300f else 520f)) }
     }
+    // seberapa banyak chip [v] tertutup kapsul (0..1); sebelum kapsul pertama diletakkan, chip terpilih dianggap tertutup penuh
+    fun cover(x: Float, w: Float, v: String): Float =
+        if (r.value <= l.value) (if (v == selected) 1f else 0f) else ((minOf(r.value, x + w) - maxOf(l.value, x)) / w.coerceAtLeast(1f)).coerceIn(0f, 1f)
     Row(
         modifier.drawBehind {
             val line = 1.dp.toPx()
+            // kotak tiap chip memudar saat tertutup kapsul → tidak ada "kotak ganda" di dalam kapsul yang sedang lewat
             if (!plain) items.forEach { (v0, _) -> val (x, w) = pos[v0] ?: return@forEach
-                drawRoundRect(idleBg, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
-                drawRoundRect(border, Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
+                val a = 1f - cover(x, w, v0)
+                drawRoundRect(idleBg.copy(alpha = idleBg.alpha * a), Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+                drawRoundRect(border.copy(alpha = border.alpha * a), Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
             }
             if (r.value > l.value) drawRoundRect(pill, Offset(l.value, 0f), Size(r.value - l.value, size.height), CornerRadius(size.height / 2))
         },
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         items.forEach { (v, label) -> key(v) {
-            val fg by animateColorAsState(if (v == selected) activeFg else idleFg, tween(160), label = "chipfg")
+            val fg = pos[v]?.let { (x, w) -> androidx.compose.ui.graphics.lerp(idleFg, activeFg, cover(x, w, v)) } ?: if (v == selected) activeFg else idleFg
             Text(
                 label, fontSize = fontSize, fontWeight = FontWeight.SemiBold, color = fg,
                 modifier = Modifier.onGloballyPositioned { pos[v] = it.positionInParent().x to it.size.width.toFloat() }

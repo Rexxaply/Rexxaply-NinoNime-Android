@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
@@ -228,8 +229,10 @@ private fun Mid(e: LeaderEntry, rank: Int, eq: Equipped?, hold: Boolean, open: (
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Box { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 34.dp, animated = true, hold = hold); RankBadge(rank, Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 4.dp), 16.dp) }
-            Text(fmtExp(e.exp), color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Box { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 26.dp, animated = true, hold = hold); RankBadge(rank, Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 4.dp), 15.dp) }
+            // sisa lebar dipakai angka EXP (rata kanan); font mengecil bertahap agar ratusan ribu / jutaan tetap utuh
+            val ex = fmtExp(e.exp)
+            Text(ex, color = Nn.Tx, fontSize = when { ex.length >= 9 -> 10.sp; ex.length >= 7 -> 11.5.sp; else -> 13.sp }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp))
         }
         Text(e.name, color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

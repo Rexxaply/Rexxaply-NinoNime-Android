@@ -30,7 +30,19 @@ import kotlin.math.roundToInt
  * menyusul lebih lambat → kapsul meregang lalu menyusut pas di pilihan baru. Letak tiap pilihan diukur sendiri ([track]),
  * jadi lebar pilihan boleh berbeda-beda (mis. nama sumber).
  */
-class MorphTrack { internal val spans: SnapshotStateMap<Int, Pair<Int, Int>> = mutableStateMapOf() }
+class MorphTrack {
+    internal val spans: SnapshotStateMap<Int, Pair<Int, Int>> = mutableStateMapOf()
+    /** Tepi kiri/kanan kapsul yang sedang bergerak (diisi [MorphPill] tiap bingkai). */
+    internal var pl by androidx.compose.runtime.mutableFloatStateOf(0f)
+    internal var pr by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** Seberapa banyak pilihan [index] tertutup kapsul (0..1): warna teks pilihan mengikutinya, jadi tidak ada teks "tiruan" saat kapsul lewat. */
+    fun cover(index: Int): Float {
+        val s = spans[index] ?: return 0f
+        if (pr <= pl) return 0f
+        val x = s.first.toFloat(); val w = s.second.toFloat().coerceAtLeast(1f)
+        return ((minOf(pr, x + w) - maxOf(pl, x)) / w).coerceIn(0f, 1f)
+    }
+}
 
 @Composable
 fun rememberMorphTrack(): MorphTrack = remember { MorphTrack() }
@@ -58,6 +70,7 @@ fun MorphPill(t: MorphTrack, sel: Int, color: Color, radius: Dp, modifier: Modif
         launch { l.animateTo(tl, if (fwd) trail else lead) }
         launch { r.animateTo(tr, if (fwd) lead else trail) }
     }
+    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { l.value to r.value }.collect { t.pl = it.first; t.pr = it.second } }
     val d = LocalDensity.current
     Box(
         modifier

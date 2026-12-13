@@ -121,7 +121,7 @@ internal fun LvTabs(items: List<String>, sel: Int, subs: List<String> = emptyLis
         Row(Modifier.fillMaxWidth()) {
             items.forEachIndexed { i, label ->
                 val on = sel == i
-                val fg by animateColorAsState(if (on) Color.White else Nn.Mu, tween(160), label = "lvtabfg")
+                val fg = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, (minOf(r.value, i + 1f) - maxOf(l.value, i.toFloat())).coerceIn(0f, 1f))
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(
                         remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,

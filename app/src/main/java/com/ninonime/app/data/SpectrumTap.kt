@@ -89,14 +89,6 @@ class SpectrumTap {
         synchronized(lock) { val k = histN % KEEP; out.copyInto(hist[k]); histAt[k] = now; histN++ }
     }
 
-    /** Spektrum dari 1024 sampel mono yang berakhir di indeks [end] (untuk membuat video bagikan profil; tidak menyentuh data pemutar). */
-    fun offline(mono: FloatArray, end: Int, sampleRate: Int): FloatArray {
-        rate = sampleRate.coerceAtLeast(8000)
-        for (i in 0 until N) { val k = end - N + i; re[i] = (if (k in mono.indices) mono[k] else 0f) * win[i]; im[i] = 0f }
-        fft()
-        return bandsFromFft()
-    }
-
     private fun bandsFromFft(): FloatArray {
         val out = FloatArray(BANDS)
         val binHz = rate.toFloat() / N

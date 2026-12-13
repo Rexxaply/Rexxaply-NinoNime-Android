@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.ninonime.app.ui.common.NnMenu
+import com.ninonime.app.ui.common.NnMenuItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -153,15 +155,18 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
                         "Lihat semua", color = Nn.Red, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { KomikBrowseState.pendingSrc = src; KomikBrowseState.pendingType = ""; onSearch() }.padding(horizontal = 6.dp, vertical = 6.dp),
                     )
-                    KomikIconBtn("sort", "Urutkan") { sortSheet = true }
+                    Box {
+                        KomikIconBtn("sort", "Urutkan") { sortSheet = true }
+                        // sama dengan menu Urutkan di Favorit NinoNime: kartu tarik-turun, sorotan berpindah dengan pegas, centang emas
+                        NnMenu(sortSheet, { sortSheet = false }) {
+                            for (k in SRC_SORTS[src].orEmpty()) NnMenuItem(SORT_NAME[k] ?: k, { KomikHomeState.sort[src] = k }, icon = "sort", selected = k == sort)
+                        }
+                    }
                     KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
                 }
             }
             SourceSegmented(src, Modifier.padding(top = 12.dp, bottom = 14.dp)) { KomikHomeState.src = it }
         }
-    }
-    if (sortSheet) PickSheet("Urutkan · ${srcName(src)}", SRC_SORTS[src].orEmpty().map { it to (SORT_NAME[it] ?: it) }, sort, onClose = { sortSheet = false }) {
-        sortSheet = false; KomikHomeState.sort[src] = it
     }
 }
 

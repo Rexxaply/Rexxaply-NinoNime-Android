@@ -125,7 +125,7 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier, fixed: FloatArray? = null) {
+private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
     val n = 9
@@ -136,8 +136,8 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
         val t = ((frame / 1e9f) / 2.4f) % 1f
         val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
-        val live = fixed != null || (active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L)
-        val src = fixed ?: tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
+        val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
+        val src = tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
         val mid = (n - 1) / 2f
         for (i in 0 until n) {
             val edge = kotlin.math.abs(i - mid) / mid          // 0 = tengah, 1 = tepi kiri/kanan (simetris, bass di tengah)
@@ -152,7 +152,7 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
             val calm = target
-            if (fixed != null) disp[i] = calm else disp[i] += (calm - disp[i]) * (if (calm > disp[i]) 0.85f else 0.20f)   // fixed = bingkai video: sudah dihaluskan di perekam
+            disp[i] += (calm - disp[i]) * (if (calm > disp[i]) 0.85f else 0.20f)
             val v = (disp[i] * (if (live) 1f else amp)).coerceIn(0f, 1f)
             val h = size.height * (0.10f + 0.90f * v).coerceIn(0.10f, 1f)
             val x = i * (bw + gap); val y = (size.height - h) / 2
@@ -196,9 +196,9 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier, days: Lon
 
 /** Tampilan yang sama dengan [ProfileMusicCard] tanpa pemutar (kartu Bagikan profil yang direkam jadi gambar). */
 @Composable
-fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null, bands: FloatArray? = null) {
+fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null) {
     MusicCardBody(song, modifier, days) {
-        EqualizerBars(bands != null, null, fixed = bands)
+        EqualizerBars(false, null)
         PlayDot(false) {}
     }
 }

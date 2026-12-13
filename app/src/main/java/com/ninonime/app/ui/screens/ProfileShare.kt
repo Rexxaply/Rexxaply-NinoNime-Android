@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 
 /** Kartu profil yang dibagikan sebagai gambar (banner, foto + bingkai, nama, level, statistik). Banner video tidak dipakai (hanya gambar/GIF). */
 @Composable
-private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?, eq: com.ninonime.app.data.Equipped = com.ninonime.app.data.Equipped(), eqBands: FloatArray? = null) {
+private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, streak: Int?, days: Long?, bannerFrame: androidx.compose.ui.graphics.ImageBitmap?, eq: com.ninonime.app.data.Equipped = com.ninonime.app.data.Equipped()) {
     val shape = RoundedCornerShape(30.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Nn.Bg).border(1.dp, Color.White.copy(alpha = .08f), shape),
@@ -94,7 +94,7 @@ private fun ProfileShareCard(me: PublicProfile, frame: String, lvi: LevelInfo, s
                 StatCardBody(lvi.lv, me.exp, Nn.Gold, streak, eq.nameplate, me.role, animated = false)
             }
             val lagu = me.song
-            if (lagu != null) ProfileMusicCardStatic(lagu, days = days, bands = eqBands) else if (days != null) JoinCard(days)
+            if (lagu != null) ProfileMusicCardStatic(lagu, days = days) else if (days != null) JoinCard(days)
             // Terakhir Ditonton ikut pengaturan privasi: disembunyikan bila pemilik menyetel riwayat privat
             if (me.historyPublic) me.last?.let { w ->
                 Text("Terakhir Ditonton", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -145,10 +145,6 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
         frameDone = true
     }
     val ready = code != null && frameDone
-    // video: bingkai banner + spektrum equalizer yang sedang dirender (null = tampilan statis biasa)
-    var vBanner by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    var vBands by remember { mutableStateOf<FloatArray?>(null) }
-    var vPct by remember { mutableStateOf(-1) }
     val link = code?.let { com.ninonime.app.data.ShareLink.url(it) }
     val who = if (me.username.isNotBlank()) "${me.name} (@${me.username})" else me.name
     val text = "Lihat profil $who di NinoNime, Level ${lvi.lv}." + (link?.let { "\n$it" } ?: "")
@@ -165,24 +161,8 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp)).background(Nn.S1).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, vBanner ?: bannerFrame, eq, vBands) }
+            Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { ProfileShareCard(me, frame, lvi, streak, days, bannerFrame, eq) }
             ShareBtn("Bagikan gambar", "send", true, busy || !ready) { run { bmp -> shareImage(ctx, bmp, text, "profil-ninonime.png", "Bagikan profil") } }
-            ShareBtn(if (vPct >= 0) "Membuat video… $vPct%" else "Bagikan video (.mp4)", "play", false, busy || !ready) {
-                if (busy || !ready) return@ShareBtn
-                busy = true; vPct = 0
-                scope.launch {
-                    runCatching {
-                        val f = renderProfileVideo(ctx, me.song, if (me.banner.isBlank() && me.bannerVideo.isNotBlank()) me.bannerVideo else null, onProgress = { vPct = it }) { banner, bands ->
-                            if (banner != null) vBanner = banner
-                            vBands = bands
-                            androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }
-                            captureCard(layer)
-                        }
-                        shareVideo(ctx, f, text)
-                    }.onFailure { NnToast.show("Gagal membuat video: ${it.message ?: "tidak diketahui"}") }
-                    vBanner = null; vBands = null; vPct = -1; busy = false
-                }
-            }
             ShareBtn("Simpan ke galeri", "image", false, busy || !ready) {
                 run { bmp ->
                     val ok = saveToGallery(ctx, bmp, "NinoNime-Profil-${me.username.ifBlank { "profil" }}")
@@ -193,7 +173,7 @@ internal fun ProfileShareDialog(me: PublicProfile, frame: String, lvi: LevelInfo
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text) }
                 runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Bagikan profil").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            Text("Gambar dan video dibagikan 9:16 (video ±10 detik dengan lagu Musik Profil), pas untuk story. Tautan membuka profilmu di aplikasi NinoNime.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text("Gambar dibagikan 9:16, pas untuk story. Tautan membuka profilmu di aplikasi NinoNime.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }
