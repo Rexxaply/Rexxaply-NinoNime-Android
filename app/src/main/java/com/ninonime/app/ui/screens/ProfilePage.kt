@@ -186,30 +186,19 @@ private fun LikedRow(x: LikedAnime) {
     }
 }
 
-/**
- * Kartu "Terakhir Ditonton" bergaya liquid glass: latar = sampul anime yang diburamkan (dimuat 32 px lalu direntangkan, buram di semua versi Android),
- * ditutup lapisan kaca (kilau diagonal, bias cahaya di tepi atas, garis tepi gradasi terang) sehingga warna sampul menembus lembut di belakang isi kartu.
- */
+/** Kartu "Terakhir Ditonton": polos (tanpa gambar latar), sama gayanya dengan kartu Bacaan. */
 @Composable
 internal fun WatchRow(w: WatchItem) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     val shape = RoundedCornerShape(18.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .38f), Color.White.copy(alpha = .06f), Color.White.copy(alpha = .20f))), shape)) {
-        if (w.cover.isNotBlank()) {
-            AsyncImage(coil.request.ImageRequest.Builder(ctx).data(w.cover).size(32, 48).build(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        }
-        // kaca: peredam gelap lembut + kilau diagonal + bias cahaya tipis di atas
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x660A0E16), Color(0x990A0E16)))))
-        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = .20f), Color.White.copy(alpha = .03f), Color.Transparent, Color.White.copy(alpha = .06f)))))
-        Box(Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 18.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .55f), Color.Transparent))))
+    Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(56.dp).height(78.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2).border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(12.dp))) {
+            Box(Modifier.width(56.dp).height(78.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(12.dp))) {
                 if (w.cover.isNotBlank()) AsyncImage(w.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Color(0xFFD5DAE6), fontSize = 12.sp)
-                if (w.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f))) {
+                Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 12.sp)
+                if (w.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
                     Box(Modifier.fillMaxWidth((w.posMs.toFloat() / w.durMs).coerceIn(.02f, 1f)).height(4.dp).clip(CircleShape).background(Nn.Gold))
                 }
             }

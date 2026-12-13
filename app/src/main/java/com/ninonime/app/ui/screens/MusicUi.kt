@@ -132,7 +132,7 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
     val disp = remember { FloatArray(n) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
     val tint by androidx.compose.animation.animateColorAsState(if (active) Color(0xFFC3C8D2) else Color(0xFF6B7280), androidx.compose.animation.core.tween(400), label = "eqTint")
-    androidx.compose.foundation.Canvas(modifier.width(51.dp).height(28.dp)) {
+    androidx.compose.foundation.Canvas(modifier.width(54.dp).height(38.dp)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
         val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
@@ -149,9 +149,14 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
                 else -> 0f
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
-            disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.65f else 0.16f)
-            val h = size.height * (0.16f + 0.84f * disp[i] * (if (live) 1f else amp)).coerceIn(0.12f, 1f)
-            drawRoundRect(tint, androidx.compose.ui.geometry.Offset(i * (bw + gap), (size.height - h) / 2), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
+            disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.85f else 0.20f)
+            val v = (disp[i] * (if (live) 1f else amp)).coerceIn(0f, 1f)
+            val h = size.height * (0.10f + 0.90f * v).coerceIn(0.10f, 1f)
+            val x = i * (bw + gap); val y = (size.height - h) / 2
+            // bar yang tinggi menyala keemasan; bar bass (kiri) diberi cahaya lebar di belakangnya agar dentuman terasa
+            val hot = androidx.compose.ui.graphics.lerp(tint, Color(0xFFF2B33D), (v * v).coerceIn(0f, 1f))
+            if (live && v > .35f) drawRoundRect(hot.copy(alpha = .22f * v * (if (i < 3) 1.6f else 1f)), androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), y - 3.dp.toPx()), androidx.compose.ui.geometry.Size(bw + 4.dp.toPx(), h + 6.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(bw))
+            drawRoundRect(hot, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
         }
     }
 }
@@ -161,7 +166,7 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
 private fun JoinRow(days: Long, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatIcon("join", 16.dp)
-        Text("Bergabung ${joinDateText(days)}", color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        Text("Bergabung ${joinDateText(days)}", color = Nn.Soft, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
         Text("· $days hari", color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, softWrap = false)
     }
 }
@@ -199,15 +204,7 @@ fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, day
 @Composable
 private fun MusicCardBody(song: ProfileSong, modifier: Modifier, days: Long?, trailing: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-        if (song.artwork.isNotBlank()) {
-            // latar: sampul yang diburamkan. Dimuat sangat kecil (32 px) lalu direntangkan penuh, hasilnya buram di semua versi Android (tanpa pustaka tambahan)
-            AsyncImage(
-                ImageRequest.Builder(ctx).data(song.artwork).size(32, 32).build(), null,
-                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
-            )
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x990A0E16), Color(0xC20A0E16)))))
-        }
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
@@ -222,7 +219,7 @@ private fun MusicCardBody(song: ProfileSong, modifier: Modifier, days: Long?, tr
                 trailing()
             }
             if (days != null) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x26FFFFFF)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
                 JoinRow(days)
             }
         }
