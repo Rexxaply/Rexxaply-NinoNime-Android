@@ -42,4 +42,17 @@ class ServerNamesTest {
         assertEquals(2, startServer(names, web, ContentCategory.DRAMA, "Mega"))
         assertEquals(0, startServer(names, web, ContentCategory.ANIME, null))
     }
+
+    @Test fun priorityRules() {
+        val names = listOf("A", "B", "C", "B Web")
+        val w = listOf(false, false, false, true)
+        val table = mapOf("drama" to listOf("C"), "drama:drakor" to listOf("b", "c"))
+        assertEquals(emptyList(), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, emptyList(), emptyMap()))
+        assertEquals(listOf("C"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Action"), table))
+        assertEquals(listOf("b", "c"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea"), table))
+        assertEquals(1, startServer(names, w, ContentCategory.DRAMA, null, listOf("b", "c")))        // aturan menentukan server awal
+        assertEquals(2, startServer(names, w, ContentCategory.DRAMA, "C", listOf("b")))              // pilihan sah pengguna tetap menang
+        assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null, listOf("zzz")))           // tak cocok → server pertama
+        assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null))                          // tanpa aturan = perilaku lama
+    }
 }

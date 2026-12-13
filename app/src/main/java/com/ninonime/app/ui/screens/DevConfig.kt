@@ -40,6 +40,9 @@ internal fun DevConfig() {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
 
+    val tests = remember { mutableStateMapOf<String, String>() }
+    val testing = remember { mutableStateMapOf<String, Boolean>() }
+
     fun reloadFields() { RemoteConfig.currentDomains().forEach { (k, v) -> fields[k] = v }; ads = RemoteConfig.extraAdHosts().joinToString("\n") }
 
     DevHead("Domain sumber")
@@ -48,8 +51,17 @@ internal fun DevConfig() {
         RemoteConfig.PANEL.forEach { id ->
             val v = fields[id].orEmpty()
             val bad = v.isNotBlank() && RemoteConfig.normalizeUrl(v) == null
-            NnField(NAMES[id] ?: id, v, { fields[id] = it.trim() }, placeholder = RemoteConfig.DEFAULTS[id].orEmpty())
+            NnField(NAMES[id] ?: id, v, { fields[id] = it.trim(); tests.remove(id) }, placeholder = RemoteConfig.DEFAULTS[id].orEmpty())
             if (bad) Text("Harus diawali https:// dan berupa alamat yang benar.", fontSize = 11.5.sp, color = Nn.RedT)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                // Uji: buka alamat yang sedang diisi (atau bawaan bila kosong) dan laporkan hasilnya; tidak menyimpan apa pun
+                NnButton("Uji", {
+                    val url = (RemoteConfig.normalizeUrl(v) ?: RemoteConfig.DEFAULTS[id]).orEmpty()
+                    if (bad || url.isBlank()) { NnToast.show("Alamat belum valid."); return@NnButton }
+                    scope.launch { testing[id] = true; tests[id] = probeDomain(url); testing.remove(id) }
+                }, Modifier, primary = false, busy = testing[id] == true)
+                tests[id]?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("OK")) Nn.Ok else Nn.RedT, modifier = Modifier.weight(1f)) }
+            }
         }
     }
     DevHead("Host iklan tambahan (pemblokir WebView)")
@@ -80,4 +92,16 @@ internal fun DevConfig() {
             }, Modifier.weight(1f), primary = false, busy = busy)
         }
     }
+}
+
+/** Uji satu domain: ambil halaman utamanya dan laporkan lama & status (HTTP 403/429/503 biasanya blokir Cloudflare atau batas laju). Tidak menyimpan apa pun. */
+private suspend fun probeDomain(url: String): String {
+    val t0 = System.currentTimeMillis()
+    return try {
+        com.ninonime.app.data.source.SourceHttp.get(url)
+        "OK · ${System.currentTimeMillis() - t0} ms"
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: com.ninonime.app.data.ApiError) {
+        if (e.status > 0) "Gagal: HTTP ${e.status}${if (e.status in setOf(403, 429, 503)) " (kemungkinan diblokir/Cloudflare)" else ""}" else "Gagal: ${e.message ?: "tidak terjangkau"}"
+    } catch (e: Exception) { "Gagal: ${e.message ?: "tidak terjangkau"}" }
 }

@@ -413,7 +413,7 @@ object PlayerHost {
             // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
             val pref = Supa.prefs().getString("player_server", null)
-            play(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref), resume = true)
+            play(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres)), resume = true)
             // Drama: server susulan (NinoNime HD dari BlurayUFR) menyusul di latar belakang — daftar server & pemutaran
             // sudah jalan, jadi lamanya pencarian BlurayUFR tidak lagi menunda buka episode.
             if (a.category == ContentCategory.DRAMA) loadExtraServers(a, n, eps[n], list.size)
