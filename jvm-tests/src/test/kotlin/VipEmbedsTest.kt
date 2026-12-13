@@ -60,4 +60,20 @@ class VipEmbedsTest {
         assertTrue(VipEmbeds.extract("<iframe src=\"about:blank\"></iframe>", base).isEmpty())
         assertFalse(VipEmbeds.isPlayer("https://poster.assetsy.de/a.jpg"))
     }
+
+    // Urutan server: p2p (bisa jadi HLS langsung) didahulukan walau tautannya muncul belakangan di halaman.
+    @Test fun p2pComesBeforeCastAndHydrax() {
+        val html = """
+            <a data-url="https://videonode.de/iframe3/hydrax/3lAVMR7">hyd</a>
+            <a data-url="https://videonode.de/iframe3/cast/xcuxit">cast</a>
+            <a data-url="https://videonode.de/iframe3/p2p/ceF2TR">p2p</a>
+        """.trimIndent()
+        assertEquals(
+            listOf("p2p", "cast", "hydrax"),
+            VipEmbeds.extract(html, base).map { it.substringAfter("/iframe3/").substringBefore('/') },
+        )
+        assertTrue(VipEmbeds.rank("https://playcdn.de/abc") < VipEmbeds.rank("https://mfw09.org/e/x"))
+        assertTrue(VipEmbeds.rank("https://mfw09.org/e/x") < VipEmbeds.rank("https://abyssplayer.com/x"))
+        assertEquals(3, VipEmbeds.rank("https://contoh.example/video"))
+    }
 }

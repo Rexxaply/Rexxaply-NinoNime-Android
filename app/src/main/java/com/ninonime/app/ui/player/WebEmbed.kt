@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.drama.DramaBackupLog
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.drama.DramaConfig
@@ -60,6 +61,8 @@ internal object EmbedGuard {
         "galaksion.com", "tsyndicate.com", "tsyndicate.net", "bidgear.com", "bidvertiser.com", "yllix.com", "evadav.com",
         "monetag.com", "richads.com", "rollerads.com", "aclib.net", "acscdn.com", "onmarshtompor.com", "alwingulla.com",
         "whos.amung.us", "dtscout.com", "rtmark.net", "cdn4ads.com", "twinrdsyn.com",
+        // tujuan lapisan "THIS PLAYER CONTAINS ADS" pada pembungkus pemutar p2p/hydrax
+        "yellowishgather.com",
     )
 
     private val AD_PATH_RE = Regex(
@@ -242,6 +245,12 @@ internal object EmbedGuard {
                         '.hero-player-frame iframe, .hero-player-frame video, .hero-player-frame canvas,',
                         '.hero-player-frame #embed_holder, .hero-player-frame #pembed {',
                         'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }',
+                        '.embed-container, .embed-container iframe, #video-iframe, #vstr {',
+                        'position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;',
+                        'max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important;',
+                        'border: 0 !important; z-index: 3 !important; background: #000 !important; overflow: hidden !important; }',
+                        // lapisan iklan "THIS PLAYER CONTAINS ADS" menutup seluruh pemutar sampai diklik; klik hanya menghapus kelasnya
+                        'a#uyeouyeo, .message-box, #adContainer, #skipAds { display: none !important; visibility: hidden !important; }',
                         '.turnstile-widget, .turnstile-probe, .turnstile-widget__host, .cf-turnstile, [id*="turnstile"], [class*="turnstile"] {',
                         'position: relative !important; z-index: 100000 !important;',
                         'display: block !important; visibility: visible !important; width: 320px !important; min-height: 80px !important;',
@@ -374,6 +383,15 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
     // Satu penanda per WebView (bukan per URL): WebView dipakai ulang saat pengguna berpindah server, jadi penanda harus
     // direset bersama URL-nya — kalau tidak, galat halaman lama menutupi halaman baru dan semua callback berikutnya mati.
     val pageFailed = remember { AtomicBoolean(false) }
+    // Host yang sudah tercatat diblokir (sekali per host) supaya log tidak dibanjiri permintaan iklan berulang.
+    val blockedHosts = remember { HashSet<String>() }
+
+    /** Catat host yang ditahan [EmbedGuard] ke logcat `NinoBackup` (sekali per host, per WebView). */
+    fun logBlocked(url: String?, why: String) {
+        val host = runCatching { Uri.parse(url.orEmpty()).host }.getOrNull() ?: return
+        if (!blockedHosts.add(host)) return
+        DramaBackupLog.step("web", activeStreamUrl.get(), "blokir $host ($why)")
+    }
 
     /** Semua keadaan mengikuti stream yang BENAR-BENAR tampil (dipakai juga saat WebView dipakai ulang untuk server lain). */
     fun adopt(stream: VideoStream) {
@@ -506,9 +524,15 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     // true = diblokir. Bingkai utama: hanya domain dasar embed. Iframe di dalamnya: boleh http/https CDN pemutar, iklan/skema lain diblokir.
                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                         val curOrigin = activeOrigin.get()
-                        if (req.isForMainFrame) return !EmbedGuard.allowNav(curOrigin, req.url)
+                        if (req.isForMainFrame) {
+                            val ok = EmbedGuard.allowNav(curOrigin, req.url)
+                            if (!ok) logBlocked(req.url.toString(), "navigasi bingkai utama")
+                            return !ok
+                        }
                         val sc = req.url.scheme?.lowercase(Locale.ROOT)
-                        return (sc != "http" && sc != "https") || EmbedGuard.isAdRequest(req.url)
+                        val blocked = (sc != "http" && sc != "https") || EmbedGuard.isAdRequest(req.url)
+                        if (blocked) logBlocked(req.url.toString(), "bingkai ${sc ?: "?"}")
+                        return blocked
                     }
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -545,6 +569,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
 
                     override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                         if (EmbedGuard.isAdRequest(req.url)) {
+                            logBlocked(req.url?.toString(), "iklan")
                             return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                         }
                         val reqUrl = req.url?.toString().orEmpty()

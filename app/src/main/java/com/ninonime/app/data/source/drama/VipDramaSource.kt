@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -500,19 +501,65 @@ object VipDramaSource : VideoSource {
         val out = ArrayList<VideoStream>()
         val seen = HashSet<String>()
         for (embed in embeds) {
-            val low = embed.lowercase(Locale.ROOT)
-            if (low.contains("hydrax") || low.contains("abyssplayer")) {
-                val direct = runCatching { hydraxStreams(embed, pageUrl) }.getOrDefault(emptyList())
-                if (direct.isNotEmpty()) {
-                    for (s in direct) if (seen.add(s.url)) out += s
-                    continue
-                }
+            // Tiap server diberi jatah sendiri: satu halaman pemutar yang macet tidak boleh menahan server lain.
+            val direct = runCatching { withTimeoutOrNull(5_000) { directStreams(embed, pageUrl) } }.getOrNull().orEmpty()
+            if (direct.isNotEmpty()) {
+                for (s in direct) if (seen.add(s.url)) out += s
+                continue
             }
-            if (seen.add(embed)) out += VideoStream(WEB_SERVER, "Web", embed, headers(pageUrl), isEmbed = true)
+            if (seen.add(embed)) out += VideoStream(WEB_SERVER, webLabel(embed), embed, headers(pageUrl), isEmbed = true)
         }
         val page = VideoStream(WEB_SERVER, "Web", pageUrl, headers("$baseUrl/"), isEmbed = true)
         if (seen.add(pageUrl)) out += page
         return out
+    }
+
+    private fun webLabel(embed: String): String = when (VipEmbeds.rank(embed)) {
+        0 -> "Web P2P"
+        1 -> "Web Cast"
+        2 -> "Web Hydrax"
+        else -> "Web"
+    }
+
+    /**
+     * Stream langsung dari satu alamat pemutar (kosong = halaman itu tetap dipakai sebagai WebView). Halaman
+     * `.../iframe3/<server>/<id>` hanya pembungkus yang mengisi iframe-nya lewat `/api.php`, jadi alamat sebenarnya
+     * diselesaikan dulu; `playcdn` (p2p) lalu memberi playlist HLS lewat `/verify/<slug>` dan `abyssplayer` (hydrax)
+     * didekripsi seperti sebelumnya.
+     */
+    private suspend fun directStreams(embedUrl: String, pageUrl: String): List<VideoStream> {
+        val target = resolveEmbed(embedUrl) ?: embedUrl
+        return when (VipEmbeds.rank(target)) {
+            0 -> playCdnStreams(target)
+            2 -> hydraxStreams(target, pageUrl)
+            else -> emptyList()
+        }
+    }
+
+    /** Alamat pemutar sebenarnya dari pembungkus `…/iframe3/<server>/<id>`: POST `/api.php` (`host`, `id`) → `embedUrl`. */
+    private suspend fun resolveEmbed(embedUrl: String): String? {
+        val m = Regex("""/iframe3/([a-z0-9]+)/([A-Za-z0-9_-]+)""").find(embedUrl) ?: return null
+        val api = "https://${java.net.URI(embedUrl).host}/api.php"
+        val raw = runCatching {
+            SourceHttp.postForm(api, mapOf("host" to m.groupValues[1], "id" to m.groupValues[2]), headers(embedUrl))
+        }.getOrNull() ?: return null
+        val target = runCatching { (json.parseToJsonElement(raw) as? JsonObject)?.str("embedUrl") }.getOrNull()
+        if (target.isNullOrBlank() || !target.startsWith("http", true)) return null
+        DramaBackupLog.step("vip", embedUrl, "pemutar ${target.take(80)}")
+        return target
+    }
+
+    /** Playlist HLS PlayCDN (`/verify/<slug>` → `fileUrl`, segmen MPEG-TS `*.pict`), dimainkan ExoPlayer tanpa iklan. */
+    private suspend fun playCdnStreams(playerUrl: String): List<VideoStream> {
+        val u = runCatching { java.net.URI(playerUrl) }.getOrNull() ?: return emptyList()
+        val slug = u.path.orEmpty().trim('/').substringAfterLast('/').ifBlank { return emptyList() }
+        val raw = runCatching { SourceHttp.get("${u.scheme}://${u.host}/verify/$slug", headers(playerUrl)) }.getOrNull()
+            ?: return emptyList()
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return emptyList()
+        if (!root.str("status").equals("success", true)) return emptyList()
+        val file = root.str("fileUrl")?.takeIf { it.startsWith("http", true) } ?: return emptyList()
+        val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to playerUrl)
+        return listOf(VideoStream(DIRECT_SERVER, "480p", file, headers, isHls = true, isEmbed = false))
     }
 
     /** Buka iframe `hydrax` → halaman `abyssplayer.com` → dekripsi `datas` → satu stream Direct (varian resolusi). */

@@ -24,7 +24,8 @@ internal object VipEmbeds {
 
     /**
      * Alamat pemutar di dalam [html], absolut terhadap [baseUrl]: seluruh `src`/`data-src` pada `<iframe>` lalu `data-url`
-     * pada `<a>`. Duplikat (kueri dibuang untuk pembanding) hanya diambil sekali, host pemutar didahulukan.
+     * pada `<a>`. Duplikat (kueri dibuang untuk pembanding) hanya diambil sekali, server yang paling langsung diputar
+     * didahulukan (lihat [rank]).
      */
     fun extract(html: String, baseUrl: String): List<String> {
         if (html.isEmpty()) return emptyList()
@@ -35,7 +36,21 @@ internal object VipEmbeds {
         }
         for (el in IFRAME.findAll(html)) add(attr(SRC, el.value) ?: attr(DATA_SRC, el.value))
         for (el in ANCHOR.findAll(html)) add(attr(DATA_URL, el.value))
-        return found.values.sortedBy { url -> if (isPlayer(url)) 0 else 1 }
+        return found.values.sortedBy(::rank)
+    }
+
+    /**
+     * Urutan coba server: `p2p` (playcdn, bisa jadi HLS langsung tanpa iklan) → `cast` → `hydrax` (abyssplayer, paling
+     * sering hanya halaman) → sisanya. Tautan iklan di halaman episode tak memakai `data-url`, jadi tidak ikut.
+     */
+    fun rank(url: String): Int {
+        val u = url.lowercase(Locale.ROOT)
+        return when {
+            u.contains("/iframe3/p2p/") || u.contains("playcdn.") -> 0
+            u.contains("/iframe3/cast/") || u.contains("mfw") -> 1
+            u.contains("/iframe3/hydrax/") || u.contains("abyssplayer") || u.contains("playhydrax") -> 2
+            else -> 3
+        }
     }
 
     /** true bila [url] berasal dari host pemutar yang dikenal. */
