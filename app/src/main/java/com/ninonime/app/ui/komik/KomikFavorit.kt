@@ -50,7 +50,7 @@ private val AUTO = listOf("never" to "Jangan", "now" to "Langsung", "1d" to "1 h
 /** Sub-tab Favorit yang aktif (dipakai juga oleh menu Unduhan/Riwayat baca di tab Lainnya). */
 object KomikFavState { var sub by mutableStateOf("unduhan") }
 
-/** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat (sinkron web Ninokuu) menyusul di Tahap 2. */
+/** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
 fun KomikFavorit(onOpen: (String, String) -> Unit) {
     val sub = KomikFavState.sub
@@ -71,15 +71,12 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
         ) { sb ->
             when (sb) {
                 "unduhan" -> UnduhanPane()
-                "koleksi" -> Soon("Koleksi & rak bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
-                else -> Soon("Riwayat bacaanmu (sinkron dengan web Ninokuu) hadir di tahap berikutnya.")
+                "koleksi" -> KoleksiPane(onOpen)
+                else -> RiwayatPane(onOpen)
             }
         }
     }
 }
-
-@Composable
-private fun Soon(text: String) { Text(text, color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 28.dp)) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

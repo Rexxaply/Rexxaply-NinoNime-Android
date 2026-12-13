@@ -50,6 +50,7 @@ object KomikCache {
     fun detail(src: String, id: String): KomikDetail? = details["$src|$id"]?.takeIf { System.currentTimeMillis() - it.at < STALE_MS }?.v
     fun putDetail(src: String, id: String, d: KomikDetail) {
         details["$src|$id"] = Memo(System.currentTimeMillis(), d)
+        com.ninonime.app.data.komik.KomikLibrary.noteDetail(d)
         while (details.size > 12) details.remove(details.keys.first())
     }
 
@@ -58,6 +59,6 @@ object KomikCache {
     /** Keluar akun / ganti akun: semua simpanan dibuang. */
     fun clear() {
         homeLists.values.forEach { it.reset() }; homeLists.clear(); homeTop.clear(); homeTopErr.clear(); homeTopAt.clear(); lastRead = null
-        searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); details.clear()
+        searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
     }
 }
