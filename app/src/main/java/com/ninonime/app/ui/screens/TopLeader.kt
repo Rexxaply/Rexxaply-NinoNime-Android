@@ -341,22 +341,31 @@ fun LeaderScreen(onBack: () -> Unit) {
 private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
     val plate = eq?.nameplate
-    // nameplate hanya jadi latar blok nama + level (nomor, avatar, dan EXP tetap polos); ilustrasi di kanan blok disisakan ruangnya
+    // nameplate jadi latar satu kartu bulat yang membungkus avatar + nama + level (seperti daftar anggota Discord);
+    // nomor dan EXP tetap di luar kartu. Ilustrasi di kanan kartu disisakan ruangnya hanya untuk NAMA, bukan untuk pil level.
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
+    val inset = if (plate != null) 8.dp else 0.dp
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("${e.rank}", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-        CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
-        Box(Modifier.weight(1f).then(if (plate != null) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier)) {
-            if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false)
-            Column(Modifier.fillMaxWidth(1f - reserve).padding(horizontal = if (plate != null) 10.dp else 0.dp, vertical = if (plate != null) 5.dp else 0.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (e.verified) VerifiedBadge(14.dp)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            // latar dipotong bulat sendiri (bukan seluruh isi) supaya bingkai avatar yang lebih besar dari avatar tidak terpotong
+            if (plate != null) NameplateBg(plate, Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)), animated = false)
+            val namePad = (maxWidth * reserve - inset).coerceAtLeast(0.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(end = namePad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (e.verified) VerifiedBadge(14.dp)
+                    }
+                    RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 40.dp)
                 }
-                RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 40.dp)
             }
         }
         ExpPill(e.exp)
