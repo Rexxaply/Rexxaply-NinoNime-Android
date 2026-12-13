@@ -128,17 +128,17 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.height(30.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(32.dp) }
-            // slot avatar berukuran tetap (avatar + 14 dp): bingkai berbeda-beda ukuran layoutnya, tanpa ini jarak ke label berubah-ubah antar juara dan periode
-            Box(Modifier.size(avatar + 14.dp), contentAlignment = Alignment.Center) {
+            // slot avatar berukuran tetap (avatar + 24 dp): bingkai berbeda-beda ukuran layoutnya, tanpa ini jarak ke label berubah-ubah antar juara dan periode
+            Box(Modifier.size(avatar + 24.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) {
                     if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
                     else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
                 }
             }
             if (e != null && lvi != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(8.dp))
                 PodiumTag(e, lvi, eqs)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(fmtExp(e.exp), color = if (rank == 1) Color(0xFFF2B33D) else Nn.Tx, fontSize = if (rank == 1) 19.sp else 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(3.dp))
