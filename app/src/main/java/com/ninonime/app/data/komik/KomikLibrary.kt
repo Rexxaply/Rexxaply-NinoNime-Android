@@ -82,29 +82,38 @@ object KomikLibrary {
         saveLatest()
     }
 
-    /** Cek chapter terbaru komik yang sudah lama tidak dicek (diam-diam, pelan). */
+    /**
+     * Cek chapter terbaru + jenis komik. Komik yang datanya belum lengkap (belum ada chapter terbaru atau jenisnya) diisi dulu,
+     * beberapa putaran berturut-turut (maks. 48 komik per pembukaan Koleksi); sesudahnya tiap komik dicek ulang paling cepat 45 menit sekali.
+     */
     suspend fun refreshLatest() {
         loadLatest()
         if (latestRun || lib.isEmpty()) return
-        val now = System.currentTimeMillis(); val p = Supa.prefs()
-        val due = lib.toList().filter { now - p.getLong(checkedKey(key(it.src, it.id)), 0L) > CHECK_MS }
-            .sortedBy { if (latest[key(it.src, it.id)] == null) 0 else 1 }.take(12)
-        if (due.isEmpty()) return
         latestRun = true
         try {
-            for (batch in due.chunked(2)) {
-                coroutineScope {
-                    batch.map { m -> async { checkOne(m) } }.forEach { it.await() }
+            var done = 0
+            while (done < 48) {
+                val now = System.currentTimeMillis(); val p = Supa.prefs()
+                fun incomplete(m: KomikLibItem) = latest[key(m.src, m.id)]?.let { it.type.isEmpty() } ?: true
+                val due = lib.toList().filter { m ->
+                    val chk = p.getLong(checkedKey(key(m.src, m.id)), 0L)
+                    // lengkapi yang kosong paling cepat 6 jam sekali (sumber yang memang tak punya jenis tidak dicoba terus)
+                    if (incomplete(m)) now - chk > 6 * 3_600_000L else now - chk > CHECK_MS
+                }.sortedBy { if (incomplete(it)) 0 else 1 }.take(12)
+                if (due.isEmpty()) break
+                for (batch in due.chunked(2)) {
+                    coroutineScope { batch.map { m -> async { checkOne(m) } }.forEach { it.await() } }
                 }
+                saveLatest()
+                done += due.size
             }
-            saveLatest()
         } finally { latestRun = false }
     }
 
     private suspend fun checkOne(m: KomikLibItem) {
         val k = key(m.src, m.id)
         try {
-            if (m.src == "shinigami" || m.src == "westmanga") {
+            if (m.src == "shinigami" || m.src == "westmanga" || latest[k]?.type.isNullOrEmpty()) {
                 noteDetailQuiet(KomikApi.detail(m.src, m.id))
             } else {
                 val o = KomikApi.call(buildJsonObject { put("action", "latest"); put("source", m.src); put("comic_id", m.id) })

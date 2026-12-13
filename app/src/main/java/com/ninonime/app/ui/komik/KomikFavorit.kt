@@ -39,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.komik.DlSaved
+import com.ninonime.app.data.Supa
 import com.ninonime.app.data.komik.KomikDownloads
+import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -56,9 +58,43 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
     val sub = KomikFavState.sub
     // keluar dari tab Favorit → kembali ke Koleksi (menu Unduhan/Riwayat di Lainnya mengatur sub-tab sebelum membuka tab ini)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KomikFavState.sub = "koleksi" } }
+    // pencarian per sub-tab (tetap saat berpindah tab); posisi gulir Koleksi & Unduhan diingat, Riwayat selalu mulai dari atas
+    var qKol by rememberSaveable { mutableStateOf("") }
+    var qRiw by rememberSaveable { mutableStateOf("") }
+    var qUnd by rememberSaveable { mutableStateOf("") }
+    val kolGrid = remember { KomikCache.favGrids.getOrPut("koleksi") { androidx.compose.foundation.lazy.grid.LazyGridState() } }
+    val kolList = remember { KomikCache.favLists.getOrPut("koleksi") { androidx.compose.foundation.lazy.LazyListState() } }
+    val undList = remember { KomikCache.favLists.getOrPut("unduhan") { androidx.compose.foundation.lazy.LazyListState() } }
+    var riwScrolled by remember { mutableStateOf(false) }
+    val scrolled by remember {
+        androidx.compose.runtime.derivedStateOf {
+            when (KomikFavState.sub) {
+                "koleksi" -> if (KomikLibrary.grid) kolGrid.isScrolledDown() else kolList.isScrolledDown()
+                "unduhan" -> undList.isScrolledDown()
+                else -> riwScrolled
+            }
+        }
+    }
+    // Koleksi/Riwayat belum ada isinya (belum masuk, memuat, kosong) → tidak ada yang dicari
+    val barOn = when (sub) {
+        "koleksi" -> Supa.session != null && KomikLibrary.loaded && KomikLibrary.lib.isNotEmpty()
+        "riwayat" -> Supa.session != null && KomikLibrary.loaded && KomikLibrary.hist.isNotEmpty()
+        else -> true
+    }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(sub) { focus.clearFocus() }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Favorit", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
         Segmented(SUBS, sub) { KomikFavState.sub = it }
+        androidx.compose.animation.AnimatedVisibility(barOn) {
+            Box(Modifier.padding(top = 12.dp)) {
+                when (sub) {
+                    "koleksi" -> FavSearchBar(sub, scrolled, qKol, "Cari di koleksimu") { qKol = it }
+                    "riwayat" -> FavSearchBar(sub, scrolled, qRiw, "Cari di riwayat") { qRiw = it }
+                    else -> FavSearchBar(sub, scrolled, qUnd, "Cari di unduhan") { qUnd = it }
+                }
+            }
+        }
         // isi sub-tab berganti dengan geser pendek searah + pudar (pegas tanpa pantulan), seirama dengan kapsul penanda yang meregang
         androidx.compose.animation.AnimatedContent(
             sub,
@@ -72,9 +108,9 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
             label = "favSub",
         ) { sb ->
             when (sb) {
-                "unduhan" -> UnduhanPane()
-                "koleksi" -> KoleksiPane(onOpen)
-                else -> RiwayatPane(onOpen)
+                "unduhan" -> UnduhanPane(qUnd, undList)
+                "koleksi" -> KoleksiPane(qKol, kolGrid, kolList, onOpen)
+                else -> RiwayatPane(qRiw, { riwScrolled = it }, onOpen)
             }
         }
     }
@@ -82,13 +118,14 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnduhanPane() {
+private fun UnduhanPane(q: String, listState: androidx.compose.foundation.lazy.LazyListState) {
     val job = KomikDownloads.active
     var cancelAsk by remember { mutableStateOf(false) }
     var delAsk by remember { mutableStateOf<DlSaved?>(null) }
     val card = RoundedCornerShape(16.dp)
-    val listState = remember { KomikCache.favLists.getOrPut("unduhan") { androidx.compose.foundation.lazy.LazyListState() } }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val uq = q.trim()
+    val savedShown = KomikDownloads.saved.toList().filter { uq.isEmpty() || it.title.contains(uq, ignoreCase = true) }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(KomikIcons.get("folder"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
@@ -147,11 +184,11 @@ private fun UnduhanPane() {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Label("TERSIMPAN DI HP · ${"%.1f".format(KomikDownloads.savedMb)} MB")
-                if (KomikDownloads.saved.isNotEmpty()) Text("Hapus semua", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { KomikDownloads.deleteAll(); NnToast.show("Unduhan dihapus dari HP") }.padding(4.dp))
+                if (KomikDownloads.saved.isNotEmpty() && uq.isEmpty()) Text("Hapus semua", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { KomikDownloads.deleteAll(); NnToast.show("Unduhan dihapus dari HP") }.padding(4.dp))
             }
         }
-        if (KomikDownloads.saved.isEmpty()) item { Text("Belum ada file unduhan di HP", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        else KomikDownloads.saved.toList().forEach { s ->
+        if (savedShown.isEmpty()) item { Text(if (uq.isEmpty()) "Belum ada file unduhan di HP" else "Tidak ada unduhan yang cocok", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        else savedShown.forEach { s ->
             item(key = "s${System.identityHashCode(s)}") {
                 Row(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     KomikCover(s.cover, s.src, s.title, Modifier.size(width = 46.dp, height = 64.dp).clip(RoundedCornerShape(9.dp)).background(Nn.S2))

@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.SpanStyle
@@ -140,28 +145,42 @@ private fun SqBtn(icon: String, onClick: () -> Unit) {
     ) { Icon(NnIcons.get(icon, 2f), null, tint = Nn.Tx, modifier = Modifier.size(19.dp)) }
 }
 
-/** Chip filter ala web (terpilih = putih berteks gelap) dengan penanda yang meregang & menyusut (morph) dari chip lama ke chip baru, sama dengan tab lain. */
+/**
+ * Chip filter ala web (terpilih = putih berteks gelap) dengan kapsul penanda yang meregang & menyusut (morph) dari chip lama ke chip baru.
+ * Tiga lapis supaya tidak ada warna abu-abu saat kapsul melintas: (1) latar chip gelap + bingkai, (2) kapsul putih, (3) teks di atasnya
+ * (warna teks mengikuti seberapa banyak chip tertutup kapsul). Semuanya di wadah yang ikut tergulir.
+ */
 @Composable
 private fun FilterChips(items: List<Triple<String, String, Boolean>>, cur: String, onPick: (String) -> Unit) {
     val track = rememberMorphTrack()
     val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
     val white = Color(0xFFF2F4F8); val ink = Color(0xFF10151F)
-    // kapsul putih berada di dalam wadah yang ikut tergulir, jadi tetap tepat di chip walau daftar digeser
+    @Composable
+    fun Content(i: Int, label: String, folder: Boolean, ghost: Boolean) {
+        val c = if (ghost) 0f else track.cover(i)
+        val fg = if (ghost) Color.Transparent else androidx.compose.ui.graphics.lerp(Nn.Tx, ink, c)
+        if (folder) Icon(KomikIcons.get("folder"), null, tint = if (ghost) Color.Transparent else androidx.compose.ui.graphics.lerp(Nn.Mu, ink, c), modifier = Modifier.size(14.dp))
+        Text(label, color = fg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
     Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        // (1) latar & bingkai chip; ukuran tiap chip dicatat untuk kapsul
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEachIndexed { i, (_, label, folder) ->
+                Row(
+                    Modifier.track(track, i).height(38.dp).clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape).padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) { Content(i, label, folder, ghost = true) }
+            }
+        }
+        // (2) kapsul putih yang bergerak
         MorphPill(track, sel, white, 19.dp, Modifier.height(38.dp))
+        // (3) teks (dan sentuhan) di atas kapsul
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEachIndexed { i, (id, label, folder) ->
-                val c = track.cover(i)
-                val fg = androidx.compose.ui.graphics.lerp(Nn.Tx, ink, c)
                 Row(
-                    Modifier.track(track, i).height(38.dp).clip(CircleShape).background(Nn.S1.copy(alpha = 1f - c))
-                        .border(1.dp, androidx.compose.ui.graphics.lerp(Nn.Line, white, c), CircleShape)
-                        .clickable(remember { MutableInteractionSource() }, null) { onPick(id) }.padding(horizontal = 18.dp),
+                    Modifier.height(38.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, null) { onPick(id) }.padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (folder) Icon(KomikIcons.get("folder"), null, tint = androidx.compose.ui.graphics.lerp(Nn.Mu, ink, c), modifier = Modifier.size(14.dp))
-                    Text(label, color = fg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
+                ) { Content(i, label, folder, ghost = false) }
             }
         }
     }
@@ -208,18 +227,27 @@ private fun NameField(value: String, hint: String, onChange: (String) -> Unit) {
     }
 }
 
-/** Bilah aksi saat memilih banyak (tekan lama): batal, jumlah, lalu aksi. */
+/**
+ * Dock aksi yang MELAYANG di atas bilah bawah saat mode pilih: tetap terjangkau walau daftar sudah digulir jauh.
+ * Isi: batal (✕), jumlah terpilih, lalu aksi (Semua / Rak / Hapus).
+ */
 @Composable
-private fun SelectBar(n: Int, onCancel: () -> Unit, actions: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(start = 4.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+private fun BoxScope.SelectDock(visible: Boolean, n: Int, onCancel: () -> Unit, actions: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 98.dp, start = 14.dp, end = 14.dp),
+        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(.82f, 420f)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)),
+        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, null, onClick = onCancel), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("x", 2f), null, tint = Nn.Tx, modifier = Modifier.size(18.dp))
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).shadow(14.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Color(0xF2182131)).border(1.dp, Nn.Line, RoundedCornerShape(28.dp)).padding(start = 6.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, null, onClick = onCancel), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("x", 2.2f), null, tint = Nn.Tx, modifier = Modifier.size(19.dp))
+            }
+            Text("$n dipilih", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
+            actions()
         }
-        Text("$n dipilih", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        actions()
     }
 }
 
@@ -237,19 +265,61 @@ private fun BarAct(icon: String, label: String, danger: Boolean = false, onClick
 
 private fun fail(e: Throwable) = NnToast.show(e.message ?: "Gagal. Coba lagi.")
 
+/** Tergulir = sudah lewat beberapa piksel dari paling atas (dasar untuk melebarkan kolom pencarian). */
+internal fun LazyListState.isScrolledDown() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 8
+internal fun LazyGridState.isScrolledDown() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 8
+
+/**
+ * Kolom pencarian Favorit yang menempel di bawah tab Koleksi | Riwayat | Unduhan.
+ * Di paling atas ukurannya mengikuti tab (Koleksi berbagi baris dengan tombol urut & tampilan, Riwayat/Unduhan penuh);
+ * begitu daftar tergulir ia melebar (morph pegas) selebar tab dan tombol urut & tampilan memudar. Lebar yang sama
+ * antar tab (mode tergulir) tidak beranimasi, hanya isinya yang berganti.
+ */
+@Composable
+internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: String, onQ: (String) -> Unit) {
+    var sortOpen by remember { mutableStateOf(false) }
+    val showBtns = sub == "koleksi" && !scrolled
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
+        val full = maxWidth
+        val w by androidx.compose.animation.core.animateDpAsState(if (showBtns) full - 112.dp else full, androidx.compose.animation.core.spring(1f, 520f), label = "favSearchW")
+        val a by androidx.compose.animation.core.animateFloatAsState(if (showBtns) 1f else 0f, androidx.compose.animation.core.spring(1f, 520f), label = "favSearchBtn")
+        // tombol urut & tampilan di kanan; memudar + mengecil saat kolom pencarian melebar menutupinya
+        Row(Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = a; scaleX = 0.8f + 0.2f * a; scaleY = 0.8f + 0.2f * a }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                if (a > 0.01f) {
+                    Box {
+                        SqBtn("sort") { if (showBtns) sortOpen = true }
+                        androidx.compose.material3.DropdownMenu(sortOpen, { sortOpen = false }, containerColor = Nn.S2) {
+                            SORTS.forEach { (k, n) ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(n, color = if (k == KomikLibrary.sort) Nn.Gold else Nn.Tx, fontSize = 13.5.sp, fontWeight = if (k == KomikLibrary.sort) FontWeight.Bold else FontWeight.Medium) },
+                                    onClick = { KomikLibrary.chooseSort(k); sortOpen = false },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Box {
+                if (a > 0.01f) SqBtn(if (KomikLibrary.grid) "list" else "grid") { if (showBtns) KomikLibrary.chooseGrid(!KomikLibrary.grid) }
+            }
+        }
+        SearchBox(q, hint, Modifier.width(w).align(Alignment.CenterStart), onQ)
+    }
+}
+
+
 // ============================================================ Koleksi
 
 @Composable
-fun KoleksiPane(onOpen: (String, String) -> Unit) {
+fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, onOpen: (String, String) -> Unit) {
     if (!gate("Koleksi")) return
     val all = KomikLibrary.lib
     LaunchedEffect(all.size) { KomikLibrary.refreshLatest() }
     if (all.isEmpty()) { Hint("heart", "Koleksi masih kosong", "Ketuk ikon hati di halaman komik untuk menyimpannya di sini."); return }
 
     val sc = rememberCoroutineScope()
-    var q by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ALL) }
-    var sortOpen by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(setOf<String>()) }
     var moveDlg by remember { mutableStateOf(false) }
     var newShelf by remember { mutableStateOf("") }
@@ -289,31 +359,11 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
             }
     }
     val sortName = SORTS.firstOrNull { it.first == KomikLibrary.sort }?.second ?: SORTS[0].second
-    val gridState = remember { LazyGridState() }
-    val listState = remember { LazyListState() }
     fun toggle(m: KomikLibItem) { val k = key(m); sel = if (k in sel) sel - k else sel + k }
 
     @Composable
     fun Head() {
         Column(Modifier.animateContentSize(androidx.compose.animation.core.spring(1f, 520f)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (selecting) SelectBar(sel.size, { sel = emptySet() }) {
-                BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
-                BarAct("trash", "Hapus", danger = true) { delDlg = true }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SearchBox(q, "Cari di koleksimu", Modifier.weight(1f)) { q = it }
-                Box {
-                    SqBtn("sort") { sortOpen = true }
-                    androidx.compose.material3.DropdownMenu(sortOpen, { sortOpen = false }, containerColor = Nn.S2) {
-                        SORTS.forEach { (k, n) ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(n, color = if (k == KomikLibrary.sort) Nn.Gold else Nn.Tx, fontSize = 13.5.sp, fontWeight = if (k == KomikLibrary.sort) FontWeight.Bold else FontWeight.Medium) },
-                                onClick = { KomikLibrary.chooseSort(k); sortOpen = false },
-                            )
-                        }
-                    }
-                }
-                SqBtn(if (KomikLibrary.grid) "list" else "grid") { KomikLibrary.chooseGrid(!KomikLibrary.grid) }
-            }
             FilterChips(
                 buildList {
                     add(Triple(ALL, "Semua", false)); add(Triple(NEW, "New update", false))
@@ -330,21 +380,28 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     if (KomikLibrary.grid) {
         LazyVerticalGrid(
             GridCells.Fixed(3), Modifier.fillMaxSize(), state = gridState,
-            contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Box(Modifier.animateItem()) { Empty() } }
             items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
             if (shown.isEmpty()) item(key = "empty") { Box(Modifier.animateItem()) { Empty() } }
             items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
+    }
+    SelectDock(selecting, sel.size, { sel = emptySet() }) {
+        BarAct("check", "Semua") { sel = shown.map { key(it) }.toSet() }
+        BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
+        BarAct("trash", "Hapus", danger = true) { delDlg = true }
+    }
     }
 
     if (moveDlg) {
@@ -489,12 +546,11 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
 // ============================================================ Riwayat
 
 @Composable
-fun RiwayatPane(onOpen: (String, String) -> Unit) {
+fun RiwayatPane(q: String, onScrolled: (Boolean) -> Unit, onOpen: (String, String) -> Unit) {
     if (!gate("Riwayat")) return
     val histAll = KomikLibrary.hist
     if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca akan muncul di sini."); return }
     val sc = rememberCoroutineScope()
-    var q by rememberSaveable { mutableStateOf("") }
     var sel by remember { mutableStateOf(setOf<String>()) }
     var delDlg by remember { mutableStateOf(false) }
     var clearDlg by remember { mutableStateOf(false) }
@@ -508,15 +564,15 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
     val top = if (hq.isEmpty()) hist.firstOrNull() else null
     val rest = if (top != null) hist.drop(1) else hist
     val list = remember { LazyListState() }
+    // Riwayat selalu mulai dari atas; posisi gulirnya dilaporkan ke kolom pencarian (melebar saat tergulir)
+    LaunchedEffect(list) { snapshotFlow { list.isScrolledDown() }.collect { onScrolled(it) } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onScrolled(false) } }
     fun toggle(h: KomikHistItem) { val k = keyOf(h.src, h.id); sel = if (k in sel) sel - k else sel + k }
     val tap = { h: KomikHistItem -> if (selecting) toggle(h) else onOpen(h.src, h.id) }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp)) {
-        item(key = "q") {
-            if (selecting) SelectBar(sel.size, { sel = emptySet() }) { BarAct("trash", "Hapus", danger = true) { delDlg = true } }
-            else SearchBox(q, "Cari di riwayat", Modifier.fillMaxWidth()) { q = it }
-        }
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 0.dp, bottom = 130.dp)) {
         if (top != null) {
-            item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.animateItem().padding(top = 22.dp, bottom = 12.dp)) }
+            item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.animateItem().padding(top = 12.dp, bottom = 12.dp)) }
             item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }) { oneDel = top } } }
         }
         item(key = "rt") {
@@ -528,6 +584,11 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }) { oneDel = h } } }
+    }
+    SelectDock(selecting, sel.size, { sel = emptySet() }) {
+        BarAct("check", "Semua") { sel = hist.map { keyOf(it.src, it.id) }.toSet() }
+        BarAct("trash", "Hapus", danger = true) { delDlg = true }
+    }
     }
     if (delDlg) NkDialog("Hapus dari riwayat?", "Hapus", danger = true, onDismiss = { delDlg = false }, onConfirm = {
         val keys = sel.map { pairOf(it) }; delDlg = false; sel = emptySet()

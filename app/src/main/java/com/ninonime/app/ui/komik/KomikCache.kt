@@ -43,6 +43,7 @@ object KomikCache {
 
     // ---- Favorit ----
     val favLists = HashMap<String, LazyListState>()
+    val favGrids = HashMap<String, LazyGridState>()
 
     // ---- Detail (beberapa terakhir; kembali dari daftar chapter / buka ulang langsung tampil) ----
     private class Memo(val at: Long, val v: KomikDetail)
@@ -59,6 +60,6 @@ object KomikCache {
     /** Keluar akun / ganti akun: semua simpanan dibuang. */
     fun clear() {
         homeLists.values.forEach { it.reset() }; homeLists.clear(); homeTop.clear(); homeTopErr.clear(); homeTopAt.clear(); lastRead = null
-        searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
+        searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); favGrids.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
     }
 }
