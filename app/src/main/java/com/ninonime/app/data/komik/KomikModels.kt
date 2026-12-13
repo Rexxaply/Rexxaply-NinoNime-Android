@@ -100,8 +100,13 @@ object KomikImg {
     /** (alamat asli, Referer yang diminta proxy atau ""). */
     fun parts(url: String): Pair<String, String> {
         val (a, r) = rawParts(url)
-        return liveThumb(a) to r
+        return liveKiryuu(liveThumb(a)) to liveKiryuu(r)
     }
+
+    private val OLD_KIRYUU = Regex("^https://v7\\.kiryuu\\.to(?=/|$)", RegexOption.IGNORE_CASE)
+
+    /** Kiryuu pindah dari v7.kiryuu.to ke kiryuu.net: sampul & Referer lama yang tersimpan (riwayat/koleksi) dialihkan ke domain baru. */
+    fun liveKiryuu(u: String): String = OLD_KIRYUU.replaceFirst(u, "https://kiryuu.net")
 
     private fun rawParts(url: String): Pair<String, String> {
         val m = PROXY.find(url) ?: return url to ""

@@ -74,7 +74,7 @@ private val QUOTES = listOf(
 internal val SORT_NAME = linkedMapOf("update" to "Update terbaru", "popular" to "Populer", "az" to "Judul A-Z", "za" to "Judul Z-A", "rating" to "Rating tertinggi")
 /** Urutan yang didukung tiap sumber (sama dengan Edge Function / Ninokuu SRC_SORTS). */
 internal val SRC_SORTS = mapOf(
-    "komiku" to listOf("update", "popular"), "kiryuu" to listOf("update", "popular", "az", "za", "rating"),
+    "komiku" to listOf("update", "popular"), "kiryuu" to listOf("update", "popular"),
     "shinigami" to listOf("update", "popular", "rating"), "westmanga" to listOf("update", "popular", "az", "za"),
     "bacakomik" to listOf("update", "popular", "az", "za"),
 )

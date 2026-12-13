@@ -34,6 +34,12 @@ class KomikModelsTest {
         assertEquals("https://cdn.x/a.jpg", KomikImg.direct(p)); assertEquals("https://x/", KomikImg.parts(p).second)
         assertEquals("https://cdn.x/a.jpg", KomikImg.direct("https://cdn.x/a.jpg"))
         assertEquals("https://cdn.x/", KomikImg.originOf("https://cdn.x/a/b.jpg"))
+        // Kiryuu pindah domain: sampul & Referer lama dialihkan, domain lain tidak disentuh
+        assertEquals("https://kiryuu.net/wp-content/a.jpg", KomikImg.parts("https://v7.kiryuu.to/wp-content/a.jpg").first)
+        assertEquals("https://kiryuu.net/", KomikImg.liveKiryuu("https://v7.kiryuu.to/"))
+        assertEquals("https://kiryuu.net", KomikImg.liveKiryuu("https://v7.kiryuu.to"))
+        assertEquals("https://cdn.x/a.jpg", KomikImg.liveKiryuu("https://cdn.x/a.jpg"))
+        assertEquals("https://v7.kiryuu.to.evil.com/a.jpg", KomikImg.liveKiryuu("https://v7.kiryuu.to.evil.com/a.jpg"))
     }
     @Test fun routeRoundTripsUrlIds() {
         val id = "https://komiku.org/manga/one-piece/?x=1&y=2"

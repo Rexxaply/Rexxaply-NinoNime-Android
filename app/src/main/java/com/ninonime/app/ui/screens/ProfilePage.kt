@@ -629,21 +629,15 @@ fun EditProfileScreen(onBack: () -> Unit) {
         if (me == null) { Text("Memuat…", color = Nn.Mu, fontSize = 13.sp); return@PageFrameFixed }
         val pd = PreviewData(name.ifBlank { me.name }, me.avatar, me.banner, me.exp, me.role,
             if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
-            me.streak ?: if (me.mine) Exp.daily?.streak else null)
+            me.streak ?: if (me.mine) Exp.daily?.streak else null, me.bannerVideo)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Live Preview: berubah langsung saat nama, tema, dan kosmetik diubah
             Text("Pratinjau kartu profil", color = Nn.Mu, fontSize = 12.sp)
-            ProfilePreviewCard(pd, eq)
+            ProfilePreviewCard(
+                pd, eq, bannerHint = if (busy == "banner" || busy == "bvideo") "Mengunggah…" else "Ketuk untuk ganti banner",
+                onBanner = { if (busy == null) bannerPick.launch("image/*") },
+            )
             EditBlock("Tampilan") {
-                Box(
-                    Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))
-                        .clickable(enabled = busy == null) { bannerPick.launch("image/*") },
-                ) {
-                    if (me.banner.isNotBlank()) AsyncImage(me.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (me.bannerVideo.isNotBlank()) BannerVideoGate(me.bannerVideo, Modifier.fillMaxSize())
-                    Text(if (busy == "banner" || busy == "bvideo") "Mengunggah…" else "Ketuk untuk ganti banner", color = Color.White, fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SmallBtn(if (me.bannerVideo.isBlank()) "Banner video" else "Ganti video", busy == null) { videoPick.launch("video/mp4") }
                     if (me.banner.isNotBlank() || me.bannerVideo.isNotBlank()) SmallBtn("Hapus banner", busy == null, danger = true) {
@@ -756,7 +750,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
             t, catalog, if (me?.role == "developer") catalog.orEmpty().map { it.id }.toSet() else owned, eq,
             PreviewData(name.ifBlank { me?.name.orEmpty() }, me?.avatar.orEmpty(), me?.banner.orEmpty(), me?.exp ?: 0L, me?.role ?: "user",
                 if (themeValid) ProfileTheme.of(primary.ifEmpty { null }, accent.ifEmpty { null }) else ProfileTheme.of(primary0.ifEmpty { null }, accent0.ifEmpty { null }), Wallet.frame,
-                me?.let { m -> m.streak ?: if (m.mine) Exp.daily?.streak else null }),
+                me?.let { m -> m.streak ?: if (m.mine) Exp.daily?.streak else null }, me?.bannerVideo.orEmpty()),
             busy == "equip",
             onEquip = { item ->
                 if (busy == null) {

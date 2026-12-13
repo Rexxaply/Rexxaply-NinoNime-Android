@@ -262,18 +262,23 @@ internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
 }
 
 /** Data pratinjau kartu profil (dari form Edit Profil yang sedang dibuka). */
-internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String, val streak: Int? = null)
+internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String, val streak: Int? = null, val bannerVideo: String = "")
 
 /** Live Preview kartu profil: banner, avatar + bingkai, nama, label rank, tema warna, kartu stat (nameplate) dan efek profil. */
 @Composable
-internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipped, modifier: Modifier = Modifier) {
+internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipped, modifier: Modifier = Modifier, bannerHint: String? = null, onBanner: (() -> Unit)? = null) {
     val lvi = Level.of(d.exp, d.role)
     val shape = RoundedCornerShape(22.dp)
     Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(if (d.theme != null) 1.5.dp else 1.dp, d.theme?.accent ?: Nn.Line, shape)) {
         Column {
             Box(Modifier.fillMaxWidth().height(110.dp).background(d.theme?.brush ?: Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
                 if (d.banner.isNotBlank()) AsyncImage(d.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (d.bannerVideo.isNotBlank()) com.ninonime.app.ui.screens.BannerVideoGate(d.bannerVideo, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Nn.S1)))
+                // area banner bisa diketuk untuk mengganti (di Edit Profil); petunjuknya di atas-tengah supaya tidak tertutup avatar
+                if (onBanner != null) Box(Modifier.matchParentSize().clickable(onClick = onBanner))
+                if (bannerHint != null) Text(bannerHint, color = Color.White, fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
             }
             Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.offset(y = (-26).dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
