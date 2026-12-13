@@ -350,7 +350,11 @@ private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onCli
     Box(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val namePad = if (plate != null) maxWidth * (reserve * 1.15f) else 0.dp
+            // kolom teks berhenti sebelum ilustrasi, tapi tidak pernah lebih sempit dari 200 dp: ilustrasi besar boleh tertimpa sedikit,
+            // yang tidak boleh adalah nama, pil level, dan EXP ikut terjepit sampai hilang
+            val colFull = (maxWidth - 114.dp).coerceAtLeast(0.dp)
+            val colAvail = if (plate != null) (maxWidth * (1f - reserve * 1.15f) - 100.dp).coerceIn(minOf(200.dp, colFull), colFull) else colFull
+            val namePad = colFull - colAvail
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
