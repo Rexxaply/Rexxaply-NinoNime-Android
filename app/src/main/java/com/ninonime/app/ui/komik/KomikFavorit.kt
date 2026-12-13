@@ -50,28 +50,30 @@ private val SUBS = listOf("koleksi" to "Koleksi", "riwayat" to "Riwayat", "unduh
 private val AUTO = listOf("never" to "Jangan", "now" to "Langsung", "1d" to "1 hari", "7d" to "7 hari")
 
 /** Sub-tab Favorit yang aktif (dipakai juga oleh menu Unduhan/Riwayat baca di tab Lainnya). */
-object KomikFavState { var sub by mutableStateOf("koleksi") }
+object KomikFavState { var sub by mutableStateOf("koleksi"); var keep = false }
 
 /** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
-fun KomikFavorit(onOpen: (String, String) -> Unit) {
+fun KomikFavorit(openComic: (String, String) -> Unit) {
     val sub = KomikFavState.sub
+    // membuka komik lalu kembali → tetap di sub-tab yang sama (tidak ke Koleksi)
+    val onOpen = { s: String, id: String -> KomikFavState.keep = true; openComic(s, id) }
     // keluar dari tab Favorit → kembali ke Koleksi (menu Unduhan/Riwayat di Lainnya mengatur sub-tab sebelum membuka tab ini)
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KomikFavState.sub = "koleksi" } }
-    // pencarian per sub-tab (tetap saat berpindah tab); posisi gulir Koleksi & Unduhan diingat, Riwayat selalu mulai dari atas
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (KomikFavState.keep) KomikFavState.keep = false else KomikFavState.sub = "koleksi" } }
+    // pencarian & posisi gulir diingat per sub-tab (tersinkron saat berpindah tab atau kembali dari komik)
     var qKol by rememberSaveable { mutableStateOf("") }
     var qRiw by rememberSaveable { mutableStateOf("") }
     var qUnd by rememberSaveable { mutableStateOf("") }
     val kolGrid = remember { KomikCache.favGrids.getOrPut("koleksi") { androidx.compose.foundation.lazy.grid.LazyGridState() } }
     val kolList = remember { KomikCache.favLists.getOrPut("koleksi") { androidx.compose.foundation.lazy.LazyListState() } }
     val undList = remember { KomikCache.favLists.getOrPut("unduhan") { androidx.compose.foundation.lazy.LazyListState() } }
-    var riwScrolled by remember { mutableStateOf(false) }
+    val riwList = remember { KomikCache.favLists.getOrPut("riwayat") { androidx.compose.foundation.lazy.LazyListState() } }
     val scrolled by remember {
         androidx.compose.runtime.derivedStateOf {
             when (KomikFavState.sub) {
                 "koleksi" -> if (KomikLibrary.grid) kolGrid.isScrolledDown() else kolList.isScrolledDown()
                 "unduhan" -> undList.isScrolledDown()
-                else -> riwScrolled
+                else -> riwList.isScrolledDown()
             }
         }
     }
@@ -110,7 +112,7 @@ fun KomikFavorit(onOpen: (String, String) -> Unit) {
             when (sb) {
                 "unduhan" -> UnduhanPane(qUnd, undList)
                 "koleksi" -> KoleksiPane(qKol, kolGrid, kolList, onOpen)
-                else -> RiwayatPane(qRiw, { riwScrolled = it }, onOpen)
+                else -> RiwayatPane(qRiw, riwList, onOpen)
             }
         }
     }

@@ -281,8 +281,8 @@ internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: Strin
     val showBtns = sub == "koleksi" && !scrolled
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
         val full = maxWidth
-        val w by androidx.compose.animation.core.animateDpAsState(if (showBtns) full - 112.dp else full, androidx.compose.animation.core.spring(1f, 520f), label = "favSearchW")
-        val a by androidx.compose.animation.core.animateFloatAsState(if (showBtns) 1f else 0f, androidx.compose.animation.core.spring(1f, 520f), label = "favSearchBtn")
+        val w by androidx.compose.animation.core.animateDpAsState(if (showBtns) full - 112.dp else full, androidx.compose.animation.core.spring(1f, 170f), label = "favSearchW")
+        val a by androidx.compose.animation.core.animateFloatAsState(if (showBtns) 1f else 0f, androidx.compose.animation.core.spring(1f, 220f), label = "favSearchBtn")
         // tombol urut & tampilan di kanan; memudar + mengecil saat kolom pencarian melebar menutupinya
         Row(Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = a; scaleX = 0.8f + 0.2f * a; scaleY = 0.8f + 0.2f * a }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
@@ -546,7 +546,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
 // ============================================================ Riwayat
 
 @Composable
-fun RiwayatPane(q: String, onScrolled: (Boolean) -> Unit, onOpen: (String, String) -> Unit) {
+fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit) {
     if (!gate("Riwayat")) return
     val histAll = KomikLibrary.hist
     if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca akan muncul di sini."); return }
@@ -563,10 +563,6 @@ fun RiwayatPane(q: String, onScrolled: (Boolean) -> Unit, onOpen: (String, Strin
     val hist = if (hq.isEmpty()) histAll.toList() else histAll.filter { it.title.contains(hq, ignoreCase = true) }
     val top = if (hq.isEmpty()) hist.firstOrNull() else null
     val rest = if (top != null) hist.drop(1) else hist
-    val list = remember { LazyListState() }
-    // Riwayat selalu mulai dari atas; posisi gulirnya dilaporkan ke kolom pencarian (melebar saat tergulir)
-    LaunchedEffect(list) { snapshotFlow { list.isScrolledDown() }.collect { onScrolled(it) } }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onScrolled(false) } }
     fun toggle(h: KomikHistItem) { val k = keyOf(h.src, h.id); sel = if (k in sel) sel - k else sel + k }
     val tap = { h: KomikHistItem -> if (selecting) toggle(h) else onOpen(h.src, h.id) }
     Box(Modifier.fillMaxSize()) {
