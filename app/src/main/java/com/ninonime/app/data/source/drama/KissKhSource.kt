@@ -45,7 +45,7 @@ object KissKhSource : VideoSource {
     override val name = "NinoNime DK"
     override val category = ContentCategory.DRAMA
 
-    const val DEFAULT_BASE_URL = "https://kisskh.co"
+    const val DEFAULT_BASE_URL = "https://kisskh.do"
     private const val ID_OFFSET = SourceRanges.KISSKH
     private const val CHROME_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
@@ -182,10 +182,11 @@ object KissKhSource : VideoSource {
             else -> null
         } ?: return AnimePage(emptyList(), false)
         val cards = arr.mapNotNull { (it as? JsonObject)?.let { o -> card(o, page) } }.distinctBy { it.id }
-        // hasil pencarian mencampur negara: saring ke Korea lewat detail (paralel, dibatasi)
+        // Hasil pencarian mencampur negara: saring ke Korea lewat detail (paralel, dibatasi). Detail yang gagal dimuat
+        // TIDAK dibuang — judul (mis. Drakor lama seperti "Blind") harus tetap bisa ditemukan sebagai cadangan.
         val korean = coroutineScope {
             cards.take(24).map { a -> async { a to runCatching { getDetail(a.sourceKey) }.getOrNull()?.anime } }.map { it.await() }
-        }.filter { pair -> pair.second?.let { isKorea(it.genres) } == true }.map { pair -> pair.second ?: pair.first }
+        }.filter { pair -> pair.second?.let { isKorea(it.genres) } ?: true }.map { pair -> pair.second ?: pair.first }
         val typed = if (type.isBlank()) korean else korean.filter { it.type.equals(type, true) }
         return AnimePage(typed, false)
     }
@@ -204,7 +205,13 @@ object KissKhSource : VideoSource {
         val country = root.str("country").orEmpty()
         val type = if (root.str("type")?.contains("Movie", true) == true) "Movie" else "Series"
         val status = root.str("status").orEmpty()
-        val genres = buildList { add(KOREA); if (country.isNotBlank() && !country.equals(KOREA, true)) add(country) }
+        // Negara/asal dipakai, bukan hanya label genre: KissKH menulis "South Korea"/"Korea" yang berbeda-beda;
+        // negara kosong dianggap Korea (daftar sumber memang country=2).
+        val isKr = country.isBlank() || country.contains("korea", true)
+        val genres = buildList {
+            if (isKr) add(KOREA)
+            if (!isKr && country.isNotBlank()) add(country)
+        }
         val episodes = (root["episodes"] as? JsonArray).orEmpty().mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val epId = o.str("id") ?: return@mapNotNull null
@@ -286,11 +293,16 @@ object KissKhSource : VideoSource {
 
     private fun web(url: String) = VideoStream(WEB_SERVER, "Web", url, headers("$base/"), isEmbed = true)
 
-    /** Stream cadangan untuk episode sumber Drama lain: cari judul → kandidat terbaik → episode sama → stream Direct. */
+    /**
+     * Stream cadangan untuk episode sumber Drama lain: cari judul → kandidat terbaik → episode sama → stream Direct.
+     * Pencarian TIDAK dijaga label genre Korea (metadata Moviebox/Idlix seperti "Blind" sering tanpa tag itu); kecocokan
+     * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan.
+     */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         val ref = DramaBackupRefs.of(episodeKey) ?: return emptyList()
-        val hits = search(ref.title, 1)
-        if (hits.isEmpty()) return emptyList()
+        val hits = SourceRanges.searchQueries(ref.title).take(2)
+            .map { q -> runCatching { search(q, 1) }.getOrDefault(emptyList()) }
+            .firstOrNull { it.isNotEmpty() } ?: return emptyList()
         val sameType = hits.filter { (it.type == "Movie") == ref.movie }.ifEmpty { hits }
         val best = sameType
             .mapNotNull { a -> MovieBoxMatch.score(MbCandidate(a.title, a.sourceKey, a.year, a.type == "Movie", true), ref.title, "", ref.year, ref.movie).takeIf { it > 0 }?.let { it to a } }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,15 +52,15 @@ internal fun DevConfig() {
         RemoteConfig.PANEL.forEach { id ->
             val v = fields[id].orEmpty()
             val bad = v.isNotBlank() && RemoteConfig.normalizeUrl(v) == null
-            NnField(NAMES[id] ?: id, v, { fields[id] = it.trim(); tests.remove(id) }, placeholder = RemoteConfig.DEFAULTS[id].orEmpty())
+            NnField(NAMES[id] ?: id, v, { fields[id] = stripSlash(it.trim()); tests.remove(id) }, placeholder = RemoteConfig.DEFAULTS[id].orEmpty())
             if (bad) Text("Harus diawali https:// dan berupa alamat yang benar.", fontSize = 11.5.sp, color = Nn.RedT)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 // Uji: buka alamat yang sedang diisi (atau bawaan bila kosong) dan laporkan hasilnya; tidak menyimpan apa pun
                 NnButton("Uji", {
-                    val url = (RemoteConfig.normalizeUrl(v) ?: RemoteConfig.DEFAULTS[id]).orEmpty()
+                    val url = (RemoteConfig.normalizeUrl(v) ?: RemoteConfig.DEFAULTS[id]).orEmpty().trimEnd('/')
                     if (bad || url.isBlank()) { NnToast.show("Alamat belum valid."); return@NnButton }
                     scope.launch { testing[id] = true; tests[id] = probeDomain(url); testing.remove(id) }
-                }, Modifier, primary = false, busy = testing[id] == true)
+                }, Modifier.width(92.dp), primary = false, busy = testing[id] == true)
                 tests[id]?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("OK")) Nn.Ok else Nn.RedT, modifier = Modifier.weight(1f)) }
             }
         }
@@ -94,12 +95,22 @@ internal fun DevConfig() {
     }
 }
 
-/** Uji satu domain: ambil halaman utamanya dan laporkan lama & status (HTTP 403/429/503 biasanya blokir Cloudflare atau batas laju). Tidak menyimpan apa pun. */
+/** Batas tunggu tombol Uji: domain mati/diblokir tidak boleh memutar selamanya. */
+private const val PROBE_TIMEOUT_MS = 7_000L
+
+/** Buang satu garis miring penutup saat mengetik, kecuali bagian skema ("https://") supaya tidak berubah jadi "https:". */
+private fun stripSlash(t: String): String = if (t.endsWith("/") && !t.endsWith("//")) t.dropLast(1) else t
+
+/** Uji satu domain: ambil halaman utamanya (batas [PROBE_TIMEOUT_MS]) dan laporkan lama & status. Tidak menyimpan apa pun. */
 private suspend fun probeDomain(url: String): String {
     val t0 = System.currentTimeMillis()
     return try {
-        com.ninonime.app.data.source.SourceHttp.get(url)
-        "OK · ${System.currentTimeMillis() - t0} ms"
+        val ok = kotlinx.coroutines.withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            com.ninonime.app.data.source.SourceHttp.get(url)
+            true
+        } ?: false
+        if (ok) "OK · ${System.currentTimeMillis() - t0} ms"
+        else "Gagal: tidak menjawab dalam ${PROBE_TIMEOUT_MS / 1000} detik (domain mati/diblokir?)."
     } catch (e: kotlinx.coroutines.CancellationException) { throw e
     } catch (e: com.ninonime.app.data.ApiError) {
         if (e.status > 0) "Gagal: HTTP ${e.status}${if (e.status in setOf(403, 429, 503)) " (kemungkinan diblokir/Cloudflare)" else ""}" else "Gagal: ${e.message ?: "tidak terjangkau"}"

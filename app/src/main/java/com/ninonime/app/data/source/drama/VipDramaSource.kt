@@ -57,8 +57,8 @@ object VipDramaSource : VideoSource {
     override val name = "NinoNime VIP"
     override val category = ContentCategory.DRAMA
 
-    const val DEFAULT_MOVIE_BASE = "https://lk21.pics"
-    const val DEFAULT_SERIES_BASE = "https://tv.nontondrama.vip"
+    const val DEFAULT_MOVIE_BASE = "https://tv13.lk21official.cc"
+    const val DEFAULT_SERIES_BASE = "https://tv1.nontondrama.vip"
 
     private const val ID_OFFSET = SourceRanges.VIP
     private const val CHROME_UA =
