@@ -327,8 +327,6 @@ fun LeaderScreen(onBack: () -> Unit) {
                 val eqs = eqsN ?: emptyMap()
                 BigThree(board!!.items.take(3), period.label, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs, eqsReady = eqsN != null)
                 Spacer(Modifier.height(14.dp))
-                TopThreeCard(board!!.items.take(3), onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
-                Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1),

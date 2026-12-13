@@ -128,7 +128,9 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
             if (e != null && lvi != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+                PodiumTag(e, lvi, eqs)
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(fmtExp(e.exp), color = if (rank == 1) Color(0xFFF2B33D) else Nn.Tx, fontSize = if (rank == 1) 19.sp else 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(3.dp))
@@ -156,39 +158,30 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
 
 /** Pil level ringkas: emblem rank v2 + "Lv. N" (nama rank lengkap ada di profil), berborder warna rank. */
 
-/** Satu baris juara: bingkai rank (ornamen sesuai rank) sebagai latar; di badannya nameplate Discord pemain berisi nomor, nama, ikon rank, dan level. */
+/**
+ * Label juara di dalam kolom podium, tepat di atas EXP: bingkai rank berornamen sebagai latar, di badannya nameplate Discord pemain berisi
+ * nama + ikon rank + level (satu baris). Tinggi bingkai disesuaikan supaya lebar alaminya muat di kolom (rank tinggi bingkainya lebih lebar, jadi lebih pendek).
+ */
 @Composable
-private fun NameStrip(e: LeaderEntry, rank: Int, onOpen: (String) -> Unit, eqs: Map<String, Equipped>) {
-    val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
+private fun PodiumTag(e: LeaderEntry, lvi: com.ninonime.app.data.LevelInfo, eqs: Map<String, Equipped>) {
     val ti = Frames.tierOf(lvi.lv).coerceIn(0, RankTier.ALL.size - 1)
     val plate = eqs[e.uid]?.nameplate
-    val h = 56.dp
-    val bodyH = h * (27f / 60f) // tinggi badan dalam bingkai (y 17,5–44,5 dari 60)
-    RankFrame(
-        ti, "", Modifier.fillMaxWidth().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onOpen(e.uid) },
-        height = h, animate = false, emblem = false,
-        body = {
-            Box(Modifier.fillMaxWidth().height(bodyH).clip(RoundedCornerShape(6.dp)).then(if (plate == null) Modifier.background(Color(0x66000000)) else Modifier)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val h = minOf(40.dp, maxWidth * (60f / FRAMES[ti].w))
+        val bodyH = h * (27f / 60f) // tinggi badan dalam bingkai (y 17,5–44,5 dari 60)
+        val fs = (bodyH.value * .8f).coerceIn(9f, 12f)
+        RankFrame(ti, "", Modifier.width(maxWidth), height = h, animate = false, emblem = false, body = {
+            Box(Modifier.fillMaxWidth().height(bodyH).clip(RoundedCornerShape(4.dp)).then(if (plate == null) Modifier.background(Color(0x66000000)) else Modifier)) {
                 if (plate != null) {
                     NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
                     Box(Modifier.matchParentSize().background(Color(0x59000000))) // diredupkan supaya teks terbaca di atas ilustrasi
                 }
-                Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RankBadge(rank, size = 18.dp)
-                    Text(e.name, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    RankEmblem(ti, lvi.rank, size = 18.dp)
-                    Text("Lv.${lvi.lv}", color = Nn.Soft, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                Row(Modifier.fillMaxSize().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(e.name, color = Nn.Tx, fontSize = fs.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    RankEmblem(ti, lvi.rank, size = bodyH.coerceAtLeast(12.dp))
+                    Text("${lvi.lv}", color = Nn.Soft, fontSize = (fs - 1f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             }
-        },
-    )
-}
-
-/** Kartu sendiri berisi peringkat 1–3: satu baris per juara (bingkai rank + nameplate Discord, lihat [NameStrip]). */
-@Composable
-internal fun TopThreeCard(items: List<LeaderEntry>, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs: Map<String, Equipped> = emptyMap()) {
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Top 3", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
-        items.take(3).forEachIndexed { i, e -> NameStrip(e, i + 1, onOpen, eqs) }
+        })
     }
 }
