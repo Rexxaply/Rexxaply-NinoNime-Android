@@ -70,7 +70,6 @@ private const val ALL = "all"
 private const val NEW = "new"
 private val SORTS = listOf("update" to "Update terbaru", "added" to "Terakhir ditambah", "az" to "Judul A-Z", "za" to "Judul Z-A")
 
-private fun srcName(id: String) = KOMIK_SOURCES.firstOrNull { it.id == id }?.name ?: id
 private fun srcColor(id: String) = when (id) {
     "komiku" -> Color(0xFFFF6B70); "kiryuu" -> Color(0xFF5AA9FF); "shinigami" -> Color(0xFFB08AFF)
     "westmanga" -> Color(0xFF5DD39E); "bacakomik" -> Color(0xFFF2B33D); else -> Nn.Mu
