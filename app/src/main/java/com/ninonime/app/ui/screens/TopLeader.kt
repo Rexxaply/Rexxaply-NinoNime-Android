@@ -327,10 +327,13 @@ fun LeaderScreen(onBack: () -> Unit) {
                 val eqs = eqsN ?: emptyMap()
                 BigThree(board!!.items.take(3), period.label, onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs, eqsReady = eqsN != null)
                 Spacer(Modifier.height(14.dp))
+                TopThreeCard(board!!.items.take(3), onOpen = { open("profile/$it") }, modifier = Modifier.fillMaxWidth(), eqs = eqs)
+                Spacer(Modifier.height(14.dp))
                 val rest = board!!.items.drop(3)
                 if (rest.isNotEmpty()) Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1),
                 ) {
+                    Text("Peringkat 4 ke bawah", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
                     rest.forEachIndexed { i, e ->
                         if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(Nn.Line))
                         LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }

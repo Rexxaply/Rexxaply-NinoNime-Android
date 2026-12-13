@@ -135,7 +135,7 @@ private fun flick(t: Float, n: Int, off: Float = 0f): Float {
 }
 
 @Composable
-internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifier, height: Dp = 48.dp, animate: Boolean = true, sub: String? = null, emblem: Boolean = true) {
+internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifier, height: Dp = 48.dp, animate: Boolean = true, sub: String? = null, emblem: Boolean = true, body: (@Composable () -> Unit)? = null) {
     val ti = tierIdx.coerceIn(0, FRAMES.size - 1)
     val spec = FRAMES[ti]; val tier = RankTier.ALL[ti]
     val u = height.value / FR_H                      // dp per satuan
@@ -202,6 +202,8 @@ internal fun RankFrame(tierIdx: Int, label: String, modifier: Modifier = Modifie
             .padding(start = ((spec.xl + 6f) * u).dp, end = ((spec.w - spec.xr + 8f) * u).dp),
         contentAlignment = Alignment.Center,
     ) {
+        // [body] != null: isi badan bingkai diganti isi sendiri (mis. strip nameplate); bingkai tetap jadi latar/ornamennya
+        if (body != null) { body(); return@Box }
         val fs = (14f * u).sp
         val shadow = Shadow(Color.Black.copy(alpha = .65f), Offset(0f, 1.5f * u * 2f), 2f * u * 2f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4f * u).dp)) {
