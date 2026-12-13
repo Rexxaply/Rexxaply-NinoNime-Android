@@ -376,11 +376,13 @@ object VipDramaSource : VideoSource {
         val (movie, path) = parseKey(episodeKey)
         val baseUrl = baseOf(movie)
         val pageUrl = urlFor(baseUrl, path)
-        val doc = doc(pageUrl, "$baseUrl/")
-        val embeds = doc.select("iframe[src], iframe[data-src]").mapNotNull { el ->
+        // Halaman episode gagal dimuat (403/Cloudflare/timeout) tidak boleh membuat daftar kosong: halaman itu sendiri tetap
+        // dikembalikan sebagai WebView supaya server VIP masih bisa dibuka pengguna.
+        val doc = runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
+        val embeds = doc?.select("iframe[src], iframe[data-src]")?.mapNotNull { el ->
             val src = el.attr("src").ifBlank { el.attr("data-src") }.trim()
             if (src.isEmpty() || src.startsWith("about:", true)) null else fixUrl(pageUrl, src).ifBlank { null }
-        }.distinct()
+        }.orEmpty().distinct()
         val out = ArrayList<VideoStream>()
         val seen = HashSet<String>()
         for (embed in embeds) {
@@ -497,10 +499,20 @@ object VipDramaSource : VideoSource {
             DramaBackupLog.step("vip", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${detail.episodes.size} episode)")
             return emptyList()
         }
-        val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrDefault(emptyList())
+        val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrElse { e ->
+            DramaBackupLog.step("vip", episodeKey, "gagal memuat episode: ${e.message}")
+            emptyList()
+        }
         val direct = all.filter { !it.isEmbed }
-        if (direct.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung, hanya WebView")
-        return direct + all.filter { it.isEmbed }.take(1)
+        // getStreams selalu menyisakan halaman itu sendiri; bila tetap kosong, bentuk ulang dari kunci episode.
+        val web = all.filter { it.isEmbed }.take(1).ifEmpty {
+            val (movie, path) = parseKey(detail.episodes[idx].key)
+            listOf(VideoStream(WEB_SERVER, "Web", urlFor(baseOf(movie), path), emptyMap(), isEmbed = true))
+        }
+        if (direct.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung, hanya ${web.size} WebView")
+        val out = direct + web
+        DramaBackupLog.items("vip", episodeKey, out)
+        return out
     }
 
     private fun JsonObject.str(key: String): String? =

@@ -269,11 +269,15 @@ object KissKhSource : VideoSource {
         }.getOrNull()
         if (video.isNullOrBlank() || !video.startsWith("http", true)) return embeds.map { web(it) }
         val subs = if (subKey.isNullOrBlank()) emptyList() else subtitles(epId, subKey)
+        // `Video` adalah berkas MP4 biasa di R2, bukan playlist: menandainya `isHls` membuat ExoPlayer memakai pengurai HLS
+        // untuk XML playlist pada berkas MP4 → galat → server Direct dibuang `failover` (hanya WebView tersisa). Tanda HLS
+        // hanya dipasang bila URL memang `.m3u8`.
         return listOf(
             VideoStream(
                 serverName = DIRECT_SERVER, quality = "Auto", url = video,
                 headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "$base/"),
-                isEmbed = false, isHls = true, subtitles = subs, pairUrl = embeds.firstOrNull().orEmpty(),
+                isEmbed = false, isHls = video.contains(".m3u8", true), subtitles = subs,
+                pairUrl = embeds.firstOrNull().orEmpty(),
             ),
         ) + embeds.map { web(it) }
     }
@@ -329,8 +333,11 @@ object KissKhSource : VideoSource {
         }
         val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrDefault(emptyList())
         val direct = all.filter { !it.isEmbed }
-        if (direct.isEmpty()) DramaBackupLog.step("dk", episodeKey, "kkey/stream langsung gagal, hanya WebView")
-        return direct + all.filter { it.isEmbed }.take(1)
+        val web = all.filter { it.isEmbed }.take(1)
+        if (direct.isEmpty()) DramaBackupLog.step("dk", episodeKey, "kkey/stream langsung gagal, hanya ${web.size} WebView")
+        val out = direct + web
+        DramaBackupLog.items("dk", episodeKey, out)
+        return out
     }
 
     private fun JsonObject.str(key: String): String? =
