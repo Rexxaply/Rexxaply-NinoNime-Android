@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -130,7 +131,7 @@ private fun SearchBox(value: String, hint: String, modifier: Modifier = Modifier
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     // keyboard ditutup → lepas fokus (kursor ikut hilang), jadi saat diketuk lagi kursor masuk dengan pudar
-    val imeOn = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val imeOn = androidx.compose.foundation.layout.WindowInsets.Companion.isImeVisible
     var wasIme by remember { mutableStateOf(false) }
     LaunchedEffect(imeOn) { if (wasIme && !imeOn) focus.clearFocus(); wasIme = imeOn }
     val curA by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(280), label = "cursorA")
