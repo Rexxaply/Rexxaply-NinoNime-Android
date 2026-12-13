@@ -48,10 +48,12 @@ import java.util.Locale
  * Halaman pencarian kedua situs sering kosong, jadi pencarian mengarungi daftar di atas lalu menyaring judul di HP.
  *
  * Alamat disimpan di [Anime.sourceKey] berawalan `m:` (film, dasar `vip_base_url`) atau `s:` (series, dasar
- * `vip_series_base_url`); episode series memakai alamat halaman episodenya. Untuk stream, iframe `hydrax` diurai lewat
- * `abyssplayer.com` + `enc-dec.app/api/dec-abyss` menjadi MP4 langsung (720p/1080p); `p2p`/`cast` dan halaman sumbernya
- * dibuka sebagai WebView cadangan. Judul membawa `sourceId = "vip"`, hasilnya digabung ke facade [DramaSource] dan dipakai
- * sebagai server cadangan.
+ * `vip_series_base_url`); episode series memakai alamat halaman episodenya. Dasar series selalu dicoba pada domain bawaan
+ * juga ([SeriesBasePolicy]) dan halaman diterima hanya bila memuat tautan episode/iframe, jadi domain film yang salah
+ * diisi untuk `vip_series` tidak lagi membuat halaman judul terbuka sebagai "pemutar". Untuk stream, iframe `hydrax` diurai
+ * lewat `abyssplayer.com` + `enc-dec.app/api/dec-abyss` menjadi MP4 langsung (720p/1080p); `p2p`/`cast` dan halaman
+ * sumbernya dibuka sebagai WebView cadangan. Judul membawa `sourceId = "vip"`, hasilnya digabung ke facade [DramaSource]
+ * dan dipakai sebagai server cadangan.
  */
 object VipDramaSource : VideoSource {
     override val sourceId = "vip"
@@ -75,6 +77,9 @@ object VipDramaSource : VideoSource {
 
     private val movieBase: String get() = RemoteConfig.getUrl("vip_base_url", DEFAULT_MOVIE_BASE).trimEnd('/')
     private val seriesBase: String get() = RemoteConfig.getUrl("vip_series_base_url", DEFAULT_SERIES_BASE).trimEnd('/')
+
+    /** Dasar halaman series yang dicoba berurutan: config dulu, lalu bawaan (lihat [SeriesBasePolicy]). */
+    private val seriesBases: List<String> get() = SeriesBasePolicy.bases(seriesBase, DEFAULT_SERIES_BASE)
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -197,7 +202,7 @@ object VipDramaSource : VideoSource {
         if (slug.isBlank()) return AnimePage(emptyList(), false)
         val key = "genre|$slug|$page"
         pageCache.get(key)?.let { return it }
-        val items = parseCatalog(doc("$movieBase/genre/$slug/", "$movieBase/"), movieBase, false)
+        val items = parseCatalog(doc(urlFor(seriesBase, "/genre/$slug/"), "$seriesBase/"), seriesBase, false)
         val result = AnimePage(items, false)
         if (items.isNotEmpty()) pageCache.put(key, result)
         return result
@@ -208,7 +213,7 @@ object VipDramaSource : VideoSource {
         val slug = COUNTRY_SLUGS[DramaCountries.clean(code)] ?: return AnimePage(emptyList(), false)
         val key = "country|$slug|$page"
         pageCache.get(key)?.let { return it }
-        val items = parseCatalog(doc("$movieBase/country/$slug/", "$movieBase/"), movieBase, false)
+        val items = parseCatalog(doc(urlFor(seriesBase, "/country/$slug/"), "$seriesBase/"), seriesBase, false)
         val result = AnimePage(items, false)
         if (items.isNotEmpty()) pageCache.put(key, result)
         return result
@@ -314,12 +319,28 @@ object VipDramaSource : VideoSource {
 
     // ------------------------------------------------------------------------------------------------ Detail & episode
 
+    /**
+     * Halaman series yang benar-benar memuat daftar episode atau iframe pemutar: dasar-dasar di [seriesBases] dicoba
+     * berurutan dan hasil pertama yang "hidup" dipakai. Bila semuanya kosong, hasil percobaan pertama tetap dikembalikan
+     * supaya pemanggil masih punya halaman untuk dibuka sebagai WebView. null = tidak satu pun dasar bisa dihubungi.
+     */
+    private suspend fun loadSeries(path: String): Pair<Document, String>? {
+        var first: Pair<Document, String>? = null
+        for (b in seriesBases) {
+            val d = runCatching { doc(urlFor(b, path), "$b/") }.getOrNull() ?: continue
+            val pair = d to b
+            if (first == null) first = pair
+            if (parseEpisodes(d, b).isNotEmpty() || d.select("iframe[src], iframe[data-src]").isNotEmpty()) return pair
+        }
+        return first
+    }
+
     override suspend fun getDetail(sourceKey: String): ContentDetail {
         val (movie, path) = parseKey(sourceKey)
-        val baseUrl = baseOf(movie)
         val key = keyOf(movie, canonicalPath(path))
         detailCache.get(key)?.let { return it }
-        val doc = doc(urlFor(baseUrl, path), "$baseUrl/")
+        val (doc, baseUrl) = if (movie) doc(urlFor(movieBase, path), "$movieBase/") to movieBase else loadSeries(path) ?: missing()
+        if (!movie) DramaBackupLog.step("vip", sourceKey, "detail series lewat $baseUrl")
         val rawTitle = doc.selectFirst("h1, h2.title, .title")?.text()?.trim().orEmpty()
         val title = cleanTitle(rawTitle).ifBlank { return missing() }
         val ogImage = doc.selectFirst("meta[property='og:image']")?.attr("content").orEmpty()
@@ -334,6 +355,7 @@ object VipDramaSource : VideoSource {
             listOf(EpInfo(n = 1, title = title, aired = "", filler = false, key = key, season = 0, no = 1))
         } else {
             parseEpisodes(doc, baseUrl).ifEmpty {
+                DramaBackupLog.step("vip", sourceKey, "halaman $baseUrl memuat 0 episode")
                 listOf(EpInfo(n = 1, title = title, aired = "", filler = false, key = key, season = 0, no = 1))
             }
         }
@@ -374,12 +396,30 @@ object VipDramaSource : VideoSource {
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         val (movie, path) = parseKey(episodeKey)
-        val baseUrl = baseOf(movie)
-        val pageUrl = urlFor(baseUrl, path)
+        val isEpisode = Regex(EP, RegexOption.IGNORE_CASE).containsMatchIn(path)
+        var baseUrl = baseOf(movie)
+        var pageUrl = urlFor(baseUrl, path)
+        var loaded: Document? = if (movie) {
+            runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
+        } else {
+            // Kunci series selalu dicari di dasar yang benar-benar memuat daftar episode, bukan dasar dari config apa adanya.
+            val hit = loadSeries(path)
+            if (hit != null) { baseUrl = hit.second; pageUrl = urlFor(baseUrl, path) }
+            hit?.first
+        }
+        // Kunci yang menunjuk halaman judul series (bukan halaman episode) tak punya iframe: buka episode pertamanya,
+        // supaya WebView menerima halaman pemutar yang ringan (iframe p2p/hydrax) dengan Referer domain series.
+        if (loaded != null && !movie && !isEpisode) {
+            val first = parseEpisodes(loaded, baseUrl).firstOrNull()?.let { parseKey(it.key).second }
+            if (first != null) {
+                pageUrl = urlFor(baseUrl, first)
+                loaded = runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
+            }
+        }
+        DramaBackupLog.step("vip", episodeKey, "halaman ${pageUrl.take(90)} (dasar $baseUrl)")
         // Halaman episode gagal dimuat (403/Cloudflare/timeout) tidak boleh membuat daftar kosong: halaman itu sendiri tetap
         // dikembalikan sebagai WebView supaya server VIP masih bisa dibuka pengguna.
-        val doc = runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
-        val embeds = doc?.select("iframe[src], iframe[data-src]")?.mapNotNull { el ->
+        val embeds = loaded?.select("iframe[src], iframe[data-src]")?.mapNotNull { el ->
             val src = el.attr("src").ifBlank { el.attr("data-src") }.trim()
             if (src.isEmpty() || src.startsWith("about:", true)) null else fixUrl(pageUrl, src).ifBlank { null }
         }.orEmpty().distinct()
@@ -479,7 +519,12 @@ object VipDramaSource : VideoSource {
             DramaBackupLog.step("vip", episodeKey, "penanda judul tak dikenali")
             return emptyList()
         }
-        val hits = runCatching { searchPage(ref.title, if (ref.movie) "Movie" else "Series", 1).items }.getOrDefault(emptyList())
+        val wanted = if (ref.movie) "Movie" else "Series"
+        var hits = runCatching { searchPage(ref.title, wanted, 1).items }.getOrDefault(emptyList())
+        if (hits.isEmpty()) hits = runCatching { searchPage(ref.title, "", 1).items }.getOrDefault(emptyList())
+        // Kunci episode selalu lebih percaya hasil Series walau jenisnya sempat salah ditebak dari kunci sumber asal.
+        if (!ref.movie && hits.isNotEmpty()) hits = hits.filter { it.type == "Series" }.ifEmpty { hits }
+        DramaBackupLog.step("vip", episodeKey, "cari \"${ref.title}\" ($wanted): ${hits.size} hasil")
         if (hits.isEmpty()) {
             DramaBackupLog.step("vip", episodeKey, "pencarian \"${ref.title}\" kosong/gagal")
             return emptyList()
