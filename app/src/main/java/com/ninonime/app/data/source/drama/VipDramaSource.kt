@@ -81,6 +81,9 @@ object VipDramaSource : VideoSource {
     /** Dasar halaman series yang dicoba berurutan: config dulu, lalu bawaan (lihat [SeriesBasePolicy]). */
     private val seriesBases: List<String> get() = SeriesBasePolicy.bases(seriesBase, DEFAULT_SERIES_BASE)
 
+    /** Dasar series terakhir yang berhasil memuat episode/iframe (lihat [loadSeries]); dibersihkan saat dasar di config berubah. */
+    @Volatile private var seriesBaseKnown: String? = null
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val pageCache = GenreLogic.TtlLru<String, AnimePage>(64, 5 * 60_000L)
@@ -119,6 +122,21 @@ object VipDramaSource : VideoSource {
         val p = path.trim()
         return if (p.startsWith("http://", true) || p.startsWith("https://", true)) p
         else baseUrl + (if (p.startsWith("/")) p else "/$p")
+    }
+
+    /**
+     * Alamat halaman situs tanpa garis miring akhir. Halaman Nontondrama/LK21 membalas 301 (`https` → `http`) untuk
+     * alamat bergaris miring lalu 200 pada alamat tanpa garis miring, jadi bentuk ini menghemat satu hop di setiap muat.
+     */
+    private fun plainUrl(baseUrl: String, path: String): String = urlFor(baseUrl, path).trimEnd('/')
+
+    /** Varian alamat halaman untuk percobaan ulang: tanpa garis miring, bergaris miring, lalu `http` bila dasar `https`. */
+    private fun pageVariants(baseUrl: String, path: String): List<String> {
+        val base = baseUrl.trimEnd('/')
+        val p = if (path.startsWith("/")) path else "/$path"
+        val bare = base + p
+        val http = if (base.startsWith("https://", true)) "http://" + base.substring(8) + p else bare
+        return listOf(bare.trimEnd('/'), bare, http.trimEnd('/')).distinct()
     }
 
     // ------------------------------------------------------------------------------------------------ Katalog
@@ -325,11 +343,17 @@ object VipDramaSource : VideoSource {
      */
     private suspend fun loadSeries(path: String): Pair<Document, String>? {
         var first: Pair<Document, String>? = null
-        for (b in seriesBases) {
-            val d = runCatching { doc(urlFor(b, path), "$b/") }.getOrNull() ?: continue
+        // Dasar yang terakhir berhasil dipakai lebih dulu: config yang salah tidak perlu diprobe ulang tiap kali.
+        val known = seriesBaseKnown
+        val bases = if (known == null) seriesBases else listOf(known) + seriesBases.filterNot { it == known }
+        for (b in bases) {
+            val d = runCatching { doc(plainUrl(b, path), "$b/") }.getOrNull() ?: continue
             val pair = d to b
             if (first == null) first = pair
-            if (parseEpisodes(d, b).isNotEmpty() || d.select("iframe[src], iframe[data-src]").isNotEmpty()) return pair
+            if (parseEpisodes(d, b).isNotEmpty() || VipEmbeds.extract(d.html(), plainUrl(b, path)).isNotEmpty()) {
+                seriesBaseKnown = b
+                return pair
+            }
         }
         return first
     }
@@ -410,11 +434,25 @@ object VipDramaSource : VideoSource {
 
     // ------------------------------------------------------------------------------------------------ Pemutar
 
+    /** Satu percobaan memuat halaman; [status]/[error] dicatat ke log bila halamannya ternyata tanpa pemutar. */
+    private data class PageTry(val url: String, val status: Int?, val error: String?, val html: String?)
+
+    /** GET halaman dengan header situs; tidak pernah melempar (batal pun ditelan agar halaman terakhir tetap dipakai). */
+    private suspend fun tryPage(url: String, referer: String): PageTry = try {
+        PageTry(url, 200, null, SourceHttp.get(url, headers(referer)))
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        PageTry(url, null, "dibatalkan", null)
+    } catch (e: ApiError) {
+        PageTry(url, e.status, e.message, null)
+    } catch (e: Exception) {
+        PageTry(url, null, e.message ?: e.javaClass.simpleName, null)
+    }
+
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         val (movieKey, path) = parseKey(episodeKey)
         val isEpisode = Regex(EP, RegexOption.IGNORE_CASE).containsMatchIn(path)
         var baseUrl = baseOf(movieKey)
-        var pageUrl = urlFor(baseUrl, path)
+        var pageUrl = plainUrl(baseUrl, path)
         var loaded: Document? = null
         // Halaman film yang ternyata pengalihan ke Nontondrama (kunci lama `m:`) tetap dilayani lewat jalur series.
         val asSeries = !movieKey || run {
@@ -426,24 +464,39 @@ object VipDramaSource : VideoSource {
         if (asSeries) {
             // Kunci series selalu dicari di dasar yang benar-benar memuat daftar episode, bukan dasar dari config apa adanya.
             val hit = loadSeries(path)
-            if (hit != null) { baseUrl = hit.second; pageUrl = urlFor(baseUrl, path); loaded = hit.first }
+            if (hit != null) { baseUrl = hit.second; pageUrl = plainUrl(baseUrl, path); loaded = hit.first }
         }
         // Kunci yang menunjuk halaman judul series (bukan halaman episode) tak punya iframe: buka episode pertamanya,
         // supaya WebView menerima halaman pemutar yang ringan (iframe p2p/hydrax) dengan Referer domain series.
         if (loaded != null && asSeries && !isEpisode) {
             val first = parseEpisodes(loaded, baseUrl).firstOrNull()?.let { parseKey(it.key).second }
             if (first != null) {
-                pageUrl = urlFor(baseUrl, first)
+                pageUrl = plainUrl(baseUrl, first)
                 loaded = runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
             }
         }
         DramaBackupLog.step("vip", episodeKey, "halaman ${pageUrl.take(90)} (dasar $baseUrl)")
+        // Pemutar halaman episode ada di satu iframe `#main-player` (server p2p/cast/hydrax di tautan `data-url`). Halaman yang
+        // dimuat loadSeries bisa berupa halaman lain (blokir/redirect), jadi bila tak satu pun ada, varian alamat dicoba lagi.
+        var embeds = VipEmbeds.extract(loaded?.html().orEmpty(), pageUrl)
+        DramaBackupLog.step(
+            "vip", episodeKey,
+            "iframe=${embeds.size} html=${loaded?.html()?.length ?: 0}${if (loaded == null) " · halaman gagal dimuat" else ""}",
+        )
+        if (embeds.isEmpty()) {
+            for (variant in pageVariants(baseUrl, path)) {
+                if (variant == pageUrl) continue
+                val t = tryPage(variant, "$baseUrl/")
+                DramaBackupLog.step(
+                    "vip", episodeKey,
+                    "ulang ${t.url.take(90)} · ${t.status ?: "gagal"} · ${t.html?.length ?: 0} byte ${t.error.orEmpty()}".trim(),
+                )
+                val found = VipEmbeds.extract(t.html ?: continue, t.url)
+                if (found.isNotEmpty()) { pageUrl = t.url; embeds = found; break }
+            }
+        }
         // Halaman episode gagal dimuat (403/Cloudflare/timeout) tidak boleh membuat daftar kosong: halaman itu sendiri tetap
         // dikembalikan sebagai WebView supaya server VIP masih bisa dibuka pengguna.
-        val embeds = loaded?.select("iframe[src], iframe[data-src]")?.mapNotNull { el ->
-            val src = el.attr("src").ifBlank { el.attr("data-src") }.trim()
-            if (src.isEmpty() || src.startsWith("about:", true)) null else fixUrl(pageUrl, src).ifBlank { null }
-        }.orEmpty().distinct()
         val out = ArrayList<VideoStream>()
         val seen = HashSet<String>()
         for (embed in embeds) {
