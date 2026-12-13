@@ -55,8 +55,8 @@ object KomikLibrary {
         grid = p.getString("nk_fav_view", "grid") != "list"
         sort = p.getString("nk_fav_sort", "update") ?: "update"
     }
-    fun setGrid(v: Boolean) { grid = v; Supa.prefs().edit().putString("nk_fav_view", if (v) "grid" else "list").apply() }
-    fun setSort(v: String) { sort = v; Supa.prefs().edit().putString("nk_fav_sort", v).apply() }
+    fun chooseGrid(v: Boolean) { grid = v; Supa.prefs().edit().putString("nk_fav_view", if (v) "grid" else "list").apply() }
+    fun chooseSort(v: String) { sort = v; Supa.prefs().edit().putString("nk_fav_sort", v).apply() }
 
     // ---------- chapter terbaru (cache di HP) ----------
     private fun loadLatest() {

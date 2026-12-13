@@ -209,12 +209,12 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
                         SORTS.forEach { (k, n) ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(n, color = if (k == KomikLibrary.sort) Nn.Gold else Nn.Tx, fontSize = 13.5.sp, fontWeight = if (k == KomikLibrary.sort) FontWeight.Bold else FontWeight.Medium) },
-                                onClick = { KomikLibrary.setSort(k); sortOpen = false },
+                                onClick = { KomikLibrary.chooseSort(k); sortOpen = false },
                             )
                         }
                     }
                 }
-                SqBtn(if (KomikLibrary.grid) "list" else "grid") { KomikLibrary.setGrid(!KomikLibrary.grid) }
+                SqBtn(if (KomikLibrary.grid) "list" else "grid") { KomikLibrary.chooseGrid(!KomikLibrary.grid) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FChip("Semua", filter == ALL) { filter = ALL }
