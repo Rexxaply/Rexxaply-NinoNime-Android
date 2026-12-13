@@ -72,7 +72,13 @@ private val STATUS_NAME = mapOf("" to "Semua", "ongoing" to "Berjalan", "complet
 
 /** Filter Pencarian aktif (bertahan selama aplikasi terbuka). */
 object KomikSearchState {
-    var src by mutableStateOf("komiku")
+    /** Sumber dipakai bersama Beranda Mode Baca: memilih sumber di salah satu layar langsung terbawa ke yang lain. */
+    var src: String
+        get() = KomikHomeState.src
+        set(v) { KomikHomeState.src = v }
+    private var lastSrc = KomikHomeState.src
+    /** Dipanggil layar Cari: bila sumber berubah dari Beranda, genre & draf filter sumber lama dibuang. */
+    fun syncSrc() { if (lastSrc != src) { lastSrc = src; genres.clear(); resetDraft() } }
     var type by mutableStateOf("")
     var status by mutableStateOf("")
     val genres = mutableStateListOf<String>()
@@ -98,6 +104,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
     val grid = C.searchGrid
     val focus = LocalFocusManager.current
     val fr = remember { FocusRequester() }
+    LaunchedEffect(S.src) { S.syncSrc() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
         KomikBrowseState.pendingType?.let { S.type = it; S.draftOn = false; KomikBrowseState.pendingType = null }
         KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() }; KomikBrowseState.pendingSrc = null }

@@ -44,7 +44,17 @@ object KomikWestDirect {
      * GET lewat OkHttp (DoH); bila Cloudflare membalas 403 coba sekali lagi lewat HttpURLConnection bawaan Android: Ninokuu (Capacitor) memakai
      * jalur itu dan lolos, sedangkan sidik TLS OkHttp kadang ditolak Cloudflare.
      */
-    private suspend fun fetch(url: String, headers: Map<String, String>): String =
+    private suspend fun fetch(url: String, extra: Map<String, String>): String {
+        // tiru permintaan Chrome biasa persis seperti Ninokuu (native.js): Referer situs asal + header Accept/Sec-Fetch; tanpa ini Cloudflare membalas 403
+        val u = java.net.URL(url)
+        val headers = mapOf(
+            "Accept" to "application/json, text/plain, */*", "Accept-Language" to "id-ID,id;q=0.9,en;q=0.7", "Referer" to "${u.protocol}://${u.host}/",
+            "Sec-Fetch-Dest" to "empty", "Sec-Fetch-Mode" to "cors", "Sec-Fetch-Site" to "same-origin",
+        ) + extra
+        return fetchRaw(url, headers)
+    }
+
+    private suspend fun fetchRaw(url: String, headers: Map<String, String>): String =
         try { SourceHttp.get(url, headers) }
         catch (e: CancellationException) { throw e }
         catch (e: ApiError) {

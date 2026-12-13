@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.ninonime.app.data.komik.KomikReadMarks
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,32 +97,54 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
     val ordered = if (newest) chapters else chapters.asReversed()
     val shown = if (key.isEmpty()) ordered else ordered.filter { it.ch == key || it.ch.startsWith("$key.") || (key.length > 1 && it.ch.contains(key)) || it.title.contains(key, true) }
     val readSoon = { NnToast.show("Pembaca chapter hadir di tahap berikutnya.") }
+    // tanda baca: hanya chapter yang dibuka (bukan semua di bawahnya); bookmark = terakhir dibaca di akun (sinkron dengan Ninokuu)
+    var lastCh by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(src, id) { lastCh = runCatching { KomikReadMarks.lastChapter(src, id) }.getOrNull() }
+    val readIds = KomikReadMarks.ids(src, id)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var limit by remember(key, newest) { mutableIntStateOf(60) }      // tampil bertahap 60 per gulir agar ratusan chapter tetap ringan
 
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().imePadding()) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.align(Alignment.CenterStart)) { RoundBtn("back", "Kembali", 42.dp, onClick = onBack) }
-            Text("Daftar chapter", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Box(Modifier.align(Alignment.CenterEnd)) { RoundBtn("download", "Unduh chapter", 42.dp, onClick = onDownload) }
+        // bilah atas datar (gaya Ninokuu): ikon tanpa lingkaran, garis pemisah di bawah
+        Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(42.dp).clip(RoundedCornerShape(50)).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(KomikIcons.get("back"), "Kembali", tint = Nn.Tx, modifier = Modifier.size(22.dp)) }
+            Text("Daftar chapter", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(42.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDownload), contentAlignment = Alignment.Center) { Icon(KomikIcons.get("download"), "Unduh chapter", tint = Nn.Tx, modifier = Modifier.size(22.dp)) }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         val x = d
         when {
             err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
             x == null -> KomikLoading()
             else -> {
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                val visible = shown.take(limit)
+                val curIdx = shown.indexOfFirst { it.id == lastCh }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                     item(key = "head") {
-                        Column(Modifier.padding(top = 6.dp, bottom = 10.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(x.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text("${chapters.size} chapter tersedia", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(start = 8.dp))
+                        Column(Modifier.padding(top = 14.dp, bottom = 8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                                Text(x.title, color = Nn.Tx, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("${chapters.size} chapter tersedia", color = Nn.Mu, fontSize = 12.sp, lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.padding(start = 12.dp).width(78.dp))
+                            }
+                            if (lastCh != null && curIdx >= 0) {
+                                val lc = shown[curIdx]
+                                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Terakhir dibuka · Chapter ${lc.ch}", color = Nn.RedT, fontSize = 13.sp)
+                                    Text("Temukan ↓", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { limit = maxOf(limit, curIdx + 12); scope.launch { listState.animateScrollToItem(curIdx + 1) } }.padding(4.dp))
+                                }
                             }
                             Text(
-                                (if (key.isNotEmpty()) "${shown.size} hasil · " else "") + (if (newest) "Urut dari chapter terbaru" else "Urut dari chapter pertama") + if (loadingMore) " · memuat sisanya…" else "",
-                                color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+                                (if (key.isNotEmpty()) "${shown.size} hasil · " else "") + (if (newest) "Urut dari chapter terbaru" else "Urut dari chapter pertama") +
+                                    (if (shown.size > limit) " · menampilkan $limit dari ${shown.size}" else "") + if (loadingMore) " · memuat sisanya…" else "",
+                                color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
                             )
                         }
                     }
-                    items(shown, key = { it.id }) { c -> ListRow(c, KomikTime.isNew(c.at, now), c.ch in saved, KomikTime.ago(c.at, now), readSoon) }
+                    items(visible, key = { it.id }) { c ->
+                        KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now), readSoon)
+                    }
+                    if (shown.size > limit) item(key = "more") { LaunchedEffect(limit) { limit += 60 }; Box(Modifier.fillMaxWidth().height(1.dp)) }
                     if (shown.isEmpty()) item { KomikMessage("Chapter $key tidak ditemukan.") }
                 }
                 // bilah cari + urutan
@@ -141,20 +174,56 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
     }
 }
 
+/** Status tampilan satu chapter. CUR = terakhir dibaca (bookmark), NEW = rilis baru (bintang), READ = pernah dibuka (mata), NONE = belum dibaca. */
+internal enum class ChState { NONE, NEW, READ, CUR }
+
+internal fun chState(c: KomikChapter, now: Long, cur: String?, read: Set<String>): ChState = when {
+    cur != null && c.id == cur -> ChState.CUR
+    KomikTime.isNew(c.at, now) -> ChState.NEW
+    c.id in read -> ChState.READ
+    else -> ChState.NONE
+}
+
+/**
+ * Baris chapter bergaya garis waktu (sama dengan Ninokuu): garis tegak menyambung antar ikon status, garis pemisah tipis antar baris,
+ * badge BARU / TERAKHIR DIBACA, ✓ hijau bila tersimpan di HP. Dipakai di Daftar chapter dan Info komik.
+ */
 @Composable
-private fun ListRow(c: KomikChapter, isNew: Boolean, saved: Boolean, ago: String, onClick: () -> Unit) {
+internal fun KomikChapterRow(c: KomikChapter, st: ChState, saved: Boolean, ago: String, onClick: () -> Unit) {
+    val line = Nn.Line
+    val tl = when (st) { ChState.CUR -> Nn.RedT; ChState.NEW -> Nn.Gold; ChState.READ -> Nn.Ok; else -> Nn.Mu }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .background(if (st == ChState.CUR) Color(0x14E0242B) else Color.Transparent)
+            .drawBehind {
+                val x = 21.dp.toPx()
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                drawLine(line, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), 1.dp.toPx())
+            }
+            .clickable(onClick = onClick).padding(start = 6.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // status baca: lingkaran kosong = belum dibaca (riwayat baca tersambung di Tahap 2); bintang emas = rilis baru
-        if (isNew) Icon(NnIcons.get("star", 2f), null, tint = Nn.Gold, modifier = Modifier.size(16.dp))
-        else Box(Modifier.size(11.dp).clip(RoundedCornerShape(50)).border(1.5.dp, Nn.Mu, RoundedCornerShape(50)))
-        Column(Modifier.weight(1f)) {
-            Text(buildString { append(if (c.ch.isNotEmpty()) "Chapter ${c.ch}" else "Chapter"); if (c.title.isNotEmpty()) append(" · ").append(c.title) }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (ago.isNotEmpty()) Text(ago, color = Nn.Mu, fontSize = 11.sp)
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(50)).background(Nn.Bg), contentAlignment = Alignment.Center) {
+            when (st) {
+                ChState.CUR -> Canvas(Modifier.size(17.dp)) {            // bookmark
+                    val w = size.width; val h = size.height
+                    val p = Path().apply { moveTo(w * .2f, h * .08f); lineTo(w * .8f, h * .08f); lineTo(w * .8f, h * .94f); lineTo(w * .5f, h * .72f); lineTo(w * .2f, h * .94f); close() }
+                    drawPath(p, tl, style = Stroke(2.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+                ChState.NEW -> Icon(NnIcons.get("star", 2f), null, tint = tl, modifier = Modifier.size(17.dp))
+                ChState.READ -> Icon(NnIcons.get("eye", 2f), null, tint = tl, modifier = Modifier.size(17.dp))
+                else -> Box(Modifier.size(13.dp).clip(RoundedCornerShape(50)).border(1.5.dp, tl, RoundedCornerShape(50)))
+            }
         }
-        if (isNew) Text("BARU", color = Nn.Gold, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x26F2B33D)).padding(horizontal = 8.dp, vertical = 3.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                buildString { append(if (c.ch.isNotEmpty()) "Chapter ${c.ch}" else "Chapter"); if (c.title.isNotEmpty()) append(" · ").append(c.title) },
+                color = if (st == ChState.CUR) Nn.RedT else Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (ago.isNotEmpty()) Text(ago, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (st == ChState.NEW) Text("BARU", color = Nn.Gold, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x29F2B33D)).padding(horizontal = 9.dp, vertical = 3.dp))
+        if (st == ChState.CUR) Text("TERAKHIR DIBACA", color = Nn.RedT, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x2EE0242B)).padding(horizontal = 9.dp, vertical = 3.dp))
         if (saved) Icon(NnIcons.get("check", 2.4f), "Tersimpan", tint = Nn.Ok, modifier = Modifier.size(16.dp))
         Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
     }

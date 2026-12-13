@@ -113,6 +113,15 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val chapters = x?.chapters.orEmpty()
     val first = chapters.lastOrNull()      // chapter paling awal (daftar dari server: terbaru di atas)
     val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
+    var lastCh by remember(src, id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(src, id) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
+    val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
+    // pratinjau chapter: bila ada yang terakhir dibaca (mis. 4) tampil dulu, lalu lompat ke 3 chapter terbaru → 4, 20, 21, 22; tanpa riwayat: 5 terbaru
+    val preview = remember(chapters, lastCh) {
+        val newest = chapters.take(3)
+        val cur = chapters.firstOrNull { it.id == lastCh }
+        if (cur != null && newest.none { it.id == cur.id }) listOf(cur) + newest.reversed() else chapters.take(5)
+    }
     // judul muncul di tengah bilah atas setelah kepala (sampul + judul) tergulir lewat
     val pastHead by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 520 } }
     val barBg by animateColorAsState(if (pastHead) Color(0xF20B1018) else Color.Transparent, tween(200), label = "barBg")
@@ -186,7 +195,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                 }
-                items(chapters.take(4), key = { it.id }) { c -> ChapterRow(c, now, saved, readSoon) }
+                items(preview, key = { it.id }) { c -> KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now), readSoon) }
                 if (similar.isNotEmpty()) item(key = "similar") {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -339,28 +348,6 @@ internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit
 private fun FlowChips(tags: List<String>, modifier: Modifier) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tags.forEach { Text(it, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp)) }
-    }
-}
-
-@Composable
-private fun ChapterRow(c: KomikChapter, now: Long, saved: Set<String>, onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val isNew = KomikTime.isNew(c.at, now)
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                buildString { append(if (c.ch.isNotEmpty()) "Chapter ${c.ch}" else "Chapter"); if (c.title.isNotEmpty()) append(" · ").append(c.title) },
-                color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            val ago = KomikTime.ago(c.at, now)
-            if (ago.isNotEmpty()) Text(ago, color = Nn.Mu, fontSize = 11.sp)
-        }
-        if (isNew) Text("BARU", color = Nn.Gold, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x26F2B33D)).padding(horizontal = 8.dp, vertical = 3.dp))
-        if (c.ch in saved) Icon(NnIcons.get("check", 2.4f), "Tersimpan", tint = Nn.Ok, modifier = Modifier.size(16.dp))
-        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
     }
 }
 
