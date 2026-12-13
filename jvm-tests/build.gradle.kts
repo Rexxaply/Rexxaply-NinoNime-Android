@@ -12,7 +12,7 @@ sourceSets.main {
             "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaScore.kt",
             "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
             "source/drama/MovieBoxPlay.kt", "source/drama/SeriesBasePolicy.kt", "source/drama/VipKeys.kt", "source/drama/VipEmbeds.kt",
-            "SubtitleTracks.kt", "AudioTracks.kt", "ServerNames.kt", "config/RemoteUrl.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "source/samehadaku/SameTv.kt", "RealName.kt",
+            "SubtitleTracks.kt", "AudioTracks.kt", "ServerNames.kt", "SeekGesture.kt", "config/RemoteUrl.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "source/samehadaku/SameTv.kt", "RealName.kt",
             "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/kuronime/KuronimeJson.kt", "komik/KomikGate.kt", "komik/KomikModels.kt", "ProfileThemeMath.kt",
         )
     }

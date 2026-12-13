@@ -194,6 +194,15 @@ object PlayerHost {
     var speed by mutableFloatStateOf(1f); private set
     var autoNext by mutableStateOf(true); private set
 
+    /** Tekan-tahan 2x aktif. Kecepatan pilihan pengguna tetap di [speed]; selesai tahan = kembali ke nilai itu (tidak disimpan ke pref). */
+    var holdBoost by mutableStateOf(false); private set
+    fun holdSpeedStart(): Boolean {
+        val e = exo ?: return false
+        if (isEmbed || durMs <= 0 || holdBoost) return false
+        holdBoost = true; e.setPlaybackSpeed(SeekGesture.HOLD_SPEED); return true
+    }
+    fun holdSpeedEnd() { if (!holdBoost) return; holdBoost = false; exo?.setPlaybackSpeed(speed) }
+
     /** Tampilan layar penuh milik halaman embed (WebChromeClient.onShowCustomView); null = tidak ada. */
     var webCustom by mutableStateOf<android.view.View?>(null)
     var webCustomHide: (() -> Unit)? = null
@@ -399,6 +408,7 @@ object PlayerHost {
         sniffFallbackIdx = -1
         promoteTries = 0
         statusText = null
+        holdSpeedEnd()
         posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
@@ -513,6 +523,7 @@ object PlayerHost {
     /** Pilih stream ke-[i] (lembar Server & Resolusi). */
     fun play(i: Int, resume: Boolean = false) {
         sniffFallbackIdx = -1
+        holdSpeedEnd()
         playInternal(i, resume = resume, saveServerPref = true)
     }
 
@@ -777,6 +788,7 @@ object PlayerHost {
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
     fun close() {
+        holdSpeedEnd()
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
@@ -1161,5 +1173,5 @@ object PlayerHost {
 
     /** Aplikasi ke latar tanpa PiP (atau jendela PiP ditutup): jeda & simpan posisi. */
     fun onBackground() { saveProgress(); exo?.pause() }
-    fun release() { saveProgress(); exo?.release(); exo = null }
+    fun release() { holdSpeedEnd(); saveProgress(); exo?.release(); exo = null }
 }

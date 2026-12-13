@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -155,6 +160,12 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
+    // gestur geser-waktu & tahan-2x (hanya Direct yang sudah punya durasi; embed & layar terkunci sudah keluar di atas)
+    val haptic = LocalHapticFeedback.current
+    var seekPrev by remember { mutableStateOf<Pair<Long, Long>?>(null) }      // (posisi tujuan, posisi awal) selama menggeser
+    val used = remember { booleanArrayOf(false) }                              // gestur ini sudah dipakai: lepas jari tidak boleh jadi ketukan
+    val gesturesOn = PlayerHost.durMs > 0 && PlayerHost.error == null
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerHost.holdSpeedEnd() } }
     var flash by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }   // (maju?, penanda unik) untuk umpan balik ketuk-2x
     // layar penuh: geser vertikal separuh kiri = kecerahan, separuh kanan = volume (HUD di sisi yang digeser)
     var hud by remember { mutableStateOf<Pair<Int, Float>?>(null) }   // (-1 kecerahan | 1 volume, nilai 0..1)
@@ -164,13 +175,70 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     Box(
         Modifier.fillMaxSize().pointerInput(shown) {
             detectTapGestures(
-                onTap = { setShown(!shown); poke++ },
+                onTap = { if (used[0]) used[0] = false else { setShown(!shown); poke++ } },
                 onDoubleTap = { o ->
                     val fwd = o.x > size.width / 2f
                     PlayerHost.seekBy(if (fwd) 5_000 else -5_000)
                     flash = fwd to (flash?.second ?: 0) + 1
                 },
             )
+        }.pointerInput(gesturesOn) {
+            if (!gesturesOn) { used[0] = false; return@pointerInput }
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                used[0] = false
+                // fase 1: tunggu sampai bergeser melewati ambang, lepas, atau 350 ms lewat (= tahan)
+                var moved: androidx.compose.ui.input.pointer.PointerInputChange? = null; var ended = false
+                val held = withTimeoutOrNull(SeekGesture.HOLD_MS) {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id }
+                        if (c == null || c.isConsumed || ev.changes.size > 1 || !c.pressed) { ended = true; return@withTimeoutOrNull Unit }
+                        val d = c.position - down.position
+                        if (kotlin.math.abs(d.x) > slop || kotlin.math.abs(d.y) > slop) { moved = c; return@withTimeoutOrNull Unit }
+                    }
+                }
+                if (held == null) {
+                    // TAHAN: 2x selama jari menempel; selesai/batal/komposisi berganti → kecepatan kembali (finally)
+                    if (!PlayerHost.holdSpeedStart()) return@awaitEachGesture
+                    used[0] = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            if (c == null || !c.pressed) break
+                            c.consume()
+                        }
+                    } finally { PlayerHost.holdSpeedEnd() }
+                    return@awaitEachGesture
+                }
+                val first = moved
+                if (ended || first == null) return@awaitEachGesture
+                // GESER: hanya bila dominan horizontal & tidak mulai dari tepi (area gestur kembali sistem)
+                val w = size.width.toFloat()
+                val dx0 = first.position.x - down.position.x; val dy0 = first.position.y - down.position.y
+                if (kotlin.math.abs(dx0) <= kotlin.math.abs(dy0) || SeekGesture.isEdgeStart(down.position.x, w, 24.dp.toPx())) return@awaitEachGesture
+                val start = PlayerHost.posMs; val dur = PlayerHost.durMs
+                var commit = false
+                try {
+                    used[0] = true
+                    var cur = first
+                    while (true) {
+                        if (cur.isConsumed) break                               // gestur lain (mis. geser vertikal) mengambil alih
+                        cur.consume()
+                        seekPrev = SeekGesture.preview(start, cur.position.x - down.position.x, w, dur) to start
+                        val ev = awaitPointerEvent()
+                        cur = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!cur.pressed) { commit = true; break }
+                    }
+                } finally {
+                    val target = seekPrev?.first
+                    seekPrev = null
+                    if (commit && target != null) PlayerHost.seekTo(target)       // satu kali seek, saat jari dilepas
+                }
+            }
         }.pointerInput(full) {
             if (!full) return@pointerInput
             var side = 1; var v = 0f
@@ -238,6 +306,38 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+        // geser-waktu: pil tujuan di atas-tengah + garis progres tipis di dasar video; tanpa membuka kendali
+        seekPrev?.let { (target, start) ->
+            val dur = PlayerHost.durMs
+            Column(Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(SeekGesture.label(target, dur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+                    Text(SeekGesture.deltaLabel(target - start), color = if (target >= start) Nn.Gold else Color(0xFFFFB4B4), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                }
+            }
+            val f = SeekGesture.fraction(target, dur)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp)) {
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(f).height(3.dp).background(Nn.Gold))
+                Row(Modifier.fillMaxWidth().height(10.dp)) {
+                    Spacer(Modifier.weight(f.coerceIn(0.0001f, 1f)))
+                    Box(Modifier.align(Alignment.CenterVertically).size(10.dp).clip(CircleShape).background(Nn.Gold))
+                    Spacer(Modifier.weight((1f - f).coerceAtLeast(0.0001f)))
+                }
+            }
+        }
+        // tahan-2x: badge "2x >>" di atas-tengah selama kecepatan dinaikkan
+        if (PlayerHost.holdBoost) Row(
+            Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp).clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("2x", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            repeat(2) { Icon(NnIcons.get("chev", 2.6f), null, tint = Color.White, modifier = Modifier.size(16.dp)) }
         }
         // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
         flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
