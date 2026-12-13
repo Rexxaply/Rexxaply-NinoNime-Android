@@ -364,15 +364,26 @@ private fun pageCookie(url: String): String? =
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
-    val origin = remember(s.url) { Uri.parse(s.url) }
     val ua = s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
     val extra = remember(s) { s.headers.filterKeys { !it.equals("User-Agent", true) } }
     val activeStreamUrl = remember { AtomicReference(s.url) }
-    val activeOrigin = remember { AtomicReference(origin) }
+    val activeOrigin = remember { AtomicReference(Uri.parse(s.url)) }
     val activeUa = remember { AtomicReference(ua) }
     val activeReferer = remember { AtomicReference(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value) }
     val promotedUrl = remember { AtomicReference<String?>(null) }
-    val pageFailed = remember(s.url) { AtomicBoolean(false) }
+    // Satu penanda per WebView (bukan per URL): WebView dipakai ulang saat pengguna berpindah server, jadi penanda harus
+    // direset bersama URL-nya — kalau tidak, galat halaman lama menutupi halaman baru dan semua callback berikutnya mati.
+    val pageFailed = remember { AtomicBoolean(false) }
+
+    /** Semua keadaan mengikuti stream yang BENAR-BENAR tampil (dipakai juga saat WebView dipakai ulang untuk server lain). */
+    fun adopt(stream: VideoStream) {
+        val changed = activeStreamUrl.get() != stream.url
+        activeStreamUrl.set(stream.url)
+        activeOrigin.set(Uri.parse(stream.url))
+        activeUa.set(stream.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
+        activeReferer.set(stream.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value)
+        if (changed) { promotedUrl.set(null); pageFailed.set(false) }
+    }
 
     /**
      * Satu jalur promosi ke ExoPlayer: hanya berlaku untuk halaman yang masih tampil, dan URL yang sama tidak dipromosikan
@@ -468,9 +479,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
         w.loadUrl(url, extra)
     }
 
-    activeOrigin.set(origin)
-    activeUa.set(ua)
-    activeReferer.set(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value)
+    adopt(s)
 
     AndroidView(
         modifier = modifier,
@@ -509,22 +518,28 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         super.onPageFinished(view, url)
+                        val cur = activeStreamUrl.get()
+                        if (url != cur) return          // halaman lama yang telat selesai tidak boleh menandai server baru
                         view.evaluateJavascript(EmbedGuard.COSMETIC_AND_SCROLL_JS, null)
-                        if (!pageFailed.get()) PlayerHost.embedLoaded(s.url)      // halaman terbuka tanpa galat → server ini boleh jadi bawaan
+                        if (!pageFailed.get()) PlayerHost.embedLoaded(cur)      // halaman terbuka tanpa galat → server ini boleh jadi bawaan
                     }
 
                     // halaman utama embed gagal (HTTP 4xx/5xx atau galat jaringan) → pindah otomatis ke server berikutnya, bukan layar hitam bergaris 404
                     override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, errorResponse: WebResourceResponse) {
                         super.onReceivedHttpError(view, req, errorResponse)
-                        if (req.isForMainFrame && errorResponse.statusCode >= 400 && pageFailed.compareAndSet(false, true)) {
-                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka (HTTP ${errorResponse.statusCode}).")
+                        val cur = activeStreamUrl.get()
+                        if (req.isForMainFrame && req.url.toString() == cur && errorResponse.statusCode >= 400 && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(cur, "Server ini tidak bisa dibuka (HTTP ${errorResponse.statusCode}).")
                         }
                     }
 
                     override fun onReceivedError(view: WebView, req: WebResourceRequest, error: android.webkit.WebResourceError) {
                         super.onReceivedError(view, req, error)
-                        if (req.isForMainFrame && pageFailed.compareAndSet(false, true)) {
-                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka.")
+                        val cur = activeStreamUrl.get()
+                        // `cur` dibandingkan, bukan URL closure: permintaan halaman lama yang dibatalkan (ERROR_UNKNOWN) sering
+                        // dilaporkan sebagai galat bingkai utama dan dulu langsung membuang server yang baru dipilih.
+                        if (req.isForMainFrame && req.url.toString() == cur && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(cur, "Server ini tidak bisa dibuka (kode ${error.errorCode}).")
                         }
                     }
 
@@ -590,17 +605,15 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
                 }
                 tag = s.url
-                activeStreamUrl.set(s.url)
-                promotedUrl.set(null)
+                adopt(s)
                 openPage(this, s.url)
             }
         },
         update = { w ->
             if (w.tag != s.url) {
                 w.tag = s.url
-                activeStreamUrl.set(s.url)
-                promotedUrl.set(null)
-                w.settings.userAgentString = ua
+                adopt(s)
+                w.settings.userAgentString = activeUa.get()
                 openPage(w, s.url)
             }
         },

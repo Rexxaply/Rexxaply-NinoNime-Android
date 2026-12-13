@@ -443,7 +443,7 @@ private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null
 }
 
 /** Satu server (nama + jenis Direct/WEB) beserta indeks stream-nya di [PlayerHost.streams], resolusi tertinggi dulu. */
-internal data class ServerGroup(val name: String, val web: Boolean, val indices: List<Int>)
+internal data class ServerGroup(val name: String, val web: Boolean, val indices: List<Int>, val failed: Boolean = false)
 
 private val DUP_SUFFIX = Regex("""\s+#\d+$""")
 private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
@@ -453,13 +453,19 @@ private fun resNum(q: String): Int = RES_NUM.find(q)?.groupValues?.get(1)?.toInt
 internal fun serverGroups(): List<ServerGroup> {
     val st = PlayerHost.streams
     val map = LinkedHashMap<String, MutableList<Int>>()
-    listedServers(st.map { it.isEmbed }, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, PlayerHost.hiddenWeb).forEach { i ->
+    listedServers(
+        st.map { it.isEmbed }, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, PlayerHost.hiddenWeb,
+        PlayerHost.pairedWebIndices(),
+    ).forEach { i ->
         val s = st[i]
         map.getOrPut(s.serverName.replace(DUP_SUFFIX, "") + "|" + s.isEmbed) { mutableListOf() }.add(i)
     }
     return map.values.map { v ->
         val s = st[v[0]]
-        ServerGroup(serverDisplayName(s.serverName.replace(DUP_SUFFIX, "")), s.isEmbed, v.sortedByDescending { resNum(st[it].quality) })
+        ServerGroup(
+            serverDisplayName(s.serverName.replace(DUP_SUFFIX, "")), s.isEmbed, v.sortedByDescending { resNum(st[it].quality) },
+            failed = v.all { it in PlayerHost.failed },
+        )
     }
 }
 
@@ -495,7 +501,8 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
                 val st = PlayerHost.streams[i]
                 if (st.variants.size > 1) st.variants.map { it.quality } else listOf(st.quality)
             }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
-            Option(g.name, sub.ifEmpty { null }, g == cg, if (g.web) "WEB" else "Direct") { if (g != cg) switchServer(g); onDismiss() }
+            val note = if (g.failed) "Gagal dimuat · ketuk untuk coba lagi" else sub.ifEmpty { null }
+            Option(g.name, note, g == cg, if (g.web) "WEB" else "Direct") { if (g != cg) switchServer(g); onDismiss() }
         }
     }
 }

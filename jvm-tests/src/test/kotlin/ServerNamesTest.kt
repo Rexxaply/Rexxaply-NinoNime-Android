@@ -35,6 +35,18 @@ class ServerNamesTest {
         assertEquals(listOf(0, 1, 3), listedServers(web, ContentCategory.ANIME, 3, emptySet(), emptySet()))
     }
 
+    // WEB tanpa pasangan Direct = satu-satunya jalan ke server itu: tetap tampil walau pernah gagal (cukup ditandai di lembar).
+    @Test fun webTanpaPasanganTetapTampilWalauGagal() {
+        assertEquals(listOf(0, 1), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, setOf(1), emptySet()))
+        assertEquals(listOf(1), listedServers(listOf(false, true), ContentCategory.ANIME, 0, setOf(0, 1), emptySet()))
+    }
+
+    // WEB yang punya pasangan Direct tetap disembunyikan setelah gagal: Direct pasangannya sudah mewakilinya.
+    @Test fun webBerpasanganDisembunyikanSetelahGagal() {
+        assertEquals(listOf(0), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, setOf(1), emptySet(), setOf(1)))
+        assertEquals(listOf(0), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, emptySet(), setOf(1), setOf(1)))
+    }
+
     @Test fun savedWebChoiceIgnoredWhenDirectExists() {
         val names = listOf("Filedon", "PixelDrain", "Mega", "Filedon Web")
         assertEquals(1, startServer(names, web, ContentCategory.ANIME, "PixelDrain"))

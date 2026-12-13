@@ -19,9 +19,17 @@ fun hidesWebServers(category: ContentCategory?): Boolean = category == ContentCa
 /**
  * Indeks stream yang tampil di lembar Server. [web] = status embed tiap stream. Server WEB tetap ada di daftar stream sebagai
  * cadangan otomatis; ia baru ditampilkan bila tak ada satu pun Direct yang hidup, atau sedang diputar.
+ *
+ * [paired] = indeks WEB yang punya pasangan Direct (Direct membawa `pairUrl` = URL-nya). WEB **tanpa** pasangan adalah
+ * satu-satunya jalan ke server itu, jadi ia tetap ditampilkan walau sudah pernah gagal — cukup ditandai di lembar — daripada
+ * hilang diam-diam setelah sekali galat (mis. "NinoNime VIP Web" yang hanya memberi iframe).
  */
-fun listedServers(web: List<Boolean>, category: ContentCategory?, current: Int, failed: Set<Int>, hiddenWeb: Set<Int>): List<Int> {
-    val alive = web.indices.filter { it !in failed && (it !in hiddenWeb || it == current) }
+fun listedServers(
+    web: List<Boolean>, category: ContentCategory?, current: Int, failed: Set<Int>, hiddenWeb: Set<Int>,
+    paired: Set<Int> = emptySet(),
+): List<Int> {
+    val loneFailed = failed.filter { web.getOrNull(it) == true && it !in paired }.toSet()
+    val alive = web.indices.filter { (it !in failed || it in loneFailed) && (it !in hiddenWeb || it == current) }
     if (!hidesWebServers(category) || alive.none { !web[it] }) return alive
     return alive.filter { !web[it] || it == current }
 }

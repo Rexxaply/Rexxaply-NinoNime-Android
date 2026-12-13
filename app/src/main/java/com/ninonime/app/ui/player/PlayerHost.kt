@@ -500,6 +500,7 @@ object PlayerHost {
     private fun playInternal(i: Int, resume: Boolean, saveServerPref: Boolean) {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
+        if (i in failed) failed = failed - i      // dipilih ulang dari lembar: server yang pernah gagal boleh dicoba lagi
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
         variantIndex = startVariant(s)      // default = URL stream itu sendiri (mis. Abyss 720p), bukan selalu yang tertinggi
@@ -646,6 +647,15 @@ object PlayerHost {
         val u = streams.getOrNull(i)?.takeIf { !it.isEmbed }?.pairUrl?.takeIf { it.isNotEmpty() } ?: return emptyList()
         return streams.indices.filter { streams[it].isEmbed && streams[it].url == u }
     }
+
+    /** Indeks WEB yang punya pasangan Direct (ada Direct dengan `pairUrl` = URL-nya). Dipakai [listedServers]. */
+    internal fun pairedWebIndices(): Set<Int> {
+        val l = streams
+        return l.indices.filter { l[it].isEmbed }.filterTo(HashSet()) { w ->
+            l.any { !it.isEmbed && it.pairUrl == l[w].url }
+        }
+    }
+
     private fun hidePairedWeb() { val l = pairedWebIdx(current); if (l.isNotEmpty()) hiddenWeb = hiddenWeb + l }
     private fun showPairedWeb(i: Int) { val l = pairedWebIdx(i); if (l.isNotEmpty()) hiddenWeb = hiddenWeb - l.toSet() }
 
@@ -724,6 +734,8 @@ object PlayerHost {
     /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
     private fun failover(msg: String) {
         if (revertAudio()) return      // audio pilihan gagal dimuat: kembali ke audio sebelumnya, server tidak dianggap mati
+        // Alasan tiap perpindahan dicatat ke logcat `NinoBackup` supaya jelas server mana yang gagal dan kenapa.
+        com.ninonime.app.data.source.drama.DramaBackupLog.step("pemutar", stream?.serverName.orEmpty(), msg)
         pendingPref = null
         endEmbedLoading()
         timeoutJob?.cancel()
