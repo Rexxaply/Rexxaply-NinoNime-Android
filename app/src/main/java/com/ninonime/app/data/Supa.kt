@@ -105,12 +105,13 @@ object Supa {
     private fun isDown(c: Int) = c == 502 || c == 503 || c == 504 || (c in 520..530)
 
     /** Satu permintaan mentah ke server yang sedang aktif. null = tidak tersambung. */
-    private fun raw(method: String, path: String, body: JsonElement?, token: String?): Pair<Int, String>? {
+    private fun raw(method: String, path: String, body: JsonElement?, token: String?, prefer: String? = null): Pair<Int, String>? {
         val rb = Request.Builder().url(BASE + path).header("apikey", KEY)
         // kunci publishable (sb_…) bukan JWT: cukup di header apikey; Authorization hanya untuk token login
         if (token != null) rb.header("Authorization", "Bearer $token")
+        if (prefer != null) rb.header("Prefer", prefer)
         val payload = (body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON_MT)
-        when (method) { "GET" -> rb.get(); "PUT" -> rb.put(payload); "PATCH" -> rb.patch(payload); else -> rb.post(payload) }
+        when (method) { "GET" -> rb.get(); "PUT" -> rb.put(payload); "PATCH" -> rb.patch(payload); "DELETE" -> rb.delete(payload); else -> rb.post(payload) }
         return try { http.newCall(rb.build()).execute().use { it.code to it.body?.string().orEmpty() } } catch (e: IOException) { null }
     }
 
@@ -185,12 +186,12 @@ object Supa {
      * Satu pintu semua permintaan. auth = pakai token login (diperbarui otomatis); token = token eksplisit (jangan dialihkan ke server lain);
      * failover = boleh pindah ke server cadangan bila server utama mati.
      */
-    private suspend fun call(method: String, path: String, body: JsonElement?, auth: Boolean = false, token: String? = null, failover: Boolean = true): JsonElement? = withContext(Dispatchers.IO) {
+    private suspend fun call(method: String, path: String, body: JsonElement?, auth: Boolean = false, token: String? = null, failover: Boolean = true, prefer: String? = null): JsonElement? = withContext(Dispatchers.IO) {
         var reauth = false; var moved = false
         var res: Pair<Int, String>? = null
         for (i in 0 until 3) {
             val t = token ?: if (auth) accessToken() else null
-            res = raw(method, path, body, t)
+            res = raw(method, path, body, t, prefer)
             val (code, text) = res ?: (0 to "")
             // token ditolak (milik server lain / rusak): perbarui; refresh token juga ditolak → sesi dihapus, ulangi tanpa login
             if (res != null && code == 401 && auth && t != null && !reauth && badToken(text)) { reauth = true; forceRefresh = true; accessToken(); continue }
@@ -270,6 +271,15 @@ object Supa {
         call("POST", "/rest/v1/rpc/$fn", args, auth = true)
     /** Ubah baris lewat REST (PATCH), misalnya profiles?id=eq.<uid>. */
     suspend fun patch(path: String, body: JsonObject) { call("PATCH", "/rest/v1/$path", body, auth = true) }
+    /** Tambah baris, atau ubah bila kunci [onConflict] sudah ada (POST + merge-duplicates). Hanya kolom di [body] yang berubah. */
+    suspend fun upsert(table: String, body: JsonElement, onConflict: String) {
+        call("POST", "/rest/v1/$table?on_conflict=$onConflict", body, auth = true, prefer = "resolution=merge-duplicates,return=minimal")
+    }
+    /** Hapus baris lewat REST (DELETE). [path] WAJIB berisi saringan (mis. library?source=eq.x&comic_id=eq.y); tanpa saringan ditolak. */
+    suspend fun delete(path: String) {
+        require(path.contains('?') && path.substringAfter('?').contains('=')) { "DELETE tanpa saringan ditolak" }
+        call("DELETE", "/rest/v1/$path", null, auth = true, prefer = "return=minimal")
+    }
 
     /** Unggah berkas ke Storage atas nama pengguna (folder pertama jalur harus id-nya sendiri, diatur server). */
     suspend fun storagePut(bucket: String, path: String, bytes: ByteArray, mime: String) = withContext(Dispatchers.IO) {

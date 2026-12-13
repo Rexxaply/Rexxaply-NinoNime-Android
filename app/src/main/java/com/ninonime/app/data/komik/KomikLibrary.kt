@@ -126,7 +126,11 @@ object KomikLibrary {
         if (loading || (!force && !stale())) return
         loading = true; error = null
         try {
-            val l = Supa.rest("library?select=source,comic_id,title,cover,notify,shelf,added_at&order=added_at.desc,comic_id.asc&limit=1000") as? JsonArray
+            val l = try {
+                Supa.rest("library?select=source,comic_id,title,cover,notify,shelf,added_at&order=added_at.desc,comic_id.asc&limit=1000") as? JsonArray
+            } catch (e: Exception) {
+                if (e.message?.contains("shelf", true) == true) Supa.rest("library?select=source,comic_id,title,cover,notify,added_at&order=added_at.desc,comic_id.asc&limit=1000") as? JsonArray else throw e
+            }
             val h = Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=300") as? JsonArray
             val ll = l.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
                 val id = o["comic_id"].str(); if (id.isEmpty()) null
@@ -153,6 +157,81 @@ object KomikLibrary {
             Supa.patch("library?source=eq.${java.net.URLEncoder.encode(src, "UTF-8")}&comic_id=eq.${java.net.URLEncoder.encode(id, "UTF-8")}",
                 JsonObject(mapOf("notify" to JsonPrimitive(on))))
         } catch (e: Exception) { lib[i] = old; throw e }
+    }
+
+    // ---------- tulis ke akun (optimis: tampilan langsung berubah, dikembalikan bila server menolak) ----------
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    private fun rowFilter(src: String, id: String) = "source=eq.${enc(src)}&comic_id=eq.${enc(id)}"
+    fun isFav(src: String, id: String) = lib.any { it.src == src && it.id == id }
+    fun libItem(src: String, id: String) = lib.firstOrNull { it.src == src && it.id == id }
+
+    /** Simpan ke Koleksi (tombol hati). Komik yang sudah ada dibiarkan (lonceng & rak tidak tertimpa). */
+    suspend fun add(src: String, id: String, title: String, cover: String) {
+        if (Supa.session == null) throw IllegalStateException("Masuk dulu agar Koleksi tersimpan di akunmu.")
+        if (isFav(src, id)) return
+        val item = KomikLibItem(src, id, title.take(300), cover, false, "", java.time.Instant.now().toString())
+        lib.add(0, item)
+        try {
+            Supa.upsert("library", buildJsonObject {
+                put("source", src); put("comic_id", id); put("title", title.take(300))
+                if (cover.isNotEmpty() && cover.length <= 1000) put("cover", cover)
+            }, "user_id,source,comic_id")
+        } catch (e: Exception) { lib.remove(item); throw e }
+    }
+
+    /** Hapus dari Koleksi (satu atau banyak). Yang gagal dikembalikan, lalu galat pertama dilempar. */
+    suspend fun remove(keys: Collection<Pair<String, String>>) {
+        var fail: Exception? = null
+        for ((s, i) in keys) {
+            val old = libItem(s, i) ?: continue
+            val at = lib.indexOf(old)
+            lib.remove(old)
+            try { Supa.delete("library?${rowFilter(s, i)}") } catch (e: Exception) { lib.add(at.coerceIn(0, lib.size), old); if (fail == null) fail = e }
+        }
+        fail?.let { throw it }
+    }
+
+    /** Pindahkan ke rak [shelf] (null = tanpa rak). Nama rak maks. 30 huruf, satu komik di satu rak. */
+    suspend fun setShelf(keys: Collection<Pair<String, String>>, shelf: String?) {
+        val v = shelf?.trim()?.replace(Regex("\\s+"), " ")?.take(30)?.ifEmpty { null }
+        var fail: Exception? = null
+        for ((s, i) in keys) {
+            val idx = lib.indexOfFirst { it.src == s && it.id == i }
+            if (idx < 0) continue
+            val old = lib[idx]
+            lib[idx] = old.copy(shelf = v.orEmpty())
+            try { Supa.patch("library?${rowFilter(s, i)}", JsonObject(mapOf("shelf" to (if (v == null) kotlinx.serialization.json.JsonNull else JsonPrimitive(v))))) }
+            catch (e: Exception) { lib[lib.indexOfFirst { it.src == s && it.id == i }.coerceAtLeast(0)] = old; if (fail == null) fail = e }
+        }
+        fail?.let { throw it }
+    }
+
+    /** Ganti nama rak untuk semua komik di dalamnya; [to] null = hapus rak (komiknya tetap di Koleksi). */
+    suspend fun renameShelf(from: String, to: String?) {
+        val v = to?.trim()?.replace(Regex("\\s+"), " ")?.take(30)?.ifEmpty { null }
+        val before = lib.toList()
+        for (i in lib.indices) if (lib[i].shelf == from) lib[i] = lib[i].copy(shelf = v.orEmpty())
+        try { Supa.patch("library?shelf=eq.${enc(from)}", JsonObject(mapOf("shelf" to (if (v == null) kotlinx.serialization.json.JsonNull else JsonPrimitive(v))))) }
+        catch (e: Exception) { lib.clear(); lib.addAll(before); throw e }
+    }
+
+    /** Hapus riwayat baca (satu atau banyak). */
+    suspend fun removeHist(keys: Collection<Pair<String, String>>) {
+        var fail: Exception? = null
+        for ((s, i) in keys) {
+            val old = hist.firstOrNull { it.src == s && it.id == i } ?: continue
+            val at = hist.indexOf(old)
+            hist.remove(old)
+            try { Supa.delete("history?${rowFilter(s, i)}") } catch (e: Exception) { hist.add(at.coerceIn(0, hist.size), old); if (fail == null) fail = e }
+        }
+        fail?.let { throw it }
+    }
+
+    /** Kosongkan seluruh riwayat akun (milik sendiri; sumber tidak pernah bernama "__"). */
+    suspend fun clearHist() {
+        val before = hist.toList()
+        hist.clear()
+        try { Supa.delete("history?source=neq.__") } catch (e: Exception) { hist.addAll(before); throw e }
     }
 
     fun clear() { lib.clear(); hist.clear(); latest.clear(); latestLoaded = false; loaded = false; error = null; at = 0L }

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.komik.KOMIK_SOURCES
+import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikChapter
 import com.ninonime.app.data.komik.KomikDetail
@@ -89,8 +90,12 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     var err by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var fav by rememberSaveable { mutableStateOf(false) }
-    var bell by rememberSaveable { mutableStateOf(false) }
+    // Favorit & lonceng = baris Koleksi di akun (sama dengan web Ninokuu); dimuat sekali, lalu mengikuti KomikLibrary
+    val favScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) { KomikLibrary.refresh() }
+    val libRow = KomikLibrary.lib.firstOrNull { it.src == src && it.id == id }
+    val fav = libRow != null
+    val bell = libRow?.notify == true
     var like by rememberSaveable { mutableStateOf(false) }
     var similar by remember { mutableStateOf<List<KomikItem>>(emptyList()) }
     var similarByGenre by remember { mutableStateOf(false) }
@@ -179,8 +184,21 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Text("  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
-                            RoundBtn("heart", "Favorit", 48.dp, on = fav) { fav = !fav; NnToast.show(if (fav) "Ditambahkan ke Favorit" else "Dihapus dari Favorit") }
-                            RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell) { bell = !bell; NnToast.show(if (bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
+                            RoundBtn("heart", "Favorit", 48.dp, on = fav) {
+                                if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
+                                favScope.launch {
+                                    if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                                    else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess { NnToast.show("Ditambahkan ke Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                                }
+                            }
+                            RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell) {
+                                if (!fav) { NnToast.show("Simpan ke Favorit dulu untuk menyalakan notifikasi."); return@RoundBtn }
+                                favScope.launch {
+                                    runCatching { KomikLibrary.setNotify(src, id, !bell) }
+                                        .onSuccess { NnToast.show(if (!bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
+                                        .onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                                }
+                            }
                             RoundBtn("like", "Suka seri ini", 48.dp, on = like) { like = !like }
                         }
                         Row(

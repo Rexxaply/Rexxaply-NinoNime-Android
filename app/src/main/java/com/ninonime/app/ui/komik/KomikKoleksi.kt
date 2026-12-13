@@ -2,7 +2,9 @@ package com.ninonime.app.ui.komik
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,6 +64,7 @@ import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikLibItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikTime
+import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -154,6 +159,64 @@ private fun isFresh(l: com.ninonime.app.data.komik.KomikLatest?): Boolean {
 
 private fun typeLabel(t: String) = typeName(t)
 
+private fun keyOf(src: String, id: String) = "$src|$id"
+private fun pairOf(k: String) = k.substringBefore('|') to k.substringAfter('|')
+
+/** Dialog bergaya aplikasi: judul, isi bebas, tombol Batal + aksi. */
+@Composable
+private fun NkDialog(title: String, confirm: String, danger: Boolean = false, enabled: Boolean = true, onDismiss: () -> Unit, onConfirm: () -> Unit, body: @Composable () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Nn.S1, shape = RoundedCornerShape(20.dp),
+        title = { Text(title, color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold) },
+        text = body,
+        confirmButton = { Text(confirm, color = if (!enabled) Nn.Mu else if (danger) Nn.RedT else Nn.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onConfirm).padding(horizontal = 12.dp, vertical = 8.dp)) },
+        dismissButton = { Text("Batal", color = Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onDismiss).padding(horizontal = 12.dp, vertical = 8.dp)) },
+    )
+}
+
+@Composable
+private fun DlgText(t: String) { Text(t, color = Nn.Soft, fontSize = 13.5.sp, lineHeight = 19.sp) }
+
+/** Kolom ketik nama rak (maks. 30 huruf). */
+@Composable
+private fun NameField(value: String, hint: String, onChange: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        if (value.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 14.sp)
+        BasicTextField(value, { if (it.length <= 30) onChange(it) }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = SolidColor(Nn.Red), modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Bilah aksi saat memilih banyak (tekan lama): batal, jumlah, lalu aksi. */
+@Composable
+private fun SelectBar(n: Int, onCancel: () -> Unit, actions: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(start = 4.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, null, onClick = onCancel), contentAlignment = Alignment.Center) {
+            Icon(NnIcons.get("x", 2f), null, tint = Nn.Tx, modifier = Modifier.size(18.dp))
+        }
+        Text("$n dipilih", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        actions()
+    }
+}
+
+@Composable
+private fun BarAct(icon: String, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.height(36.dp).clip(CircleShape).background(if (danger) Color(0x33E5484D) else Nn.S2).clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon == "folder") Icon(KomikIcons.get("folder"), null, tint = if (danger) Nn.RedT else Nn.Tx, modifier = Modifier.size(14.dp))
+        else Icon(NnIcons.get(icon, 2f), null, tint = if (danger) Nn.RedT else Nn.Tx, modifier = Modifier.size(14.dp))
+        Text(label, color = if (danger) Nn.RedT else Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+private fun fail(e: Throwable) = NnToast.show(e.message ?: "Gagal. Coba lagi.")
+
 // ============================================================ Koleksi
 
 @Composable
@@ -163,15 +226,26 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
     LaunchedEffect(all.size) { KomikLibrary.refreshLatest() }
     if (all.isEmpty()) { Hint("heart", "Koleksi masih kosong", "Ketuk ikon hati di halaman komik untuk menyimpannya di sini."); return }
 
+    val sc = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var sortOpen by remember { mutableStateOf(false) }
+    var sel by remember { mutableStateOf(setOf<String>()) }
+    var moveDlg by remember { mutableStateOf(false) }
+    var newShelf by remember { mutableStateOf("") }
+    var delDlg by remember { mutableStateOf(false) }
+    var renameDlg by remember { mutableStateOf(false) }
+    var renameTo by remember { mutableStateOf("") }
+    var shelfDelDlg by remember { mutableStateOf(false) }
+    val selecting = sel.isNotEmpty()
+    BackHandler(selecting) { sel = emptySet() }
     val latest = KomikLibrary.latest
     val hist = KomikLibrary.hist
-    fun key(m: KomikLibItem) = KomikLibrary.key(m.src, m.id)
+    fun key(m: KomikLibItem) = keyOf(m.src, m.id)
     val readOf = { m: KomikLibItem -> hist.firstOrNull { it.src == m.src && it.id == m.id } }
     val shelves = all.map { it.shelf }.filter { it.isNotBlank() }.distinct().sorted()
     if (filter.startsWith("r:") && filter.removePrefix("r:") !in shelves) filter = ALL
+    val shelfOn = if (filter.startsWith("r:")) filter.removePrefix("r:") else ""
 
     val tsOf = { s: String? -> s?.let { KomikTime.epochMs(it) } ?: 0L }
     val byTitle = Comparator<KomikLibItem> { a, b -> a.title.compareTo(b.title, ignoreCase = true) }
@@ -190,18 +264,22 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
             when {
                 filter == ALL -> true
                 filter == NEW -> isFresh(latest[key(m)])
-                filter.startsWith("r:") -> m.shelf == filter.removePrefix("r:")
+                filter.startsWith("r:") -> m.shelf == shelfOn
                 else -> latest[key(m)]?.type.equals(filter, ignoreCase = true)
             }
     }
     val sortName = SORTS.firstOrNull { it.first == KomikLibrary.sort }?.second ?: SORTS[0].second
     val gridState = remember { LazyGridState() }
     val listState = remember { LazyListState() }
+    fun toggle(m: KomikLibItem) { val k = key(m); sel = if (k in sel) sel - k else sel + k }
 
     @Composable
     fun Head() {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selecting) SelectBar(sel.size, { sel = emptySet() }) {
+                BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
+                BarAct("trash", "Hapus", danger = true) { delDlg = true }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SearchBox(q, "Cari di koleksimu", Modifier.weight(1f)) { q = it }
                 Box {
                     SqBtn("sort") { sortOpen = true }
@@ -222,7 +300,11 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
                 shelves.forEach { s -> FChip(s, filter == "r:$s", folder = true) { filter = "r:$s" } }
                 listOf("manga" to "Manga", "manhwa" to "Manhwa", "manhua" to "Manhua").forEach { (k, n) -> FChip(n, filter == k) { filter = k } }
             }
-            Text("${shown.size} dari ${all.size} judul · $sortName · tersinkron", color = Nn.Mu, fontSize = 12.sp)
+            if (shelfOn.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(buildAnnotatedString { append("Rak "); withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.Bold)) { append(shelfOn) }; append(" · ${shown.size} judul") }, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text("Ubah nama", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { renameTo = shelfOn; renameDlg = true })
+                Text("Hapus rak", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { shelfDelDlg = true })
+            } else Text("${shown.size} dari ${all.size} judul · $sortName · tersinkron", color = Nn.Mu, fontSize = 12.sp)
         }
     }
 
@@ -233,15 +315,56 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Empty() }
-            items(shown, key = { it.src + "|" + it.id }) { m -> LibCard(m, latest[key(m)], readOf(m), onOpen) }
+            items(shown, key = { it.src + "|" + it.id }) { m -> LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
             if (shown.isEmpty()) item(key = "empty") { Empty() }
-            items(shown, key = { it.src + "|" + it.id }) { m -> LibRow(m, latest[key(m)], readOf(m), onOpen) }
+            items(shown, key = { it.src + "|" + it.id }) { m -> LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } }
         }
     }
+
+    if (moveDlg) {
+        val trimmed = newShelf.trim()
+        NkDialog("Pindahkan ke rak", if (trimmed.isEmpty()) "Pilih rak" else "Buat & pindah", enabled = trimmed.isNotEmpty(), onDismiss = { moveDlg = false },
+            onConfirm = {
+                val keys = sel.map { pairOf(it) }; moveDlg = false; sel = emptySet()
+                sc.launch { runCatching { KomikLibrary.setShelf(keys, trimmed) }.onSuccess { NnToast.show("Dipindah ke rak $trimmed") }.onFailure(::fail) }
+            }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shelves.forEach { s ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).clickable {
+                        val keys = sel.map { pairOf(it) }; moveDlg = false; sel = emptySet()
+                        sc.launch { runCatching { KomikLibrary.setShelf(keys, s) }.onSuccess { NnToast.show("Dipindah ke rak $s") }.onFailure(::fail) }
+                    }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(KomikIcons.get("folder"), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
+                        Text(s, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+                if (sel.any { key -> all.firstOrNull { keyOf(it.src, it.id) == key }?.shelf?.isNotBlank() == true }) {
+                    Text("Keluarkan dari rak", color = Nn.RedT, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        val keys = sel.map { pairOf(it) }; moveDlg = false; sel = emptySet()
+                        sc.launch { runCatching { KomikLibrary.setShelf(keys, null) }.onSuccess { NnToast.show("Dikeluarkan dari rak") }.onFailure(::fail) }
+                    }.padding(vertical = 8.dp))
+                }
+                Text("Rak baru", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                NameField(newShelf, "Nama rak (maks. 30 huruf)") { newShelf = it }
+            }
+        }
+    }
+    if (delDlg) NkDialog("Hapus dari Koleksi?", "Hapus", danger = true, onDismiss = { delDlg = false }, onConfirm = {
+        val keys = sel.map { pairOf(it) }; delDlg = false; sel = emptySet()
+        sc.launch { runCatching { KomikLibrary.remove(keys) }.onSuccess { NnToast.show("${keys.size} komik dihapus dari Koleksi") }.onFailure(::fail) }
+    }) { DlgText("${sel.size} komik akan dihapus dari Koleksi (juga di web Ninokuu). Riwayat bacamu tidak ikut terhapus.") }
+    if (renameDlg) NkDialog("Ubah nama rak", "Simpan", enabled = renameTo.trim().isNotEmpty(), onDismiss = { renameDlg = false }, onConfirm = {
+        val from = shelfOn; val to = renameTo.trim(); renameDlg = false
+        sc.launch { runCatching { KomikLibrary.renameShelf(from, to) }.onSuccess { filter = "r:" + to.take(30) }.onFailure(::fail) }
+    }) { NameField(renameTo, "Nama rak") { renameTo = it } }
+    if (shelfDelDlg) NkDialog("Hapus rak \"$shelfOn\"?", "Hapus rak", danger = true, onDismiss = { shelfDelDlg = false }, onConfirm = {
+        val from = shelfOn; shelfDelDlg = false
+        sc.launch { runCatching { KomikLibrary.renameShelf(from, null) }.onSuccess { filter = ALL; NnToast.show("Rak dihapus, komiknya tetap di Koleksi") }.onFailure(::fail) }
+    }) { DlgText("Komik di dalam rak ini tetap ada di Koleksi, hanya tidak lagi dikelompokkan.") }
 }
 
 @Composable
@@ -252,12 +375,22 @@ private fun Empty() {
     }
 }
 
-/** Kartu grid web (.grid-card): lencana "Terbaru N" + "Dibaca N" kiri bawah, NEW UPDATE kiri atas, lonceng kanan atas. */
+/** Penanda pilih (centang merah) untuk mode pilih banyak. */
 @Composable
-private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, onOpen: (String, String) -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { onOpen(m.src, m.id) }) {
+private fun Tick(on: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.size(24.dp).clip(CircleShape).background(if (on) Nn.Red else Color(0x990B1018)).border(1.5.dp, if (on) Nn.Red else Color(0xB3FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+        if (on) Icon(NnIcons.get("check", 2.6f), null, tint = Color.White, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** Kartu grid web (.grid-card): lencana "Terbaru N" + "Dibaca N" kiri bawah, NEW UPDATE kiri atas, lonceng kanan atas. Tekan lama = pilih. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             KomikCover(m.cover, m.src, m.title, Modifier.fillMaxSize())
+            if (selected) Box(Modifier.fillMaxSize().background(Color(0x66E5484D)))
             Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (lt != null) Text("Terbaru ${fmtCh(lt.ch)}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -266,9 +399,10 @@ private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest
             }
             if (isFresh(lt)) Text("NEW UPDATE", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 5.dp, vertical = 2.dp))
-            if (m.notify) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
+            if (m.notify && !selected) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
                 Icon(NnIcons.get("bell", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))
             }
+            if (selected) Tick(true, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Text(m.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         val ty = lt?.type.orEmpty()
@@ -283,18 +417,22 @@ private fun Bar(frac: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** Baris daftar web (.fa-row): judul, sumber · lonceng · "Ch. x / terbaru", bar progres, lencana +N di kanan. */
+/** Baris daftar web (.fa-row): judul, sumber · lonceng · "Ch. x / terbaru", bar progres, lencana +N di kanan. Tekan lama = pilih. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, onOpen: (String, String) -> Unit) {
+private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val L = num(lt?.ch); val R = num(r?.chapter)
     val frac = if (L != null && L > 0 && R != null) ((R / L).toFloat()).coerceIn(.04f, 1f) else 0f
     val gap = if (L != null && R != null && L > R) Math.floor(L).toInt() - Math.floor(R).toInt() else 0
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clickable { onOpen(m.src, m.id) }.padding(vertical = 10.dp),
+            Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            KomikCover(m.cover, m.src, m.title, Modifier.width(48.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+            Box {
+                KomikCover(m.cover, m.src, m.title, Modifier.width(48.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+                if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(m.title, color = Nn.Tx, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -332,7 +470,14 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
     if (!gate("Riwayat")) return
     val histAll = KomikLibrary.hist
     if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca akan muncul di sini."); return }
+    val sc = rememberCoroutineScope()
     var q by rememberSaveable { mutableStateOf("") }
+    var sel by remember { mutableStateOf(setOf<String>()) }
+    var delDlg by remember { mutableStateOf(false) }
+    var clearDlg by remember { mutableStateOf(false) }
+    var oneDel by remember { mutableStateOf<KomikHistItem?>(null) }
+    val selecting = sel.isNotEmpty()
+    BackHandler(selecting) { sel = emptySet() }
     val latest = KomikLibrary.latest
     val nowMs = remember(histAll.size) { System.currentTimeMillis() }
     val hq = q.trim()
@@ -340,21 +485,41 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
     val top = if (hq.isEmpty()) hist.firstOrNull() else null
     val rest = if (top != null) hist.drop(1) else hist
     val list = remember { LazyListState() }
+    fun toggle(h: KomikHistItem) { val k = keyOf(h.src, h.id); sel = if (k in sel) sel - k else sel + k }
+    val tap = { h: KomikHistItem -> if (selecting) toggle(h) else onOpen(h.src, h.id) }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp)) {
-        item(key = "q") { SearchBox(q, "Cari di riwayat", Modifier.fillMaxWidth()) { q = it } }
+        item(key = "q") {
+            if (selecting) SelectBar(sel.size, { sel = emptySet() }) { BarAct("trash", "Hapus", danger = true) { delDlg = true } }
+            else SearchBox(q, "Cari di riwayat", Modifier.fillMaxWidth()) { q = it }
+        }
         if (top != null) {
             item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 12.dp)) }
-            item(key = "hero") { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, onOpen) }
+            item(key = "hero") { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }) { oneDel = top } }
         }
         item(key = "rt") {
-            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (hq.isNotEmpty()) "Hasil pencarian" else "Bacaan sebelumnya", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Text("${rest.size} judul", color = Nn.Mu, fontSize = 12.sp)
+                if (hq.isEmpty()) Text("Bersihkan", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { clearDlg = true })
             }
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, onOpen) }
+        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }) { oneDel = h } }
     }
+    if (delDlg) NkDialog("Hapus dari riwayat?", "Hapus", danger = true, onDismiss = { delDlg = false }, onConfirm = {
+        val keys = sel.map { pairOf(it) }; delDlg = false; sel = emptySet()
+        sc.launch { runCatching { KomikLibrary.removeHist(keys) }.onSuccess { NnToast.show("${keys.size} judul dihapus dari riwayat") }.onFailure(::fail) }
+    }) { DlgText("${sel.size} judul akan dihapus dari riwayat bacamu (juga di web Ninokuu). Koleksi tidak berubah.") }
+    oneDel?.let { h ->
+        NkDialog("Hapus dari riwayat?", "Hapus", danger = true, onDismiss = { oneDel = null }, onConfirm = {
+            oneDel = null
+            sc.launch { runCatching { KomikLibrary.removeHist(listOf(h.src to h.id)) }.onSuccess { NnToast.show("Dihapus dari riwayat") }.onFailure(::fail) }
+        }) { DlgText("\"${h.title}\" akan dihapus dari riwayat bacamu (juga di web Ninokuu).") }
+    }
+    if (clearDlg) NkDialog("Bersihkan seluruh riwayat?", "Bersihkan", danger = true, onDismiss = { clearDlg = false }, onConfirm = {
+        clearDlg = false
+        sc.launch { runCatching { KomikLibrary.clearHist() }.onSuccess { NnToast.show("Riwayat dibersihkan") }.onFailure(::fail) }
+    }) { DlgText("Semua ${histAll.size} judul di riwayat akan dihapus dari akunmu, termasuk di web Ninokuu. Tindakan ini tidak bisa dibatalkan.") }
 }
 
 private fun histFrac(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?): Float {
@@ -382,37 +547,54 @@ private fun HistChapter(h: KomikHistItem) {
     )
 }
 
+/** Tombol titik tiga: hapus judul ini dari riwayat. */
 @Composable
-private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, onOpen: (String, String) -> Unit) {
+private fun DotsBtn(onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, null, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get("dots", 2.4f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable { onOpen(h.src, h.id) }.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            KomikCover(h.cover, h.src, h.title, Modifier.width(88.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)))
+        Row(Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box {
+                KomikCover(h.cover, h.src, h.title, Modifier.width(88.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)))
+                if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(4.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(h.title, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 HistMeta(h, nowMs)
                 HistChapter(h)
                 Bar(histFrac(h, lt), Modifier.padding(top = 2.dp))
                 Row(
-                    Modifier.padding(top = 10.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable { onOpen(h.src, h.id) }.padding(horizontal = 20.dp),
+                    Modifier.padding(top = 10.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onClick).padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(13.dp))
                     Text("Lanjut baca", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            DotsBtn(onMore)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line.copy(alpha = .6f)))
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, onOpen: (String, String) -> Unit) {
+private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clickable { onOpen(h.src, h.id) }.padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            KomikCover(h.cover, h.src, h.title, Modifier.width(52.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+            Box {
+                KomikCover(h.cover, h.src, h.title, Modifier.width(52.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+                if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(h.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 HistMeta(h, nowMs)
@@ -420,12 +602,13 @@ private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLates
                 Bar(histFrac(h, lt), Modifier.padding(top = 3.dp))
             }
             Row(
-                Modifier.height(36.dp).clip(CircleShape).background(Nn.Red).padding(horizontal = 14.dp),
+                Modifier.height(36.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onClick).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(12.dp))
                 Text("Lanjut", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             }
+            DotsBtn(onMore)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line.copy(alpha = .6f)))
     }
