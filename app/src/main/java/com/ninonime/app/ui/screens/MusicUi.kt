@@ -125,7 +125,7 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
+private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier, fixed: FloatArray? = null) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
     val n = 9
@@ -136,26 +136,28 @@ private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTa
         val t = ((frame / 1e9f) / 2.4f) % 1f
         val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS
-        val live = active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L
-        val src = tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
+        val live = fixed != null || (active && tap != null && System.nanoTime() - tap.lastAt < 600_000_000L)
+        val src = fixed ?: tap?.let { it.bandsAt(System.nanoTime()) ?: FloatArray(nb) }   // sebelum suara terdengar (jeda buffer) batang tetap rendah
+        val mid = (n - 1) / 2f
         for (i in 0 until n) {
+            val edge = kotlin.math.abs(i - mid) / mid          // 0 = tengah, 1 = tepi kiri/kanan (simetris, bass di tengah)
             val target = when {
                 live && src != null -> {
-                    val pos = i * (nb - 1f) / (n - 1)
+                    val pos = edge * (nb - 1f)                 // tengah = bass (pita 0), makin ke tepi makin treble
                     val lo = pos.toInt().coerceIn(0, nb - 1); val hi = (lo + 1).coerceAtMost(nb - 1)
                     src[lo] + (src[hi] - src[lo]) * (pos - lo)
                 }
-                active -> 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * (1 + (i * 7) % 3) + (i * 0.173f) % 1f))).toFloat()
+                active -> 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(2 * Math.PI * (t * (1 + (minOf(i, n - 1 - i) * 7) % 3) + (minOf(i, n - 1 - i) * 0.173f) % 1f))).toFloat()
                 else -> 0f
             }
             // naik cepat, turun pelan: gerak terasa mengikuti ketukan
-            disp[i] += (target - disp[i]) * (if (target > disp[i]) 0.85f else 0.20f)
+            val calm = target
+            if (fixed != null) disp[i] = calm else disp[i] += (calm - disp[i]) * (if (calm > disp[i]) 0.85f else 0.20f)   // fixed = bingkai video: sudah dihaluskan di perekam
             val v = (disp[i] * (if (live) 1f else amp)).coerceIn(0f, 1f)
             val h = size.height * (0.10f + 0.90f * v).coerceIn(0.10f, 1f)
             val x = i * (bw + gap); val y = (size.height - h) / 2
-            // bar yang tinggi menyala keemasan; bar bass (kiri) diberi cahaya lebar di belakangnya agar dentuman terasa
+            // bar yang tinggi menyala keemasan (tanpa outline/cahaya di belakang)
             val hot = androidx.compose.ui.graphics.lerp(tint, Color(0xFFF2B33D), (v * v).coerceIn(0f, 1f))
-            if (live && v > .35f) drawRoundRect(hot.copy(alpha = .22f * v * (if (i < 3) 1.6f else 1f)), androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), y - 3.dp.toPx()), androidx.compose.ui.geometry.Size(bw + 4.dp.toPx(), h + 6.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(bw))
             drawRoundRect(hot, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
         }
     }
@@ -194,9 +196,9 @@ fun ProfileMusicCard(song: ProfileSong, modifier: Modifier = Modifier, days: Lon
 
 /** Tampilan yang sama dengan [ProfileMusicCard] tanpa pemutar (kartu Bagikan profil yang direkam jadi gambar). */
 @Composable
-fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null) {
+fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, days: Long? = null, bands: FloatArray? = null) {
     MusicCardBody(song, modifier, days) {
-        EqualizerBars(false, null)
+        EqualizerBars(bands != null, null, fixed = bands)
         PlayDot(false) {}
     }
 }

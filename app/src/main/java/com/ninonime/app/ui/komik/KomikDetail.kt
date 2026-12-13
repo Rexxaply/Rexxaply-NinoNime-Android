@@ -43,6 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -351,31 +354,69 @@ private fun FlowChips(tags: List<String>, modifier: Modifier) {
     }
 }
 
-/** "Cari di sumber lain": mencari judul yang sama di sumber lain yang siap, lalu membukanya. */
+private val SRC_DOT = mapOf("komiku" to 0xFFFF6B70, "kiryuu" to 0xFF5AA9FF, "shinigami" to 0xFFB08AFF, "westmanga" to 0xFF5DD39E, "bacakomik" to 0xFFF2B33D)
+private fun normQ(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFKD)
+    .replace(Regex("\\p{M}+"), "").replace(Regex("[\u2019'`]"), "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+/** Kata kunci pencarian: judul dipotong sebelum tanda ~ ( [ | – — : dan dibatasi 6 kata (sama dengan Ninokuu). */
+private fun titleQ(t: String) = t.split(Regex("\\s[~(\\[|\u2013\u2014:]|\\s-\\s|[~(\\[]")).first().trim().split(Regex("\\s+")).take(6).joinToString(" ")
+
+/**
+ * "Cari di sumber lain" (sama dengan Ninokuu): tiap sumber punya titik warna + hasilnya sendiri yang muncul bertahap
+ * (Mencari… → sampul + judul + "Buka", atau "Tidak ditemukan"). Urutan: judul persis sama dulu, lalu yang memuat semua kata; maks 4 per sumber.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OtherSourcesSheet(x: KomikDetail, onClose: () -> Unit, onOpen: (String, String) -> Unit) {
-    var res by remember { mutableStateOf<List<Pair<String, KomikItem?>>?>(null) }
+    val q = remember(x.id) { titleQ(x.title) }
+    val others = remember(x.src) { KOMIK_SOURCES.filter { it.ready && it.id != x.src } }
+    val res = remember(x.id) { androidx.compose.runtime.mutableStateMapOf<String, List<KomikItem>?>() }   // tidak ada = mencari, null = gagal
+    val failed = remember(x.id) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(x.id) {
-        res = kotlinx.coroutines.coroutineScope {
-            KOMIK_SOURCES.filter { it.ready && it.id != x.src }.map { s ->
-                async { s.name to runCatching { KomikApi.browse(s.id, q = x.title, limit = 3).items.firstOrNull() }.getOrNull() }
-            }.awaitAll()
+        val want = normQ(x.title); val ws = normQ(q).split(" ").filter { it.isNotEmpty() }
+        fun rank(it: KomikItem): Int {
+            val t = normQ(it.title); val a = normQ(it.alt)
+            if (t == want || a.contains(want)) return 0
+            val hay = " $t $a "
+            return if (ws.all { w -> hay.contains(" $w") }) 1 else 2
+        }
+        kotlinx.coroutines.coroutineScope {
+            others.forEach { s ->
+                launch {
+                    runCatching { KomikApi.browse(s.id, q = q, limit = 12).items }
+                        .onSuccess { l -> res[s.id] = l.map { rank(it) to it }.filter { it.first < 2 }.sortedBy { it.first }.take(4).map { it.second } }
+                        .onFailure { failed[s.id] = true; res[s.id] = emptyList() }
+                }
+            }
         }
     }
     ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), dragHandle = null, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 20.dp)) {
-            Text("Cari di sumber lain", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(x.title, color = Nn.Mu, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(bottom = 12.dp))
-            val r = res
-            if (r == null) KomikLoading()
-            else r.forEach { (name, it) ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).clickable(enabled = it != null) { it?.let { m -> onOpen(m.src, m.id) } }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(name, color = Nn.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(84.dp))
-                    Text(it?.title ?: "Tidak ditemukan", color = if (it != null) Nn.Tx else Nn.Mu, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 18.dp, bottom = 16.dp)) {
+            Text("Cari di sumber lain", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+            Text("Buka komik ini dari sumber lain. Pencarian: \u201C$q\u201D", color = Nn.Mu, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 10.dp))
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                others.forEach { s ->
+                    Column {
+                        Row(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(Color(SRC_DOT[s.id] ?: 0xFF8A94A6)))
+                            Text(s.name.uppercase(), color = Nn.Mu, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                        }
+                        val list = res[s.id]
+                        when {
+                            !res.containsKey(s.id) -> Text("Mencari\u2026", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
+                            failed[s.id] == true -> Text("Sumber ini sedang tidak bisa dicari", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
+                            list.isNullOrEmpty() -> Text("Tidak ditemukan", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
+                            else -> list.forEach { m ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(m.src, m.id) }.padding(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    KomikCover(m.cover, m.src, m.title, Modifier.width(44.dp).height(62.dp).clip(RoundedCornerShape(8.dp)))
+                                    Text(m.title, color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text("Buka", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
