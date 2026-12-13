@@ -36,6 +36,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.net.URLEncoder
 import java.time.DayOfWeek
 import java.util.Locale
 
@@ -68,6 +69,9 @@ object VipDramaSource : VideoSource {
     private const val DIRECT_SERVER = "NinoNime VIP"
     private const val WEB_SERVER = "NinoNime VIP Web"
     private const val EP = """-season-?(\d+)-episode-?(\d+)"""
+    /** API pencarian situs bila atribut `data-search_url` halaman utama tak terbaca. */
+    private const val SEARCH_FALLBACK = "https://gudangvape.com/"
+    private const val SEARCH_API_TTL_MS = 10 * 60_000L
 
     private val movieBase: String get() = RemoteConfig.getUrl("vip_base_url", DEFAULT_MOVIE_BASE).trimEnd('/')
     private val seriesBase: String get() = RemoteConfig.getUrl("vip_series_base_url", DEFAULT_SERIES_BASE).trimEnd('/')
@@ -77,6 +81,10 @@ object VipDramaSource : VideoSource {
     private val pageCache = GenreLogic.TtlLru<String, AnimePage>(64, 5 * 60_000L)
     private val detailCache = GenreLogic.TtlLru<String, ContentDetail>(64, 12 * 60 * 60_000L)
     private val crawlCache = GenreLogic.TtlLru<String, List<Anime>>(4, 10 * 60_000L)
+
+    /** Alamat API pencarian situs: `endpoint` (`…/search.php`s=`) dan awalan host poster (lihat [searchApi]). */
+    private data class SearchApi(val endpoint: String, val thumbs: String)
+    private var searchApiCache: Pair<Long, SearchApi>? = null
 
     /** Header Chrome lengkap untuk situs: banyak CDN/Cloudflare menolak permintaan tanpa `Sec-Fetch-*` + Referer. */
     private fun headers(referer: String): Map<String, String> = mapOf(
@@ -114,6 +122,7 @@ object VipDramaSource : VideoSource {
 
     private fun cleanTitle(raw: String): String = raw
         .replace(Regex("""\s*Sub(?:title)?\s*Indo(?:nesia)?.*$""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""\s*-\s*Series\s*$""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""\s*\((?:19|20)\d{2}\)\s*$"""), "")
         .trim()
 
@@ -219,7 +228,10 @@ object VipDramaSource : VideoSource {
 
     // ------------------------------------------------------------------------------------------------ Pencarian
 
-    /** Halaman daftar yang diarungi untuk pencarian (halaman cari situs tidak bisa diandalkan). */
+    /**
+     * Halaman daftar yang diarungi sebagai cadangan bila API pencarian kosong/gagal (hanya memuat judul terbaru/populer,
+     * jadi judul lama seperti "Blind" (2022) harus lewat API).
+     */
     private suspend fun crawl(movie: Boolean): List<Anime> {
         val key = if (movie) "m" else "s"
         crawlCache.get(key)?.let { return it }
@@ -233,17 +245,64 @@ object VipDramaSource : VideoSource {
         return items
     }
 
+    /**
+     * Alamat API pencarian yang dipakai skrip situs sendiri (`search.php?s=`), beserta host poster. Keduanya dibaca dari
+     * atribut `data-search_url`/`data-thumbnail_url` halaman utama supaya ikut bila situs memindahkan host API.
+     * Di-cache [SEARCH_API_TTL_MS]; gagal membaca → [SEARCH_FALLBACK] (host API yang dikenal).
+     */
+    private suspend fun searchApi(baseUrl: String): SearchApi = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        searchApiCache?.let { (t, api) -> if (now - t < SEARCH_API_TTL_MS) return@withContext api }
+        val home = runCatching { SourceHttp.get("$baseUrl/", headers("$baseUrl/")) }.getOrNull().orEmpty()
+        fun attr(re: Regex): String? = re.find(home)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("http", true) }
+        val api = SearchApi(
+            endpoint = ((attr(Regex("""data-search_url=['"]([^'"]+)['"]""")) ?: SEARCH_FALLBACK).trimEnd('/')) + "/",
+            thumbs = attr(Regex("""data-thumbnail_url=['"]([^'"]+)['"]""")).orEmpty().trimEnd('/') + "/",
+        )
+        searchApiCache = now to api
+        api
+    }
+
+    /** Kartu dari satu baris API pencarian (`type`: `movie`/`series`, `slug` tanpa garis miring awal). */
+    private fun searchCard(o: JsonObject, thumbs: String): Anime? {
+        val slug = o.str("slug")?.trim()?.trim('/')?.ifBlank { null } ?: return null
+        val series = o.str("type")?.equals("series", true) == true
+        val title = cleanTitle(o.str("title").orEmpty()).ifBlank { return null }
+        val poster = o.str("poster").orEmpty().let { if (it.startsWith("http", true)) it else thumbs + it }
+        return Anime(
+            id = idOf(keyOf(series, "/$slug")), title = title, cover = poster,
+            eps = if (series) o.int("episode")?.takeIf { it > 0 } else 1,
+            status = if (series) "Currently Airing" else "Finished Airing", airing = series,
+            type = if (series) "Series" else "Movie", year = o.int("year")?.takeIf { it > 1800 },
+            genres = o.str("genre").orEmpty().split(',', '·').map { it.trim() }.filter { it.isNotBlank() },
+            category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = keyOf(series, "/$slug"),
+        )
+    }
+
+    /** Hasil API pencarian situs (semua jenis; penyaringan jenis dilakukan pemanggil). */
+    private suspend fun apiSearch(query: String, page: Int): List<Anime> {
+        val baseUrl = movieBase
+        val api = searchApi(baseUrl)
+        val url = api.endpoint + "search.php?s=" + URLEncoder.encode(query, "UTF-8") + "&page=" + page.coerceAtLeast(1)
+        val raw = SourceHttp.get(url, headers("$baseUrl/"))
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return emptyList()
+        val arr = root["data"] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { (it as? JsonObject)?.let { o -> searchCard(o, api.thumbs) } }.distinctBy { it.id }
+    }
+
     override suspend fun search(query: String, page: Int): List<Anime> = searchPage(query, "", page).items
 
     override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val q = query.trim()
         if (q.isEmpty()) return latestPage(page)
-        val (movies, series) = coroutineScope {
+        // API pencarian dulu (menjangkau katalog penuh), daftar halaman sebagai tambahan; keduanya berjalan bersama.
+        val (api, movies, series) = coroutineScope {
+            val a = async { runCatching { apiSearch(q, page) }.getOrDefault(emptyList()) }
             val m = async { runCatching { crawl(true) }.getOrDefault(emptyList()) }
             val s = async { runCatching { crawl(false) }.getOrDefault(emptyList()) }
-            m.await() to s.await()
+            Triple(a.await(), m.await(), s.await())
         }
-        val all = (movies + series).filter { GenreLogic.titleMatches(it.title, q) }.distinctBy { it.id }
+        val all = (api + movies + series).filter { GenreLogic.titleMatches(it.title, q) }.distinctBy { it.id }
         val typed = when {
             type.isBlank() -> all
             type.equals("Movie", true) -> all.filter { it.type == "Movie" }
@@ -408,22 +467,47 @@ object VipDramaSource : VideoSource {
         return p.contentOrNull?.equals("false", true) != true
     }
 
-    /** Stream cadangan untuk episode sumber Drama lain: cari judul → kandidat terbaik → episode sama → stream Direct. */
+    /**
+     * Stream cadangan untuk episode sumber Drama lain: cari judul lewat API pencarian situs → kandidat terbaik → episode
+     * dengan nomor sama → stream halaman episode. Iframe WebView tetap dikembalikan bila tidak ada stream langsung (banyak
+     * episode series hanya memberi `p2p`), supaya server VIP tidak hilang sama sekali dari lembar pilihan.
+     */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        val ref = DramaBackupRefs.of(episodeKey) ?: return emptyList()
-        val first = runCatching { crawl(ref.movie) }.getOrDefault(emptyList())
-        val hits = first.ifEmpty { runCatching { crawl(!ref.movie) }.getOrDefault(emptyList()) }
-        if (hits.isEmpty()) return emptyList()
+        val ref = DramaBackupRefs.of(episodeKey) ?: run {
+            DramaBackupLog.step("vip", episodeKey, "penanda judul tak dikenali")
+            return emptyList()
+        }
+        val hits = runCatching { searchPage(ref.title, if (ref.movie) "Movie" else "Series", 1).items }.getOrDefault(emptyList())
+        if (hits.isEmpty()) {
+            DramaBackupLog.step("vip", episodeKey, "pencarian \"${ref.title}\" kosong/gagal")
+            return emptyList()
+        }
         val best = hits
             .mapNotNull { a -> MovieBoxMatch.score(MbCandidate(a.title, a.sourceKey, a.year, a.type == "Movie", true), ref.title, "", ref.year, ref.movie).takeIf { it > 0 }?.let { it to a } }
-            .maxByOrNull { it.first }?.second ?: return emptyList()
-        val detail = runCatching { getDetail(best.sourceKey) }.getOrNull() ?: return emptyList()
-        val idx = DramaBackupRefs.episodeIndex(detail.episodes, ref, { it.season }, { it.no }) ?: return emptyList()
-        return runCatching { getStreams(detail.episodes[idx].key) }.getOrNull().orEmpty().filter { !it.isEmbed }
+            .maxByOrNull { it.first }?.second
+        if (best == null) {
+            DramaBackupLog.step("vip", episodeKey, "tidak ada kandidat cocok dari ${hits.size} hasil")
+            return emptyList()
+        }
+        val detail = runCatching { getDetail(best.sourceKey) }.getOrNull() ?: run {
+            DramaBackupLog.step("vip", episodeKey, "detail \"${best.title}\" gagal")
+            return emptyList()
+        }
+        val idx = DramaBackupRefs.episodeIndex(detail.episodes, ref, { it.season }, { it.no }) ?: run {
+            DramaBackupLog.step("vip", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${detail.episodes.size} episode)")
+            return emptyList()
+        }
+        val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrDefault(emptyList())
+        val direct = all.filter { !it.isEmbed }
+        if (direct.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung, hanya WebView")
+        return direct + all.filter { it.isEmbed }.take(1)
     }
 
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.int(key: String): Int? =
+        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { it.intOrNull ?: it.contentOrNull?.toIntOrNull() }
 
     private val COUNTRY_SLUGS = mapOf(
         "ID" to "indonesia", "KR" to "korea", "JP" to "japan", "US" to "usa", "IN" to "india",

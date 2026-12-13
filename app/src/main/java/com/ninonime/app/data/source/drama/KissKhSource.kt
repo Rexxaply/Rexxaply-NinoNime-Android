@@ -215,7 +215,7 @@ object KissKhSource : VideoSource {
         val episodes = (root["episodes"] as? JsonArray).orEmpty().mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val epId = o.str("id") ?: return@mapNotNull null
-            val no = o.int("number") ?: 0
+            val no = o.epNo("number") ?: 0
             if (no <= 0) return@mapNotNull null
             EpInfo(
                 n = EpCode.code(0, no), title = "Episode $no", aired = "", filler = false,
@@ -296,20 +296,41 @@ object KissKhSource : VideoSource {
     /**
      * Stream cadangan untuk episode sumber Drama lain: cari judul → kandidat terbaik → episode sama → stream Direct.
      * Pencarian TIDAK dijaga label genre Korea (metadata Moviebox/Idlix seperti "Blind" sering tanpa tag itu); kecocokan
-     * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan.
+     * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan. Halaman WebView KissKH tetap dikembalikan bila `kkey` gagal,
+     * supaya server DK tidak hilang sama sekali dari lembar pilihan.
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        val ref = DramaBackupRefs.of(episodeKey) ?: return emptyList()
+        val ref = DramaBackupRefs.of(episodeKey) ?: run {
+            DramaBackupLog.step("dk", episodeKey, "penanda judul tak dikenali")
+            return emptyList()
+        }
         val hits = SourceRanges.searchQueries(ref.title).take(2)
             .map { q -> runCatching { search(q, 1) }.getOrDefault(emptyList()) }
-            .firstOrNull { it.isNotEmpty() } ?: return emptyList()
+            .firstOrNull { it.isNotEmpty() }
+        if (hits.isNullOrEmpty()) {
+            DramaBackupLog.step("dk", episodeKey, "pencarian \"${ref.title}\" kosong/gagal")
+            return emptyList()
+        }
         val sameType = hits.filter { (it.type == "Movie") == ref.movie }.ifEmpty { hits }
         val best = sameType
             .mapNotNull { a -> MovieBoxMatch.score(MbCandidate(a.title, a.sourceKey, a.year, a.type == "Movie", true), ref.title, "", ref.year, ref.movie).takeIf { it > 0 }?.let { it to a } }
-            .maxByOrNull { it.first }?.second ?: return emptyList()
-        val detail = runCatching { getDetail(best.sourceKey) }.getOrNull() ?: return emptyList()
-        val idx = DramaBackupRefs.episodeIndex(detail.episodes, ref, { it.season }, { it.no }) ?: return emptyList()
-        return runCatching { getStreams(detail.episodes[idx].key) }.getOrNull().orEmpty().filter { !it.isEmbed }
+            .maxByOrNull { it.first }?.second
+        if (best == null) {
+            DramaBackupLog.step("dk", episodeKey, "tidak ada kandidat cocok dari ${hits.size} hasil")
+            return emptyList()
+        }
+        val detail = runCatching { getDetail(best.sourceKey) }.getOrNull() ?: run {
+            DramaBackupLog.step("dk", episodeKey, "detail \"${best.title}\" gagal")
+            return emptyList()
+        }
+        val idx = DramaBackupRefs.episodeIndex(detail.episodes, ref, { it.season }, { it.no }) ?: run {
+            DramaBackupLog.step("dk", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${detail.episodes.size} episode)")
+            return emptyList()
+        }
+        val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrDefault(emptyList())
+        val direct = all.filter { !it.isEmbed }
+        if (direct.isEmpty()) DramaBackupLog.step("dk", episodeKey, "kkey/stream langsung gagal, hanya WebView")
+        return direct + all.filter { it.isEmbed }.take(1)
     }
 
     private fun JsonObject.str(key: String): String? =
@@ -319,5 +340,15 @@ object KissKhSource : VideoSource {
         val p = this[key] as? JsonPrimitive ?: return null
         if (p is JsonNull) return null
         return p.intOrNull ?: p.contentOrNull?.toIntOrNull()
+    }
+
+    /**
+     * Nomor episode: KissKH menulisnya sebagai pecahan JSON (`16.0`), jadi [intOrNull] gagal dan seluruh daftar episode
+     * rontok kalau hanya `toIntOrNull()`. Int biasa tetap diterima.
+     */
+    private fun JsonObject.epNo(key: String): Int? {
+        val p = this[key] as? JsonPrimitive ?: return null
+        if (p is JsonNull) return null
+        return p.intOrNull ?: p.contentOrNull?.toDoubleOrNull()?.toInt()
     }
 }

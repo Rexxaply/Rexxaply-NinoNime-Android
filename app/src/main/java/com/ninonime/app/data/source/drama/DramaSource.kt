@@ -57,6 +57,12 @@ object DramaSource : VideoSource {
 
     /** Batas waktu pengambilan stream cadangan BlurayUFR (rantai panjang: cari → detail → episode → iframe → dekripsi). */
     private const val BLURAY_TIMEOUT_MS = 15_000L
+    /** Batas waktu server cadangan VIP (cari lewat API → detail → halaman episode → dekripsi). */
+    private const val VIP_TIMEOUT_MS = 9_000L
+    /** Batas waktu server cadangan DK (cari → detail → kkey → HLS). */
+    private const val DK_TIMEOUT_MS = 10_000L
+    /** Pagar keseluruhan rantai cadangan; lebih longgar dari tiap batas di atas karena semuanya berjalan bersamaan. */
+    private const val BACKUP_TOTAL_MS = 17_000L
     /** Batas waktu BlurayUFR sebagai sumber sekunder untuk DAFTAR (rak, genre, negara, cari): lewat ini, hasil IDLIX/MovieBox tampil tanpanya. */
     private const val LIST_TIMEOUT_MS = 4_500L
     /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
@@ -287,29 +293,14 @@ object DramaSource : VideoSource {
         pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) { DramaFetch.detail(sourceKey) }
 
     /**
-     * Penanda episode dari kunci sumber utama Drama, dipakai mencari episode yang sama di BlurayUFR.
-     * IDLIX: `episode|slug|se|no|id` / `movie|slug|id|1` (judul dari [DramaTitles]); MovieBox: `mbep|…|se|no` /
-     * `mbaudio|…|se|no|movie` / `mbmovie|…` (judul dari [MovieBoxFetch.metaOf]). Kunci lain = null (tanpa cadangan).
+     * Penanda episode dari kunci episode Drama apa pun, dipakai mencari episode yang sama di server susulan.
+     * Daftar lengkap bentuk kunci ada di [DramaBackupRefs.of]; kunci asing = null (tanpa cadangan).
      */
     private data class EpRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int)
 
     private suspend fun epRefOf(episodeKey: String): EpRef? {
-        val head = episodeKey.substringBefore('|')
-        if (head == "mbep" || head == "mbaudio" || head == "mbmovie") {
-            val meta = runCatching { MovieBoxFetch.metaOf(episodeKey) }.getOrNull() ?: return null
-            val p = episodeKey.split('|')
-            val (se, no) = when (head) {
-                "mbep" -> (p.getOrNull(3)?.toIntOrNull() ?: 0) to (p.getOrNull(4)?.toIntOrNull() ?: 1)
-                "mbaudio" -> (p.getOrNull(5)?.toIntOrNull() ?: 0) to (p.getOrNull(6)?.toIntOrNull() ?: 1)
-                else -> 0 to 1
-            }
-            return EpRef(meta.title, meta.year, meta.movie, se, no)
-        }
-        if (head != "episode" && head != "movie") return null
-        val meta = DramaTitles.ofKey(episodeKey) ?: return null
-        val p = episodeKey.split('|')
-        val (se, no) = if (head == "movie") 0 to 1 else (p.getOrNull(2)?.toIntOrNull() ?: 0) to (p.getOrNull(3)?.toIntOrNull() ?: 1)
-        return EpRef(meta.title, meta.year, head == "movie", se, no)
+        val r = DramaBackupRefs.of(episodeKey) ?: return null
+        return EpRef(r.title, r.year, r.movie, r.season, r.no)
     }
 
     /**
@@ -337,9 +328,9 @@ object DramaSource : VideoSource {
 
     /**
      * Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0). Sumber nyata: [DramaFetch.streams] SAJA — hasilnya
-     * langsung dikembalikan tanpa menunggu BlurayUFR, lalu server susulan (NinoNime HD) dimuat pemutar di latar belakang lewat
-     * [backupStreams]. Bila server utama gagal/kosong, barulah BlurayUFR ditunggu penuh (maks. [BLURAY_TIMEOUT_MS]) supaya judul
-     * yang hanya ada di BlurayUFR tetap bisa diputar.
+     * langsung dikembalikan tanpa menunggu server susulan, lalu server susulan (NinoNime HD, VIP, DK) dimuat pemutar di latar
+     * belakang lewat [backupStreams]. Bila server utama gagal/kosong, barulah cadangan ditunggu penuh (maks. [BACKUP_TOTAL_MS])
+     * supaya judul yang hanya ada di salah satu server susulan tetap bisa diputar.
      */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
         val primary = runCatching { DramaFetch.streams(episodeKey) }
@@ -361,10 +352,10 @@ object DramaSource : VideoSource {
     private const val BACKUP_CACHE_MAX = 20
 
     /**
-     * Server susulan BlurayUFR (NinoNime HD) untuk [episodeKey]: pencarian judul → detail → halaman episode → iframe → enc-dec,
-     * dibatasi [BLURAY_TIMEOUT_MS]. Hanya dipanggil setelah server utama tampil (lihat [getStreams]), jadi lambatnya tidak
-     * menunda pemutaran. Hasil (termasuk kosong) disimpan [BACKUP_TTL_MS] agar tidak diulang saat episode dibuka ulang.
-     * Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri berhenti maksimal [BLURAY_TIMEOUT_MS].
+     * Server susulan (BlurayUFR "NinoNime HD", VIP, DK) untuk [episodeKey], ketiganya BERSAMAAN dengan batas waktu
+     * masing-masing dan pagar [BACKUP_TOTAL_MS]. Hanya dipanggil setelah server utama tampil (lihat [getStreams]), jadi
+     * lambatnya tidak menunda pemutaran. Hasil (termasuk kosong) disimpan [BACKUP_TTL_MS] agar tidak diulang saat episode
+     * dibuka ulang. Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri berhenti maksimal [BACKUP_TOTAL_MS].
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         if (!live) return emptyList()
@@ -382,14 +373,30 @@ object DramaSource : VideoSource {
 
     /** Rantai pengambilan cadangan di IO: tidak menyentuh thread UI dan tidak bisa menggantung pemanggil. */
     private suspend fun fetchBackup(episodeKey: String): List<VideoStream> =
-        withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
-            runCatching {
-                val ref = epRefOf(episodeKey) ?: return@runCatching emptyList()
-                val bluray = blurayBackupStreams(ref)
-                if (bluray.isNotEmpty()) return@runCatching bluray
-                val vip = VipDramaSource.backupStreams(episodeKey)
-                if (vip.isNotEmpty()) return@runCatching vip
-                KissKhSource.backupStreams(episodeKey)
-            }.getOrNull()
+        withTimeoutOrNull(BACKUP_TOTAL_MS) {
+            val ref = runCatching { epRefOf(episodeKey) }.getOrNull()
+            if (ref == null) {
+                DramaBackupLog.step("cadangan", episodeKey, "penanda judul tak dikenali")
+                return@withTimeoutOrNull emptyList()
+            }
+            // Ketiga server susulan berjalan BERSAMAAN dengan batas waktunya sendiri: satu situs lambat/mati tidak boleh
+            // memakan jatah waktu server lain (dulu berurutan, jadi DK/VIP kerap tak pernah dicoba).
+            coroutineScope {
+                val bluray = async { stepTime("bluray", BLURAY_TIMEOUT_MS) { blurayBackupStreams(ref) } }
+                val vip = async { stepTime("vip", VIP_TIMEOUT_MS) { VipDramaSource.backupStreams(episodeKey) } }
+                val dk = async { stepTime("dk", DK_TIMEOUT_MS) { KissKhSource.backupStreams(episodeKey) } }
+                val (a, b, c) = Triple(bluray.await(), vip.await(), dk.await())
+                DramaBackupLog.step("cadangan", episodeKey, "hasil bluray=${a.size} vip=${b.size} dk=${c.size}")
+                (a + b + c).distinctBy { it.url }
+            }
         }.orEmpty()
+
+    /** Satu server susulan dengan batas waktunya sendiri; galat apa pun jadi daftar kosong (dicatat ke log). */
+    private suspend fun stepTime(name: String, ms: Long, block: suspend () -> List<VideoStream>): List<VideoStream> =
+        withTimeoutOrNull(ms) {
+            runCatching { block() }.onFailure { DramaBackupLog.step(name, "", "gagal: ${it.message}") }.getOrDefault(emptyList())
+        } ?: run {
+            DramaBackupLog.step(name, "", "lewat batas ${ms} ms")
+            emptyList()
+        }
 }
