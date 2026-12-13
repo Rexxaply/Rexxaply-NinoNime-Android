@@ -34,7 +34,10 @@ fun listedServers(web: List<Boolean>, category: ContentCategory?, current: Int, 
  */
 object ServerPolicy {
     /** Isi di sini bila sudah ada server yang ingin diutamakan, mis. `"drama:drakor" to listOf("NinoNime DK", "NinoNime 2")`. */
-    val RULES: Map<String, List<String>> = emptyMap()
+    val RULES: Map<String, List<String>> = mapOf(
+        "drama:drakor" to listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"),
+        "drama" to listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"),
+    )
 
     /** Judul berlabel Korea (genre "Korea" / "K-Drama" / "Drakor" / "Drama Korea"), dipakai membedakan katalog Drakor dari Drama lain. */
     fun isDrakor(genres: List<String>): Boolean =

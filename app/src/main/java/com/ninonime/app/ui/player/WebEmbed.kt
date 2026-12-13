@@ -48,6 +48,7 @@ internal object EmbedGuard {
         "rumble.com", "rmbl.ws", "odysee.com", "lbryplayer.xyz", "streamruby.net", "rubystm.com",
         "vidhide.com", "vidhidepre.com", "morencius.com", "minochinos.com", "bingezove.com",
         "playmogo.com", "nunadrama.sbs",
+        "videonode.de", "abyssplayer.com", "playhydrax.com", "playcdn.de", "mfw09.org", "sssrr.org",
     )
 
     private val AD_HOSTS = listOf(

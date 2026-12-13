@@ -54,5 +54,8 @@ class ServerNamesTest {
         assertEquals(2, startServer(names, w, ContentCategory.DRAMA, "C", listOf("b")))              // pilihan sah pengguna tetap menang
         assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null, listOf("zzz")))           // tak cocok → server pertama
         assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null))                          // tanpa aturan = perilaku lama
+        // tabel bawaan: Drakor mengutamakan DK lalu VIP; Drama umum mengutamakan NinoNime 1
+        assertEquals(listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea")))
+        assertEquals(listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Action")))
     }
 }

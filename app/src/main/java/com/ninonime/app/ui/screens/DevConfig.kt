@@ -24,7 +24,7 @@ import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-private val NAMES = mapOf("samehadaku" to "Samehadaku", "kuronime" to "Kuronime", "anichin" to "Anichin", "animasu" to "Animasu", "idlix" to "IDLIX (Drama & Film)", "moviebox" to "MovieBox (Drama & Film)")
+private val NAMES = mapOf("samehadaku" to "Samehadaku", "kuronime" to "Kuronime", "anichin" to "Anichin", "animasu" to "Animasu", "idlix" to "IDLIX (Drama & Film)", "moviebox" to "MovieBox (Drama & Film)", "kisskh" to "NinoNime DK (Drakor)", "vip" to "NinoNime VIP (Film)", "vip_series" to "NinoNime VIP (Series)")
 
 /**
  * Tab Domain (Panel developer, hanya admin): ubah domain tiap sumber katalog dan host iklan tambahan WebView. Simpan = upsert ke

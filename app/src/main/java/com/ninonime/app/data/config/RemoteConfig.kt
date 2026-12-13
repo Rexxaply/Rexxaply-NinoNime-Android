@@ -35,7 +35,7 @@ object RemoteConfig {
     /** Sumber katalog yang boleh diatur domainnya. Sumber 18+ sengaja tidak ada di sini. */
     val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu")
     /** Sumber Drama & Film yang juga bisa diatur dari panel (kunci datar `idlix_base_url`, `moviebox_base_url`). Sumber 18+ tidak ada di sini. */
-    val DRAMA = listOf("idlix", "moviebox")
+    val DRAMA = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
     /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
     val PANEL = SOURCES + DRAMA
     /** Domain bawaan di kode (dipakai bila config kosong). */
@@ -46,6 +46,9 @@ object RemoteConfig {
         "animasu" to AnimasuSource.BASE_URL,
         "idlix" to com.ninonime.app.data.source.drama.DramaConfig.DEFAULT_BASE_URL,
         "moviebox" to com.ninonime.app.data.source.drama.MovieBoxFetch.DEFAULT_WEB,
+        "kisskh" to com.ninonime.app.data.source.drama.KissKhSource.DEFAULT_BASE_URL,
+        "vip" to com.ninonime.app.data.source.drama.VipDramaSource.DEFAULT_MOVIE_BASE,
+        "vip_series" to com.ninonime.app.data.source.drama.VipDramaSource.DEFAULT_SERIES_BASE,
     )
 
     private const val PREF = "remote_config"

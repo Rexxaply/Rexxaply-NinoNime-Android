@@ -77,6 +77,16 @@ object DramaSource : VideoSource {
     private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =
         withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { block() }.getOrNull() }
 
+    /** Gabung hasil tiga sumber tambahan (BlurayUFR, VIP, DK) paralel & toleran galat; urutan gabung tetap mengutamakan sumber utama. */
+    private suspend fun extras(
+        bluray: suspend () -> AnimePage, vip: suspend () -> AnimePage, dk: suspend () -> AnimePage,
+    ): AnimePage = coroutineScope {
+        val a = async { runCatching { bluray() }.getOrNull() }
+        val b = async { runCatching { vip() }.getOrNull() }
+        val c = async { runCatching { dk() }.getOrNull() }
+        listOf(a.await(), b.await(), c.await()).filterNotNull().fold(AnimePage(emptyList(), false)) { acc, p -> mergePages(acc, p) }
+    }
+
     /** Paling lama hasil utama (IDLIX) menunggu BlurayUFR; sisanya berjalan di latar belakang dan menyempurnakan cache. */
     private const val MERGE_WAIT_MS = 1_200L
     /** Paling lama menunggu daftar anime IDLIX (paralel dengan daftar Top); lewat ini rak tampil tanpa saringan itu. */
@@ -163,18 +173,18 @@ object DramaSource : VideoSource {
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
     override suspend fun latestPage(page: Int): AnimePage = swr("latest|$page",
         primary = { pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) } },
-        extra = { BlurayUfrSource.latestPage(page) })
+        extra = { extras({ BlurayUfrSource.latestPage(page) }, { VipDramaSource.latestPage(page) }, { KissKhSource.latestPage(page) }) })
     override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) { DramaFetch.list("completed", page).items }
     override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) { DramaFetch.list("movies", page).items }
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
 
     private suspend fun genreResults(genre: String, page: Int): AnimePage = swr("genre|${genre.trim().lowercase(Locale.ROOT)}|$page",
         primary = { pick({ slice(DramaMock.byGenre(genre), page) }) { DramaFetch.byGenre(genre, page) } },
-        extra = { BlurayUfrSource.genrePage(genre, page) })
+        extra = { extras({ BlurayUfrSource.genrePage(genre, page) }, { VipDramaSource.genrePage(genre, page) }, { KissKhSource.genrePage(genre, page) }) })
 
     private suspend fun countryResults(code: String, page: Int): AnimePage = swr("country|${code.trim().uppercase(Locale.ROOT)}|$page",
         primary = { pick({ slice(DramaMock.byCountry(code), page) }) { DramaFetch.byCountry(code, page) } },
-        extra = { BlurayUfrSource.byCountry(code, page) })
+        extra = { extras({ BlurayUfrSource.byCountry(code, page) }, { VipDramaSource.byCountry(code, page) }, { KissKhSource.byCountry(code, page) }) })
 
     // ------------------------------------------------------------------------------------------------------------ Hub Drama
     /**
@@ -198,7 +208,7 @@ object DramaSource : VideoSource {
                     }
                 }
             },
-            extra = { BlurayUfrSource.section(shelf, page) })
+            extra = { extras({ BlurayUfrSource.section(shelf, page) }, { VipDramaSource.section(shelf, page) }, { KissKhSource.section(shelf, page) }) })
         // Top Jepang/Korea: hasil gabungan dua sumber diurutkan ulang menurut skor (per halaman); tanpa skor di belakang
         return if (shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA) page0.copy(items = DramaScore.rank(page0.items) { it.score }) else page0
     }
@@ -218,11 +228,12 @@ object DramaSource : VideoSource {
         val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
         genreListCache.get("genres")?.let { return it }
-        // IDLIX dan BlurayUFR paralel; BlurayUFR dibatasi LIST_TIMEOUT_MS
+        // IDLIX, BlurayUFR, dan VIP paralel; sumber tambahan dibatasi LIST_TIMEOUT_MS
         val all = coroutineScope {
             val primary = async { runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList()) }
             val bluray = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty() }
-            primary.await() + bluray.await()
+            val vip = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { VipDramaSource.genres() }.getOrNull() }.orEmpty() }
+            primary.await() + bluray.await() + vip.await()
         }
         val out = all
             .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
@@ -267,7 +278,7 @@ object DramaSource : VideoSource {
                 if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
             }
         }) {
-            BlurayUfrSource.searchPage(q, type, page)
+            extras({ BlurayUfrSource.searchPage(q, type, page) }, { VipDramaSource.searchPage(q, type, page) }, { KissKhSource.searchPage(q, type, page) })
         }
         return if (type.isEmpty()) res else AnimePage(res.items.filter { it.type.equals(type, true) }, res.next)
     }
@@ -372,6 +383,13 @@ object DramaSource : VideoSource {
     /** Rantai pengambilan cadangan di IO: tidak menyentuh thread UI dan tidak bisa menggantung pemanggil. */
     private suspend fun fetchBackup(episodeKey: String): List<VideoStream> =
         withTimeoutOrNull(BLURAY_TIMEOUT_MS) {
-            runCatching { epRefOf(episodeKey)?.let { ref -> blurayBackupStreams(ref) } }.getOrNull()
+            runCatching {
+                val ref = epRefOf(episodeKey) ?: return@runCatching emptyList()
+                val bluray = blurayBackupStreams(ref)
+                if (bluray.isNotEmpty()) return@runCatching bluray
+                val vip = VipDramaSource.backupStreams(episodeKey)
+                if (vip.isNotEmpty()) return@runCatching vip
+                KissKhSource.backupStreams(episodeKey)
+            }.getOrNull()
         }.orEmpty()
 }
