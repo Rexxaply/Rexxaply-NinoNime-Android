@@ -10,6 +10,12 @@ object SeekGesture {
     /** Tekan-tahan ini (ms, tanpa bergeser) memasuki mode 2x. */
     const val HOLD_MS = 350L
     const val HOLD_SPEED = 2f
+    /** Jeda minimum antar seek pratinjau selama menggeser. */
+    const val SCRUB_INTERVAL_MS = 250L
+
+    /** Seek pratinjau boleh dijalankan: sudah ≥ [SCRUB_INTERVAL_MS] sejak seek terakhir DAN tujuan berubah. */
+    fun shouldScrubSeek(nowMs: Long, lastAtMs: Long, targetMs: Long, lastTargetMs: Long): Boolean =
+        targetMs != lastTargetMs && nowMs - lastAtMs >= SCRUB_INTERVAL_MS
 
     /** Selisih waktu untuk geseran [dxPx] di layar selebar [widthPx]; 0 bila lebar tak valid. */
     fun deltaMs(dxPx: Float, widthPx: Float): Long =
@@ -44,4 +50,29 @@ object SeekGesture {
         val a = kotlin.math.abs(deltaMs)
         return (if (deltaMs < 0) "-" else "+") + clock(a, a >= 3_600_000L)
     }
+}
+
+/**
+ * Tumpukan lompat ±5 dtk ala YouTube (murni, diuji di jvm-tests). Ketukan ganda pertama membuka jendela [WINDOW_MS]; tiap ketukan di sisi
+ * yang sama selama jendela terbuka menambah tumpukan dan memperpanjang jendela; sisi berlawanan / jendela habis = mulai dari awal.
+ */
+object SkipStack {
+    const val WINDOW_MS = 650L
+    const val STEP_MS = 5_000L
+    /** Jeda maksimum antar dua ketukan agar dianggap ketuk ganda (membuka tumpukan). */
+    const val DOUBLE_TAP_MS = 300L
+
+    data class State(val fwd: Boolean, val count: Int, val at: Long) {
+        /** Total lompatan bertanda dalam ms. */
+        val totalMs get() = (if (fwd) 1 else -1) * count * STEP_MS
+    }
+
+    fun active(s: State?, now: Long): Boolean = s != null && now - s.at < WINDOW_MS
+
+    /** Ketukan di sisi [fwd] pada waktu [now]: tambah tumpukan bila sisi sama & jendela terbuka, selain itu mulai baru (count = 1). */
+    fun tap(s: State?, fwd: Boolean, now: Long): State =
+        if (s != null && active(s, now) && s.fwd == fwd) State(fwd, s.count + 1, now) else State(fwd, 1, now)
+
+    /** "+5s" / "+10s" / "-15s". */
+    fun label(s: State): String = (if (s.fwd) "+" else "-") + (s.count * (STEP_MS / 1000)) + "s"
 }

@@ -36,4 +36,31 @@ class SeekGestureTest {
         assertEquals("-00:08", SeekGesture.deltaLabel(-8_000))
         assertEquals("+00:00", SeekGesture.deltaLabel(0))
     }
+    @Test fun scrubThrottle() {
+        assertTrue(SeekGesture.shouldScrubSeek(1000, 0, 5_000, -1))          // seek pertama
+        assertFalse(SeekGesture.shouldScrubSeek(1100, 1000, 6_000, 5_000))   // <250 ms
+        assertTrue(SeekGesture.shouldScrubSeek(1250, 1000, 6_000, 5_000))
+        assertFalse(SeekGesture.shouldScrubSeek(2000, 1000, 5_000, 5_000))   // tujuan sama: tidak perlu seek
+    }
+}
+
+class SkipStackTest {
+    private val S = com.ninonime.app.ui.player.SkipStack
+    @Test fun stacksSameSide() {
+        var s = S.tap(null, true, 0)
+        assertEquals("+5s", S.label(s)); assertEquals(5_000L, s.totalMs)
+        s = S.tap(s, true, 600); s = S.tap(s, true, 1_200)       // tiap ketukan memperpanjang jendela
+        assertEquals("+15s", S.label(s)); assertEquals(15_000L, s.totalMs)
+    }
+    @Test fun windowExpiresResets() {
+        val s = S.tap(null, false, 0)
+        assertEquals("-5s", S.label(s)); assertEquals(-5_000L, s.totalMs)
+        assertFalse(S.active(s, 700))
+        assertEquals("-5s", S.label(S.tap(s, false, 700)))       // jendela habis → mulai lagi
+    }
+    @Test fun oppositeSideResets() {
+        var s = S.tap(null, true, 0); s = S.tap(s, true, 100)
+        s = S.tap(s, false, 200)
+        assertEquals("-5s", S.label(s)); assertEquals(1, s.count)
+    }
 }

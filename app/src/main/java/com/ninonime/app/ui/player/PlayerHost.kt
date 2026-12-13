@@ -201,6 +201,48 @@ object PlayerHost {
         if (isEmbed || durMs <= 0 || holdBoost) return false
         holdBoost = true; e.setPlaybackSpeed(SeekGesture.HOLD_SPEED); return true
     }
+
+    /**
+     * Geser-waktu langsung: selama jari menggeser, video dijeda sementara dan frame pratinjau diambil dengan seek CLOSEST_SYNC (keyframe terdekat,
+     * cepat) paling sering sekali per [SeekGesture.SCRUB_INTERVAL_MS]. Seek akhir dilakukan saat jari dilepas. [seekPreview] = posisi tujuan (null bila tidak menggeser).
+     */
+    var seekPreview by mutableStateOf<Long?>(null); private set
+    private var scrubWasPlaying = false
+    private var scrubSeekAt = 0L
+    private var scrubSeekMs = -1L
+    @OptIn(UnstableApi::class)
+    fun scrubStart(): Boolean {
+        val e = exo ?: return false
+        if (isEmbed || durMs <= 0 || seekPreview != null) return false
+        scrubWasPlaying = e.playWhenReady
+        e.pause(); e.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
+        scrubSeekAt = 0L; scrubSeekMs = -1L
+        seekPreview = posMs
+        return true
+    }
+    fun scrubTo(ms: Long) {
+        if (seekPreview == null) return
+        seekPreview = ms
+        val now = android.os.SystemClock.uptimeMillis()
+        if (SeekGesture.shouldScrubSeek(now, scrubSeekAt, ms, scrubSeekMs)) { exo?.seekTo(ms); scrubSeekAt = now; scrubSeekMs = ms }
+    }
+    /** Selesai menggeser: seek akhir bila [commit] (jari dilepas, bukan dibatalkan), parameter seek dipulihkan, lanjut putar bila sebelumnya memutar. */
+    @OptIn(UnstableApi::class)
+    fun scrubEnd(commit: Boolean) {
+        val t = seekPreview ?: return
+        seekPreview = null
+        val e = exo ?: return
+        e.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+        if (commit) { e.seekTo(t); posMs = t }
+        if (scrubWasPlaying) e.play()
+    }
+    /** Episode/server berganti atau pemutar ditutup di tengah geseran: pulihkan parameter seek tanpa melanjutkan putar. */
+    @OptIn(UnstableApi::class)
+    private fun scrubAbort() {
+        if (seekPreview == null) return
+        seekPreview = null
+        exo?.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+    }
     fun holdSpeedEnd() { if (!holdBoost) return; holdBoost = false; exo?.setPlaybackSpeed(speed) }
 
     /** Tampilan layar penuh milik halaman embed (WebChromeClient.onShowCustomView); null = tidak ada. */
@@ -408,7 +450,7 @@ object PlayerHost {
         sniffFallbackIdx = -1
         promoteTries = 0
         statusText = null
-        holdSpeedEnd()
+        holdSpeedEnd(); scrubAbort()
         posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
         // coroutine di bawah dijalankan: dispatcher-nya Main.immediate, sehingga sumber yang langsung menjawab memanggil play() seketika
@@ -523,7 +565,7 @@ object PlayerHost {
     /** Pilih stream ke-[i] (lembar Server & Resolusi). */
     fun play(i: Int, resume: Boolean = false) {
         sniffFallbackIdx = -1
-        holdSpeedEnd()
+        holdSpeedEnd(); scrubAbort()
         playInternal(i, resume = resume, saveServerPref = true)
     }
 
@@ -788,7 +830,7 @@ object PlayerHost {
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
     fun close() {
-        holdSpeedEnd()
+        holdSpeedEnd(); scrubAbort()
         saveProgress()
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
@@ -1173,5 +1215,5 @@ object PlayerHost {
 
     /** Aplikasi ke latar tanpa PiP (atau jendela PiP ditutup): jeda & simpan posisi. */
     fun onBackground() { saveProgress(); exo?.pause() }
-    fun release() { holdSpeedEnd(); saveProgress(); exo?.release(); exo = null }
+    fun release() { holdSpeedEnd(); scrubAbort(); saveProgress(); exo?.release(); exo = null }
 }

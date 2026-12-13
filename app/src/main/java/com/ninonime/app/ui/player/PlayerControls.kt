@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.heightIn
@@ -166,20 +167,43 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     val used = remember { booleanArrayOf(false) }                              // gestur ini sudah dipakai: lepas jari tidak boleh jadi ketukan
     val gesturesOn = PlayerHost.durMs > 0 && PlayerHost.error == null
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerHost.holdSpeedEnd() } }
-    var flash by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }   // (maju?, penanda unik) untuk umpan balik ketuk-2x
+    // tumpukan lompat ±5 dtk (ketuk ganda lalu ketuk lagi di sisi yang sama); null = tak ada jendela terbuka
+    var skip by remember { mutableStateOf<SkipStack.State?>(null) }
+    var skipLast by remember { mutableStateOf(SkipStack.State(true, 1, 0)) }       // isi overlay selagi animasi keluar
+    val tapScope = androidx.compose.runtime.rememberCoroutineScope()
+    val tapPending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }          // toggle kendali yang menunggu: batal bila ternyata ketuk ganda
+    val tapAt = remember { longArrayOf(0L) }
     // layar penuh: geser vertikal separuh kiri = kecerahan, separuh kanan = volume (HUD di sisi yang digeser)
     var hud by remember { mutableStateOf<Pair<Int, Float>?>(null) }   // (-1 kecerahan | 1 volume, nilai 0..1)
     var hudTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(hudTick) { if (hud != null) { delay(900); hud = null } }
-    LaunchedEffect(flash) { if (flash != null) { delay(650); flash = null } }
+    LaunchedEffect(skip) { if (skip != null) { delay(SkipStack.WINDOW_MS); skip = null } }
     Box(
-        Modifier.fillMaxSize().pointerInput(shown) {
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            // ketuk ditangani sendiri (tanpa tunda detectTapGestures): 1× = toggle kendali (ditunda sebentar), 2× cepat = lompat ±5 dtk,
+            // ketukan berikutnya selagi jendela terbuka = menumpuk. Lepas tahan-2x / selesai geser ditandai [used] dan tidak dihitung.
             detectTapGestures(
-                onTap = { if (used[0]) used[0] = false else { setShown(!shown); poke++ } },
-                onDoubleTap = { o ->
+                onTap = { o ->
+                    if (used[0]) { used[0] = false; return@detectTapGestures }
+                    val now = android.os.SystemClock.uptimeMillis()
                     val fwd = o.x > size.width / 2f
-                    PlayerHost.seekBy(if (fwd) 5_000 else -5_000)
-                    flash = fwd to (flash?.second ?: 0) + 1
+                    fun stackTap() {
+                        val n = SkipStack.tap(skip, fwd, now)
+                        PlayerHost.seekBy(if (fwd) SkipStack.STEP_MS else -SkipStack.STEP_MS)
+                        skip = n; skipLast = n
+                    }
+                    when {
+                        SkipStack.active(skip, now) -> { tapPending[0]?.cancel(); tapPending[0] = null; stackTap() }
+                        tapPending[0] != null && now - tapAt[0] <= SkipStack.DOUBLE_TAP_MS -> { tapPending[0]?.cancel(); tapPending[0] = null; stackTap() }
+                        else -> {
+                            tapAt[0] = now
+                            tapPending[0] = tapScope.launch {
+                                delay(SkipStack.DOUBLE_TAP_MS)
+                                tapPending[0] = null
+                                setShown(!PlayerHost.controlsShown); poke++
+                            }
+                        }
+                    }
                 },
             )
         }.pointerInput(gesturesOn) {
@@ -222,21 +246,22 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                 if (kotlin.math.abs(dx0) <= kotlin.math.abs(dy0) || SeekGesture.isEdgeStart(down.position.x, w, 24.dp.toPx())) return@awaitEachGesture
                 val start = PlayerHost.posMs; val dur = PlayerHost.durMs
                 var commit = false
+                if (!PlayerHost.scrubStart()) return@awaitEachGesture
                 try {
                     used[0] = true
                     var cur: androidx.compose.ui.input.pointer.PointerInputChange = first
                     while (true) {
                         if (cur.isConsumed) break                               // gestur lain (mis. geser vertikal) mengambil alih
                         cur.consume()
-                        seekPrev = SeekGesture.preview(start, cur.position.x - down.position.x, w, dur) to start
+                        val t = SeekGesture.preview(start, cur.position.x - down.position.x, w, dur)
+                        seekPrev = t to start; PlayerHost.scrubTo(t)
                         val ev = awaitPointerEvent()
                         cur = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!cur.pressed) { commit = true; break }
                     }
                 } finally {
-                    val target = seekPrev?.first
                     seekPrev = null
-                    if (commit && target != null) PlayerHost.seekTo(target)       // satu kali seek, saat jari dilepas
+                    PlayerHost.scrubEnd(commit)                                    // seek akhir saat jari dilepas; batal = tanpa seek
                 }
             }
         }.pointerInput(full) {
@@ -307,8 +332,12 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                 )
             }
         }
-        // geser-waktu: pil tujuan di atas-tengah + garis progres tipis di dasar video; tanpa membuka kendali
-        seekPrev?.let { (target, start) ->
+        // kendali tertutup + sedang menggeser: hanya seek bar merah bawaan di dasar (tanpa tombol/bilah atas), hilang lagi saat jari lepas
+        if (!shown && seekPrev != null) Box(Modifier.fillMaxSize().then(controlInsets(full))) {
+            BottomRow({}, {}, Modifier.align(Alignment.BottomCenter), barOnly = true)
+        }
+        // geser-waktu (kendali tertutup): pil tujuan di atas-tengah; bilah merah bawaan ikut bergerak (lihat BottomRow)
+        if (!shown) seekPrev?.let { (target, start) ->
             val dur = PlayerHost.durMs
             Column(Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(
@@ -320,27 +349,28 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     Text(SeekGesture.deltaLabel(target - start), color = if (target >= start) Nn.Gold else Color(0xFFFFB4B4), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
-            val f = SeekGesture.fraction(target, dur)
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp)) {
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(f).height(3.dp).background(Nn.Gold))
-                Row(Modifier.fillMaxWidth().height(10.dp)) {
-                    Spacer(Modifier.weight(f.coerceIn(0.0001f, 1f)))
-                    Box(Modifier.align(Alignment.CenterVertically).size(10.dp).clip(CircleShape).background(Nn.Gold))
-                    Spacer(Modifier.weight((1f - f).coerceAtLeast(0.0001f)))
-                }
+        }
+        // tahan-2x: badge "2x" + chevron vektor mengalir, pop-up masuk/keluar
+        AnimatedVisibility(
+            PlayerHost.holdBoost, modifier = Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp),
+            enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.6f, 600f), initialScale = .6f) + fadeIn(androidx.compose.animation.core.tween(120)),
+            exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(140), targetScale = .7f) + fadeOut(androidx.compose.animation.core.tween(140)),
+        ) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("2x", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                FlowChevrons(fwd = true, count = 2, size = 16.dp, period = 700)
             }
         }
-        // tahan-2x: badge "2x >>" di atas-tengah selama kecepatan dinaikkan
-        if (PlayerHost.holdBoost) Row(
-            Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp).clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("2x", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            repeat(2) { Icon(NnIcons.get("chev", 2.6f), null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-        }
-        // umpan balik ketuk-2x: di ATAS kendali supaya tidak tertutup ikon ±5
-        flash?.let { (fwd, n) -> SeekFlash(fwd, n, full, Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart)) }
+        // umpan balik lompat bertumpuk: di ATAS kendali supaya tidak tertutup ikon ±5; pop-up masuk/keluar, angka memantul tiap bertambah
+        val sk = skipLast
+        AnimatedVisibility(
+            skip != null, modifier = Modifier.align(if (sk.fwd) Alignment.CenterEnd else Alignment.CenterStart),
+            enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.55f, 500f), initialScale = .7f) + fadeIn(androidx.compose.animation.core.tween(120)),
+            exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = .85f) + fadeOut(androidx.compose.animation.core.tween(160)),
+        ) { SkipOverlay(sk, full) }
     }
 }
 
@@ -353,35 +383,44 @@ internal fun controlInsets(full: Boolean): Modifier =
     if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier
 
 /**
- * Animasi ketuk-2x ala pemutar modern: separuh layar yang diketuk menyala lembut (bentuk setengah lingkaran dari tepi dalam),
- * tiga panah menyala berurutan ke arah lompatan, dan label "+5 dtk" muncul. Di mode halaman (bukan layar penuh) label naik ke atas
- * supaya tidak tertutup tombol ±5 di tengah. Ulangan ketuk (penanda [n] berubah) memulai animasi dari awal.
+ * Chevron vektor yang menyala berurutan sambil bergeser sedikit ke arah [fwd] (berulang selama dipasang). Dipakai badge tahan-2x dan overlay lompat.
  */
 @Composable
-private fun SeekFlash(fwd: Boolean, n: Int, full: Boolean, modifier: Modifier) {
-    val t = remember(n) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(n) { t.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
-    val p = t.value
-    // masuk cepat (0–18 %), bertahan, lalu memudar (68–100 %)
-    val env = if (p < .18f) p / .18f else if (p < .68f) 1f else ((1f - p) / .32f).coerceIn(0f, 1f)
-    val shape = if (fwd) RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50) else RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
-    Box(modifier.fillMaxHeight().fillMaxWidth(.5f).clip(shape).background(Color.White.copy(alpha = .16f * env)), contentAlignment = Alignment.Center) {
+private fun FlowChevrons(fwd: Boolean, count: Int, size: androidx.compose.ui.unit.Dp, period: Int, modifier: Modifier = Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "chev")
+    val p by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(period, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(-(size.value * .3f).dp)) {
+        repeat(count) { i ->
+            val k = if (fwd) i else count - 1 - i
+            // gelombang menyapu dari chevron pertama ke terakhir menurut arah; tiap chevron: naik lalu turun dalam satu siklus
+            val ph = ((p - k * .22f) % 1f + 1f) % 1f
+            val w = if (ph < .5f) ph * 2f else (1f - ph) * 2f
+            Icon(
+                NnIcons.get("chev", 2.6f), null, tint = Color.White.copy(alpha = .3f + .7f * w),
+                modifier = Modifier.size(size).graphicsLayer { rotationZ = if (fwd) 0f else 180f; translationX = (if (fwd) 1 else -1) * 3.dp.toPx() * w },
+            )
+        }
+    }
+}
+
+/** Overlay lompat bertumpuk: setengah lingkaran lembut dari tepi dalam, chevron mengalir, dan total "+10s"; angka memantul tiap bertambah. */
+@Composable
+private fun SkipOverlay(sk: SkipStack.State, full: Boolean) {
+    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(sk.count, sk.fwd) {
+        pop.snapTo(.82f)
+        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.32f, stiffness = 700f))
+    }
+    val shape = if (sk.fwd) RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50) else RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+    Box(Modifier.fillMaxHeight().fillMaxWidth(.5f).clip(shape).background(Color.White.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(bottom = if (full) 0.dp else 56.dp).graphicsLayer { translationX = (if (fwd) 1 else -1) * 10.dp.toPx() * (1f - env) },
+            // mode halaman: naik sedikit supaya tidak tertutup tombol ±5 di tengah
+            Modifier.padding(bottom = if (full) 0.dp else 56.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                repeat(3) { i ->
-                    // panah menyala berurutan menurut arah
-                    val k = if (fwd) i else 2 - i
-                    val a = ((p - k * .14f) / .2f).coerceIn(0f, 1f) * env
-                    Icon(
-                        NnIcons.get("chev", 2.6f), null, tint = Color.White.copy(alpha = a),
-                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (fwd) 0f else 180f },
-                    )
-                }
-            }
-            Text(if (fwd) "+5 dtk" else "−5 dtk", color = Color.White.copy(alpha = env), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            FlowChevrons(fwd = sk.fwd, count = 3, size = 22.dp, period = 800)
+            Text(SkipStack.label(sk), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
         }
     }
 }
@@ -441,14 +480,14 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) {
+private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
     // posisi berdetak tiap 0,5 dtk: dibaca lewat derivedStateOf supaya yang berubah hanya dua boolean ini
     val showIntro by remember { derivedStateOf { PlayerHost.showSkipIntro } }
     val showEnding by remember { derivedStateOf { PlayerHost.inEnding } }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!barOnly) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showIntro) Pill(PIcons.get("skip"), "Lewati Intro") { PlayerHost.skipIntro(); poke() }
             if (showEnding) Pill(PIcons.get("skip"), "Lewati Ending") { PlayerHost.skipEnding(); poke() }
             Spacer(Modifier.weight(1f))
@@ -457,16 +496,18 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier)
             if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val pos = drag?.let { (it * dur).toLong() } ?: PlayerHost.posMs
+            // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
+            val scrub = PlayerHost.seekPreview
+            val pos = drag?.let { (it * dur).toLong() } ?: scrub ?: PlayerHost.posMs
             // lebar label tetap (angka rata, lebar mengikuti durasi total saja) supaya bilah tidak memanjang/memendek saat waktu berganti
             val lw = if (dur >= 3_600_000) 52.dp else 38.dp
             val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, modifier = Modifier.width(lw))
             Slider(
-                value = if (dur > 0) (drag ?: (PlayerHost.posMs.toFloat() / dur)).coerceIn(0f, 1f) else 0f,
+                value = if (dur > 0) (drag ?: ((scrub ?: PlayerHost.posMs).toFloat() / dur)).coerceIn(0f, 1f) else 0f,
                 onValueChange = { drag = it; poke() },
                 onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
-                enabled = dur > 0,
+                enabled = dur > 0 && !barOnly,
                 thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
                 track = { st ->
                     val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
