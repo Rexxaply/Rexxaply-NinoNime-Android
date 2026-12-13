@@ -671,7 +671,7 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
                 label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp).graphicsLayer { alpha = decor.value },
             ) else if (top != null) {
-                val t = "Eps ${top.n}"
+                val t = com.ninonime.app.data.EpCode.eps(a.category, top.n)
                 Row(
                     Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = decor.value }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Top,
@@ -719,7 +719,7 @@ private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
     ) {
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                "Episode ${r.n}", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                com.ninonime.app.data.EpCode.label(a.category, r.n), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 color = if (EpState.watched(a.id, r.n)) PinkWatched else Nn.Tx,
             )
             if (r.isNew) Tag("NEW", NewFg, NewBg, 7f, Modifier.padding(top = 2.dp))

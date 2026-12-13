@@ -197,7 +197,7 @@ internal fun WatchRow(w: WatchItem) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(w.title.ifBlank { "Tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (w.episode > 0) "Episode ${w.episode}" else "Film", color = Nn.Mu, fontSize = 12.sp)
+                Text(if (w.episode > 0) com.ninonime.app.data.EpCode.label(w.category, w.episode) else "Film", color = Nn.Mu, fontSize = 12.sp)
                 if (w.durMs > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Nn.S2)) {
                     Box(Modifier.fillMaxWidth((w.posMs.toFloat() / w.durMs).coerceIn(.02f, 1f)).height(4.dp).clip(CircleShape).background(Nn.Gold))
                 }
@@ -408,7 +408,7 @@ private fun ProfileBody(uid: String?, onBack: () -> Unit, onEdit: () -> Unit, on
                         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (x in c) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(x.body, color = Nn.Tx, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                                Text(dmy(x.createdAt) + if (x.episode > 0) " · Episode ${x.episode}" else "", color = Nn.Mu, fontSize = 11.sp)
+                                Text(dmy(x.createdAt) + if (x.episode > 0) " · " + com.ninonime.app.data.EpCode.labelAuto(com.ninonime.app.data.AnimeCache.get(x.animeId.toInt())?.category?.name, x.episode) else "", color = Nn.Mu, fontSize = 11.sp)
                             }
                         }
                     }

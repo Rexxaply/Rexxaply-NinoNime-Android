@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
@@ -412,7 +413,8 @@ object Downloads {
 
     private suspend fun finish(j: Job, part: File) {
         val dir = File(baseDir(), safe(j.title)).apply { mkdirs() }
-        val name = "Episode %02d - %s - %s.mp4".format(Locale.US, j.episode, safe(j.resolution), safe(j.server))
+        val name = (if (j.category == EpCode.DRAMA && EpCode.season(j.episode) > 0) "S%dE%02d".format(Locale.US, EpCode.season(j.episode), EpCode.no(j.episode))
+            else "Episode %02d".format(Locale.US, if (j.category == EpCode.DRAMA) EpCode.no(j.episode) else j.episode)) + " - %s - %s.mp4".format(Locale.US, safe(j.resolution), safe(j.server))
         val dest = File(dir, name)
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) { part.copyTo(dest, overwrite = true); part.delete() }

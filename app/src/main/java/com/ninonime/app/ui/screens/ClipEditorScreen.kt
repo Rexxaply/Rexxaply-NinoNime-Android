@@ -349,7 +349,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         NnButton(if (saved) "Tersimpan" else "Simpan ke Galeri", {
                             if (!saved) {
-                                val name = "NinoNime_${src.title.filter { it.isLetterOrDigit() }.take(24)}_Eps${src.episode}_${System.currentTimeMillis() / 1000}"
+                                val name = "NinoNime_${src.title.filter { it.isLetterOrDigit() }.take(24)}_${com.ninonime.app.data.EpCode.fileTag(src.category, src.episode)}_${System.currentTimeMillis() / 1000}"
                                 if (ClipExporter.saveToGallery(ctx, done, name) != null) { saved = true; note = "Tersimpan di Galeri (Movies/NinoNime)"; NnToast.show(note!!) }
                                 else note = "Gagal menyimpan ke Galeri."
                             }

@@ -314,7 +314,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             if (full) { PlayerHost.webCustomHide?.invoke(); PlayerHost.fullscreen = false } else PlayerHost.minimize()
         }
         if (full && a != null) Text(
-            if (PlayerHost.isLocal) a.title else "${a.title} · Ep ${PlayerHost.episode}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            if (PlayerHost.isLocal) a.title else "${a.title} · ${com.ninonime.app.data.EpCode.ep(a.category, PlayerHost.episode)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
         if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
