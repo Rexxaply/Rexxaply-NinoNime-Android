@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,16 +124,41 @@ private fun gate(kind: String): Boolean {
     return true
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SearchBox(value: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    // keyboard ditutup → lepas fokus (kursor ikut hilang), jadi saat diketuk lagi kursor masuk dengan pudar
+    val imeOn = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    var wasIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeOn) { if (wasIme && !imeOn) focus.clearFocus(); wasIme = imeOn }
+    val curA by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(280), label = "cursorA")
+    val bd by androidx.compose.animation.animateColorAsState(if (focused) Nn.Red.copy(alpha = 0.55f) else Nn.Line, androidx.compose.animation.core.tween(220), label = "searchBd")
     Row(
-        modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
+        modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, bd, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 14.sp, maxLines = 1)
-            BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp), cursorBrush = SolidColor(Nn.Red), modifier = Modifier.fillMaxWidth())
+            val hintA by androidx.compose.animation.core.animateFloatAsState(if (value.isNotEmpty()) 0f else if (focused) 0.45f else 1f, androidx.compose.animation.core.tween(260), label = "hintA")
+            if (hintA > 0.01f) Text(hint, color = Nn.Mu.copy(alpha = Nn.Mu.alpha * hintA), fontSize = 14.sp, maxLines = 1)
+            BasicTextField(
+                value, onChange, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp),
+                cursorBrush = SolidColor(Nn.Red.copy(alpha = curA)),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            )
+        }
+        // tombol hapus: muncul (pudar + membesar dengan pegas) begitu ada 1 huruf
+        androidx.compose.animation.AnimatedVisibility(
+            value.isNotEmpty(),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.65f, 500f), initialScale = 0.4f),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(120), targetScale = 0.4f),
+        ) {
+            Box(
+                Modifier.size(24.dp).clip(CircleShape).background(Nn.S2).clickable(remember { MutableInteractionSource() }, null) { onChange("") },
+                contentAlignment = Alignment.Center,
+            ) { Icon(NnIcons.get("x", 2.4f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(12.dp)) }
         }
     }
 }

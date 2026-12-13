@@ -89,12 +89,13 @@ fun KomikFavorit(openComic: (String, String) -> Unit) {
         Text("Favorit", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
         Segmented(SUBS, sub) { KomikFavState.sub = it }
         androidx.compose.animation.AnimatedVisibility(barOn) {
-            Box(Modifier.padding(top = 12.dp)) {
-                when (sub) {
-                    "koleksi" -> FavSearchBar(sub, scrolled, qKol, "Cari di koleksimu") { qKol = it }
-                    "riwayat" -> FavSearchBar(sub, scrolled, qRiw, "Cari di riwayat") { qRiw = it }
-                    else -> FavSearchBar(sub, scrolled, qUnd, "Cari di unduhan") { qUnd = it }
-                }
+            // satu titik panggil saja (bukan per cabang `when`) supaya animasi lebar tidak ter-reset saat berpindah tab
+            Box(Modifier.padding(top = 12.dp, bottom = 8.dp)) {
+                FavSearchBar(
+                    sub, scrolled,
+                    when (sub) { "koleksi" -> qKol; "riwayat" -> qRiw; else -> qUnd },
+                    when (sub) { "koleksi" -> "Cari di koleksimu"; "riwayat" -> "Cari di riwayat"; else -> "Cari di unduhan" },
+                ) { v -> when (sub) { "koleksi" -> qKol = v; "riwayat" -> qRiw = v; else -> qUnd = v } }
             }
         }
         // isi sub-tab berganti dengan geser pendek searah + pudar (pegas tanpa pantulan), seirama dengan kapsul penanda yang meregang
