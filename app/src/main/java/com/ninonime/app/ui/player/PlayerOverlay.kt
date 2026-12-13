@@ -364,9 +364,8 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
                     else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { s ->
-                        // resolusi mengikuti varian yang SEDANG dimuat (ganti 1080p/480p di lembar Resolusi ikut berubah)
-                        val q = (PlayerHost.variant?.quality?.takeIf { it.isNotBlank() } ?: s.quality).ifBlank { "Auto" }
-                        " · ${serverDisplayName(s.serverName)} · $q"
+                        // resolusi mengikuti varian yang SEDANG dimuat atau resolusi asli yang terdeteksi ExoPlayer
+                        " · ${serverDisplayName(s.serverName)} · ${PlayerHost.qualityText()}"
                     } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )

@@ -474,10 +474,8 @@ internal fun serverLabel(): String = currentGroup()?.let { it.name + if (it.web)
 internal fun resLabel(): String {
     val s = PlayerHost.stream ?: return "Resolusi"
     if (s.isEmbed) return "Web"
-    // varian resolusi satu server (mis. NinoNime 1): label mengikuti varian yang sedang dimuat
-    PlayerHost.variant?.quality?.takeIf { it.isNotBlank() }?.let { return it }
-    val hq = PlayerHost.qualities.firstOrNull { it.height == PlayerHost.quality && it.height > 0 }
-    return hq?.label ?: s.quality.ifBlank { "Auto" }
+    // varian resolusi satu server atau resolusi yang terdeteksi pemutar: label mengikuti apa yang SEDANG dimuat
+    return PlayerHost.qualityText()
 }
 
 /** Ganti server: resolusi yang sama dipertahankan bila ada, bila tidak resolusi tertinggi. Posisi tonton dibawa PlayerHost. */

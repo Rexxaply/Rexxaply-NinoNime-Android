@@ -139,6 +139,22 @@ object PlayerHost {
     var durMs by mutableLongStateOf(0L); private set
     var qualities by mutableStateOf<List<QualityOpt>>(emptyList()); private set
     var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
+    /**
+     * Tinggi video yang benar-benar diputar menurut ExoPlayer (0 = belum terbaca). Label dari sumber bisa menyesatkan
+     * (playcdn menamai playlist "480.m3u8" padahal isinya 1080p), jadi teks kualitas memakai angka ini selama resolusi
+     * belum dikunci manual.
+     */
+    var detectedHeight by mutableIntStateOf(0); private set
+
+    /** Teks resolusi untuk subjudul dan tombol Resolusi: varian terpilih → tinggi terdeteksi → label stream. */
+    fun qualityText(): String {
+        val s = stream ?: return "Auto"
+        if (s.isEmbed) return "Web"
+        variant?.quality?.takeIf { it.isNotBlank() }?.let { return it }
+        if (quality > 0) qualities.firstOrNull { it.height == quality }?.let { return it.label }
+        if (detectedHeight > 0) return "${detectedHeight}p"
+        return s.quality.ifBlank { "Auto" }
+    }
 
     /**
      * Varian resolusi stream yang sedang diputar (mis. MP4 360p–1080p milik satu server). Kosong = satu resolusi atau HLS
@@ -308,15 +324,19 @@ object PlayerHost {
                 if (state == Player.STATE_READY) {
                     durMs = e.duration.coerceAtLeast(0); error = null; statusText = null; timeoutJob?.cancel(); hidePairedWeb(); commitServerPref(); loadSkipTimes()
                     qualities = readQualities(e)      // manifest adaptif bisa baru lengkap setelah READY
+                    detectedHeight = selectedVideoHeight(e)
                     syncSubtitles(e)                  // berkas subtitle sideload bisa baru terdaftar setelah READY
                     audioRevert = null; syncAudio(e)  // media (termasuk audio pilihan) berhasil dimuat
                 }
                 if (state == Player.STATE_ENDED) onEnded()
             }
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.height > 0) detectedHeight = videoSize.height
+            }
             override fun onPlayerError(err: PlaybackException) { logPlayerError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
-            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); syncSubtitles(e); syncAudio(e) }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); detectedHeight = selectedVideoHeight(e); syncSubtitles(e); syncAudio(e) }
         })
         // Semua galat muat (video ATAU subtitle sideload) yang berupa status HTTP tercatat di Logcat: langsung ketahuan URL mana
         // (MP4 vs subtitle) dan kodenya (403/404), termasuk subtitle yang dianggap akhir stream sehingga tak memunculkan onPlayerError.
@@ -373,7 +393,7 @@ object PlayerHost {
             val l = runCatching { SourceRegistry.episodes(a) }.getOrNull().orEmpty()
             if (l.isNotEmpty() && anime?.id == a.id) { epInfos = l.associateBy { it.n }; this@PlayerHost.total = maxOf(this@PlayerHost.total, l.size) }
         }
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; detectedHeight = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -463,7 +483,7 @@ object PlayerHost {
         anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
-        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
+        streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; detectedHeight = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
@@ -502,7 +522,7 @@ object PlayerHost {
         val s = streams.getOrNull(i) ?: return
         if (i in failed) failed = failed - i      // dipilih ulang dari lembar: server yang pernah gagal boleh dicoba lagi
         val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
-        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
+        current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; detectedHeight = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
         variantIndex = startVariant(s)      // default = URL stream itu sendiri (mis. Abyss 720p), bukan selalu yang tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
@@ -1093,6 +1113,20 @@ object PlayerHost {
 
     private fun heightHint(raw: String?): Int? =
         Regex("""(?:^|[^\d])(\d{3,4})\s*[pP](?:$|[^\w])""").find(raw.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+
+    /** Tinggi trek video yang SEDANG dipilih (0 = belum ada); acuan teks kualitas saat resolusi Otomatis. */
+    private fun selectedVideoHeight(e: ExoPlayer): Int {
+        e.currentTracks.groups.forEach { g ->
+            if (g.type != C.TRACK_TYPE_VIDEO) return@forEach
+            for (t in 0 until g.length) {
+                if (!g.isTrackSupported(t) || !g.isTrackSelected(t)) continue
+                val f = g.getTrackFormat(t)
+                val h = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label)
+                if (h != null && h > 0) return h
+            }
+        }
+        return 0
+    }
 
     // ---------------------------------------------------------------- riwayat & lanjut otomatis
     private fun saveProgress(finished: Boolean = false) {

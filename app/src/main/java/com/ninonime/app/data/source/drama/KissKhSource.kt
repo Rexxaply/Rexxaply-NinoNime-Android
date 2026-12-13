@@ -52,7 +52,6 @@ object KissKhSource : VideoSource {
     private const val ENC_API = "https://enc-dec.app/api/enc-kisskh"
     private const val KOREA = "Korea"
     private const val DIRECT_SERVER = "NinoNime DK"
-    private const val WEB_SERVER = "NinoNime DK Web"
 
     private val base: String get() = RemoteConfig.getUrl("kisskh_base_url", DEFAULT_BASE_URL).trimEnd('/')
 
@@ -251,13 +250,17 @@ object KissKhSource : VideoSource {
         root.str("result")
     }.getOrNull()
 
+    /**
+     * Stream Direct saja: berkas `Video` dari `kkey` (MP4/HLS di R2) lengkap dengan softsub Indonesia. WebView tidak lagi
+     * dipakai, jadi halaman episode hanya menjadi [VideoStream.pairUrl] (acuan lewat mana server ini ditemukan).
+     */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         val parts = episodeKey.split('|')
         val dramaId = parts.getOrNull(0)?.trim().orEmpty()
         val epId = parts.getOrNull(1)?.trim().orEmpty()
         val epNo = parts.getOrNull(2)?.toIntOrNull() ?: 1
         val embeds = if (dramaId.isNotBlank()) listOf(embedUrl(dramaId, epNo)) else emptyList()
-        if (epId.isBlank() || epId == "0") return embeds.map { web(it) }
+        if (epId.isBlank() || epId == "0") return emptyList()
         val (vidKey, subKey) = coroutineScope {
             val v = async { kkey(epId, "vid") }
             val s = async { kkey(epId, "sub") }
@@ -267,11 +270,10 @@ object KissKhSource : VideoSource {
             val raw = SourceHttp.get("$base/api/DramaList/Episode/$epId.png?kkey=$vidKey", headers())
             (json.parseToJsonElement(raw) as? JsonObject)?.str("Video")
         }.getOrNull()
-        if (video.isNullOrBlank() || !video.startsWith("http", true)) return embeds.map { web(it) }
+        if (video.isNullOrBlank() || !video.startsWith("http", true)) return emptyList()
         val subs = if (subKey.isNullOrBlank()) emptyList() else subtitles(epId, subKey)
         // `Video` adalah berkas MP4 biasa di R2, bukan playlist: menandainya `isHls` membuat ExoPlayer memakai pengurai HLS
-        // untuk XML playlist pada berkas MP4 → galat → server Direct dibuang `failover` (hanya WebView tersisa). Tanda HLS
-        // hanya dipasang bila URL memang `.m3u8`.
+        // untuk XML playlist pada berkas MP4 → galat → server Direct dibuang `failover`. Tanda HLS hanya dipasang bila URL `.m3u8`.
         return listOf(
             VideoStream(
                 serverName = DIRECT_SERVER, quality = "Auto", url = video,
@@ -279,7 +281,7 @@ object KissKhSource : VideoSource {
                 isEmbed = false, isHls = video.contains(".m3u8", true), subtitles = subs,
                 pairUrl = embeds.firstOrNull().orEmpty(),
             ),
-        ) + embeds.map { web(it) }
+        )
     }
 
     private suspend fun subtitles(epId: String, subKey: String): List<VideoSubtitle> = runCatching {
@@ -295,13 +297,10 @@ object KissKhSource : VideoSource {
 
     private fun embedUrl(dramaId: String, no: Int): String = "$base/Drama/$dramaId/Episode/$no?ep=$dramaId"
 
-    private fun web(url: String) = VideoStream(WEB_SERVER, "Web", url, headers("$base/"), isEmbed = true)
-
     /**
      * Stream cadangan untuk episode sumber Drama lain: cari judul → kandidat terbaik → episode sama → stream Direct.
      * Pencarian TIDAK dijaga label genre Korea (metadata Moviebox/Idlix seperti "Blind" sering tanpa tag itu); kecocokan
-     * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan. Halaman WebView KissKH tetap dikembalikan bila `kkey` gagal,
-     * supaya server DK tidak hilang sama sekali dari lembar pilihan.
+     * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan. Hanya stream Direct yang dikembalikan.
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         val ref = DramaBackupRefs.of(episodeKey) ?: run {
@@ -332,12 +331,9 @@ object KissKhSource : VideoSource {
             return emptyList()
         }
         val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrDefault(emptyList())
-        val direct = all.filter { !it.isEmbed }
-        val web = all.filter { it.isEmbed }.take(1)
-        if (direct.isEmpty()) DramaBackupLog.step("dk", episodeKey, "kkey/stream langsung gagal, hanya ${web.size} WebView")
-        val out = direct + web
-        DramaBackupLog.items("dk", episodeKey, out)
-        return out
+        if (all.isEmpty()) DramaBackupLog.step("dk", episodeKey, "kkey/stream langsung gagal")
+        DramaBackupLog.items("dk", episodeKey, all)
+        return all
     }
 
     private fun JsonObject.str(key: String): String? =

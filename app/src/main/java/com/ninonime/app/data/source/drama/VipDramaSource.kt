@@ -70,7 +70,6 @@ object VipDramaSource : VideoSource {
     private const val DEC_API = "https://enc-dec.app/api/dec-abyss"
     private const val ABYSS_REFERER = "https://abyssplayer.com/"
     private const val DIRECT_SERVER = "NinoNime VIP"
-    private const val WEB_SERVER = "NinoNime VIP Web"
     private const val EP = """-season-?(\d+)-episode-?(\d+)"""
     /** API pencarian situs bila atribut `data-search_url` halaman utama tak terbaca. */
     private const val SEARCH_FALLBACK = "https://gudangvape.com/"
@@ -496,39 +495,26 @@ object VipDramaSource : VideoSource {
                 if (found.isNotEmpty()) { pageUrl = t.url; embeds = found; break }
             }
         }
-        // Halaman episode gagal dimuat (403/Cloudflare/timeout) tidak boleh membuat daftar kosong: halaman itu sendiri tetap
-        // dikembalikan sebagai WebView supaya server VIP masih bisa dibuka pengguna.
+        // Server WebView tidak lagi dipakai: hanya stream Direct yang dikembalikan (kosong bila semua server gagal).
         val out = ArrayList<VideoStream>()
         val seen = HashSet<String>()
         for (embed in embeds) {
             // Tiap server diberi jatah sendiri: satu halaman pemutar yang macet tidak boleh menahan server lain.
             val direct = runCatching { withTimeoutOrNull(5_000) { directStreams(embed, pageUrl) } }.getOrNull().orEmpty()
-            if (direct.isNotEmpty()) {
-                for (s in direct) if (seen.add(s.url)) out += s
-                continue
-            }
-            if (seen.add(embed)) out += VideoStream(WEB_SERVER, webLabel(embed), embed, headers(pageUrl), isEmbed = true)
+            for (s in direct) if (seen.add(s.url)) out += s
         }
-        val page = VideoStream(WEB_SERVER, "Web", pageUrl, headers("$baseUrl/"), isEmbed = true)
-        if (seen.add(pageUrl)) out += page
+        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tak ada stream langsung dari ${embeds.size} iframe")
         return out
     }
 
-    private fun webLabel(embed: String): String = when (VipEmbeds.rank(embed)) {
-        0 -> "Web P2P"
-        1 -> "Web Cast"
-        2 -> "Web Hydrax"
-        else -> "Web"
-    }
-
     /**
-     * Stream langsung dari satu alamat pemutar (kosong = halaman itu tetap dipakai sebagai WebView). Halaman
-     * `.../iframe3/<server>/<id>` hanya pembungkus yang mengisi iframe-nya lewat `/api.php`, jadi alamat sebenarnya
-     * diselesaikan dulu; `playcdn` (p2p) lalu memberi playlist HLS lewat `/verify/<slug>` dan `abyssplayer` (hydrax)
-     * didekripsi seperti sebelumnya.
+     * Stream langsung dari satu alamat pemutar. Halaman `.../iframe3/<server>/<id>` hanya pembungkus yang mengisi
+     * iframe-nya lewat `/api.php`, jadi alamat sebenarnya diselesaikan dulu; `playcdn` (p2p) lalu memberi playlist HLS
+     * lewat `/verify/<slug>` dan `abyssplayer` (hydrax) didekripsi seperti sebelumnya.
      */
     private suspend fun directStreams(embedUrl: String, pageUrl: String): List<VideoStream> {
-        val target = resolveEmbed(embedUrl) ?: embedUrl
+        // Pembungkus `…/iframe3/…` tanpa jawaban `/api.php` tidak bisa ditebak alamat pemutarnya; alamat lain dipakai apa adanya.
+        val target = resolveEmbed(embedUrl) ?: embedUrl.takeUnless { it.contains("/iframe3/") } ?: return emptyList()
         return when (VipEmbeds.rank(target)) {
             0 -> playCdnStreams(target)
             2 -> hydraxStreams(target, pageUrl)
@@ -549,7 +535,11 @@ object VipDramaSource : VideoSource {
         return target
     }
 
-    /** Playlist HLS PlayCDN (`/verify/<slug>` → `fileUrl`, segmen MPEG-TS `*.pict`), dimainkan ExoPlayer tanpa iklan. */
+    /**
+     * Playlist HLS PlayCDN (`/verify/<slug>` → `fileUrl`, segmen MPEG-TS `*.pict`), dimainkan ExoPlayer tanpa iklan.
+     * Nama berkas playlist ("480.m3u8") tidak mencerminkan resolusi asli, jadi label dibiarkan "Auto" dan teks kualitas
+     * mengikuti resolusi yang benar-benar terdeteksi pemutar.
+     */
     private suspend fun playCdnStreams(playerUrl: String): List<VideoStream> {
         val u = runCatching { java.net.URI(playerUrl) }.getOrNull() ?: return emptyList()
         val slug = u.path.orEmpty().trim('/').substringAfterLast('/').ifBlank { return emptyList() }
@@ -559,7 +549,7 @@ object VipDramaSource : VideoSource {
         if (!root.str("status").equals("success", true)) return emptyList()
         val file = root.str("fileUrl")?.takeIf { it.startsWith("http", true) } ?: return emptyList()
         val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to playerUrl)
-        return listOf(VideoStream(DIRECT_SERVER, "480p", file, headers, isHls = true, isEmbed = false))
+        return listOf(VideoStream(DIRECT_SERVER, "Auto", file, headers, isHls = true, isEmbed = false))
     }
 
     /** Buka iframe `hydrax` → halaman `abyssplayer.com` → dekripsi `datas` → satu stream Direct (varian resolusi). */
@@ -632,8 +622,7 @@ object VipDramaSource : VideoSource {
 
     /**
      * Stream cadangan untuk episode sumber Drama lain: cari judul lewat API pencarian situs → kandidat terbaik → episode
-     * dengan nomor sama → stream halaman episode. Iframe WebView tetap dikembalikan bila tidak ada stream langsung (banyak
-     * episode series hanya memberi `p2p`), supaya server VIP tidak hilang sama sekali dari lembar pilihan.
+     * dengan nomor sama → stream langsung. Hanya stream Direct yang dikembalikan (kosong bila tak satu pun tersedia).
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         val ref = DramaBackupRefs.of(episodeKey) ?: run {
@@ -680,18 +669,11 @@ object VipDramaSource : VideoSource {
             DramaBackupLog.step("vip", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${resolved.episodes.size} episode)")
             return emptyList()
         }
-        val all = runCatching { getStreams(resolved.episodes[idx].key) }.getOrElse { e ->
+        val out = runCatching { getStreams(resolved.episodes[idx].key) }.getOrElse { e ->
             DramaBackupLog.step("vip", episodeKey, "gagal memuat episode: ${e.message}")
             emptyList()
         }
-        val direct = all.filter { !it.isEmbed }
-        // getStreams selalu menyisakan halaman itu sendiri; bila tetap kosong, bentuk ulang dari kunci episode.
-        val web = all.filter { it.isEmbed }.take(1).ifEmpty {
-            val (movie, path) = parseKey(resolved.episodes[idx].key)
-            listOf(VideoStream(WEB_SERVER, "Web", urlFor(baseOf(movie), path), emptyMap(), isEmbed = true))
-        }
-        if (direct.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung, hanya ${web.size} WebView")
-        val out = direct + web
+        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung")
         DramaBackupLog.items("vip", episodeKey, out)
         return out
     }
