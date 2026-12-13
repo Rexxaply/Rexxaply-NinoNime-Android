@@ -105,8 +105,6 @@ object VipDramaSource : VideoSource {
 
     private fun idOf(key: String): Int = stableId(ID_OFFSET, key)
 
-    private fun keyOf(movie: Boolean, path: String): String = (if (movie) "m:" else "s:") + path
-
     private fun parseKey(sourceKey: String): Pair<Boolean, String> {
         val k = sourceKey.trim()
         if (k.startsWith("m:")) return true to k.substring(2).trim()
@@ -147,10 +145,10 @@ object VipDramaSource : VideoSource {
         val year = yearOf(meta) ?: yearOf(href)
         val genres = el.select("div.genre a, .tag-list a[href*='/genre/']").map { it.text().trim() }.filter { it.isNotBlank() }
         return Anime(
-            id = idOf(keyOf(series, path)), title = title, cover = poster, genres = genres,
+            id = idOf(VipKeys.of(series, path)), title = title, cover = poster, genres = genres,
             eps = if (series) null else 1, status = if (series) "Currently Airing" else "Finished Airing",
             airing = series, type = if (series) "Series" else "Movie", year = year,
-            category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = keyOf(series, path),
+            category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = VipKeys.of(series, path),
         )
     }
 
@@ -180,7 +178,7 @@ object VipDramaSource : VideoSource {
 
     suspend fun section(shelf: DramaShelf, page: Int): AnimePage {
         val (path, series) = listPath(shelf)
-        val baseUrl = baseOf(series)
+        val baseUrl = baseOf(!series)
         val key = "sec|${shelf.key}|$page"
         pageCache.get(key)?.let { return it }
         val items = parseCatalog(doc(urlFor(baseUrl, path), "$baseUrl/"), baseUrl, series)
@@ -202,7 +200,7 @@ object VipDramaSource : VideoSource {
         if (slug.isBlank()) return AnimePage(emptyList(), false)
         val key = "genre|$slug|$page"
         pageCache.get(key)?.let { return it }
-        val items = parseCatalog(doc(urlFor(seriesBase, "/genre/$slug/"), "$seriesBase/"), seriesBase, false)
+        val items = parseCatalog(doc(urlFor(seriesBase, "/genre/$slug/"), "$seriesBase/"), seriesBase, true)
         val result = AnimePage(items, false)
         if (items.isNotEmpty()) pageCache.put(key, result)
         return result
@@ -213,7 +211,7 @@ object VipDramaSource : VideoSource {
         val slug = COUNTRY_SLUGS[DramaCountries.clean(code)] ?: return AnimePage(emptyList(), false)
         val key = "country|$slug|$page"
         pageCache.get(key)?.let { return it }
-        val items = parseCatalog(doc(urlFor(seriesBase, "/country/$slug/"), "$seriesBase/"), seriesBase, false)
+        val items = parseCatalog(doc(urlFor(seriesBase, "/country/$slug/"), "$seriesBase/"), seriesBase, true)
         val result = AnimePage(items, false)
         if (items.isNotEmpty()) pageCache.put(key, result)
         return result
@@ -243,7 +241,7 @@ object VipDramaSource : VideoSource {
         val baseUrl = baseOf(movie)
         val paths = if (movie) listOf("/populer/", "/rating-tertinggi/") else listOf("/release/", "/series/asian")
         val items = coroutineScope {
-            paths.map { p -> async { runCatching { parseCatalog(doc(urlFor(baseUrl, p), "$baseUrl/"), baseUrl, movie) }.getOrDefault(emptyList()) } }
+            paths.map { p -> async { runCatching { parseCatalog(doc(urlFor(baseUrl, p), "$baseUrl/"), baseUrl, !movie) }.getOrDefault(emptyList()) } }
                 .awaitAll().flatten()
         }.distinctBy { it.id }
         if (items.isNotEmpty()) crawlCache.put(key, items)
@@ -271,16 +269,17 @@ object VipDramaSource : VideoSource {
     /** Kartu dari satu baris API pencarian (`type`: `movie`/`series`, `slug` tanpa garis miring awal). */
     private fun searchCard(o: JsonObject, thumbs: String): Anime? {
         val slug = o.str("slug")?.trim()?.trim('/')?.ifBlank { null } ?: return null
-        val series = o.str("type")?.equals("series", true) == true
-        val title = cleanTitle(o.str("title").orEmpty()).ifBlank { return null }
+        val rawTitle = o.str("title").orEmpty()
+        val series = VipKeys.isSeriesCard(o.str("type"), rawTitle)
+        val title = cleanTitle(rawTitle).ifBlank { return null }
         val poster = o.str("poster").orEmpty().let { if (it.startsWith("http", true)) it else thumbs + it }
         return Anime(
-            id = idOf(keyOf(series, "/$slug")), title = title, cover = poster,
+            id = idOf(VipKeys.of(series, "/$slug")), title = title, cover = poster,
             eps = if (series) o.int("episode")?.takeIf { it > 0 } else 1,
             status = if (series) "Currently Airing" else "Finished Airing", airing = series,
             type = if (series) "Series" else "Movie", year = o.int("year")?.takeIf { it > 1800 },
             genres = o.str("genre").orEmpty().split(',', '·').map { it.trim() }.filter { it.isNotBlank() },
-            category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = keyOf(series, "/$slug"),
+            category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = VipKeys.of(series, "/$slug"),
         )
     }
 
@@ -335,11 +334,28 @@ object VipDramaSource : VideoSource {
         return first
     }
 
+    /** Halaman pengalihan LK21 → Nontondrama: slug itu sebenarnya Series walau berkunci `m:` (mis. kunci lama). */
+    private fun Document.isNontondramaRedirect(): Boolean =
+        selectFirst("h1")?.text()?.contains("nontondrama", true) == true ||
+            selectFirst("title")?.text()?.contains("nontondrama", true) == true
+
     override suspend fun getDetail(sourceKey: String): ContentDetail {
-        val (movie, path) = parseKey(sourceKey)
-        val key = keyOf(movie, canonicalPath(path))
+        val (movieKey, path) = parseKey(sourceKey)
+        val canon = canonicalPath(path)
+        detailCache.get(VipKeys.of(!movieKey, canon))?.let { return it }
+        // Halaman film yang ternyata hanya mengalihkan ke Nontondrama diperlakukan sebagai series (kunci lama `m:`).
+        var pair: Pair<Document, String>? = null
+        if (movieKey) {
+            val d = doc(urlFor(movieBase, path), "$movieBase/")
+            if (d.isNontondramaRedirect()) {
+                DramaBackupLog.step("vip", sourceKey, "pengalihan ke Nontondrama → jalur series")
+                pair = loadSeries(path) ?: (d to movieBase)
+            } else pair = d to movieBase
+        } else pair = loadSeries(path)
+        val (doc, baseUrl) = pair ?: missing()
+        val movie = movieKey && !doc.isNontondramaRedirect()
+        val key = VipKeys.of(!movie, canon)
         detailCache.get(key)?.let { return it }
-        val (doc, baseUrl) = if (movie) doc(urlFor(movieBase, path), "$movieBase/") to movieBase else loadSeries(path) ?: missing()
         if (!movie) DramaBackupLog.step("vip", sourceKey, "detail series lewat $baseUrl")
         val rawTitle = doc.selectFirst("h1, h2.title, .title")?.text()?.trim().orEmpty()
         val title = cleanTitle(rawTitle).ifBlank { return missing() }
@@ -380,7 +396,7 @@ object VipDramaSource : VideoSource {
             if (path == "/") return@mapNotNull null
             val season = m.groupValues[1].toIntOrNull() ?: 1
             val no = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
-            EpInfo(n = EpCode.code(season, no), title = "Episode $no", aired = "", filler = false, key = keyOf(false, path), season = season, no = no)
+            EpInfo(n = EpCode.code(season, no), title = "Episode $no", aired = "", filler = false, key = VipKeys.of(true, path), season = season, no = no)
         }.distinctBy { it.n }.sortedBy { it.n }
 
     private fun missing(): Nothing = throw ApiError("Judul drama ini tidak ditemukan di NinoNime VIP.")
@@ -395,21 +411,26 @@ object VipDramaSource : VideoSource {
     // ------------------------------------------------------------------------------------------------ Pemutar
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
-        val (movie, path) = parseKey(episodeKey)
+        val (movieKey, path) = parseKey(episodeKey)
         val isEpisode = Regex(EP, RegexOption.IGNORE_CASE).containsMatchIn(path)
-        var baseUrl = baseOf(movie)
+        var baseUrl = baseOf(movieKey)
         var pageUrl = urlFor(baseUrl, path)
-        var loaded: Document? = if (movie) {
-            runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
-        } else {
+        var loaded: Document? = null
+        // Halaman film yang ternyata pengalihan ke Nontondrama (kunci lama `m:`) tetap dilayani lewat jalur series.
+        val asSeries = !movieKey || run {
+            loaded = runCatching { doc(pageUrl, "$baseUrl/") }.getOrNull()
+            val redirect = loaded?.isNontondramaRedirect() == true
+            if (redirect) DramaBackupLog.step("vip", episodeKey, "pengalihan ke Nontondrama → jalur series")
+            redirect
+        }
+        if (asSeries) {
             // Kunci series selalu dicari di dasar yang benar-benar memuat daftar episode, bukan dasar dari config apa adanya.
             val hit = loadSeries(path)
-            if (hit != null) { baseUrl = hit.second; pageUrl = urlFor(baseUrl, path) }
-            hit?.first
+            if (hit != null) { baseUrl = hit.second; pageUrl = urlFor(baseUrl, path); loaded = hit.first }
         }
         // Kunci yang menunjuk halaman judul series (bukan halaman episode) tak punya iframe: buka episode pertamanya,
         // supaya WebView menerima halaman pemutar yang ringan (iframe p2p/hydrax) dengan Referer domain series.
-        if (loaded != null && !movie && !isEpisode) {
+        if (loaded != null && asSeries && !isEpisode) {
             val first = parseEpisodes(loaded, baseUrl).firstOrNull()?.let { parseKey(it.key).second }
             if (first != null) {
                 pageUrl = urlFor(baseUrl, first)
@@ -536,22 +557,37 @@ object VipDramaSource : VideoSource {
             DramaBackupLog.step("vip", episodeKey, "tidak ada kandidat cocok dari ${hits.size} hasil")
             return emptyList()
         }
-        val detail = runCatching { getDetail(best.sourceKey) }.getOrNull() ?: run {
+        // Referensi episode Series tidak boleh dilayani halaman film: kunci `m:` yang slug-nya sama dipaksa ke `s:` dulu, dan
+        // jalur Series tetap dicoba bila yang pertama ternyata tak memuat episode.
+        val keys = buildList {
+            val forced = VipKeys.forceSeries(best.sourceKey, !ref.movie)
+            if (forced != best.sourceKey) add("${ref.title} → series" to forced)
+            add("${ref.title}" to best.sourceKey)
+        }
+        DramaBackupLog.step("vip", episodeKey, "kandidat \"${best.title}\" ${best.sourceKey}")
+        var detail: ContentDetail? = null
+        for ((label, key) in keys) {
+            val d = runCatching { getDetail(key) }.getOrNull()
+            if (d == null) { DramaBackupLog.step("vip", episodeKey, "detail $label ($key) gagal"); continue }
+            if (ref.movie || d.episodes.size > 1 || key.startsWith(VipKeys.SERIES)) { detail = d; break }
+            DramaBackupLog.step("vip", episodeKey, "detail $label ($key) hanya ${d.episodes.size} episode")
+        }
+        val resolved = detail ?: run {
             DramaBackupLog.step("vip", episodeKey, "detail \"${best.title}\" gagal")
             return emptyList()
         }
-        val idx = DramaBackupRefs.episodeIndex(detail.episodes, ref, { it.season }, { it.no }) ?: run {
-            DramaBackupLog.step("vip", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${detail.episodes.size} episode)")
+        val idx = DramaBackupRefs.episodeIndex(resolved.episodes, ref, { it.season }, { it.no }) ?: run {
+            DramaBackupLog.step("vip", episodeKey, "episode S${ref.season}E${ref.no} tidak ada (${resolved.episodes.size} episode)")
             return emptyList()
         }
-        val all = runCatching { getStreams(detail.episodes[idx].key) }.getOrElse { e ->
+        val all = runCatching { getStreams(resolved.episodes[idx].key) }.getOrElse { e ->
             DramaBackupLog.step("vip", episodeKey, "gagal memuat episode: ${e.message}")
             emptyList()
         }
         val direct = all.filter { !it.isEmbed }
         // getStreams selalu menyisakan halaman itu sendiri; bila tetap kosong, bentuk ulang dari kunci episode.
         val web = all.filter { it.isEmbed }.take(1).ifEmpty {
-            val (movie, path) = parseKey(detail.episodes[idx].key)
+            val (movie, path) = parseKey(resolved.episodes[idx].key)
             listOf(VideoStream(WEB_SERVER, "Web", urlFor(baseOf(movie), path), emptyMap(), isEmbed = true))
         }
         if (direct.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung, hanya ${web.size} WebView")
