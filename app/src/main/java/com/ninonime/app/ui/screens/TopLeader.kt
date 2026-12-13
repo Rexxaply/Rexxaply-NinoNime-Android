@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -343,32 +344,52 @@ fun LeaderScreen(onBack: () -> Unit) {
 @Composable
 private fun LeaderRow(e: LeaderEntry, eq: com.ninonime.app.data.Equipped?, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
-    val plate = eq?.nameplate
-    // gaya daftar anggota Discord: nameplate membentang penuh selebar baris (tepi ke tepi, tanpa sudut), isi baris di atasnya,
-    // ilustrasi utuh di kanan. Kolom teks (nama, level, EXP) berhenti sebelum ilustrasi.
+    MemberRow("${e.rank}", e.name, e.verified, lvi, e.exp, eq?.nameplate, Modifier.clickable(onClick = onClick)) {
+        CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
+    }
+}
+
+/**
+ * Baris anggota gaya Discord: nameplate membentang penuh selebar baris (tepi ke tepi, tanpa sudut), isi baris di atasnya, ilustrasi utuh di kanan.
+ * Susunan: [nomor] [avatar] nama + pil level berdampingan, EXP di bawahnya. Dipakai papan peringkat dan pratinjau Dekorasi supaya identik.
+ * [rank] null = tanpa kolom nomor (pratinjau).
+ */
+@Composable
+internal fun MemberRow(
+    rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long,
+    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, avatar: @Composable () -> Unit,
+) {
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
-    Box(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Box(modifier.fillMaxWidth()) {
         if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             // kolom teks berhenti sebelum ilustrasi, tapi tidak pernah lebih sempit dari 200 dp: ilustrasi besar boleh tertimpa sedikit,
             // yang tidak boleh adalah nama, pil level, dan EXP ikut terjepit sampai hilang
-            val colFull = (maxWidth - 114.dp).coerceAtLeast(0.dp)
-            val colAvail = if (plate != null) (maxWidth * (1f - reserve * 1.15f) - 100.dp).coerceIn(minOf(200.dp, colFull), colFull) else colFull
-            val namePad = colFull - colAvail
+            val left = 14.dp + (if (rank != null) 38.dp else 0.dp) + 48.dp   // padding + nomor + avatar + jarak
+            val colFull = (maxWidth - left - 14.dp).coerceAtLeast(0.dp)
+            // rank bernama panjang (Hero of Legend, Dragon Emperor) pilnya lebih lebar dari sisa ruang di samping nama: pil pindah ke baris sendiri
+            // dan kolom memakai lebar penuh (pil boleh menimpa ilustrasi, tidak boleh terpotong)
+            val longRank = lvi.rank.length > 10
+            val colAvail = if (plate != null && !longRank) (maxWidth * (1f - reserve * 1.15f) - left).coerceIn(minOf(200.dp, colFull), colFull) else colFull
+            // pil diukur sebesar isinya walau melebihi sisa ruang, supaya teks rank dan levelnya tidak pernah terpotong
+            val pill: @Composable () -> Unit = {
+                RankPill(lvi.rank, lvi.color, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true), own = false, lv = lvi.lv, height = 30.dp)
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("${e.rank}", color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
-                CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 38.dp, animated = false)
-                // nama + pil level berdampingan, EXP di bawahnya; seluruh kolom berhenti sebelum ilustrasi sehingga sisi kanan nameplate kosong
-                Column(Modifier.weight(1f).padding(end = namePad), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (rank != null) Text(rank, color = if (plate != null) Nn.Soft else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1)
+                avatar()
+                // nama + pil level berdampingan, EXP di bawahnya; kolom berhenti sebelum ilustrasi sehingga sisi kanan nameplate kosong
+                Column(Modifier.weight(1f).padding(end = colFull - colAvail), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(e.name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (e.verified) VerifiedBadge(14.dp)
-                        RankPill(lvi.rank, lvi.color, own = false, lv = lvi.lv, height = 30.dp)
+                        Text(name, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (verified) VerifiedBadge(14.dp)
+                        if (!longRank) pill()
                     }
-                    ExpPill(e.exp)
+                    if (longRank) pill()
+                    ExpPill(exp)
                 }
             }
         }

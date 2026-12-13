@@ -406,15 +406,18 @@ internal fun CosmeticSheet(
                     }
                 }
                 Cosmetics.EFFECT -> ProfilePreviewCard(preview, tryEq)
-                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkelRow()
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatBar(Level.of(preview.exp, preview.role).lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, role = preview.role)
-                        Box(Modifier.align(Alignment.CenterHorizontally)) {
-                            val lvi = Level.of(preview.exp, preview.role); RankPill(lvi.rank, lvi.color, own = true, animate = true, height = 44.dp)
-                        }
+                else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
+                    // sama persis dengan baris di papan peringkat (MemberRow), diapit baris kerangka seperti daftar anggota
+                    val lvi = Level.of(preview.exp, preview.role)
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { SkelRow() }
+                    MemberRow(null, preview.name.ifBlank { "Kamu" }, false, lvi, preview.exp, tryEq.nameplate) {
+                        CosmeticAvatar(preview.name, preview.avatar, preview.oldFrame, preview.exp, preview.role, tryEq.frame, 38.dp, animated = false)
                     }
-                    SkelRow()
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { SkelRow() }
+                    // nameplate yang sama juga jadi latar kartu statistik di profil
+                    Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) {
+                        StatBar(lvi.lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, role = preview.role)
+                    }
                 }
             }
             // nama + status item yang sedang dicoba

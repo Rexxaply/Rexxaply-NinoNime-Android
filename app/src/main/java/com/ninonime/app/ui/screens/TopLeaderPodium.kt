@@ -127,14 +127,28 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
             else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
             Spacer(Modifier.height(6.dp))
-            Text(
-                e?.name ?: "—", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            )
-            Spacer(Modifier.height(4.dp))
+            // nama + ikon rank + level dibungkus kartu; latarnya nameplate yang dipasang pemiliknya (gaya Discord), polos tipis bila tidak punya.
+            // Kartu sempit, jadi ilustrasi nameplate jadi latar dan diredupkan sedikit supaya teks tetap terbaca.
+            val plate = e?.uid?.let { eqs[it]?.nameplate }
+            val cardShape = RoundedCornerShape(12.dp)
+            Box(Modifier.fillMaxWidth().clip(cardShape).border(1.dp, Color.White.copy(alpha = .12f), cardShape).then(if (plate == null) Modifier.background(Color.White.copy(alpha = .07f)) else Modifier)) {
+                if (plate != null) {
+                    NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
+                    Box(Modifier.matchParentSize().background(Color(0x59000000)))
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        e?.name ?: "—", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    )
+                    if (e != null && lvi != null) {
+                        Spacer(Modifier.height(4.dp))
+                        LevelChip(lvi.lv, lvi.rank)
+                    }
+                }
+            }
             if (e != null && lvi != null) {
-                LevelChip(lvi.lv, lvi.rank)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(fmtExp(e.exp), color = if (rank == 1) Color(0xFFF2B33D) else Nn.Tx, fontSize = if (rank == 1) 19.sp else 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(3.dp))
