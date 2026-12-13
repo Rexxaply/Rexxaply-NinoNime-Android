@@ -224,7 +224,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                 var commit = false
                 try {
                     used[0] = true
-                    var cur = first
+                    var cur: androidx.compose.ui.input.pointer.PointerInputChange = first
                     while (true) {
                         if (cur.isConsumed) break                               // gestur lain (mis. geser vertikal) mengambil alih
                         cur.consume()
