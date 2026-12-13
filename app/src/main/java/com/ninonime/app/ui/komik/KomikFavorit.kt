@@ -48,12 +48,14 @@ private val SUBS = listOf("koleksi" to "Koleksi", "riwayat" to "Riwayat", "unduh
 private val AUTO = listOf("never" to "Jangan", "now" to "Langsung", "1d" to "1 hari", "7d" to "7 hari")
 
 /** Sub-tab Favorit yang aktif (dipakai juga oleh menu Unduhan/Riwayat baca di tab Lainnya). */
-object KomikFavState { var sub by mutableStateOf("unduhan") }
+object KomikFavState { var sub by mutableStateOf("koleksi") }
 
 /** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
 fun KomikFavorit(onOpen: (String, String) -> Unit) {
     val sub = KomikFavState.sub
+    // keluar dari tab Favorit → kembali ke Koleksi (menu Unduhan/Riwayat di Lainnya mengatur sub-tab sebelum membuka tab ini)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KomikFavState.sub = "koleksi" } }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Favorit", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
         Segmented(SUBS, sub) { KomikFavState.sub = it }

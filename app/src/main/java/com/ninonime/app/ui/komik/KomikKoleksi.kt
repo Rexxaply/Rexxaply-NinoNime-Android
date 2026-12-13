@@ -2,6 +2,7 @@ package com.ninonime.app.ui.komik
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -139,18 +140,33 @@ private fun SqBtn(icon: String, onClick: () -> Unit) {
     ) { Icon(NnIcons.get(icon, 2f), null, tint = Nn.Tx, modifier = Modifier.size(19.dp)) }
 }
 
-/** Chip filter web: terpilih = putih berteks gelap, lainnya = gelap berbingkai. */
+/** Chip filter ala web (terpilih = putih berteks gelap) dengan penanda yang meregang & menyusut (morph) dari chip lama ke chip baru, sama dengan tab lain. */
 @Composable
-private fun FChip(label: String, on: Boolean, folder: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.height(38.dp).clip(CircleShape).background(if (on) Color(0xFFF2F4F8) else Nn.S1).border(1.dp, if (on) Color(0xFFF2F4F8) else Nn.Line, CircleShape)
-            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (folder) Icon(KomikIcons.get("folder"), null, tint = if (on) Color(0xFF10151F) else Nn.Mu, modifier = Modifier.size(14.dp))
-        Text(label, color = if (on) Color(0xFF10151F) else Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+private fun FilterChips(items: List<Triple<String, String, Boolean>>, cur: String, onPick: (String) -> Unit) {
+    val track = rememberMorphTrack()
+    val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+    val white = Color(0xFFF2F4F8); val ink = Color(0xFF10151F)
+    // kapsul putih berada di dalam wadah yang ikut tergulir, jadi tetap tepat di chip walau daftar digeser
+    Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        MorphPill(track, sel, white, 19.dp, Modifier.height(38.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEachIndexed { i, (id, label, folder) ->
+                val c = track.cover(i)
+                val fg = androidx.compose.ui.graphics.lerp(Nn.Tx, ink, c)
+                Row(
+                    Modifier.track(track, i).height(38.dp).clip(CircleShape).background(Nn.S1.copy(alpha = 1f - c))
+                        .border(1.dp, androidx.compose.ui.graphics.lerp(Nn.Line, white, c), CircleShape)
+                        .clickable(remember { MutableInteractionSource() }, null) { onPick(id) }.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (folder) Icon(KomikIcons.get("folder"), null, tint = androidx.compose.ui.graphics.lerp(Nn.Mu, ink, c), modifier = Modifier.size(14.dp))
+                    Text(label, color = fg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
     }
 }
+
 
 private fun isFresh(l: com.ninonime.app.data.komik.KomikLatest?): Boolean {
     val t = l?.let { KomikTime.epochMs(it.at) } ?: return false
@@ -158,6 +174,10 @@ private fun isFresh(l: com.ninonime.app.data.komik.KomikLatest?): Boolean {
 }
 
 private fun typeLabel(t: String) = typeName(t)
+
+/** Ukuran huruf yang tidak ikut skala huruf sistem (dp → sp setara), untuk lencana kecil di atas sampul. */
+@Composable
+private fun fixedSp(v: Float): androidx.compose.ui.unit.TextUnit = (v / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp
 
 private fun keyOf(src: String, id: String) = "$src|$id"
 private fun pairOf(k: String) = k.substringBefore('|') to k.substringAfter('|')
@@ -275,7 +295,7 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
 
     @Composable
     fun Head() {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.animateContentSize(androidx.compose.animation.core.spring(1f, 520f)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (selecting) SelectBar(sel.size, { sel = emptySet() }) {
                 BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
                 BarAct("trash", "Hapus", danger = true) { delDlg = true }
@@ -294,12 +314,14 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
                 }
                 SqBtn(if (KomikLibrary.grid) "list" else "grid") { KomikLibrary.chooseGrid(!KomikLibrary.grid) }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FChip("Semua", filter == ALL) { filter = ALL }
-                FChip("New update", filter == NEW) { filter = NEW }
-                shelves.forEach { s -> FChip(s, filter == "r:$s", folder = true) { filter = "r:$s" } }
-                listOf("manga" to "Manga", "manhwa" to "Manhwa", "manhua" to "Manhua").forEach { (k, n) -> FChip(n, filter == k) { filter = k } }
-            }
+            FilterChips(
+                buildList {
+                    add(Triple(ALL, "Semua", false)); add(Triple(NEW, "New update", false))
+                    shelves.forEach { add(Triple("r:$it", it, true)) }
+                    add(Triple("manga", "Manga", false)); add(Triple("manhwa", "Manhwa", false)); add(Triple("manhua", "Manhua", false))
+                },
+                filter,
+            ) { filter = it }
             if (shelfOn.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(buildAnnotatedString { append("Rak "); withStyle(SpanStyle(color = Nn.Tx, fontWeight = FontWeight.Bold)) { append(shelfOn) }; append(" · ${shown.size} judul") }, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
                 Text("Ubah nama", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { renameTo = shelfOn; renameDlg = true })
@@ -314,14 +336,14 @@ fun KoleksiPane(onOpen: (String, String) -> Unit) {
             contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }
-            if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Empty() }
-            items(shown, key = { it.src + "|" + it.id }) { m -> LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } }
+            if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Box(Modifier.animateItem()) { Empty() } }
+            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 14.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
-            if (shown.isEmpty()) item(key = "empty") { Empty() }
-            items(shown, key = { it.src + "|" + it.id }) { m -> LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } }
+            if (shown.isEmpty()) item(key = "empty") { Box(Modifier.animateItem()) { Empty() } }
+            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
     }
 
@@ -391,16 +413,17 @@ private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest
         Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             KomikCover(m.cover, m.src, m.title, Modifier.fillMaxSize())
             if (selected) Box(Modifier.fillMaxSize().background(Color(0x66E5484D)))
-            Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (lt != null) Text("Terbaru ${fmtCh(lt.ch)}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 6.dp, vertical = 2.dp))
-                Text(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Nn.Tx, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 6.dp, vertical = 2.dp))
+            // lencana kecil seperti Ninokuu asli; ukuran huruf tetap (tidak ikut besar-kecil huruf sistem) agar tidak membengkak di HP berhuruf besar
+            Column(Modifier.align(Alignment.BottomStart).padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (lt != null) Text("Terbaru ${fmtCh(lt.ch)}", color = Color.White, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
+                Text(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Nn.Tx, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC0B1018)).padding(horizontal = 4.dp, vertical = 1.5.dp))
             }
-            if (isFresh(lt)) Text("NEW UPDATE", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Nn.Red).padding(horizontal = 5.dp, vertical = 2.dp))
-            if (m.notify && !selected) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("bell", 2f), null, tint = Nn.Gold, modifier = Modifier.size(12.dp))
+            if (isFresh(lt)) Text("NEW UPDATE", color = Color.White, fontSize = fixedSp(7.5f), lineHeight = fixedSp(9f), fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
+            if (m.notify && !selected) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("bell", 2f), null, tint = Nn.Gold, modifier = Modifier.size(10.dp))
             }
             if (selected) Tick(true, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
@@ -493,8 +516,8 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
             else SearchBox(q, "Cari di riwayat", Modifier.fillMaxWidth()) { q = it }
         }
         if (top != null) {
-            item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 22.dp, bottom = 12.dp)) }
-            item(key = "hero") { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }) { oneDel = top } }
+            item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.animateItem().padding(top = 22.dp, bottom = 12.dp)) }
+            item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }) { oneDel = top } } }
         }
         item(key = "rt") {
             Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -504,7 +527,7 @@ fun RiwayatPane(onOpen: (String, String) -> Unit) {
             }
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }) { oneDel = h } }
+        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }) { oneDel = h } } }
     }
     if (delDlg) NkDialog("Hapus dari riwayat?", "Hapus", danger = true, onDismiss = { delDlg = false }, onConfirm = {
         val keys = sel.map { pairOf(it) }; delDlg = false; sel = emptySet()
