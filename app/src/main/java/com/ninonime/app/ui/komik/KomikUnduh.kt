@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -213,7 +214,7 @@ internal fun Segmented(items: List<Pair<String, String>>, cur: String, modifier:
             items.forEachIndexed { i, (k, n) ->
                 val on = k == cur
                 val tx = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, track.cover(i))
-                Box(Modifier.weight(1f).track(track, i).height(38.dp).clip(RoundedCornerShape(11.dp)).clickable { onPick(k) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).track(track, i).height(38.dp).clip(RoundedCornerShape(11.dp)).clickable(remember { MutableInteractionSource() }, null) { onPick(k) }, contentAlignment = Alignment.Center) {
                     Text(n, color = tx, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                 }
             }

@@ -65,14 +65,13 @@ fun MorphPill(t: MorphTrack, sel: Int, color: Color, radius: Dp, modifier: Modif
     LaunchedEffect(span) {
         val (x, w) = span ?: return@LaunchedEffect
         val tl = x.toFloat(); val tr = (x + w).toFloat()
-        if (first[0]) { first[0] = false; l.snapTo(tl); r.snapTo(tr); return@LaunchedEffect }
+        if (first[0]) { first[0] = false; l.snapTo(tl); r.snapTo(tr); t.pl = tl; t.pr = tr; return@LaunchedEffect }
         val fwd = tl >= l.value
         val lead = spring<Float>(dampingRatio = .8f, stiffness = 520f)
         val trail = spring<Float>(dampingRatio = .8f, stiffness = 300f)
-        launch { l.animateTo(tl, if (fwd) trail else lead) }
-        launch { r.animateTo(tr, if (fwd) lead else trail) }
+        launch { l.animateTo(tl, if (fwd) trail else lead) { t.pl = value } }
+        launch { r.animateTo(tr, if (fwd) lead else trail) { t.pr = value } }
     }
-    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { l.value to r.value }.collect { t.pl = it.first; t.pr = it.second } }
     val d = LocalDensity.current
     Box(
         modifier

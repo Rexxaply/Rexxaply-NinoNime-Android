@@ -1,5 +1,6 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,7 +189,7 @@ fun SourceSegmented(cur: String, modifier: Modifier = Modifier, onPick: (String)
                 val tx = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, track.cover(i))
                 Box(
                     Modifier.weight(1f).track(track, i).height(34.dp).clip(RoundedCornerShape(11.dp))
-                        .clickable { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
+                        .clickable(remember { MutableInteractionSource() }, null) { if (s.ready) onPick(s.id) else com.ninonime.app.ui.common.NnToast.show("${s.name} menyusul di tahap berikutnya.") }
                         .padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(s.name, color = tx, fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, letterSpacing = (-.1).sp) }

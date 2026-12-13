@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -127,10 +128,15 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.height(30.dp), contentAlignment = Alignment.BottomCenter) { if (rank == 1) CrownIcon(32.dp) }
-            if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
-            else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
+            // slot avatar berukuran tetap (avatar + 14 dp): bingkai berbeda-beda ukuran layoutnya, tanpa ini jarak ke label berubah-ubah antar juara dan periode
+            Box(Modifier.size(avatar + 14.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) {
+                    if (e != null) CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eqs[e.uid]?.frame, avatar, animated = true, hold = !eqsReady)
+                    else Box(Modifier.padding(4.dp).size(avatar + 6.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)))
+                }
+            }
             if (e != null && lvi != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 PodiumTag(e, lvi, eqs)
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -162,10 +168,11 @@ private fun Slot(e: LeaderEntry?, rank: Int, avatar: Dp, blockH: Dp, onOpen: (St
 
 /** Teks satu baris yang mengecil otomatis (dari [maxSp] sampai [minSp]) bila tidak muat; baru dipotong "…" kalau di ukuran terkecil pun masih kepanjangan. */
 @Composable
-private fun FitText(text: String, color: Color, maxSp: Float, minSp: Float, weight: FontWeight, modifier: Modifier = Modifier) {
+private fun FitText(text: String, color: Color, maxSp: Float, minSp: Float, weight: FontWeight, modifier: Modifier = Modifier, spacing: Float = 0f) {
     var size by remember(text) { androidx.compose.runtime.mutableFloatStateOf(maxSp) }
     Text(
         text, color = color, fontSize = size.sp, fontWeight = weight, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        lineHeight = (size * 1.1f).sp, letterSpacing = spacing.sp,
         onTextLayout = { if (it.hasVisualOverflow && size > minSp) size = (size - .5f).coerceAtLeast(minSp) },
     )
 }
@@ -193,22 +200,22 @@ private fun PodiumTag(e: LeaderEntry, lvi: com.ninonime.app.data.LevelInfo, eqs:
                 }
             }
             .clip(shape).background(Brush.verticalGradient(listOf(tier.bgStart, tier.bgEnd)))
-            .border(1.5.dp, Brush.horizontalGradient(listOf(tier.border1, tier.border2, tier.border1)), shape)
-            .padding(3.dp),
+            .border(1.2.dp, Brush.horizontalGradient(listOf(tier.border1, tier.border2, tier.border1)), shape)
+            .padding(2.dp),
     ) {
         Box(Modifier.fillMaxWidth().clip(inner).then(if (plate == null) Modifier.background(Color(0x66000000)) else Modifier)) {
             if (plate != null) {
                 NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true)
                 Box(Modifier.matchParentSize().background(Color(0x59000000)))
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     FitText(e.name, Nn.Tx, maxSp = 13f, minSp = 9f, weight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
                     RankEmblem(ti, lvi.rank, size = 16.dp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    FitText(lvi.rank.uppercase(), tier.textColor, maxSp = 10f, minSp = 7f, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f, fill = false))
-                    Text("Lv. ${lvi.lv}", color = tier.textColor.copy(alpha = .75f), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FitText(lvi.rank.uppercase(), tier.textColor, maxSp = 8.5f, minSp = 6f, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f, fill = false), spacing = -.2f)
+                    Text("Lv.${lvi.lv}", color = tier.textColor.copy(alpha = .75f), fontSize = 8.5.sp, lineHeight = 9.5.sp, letterSpacing = (-.2).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }

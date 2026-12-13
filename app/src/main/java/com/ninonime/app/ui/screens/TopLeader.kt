@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -193,12 +194,15 @@ fun TopLeaderSection() {
             val board = Leader.boards[p]
             val shape = RoundedCornerShape(22.dp)
             Column(
-                Modifier.weight(1f).height(228.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
+                Modifier.weight(1f).height(228.dp).clip(shape)
+                    // ketuk di mana pun pada kartu = buka papan peringkat periode ini (tombol "Lihat semua" dan juara juga ke sana)
+                    .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { Leader.openPeriod = p; open("leader") }
+                    .background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("TOP LEADER", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("TOP LEADERBOARD ›", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     }
                     Text(
@@ -208,7 +212,7 @@ fun TopLeaderSection() {
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
                     when {
-                        board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { open("profile/$it") }, modifier = Modifier.padding(bottom = 10.dp))
+                        board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { Leader.openPeriod = p; open("leader") }, modifier = Modifier.padding(bottom = 10.dp))
                         board != null || Leader.failed -> Text("Belum ada peringkat", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
                         else -> Box(Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(shimmerBrush()))
                     }
@@ -237,7 +241,7 @@ private fun TopLeaderPhone() {
                 period.tag, color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 9.dp, vertical = 3.dp),
             )
-            Text("Top Leader", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text("Top Leaderboard", style = MaterialTheme.typography.titleLarge, maxLines = 1)
             Text(
                 "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { Leader.openPeriod = period; open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -273,6 +277,9 @@ fun LeaderScreen(onBack: () -> Unit) {
     val lvi = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     val prog = Level.progress(p?.exp ?: 0, p?.role.orEmpty())
     PageFrameFixed("Level & Rank", onBack) {
+        // layar lebar (tablet / landscape): isi dibatasi 640 dp dan diletakkan di tengah supaya podium dan daftar tidak melebar berlebihan
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.fillMaxWidth().widthIn(max = 640.dp)) {
         // ringkasan akun sendiri
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -338,6 +345,8 @@ fun LeaderScreen(onBack: () -> Unit) {
                         LeaderRow(e, eqs[e.uid]) { open("profile/${e.uid}") }
                     }
                 }
+            }
+        }
             }
         }
     }

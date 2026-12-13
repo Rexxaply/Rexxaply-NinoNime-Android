@@ -482,7 +482,7 @@ private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, mo
     if (compact) {
         // layar lebar: satu baris "Sen 30" (+ titik emas kecil bila hari ini), tinggi ±34dp
         Row(
-            modifier.clip(shape).clickable(onClick = onClick).padding(vertical = 7.dp),
+            modifier.clip(shape).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick).padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = mu, maxLines = 1)
@@ -493,7 +493,7 @@ private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, mo
         return
     }
     Column(
-        modifier.clip(shape).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
+        modifier.clip(shape).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = mu, maxLines = 1)

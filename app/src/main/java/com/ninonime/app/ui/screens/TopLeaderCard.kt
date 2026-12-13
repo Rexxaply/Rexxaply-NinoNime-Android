@@ -85,6 +85,8 @@ internal fun TopLeaderCard() {
     val t = rememberFxTick(); val fxOn = LocalFxOn.current
     Column(
         Modifier.fillMaxWidth().clip(shape)
+            // ketuk di mana pun pada kartu = buka papan peringkat periode yang sedang tampil (saklar periode punya ketukannya sendiri)
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { Leader.openPeriod = PERIODS[sel].second; open("leader") }
             .background(Brush.linearGradient(listOf(Color(0xFF1C7184), Color(0xFF0D3A4C), Color(0xFF0A2231))))
             .border(1.dp, TEAL.copy(alpha = .45f), shape)
             .drawBehind {
@@ -107,8 +109,8 @@ internal fun TopLeaderCard() {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 CrownIcon(20.dp)
-                Text("TOP LEADER", color = TEAL_TX, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, maxLines = 1)
-                Text("›", color = TEAL_TX.copy(alpha = .8f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                // "›" memakai gaya yang sama persis dengan judul (ukuran, ketebalan, warna, jarak huruf)
+                Text("TOP LEADERBOARD ›", color = TEAL_TX, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .6.sp, maxLines = 1, softWrap = false)
             }
             PeriodSwitch(sel) { sel = it }
         }
@@ -169,7 +171,9 @@ private fun Dots(sel: Int) {
 }
 
 @Composable
-private fun LeaderBody(period: LeaderPeriod, open: (String) -> Unit) {
+private fun LeaderBody(period: LeaderPeriod, open0: (String) -> Unit) {
+    // di kartu Beranda, ketuk juara mana pun membuka papan peringkat (bukan profil)
+    val open: (String) -> Unit = { Leader.openPeriod = period; open0("leader") }
     val board = Leader.boards[period]
     val items = board?.items.orEmpty()
     Box(Modifier.fillMaxWidth().height(CONTENT_H.dp)) {
