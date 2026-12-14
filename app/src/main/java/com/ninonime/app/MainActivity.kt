@@ -23,6 +23,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -390,12 +391,12 @@ fun App() {
             for (t in Tab.entries) composable(
                 t.route,
                 // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
-                enterTransition = { if (isTab(initialState.destination.route)) (if (AppMode.read) readTabIn(initialState.destination.route, t.route) else fadeIn(tween(TAB_IN, easing = LinearEasing))) else fadeIn() },
-                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> if (AppMode.read) readTabOut(t.route, targetState.destination.route) else fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
-                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> if (AppMode.read) readTabIn(initialState.destination.route, t.route) else fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
-                popExitTransition = { if (isTab(targetState.destination.route)) (if (AppMode.read) readTabOut(t.route, targetState.destination.route) else fadeOut(tween(TAB_OUT, easing = LinearEasing))) else fadeOut() },
+                enterTransition = { if (isTab(initialState.destination.route)) tabMorphIn else fadeIn() },
+                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> ExitTransition.None; else -> fadeOut() } },
+                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> EnterTransition.None; else -> fadeIn() } },
+                popExitTransition = { if (isTab(targetState.destination.route)) tabMorphOut else fadeOut() },
             ) {
-                CompositionLocalProvider(LocalAnimScope provides this) { when {
+                CompositionLocalProvider(LocalAnimScope provides this) { Box(Modifier.fillMaxSize().background(Nn.Bg)) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
                     t.isRead -> if (KomikConfig.open) when (t) {
                         Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) })
@@ -417,7 +418,7 @@ fun App() {
                         Tab.Favorit -> FavoritScreen()
                         else -> PlaceholderScreen(t)
                     } }
-                } }
+                } } }
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
@@ -608,6 +609,14 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
 // Seperti versi web: halaman berganti hampir seketika, yang bergerak hanya poster yang terbang (400 ms, lihat SharedCover.kt).
 private const val FLY_FADE = 140
 /** Pindah tab: layar baru memudar masuk 120 ms, layar lama memudar keluar 80 ms (cukup untuk tidak "kedip", tanpa menumpuk dua layar berat lama-lama). */
+/**
+ * Pindah tab = morph tanpa kedipan: layar yang berada di atas memudar/membesar halus (300 ms, kurva lembut), layar di bawahnya
+ * tetap utuh (opak) sampai tertutup sepenuhnya, jadi tidak pernah ada momen layar kosong/gelap di antara dua tab.
+ * Maju/pindah: layar baru memudar masuk di atas. Kembali (pop): layar lama memudar keluar di atas layar tujuan.
+ */
+private val tabEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val tabMorphIn: EnterTransition = fadeIn(tween(300, easing = tabEase)) + scaleIn(tween(340, easing = tabEase), initialScale = .985f)
+private val tabMorphOut: ExitTransition = fadeOut(tween(260, easing = tabEase)) + scaleOut(tween(300, easing = tabEase), targetScale = .985f)
 private const val TAB_IN = 120
 private const val TAB_OUT = 80
 private fun isTab(route: String?) = route != null && Tab.entries.any { it.route == route }
