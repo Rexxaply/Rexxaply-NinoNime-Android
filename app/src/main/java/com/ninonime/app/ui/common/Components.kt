@@ -1,7 +1,12 @@
 package com.ninonime.app.ui.common
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -156,4 +163,36 @@ fun NnButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, p
 /** Getar kiri-kanan (input salah). Panggil shake() dari coroutine. */
 class Shaker { val x = Animatable(0f)
     suspend fun shake() { for (v in listOf(-12f, 10f, -7f, 5f, -2f, 0f)) x.animateTo(v, tween(55)) }
+}
+
+/** Tombol melayang kembali ke paling atas (muncul saat daftar sudah digulir ke bawah). */
+@Composable
+fun ScrollTopButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.8f),
+        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
+    ) {
+        val src = remember { MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        Box(
+            Modifier
+                .size(46.dp)
+                .graphicsLayer { val s = if (pressed) 0.92f else 1f; scaleX = s; scaleY = s }
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color(0xEB161F2E))
+                .border(1.dp, Color(0x2EFFFFFF), CircleShape)
+                .clickable(src, null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                NnIcons.get("down", 2.2f),
+                contentDescription = "Kembali ke atas",
+                tint = Nn.Tx,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f },
+            )
+        }
+    }
 }

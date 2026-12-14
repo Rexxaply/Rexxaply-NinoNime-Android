@@ -993,6 +993,7 @@ private fun MenuCap(t: String, modifier: Modifier = Modifier) { Text(t, color = 
 @Composable
 private fun ChapterSheet(chapters: List<com.ninonime.app.data.komik.KomikChapter>, curId: String, onPick: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
+    val now = remember(chapters) { System.currentTimeMillis() }
     val shown = remember(chapters, q) { if (q.isBlank()) chapters else chapters.filter { it.ch.contains(q.trim(), true) || it.title.contains(q.trim(), true) } }
     ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
@@ -1005,11 +1006,14 @@ private fun ChapterSheet(chapters: List<com.ninonime.app.data.komik.KomikChapter
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 items(shown.size, key = { shown[it].id }) { i ->
                     val c = shown[i]; val on = c.id == curId
+                    val ago = com.ninonime.app.data.komik.KomikTime.ago(c.at, now)
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x22E0242B) else Color.Transparent).clickable { onPick(c.id) }.padding(horizontal = 12.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(buildString { append(if (c.ch.isNotEmpty()) "Chapter ${c.ch}" else "Chapter"); if (c.title.isNotEmpty()) append(" · ").append(c.title) }, color = if (on) Nn.RedT else Nn.Tx, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (ago.isNotEmpty()) Text(ago, color = Nn.Tx.copy(alpha = 0.6f), fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }

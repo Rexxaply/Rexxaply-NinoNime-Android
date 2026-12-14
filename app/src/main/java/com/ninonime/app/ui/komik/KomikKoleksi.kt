@@ -408,6 +408,11 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         }
     }
 
+    val showTop by remember(KomikLibrary.grid, gridState, listState) {
+        androidx.compose.runtime.derivedStateOf {
+            (if (KomikLibrary.grid) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex) > 2
+        }
+    }
     Box(Modifier.fillMaxSize()) {
     if (KomikLibrary.grid) {
         LazyVerticalGrid(
@@ -425,6 +430,11 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
             items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
         }
     }
+    com.ninonime.app.ui.common.ScrollTopButton(
+        visible = showTop && !selecting,
+        onClick = { sc.launch { if (KomikLibrary.grid) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0) } },
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 98.dp),
+    )
     SelectDock(selecting, sel.size, { sel = emptySet() }) {
         BarAct("check", "Semua") { sel = shown.map { key(it) }.toSet() }
         BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
@@ -593,6 +603,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
     val rest = if (top != null) hist.drop(1) else hist
     fun toggle(h: KomikHistItem) { val k = keyOf(h.src, h.id); sel = if (k in sel) sel - k else sel + k }
     val tap = { h: KomikHistItem -> if (selecting) toggle(h) else onOpen(h.src, h.id) }
+    val showTop by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 2 } }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 0.dp, bottom = 130.dp)) {
         if (top != null) {
@@ -609,6 +620,11 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
         items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
     }
+    com.ninonime.app.ui.common.ScrollTopButton(
+        visible = showTop && !selecting,
+        onClick = { sc.launch { list.animateScrollToItem(0) } },
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 98.dp),
+    )
     SelectDock(selecting, sel.size, { sel = emptySet() }) {
         BarAct("check", "Semua") { sel = hist.map { keyOf(it.src, it.id) }.toSet() }
         BarAct("trash", "Hapus", danger = true) { delDlg = true }
