@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -68,10 +69,13 @@ import coil.request.SuccessResult
 import com.ninonime.app.data.komik.KomikImg
 import com.ninonime.app.data.komik.ShareMath
 import com.ninonime.app.ui.common.NnToast
-import com.ninonime.app.ui.screens.shareImage
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -88,6 +92,23 @@ private suspend fun loadPage(ctx: android.content.Context, url: String, ref: Str
     return (dr as? BitmapDrawable)?.bitmap ?: runCatching { dr.toBitmap() }.getOrNull()
 }
 
+private fun saveShareUri(ctx: android.content.Context, bmp: Bitmap, fileName: String): android.net.Uri {
+    val dir = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
+    val out = java.io.File(dir, fileName)
+    out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", out)
+}
+
+private fun launchShareChooser(ctx: android.content.Context, uri: android.net.Uri, text: String, title: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        putExtra(android.content.Intent.EXTRA_TEXT, text)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    ctx.startActivity(android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 /**
  * Alur "Share": lembar pilihan (bagikan seluruh halaman / pilih bagian) → pemilih bagian di tumpukan 3 halaman
  * (satu di atas, halaman di layar, satu di bawah) yang kotaknya bisa digeser & diubah ukurannya → gambar dibuat lalu dibagikan.
@@ -99,58 +120,81 @@ fun KomikShareFlow(pages: List<String>, ref: String, page: Int, title: String, c
     val sc = rememberCoroutineScope()
     val total = pages.size
     val p = page.coerceIn(1, total.coerceAtLeast(1))
-    var stage by remember { mutableStateOf("sheet") }          // sheet | pick | busy
+    var stage by remember { mutableStateOf("sheet") }          // sheet | pick
+    var isSharing by remember { mutableStateOf(false) }
     val caption = "$title — Chapter $chapter — dibaca di Ninokuu"
 
-    fun shareWhole() {
-        stage = "busy"
+    fun startShare(produce: suspend () -> Bitmap?) {
+        if (isSharing) return
+        isSharing = true
         sc.launch {
-            val bmp = loadPage(ctx, pages[p - 1], ref)
-            if (bmp == null) { NnToast.show("Halaman belum bisa dimuat. Coba lagi."); onClose(); return@launch }
-            runCatching { shareImage(ctx, bmp, caption, "halaman-$p.png", "Bagikan halaman") }.onFailure { NnToast.show("Tidak bisa membagikan gambar.") }
-            onClose()
+            try {
+                val uri = coroutineScope {
+                    val uriJob = async(Dispatchers.IO) {
+                        val bmp = produce() ?: return@async null
+                        saveShareUri(ctx, bmp, "halaman-$p.png")
+                    }
+                    delay(1000L)
+                    uriJob.await()
+                }
+                if (uri == null) {
+                    NnToast.show("Halaman belum bisa dimuat. Coba lagi.")
+                } else {
+                    runCatching { launchShareChooser(ctx, uri, caption, "Bagikan halaman") }
+                        .onFailure { NnToast.show("Tidak bisa membagikan gambar.") }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NnToast.show("Tidak bisa membagikan gambar.")
+            } finally {
+                isSharing = false
+                onClose()
+            }
         }
     }
 
     when (stage) {
-        "sheet" -> ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF1B1E25), scrimColor = Color(0x9E03050A)) {
+        "sheet" -> ModalBottomSheet(
+            onDismissRequest = { if (!isSharing) onClose() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF1B1E25),
+            scrimColor = Color(0x9E03050A),
+        ) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Halaman $p dari $total", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text("$title — Chapter $chapter", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B0B0B)), contentAlignment = Alignment.Center) {
                     AsyncImage(pageRequest(ctx, pages[p - 1], ref, true), "Halaman $p", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 }
-                ShareRow("Pilih bagian lalu bagikan", "Mulai dari halaman di layar, bisa melewati batas halaman") { stage = "pick" }
-                ShareRow("Bagikan seluruh halaman", null) { shareWhole() }
+                ShareRow("Pilih bagian lalu bagikan", "Mulai dari halaman di layar, bisa melewati batas halaman", enabled = !isSharing, loading = false) { stage = "pick" }
+                ShareRow("Bagikan seluruh halaman", null, enabled = !isSharing, loading = isSharing) {
+                    startShare { loadPage(ctx, pages[p - 1], ref) }
+                }
             }
         }
-        "pick" -> SharePicker(pages, ref, p, onCancel = onClose, onWhole = { shareWhole() }) { bmp ->
-            stage = "busy"
-            sc.launch {
-                runCatching { shareImage(ctx, bmp, caption, "halaman-$p.png", "Bagikan halaman") }.onFailure { NnToast.show("Tidak bisa membagikan gambar.") }
-                onClose()
-            }
-        }
-        else -> Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.size(260.dp, 130.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1B1E25)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                LoadingDots()
-                Text("Menyiapkan gambar…", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-                Text("Lembar bagikan akan muncul sebentar lagi", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
+        else -> SharePicker(
+            pages, ref, p, isSharing = isSharing,
+            onCancel = { if (!isSharing) onClose() },
+            onShare = { produce -> startShare(produce) },
+        )
     }
 }
 
 @Composable
-private fun ShareRow(text: String, sub: String?, onClick: () -> Unit) {
+private fun ShareRow(text: String, sub: String?, enabled: Boolean = true, loading: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF2A2E37)).clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (enabled || loading) Color(0xFF2A2E37) else Color(0xFF23262E))
+            .clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(NnIcons.get("send", 2f), null, tint = Color(0xFFFF5A5F), modifier = Modifier.size(20.dp))
+        if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFFFF5A5F), strokeWidth = 2.dp)
+        else Icon(NnIcons.get("send", 2f), null, tint = if (enabled) Color(0xFFFF5A5F) else Color(0x66FF5A5F), modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text(text, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-            if (sub != null) Text(sub, color = Color(0xFF9EA3AF), fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(if (loading) "Menyiapkan..." else text, color = if (enabled || loading) Color.White else Color(0x88FFFFFF), fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            if (sub != null && !loading) Text(sub, color = Color(0xFF9EA3AF), fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -161,9 +205,8 @@ private fun ShareRow(text: String, sub: String?, onClick: () -> Unit) {
  * Tampil sebagai lapisan penuh di atas pembaca (bukan Dialog) supaya tombol bawah selalu pas di layar.
  */
 @Composable
-private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: () -> Unit, onWhole: () -> Unit, onShare: (Bitmap) -> Unit) {
+private fun SharePicker(pages: List<String>, ref: String, page: Int, isSharing: Boolean, onCancel: () -> Unit, onShare: (suspend () -> Bitmap?) -> Unit) {
     val ctx = LocalContext.current
-    val sc = rememberCoroutineScope()
     val win = remember(page, pages.size) { ShareMath.pageWindow(page, pages.size) }
     var bmps by remember { mutableStateOf<List<Bitmap>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -179,7 +222,7 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
     var dispH by remember { mutableStateOf(1f) }
     val scroll = rememberScrollState()
 
-    BackHandler(onBack = onCancel)
+    BackHandler(enabled = !isSharing, onBack = onCancel)
     LaunchedEffect(win) {
         val loaded = win.map { n -> loadPage(ctx, pages[n - 1], ref) }
         if (loaded.any { it == null }) { failed = true; return@LaunchedEffect }
@@ -369,13 +412,13 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
             Row(Modifier.fillMaxWidth().background(Color(0xFF0B0E14)).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PickBtn("Batal", false, Modifier.weight(1f), onCancel)
-                PickBtn("Seluruh", false, Modifier.weight(1f)) { if (tiles != null) rect = Rect(0f, 0f, dispW, dispH) }
-                PickBtn("Bagikan", true, Modifier.weight(1f)) {
+                PickBtn("Batal", false, Modifier.weight(1f), enabled = !isSharing, loading = false, onClick = onCancel)
+                PickBtn("Seluruh", false, Modifier.weight(1f), enabled = !isSharing && tiles != null, loading = false) { if (tiles != null) rect = Rect(0f, 0f, dispW, dispH) }
+                PickBtn("Bagikan", true, Modifier.weight(1f), enabled = !isSharing && tiles != null && bmps != null && rect.width > 0f, loading = isSharing) {
                     val src = bmps
                     if (src == null || tiles == null || rect.width <= 0f) return@PickBtn
                     val r = rect; val fx = stackW / dispW; val fy = stackH / dispH
-                    sc.launch { onShare(withContext(Dispatchers.Default) { cropStack(src, spans, r, fx, fy) }) }
+                    onShare { cropStack(src, spans, r, fx, fy) }
                 }
             }
         }
@@ -383,14 +426,26 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
 }
 
 @Composable
-private fun PickBtn(text: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PickBtn(text: String, primary: Boolean, modifier: Modifier, enabled: Boolean = true, loading: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
+    val bg = when {
+        primary -> if (enabled || loading) Nn.Red else Nn.Red.copy(alpha = 0.55f)
+        else -> if (enabled) Color(0xFF1B1E25) else Color(0xFF15181E)
+    }
+    val fg = if (enabled || loading) Color.White else Color(0x77FFFFFF)
     Row(
-        modifier.height(46.dp).clip(shape).then(if (primary) Modifier.background(Nn.Red) else Modifier.background(Color(0xFF1B1E25)).border(1.dp, Color(0x33FFFFFF), shape)).clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
+        modifier.height(46.dp).clip(shape)
+            .then(if (primary) Modifier.background(bg) else Modifier.background(bg).border(1.dp, if (enabled) Color(0x33FFFFFF) else Color(0x1AFFFFFF), shape))
+            .clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        if (primary) Icon(NnIcons.get("send", 2f), null, tint = Color.White, modifier = Modifier.size(17.dp).padding(end = 0.dp))
-        Text((if (primary) "  " else "") + text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            Text("  Menyiapkan...", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        } else {
+            if (primary) Icon(NnIcons.get("send", 2f), null, tint = fg, modifier = Modifier.size(17.dp))
+            Text((if (primary) "  " else "") + text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
     }
 }
 

@@ -214,16 +214,22 @@ internal fun KomikChapterRow(c: KomikChapter, st: ChState, saved: Boolean, ago: 
                 else -> Box(Modifier.size(13.dp).clip(RoundedCornerShape(50)).border(1.5.dp, tl, RoundedCornerShape(50)))
             }
         }
+        val titleColor = when (st) {
+            ChState.CUR -> Nn.RedT
+            ChState.READ -> Color(0xFF7D8594)
+            else -> Nn.Tx
+        }
+        val subColor = if (st == ChState.READ) Nn.Mu.copy(alpha = 0.58f) else Nn.Mu
         Column(Modifier.weight(1f)) {
             Text(
                 buildString { append(if (c.ch.isNotEmpty()) "Chapter ${c.ch}" else "Chapter"); if (c.title.isNotEmpty()) append(" · ").append(c.title) },
-                color = if (st == ChState.CUR) Nn.RedT else Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = titleColor, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (ago.isNotEmpty()) Text(ago, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            if (ago.isNotEmpty()) Text(ago, color = subColor, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
         if (st == ChState.NEW) Text("BARU", color = Nn.Gold, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x29F2B33D)).padding(horizontal = 9.dp, vertical = 3.dp))
         if (st == ChState.CUR) Text("TERAKHIR DIBACA", color = Nn.RedT, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x2EE0242B)).padding(horizontal = 9.dp, vertical = 3.dp))
         if (saved) Icon(NnIcons.get("check", 2.4f), "Tersimpan", tint = Nn.Ok, modifier = Modifier.size(16.dp))
-        Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
+        Icon(NnIcons.get("chev", 2f), null, tint = subColor, modifier = Modifier.size(16.dp))
     }
 }
