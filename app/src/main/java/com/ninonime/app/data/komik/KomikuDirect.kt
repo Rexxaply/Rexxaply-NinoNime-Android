@@ -141,7 +141,7 @@ object KomikuDirect {
             val url = a.absUrl("href").ifEmpty { a.attr("href") }
             val name = txt(a)
             KomikChapter(url, chNum(name, url), chTitle(name), date(txt(tr.selectFirst(".tanggalseries"))), url)
-        }.orEmpty()
+        }.orEmpty().distinctBy { it.id }
         val tp = Regex("\\b(manga|manhwa|manhua)\\b", RegexOption.IGNORE_CASE).find(row(Regex("^(jenis|tipe|type)", RegexOption.IGNORE_CASE)))?.groupValues?.get(1)?.lowercase().orEmpty()
         return KomikDetail(
             "komiku", id, title, cover(cv, 500), desc, status(row(Regex("^status", RegexOption.IGNORE_CASE))), tags,

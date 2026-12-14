@@ -160,7 +160,7 @@ object KomikWestDirect {
         return KomikDetail(
             "westmanga", id, d["title"].str().ifEmpty { id }, abs(d["cover"].str()), desc, status(d["status"].str()), tags,
             d["author"].str(), score(d, d["stats"].obj()), views, "$base/comic/${d["slug"].str()}",
-            d["chapters"].arr().mapNotNull { (it as? JsonObject)?.let(::chapter) }, null, type = type, publisher = d["publisher"].str(),
+            d["chapters"].arr().mapNotNull { (it as? JsonObject)?.let(::chapter) }.distinctBy { it.id }, null, type = type, publisher = d["publisher"].str(),
         )
     }
 

@@ -59,7 +59,7 @@ object KomikDirect {
             cur = if (meta?.get("has_next").str() == "true") meta?.get("next_cursor").str().orEmpty() else ""
             if (cur.isEmpty()) break
         }
-        return all
+        return all.distinctBy { it.id }
     }
 
     suspend fun detail(id: String): KomikDetail {

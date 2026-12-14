@@ -56,7 +56,7 @@ object KomikModels {
         val c = it as? JsonObject ?: return@mapNotNull null
         val id = c["id"].str()
         if (id.isEmpty()) null else KomikChapter(id, c["ch"].str(), c["title"].str(), c["at"].str(), c["url"].str())
-    }
+    }.distinctBy { it.id }   // id ganda membuat LazyColumn crash ("Key … was already used")
 
     fun parseDetail(src: String, id: String, o: JsonObject): KomikDetail {
         checkError(o)
