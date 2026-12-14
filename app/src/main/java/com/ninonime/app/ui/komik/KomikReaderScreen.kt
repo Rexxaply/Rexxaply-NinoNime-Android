@@ -342,16 +342,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectQu
         val slop = viewConfiguration.touchSlop
         val up = try {
             withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                var res: androidx.compose.ui.input.pointer.PointerInputChange? = null
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Main)
-                    if (ev.changes.all { !it.isConsumed && it.previousPressed && !it.pressed }) return@withTimeout ev.changes[0]
-                    if (ev.changes.count { it.pressed } > 1) return@withTimeout null
-                    if (ev.changes.any { it.isConsumed || it.position.x < 0f || it.position.y < 0f || it.position.x > size.width || it.position.y > size.height }) return@withTimeout null
-                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeout null
-                    if ((c.position - down.position).getDistance() > slop) return@withTimeout null
+                    if (ev.changes.all { !it.isConsumed && it.previousPressed && !it.pressed }) { res = ev.changes[0]; break }
+                    if (ev.changes.count { it.pressed } > 1) break
+                    if (ev.changes.any { it.isConsumed || it.position.x < 0f || it.position.y < 0f || it.position.x > size.width || it.position.y > size.height }) break
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if ((c.position - down.position).getDistance() > slop) break
                     val fin = awaitPointerEvent(PointerEventPass.Final)
-                    if (fin.changes.any { it.isConsumed }) return@withTimeout null
+                    if (fin.changes.any { it.isConsumed }) break
                 }
+                res
             }
         } catch (e: androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException) {
             onLongPress(down.position); waitForUpOrCancellation(); return@awaitEachGesture
