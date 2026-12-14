@@ -89,6 +89,7 @@ object VipDramaSource : VideoSource {
     private val pageCache = GenreLogic.TtlLru<String, AnimePage>(64, 5 * 60_000L)
     private val detailCache = GenreLogic.TtlLru<String, ContentDetail>(64, 12 * 60 * 60_000L)
     private val crawlCache = GenreLogic.TtlLru<String, List<Anime>>(4, 10 * 60_000L)
+    private val matchCache = GenreLogic.TtlLru<String, ContentDetail>(64, 5 * 60_000L)
 
     /** Alamat API pencarian situs: `endpoint` (`…/search.php`s=`) dan awalan host poster (lihat [searchApi]). */
     private data class SearchApi(val endpoint: String, val thumbs: String)
@@ -411,17 +412,19 @@ object VipDramaSource : VideoSource {
         return detail
     }
 
-    /** Episode series dari tautan halaman di detail (`…-season-S-episode-E-…`), urut season lalu nomor. */
+    /** Episode series dari `<script id="season-data">` (seluruh season) + tautan/dropdown HTML, urut `(season, no)`. */
     private fun parseEpisodes(doc: Document, baseUrl: String): List<EpInfo> =
-        doc.select("a[href]").mapNotNull { a ->
-            val raw = a.attr("href")
-            val m = Regex(EP, RegexOption.IGNORE_CASE).find(raw) ?: return@mapNotNull null
-            val path = canonicalPath(fixUrl(baseUrl, raw))
-            if (path == "/") return@mapNotNull null
-            val season = m.groupValues[1].toIntOrNull() ?: 1
-            val no = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
-            EpInfo(n = EpCode.code(season, no), title = "Episode $no", aired = "", filler = false, key = VipKeys.of(true, path), season = season, no = no)
-        }.distinctBy { it.n }.sortedBy { it.n }
+        VipEpisodes.parseAll(doc.html(), baseUrl).map { ep ->
+            EpInfo(
+                n = EpCode.code(ep.season, ep.no),
+                title = ep.title,
+                aired = "",
+                filler = false,
+                key = VipKeys.of(true, ep.path),
+                season = ep.season,
+                no = ep.no,
+            )
+        }
 
     private fun missing(): Nothing = throw ApiError("Judul drama ini tidak ditemukan di NinoNime VIP.")
 
@@ -495,31 +498,50 @@ object VipDramaSource : VideoSource {
                 if (found.isNotEmpty()) { pageUrl = t.url; embeds = found; break }
             }
         }
-        // Server WebView tidak lagi dipakai: hanya stream Direct yang dikembalikan (kosong bila semua server gagal).
-        val out = ArrayList<VideoStream>()
+        // Hybrid: utamakan Direct (ExoPlayer) dari p2p/hydrax; bila semua Direct gagal (mis. proteksi MSE/blob Hydrax),
+        // jatuhkan ke WebView dengan pemblokir iklan ketat agar server NinoNime VIP tetap bisa diputar.
+        val directOut = ArrayList<VideoStream>()
+        val embedFallback = ArrayList<VideoStream>()
         val seen = HashSet<String>()
         for (embed in embeds) {
-            // Tiap server diberi jatah sendiri: satu halaman pemutar yang macet tidak boleh menahan server lain.
-            val direct = runCatching { withTimeoutOrNull(5_000) { directStreams(embed, pageUrl) } }.getOrNull().orEmpty()
-            for (s in direct) if (seen.add(s.url)) out += s
+            val res = runCatching { withTimeoutOrNull(7_000) { resolveStreams(embed, pageUrl) } }.getOrNull().orEmpty()
+            for (s in res) {
+                if (!seen.add(s.url)) continue
+                if (s.isEmbed) embedFallback += s else directOut += s
+            }
         }
-        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tak ada stream langsung dari ${embeds.size} iframe")
+        val out = if (directOut.isNotEmpty()) directOut else embedFallback.take(1)
+        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tak ada stream dari ${embeds.size} iframe")
         return out
     }
 
     /**
-     * Stream langsung dari satu alamat pemutar. Halaman `.../iframe3/<server>/<id>` hanya pembungkus yang mengisi
-     * iframe-nya lewat `/api.php`, jadi alamat sebenarnya diselesaikan dulu; `playcdn` (p2p) lalu memberi playlist HLS
-     * lewat `/verify/<slug>` dan `abyssplayer` (hydrax) didekripsi seperti sebelumnya.
+     * Stream hybrid dari satu alamat pemutar:
+     * 1. Selesaikan pembungkus `…/iframe3/<server>/<id>` lewat `/api.php`.
+     * 2. Coba ambil stream Direct ExoPlayer (`playcdn` HLS atau `hydrax`/`abyss`/`short.icu` MP4/HLS).
+     * 3. Bila Direct gagal pada pemutar Hydrax/Abyss/Short.icu atau pemutar Web lain, kembalikan fallback WebView bersih.
      */
-    private suspend fun directStreams(embedUrl: String, pageUrl: String): List<VideoStream> {
-        // Pembungkus `…/iframe3/…` tanpa jawaban `/api.php` tidak bisa ditebak alamat pemutarnya; alamat lain dipakai apa adanya.
+    private suspend fun resolveStreams(embedUrl: String, pageUrl: String): List<VideoStream> {
         val target = resolveEmbed(embedUrl) ?: embedUrl.takeUnless { it.contains("/iframe3/") } ?: return emptyList()
         return when (VipEmbeds.rank(target)) {
-            0 -> playCdnStreams(target)
+            0 -> playCdnStreams(target).ifEmpty { listOf(embedStream(target, pageUrl)) }
             2 -> hydraxStreams(target, pageUrl)
-            else -> emptyList()
+            else -> if (VipEmbeds.isPlayer(target)) listOf(embedStream(target, pageUrl)) else emptyList()
         }
+    }
+
+    private fun embedStream(targetUrl: String, referer: String): VideoStream {
+        val ref = runCatching {
+            val u = java.net.URI(referer)
+            "${u.scheme}://${u.host}/"
+        }.getOrDefault(referer)
+        return VideoStream(
+            DIRECT_SERVER,
+            "Web",
+            targetUrl,
+            headers = mapOf("User-Agent" to CHROME_UA, "Referer" to ref),
+            isEmbed = true,
+        )
     }
 
     /** Alamat pemutar sebenarnya dari pembungkus `…/iframe3/<server>/<id>`: POST `/api.php` (`host`, `id`) → `embedUrl`. */
@@ -552,33 +574,78 @@ object VipDramaSource : VideoSource {
         return listOf(VideoStream(DIRECT_SERVER, "Auto", file, headers, isHls = true, isEmbed = false))
     }
 
-    /** Buka iframe `hydrax` → halaman `abyssplayer.com` → dekripsi `datas` → satu stream Direct (varian resolusi). */
+    private val HYDRAX_INNER_RE = Regex("""https?://(?:[\w.-]*\.)?(?:abyssplayer\.com|abysscdn\.com|abyss\.to|playhydrax\.com|hydrax\.net|short\.icu)/[^\s"'<>]+""", RegexOption.IGNORE_CASE)
+    private val DIRECT_M3U8_RE = Regex("""https?://[^\s"'<>\\]+\.m3u8(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+    private val DIRECT_MP4_RE = Regex("""https?://[^\s"'<>\\]+\.mp4(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Pendekatan hybrid HYDRAX / Abyss / Short.icu:
+     * 1. Prioritas ExoPlayer: ikuti redirect (`short.icu` → `abyssplayer`/`abysscdn`), coba dekripsi `datas` via `dec-abyss`
+     *    atau ambil URL `.m3u8`/`.mp4` langsung beserta header wajib (`Referer`, `User-Agent`).
+     * 2. Fallback WebView: bila Hydrax memakai proteksi MSE/blob custom yang tidak kompatibel ExoPlayer, kembalikan stream
+     *    `isEmbed = true` agar diputar lewat WebView dengan ad-block ketat (`EmbedGuard`).
+     */
     private suspend fun hydraxStreams(iframeUrl: String, pageUrl: String): List<VideoStream> {
-        val html = runCatching { SourceHttp.get(iframeUrl, headers(pageUrl)) }.getOrNull() ?: return emptyList()
-        val abyssUrl = Regex("""https?://abyssplayer\.com/[^\s"'<>]+""").find(html)?.value
-            ?: iframeUrl.takeIf { it.contains("abyssplayer", true) }
-            ?: return emptyList()
-        val playerHtml = if (abyssUrl == iframeUrl) html
-        else runCatching { SourceHttp.get(abyssUrl, headers(iframeUrl)) }.getOrNull() ?: return emptyList()
-        val enc = Regex("""(?:const\s+)?datas\s*=\s*"([^"]*)"""").find(playerHtml)?.groupValues?.getOrNull(1) ?: return emptyList()
-        val sources = decAbyss(enc) ?: return emptyList()
-        val qualities = sources.mapNotNull { obj ->
-            if (!isEnabled(obj)) return@mapNotNull null
-            val srcUrl = obj.str("url")?.takeIf { u ->
-                u.startsWith("http", true) && runCatching { java.net.URI(u).rawPath.orEmpty() }.getOrDefault("").let { it.isNotBlank() && it != "/" }
-            } ?: return@mapNotNull null
-            val label = listOfNotNull(obj.str("type"), obj.str("label"), obj.str("quality")).firstOrNull { it.isNotBlank() }
-            val height = qualityHeight(label) ?: heightFromResId(obj.str("res_id"))
-            AbyssQuality(if (height > 0) "${height}p" else (label ?: "Video"), height, srcUrl, obj.str("codec").orEmpty())
-        }.groupBy { it.height }.values.flatMap { same ->
-            if (same.size <= 1 || same.first().height == 0) same
-            else listOf(same.firstOrNull { it.codec.equals("h264", true) } ?: same.first())
-        }.distinctBy { it.url }.sortedByDescending { it.height }
-        if (qualities.isEmpty()) return emptyList()
-        val preferred = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull { it.height == 1080 } ?: qualities.first()
-        val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to ABYSS_REFERER)
-        val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = false, headers = headers) }
-        return listOf(VideoStream(DIRECT_SERVER, preferred.label, preferred.url, headers, isEmbed = false, variants = variants))
+        val probe = runCatching { SourceHttp.probe(iframeUrl, 5) }.getOrNull()
+        var playerUrl = probe?.finalUrl?.takeIf { it.startsWith("http", true) } ?: iframeUrl
+        var playerHtml = probe?.body.orEmpty()
+        if (playerHtml.isEmpty()) {
+            playerHtml = runCatching { SourceHttp.get(playerUrl, headers(pageUrl)) }.getOrNull().orEmpty()
+        }
+        val innerUrl = HYDRAX_INNER_RE.find(playerHtml)?.value?.takeIf { !it.equals(playerUrl, true) }
+        if (innerUrl != null) {
+            val innerHtml = runCatching { SourceHttp.get(innerUrl, headers(playerUrl)) }.getOrNull()
+            if (!innerHtml.isNullOrBlank()) {
+                playerUrl = innerUrl
+                playerHtml = innerHtml
+            }
+        }
+        val playerOrigin = runCatching {
+            val u = java.net.URI(playerUrl)
+            "${u.scheme}://${u.host}/"
+        }.getOrDefault(ABYSS_REFERER)
+
+        // 1a. Dekripsi payload `datas` (Abyss/Hydrax)
+        val enc = Regex("""(?:const\s+|var\s+|let\s+)?datas\s*=\s*["']([^"']+)["']""").find(playerHtml)?.groupValues?.getOrNull(1)
+        val sources = enc?.let { decAbyss(it) }
+        if (!sources.isNullOrEmpty()) {
+            val qualities = sources.mapNotNull { obj ->
+                if (!isEnabled(obj)) return@mapNotNull null
+                val srcUrl = obj.str("url")?.takeIf { u ->
+                    u.startsWith("http", true) && runCatching { java.net.URI(u).rawPath.orEmpty() }.getOrDefault("").let { it.isNotBlank() && it != "/" }
+                } ?: return@mapNotNull null
+                val label = listOfNotNull(obj.str("type"), obj.str("label"), obj.str("quality")).firstOrNull { it.isNotBlank() }
+                val height = qualityHeight(label) ?: heightFromResId(obj.str("res_id"))
+                AbyssQuality(if (height > 0) "${height}p" else (label ?: "Video"), height, srcUrl, obj.str("codec").orEmpty())
+            }.groupBy { it.height }.values.flatMap { same ->
+                if (same.size <= 1 || same.first().height == 0) same
+                else listOf(same.firstOrNull { it.codec.equals("h264", true) } ?: same.first())
+            }.distinctBy { it.url }.sortedByDescending { it.height }
+            if (qualities.isNotEmpty()) {
+                val preferred = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull { it.height == 1080 } ?: qualities.first()
+                val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
+                val isHls = preferred.url.contains(".m3u8", true)
+                val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = it.url.contains(".m3u8", true), headers = hdrs) }
+                return listOf(VideoStream(DIRECT_SERVER, preferred.label, preferred.url, hdrs, isHls = isHls, isEmbed = false, variants = variants))
+            }
+        }
+
+        // 1b. URL .m3u8 / .mp4 langsung di skrip halaman pemutar (abaikan iklan/preview)
+        val directHls = DIRECT_M3U8_RE.find(playerHtml)?.value?.takeIf { !it.contains("mux.dev", true) }
+        if (directHls != null) {
+            val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
+            return listOf(VideoStream(DIRECT_SERVER, "Auto", directHls, hdrs, isHls = true, isEmbed = false))
+        }
+        val directMp4 = DIRECT_MP4_RE.findAll(playerHtml).map { it.value }
+            .firstOrNull { u -> !u.contains("preview", true) && !u.contains("thumb", true) && !u.contains("ads", true) }
+        if (directMp4 != null) {
+            val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
+            return listOf(VideoStream(DIRECT_SERVER, "Auto", directMp4, hdrs, isHls = false, isEmbed = false))
+        }
+
+        // 2. Fallback WebView + ad-block ketat (MSE / blob / proteksi Hydrax custom)
+        DramaBackupLog.step("vip", playerUrl, "Hydrax fallback WebView (proteksi MSE/blob atau dekripsi gagal)")
+        return listOf(embedStream(playerUrl, pageUrl))
     }
 
     private data class AbyssQuality(val label: String, val height: Int, val url: String, val codec: String)
@@ -621,48 +688,61 @@ object VipDramaSource : VideoSource {
     }
 
     /**
-     * Stream cadangan untuk episode sumber Drama lain: cari judul lewat API pencarian situs → kandidat terbaik → episode
-     * dengan nomor sama → stream langsung. Hanya stream Direct yang dikembalikan (kosong bila tak satu pun tersedia).
+     * Cari dan muat detail judul yang cocok di LK21/Nontondrama untuk [title]/[year]/[movie] (dipakai oleh penggabungan
+     * episode di [DramaSource.getDetail] dan server cadangan [backupStreams]). Di-cache singkat di [matchCache].
+     */
+    suspend fun matchDetail(title: String, year: Int?, movie: Boolean, season: Int = 0): ContentDetail? {
+        val baseTitle = VipEpisodes.stripSeason(title).ifBlank { title.trim() }
+        val cacheKey = "${MovieBoxMatch.norm(baseTitle)}|${year ?: 0}|$movie"
+        matchCache.get(cacheKey)?.let { return it }
+
+        val wanted = if (movie) "Movie" else "Series"
+        val queries = VipEpisodes.searchQueries(title)
+        var hits = emptyList<Anime>()
+        for (q in queries) {
+            hits = runCatching { searchPage(q, wanted, 1).items }.getOrDefault(emptyList())
+            if (hits.isEmpty()) hits = runCatching { searchPage(q, "", 1).items }.getOrDefault(emptyList())
+            if (hits.isNotEmpty()) break
+        }
+        if (!movie && hits.isNotEmpty()) hits = hits.filter { it.type == "Series" }.ifEmpty { hits }
+        DramaBackupLog.step("vip", cacheKey, "cari \"$baseTitle\" ($wanted): ${hits.size} hasil")
+        if (hits.isEmpty()) return null
+
+        val cands = hits.map { MbCandidate(it.title, it.sourceKey, it.year, it.type == "Movie", true) }
+        val picked = VipEpisodes.pickCandidate(cands, title, year, movie, season) ?: run {
+            DramaBackupLog.step("vip", cacheKey, "tidak ada kandidat cocok dari ${hits.size} hasil")
+            return null
+        }
+        val best = hits.firstOrNull { it.sourceKey == picked.detailPath } ?: return null
+        val keys = buildList {
+            val forced = VipKeys.forceSeries(best.sourceKey, !movie)
+            if (forced != best.sourceKey) add("$baseTitle → series" to forced)
+            add(baseTitle to best.sourceKey)
+        }
+        DramaBackupLog.step("vip", cacheKey, "kandidat \"${best.title}\" ${best.sourceKey}")
+        for ((label, key) in keys) {
+            val d = runCatching { getDetail(key) }.getOrNull()
+            if (d == null) { DramaBackupLog.step("vip", cacheKey, "detail $label ($key) gagal"); continue }
+            if (movie || d.episodes.size > 1 || key.startsWith(VipKeys.SERIES)) {
+                matchCache.put(cacheKey, d)
+                return d
+            }
+            DramaBackupLog.step("vip", cacheKey, "detail $label ($key) hanya ${d.episodes.size} episode")
+        }
+        return null
+    }
+
+    /**
+     * Stream cadangan untuk episode sumber Drama lain: cari judul lewat [matchDetail] → episode dengan `(season, no)` sama →
+     * stream hybrid (Direct ExoPlayer dulu, WebView ad-block cadangan bila proteksi MSE/blob).
      */
     suspend fun backupStreams(episodeKey: String): List<VideoStream> {
         val ref = DramaBackupRefs.of(episodeKey) ?: run {
             DramaBackupLog.step("vip", episodeKey, "penanda judul tak dikenali")
             return emptyList()
         }
-        val wanted = if (ref.movie) "Movie" else "Series"
-        var hits = runCatching { searchPage(ref.title, wanted, 1).items }.getOrDefault(emptyList())
-        if (hits.isEmpty()) hits = runCatching { searchPage(ref.title, "", 1).items }.getOrDefault(emptyList())
-        // Kunci episode selalu lebih percaya hasil Series walau jenisnya sempat salah ditebak dari kunci sumber asal.
-        if (!ref.movie && hits.isNotEmpty()) hits = hits.filter { it.type == "Series" }.ifEmpty { hits }
-        DramaBackupLog.step("vip", episodeKey, "cari \"${ref.title}\" ($wanted): ${hits.size} hasil")
-        if (hits.isEmpty()) {
-            DramaBackupLog.step("vip", episodeKey, "pencarian \"${ref.title}\" kosong/gagal")
-            return emptyList()
-        }
-        val best = hits
-            .mapNotNull { a -> MovieBoxMatch.score(MbCandidate(a.title, a.sourceKey, a.year, a.type == "Movie", true), ref.title, "", ref.year, ref.movie).takeIf { it > 0 }?.let { it to a } }
-            .maxByOrNull { it.first }?.second
-        if (best == null) {
-            DramaBackupLog.step("vip", episodeKey, "tidak ada kandidat cocok dari ${hits.size} hasil")
-            return emptyList()
-        }
-        // Referensi episode Series tidak boleh dilayani halaman film: kunci `m:` yang slug-nya sama dipaksa ke `s:` dulu, dan
-        // jalur Series tetap dicoba bila yang pertama ternyata tak memuat episode.
-        val keys = buildList {
-            val forced = VipKeys.forceSeries(best.sourceKey, !ref.movie)
-            if (forced != best.sourceKey) add("${ref.title} → series" to forced)
-            add("${ref.title}" to best.sourceKey)
-        }
-        DramaBackupLog.step("vip", episodeKey, "kandidat \"${best.title}\" ${best.sourceKey}")
-        var detail: ContentDetail? = null
-        for ((label, key) in keys) {
-            val d = runCatching { getDetail(key) }.getOrNull()
-            if (d == null) { DramaBackupLog.step("vip", episodeKey, "detail $label ($key) gagal"); continue }
-            if (ref.movie || d.episodes.size > 1 || key.startsWith(VipKeys.SERIES)) { detail = d; break }
-            DramaBackupLog.step("vip", episodeKey, "detail $label ($key) hanya ${d.episodes.size} episode")
-        }
-        val resolved = detail ?: run {
-            DramaBackupLog.step("vip", episodeKey, "detail \"${best.title}\" gagal")
+        val resolved = matchDetail(ref.title, ref.year, ref.movie, ref.season) ?: run {
+            DramaBackupLog.step("vip", episodeKey, "padanan \"${ref.title}\" tidak ditemukan")
             return emptyList()
         }
         val idx = DramaBackupRefs.episodeIndex(resolved.episodes, ref, { it.season }, { it.no }) ?: run {
@@ -673,7 +753,7 @@ object VipDramaSource : VideoSource {
             DramaBackupLog.step("vip", episodeKey, "gagal memuat episode: ${e.message}")
             emptyList()
         }
-        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream langsung")
+        if (out.isEmpty()) DramaBackupLog.step("vip", episodeKey, "tanpa stream tersedia")
         DramaBackupLog.items("vip", episodeKey, out)
         return out
     }

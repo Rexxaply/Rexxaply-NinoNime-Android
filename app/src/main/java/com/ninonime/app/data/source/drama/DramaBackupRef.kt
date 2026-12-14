@@ -17,7 +17,12 @@ internal object DramaBackupRefs {
 
     /** null = kunci tak dikenali / judul tak diketahui. */
     suspend fun of(episodeKey: String): DramaBackupRef? {
-        val key = episodeKey.trim()
+        val rawKey = episodeKey.trim()
+        val key = when {
+            rawKey.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX) -> rawKey.removePrefix(DramaEpisodeMerge.VIP_EP_PREFIX)
+            rawKey.startsWith(DramaEpisodeMerge.DK_EP_PREFIX) -> rawKey.removePrefix(DramaEpisodeMerge.DK_EP_PREFIX)
+            else -> rawKey
+        }
         val head = key.substringBefore('|')
         if (head == "mbep" || head == "mbaudio" || head == "mbmovie") {
             val meta = runCatching { MovieBoxFetch.metaOf(key) }.getOrNull() ?: return null
@@ -57,11 +62,18 @@ internal object DramaBackupRefs {
         return null
     }
 
-    /** Indeks episode yang cocok: film = episode pertama; selain itu season+no yang sama, lalu nomor yang sama. */
+    /**
+     * Indeks episode yang cocok: film = episode pertama; selain itu utamakan kecocokan ketat `(season, no)`.
+     * Fallback hanya berdasarkan `no` diizinkan bila `ref.season <= 1` atau daftar tujuan tanpa info season (`season == 0`),
+     * supaya permintaan Season 2 tidak salah memutar Season 1.
+     */
     fun <T> episodeIndex(list: List<T>, ref: DramaBackupRef, seasonOf: (T) -> Int, noOf: (T) -> Int): Int? {
         if (list.isEmpty()) return null
         if (ref.movie) return 0
-        return list.indexOfFirst { seasonOf(it) == ref.season && noOf(it) == ref.no }
-            .takeIf { it >= 0 } ?: list.indexOfFirst { noOf(it) == ref.no }.takeIf { it >= 0 }
+        list.indexOfFirst { seasonOf(it) == ref.season && noOf(it) == ref.no }.takeIf { it >= 0 }?.let { return it }
+        if (ref.season <= 1) {
+            return list.indexOfFirst { noOf(it) == ref.no }.takeIf { it >= 0 }
+        }
+        return list.indexOfFirst { seasonOf(it) == 0 && noOf(it) == ref.no }.takeIf { it >= 0 }
     }
 }

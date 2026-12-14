@@ -57,8 +57,10 @@ object DramaSource : VideoSource {
 
     /** Batas waktu pengambilan stream cadangan BlurayUFR (rantai panjang: cari → detail → episode → iframe → dekripsi). */
     private const val BLURAY_TIMEOUT_MS = 15_000L
-    /** Batas waktu server cadangan VIP (cari lewat API → detail → halaman episode → dekripsi). */
-    private const val VIP_TIMEOUT_MS = 9_000L
+    /** Batas waktu server cadangan VIP (cari lewat API → detail → halaman episode → dekripsi/hybrid). */
+    private const val VIP_TIMEOUT_MS = 13_000L
+    /** Batas waktu gabung episode cadangan di halaman Detail (tidak boleh menahan lama pembukaan detail). */
+    private const val DETAIL_BACKUP_TIMEOUT_MS = 4_500L
     /** Batas waktu server cadangan DK (cari → detail → kkey → HLS). */
     private const val DK_TIMEOUT_MS = 10_000L
     /** Pagar keseluruhan rantai cadangan; lebih longgar dari tiap batas di atas karena semuanya berjalan bersamaan. */
@@ -290,7 +292,24 @@ object DramaSource : VideoSource {
     }
 
     override suspend fun getDetail(sourceKey: String): ContentDetail =
-        pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) { DramaFetch.detail(sourceKey) }
+        pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) {
+            val primary = DramaFetch.detail(sourceKey)
+            if (primary.anime.type == "Movie") return@pick primary
+            // Union episode lintas sumber berdasarkan (season, no): bila cadangan VIP (LK21) update lebih dulu
+            // (mis. Signal S2E4), episode baru otomatis muncul tanpa menimpa season lain.
+            val vipDetail = withTimeoutOrNull(DETAIL_BACKUP_TIMEOUT_MS) {
+                runCatching { VipDramaSource.matchDetail(primary.anime.title, primary.anime.year, movie = false) }.getOrNull()
+            }
+            if (vipDetail == null || vipDetail.episodes.isEmpty()) return@pick primary
+            val pSlots = primary.episodes.map { EpSlot(it.season, it.no, it.key, it.title, it.aired, it.filler) }
+            val vSlots = vipDetail.episodes.map {
+                EpSlot(it.season, it.no, DramaEpisodeMerge.VIP_EP_PREFIX + it.key, it.title, it.aired, it.filler)
+            }
+            val merged = DramaEpisodeMerge.union(pSlots, listOf(vSlots)).map { s ->
+                com.ninonime.app.data.EpInfo(n = s.code, title = s.title, aired = s.aired, filler = s.filler, key = s.key, season = s.season, no = s.no)
+            }
+            primary.copy(anime = primary.anime.copy(eps = merged.size), episodes = merged)
+        }
 
     /**
      * Penanda episode dari kunci episode Drama apa pun, dipakai mencari episode yang sama di server susulan.
@@ -333,6 +352,23 @@ object DramaSource : VideoSource {
      * supaya judul yang hanya ada di salah satu server susulan tetap bisa diputar.
      */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
+        // Episode yang hanya tersedia di sumber cadangan (hasil union multi-season) langsung diputar dari sumber cadangannya.
+        if (episodeKey.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX)) {
+            val vipKey = episodeKey.removePrefix(DramaEpisodeMerge.VIP_EP_PREFIX)
+            val vipStreams = runCatching { VipDramaSource.getStreams(vipKey) }.getOrDefault(emptyList())
+            if (vipStreams.isNotEmpty()) return@pick vipStreams
+            val extra = backupStreams(episodeKey)
+            if (extra.isNotEmpty()) return@pick extra
+            throw ApiError("Belum ada server untuk episode ini.")
+        }
+        if (episodeKey.startsWith(DramaEpisodeMerge.DK_EP_PREFIX)) {
+            val dkKey = episodeKey.removePrefix(DramaEpisodeMerge.DK_EP_PREFIX)
+            val dkStreams = runCatching { KissKhSource.getStreams(dkKey) }.getOrDefault(emptyList())
+            if (dkStreams.isNotEmpty()) return@pick dkStreams
+            val extra = backupStreams(episodeKey)
+            if (extra.isNotEmpty()) return@pick extra
+            throw ApiError("Belum ada server untuk episode ini.")
+        }
         val primary = runCatching { DramaFetch.streams(episodeKey) }
         val own = primary.getOrNull()
         if (!own.isNullOrEmpty()) return@pick own

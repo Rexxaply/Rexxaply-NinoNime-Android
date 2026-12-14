@@ -76,4 +76,19 @@ class VipEmbedsTest {
         assertTrue(VipEmbeds.rank("https://mfw09.org/e/x") < VipEmbeds.rank("https://abyssplayer.com/x"))
         assertEquals(3, VipEmbeds.rank("https://contoh.example/video"))
     }
+
+    @Test fun hydraxDerivativesAndControlButtonsExtracted() {
+        val html = """
+            <select id="server-list">
+                <option value="https://short.icu/AbCdEf123">Hydrax</option>
+                <option value="https://abysscdn.com/watch/xyz">Abyss</option>
+            </select>
+            <button data-url="https://videonode.de/iframe3/hydrax/abc123">Server Hydrax</button>
+        """.trimIndent()
+        val urls = VipEmbeds.extract(html, base)
+        assertEquals(3, urls.size)
+        assertTrue(urls.all { VipEmbeds.isHydrax(it) })
+        assertTrue(urls.all { VipEmbeds.isPlayer(it) })
+        assertTrue(urls.all { VipEmbeds.rank(it) == 2 })
+    }
 }

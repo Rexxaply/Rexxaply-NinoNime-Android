@@ -14,41 +14,70 @@ import java.util.Locale
 internal object VipEmbeds {
     private val IFRAME = Regex("""<iframe\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ANCHOR = Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val CONTROL = Regex("""<(?:option|button|li)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val SRC = Regex("""\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val DATA_SRC = Regex("""\bdata-src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-    private val DATA_URL = Regex("""\bdata-url\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val DATA_URL = Regex("""\bdata-(?:url|video|embed)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val HREF = Regex("""\bhref\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val VALUE = Regex("""\bvalue\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val SCHEME = Regex("""^https?://""", RegexOption.IGNORE_CASE)
 
-    /** Host pemutar yang dikenal; alamat dari host ini diurutkan paling depan. */
-    private val PLAYER_HOSTS = listOf("videonode.de", "playhydrax.com", "abyssplayer.com", "hydrax.net")
+    /** Host pemutar yang dikenal (termasuk Hydrax, Abyss, Short.icu); alamat dari host ini diurutkan paling depan. */
+    private val PLAYER_HOSTS = listOf(
+        "videonode.de", "playcdn.de", "mfw09.org", "sssrr.org",
+        "playhydrax.com", "abyssplayer.com", "abysscdn.com", "abyss.to", "hydrax.net", "short.icu", "iamcdn.net",
+    )
 
     /**
-     * Alamat pemutar di dalam [html], absolut terhadap [baseUrl]: seluruh `src`/`data-src` pada `<iframe>` lalu `data-url`
-     * pada `<a>`. Duplikat (kueri dibuang untuk pembanding) hanya diambil sekali, server yang paling langsung diputar
-     * didahulukan (lihat [rank]).
+     * Alamat pemutar di dalam [html], absolut terhadap [baseUrl]: seluruh `src`/`data-src` pada `<iframe>`,
+     * `data-url`/`data-video`/`data-embed` pada `<a>`/`<option>`/`<button>`/`<li>`, serta `href`/`value` yang menunjuk
+     * host pemutar atau pembungkus `/iframe3/`. Duplikat (kueri dibuang) hanya diambil sekali dan diurutkan menurut [rank].
      */
     fun extract(html: String, baseUrl: String): List<String> {
         if (html.isEmpty()) return emptyList()
         val found = LinkedHashMap<String, String>()
-        fun add(raw: String?) {
+        fun add(raw: String?, requirePlayerHost: Boolean = false) {
             val abs = resolve(baseUrl, raw ?: return) ?: return
+            if (requirePlayerHost && !isPlayer(abs) && !abs.contains("/iframe3/", true)) return
             found.putIfAbsent(abs.substringBefore('?').substringBefore('#'), abs)
         }
         for (el in IFRAME.findAll(html)) add(attr(SRC, el.value) ?: attr(DATA_SRC, el.value))
-        for (el in ANCHOR.findAll(html)) add(attr(DATA_URL, el.value))
+        for (el in ANCHOR.findAll(html)) {
+            val data = attr(DATA_URL, el.value)
+            if (data != null) add(data)
+            else add(attr(HREF, el.value), requirePlayerHost = true)
+        }
+        for (el in CONTROL.findAll(html)) {
+            val data = attr(DATA_URL, el.value) ?: attr(DATA_SRC, el.value)
+            if (data != null) add(data)
+            else add(attr(VALUE, el.value), requirePlayerHost = true)
+        }
         return found.values.sortedBy(::rank)
     }
 
+    /** true bila [url] adalah server Hydrax / Abyss / Short.icu atau turunannya. */
+    fun isHydrax(url: String): Boolean {
+        val u = url.lowercase(Locale.ROOT)
+        return u.contains("/iframe3/hydrax/") ||
+            u.contains("abyssplayer") ||
+            u.contains("playhydrax") ||
+            u.contains("abysscdn") ||
+            u.contains("abyss.to") ||
+            u.contains("hydrax.") ||
+            u.contains("short.icu") ||
+            u.contains("iamcdn")
+    }
+
     /**
-     * Urutan coba server: `p2p` (playcdn, bisa jadi HLS langsung tanpa iklan) → `cast` → `hydrax` (abyssplayer, paling
-     * sering hanya halaman) → sisanya. Tautan iklan di halaman episode tak memakai `data-url`, jadi tidak ikut.
+     * Urutan coba server: `p2p` (playcdn, bisa jadi HLS langsung tanpa iklan) → `cast` → `hydrax` (abyss/short.icu, hybrid
+     * Direct atau WebView ad-block) → sisanya. Tautan iklan di halaman episode tak memakai `data-url`, jadi tidak ikut.
      */
     fun rank(url: String): Int {
         val u = url.lowercase(Locale.ROOT)
         return when {
             u.contains("/iframe3/p2p/") || u.contains("playcdn.") -> 0
             u.contains("/iframe3/cast/") || u.contains("mfw") -> 1
-            u.contains("/iframe3/hydrax/") || u.contains("abyssplayer") || u.contains("playhydrax") -> 2
+            isHydrax(u) -> 2
             else -> 3
         }
     }

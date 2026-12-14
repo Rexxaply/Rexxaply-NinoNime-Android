@@ -49,7 +49,8 @@ internal object EmbedGuard {
         "rumble.com", "rmbl.ws", "odysee.com", "lbryplayer.xyz", "streamruby.net", "rubystm.com",
         "vidhide.com", "vidhidepre.com", "morencius.com", "minochinos.com", "bingezove.com",
         "playmogo.com", "nunadrama.sbs",
-        "videonode.de", "abyssplayer.com", "playhydrax.com", "playcdn.de", "mfw09.org", "sssrr.org",
+        "videonode.de", "abyssplayer.com", "abysscdn.com", "abyss.to", "playhydrax.com", "hydrax.net", "short.icu", "iamcdn.net",
+        "playcdn.de", "mfw09.org", "sssrr.org",
     )
 
     private val AD_HOSTS = listOf(
@@ -61,8 +62,9 @@ internal object EmbedGuard {
         "galaksion.com", "tsyndicate.com", "tsyndicate.net", "bidgear.com", "bidvertiser.com", "yllix.com", "evadav.com",
         "monetag.com", "richads.com", "rollerads.com", "aclib.net", "acscdn.com", "onmarshtompor.com", "alwingulla.com",
         "whos.amung.us", "dtscout.com", "rtmark.net", "cdn4ads.com", "twinrdsyn.com",
-        // tujuan lapisan "THIS PLAYER CONTAINS ADS" pada pembungkus pemutar p2p/hydrax
-        "yellowishgather.com",
+        // tujuan lapisan "THIS PLAYER CONTAINS ADS" & popunder pada pemutar p2p/hydrax/abyss
+        "yellowishgather.com", "adtng.com", "realsrv.com", "magsrv.com", "exosrv.com", "exdynsrv.com",
+        "wpadmngr.com", "dolohen.com", "popunder.net", "clkmon.com", "adspyglass.com",
     )
 
     private val AD_PATH_RE = Regex(
@@ -174,12 +176,15 @@ internal object EmbedGuard {
         val scheme = target.scheme?.lowercase(Locale.ROOT)
         if (scheme != "http" && scheme != "https") return false
         if (isAdRequest(target)) return false
-        return base(target.host) == base(origin.host)
+        if (base(target.host) == base(origin.host)) return true
+        // Izinkan pengalihan antar host pemutar resmi (mis. short.icu → abyssplayer.com / playhydrax.com), tetap blokir popunder asing.
+        return isPlayerCdn(origin.host) && isPlayerCdn(target.host)
     }
 
     const val COSMETIC_AND_SCROLL_JS = """
         (function() {
             try {
+                try { window.open = function() { return null; }; } catch (e) {}
                 if (!window.__nnHook) {
                     window.__nnHook = true;
                     var nn = function(u) { try { if (u && typeof NN !== 'undefined') NN.hit(String(u)); } catch (e) {} };
