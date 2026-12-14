@@ -125,7 +125,7 @@ fun KomikCard(item: KomikItem, onClick: () -> Unit) {
             KomikCover(item.cover, item.src, item.title, Modifier.fillMaxSize())
             ScoreTag(item.score, item.src, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
-        Text(item.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 1.dp, end = 1.dp))
+        Text(item.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 4.dp))
         if (item.type.isNotEmpty()) Text(typeName(item.type), color = Nn.Mu, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 1.dp, top = 1.dp))
     }
 }

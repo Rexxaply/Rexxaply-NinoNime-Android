@@ -224,6 +224,14 @@ object KomikLibrary {
         catch (e: Exception) { lib.clear(); lib.addAll(before); throw e }
     }
 
+    /** Perbarui/menambah satu baris riwayat di daftar lokal (dipakai pembaca; paling baru di atas). */
+    fun putHist(h: KomikHistItem) {
+        val i = hist.indexOfFirst { it.src == h.src && it.id == h.id }
+        if (i == 0) { hist[0] = h; return }
+        if (i > 0) hist.removeAt(i)
+        hist.add(0, h)
+    }
+
     /** Hapus riwayat baca (satu atau banyak). */
     suspend fun removeHist(keys: Collection<Pair<String, String>>) {
         var fail: Exception? = null

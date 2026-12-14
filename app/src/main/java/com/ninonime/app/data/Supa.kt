@@ -272,8 +272,8 @@ object Supa {
     /** Ubah baris lewat REST (PATCH), misalnya profiles?id=eq.<uid>. */
     suspend fun patch(path: String, body: JsonObject) { call("PATCH", "/rest/v1/$path", body, auth = true) }
     /** Tambah baris, atau ubah bila kunci [onConflict] sudah ada (POST + merge-duplicates). Hanya kolom di [body] yang berubah. */
-    suspend fun upsert(table: String, body: JsonElement, onConflict: String) {
-        call("POST", "/rest/v1/$table?on_conflict=$onConflict", body, auth = true, prefer = "resolution=merge-duplicates,return=minimal")
+    suspend fun upsert(table: String, body: JsonElement, onConflict: String, ignoreDuplicates: Boolean = false) {
+        call("POST", "/rest/v1/$table?on_conflict=$onConflict", body, auth = true, prefer = (if (ignoreDuplicates) "resolution=ignore-duplicates" else "resolution=merge-duplicates") + ",return=minimal")
     }
     /** Hapus baris lewat REST (DELETE). [path] WAJIB berisi saringan (mis. library?source=eq.x&comic_id=eq.y); tanpa saringan ditolak. */
     suspend fun delete(path: String) {

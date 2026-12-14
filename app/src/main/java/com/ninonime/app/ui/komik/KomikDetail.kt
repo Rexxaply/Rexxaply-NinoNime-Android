@@ -84,7 +84,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit) {
+fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit, onRead: (String) -> Unit = {}) {
     // detail yang baru saja dibuka disimpan di KomikCache: kembali dari daftar chapter / membuka lagi langsung tampil (posisi gulir ikut utuh)
     var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -116,10 +116,15 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         similarByGenre = gid != null
         similar = runCatching { KomikApi.browse(src, sort = "popular", limit = 14, genres = listOfNotNull(gid)).items.filter { it.id != id }.take(12) }.getOrDefault(emptyList())
     }
-    val readSoon = { NnToast.show("Pembaca chapter hadir di tahap berikutnya.") }
     val x = d
     val chapters = x?.chapters.orEmpty()
     val first = chapters.lastOrNull()      // chapter paling awal (daftar dari server: terbaru di atas)
+    // "Mulai baca" = lanjut dari chapter terakhir dibuka (bila ada & masih di daftar), selain itu chapter paling awal
+    val readSoon = {
+        val resumeId = com.ninonime.app.data.komik.KomikReader.lastChapterId(src, id)?.takeIf { r -> chapters.any { it.id == r } }
+        val t = resumeId ?: first?.id
+        if (t != null) onRead(t) else NnToast.show("Belum ada chapter untuk dibaca.")
+    }
     val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
     var lastCh by remember(src, id) { mutableStateOf<String?>(null) }
     LaunchedEffect(src, id) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
@@ -216,7 +221,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                 }
-                items(preview, key = { it.id }) { c -> KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now), readSoon) }
+                items(preview, key = { it.id }) { c -> KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) } }
                 if (similar.isNotEmpty()) item(key = "similar") {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

@@ -68,7 +68,7 @@ import com.ninonime.app.ui.theme.NnIcons
  * (lingkaran status baca, bintang emas + BARU untuk rilis 7 hari terakhir, ✓ hijau bila tersimpan), cari nomor chapter & urutan di bawah.
  */
 @Composable
-fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit) {
+fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onRead: (String) -> Unit = {}) {
     var d by remember { mutableStateOf<KomikDetail?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
@@ -96,7 +96,6 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
     val key = q.trim()
     val ordered = if (newest) chapters else chapters.asReversed()
     val shown = if (key.isEmpty()) ordered else ordered.filter { it.ch == key || it.ch.startsWith("$key.") || (key.length > 1 && it.ch.contains(key)) || it.title.contains(key, true) }
-    val readSoon = { NnToast.show("Pembaca chapter hadir di tahap berikutnya.") }
     // tanda baca: hanya chapter yang dibuka (bukan semua di bawahnya); bookmark = terakhir dibaca di akun (sinkron dengan Ninokuu)
     var lastCh by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(src, id) { lastCh = runCatching { KomikReadMarks.lastChapter(src, id) }.getOrNull() }
@@ -142,7 +141,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                         }
                     }
                     items(visible, key = { it.id }) { c ->
-                        KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now), readSoon)
+                        KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) }
                     }
                     if (shown.size > limit) item(key = "more") { LaunchedEffect(limit) { limit += 60 }; Box(Modifier.fillMaxWidth().height(1.dp)) }
                     if (shown.isEmpty()) item { KomikMessage("Chapter $key tidak ditemukan.") }

@@ -37,6 +37,7 @@ object KomikReadMarks {
 
     /** chapter_id yang terakhir dibaca di akun (null bila belum pernah / gagal). */
     suspend fun lastChapter(src: String, id: String): String? {
+        KomikReader.lastChapterId(src, id)?.let { return it }   // tabel history akun tidak menyimpan chapter_id → pakai catatan di HP
         val q = "history?select=chapter_id&source=eq.${URLEncoder.encode(src, "UTF-8")}&comic_id=eq.${URLEncoder.encode(id, "UTF-8")}&limit=1"
         val a = Supa.rest(q) as? JsonArray ?: return null
         return (a.firstOrNull() as? JsonObject)?.get("chapter_id")?.str()?.takeIf { it.isNotEmpty() }
