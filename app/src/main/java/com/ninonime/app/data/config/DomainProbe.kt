@@ -13,11 +13,13 @@ data class ProbeResult(
 
 /**
  * Evaluasi murni hasil uji koneksi domain sumber (tanpa Android/OkHttp, diuji di jvm-tests):
- * mendeteksi perpindahan domain lewat HTTP redirect maupun soft redirect HTML (`meta refresh`, `canonical`, `og:url`, JS redirect),
- * sekaligus menyaring false positive halaman blokir ISP / challenge Cloudflare / domain pihak ketiga tidak relevan.
+ * mendeteksi perpindahan domain lewat HTTP redirect nyata maupun soft redirect aktif (`meta refresh` / JS redirect),
+ * mengabaikan tag SEO `canonical`/`og:url` yang sering usang, serta menyaring halaman blokir ISP / Cloudflare.
  */
 object DomainProbe {
     const val MAX_REDIRECTS = 5
+    const val REASON_SOFT_REDIRECT = "Pengalihan HTML"
+    private const val MAX_JS_REDIRECT_HTML_LEN = 24_000
 
     private val BLOCKED_HOST_TOKENS = listOf(
         "internetpositif", "trustpositif", "kominfo", "komdigi", "nawala", "uzone",
@@ -56,22 +58,6 @@ object DomainProbe {
     )
     private val META_REFRESH_REV_RE = Regex(
         """<meta\b[^>]*content\s*=\s*["'][^"']*?url\s*=\s*([^"'\s>]+)[^>]*http-equiv\s*=\s*["']?refresh["']?""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    )
-    private val CANONICAL_RE = Regex(
-        """<link\b[^>]*rel\s*=\s*["']?canonical["']?[^>]*href\s*=\s*["']([^"']+)["']""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    )
-    private val CANONICAL_REV_RE = Regex(
-        """<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*rel\s*=\s*["']?canonical["']?""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    )
-    private val OG_URL_RE = Regex(
-        """<meta\b[^>]*property\s*=\s*["']?og:url["']?[^>]*content\s*=\s*["']([^"']+)["']""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-    )
-    private val OG_URL_REV_RE = Regex(
-        """<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']?og:url["']?""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
     private val JS_REDIRECT_RE = Regex(
@@ -131,21 +117,20 @@ object DomainProbe {
     }
 
     /**
-     * Deteksi soft redirect pada halaman `200 OK`.
-     * Mengembalikan pasangan `(originBaru, isBlockedTarget)`:
-     * - `null` bila tidak ada pengalihan ke host lain (atau hanya domain pihak ketiga tidak relevan).
-     * - `(origin, true)` bila mengarah ke halaman blokir ISP/Cloudflare.
-     * - `(origin, false)` bila mengarah ke domain tujuan baru yang valid.
+     * Deteksi soft redirect aktif pada halaman `200 OK` (hanya `meta refresh` dan JS redirect di halaman pengalihan singkat;
+     * tag SEO `canonical`/`og:url` sengaja diabaikan karena sering usang atau menunjuk subdomain utama).
+     * Mengembalikan pasangan `(originBaru, isBlockedTarget)`.
      */
     fun detectSoftRedirect(configuredHost: String, html: String): Pair<String, Boolean>? {
         val head = html.take(65_536)
-        // Prioritas 1: pengalihan aktif (meta refresh & JS redirect)
         val activeUrls = buildList {
             META_REFRESH_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
             META_REFRESH_REV_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
-            JS_REDIRECT_RE.findAll(head).forEach { m ->
-                val u = m.groupValues.getOrNull(1)?.ifEmpty { m.groupValues.getOrNull(2).orEmpty() }.orEmpty()
-                if (u.isNotEmpty()) add(u)
+            if (html.length <= MAX_JS_REDIRECT_HTML_LEN) {
+                JS_REDIRECT_RE.findAll(head).forEach { m ->
+                    val u = m.groupValues.getOrNull(1)?.ifEmpty { m.groupValues.getOrNull(2).orEmpty() }.orEmpty()
+                    if (u.isNotEmpty()) add(u)
+                }
             }
         }
         for (raw in activeUrls) {
@@ -157,22 +142,31 @@ object DomainProbe {
             if (isIrrelevantHost(host)) continue
             return origin to false
         }
-        // Prioritas 2: canonical & og:url
-        val metaUrls = buildList {
-            CANONICAL_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
-            CANONICAL_REV_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
-            OG_URL_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
-            OG_URL_REV_RE.find(head)?.groupValues?.getOrNull(1)?.let(::add)
-        }
-        for (raw in metaUrls) {
-            val clean = raw.trim()
-            val host = extractHost(clean) ?: continue
-            if (isSameHost(configuredHost, host)) continue
-            if (isBlockedHost(host) || isIrrelevantHost(host)) continue
-            val origin = extractOrigin(clean) ?: continue
-            return origin to false
-        }
         return null
+    }
+
+    /**
+     * Verifikasi tujuan soft redirect sebelum menampilkan `MOVED` (anti ping-pong & anti 404):
+     * tolak `MOVED` jika target ternyata mati (`404`/error/blokir) atau malah redirect balik ke [configuredUrl].
+     */
+    fun verifySoftRedirectTarget(
+        configuredUrl: String,
+        detectedUrl: String,
+        targetFinalUrl: String,
+        targetStatusCode: Int,
+        targetHtml: String,
+        elapsedMs: Long = 0L,
+    ): ProbeResult {
+        val cfgHost = extractHost(configuredUrl) ?: return ProbeResult(ProbeStatus.OK, elapsedMs = elapsedMs)
+        val targetHost = extractHost(targetFinalUrl) ?: extractHost(detectedUrl) ?: return ProbeResult(ProbeStatus.OK, elapsedMs = elapsedMs)
+        if (targetStatusCode !in 200..299 || isBlockedHost(targetHost) || isIrrelevantHost(targetHost) || isBlockedBody(targetHtml) || isEmptyOrErrorBody(targetHtml)) {
+            return ProbeResult(ProbeStatus.OK, elapsedMs = elapsedMs)
+        }
+        if (isSameHost(cfgHost, targetHost)) {
+            return ProbeResult(ProbeStatus.OK, elapsedMs = elapsedMs)
+        }
+        val origin = extractOrigin(targetFinalUrl) ?: detectedUrl
+        return ProbeResult(ProbeStatus.MOVED, detectedUrl = origin, reason = REASON_SOFT_REDIRECT, elapsedMs = elapsedMs)
     }
 
     /** Evaluasi hasil uji koneksi satu domain secara murni. */
@@ -221,7 +215,7 @@ object DomainProbe {
             if (blocked) {
                 return ProbeResult(ProbeStatus.BLOCKED, reason = "Pengalihan ke halaman blokir ($targetOrigin)", elapsedMs = elapsedMs)
             }
-            return ProbeResult(ProbeStatus.MOVED, detectedUrl = targetOrigin, reason = "Pengalihan HTML", elapsedMs = elapsedMs)
+            return ProbeResult(ProbeStatus.MOVED, detectedUrl = targetOrigin, reason = REASON_SOFT_REDIRECT, elapsedMs = elapsedMs)
         }
 
         // 3. Validasi isi tidak kosong / bukan halaman error

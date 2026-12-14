@@ -159,7 +159,7 @@ private const val PROBE_TIMEOUT_MS = 7_000L
 /** Buang satu garis miring penutup saat mengetik, kecuali bagian skema ("https://") supaya tidak berubah jadi "https:". */
 private fun stripSlash(t: String): String = if (t.endsWith("/") && !t.endsWith("//")) t.dropLast(1) else t
 
-/** Uji satu domain: ikuti redirect terkontrol (maks 5 hop), cek HTTP & soft redirect HTML, dan saring halaman blokir. */
+/** Uji satu domain: ikuti redirect terkontrol (maks 5 hop), cek HTTP & soft redirect aktif (dengan verifikasi anti ping-pong/404). */
 private suspend fun probeDomain(url: String): ProbeResult {
     val t0 = System.currentTimeMillis()
     return try {
@@ -167,8 +167,18 @@ private suspend fun probeDomain(url: String): ProbeResult {
             com.ninonime.app.data.source.SourceHttp.probe(url, DomainProbe.MAX_REDIRECTS)
         }
         val dt = System.currentTimeMillis() - t0
-        if (resp == null) ProbeResult(ProbeStatus.ERROR, reason = "Tidak menjawab dalam ${PROBE_TIMEOUT_MS / 1000} detik (domain mati/diblokir?).", elapsedMs = dt)
-        else DomainProbe.evaluate(url, resp.finalUrl, resp.code, resp.body, dt)
+        if (resp == null) return ProbeResult(ProbeStatus.ERROR, reason = "Tidak menjawab dalam ${PROBE_TIMEOUT_MS / 1000} detik (domain mati/diblokir?).", elapsedMs = dt)
+        val initial = DomainProbe.evaluate(url, resp.finalUrl, resp.code, resp.body, dt)
+        if (initial.status == ProbeStatus.MOVED && initial.reason == DomainProbe.REASON_SOFT_REDIRECT && !initial.detectedUrl.isNullOrBlank()) {
+            val targetUrl = initial.detectedUrl
+            val verify = kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                runCatching { com.ninonime.app.data.source.SourceHttp.probe(targetUrl, DomainProbe.MAX_REDIRECTS) }.getOrNull()
+            }
+            val totalDt = System.currentTimeMillis() - t0
+            return if (verify == null) ProbeResult(ProbeStatus.OK, elapsedMs = totalDt)
+            else DomainProbe.verifySoftRedirectTarget(url, targetUrl, verify.finalUrl, verify.code, verify.body, totalDt)
+        }
+        initial
     } catch (e: kotlinx.coroutines.CancellationException) { throw e
     } catch (e: Exception) {
         ProbeResult(ProbeStatus.ERROR, reason = e.message ?: "Tidak terjangkau", elapsedMs = System.currentTimeMillis() - t0)
