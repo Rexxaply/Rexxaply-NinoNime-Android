@@ -129,12 +129,8 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     var lastCh by remember(src, id) { mutableStateOf<String?>(null) }
     LaunchedEffect(src, id) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
     val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
-    // pratinjau chapter: bila ada yang terakhir dibaca (mis. 4) tampil dulu, lalu lompat ke 3 chapter terbaru → 4, 20, 21, 22; tanpa riwayat: 5 terbaru
-    val preview = remember(chapters, lastCh) {
-        val newest = chapters.take(3)
-        val cur = chapters.firstOrNull { it.id == lastCh }
-        if (cur != null && newest.none { it.id == cur.id }) listOf(cur) + newest.reversed() else chapters.take(5)
-    }
+    // pratinjau chapter (menurun: terbaru di atas): 3 terbaru di atas + TERAKHIR DIBACA di paling bawah (tanpa duplikat)
+    val preview = remember(chapters, lastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh) }
     // judul muncul di tengah bilah atas setelah kepala (sampul + judul) tergulir lewat
     val pastHead by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 520 } }
     val barBg by animateColorAsState(if (pastHead) Color(0xF20B1018) else Color.Transparent, tween(200), label = "barBg")
@@ -253,21 +249,25 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                 }
             }
         }
-        // bilah atas lengket: transparan di atas hero, jadi pekat + judul di tengah setelah kepala tergulir
-        Box(Modifier.fillMaxWidth().background(barBg).statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
-                    Row(
-                        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
-                            .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+        // bilah atas lengket: transparan di atas hero, jadi pekat + judul setelah kepala tergulir (weight(1f) agar tak menabrak tombol Unduh)
+        Row(
+            Modifier.fillMaxWidth().background(barBg).statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                androidx.compose.animation.AnimatedVisibility(pastHead && x != null, enter = fadeIn(), exit = fadeOut()) {
+                    Text(x?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(pastHead && x != null, Modifier.align(Alignment.Center).padding(horizontal = 104.dp), enter = fadeIn(), exit = fadeOut()) {
-                Text(x?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
+                Row(
+                    Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
+                        .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         // bar "Mulai baca" (Ninokuu .rfab): meluncur naik dari bawah sekali saat isi siap, kurva iOS (0.32, 0.72, 0, 1) 460 ms + jeda 120 ms;

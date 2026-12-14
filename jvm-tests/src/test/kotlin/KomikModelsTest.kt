@@ -68,4 +68,15 @@ class KomikModelsTest {
         val d = KomikModels.parseDetail("kiryuu", "x", j("""{"manga":{"title":"T","tags":["Action","Manhwa"],"publisher":"Naver"},"chapters":[]}"""))
         assertEquals("manhwa", d.type); assertEquals("Naver", d.publisher)
     }
+
+    @Test fun previewChaptersIsDescendingWithLastReadAtBottom() {
+        val list = (21 downTo 1).map { n -> com.ninonime.app.data.komik.KomikChapter("c$n", "$n", "", "", "") }
+        // 3 terbaru di atas (21, 20, 19) + TERAKHIR DIBACA (4) di paling bawah
+        assertEquals(listOf("21", "20", "19", "4"), KomikModels.previewChapters(list, "c4").map { it.ch })
+        // jika TERAKHIR DIBACA sudah di dalam 3 terbaru, tidak diduplikasi (maks 4 item menurun)
+        assertEquals(listOf("21", "20", "19", "18"), KomikModels.previewChapters(list, "c20").map { it.ch })
+        assertEquals(listOf("21", "20", "19", "18"), KomikModels.previewChapters(list, "c21").map { it.ch })
+        // tanpa riwayat baca: 4 terbaru menurun
+        assertEquals(listOf("21", "20", "19", "18"), KomikModels.previewChapters(list, null).map { it.ch })
+    }
 }

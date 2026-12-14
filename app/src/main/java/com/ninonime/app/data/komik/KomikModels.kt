@@ -76,6 +76,17 @@ object KomikModels {
         checkError(o)
         return parseChapters(o["chapters"].arr()) to o["more"].obj()?.get("offset").str().toIntOrNull()
     }
+
+    /**
+     * Pratinjau daftar chapter di Detail Komik (urut menurun: terbaru di atas, terlama di bawah):
+     * 3 chapter terbaru di atas, lalu chapter [lastChId] (TERAKHIR DIBACA) di paling bawah bila belum termasuk 3 terbaru.
+     * Bila [lastChId] sudah masuk 3 terbaru atau kosong, tampilkan maksimal 4 chapter terbaru tanpa duplikat.
+     */
+    fun previewChapters(chapters: List<KomikChapter>, lastChId: String?): List<KomikChapter> {
+        val newest = chapters.take(3)
+        val cur = lastChId?.let { id -> chapters.firstOrNull { it.id == id } }
+        return if (cur != null && newest.none { it.id == cur.id }) newest + cur else chapters.take(4)
+    }
 }
 
 /** Gambar: alamat proxy server (…/functions/v1/ninokuu-api?img=…&ref=…) dibuka kembali jadi alamat asli (hemat egress Supabase). */
