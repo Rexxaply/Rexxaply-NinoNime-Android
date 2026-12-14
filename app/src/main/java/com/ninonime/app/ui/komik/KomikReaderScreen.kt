@@ -503,13 +503,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     LaunchedEffect(zoom.on) { if (zoom.on) ui = false }   // saat zoom layar polos: semua bilah tersembunyi
     val total = set?.images?.size ?: 0
     // pengaturan baca (tersimpan di HP)
-    var mode by remember { mutableStateOf(prefs.getString("nk_read_mode", "scroll") ?: "scroll") }
+    val mode = KomikSettings.readMode.value   // satu sumber dengan halaman Pengaturan (tersimpan di HP)
     var rtl by remember { mutableStateOf(prefs.getString("nk_read_dir", "ltr") == "rtl") }
-    var autoHide by remember { mutableStateOf(prefs.getBoolean("nk_read_autohide", true)) }
-    var full by remember { mutableStateOf(prefs.getBoolean("nk_read_full", true)) }
-    var autoScroll by remember { mutableIntStateOf(prefs.getInt("nk_read_as", 0)) }
-    var autoNext by remember { mutableIntStateOf(prefs.getInt("nk_read_an", 0)) }
-    var lpShare by remember { mutableStateOf(prefs.getBoolean("nk_read_lp", false)) }
+    // semua pilihan baca satu sumber dengan halaman Pengaturan (KomikSettings)
+    val K = KomikSettings
+    val autoHide = K.autoHide.value
+    val full = K.screen.value == "full"
+    val autoScroll = K.autoScroll.value.toIntOrNull() ?: 0
+    val autoNext = K.autoNext.value.toIntOrNull() ?: 0
+    val lpShare = K.longShare.value
     var menu by remember { mutableStateOf(false) }
     var chSheet by remember { mutableStateOf(false) }
     // slide tidak tersedia untuk manhwa/manhua (strip panjang)
@@ -736,25 +738,27 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         AnimatedVisibility(
             menu, Modifier.align(if (slide) Alignment.BottomEnd else Alignment.TopEnd),
             enter = fadeIn(tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.8f, 420f), initialScale = 0.88f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
-            exit = fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
+            exit = fadeOut(tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + androidx.compose.animation.scaleOut(tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing), targetScale = 0.9f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
         ) {
             ReaderMenu(
                 Modifier.then(if (slide) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(end = 12.dp, bottom = 96.dp) else Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(end = 12.dp, top = 8.dp + 52.dp + 10.dp)),
                 mode, rtl, longStrip, label, autoHide, lpShare, full, autoScroll, autoNext,
-                onMode = { m -> mode = m; prefs.edit().putString("nk_read_mode", m).apply() },
+                onMode = { m -> KomikSettings.set("mode", KomikSettings.readMode, m) },
                 onDir = { r -> rtl = r; prefs.edit().putString("nk_read_dir", if (r) "rtl" else "ltr").apply() },
                 onShare = { menu = false; sharePage(page) },
                 onChapters = { menu = false; chSheet = true },
-                onLongPress = { lpShare = it; prefs.edit().putBoolean("nk_read_lp", it).apply() },
-                onAutoHide = { autoHide = it; prefs.edit().putBoolean("nk_read_autohide", it).apply() },
-                onFull = { full = it; prefs.edit().putBoolean("nk_read_full", it).apply() },
-                onAutoScroll = { autoScroll = it; prefs.edit().putInt("nk_read_as", it).apply() },
-                onAutoNext = { autoNext = it; prefs.edit().putInt("nk_read_an", it).apply() },
+                onLongPress = { K.set("longshare", K.longShare, it) },
+                onAutoHide = { K.set("autohide", K.autoHide, it) },
+                onFull = { K.set("screen", K.screen, if (it) "full" else "std") },
+                onAutoScroll = { K.set("autoscroll", K.autoScroll, if (it == 0) "off" else it.toString()) },
+                onAutoNext = { K.set("autonext", K.autoNext, if (it == 0) "off" else it.toString()) },
             )
         }
         // saat menu terbuka bilah status HP ikut muncul: latarnya hitam transparan supaya ikon tetap terbaca
-        androidx.compose.animation.AnimatedVisibility(menu || chSheet, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
-            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color(0x99000000)))
+        // mode standar: bilah status HP selalu tampak dengan latar hitam pekat. Fullscreen: hitam transparan, muncul & hilang bersama panel
+        val barsShown = !(full && !ui && !menu && !chSheet)
+        androidx.compose.animation.AnimatedVisibility(barsShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (full) Color(0x99000000) else Color.Black))
         }
     }
     }
@@ -777,17 +781,20 @@ private fun ReaderMenu(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         MenuCap("MODE BACA")
+        // tombol yang sedang aktif tidak bisa ditekan lagi; strip panjang (manhwa/manhua) mengunci keduanya di Scroll
+        val shown = if (longStrip) "scroll" else mode
         MenuSeg(
-            listOf("scroll" to "Scroll", "slide" to "Slide"), if (longStrip) "scroll" else mode, Modifier.fillMaxWidth().height(44.dp),
+            listOf("scroll" to "Scroll", "slide" to "Slide"), shown, Modifier.fillMaxWidth().height(44.dp),
             icons = mapOf("scroll" to KomikIcons.get("sortDown"), "slide" to KomikIcons.get("swap")),
-        ) { if (longStrip) NnToast.show("Slide tidak tersedia untuk manhwa/manhua.") else onMode(it) }
+            disabled = if (longStrip) setOf("scroll", "slide") else setOf(shown),
+            onBlocked = { if (longStrip && it == "slide") NnToast.show("Slide tidak tersedia untuk manhwa/manhua.") },
+        ) { onMode(it) }
         if (mode == "slide" && !longStrip) {
             MenuSeg(listOf("ltr" to "Ki → Ka", "rtl" to "Ka → Ki"), if (rtl) "rtl" else "ltr", Modifier.fillMaxWidth().height(38.dp)) { onDir(it == "rtl") }
         }
-        MenuBtn("Bagikan halaman ini", "send", null, Modifier.fillMaxWidth(), onShare)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MenuBtn("Chapter", "list", label, Modifier.weight(1f), onChapters)
-            MenuBtn("Laporkan", "bug", null, Modifier.weight(1f)) { NnToast.show("Laporan komik hadir di tahap berikutnya.") }
+            MenuBtn("Bagikan halaman", "send", null, Modifier.weight(1f), onShare)
         }
         MenuCap("BACAAN", Modifier.padding(top = 2.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF363A43))) {
@@ -810,7 +817,7 @@ private fun ReaderMenu(
 @Composable
 private fun MenuBtn(text: String, icon: String, sub: String?, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val ic = if (icon == "bug") KomikIcons.get("bug") else NnIcons.get(icon, 2f)
+    val ic = NnIcons.get(icon, 2f)
     Row(
         modifier.height(44.dp).clip(shape).background(Color(0xFF3A3E47)).border(1.dp, Color(0x1AFFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -832,32 +839,56 @@ private fun MenuRow(label: String, trailing: @Composable () -> Unit) {
 @Composable
 private fun MenuDivider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))) }
 
-/** Saklar gaya pil: jalur merah saat aktif, abu saat mati, ibu jari putih. */
+/** Saklar gaya pil dengan morph: ibu jari meregang ke arah tujuan (tepi depan cepat, tepi belakang menyusul) lalu menyusut; jalur berubah warna halus. */
 @Composable
 private fun MenuSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    androidx.compose.material3.Switch(
-        on, onChange,
-        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, checkedBorderColor = Nn.Red, uncheckedTrackColor = Color(0xFF5A5F6B), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent),
-    )
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val pad = with(d) { 4.dp.toPx() }; val thumb = with(d) { 22.dp.toPx() }; val trackW = with(d) { 52.dp.toPx() }
+    val offL = pad; val onL = trackW - pad - thumb
+    val l = remember { androidx.compose.animation.core.Animatable(if (on) onL else offL) }
+    val r = remember { androidx.compose.animation.core.Animatable((if (on) onL else offL) + thumb) }
+    LaunchedEffect(on) {
+        val tl = if (on) onL else offL; val tr = tl + thumb
+        val fwd = tl >= l.value
+        val lead = androidx.compose.animation.core.spring<Float>(0.8f, 520f)
+        val trail = androidx.compose.animation.core.spring<Float>(0.8f, 300f)
+        launch { l.animateTo(tl, if (fwd) trail else lead) }
+        launch { r.animateTo(tr, if (fwd) lead else trail) }
+    }
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFD92027) else Color(0xFF5A5F6B), tween(220), label = "swBg")
+    Box(Modifier.size(width = 52.dp, height = 30.dp).clip(CircleShape).background(bg).clickable(remember { MutableInteractionSource() }, null) { onChange(!on) }) {
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(l.value.roundToInt(), ((with(d) { 30.dp.toPx() } - thumb) / 2f).roundToInt()) }
+                .width(with(d) { (r.value - l.value).coerceAtLeast(0f).toDp() }).height(22.dp).clip(CircleShape).background(Color.White),
+        )
+    }
 }
 
-/** Segmen: jalur gelap, pilihan aktif kapsul merah. [compact] = lebar mengikuti isi (untuk di dalam baris), selain itu membagi rata. */
+/** Segmen dengan morph (kapsul merah meregang ke pilihan baru). [compact] = lebar mengikuti isi, selain itu membagi rata. */
 @Composable
 private fun MenuSeg(
     items: List<Pair<String, String>>, cur: String, modifier: Modifier, icons: Map<String, androidx.compose.ui.graphics.vector.ImageVector> = emptyMap(),
-    compact: Boolean = false, padH: androidx.compose.ui.unit.Dp = 8.dp, fillItems: Boolean = false, onPick: (String) -> Unit,
+    compact: Boolean = false, padH: androidx.compose.ui.unit.Dp = 8.dp, fillItems: Boolean = false,
+    disabled: Set<String> = emptySet(), onBlocked: (String) -> Unit = {}, onPick: (String) -> Unit,
 ) {
-    val track = RoundedCornerShape(if (compact) 16.dp else 16.dp)
-    Row(modifier.clip(track).background(Color(0xFF3A3E47)).padding(if (compact) 2.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for ((k, label) in items) {
-            val on = k == cur
-            val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFD92027) else Color.Transparent, tween(160), label = "seg")
-            val m = (if (!compact || fillItems) Modifier.weight(1f) else Modifier).fillMaxHeight().clip(RoundedCornerShape(if (compact) 14.dp else 12.dp)).background(bg)
-                .clickable(remember { MutableInteractionSource() }, null) { onPick(k) }.padding(horizontal = if (compact && !fillItems) padH else 4.dp)
-            Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                val ic = icons[k]
-                if (ic != null) Icon(ic, null, tint = if (on) Color.White else Color(0xFFB5B9C4), modifier = Modifier.size(17.dp).padding(end = 0.dp))
-                Text((if (ic != null) "  " else "") + label, color = if (on) Color.White else Color(0xFFB5B9C4), fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    val track = rememberMorphTrack()
+    val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+    val inner = RoundedCornerShape(if (compact) 14.dp else 12.dp)
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3A3E47)).padding(if (compact) 2.dp else 4.dp)) {
+        MorphPill(track, sel, Color(0xFFD92027), if (compact) 14.dp else 12.dp)
+        Row(if (compact && !fillItems) Modifier.fillMaxHeight() else Modifier.fillMaxSize()) {
+            items.forEachIndexed { i, (k, label) ->
+                val on = k == cur
+                val tx = androidx.compose.ui.graphics.lerp(Color(0xFFB5B9C4), Color.White, track.cover(i))
+                val m = (if (!compact || fillItems) Modifier.weight(1f) else Modifier).fillMaxHeight().track(track, i).clip(inner)
+                    .graphicsLayer { this.alpha = if (k in disabled && !on) 0.4f else 1f }
+                    .clickable(remember { MutableInteractionSource() }, null) { if (k in disabled) onBlocked(k) else onPick(k) }
+                    .padding(horizontal = if (compact && !fillItems) padH else 4.dp)
+                Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    val ic = icons[k]
+                    if (ic != null) Icon(ic, null, tint = tx, modifier = Modifier.size(17.dp))
+                    Text((if (ic != null) "  " else "") + label, color = tx, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -981,6 +1012,7 @@ private fun SlideReader(
     val pager = rememberPagerState(initialPage = (startPage - 1).coerceIn(0, total)) { total + 1 }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onPage((it + 1).coerceAtMost(total)); onEnd(it >= total) } }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
+    val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)   // detektor ketuk dibuat sekali: jangan menangkap nilai ui yang basi
     LaunchedEffect(pager.currentPage) { zoom.reset() }
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it && autoHideNow) onUi(false) } }
     fun go(i: Int) { sc.launch { pager.animateScrollToPage(i.coerceIn(0, total)) } }
@@ -994,7 +1026,7 @@ private fun SlideReader(
                 if (zoom.on) return@detectQuickTaps
                 val f = o.x / size.width.coerceAtLeast(1)
                 val fy = o.y / size.height.coerceAtLeast(1)
-                when { !ui && (fy < 0.14f || fy > 0.86f) -> onUi(true); f < 0.28f -> go(pager.currentPage + leftStep); f > 0.72f -> go(pager.currentPage - leftStep); else -> onUi(!ui) }
+                when { !uiNow && (fy < 0.14f || fy > 0.86f) -> onUi(true); f < 0.28f -> go(pager.currentPage + leftStep); f > 0.72f -> go(pager.currentPage - leftStep); else -> onUi(!uiNow) }
             }
         },
     ) {

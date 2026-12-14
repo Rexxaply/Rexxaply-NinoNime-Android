@@ -87,13 +87,13 @@ object KomikSettings {
     private val sp get() = Supa.prefs()
     private fun s(k: String, d: String) = mutableStateOf(sp.getString("nk_set_$k", d) ?: d)
     private fun b(k: String, d: Boolean) = mutableStateOf(sp.getBoolean("nk_set_$k", d))
-    val readMode = s("mode", "scroll")
+    val readMode = s("mode", sp.getString("nk_read_mode", "scroll") ?: "scroll")   // awalnya ikut pilihan lama dari pembaca
     val avatarFx = s("avatar", "normal")
-    val autoHide = b("autohide", true)
-    val longShare = b("longshare", false)
-    val autoScroll = s("autoscroll", "off")
-    val screen = s("screen", "std")
-    val autoNext = s("autonext", "off")
+    val autoHide = b("autohide", sp.getBoolean("nk_read_autohide", true))
+    val longShare = b("longshare", sp.getBoolean("nk_read_lp", false))
+    val autoScroll = s("autoscroll", sp.getInt("nk_read_as", 0).let { if (it == 0) "off" else it.toString() })
+    val screen = s("screen", if (sp.getBoolean("nk_read_full", false)) "full" else "std")
+    val autoNext = s("autonext", sp.getInt("nk_read_an", 0).let { if (it == 0) "off" else it.toString() })
     val saver = b("saver", false)
     fun set(k: String, st: androidx.compose.runtime.MutableState<String>, v: String) { st.value = v; sp.edit().putString("nk_set_$k", v).apply() }
     fun set(k: String, st: androidx.compose.runtime.MutableState<Boolean>, v: Boolean) { st.value = v; sp.edit().putBoolean("nk_set_$k", v).apply() }
@@ -132,7 +132,7 @@ private fun SettingsPage() {
     SetCard {
         SetToggle("Hemat kuota", "Gambar halaman dimuat dalam ukuran lebih kecil. Pilih Asli bila ingin gambar paling tajam.", K.saver.value) { K.set("saver", K.saver, it) }
     }
-    Text("Pengaturan ini dipakai pembaca chapter (hadir di tahap berikutnya).", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 12.dp))
+    Text("Pengaturan ini juga ada di menu (…) pembaca chapter dan selalu sama.", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable private fun SetHead(t: String) { Text(t, color = Nn.Mu, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp)) }
