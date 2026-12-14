@@ -181,7 +181,7 @@ private fun BigBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label:
 // ---------------------------------------------------------------------------------------------------
 // Halaman Backup data offline
 // ---------------------------------------------------------------------------------------------------
-/** Satu berkas .json: Riwayat tontonan, daftar Favorit, dan letak bilah. */
+/** Satu berkas .json: Riwayat & Favorit tontonan + Koleksi & Riwayat bacaan Ninokuu + pengaturan. */
 @Composable
 fun BackupPage() {
     val ctx = LocalContext.current
@@ -189,7 +189,14 @@ fun BackupPage() {
     var busy by remember { mutableStateOf(false) }
     var favN by remember { mutableIntStateOf(Library.items?.size ?: 0) }
     WatchHistory.ensure()
-    LaunchedEffect(Unit) { runCatching { Library.load() }; favN = Library.items?.size ?: favN }
+    LaunchedEffect(Unit) {
+        runCatching { Library.load() }
+        favN = Library.items?.size ?: favN
+        if (com.ninonime.app.data.Supa.session != null) runCatching { com.ninonime.app.data.komik.KomikLibrary.refresh() }
+        else com.ninonime.app.data.komik.KomikLibrary.loadLocalSnapshot()
+    }
+    val kLibN = com.ninonime.app.data.komik.KomikLibrary.lib.size
+    val kHistN = com.ninonime.app.data.komik.KomikLibrary.hist.size
     fun toast(m: String) = com.ninonime.app.ui.common.NnToast.show(m)
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -198,30 +205,35 @@ fun BackupPage() {
         scope.launch {
             try {
                 runCatching { Library.load() }
+                if (com.ninonime.app.data.Supa.session != null) runCatching { com.ninonime.app.data.komik.KomikLibrary.refresh() }
                 val fav = Library.items.orEmpty()
+                val komikJson = com.ninonime.app.ui.komik.buildCurrentNinokuuBackupJson()
                 val json = buildJsonObject {
-                    put("kind", BACKUP_KIND); put("version", 1); put("app", BuildConfig.VERSION_NAME); put("at", System.currentTimeMillis())
+                    put("kind", BACKUP_KIND); put("version", 2); put("app", BuildConfig.VERSION_NAME); put("at", System.currentTimeMillis())
                     put("history", WatchHistory.exportJson())
                     put("favorites", buildJsonArray { fav.forEach { add(buildJsonObject {
                         put("id", it.id); put("t", it.title); put("c", it.cover); put("n", it.notify); put("k", it.category.name); put("s", it.sourceId); put("a", it.air)
                     }) } })
                     put("navPos", com.ninonime.app.ui.nav.NavPrefs.pos.key)
+                    put("komik", komikJson)
                 }
-                ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toString().toByteArray()) }
-                toast("Backup tersimpan: ${fav.size} favorit, ${WatchHistory.entries.size} riwayat.")
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                toast("Backup tersimpan: ${fav.size} favorit & ${WatchHistory.entries.size} riwayat tontonan, ${com.ninonime.app.data.komik.KomikLibrary.lib.size} koleksi & ${com.ninonime.app.data.komik.KomikLibrary.hist.size} riwayat komik.")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { toast("Gagal menyimpan backup.") }
             finally { busy = false }
         }
     }
 
-    Text("Simpan salinan data NinoNime ke file di HP. Berguna sebelum ganti HP atau memasang ulang aplikasi.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
+    Text("Simpan salinan data NinoNime & Ninokuu ke file di HP. Berguna sebelum ganti HP atau memasang ulang aplikasi.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
     Column(
         Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp).clip(RoundedCornerShape(24.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(24.dp)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Isi backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-        Text("$favN judul koleksi · ${WatchHistory.entries.size} riwayat tonton · pengaturan", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu)
+        Text("$favN koleksi & ${WatchHistory.entries.size} riwayat tontonan · $kLibN koleksi & $kHistN riwayat bacaan · pengaturan", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu)
     }
     BigBtn(PIcons.get("download", 2.2f), "Simpan file backup", !busy) { save.launch("ninonime-backup-${java.time.LocalDate.now()}.json") }
 }
@@ -229,52 +241,70 @@ fun BackupPage() {
 // ---------------------------------------------------------------------------------------------------
 // Halaman Pulihkan data
 // ---------------------------------------------------------------------------------------------------
-/** Memulihkan MENGGABUNG (tidak menimpa): riwayat yang lebih baru menang, favorit yang belum ada disimpan lagi ke akun lewat server. */
+/** Memulihkan MENGGABUNG (tidak menimpa): mendukung backup NinoNime, backup Ninokuu, sekaligus backup BacaKomik (`bk.portable.backup`). */
 @Composable
 fun RestorePage() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var progressMsg by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     fun toast(m: String) = com.ninonime.app.ui.common.NnToast.show(m)
 
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        busy = true; result = null
+        busy = true; result = null; progressMsg = "Membaca file backup…"
         scope.launch {
             try {
-                val text = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
-                val o = Json.parseToJsonElement(text) as? JsonObject
-                if (o == null || (o["kind"] as? JsonPrimitive)?.content != BACKUP_KIND) { toast("Berkas ini bukan backup NinoNime."); return@launch }
-                val hist = (o["history"] as? JsonObject)?.let { WatchHistory.importJson(it) } ?: 0
-                (o["navPos"] as? JsonPrimitive)?.content?.let { k -> com.ninonime.app.ui.nav.NavPos.entries.firstOrNull { it.key == k }?.let { com.ninonime.app.ui.nav.NavPrefs.set(it) } }
-                runCatching { Library.load() }
-                val have = Library.items.orEmpty().map { it.id }.toSet()
-                var added = 0; var failed = 0
-                for (e in (o["favorites"] as? JsonArray).orEmpty()) {
-                    val f = e as? JsonObject ?: continue
-                    val id = (f["id"] as? JsonPrimitive)?.intOrNull ?: continue
-                    if (id in have) continue
-                    val a = Anime(
-                        id = id, title = (f["t"] as? JsonPrimitive)?.content.orEmpty(), cover = (f["c"] as? JsonPrimitive)?.content.orEmpty(),
-                        category = runCatching { ContentCategory.valueOf((f["k"] as? JsonPrimitive)?.content.orEmpty()) }.getOrDefault(ContentCategory.ANIME),
-                        sourceId = (f["s"] as? JsonPrimitive)?.content.orEmpty(),
-                    )
-                    try { Social.save(a, notify = (f["n"] as? JsonPrimitive)?.boolean == true); added++ } catch (ex: kotlinx.coroutines.CancellationException) { throw ex } catch (ex: Exception) { failed++ }
+                val text = withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
                 }
-                runCatching { Library.load() }
-                result = "Dipulihkan: $hist riwayat, $added favorit baru" + if (failed > 0) " ($failed gagal)." else "."
+                when (val parsed = com.ninonime.app.data.komik.KomikBackup.parseBackupFile(text)) {
+                    is com.ninonime.app.data.komik.ParsedBackup.NinoNime -> {
+                        val (hist, added, failed) = com.ninonime.app.ui.komik.applyNinoNimeWatchBackup(parsed.raw)
+                        val kRes = parsed.komik?.let { com.ninonime.app.ui.komik.applyNinokuuBackup(it).first }
+                        result = buildString {
+                            append("Dipulihkan: $hist riwayat & $added favorit tontonan baru")
+                            if (kRes != null) append(", serta ${kRes.addedLib} koleksi & ${kRes.updatedHist} riwayat komik")
+                            if (failed > 0) append(" ($failed gagal)")
+                            append(".")
+                        }
+                    }
+                    is com.ninonime.app.data.komik.ParsedBackup.Ninokuu -> {
+                        val (m, marks) = com.ninonime.app.ui.komik.applyNinokuuBackup(parsed)
+                        result = buildString {
+                            append("Backup Ninokuu dipulihkan: ${m.addedLib} koleksi komik baru, ${m.updatedHist} riwayat baca")
+                            if (marks > 0) append(", $marks penanda chapter")
+                            append(".")
+                        }
+                    }
+                    is com.ninonime.app.data.komik.ParsedBackup.BkPortable -> {
+                        val summary = com.ninonime.app.ui.komik.runBkPortableImport(parsed.entries, useImportShelf = true) { done, total, title ->
+                            progressMsg = "Mencocokkan $done / $total · $title"
+                        }
+                        result = com.ninonime.app.ui.komik.formatBkSummary(summary)
+                        toast("Impor BacaKomik selesai: ${summary.addedLib} koleksi, ${summary.updatedHist} riwayat")
+                    }
+                }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { toast("Berkas backup tidak bisa dibaca.") }
-            finally { busy = false }
+            catch (e: Exception) {
+                val m = e.message ?: "Berkas backup tidak bisa dibaca."
+                result = m
+                toast(m)
+            }
+            finally { busy = false; progressMsg = null }
         }
     }
 
-    Text("Pilih file backup (.json) dari HP. Data di file digabung dengan data yang sudah ada; judul yang sama tidak terduplikat.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
+    Text("Pilih file backup (.json) dari HP. Mendukung backup NinoNime, Ninokuu, maupun aplikasi BacaKomik (bk.portable.backup). Data digabung tanpa duplikasi.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
     Box(Modifier.height(18.dp))
     BigBtn(NnIcons.get("refresh", 2.2f), "Pilih file backup", !busy) { restore.launch(arrayOf("application/json", "text/plain", "*/*")) }
+    if (busy && progressMsg != null) {
+        Text(progressMsg.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Nn.Gold, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+    }
     result?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = Nn.Tx, textAlign = TextAlign.Center,
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = Nn.Tx,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(20.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(20.dp)).padding(16.dp))
     }
 }

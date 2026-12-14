@@ -65,12 +65,9 @@ fun KomikSubPage(page: String, onBack: () -> Unit) {
         "k-about" -> PageFrameFixed("Tentang aplikasi", onBack) { com.ninonime.app.ui.screens.AboutPage() }
         "k-privacy" -> PageFrameFixed(KomikDocs.privacy.title, onBack) { DocPage(KomikDocs.privacy) }
         "k-terms" -> PageFrameFixed(KomikDocs.terms.title, onBack) { DocPage(KomikDocs.terms) }
-        "k-backup" -> PageFrameFixed("Backup data offline", onBack) { FilePage("Simpan koleksi, riwayat baca, dan pengaturan Ninokuu ke satu file .json di HP.", "Buat file backup") }
-        "k-restore" -> PageFrameFixed("Pulihkan data", onBack) { FilePage("Pilih file backup (.json) dari HP. Data di file digabung dengan data yang sudah ada; judul yang sama tidak terduplikat.", "Pilih file backup") }
-        "k-import" -> PageFrameFixed("Impor dari aplikasi lain", onBack) {
-            FilePage("Pindahkan koleksi & riwayat baca dari aplikasi BacaKomik (file backup .json). Kamu bisa memilih judul mana yang diimpor; tiap judul dicari otomatis di sumber BacaKomik.", "Pilih file backup",
-                help = "Cara mendapatkan file backup" to "Di aplikasi BacaKomik buka menu backup / cadangkan data, lalu simpan file-nya di HP.")
-        }
+        "k-backup" -> PageFrameFixed("Backup data offline", onBack) { KomikBackupPage() }
+        "k-restore" -> PageFrameFixed("Pulihkan data", onBack) { KomikRestorePage() }
+        "k-import" -> PageFrameFixed("Impor dari aplikasi lain", onBack) { KomikImportBkPage() }
         else -> AkunStore.page = null
     }
 }
@@ -275,23 +272,5 @@ private fun DocPage(d: KomikDocs.Doc) {
             }
             Text(b, color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
         }
-    }
-}
-
-@Composable
-private fun FilePage(desc: String, button: String, help: Pair<String, String>? = null) {
-    Text(desc, color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp)
-    help?.let { (t, b) ->
-        Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(14.dp)) {
-            Text(t, color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-            Text(b, color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp).clip(RoundedCornerShape(26.dp)).background(Nn.Red).clickable { NnToast.show("Backup & impor data baca hadir di tahap berikutnya.") },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(KomikIcons.get("refresh"), null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text("  $button", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }

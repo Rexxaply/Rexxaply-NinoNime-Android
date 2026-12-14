@@ -35,6 +35,38 @@ object KomikReadMarks {
         version++
     }
 
+    /** Ekspor seluruh penanda chapter terbaca di HP ("src|id" -> daftar chapterId) untuk backup. */
+    fun exportAll(): Map<String, List<String>> {
+        val out = LinkedHashMap<String, List<String>>()
+        for ((k, v) in Supa.prefs().all) {
+            if (!k.startsWith("nk_rc:")) continue
+            val ids = (v as? String)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+            if (ids.isNotEmpty()) out[k.removePrefix("nk_rc:")] = ids
+        }
+        return out
+    }
+
+    /** Gabungkan penanda chapter terbaca dari backup ke HP tanpa menghapus yang sudah ada. */
+    fun importAll(data: Map<String, List<String>>): Int {
+        if (data.isEmpty()) return 0
+        val ed = Supa.prefs().edit()
+        var added = 0
+        for ((pair, list) in data) {
+            if ('|' !in pair || list.isEmpty()) continue
+            val prefKey = "nk_rc:$pair"
+            val existing = Supa.prefs().getString(prefKey, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+            val set = LinkedHashSet(existing)
+            val before = set.size
+            list.filter { it.isNotEmpty() }.forEach(set::add)
+            if (set.size > before) {
+                added += (set.size - before)
+                ed.putString(prefKey, set.toList().takeLast(CAP).joinToString("\n"))
+            }
+        }
+        if (added > 0) { ed.apply(); version++ }
+        return added
+    }
+
     /** chapter_id yang terakhir dibaca di akun (null bila belum pernah / gagal). */
     suspend fun lastChapter(src: String, id: String): String? {
         KomikReader.lastChapterId(src, id)?.let { return it }   // tabel history akun tidak menyimpan chapter_id → pakai catatan di HP

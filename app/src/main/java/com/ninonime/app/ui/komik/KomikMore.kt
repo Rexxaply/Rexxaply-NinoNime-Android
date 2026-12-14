@@ -79,7 +79,11 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
     val openTab = LocalOpenTab.current
     var askOut by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { Wallet.refresh() }; runCatching { Exp.refresh() } }
+    LaunchedEffect(Unit) {
+        runCatching { Wallet.refresh() }
+        runCatching { Exp.refresh() }
+        runCatching { com.ninonime.app.data.komik.KomikLibrary.refresh() }
+    }
     val lvi = Level.of(Account.profile?.exp ?: 0, Account.profile?.role.orEmpty())
     val streak = Exp.daily?.streak ?: 0
     val notifOn = remember { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
@@ -108,7 +112,14 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Divider()
             MoreRow("download", "Unduhan", dlSub) { KomikFavState.sub = "unduhan"; openTab("k-favorit") }
             Divider()
-            MoreRow("clock", "Riwayat baca", "Judul yang pernah kamu baca") { KomikFavState.sub = "riwayat"; openTab("k-favorit") }
+            val histCount = com.ninonime.app.data.komik.KomikLibrary.hist.size
+            val histSub = when {
+                com.ninonime.app.data.Supa.session == null -> "Masuk untuk menyinkronkan riwayat baca"
+                !com.ninonime.app.data.komik.KomikLibrary.loaded && com.ninonime.app.data.komik.KomikLibrary.loading -> "Memuat riwayat…"
+                histCount > 0 -> "$histCount komik"
+                else -> "Belum ada riwayat"
+            }
+            MoreRow("clock", "Riwayat bacaan", histSub) { KomikFavState.sub = "riwayat"; openTab("k-favorit") }
             Divider()
             MoreRow("sliders", "Pengaturan", "Mode baca · gulir otomatis · tampilan layar · efek avatar") { AkunStore.page = "k-settings" }
         }

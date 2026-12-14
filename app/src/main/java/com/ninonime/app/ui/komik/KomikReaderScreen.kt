@@ -135,6 +135,7 @@ import com.ninonime.app.data.komik.ZoomMath
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -583,6 +584,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val autoScroll = K.autoScroll.value.toIntOrNull() ?: 0
     val autoNext = K.autoNext.value.toIntOrNull() ?: 0
     val lpShare = K.longShare.value
+    val saver = K.saver.value
     var menu by remember { mutableStateOf(false) }
     var chSheet by remember { mutableStateOf(false) }
     // slide tidak tersedia untuk manhwa/manhua (strip panjang)
@@ -601,6 +603,44 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var resumed by remember(chId) { mutableStateOf(false) }
     val listPage by remember(chId, total) { derivedStateOf { if (total == 0) 1 else (list.firstVisibleItemIndex + 1).coerceIn(1, total) } }
     val page = if (slide) slidePage else listPage
+
+    // Sliding-window prefetch (5 panel awal + 5 panel di depan panel aktif, dibatalkan bersih saat ganti chapter)
+    val prefetchDisposables = remember(chId, set, saver) { ArrayList<coil.request.Disposable>() }
+    androidx.compose.runtime.DisposableEffect(chId, set, saver) {
+        onDispose {
+            prefetchDisposables.forEach { runCatching { it.dispose() } }
+            prefetchDisposables.clear()
+        }
+    }
+    LaunchedEffect(chId, set, saver) {
+        val s = set ?: return@LaunchedEffect
+        val imgs = s.images
+        if (imgs.isEmpty()) return@LaunchedEffect
+        val loader = coil.Coil.imageLoader(ctx)
+        val enqueued = HashSet<String>(imgs.size)
+        fun prefetchRange(startIdx: Int, endIdx: Int) {
+            val lo = startIdx.coerceAtLeast(0)
+            val hi = endIdx.coerceAtMost(imgs.lastIndex)
+            for (i in lo..hi) {
+                val u = imgs[i]
+                if (enqueued.add(u)) {
+                    val req = buildPageImageRequest(ctx, u, s.ref, saver, crossfadeMs = 0)
+                    prefetchDisposables.add(loader.enqueue(req))
+                }
+            }
+        }
+        // 1. Prefetch awal: 5 panel pertama (0..4) + sekitar posisi resume bila membuka dari tengah
+        prefetchRange(0, 4)
+        val resumeIdx = (curPage - 1).coerceIn(0, imgs.lastIndex)
+        if (resumeIdx > 0) prefetchRange(resumeIdx, resumeIdx + 5)
+        // 2. Sliding-window: pantau indeks panel aktif (mode Gulir & Slide) lalu prefetch 5 panel di depan
+        snapshotFlow {
+            if (slide) (slidePage - 1).coerceIn(0, imgs.lastIndex)
+            else list.firstVisibleItemIndex.coerceIn(0, imgs.lastIndex)
+        }.distinctUntilChanged().collect { activeIdx ->
+            prefetchRange(activeIdx + 1, activeIdx + 5)
+        }
+    }
     var wasSlide by remember { mutableStateOf(slide) }
     LaunchedEffect(slide) { if (wasSlide && !slide && set != null) list.scrollToItem((curPage - 1).coerceAtLeast(0)); wasSlide = slide }
     val label = cur?.ch.orEmpty().ifEmpty { chId }
@@ -1097,16 +1137,46 @@ private fun ReaderLikeBtn(on: Boolean, count: Int, size: Int = 44, onClick: () -
     }
 }
 
-/** Satu halaman: lebar penuh, tinggi mengikuti gambar; tempat kosong + putaran selama memuat, ketuk untuk mengulang bila gagal. */
+/** Bangun ImageRequest halaman komik dengan header Referer, ukuran decode konsisten, dan kunci cache yang seragam untuk prefetch & render. */
+private fun buildPageImageRequest(
+    ctx: android.content.Context,
+    url: String,
+    ref: String,
+    saver: Boolean,
+    crossfadeMs: Int,
+): ImageRequest {
+    val direct = KomikImg.direct(url)
+    val screenW = ctx.resources.displayMetrics.widthPixels.coerceAtLeast(720)
+    val decodeW = if (saver) (screenW * 0.75f).toInt().coerceAtLeast(540) else screenW
+    val memKey = if (saver) "sv|$direct" else "hd|$direct"
+    return ImageRequest.Builder(ctx)
+        .data(direct)
+        .apply {
+            val r = KomikImg.parts(url).second.ifEmpty { ref }
+            if (r.isNotEmpty()) addHeader("Referer", r)
+        }
+        .size(coil.size.Dimension(decodeW), coil.size.Dimension.Undefined)
+        .memoryCacheKey(memKey)
+        .diskCacheKey(direct)
+        .let { if (crossfadeMs <= 0) it.crossfade(false) else it.crossfade(crossfadeMs) }
+        .build()
+}
+
+/** Satu halaman: lebar penuh, tinggi mengikuti gambar; gambar di RAM tampil instan tanpa crossfade/kedipan gelap, ketuk untuk ulang bila gagal. */
 @Composable
 private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolean = false, onRatio: (Float) -> Unit = {}) {
     val ctx = LocalContext.current
+    val saver = KomikSettings.saver.value
     var attempt by remember(url) { mutableIntStateOf(0) }
     androidx.compose.runtime.key(attempt) {
-        val req = ImageRequest.Builder(ctx).data(KomikImg.direct(url)).apply {
-            val r = KomikImg.parts(url).second.ifEmpty { ref }
-            if (r.isNotEmpty()) addHeader("Referer", r)
-        }.crossfade(true).build()
+        val direct = KomikImg.direct(url)
+        val memKey = if (saver) "sv|$direct" else "hd|$direct"
+        val memCached = remember(memKey, attempt) {
+            coil.Coil.imageLoader(ctx).memoryCache?.get(coil.memory.MemoryCache.Key(memKey)) != null
+        }
+        val req = remember(url, ref, saver, attempt, memCached) {
+            buildPageImageRequest(ctx, url, ref, saver, crossfadeMs = if (memCached) 0 else 120)
+        }
         SubcomposeAsyncImage(
             req, contentDescription = "Halaman $n", modifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
             onSuccess = { st -> val dr = st.result.drawable; if (dr.intrinsicWidth > 0) onRatio(dr.intrinsicHeight.toFloat() / dr.intrinsicWidth) },

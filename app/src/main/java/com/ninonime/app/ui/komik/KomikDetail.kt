@@ -131,8 +131,15 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val readVer = com.ninonime.app.data.komik.KomikReadMarks.version
     LaunchedEffect(src, id, readVer) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
     val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
+    // fallback nomor chapter dari tabel history akun (penting untuk riwayat hasil impor BK / web Ninokuu yang belum punya chapter_id lokal)
+    val histChNum = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty()
+    val effectiveLastCh = remember(chapters, lastCh, histChNum) {
+        lastCh?.takeIf { lc -> chapters.any { it.id == lc } }
+            ?: histChNum.takeIf { it.isNotEmpty() }?.let { num -> chapters.firstOrNull { it.ch == num }?.id }
+            ?: lastCh
+    }
     // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
-    val resumeChapter = remember(chapters, lastCh) { lastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
+    val resumeChapter = remember(chapters, effectiveLastCh) { effectiveLastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
     val targetChapter = resumeChapter ?: first
     val isResume = resumeChapter != null
     val readSoon = {
@@ -140,10 +147,19 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         if (t != null) onRead(t) else NnToast.show("Belum ada chapter untuk dibaca.")
     }
     // pratinjau chapter (menurun: terbaru di atas): 3 terbaru di atas + TERAKHIR DIBACA di paling bawah (tanpa duplikat)
-    val preview = remember(chapters, lastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh) }
-    // judul muncul di tengah bilah atas setelah kepala (sampul + judul) tergulir lewat
-    val pastHead by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 520 } }
-    val barBg by animateColorAsState(if (pastHead) Color(0xF20B1018) else Color.Transparent, tween(200), label = "barBg")
+    val preview = remember(chapters, effectiveLastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, effectiveLastCh) }
+    // progres scroll kontinu 0f..1f dari puncak sampai melewati area header (halus, tanpa patah boolean)
+    val rawTopBarProgress by remember {
+        derivedStateOf {
+            if (list.firstVisibleItemIndex > 0) 1f
+            else (list.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
+        }
+    }
+    val topBarProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = rawTopBarProgress,
+        animationSpec = tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "topBarProgress",
+    )
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
         // latar blur sampul DIAM di belakang (parallax lembut: bergeser 30% dari gulir kepala), gradasi gelap ke bawah
@@ -288,26 +304,46 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                 }
             }
         }
-        // bilah atas lengket: transparan di atas hero, jadi pekat + judul setelah kepala tergulir (weight(1f) agar tak menabrak tombol Unduh)
-        Row(
-            Modifier.fillMaxWidth().background(barBg).statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // bilah atas lengket: morph alpha kontinu 0f..1f mencakup status bar penuh + hairline tipis bawah + judul meluncur halus saat > 0.75f
+        Column(
+            Modifier.fillMaxWidth().background(Nn.Bg.copy(alpha = 0.94f * topBarProgress)),
         ) {
-            RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                androidx.compose.animation.AnimatedVisibility(pastHead && x != null, enter = fadeIn(), exit = fadeOut()) {
-                    Text(x?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RoundBtn("back", "Kembali", 42.dp, onClick = onBack)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = topBarProgress > 0.75f && x != null,
+                        enter = fadeIn(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                            androidx.compose.animation.slideInVertically(tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 3 },
+                        exit = fadeOut(tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                            androidx.compose.animation.slideOutVertically(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 3 },
+                    ) {
+                        val titleShift = (1f - ((topBarProgress - 0.75f) / 0.25f).coerceIn(0f, 1f))
+                        Text(
+                            x?.title.orEmpty(),
+                            color = Nn.Tx,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { translationY = titleShift * 4.dp.toPx() },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
+                    Row(
+                        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
+                            .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
-                Row(
-                    Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
-                        .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
-            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.10f * topBarProgress)))
         }
         // bar "Mulai baca" (Ninokuu .rfab): meluncur naik dari bawah sekali saat isi siap, kurva iOS (0.32, 0.72, 0, 1) 460 ms + jeda 120 ms;
         // saat kembali ke Beranda/tab ikut meluncur turun bersama halaman

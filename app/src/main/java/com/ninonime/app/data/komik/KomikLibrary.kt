@@ -8,9 +8,11 @@ import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Supa
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -129,9 +131,35 @@ object KomikLibrary {
         latest[key(d.src, d.id)] = KomikLatest(top.ch, top.at, d.type.ifEmpty { latest[key(d.src, d.id)]?.type.orEmpty() })
     }
 
-    // ---------- Koleksi & Riwayat dari akun ----------
+    // ---------- Koleksi & Riwayat dari akun (+ cadangan lokal di HP) ----------
+    private val localJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /** Muat salinan lokal di HP (dipakai saat belum masuk akun atau sebelum jaringan merespons). */
+    fun loadLocalSnapshot() {
+        val raw = Supa.prefs().getString("nk_local_backup_v1", null) ?: return
+        val parsed = runCatching { KomikBackup.parseBackupFile(raw) as? ParsedBackup.Ninokuu }.getOrNull() ?: return
+        if (lib.isEmpty() && parsed.lib.isNotEmpty()) {
+            lib.addAll(parsed.lib.map { KomikLibItem(it.src, it.id, it.title, it.cover, it.notify, it.shelf, it.addedAt) })
+        }
+        if (hist.isEmpty() && parsed.hist.isNotEmpty()) {
+            hist.addAll(parsed.hist.map { KomikHistItem(it.src, it.id, it.title, it.cover, it.chapter, it.page, it.readAt) })
+        }
+        if (lib.isNotEmpty() || hist.isNotEmpty()) loaded = true
+    }
+
+    /** Simpan snapshot koleksi & riwayat komik di HP agar hasil restore/impor tetap utuh walau offline/belum login. */
+    fun saveLocalSnapshot() {
+        runCatching {
+            val obj = KomikBackup.buildNinokuuJson(
+                lib = lib.map { BackupLibRow(it.src, it.id, it.title, it.cover, it.notify, it.shelf, it.addedAt) },
+                hist = hist.map { BackupHistRow(it.src, it.id, it.title, it.cover, it.chapter, it.page, it.readAt) },
+            )
+            Supa.prefs().edit().putString("nk_local_backup_v1", obj.toString()).apply()
+        }
+    }
+
     suspend fun refresh(force: Boolean = false) {
-        if (Supa.session == null) { clear(); return }
+        if (Supa.session == null) { loadLocalSnapshot(); return }
         if (loading || (!force && !stale())) return
         loading = true; error = null
         try {
@@ -151,6 +179,7 @@ object KomikLibrary {
             } }
             lib.clear(); lib.addAll(ll); hist.clear(); hist.addAll(hh)
             loaded = true; at = System.currentTimeMillis()
+            saveLocalSnapshot()
         } catch (e: Exception) {
             error = e.message ?: "Gagal memuat."
         } finally { loading = false }
@@ -251,5 +280,138 @@ object KomikLibrary {
         try { Supa.delete("history?source=neq.__") } catch (e: Exception) { hist.addAll(before); throw e }
     }
 
-    fun clear() { lib.clear(); hist.clear(); latest.clear(); latestLoaded = false; loaded = false; error = null; at = 0L }
+    /** Hasil penggabungan massal (restore / impor BK). */
+    data class BulkMergeResult(
+        val addedLib: Int,
+        val skippedLib: Int,
+        val updatedHist: Int,
+        val skippedHist: Int,
+        val syncError: String? = null,
+    )
+
+    /**
+     * Gabungkan (merge) koleksi & riwayat secara massal tanpa duplikasi (sama seperti `S.importBulk` di Ninokuu):
+     * - Koleksi yang `src|id`-nya sudah ada dilewati (lonceng & rak lama tidak ditimpa).
+     * - Riwayat hanya diperbarui bila belum ada atau `readAt` lebih baru.
+     * - Disimpan ke snapshot lokal HP dan (bila sudah login) dikirim ke Supabase per 100 baris.
+     */
+    suspend fun importBulk(libRows: List<BackupLibRow>, histRows: List<BackupHistRow>): BulkMergeResult {
+        if (Supa.session != null && !loaded) runCatching { refresh(true) } else if (!loaded) loadLocalSnapshot()
+        val nowIso = java.time.Instant.now().toString()
+        val haveLib = lib.map { key(it.src, it.id) }.toHashSet()
+        val newLibItems = ArrayList<KomikLibItem>()
+        var skippedLib = 0
+        for (m in libRows) {
+            if (m.src.isBlank() || m.id.isBlank()) continue
+            val k = key(m.src, m.id)
+            if (!haveLib.add(k)) { skippedLib++; continue }
+            newLibItems.add(
+                KomikLibItem(
+                    src = m.src,
+                    id = m.id,
+                    title = m.title.take(300).ifEmpty { m.id },
+                    cover = KomikImg.direct(m.cover).take(1000),
+                    notify = m.notify,
+                    shelf = m.shelf.trim().take(30),
+                    addedAt = m.addedAt.ifBlank { nowIso },
+                ),
+            )
+        }
+        if (newLibItems.isNotEmpty()) lib.addAll(0, newLibItems)
+
+        val histMap = LinkedHashMap<String, KomikHistItem>()
+        hist.forEach { histMap[key(it.src, it.id)] = it }
+        val changedHist = LinkedHashMap<String, KomikHistItem>()
+        var skippedHist = 0
+        for (h in histRows) {
+            if (h.src.isBlank() || h.id.isBlank() || h.chapter.isBlank()) continue
+            val k = key(h.src, h.id)
+            val incomingAt = h.readAt.ifBlank { nowIso }
+            val incomingMs = KomikTime.epochMs(incomingAt) ?: 0L
+            val cur = histMap[k]
+            val curMs = cur?.let { KomikTime.epochMs(it.readAt) } ?: -1L
+            if (cur == null || incomingMs > curMs) {
+                val item = KomikHistItem(
+                    src = h.src,
+                    id = h.id,
+                    title = h.title.take(300).ifEmpty { cur?.title ?: h.id },
+                    cover = KomikImg.direct(h.cover.ifEmpty { cur?.cover.orEmpty() }).take(1000),
+                    chapter = h.chapter.take(40),
+                    page = h.page.coerceIn(1, 10000),
+                    readAt = incomingAt,
+                )
+                histMap[k] = item
+                changedHist[k] = item
+            } else {
+                skippedHist++
+            }
+        }
+        if (changedHist.isNotEmpty()) {
+            val sortedHist = histMap.values.sortedByDescending { KomikTime.epochMs(it.readAt) ?: 0L }
+            hist.clear()
+            hist.addAll(sortedHist)
+        }
+        loaded = true
+        at = System.currentTimeMillis()
+        saveLocalSnapshot()
+
+        var syncErr: String? = null
+        if (Supa.session != null) {
+            try {
+                for (chunk in newLibItems.chunked(100)) {
+                    val payloadWithShelf = buildJsonArray {
+                        chunk.forEach { m ->
+                            add(buildJsonObject {
+                                put("source", m.src); put("comic_id", m.id); put("title", m.title)
+                                if (m.cover.isNotEmpty()) put("cover", m.cover)
+                                put("notify", m.notify)
+                                if (m.shelf.isNotEmpty()) put("shelf", m.shelf)
+                            })
+                        }
+                    }
+                    try {
+                        Supa.upsert("library", payloadWithShelf, "user_id,source,comic_id", ignoreDuplicates = true)
+                    } catch (e: Exception) {
+                        if (e.message?.contains("shelf", true) == true) {
+                            val payloadNoShelf = buildJsonArray {
+                                chunk.forEach { m ->
+                                    add(buildJsonObject {
+                                        put("source", m.src); put("comic_id", m.id); put("title", m.title)
+                                        if (m.cover.isNotEmpty()) put("cover", m.cover)
+                                        put("notify", m.notify)
+                                    })
+                                }
+                            }
+                            Supa.upsert("library", payloadNoShelf, "user_id,source,comic_id", ignoreDuplicates = true)
+                        } else throw e
+                    }
+                }
+                for (chunk in changedHist.values.chunked(100)) {
+                    val payloadHist = buildJsonArray {
+                        chunk.forEach { h ->
+                            add(buildJsonObject {
+                                put("source", h.src); put("comic_id", h.id); put("title", h.title)
+                                if (h.cover.isNotEmpty()) put("cover", h.cover)
+                                put("chapter", h.chapter); put("page", h.page); put("read_at", h.readAt)
+                            })
+                        }
+                    }
+                    Supa.upsert("history", payloadHist, "user_id,source,comic_id", ignoreDuplicates = false)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                syncErr = e.message ?: "Sebagian data belum tersinkron ke server."
+            }
+        }
+        return BulkMergeResult(
+            addedLib = newLibItems.size,
+            skippedLib = skippedLib,
+            updatedHist = changedHist.size,
+            skippedHist = skippedHist,
+            syncError = syncErr,
+        )
+    }
+
+    fun clear() { Supa.prefs().edit().remove("nk_local_backup_v1").apply(); lib.clear(); hist.clear(); latest.clear(); latestLoaded = false; loaded = false; error = null; at = 0L }
 }
