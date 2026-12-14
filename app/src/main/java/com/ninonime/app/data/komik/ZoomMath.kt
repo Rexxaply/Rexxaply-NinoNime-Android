@@ -9,7 +9,9 @@ import kotlin.math.sign
  */
 object ZoomMath {
     const val MIN_SCALE = 1f
-    const val MAX_SCALE = 4f
+    const val MAX_SCALE = 8f
+    /** Batas bawah elastis saat mencubit keluar: tidak mengecil jauh (tak ada bingkai hitam tebal). */
+    const val MIN_ELASTIC = 0.95f
     const val DOUBLE_TAP_SCALE = 2.5f
 
     /** Batas geser satu sumbu: gambar yang diperbesar tidak boleh terlepas dari tepi kontainer. */
@@ -29,10 +31,10 @@ object ZoomMath {
         return sign(overshoot) * (1f - 1f / ((abs(overshoot) * 0.55f) / cap + 1f)) * cap
     }
 
-    /** Skala yang boleh sedikit keluar [lo]..[hi] saat mencubit (elastis, maks [slack] di luar batas). */
-    fun elasticScale(raw: Float, lo: Float = MIN_SCALE, hi: Float = MAX_SCALE, slack: Float = 0.3f): Float = when {
-        raw < lo -> lo + rubber(raw - lo, slack)
-        raw > hi -> hi + rubber(raw - hi, slack)
+    /** Skala yang boleh sedikit keluar [lo]..[hi] saat mencubit (elastis, maks [loSlack]/[hiSlack] di luar batas). */
+    fun elasticScale(raw: Float, lo: Float = MIN_SCALE, hi: Float = MAX_SCALE, loSlack: Float = lo - MIN_ELASTIC, hiSlack: Float = 0.6f): Float = when {
+        raw < lo -> lo + rubber(raw - lo, loSlack)
+        raw > hi -> hi + rubber(raw - hi, hiSlack)
         else -> raw
     }
 

@@ -7,6 +7,7 @@ class ZoomMathTest {
     @Test fun maxOffsetFollowsScale() {
         assertEquals(0f, ZoomMath.maxOffset(1080f, 1f))
         assertEquals(810f, ZoomMath.maxOffset(1080f, 2.5f), 0.001f)
+        assertEquals(3780f, ZoomMath.maxOffset(1080f, 8f), 0.001f)
         assertEquals(0f, ZoomMath.maxOffset(1080f, 0.8f))      // di bawah 1× tidak ada ruang geser
     }
 
@@ -40,9 +41,12 @@ class ZoomMathTest {
 
     @Test fun elasticScaleOnlyOutsideBounds() {
         assertEquals(2f, ZoomMath.elasticScale(2f))
-        assertTrue(ZoomMath.elasticScale(0.5f) < 1f && ZoomMath.elasticScale(0.5f) > 0.7f)
-        assertTrue(ZoomMath.elasticScale(6f) > 4f && ZoomMath.elasticScale(6f) < 4.3f)
-        assertEquals(4f, ZoomMath.settleScale(4.2f))
+        assertEquals(8f, ZoomMath.MAX_SCALE)
+        assertTrue(ZoomMath.elasticScale(0.5f) < 1f && ZoomMath.elasticScale(0.5f) >= 0.95f)   // zoom-out elastis paling jauh 0.95
+        assertTrue(ZoomMath.elasticScale(0.0f) >= 0.95f)
+        assertTrue(ZoomMath.elasticScale(12f) > 8f && ZoomMath.elasticScale(12f) < 8.6f)
+        assertEquals(6f, ZoomMath.elasticScale(6f))
+        assertEquals(8f, ZoomMath.settleScale(8.4f))
         assertEquals(1f, ZoomMath.settleScale(0.9f))
     }
 

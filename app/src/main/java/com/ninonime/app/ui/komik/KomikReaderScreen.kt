@@ -100,6 +100,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -156,7 +158,7 @@ private fun glassEffect(): androidx.compose.ui.graphics.RenderEffect =
 
 /** Bilah gelap transparan dengan blur tipis (sama seperti Ninokuu PWA): tanpa kilau, tanpa tepi menyala. */
 @Composable
-private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0B1018), strength: Float = 1f): Modifier {
+private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0B1018), strength: Float = 1f, alpha: Float = 0f): Modifier {
     val bd = LocalBackdrop.current
     val blurOn = bd != null && android.os.Build.VERSION.SDK_INT >= 31
     val mine = rememberGraphicsLayer()
@@ -171,13 +173,13 @@ private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint
                 drawLayer(mine)
             }
         }
-        .background(tint.copy(alpha = if (blurOn) 0.66f else 0.88f))
+        .background(tint.copy(alpha = if (alpha > 0f) alpha else if (blurOn) 0.66f else 0.88f))
         .border(1.dp, Nn.Line, shape)
 }
 
 /**
  * Keadaan zoom pembaca. Dipakai lewat graphicsLayer di tingkat kontainer (GPU, tanpa recomposition per frame). Transformasi berpusat di
- * tengah kontainer; hitungannya ada di [ZoomMath]. Cubit mengikuti titik tengah dua jari, skala boleh sedikit elastis di luar 1×..4×
+ * tengah kontainer; hitungannya ada di [ZoomMath]. Cubit mengikuti titik tengah dua jari, skala boleh sedikit elastis di luar 1×..8×
  * lalu memantul (spring) saat jari dilepas; geser bebas dengan inersia; menarik melewati tepi = efek jeli (karet) lalu pantul spring.
  */
 private class Zoom {
@@ -210,7 +212,7 @@ private class Zoom {
     /** Cubit: skala di sekitar titik [c] (titik tengah jari), geseran ikut titik tengah. */
     fun pinch(zoomChange: Float, c: Offset, pan: Offset) {
         val before = scale
-        rawScale = (rawScale * zoomChange).coerceIn(0.5f, zmax + 1.5f)
+        rawScale = (rawScale * zoomChange).coerceIn(ZoomMath.MIN_ELASTIC - 0.2f, zmax + 2f)
         scale = ZoomMath.elasticScale(rawScale, ZoomMath.MIN_SCALE, zmax)
         val k = scale / before
         val nx = ZoomMath.focalOffset(tx, c.x, w, k) + pan.x
@@ -324,6 +326,28 @@ private fun Modifier.zoomable(z: Zoom): Modifier = this
         }
     }
 
+/**
+ * Pendeteksi ketuk cepat: ketuk sekali dipicu setelah jendela [gap] ms (bukan 300 ms bawaan) bila tak ada ketukan kedua; ketuk dua kali dan tekan lama tetap didukung.
+ * Gestur yang dimakan pihak lain (gulir, cubit) dibatalkan tanpa memicu apa pun.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectQuickTaps(
+    gap: Long = 170L, onLongPress: (Offset) -> Unit = {}, onDoubleTap: (Offset) -> Unit = {}, onTap: (Offset) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val up = try {
+            withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+        } catch (e: androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException) {
+            onLongPress(down.position); waitForUpOrCancellation(); return@awaitEachGesture
+        } ?: return@awaitEachGesture
+        up.consume()
+        val second = withTimeoutOrNull(gap) { awaitFirstDown(requireUnconsumed = true) }
+        if (second == null) { onTap(up.position); return@awaitEachGesture }
+        val up2 = waitForUpOrCancellation()
+        if (up2 != null) { up2.consume(); onDoubleTap(second.position) }
+    }
+}
+
 private fun Modifier.zoomLayer(z: Zoom): Modifier = this.graphicsLayer {
     transformOrigin = TransformOrigin(0.5f, 0.5f)
     scaleX = z.scale; scaleY = z.scale
@@ -333,7 +357,7 @@ private fun Modifier.zoomLayer(z: Zoom): Modifier = this.graphicsLayer {
 /** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
 @Composable
 private fun BoxScope.Scrim(visible: Boolean, top: Boolean, height: androidx.compose.ui.unit.Dp) {
-    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(130)), exit = fadeOut(tween(110))) {
         Box(Modifier.fillMaxWidth().height(height).background(if (top) ScrimTop else ScrimBottom))
     }
 }
@@ -416,7 +440,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val kindText = (d?.type.orEmpty() + " " + d?.tags.orEmpty().joinToString(" ")).lowercase()
     var stripSeen by remember(id) { mutableStateOf(false) }
     val longStrip = "manhwa" in kindText || "manhua" in kindText || stripSeen
-    zoom.zmax = if (longStrip) 3f else ZoomMath.MAX_SCALE; zoom.ztap = if (longStrip) 2f else ZoomMath.DOUBLE_TAP_SCALE
+    zoom.zmax = ZoomMath.MAX_SCALE; zoom.ztap = ZoomMath.DOUBLE_TAP_SCALE
     zoom.cap = 40f * androidx.compose.ui.platform.LocalDensity.current.density
     val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halaman panjang — dialihkan ke mode scroll.") } }
     val slide = mode == "slide" && !longStrip
@@ -563,7 +587,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize().zoomable(zoom)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { if (!zoom.on) ui = !ui }, onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (lpShare && !zoom.on) sharePage(listPage) }) }
+                    .pointerInput(Unit) { detectQuickTaps(onTap = { if (!zoom.on) ui = !ui }, onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (lpShare && !zoom.on) sharePage(listPage) }) }
                     .zoomLayer(zoom).backdropSource(backdrop).nestedScroll(hideOnScroll),
                 state = list,
             ) {
@@ -576,13 +600,13 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && !slide, true, 190.dp)
         AnimatedVisibility(
             ui && !slide, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali") { exit() }
                     Row(
-                        Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2B2E35)).clickable { chSheet = true }.padding(horizontal = 18.dp, vertical = 8.dp),
+                        Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { chSheet = true }.padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -603,7 +627,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && set != null && !slide, false, 230.dp)
         AnimatedVisibility(
             ui && set != null && !slide, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -630,7 +654,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
 
         // ---- menu pengaturan (sama dengan menu "Mode baca" di Ninokuu PWA) ----
-        if (menu) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { menu = false })
+        if (menu) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); d.consume(); menu = false; waitForUpOrCancellation() } })
         AnimatedVisibility(
             menu, Modifier.align(if (slide) Alignment.BottomEnd else Alignment.TopEnd),
             enter = fadeIn(tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.8f, 420f), initialScale = 0.88f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
@@ -659,91 +683,110 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
 }
 
-/** Menu "Mode baca" (sama dengan Ninokuu PWA): mode, bagikan halaman, chapter, lalu daftar pengaturan bacaan. */
+/** Menu "Mode baca": kartu gelap pekat yang padat; mode, bagikan, chapter/laporkan, lalu grup pengaturan bacaan. Muat satu layar tanpa gulir. */
 @Composable
 private fun ReaderMenu(
     modifier: Modifier, mode: String, rtl: Boolean, longStrip: Boolean, label: String, autoHide: Boolean, longPress: Boolean, full: Boolean, autoScroll: Int, autoNext: Int,
     onMode: (String) -> Unit, onDir: (Boolean) -> Unit, onShare: () -> Unit, onChapters: () -> Unit, onAutoHide: (Boolean) -> Unit, onLongPress: (Boolean) -> Unit,
     onFull: (Boolean) -> Unit, onAutoScroll: (Int) -> Unit, onAutoNext: (Int) -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
+    val sub = Color(0xFFB5B9C4)
     Column(
-        modifier.fillMaxWidth(0.9f).heightIn(max = 620.dp).liquidGlass(shape, Color(0xFF3A3E48)).verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxWidth(0.86f).heightIn(max = 640.dp)
+            .shadow(14.dp, shape).background(Color(0xF22C2F36), shape).border(1.dp, Color(0x1AFFFFFF), shape).clip(shape)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         MenuCap("MODE BACA")
-        MenuSeg(listOf("scroll" to "Scroll", "slide" to "Slide"), if (longStrip) "scroll" else mode, Modifier.fillMaxWidth().height(54.dp)) { if (longStrip) NnToast.show("Slide tidak tersedia untuk manhwa/manhua.") else onMode(it) }
-        if (longStrip) Text("Slide tak tersedia untuk manhwa/manhua.", color = Color(0xFFB5B9C4), fontSize = 12.sp)
+        MenuSeg(
+            listOf("scroll" to "Scroll", "slide" to "Slide"), if (longStrip) "scroll" else mode, Modifier.fillMaxWidth().height(44.dp),
+            icons = mapOf("scroll" to KomikIcons.get("sortDown"), "slide" to KomikIcons.get("swap")),
+        ) { if (longStrip) NnToast.show("Slide tidak tersedia untuk manhwa/manhua.") else onMode(it) }
         if (mode == "slide" && !longStrip) {
-            Text("Arah geser", color = Color(0xFFB5B9C4), fontSize = 12.sp)
-            MenuSeg(listOf("ltr" to "Ki → Ka", "rtl" to "Ka → Ki"), if (rtl) "rtl" else "ltr", Modifier.fillMaxWidth().height(46.dp)) { onDir(it == "rtl") }
+            MenuSeg(listOf("ltr" to "Ki → Ka", "rtl" to "Ka → Ki"), if (rtl) "rtl" else "ltr", Modifier.fillMaxWidth().height(38.dp)) { onDir(it == "rtl") }
         }
-        MenuBtn("Bagikan halaman ini", "send", Modifier.fillMaxWidth(), onShare)
-        MenuBtn("Chapter $label", "list", Modifier.fillMaxWidth(), onChapters)
-        MenuCap("BACAAN", Modifier.padding(top = 4.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0x1FFFFFFF))) {
+        MenuBtn("Bagikan halaman ini", "send", null, Modifier.fillMaxWidth(), onShare)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MenuBtn("Chapter", "list", label, Modifier.weight(1f), onChapters)
+            MenuBtn("Laporkan", "bug", null, Modifier.weight(1f)) { NnToast.show("Laporan komik hadir di tahap berikutnya.") }
+        }
+        MenuCap("BACAAN", Modifier.padding(top = 2.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF363A43))) {
             MenuRow("Sembunyikan menu otomatis") { MenuSwitch(autoHide, onAutoHide) }
             MenuDivider()
             MenuRow("Tekan lama untuk bagikan") { MenuSwitch(longPress, onLongPress) }
             MenuDivider()
-            MenuRow("Gulir otomatis") { MenuSeg(listOf("0" to "OFF", "1" to "1×", "2" to "2×", "3" to "3×"), autoScroll.toString(), Modifier.width(210.dp).height(44.dp)) { onAutoScroll(it.toInt()) } }
+            MenuRow("Gulir otomatis") { MenuSeg(listOf("0" to "OFF", "1" to "1x", "2" to "2x", "3" to "3x"), autoScroll.toString(), Modifier.height(32.dp), compact = true, padH = 9.dp) { onAutoScroll(it.toInt()) } }
             MenuDivider()
-            MenuRow("Layar") { MenuSeg(listOf("std" to "Standar", "full" to "Fullscreen"), if (full) "full" else "std", Modifier.width(230.dp).height(44.dp)) { onFull(it == "full") } }
+            MenuRow("Layar") { MenuSeg(listOf("std" to "Standar", "full" to "Fullscreen"), if (full) "full" else "std", Modifier.height(32.dp), compact = true, padH = 12.dp) { onFull(it == "full") } }
             MenuDivider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Lanjut otomatis", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                MenuSeg(listOf("0" to "OFF", "1" to "1 dtk", "2" to "2 dtk", "3" to "3 dtk", "5" to "5 dtk"), autoNext.toString(), Modifier.fillMaxWidth().height(46.dp)) { onAutoNext(it.toInt()) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lanjut otomatis", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                MenuSeg(listOf("0" to "OFF", "1" to "1 dtk", "2" to "2 dtk", "3" to "3 dtk", "5" to "5 dtk"), autoNext.toString(), Modifier.fillMaxWidth().height(36.dp), compact = true, padH = 4.dp, fillItems = true) { onAutoNext(it.toInt()) }
             }
         }
     }
 }
 
 @Composable
-private fun MenuBtn(text: String, icon: String, modifier: Modifier, onClick: () -> Unit) {
+private fun MenuBtn(text: String, icon: String, sub: String?, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val ic = if (icon == "bug") KomikIcons.get("bug") else NnIcons.get(icon, 2f)
     Row(
-        modifier.height(54.dp).clip(RoundedCornerShape(20.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+        modifier.height(44.dp).clip(shape).background(Color(0xFF3A3E47)).border(1.dp, Color(0x1AFFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(NnIcons.get(icon, 2f), null, tint = Color(0xFFFF6B70), modifier = Modifier.size(19.dp))
-        Text("  $text", color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Icon(ic, null, tint = Color(0xFFFF5A5F), modifier = Modifier.size(18.dp))
+        Text("  $text", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (sub != null) Text(" $sub", color = Color(0xFF9EA3AF), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun MenuRow(label: String, trailing: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(end = 8.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
         trailing()
     }
 }
 
 @Composable
-private fun MenuDivider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) }
+private fun MenuDivider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))) }
 
+/** Saklar gaya pil: jalur merah saat aktif, abu saat mati, ibu jari putih. */
 @Composable
 private fun MenuSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     androidx.compose.material3.Switch(
         on, onChange,
-        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, checkedBorderColor = Nn.Red, uncheckedTrackColor = Color(0x59FFFFFF), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent),
+        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, checkedBorderColor = Nn.Red, uncheckedTrackColor = Color(0xFF5A5F6B), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent),
     )
 }
 
-/** Segmen padat: jalur abu transparan, pilihan aktif merah (seperti PWA). */
+/** Segmen: jalur gelap, pilihan aktif kapsul merah. [compact] = lebar mengikuti isi (untuk di dalam baris), selain itu membagi rata. */
 @Composable
-private fun MenuSeg(items: List<Pair<String, String>>, cur: String, modifier: Modifier, onPick: (String) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(22.dp)).background(Color(0x26FFFFFF)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun MenuSeg(
+    items: List<Pair<String, String>>, cur: String, modifier: Modifier, icons: Map<String, androidx.compose.ui.graphics.vector.ImageVector> = emptyMap(),
+    compact: Boolean = false, padH: androidx.compose.ui.unit.Dp = 8.dp, fillItems: Boolean = false, onPick: (String) -> Unit,
+) {
+    val track = RoundedCornerShape(if (compact) 16.dp else 16.dp)
+    Row(modifier.clip(track).background(Color(0xFF3A3E47)).padding(if (compact) 2.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for ((k, label) in items) {
             val on = k == cur
-            val bg by androidx.compose.animation.animateColorAsState(if (on) Nn.Red else Color.Transparent, tween(180), label = "seg")
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(bg).clickable(remember { MutableInteractionSource() }, null) { onPick(k) }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) Color.White else Color(0xFFB5B9C4), fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFD92027) else Color.Transparent, tween(160), label = "seg")
+            val m = (if (!compact || fillItems) Modifier.weight(1f) else Modifier).fillMaxHeight().clip(RoundedCornerShape(if (compact) 14.dp else 12.dp)).background(bg)
+                .clickable(remember { MutableInteractionSource() }, null) { onPick(k) }.padding(horizontal = if (compact && !fillItems) padH else 4.dp)
+            Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                val ic = icons[k]
+                if (ic != null) Icon(ic, null, tint = if (on) Color.White else Color(0xFFB5B9C4), modifier = Modifier.size(17.dp).padding(end = 0.dp))
+                Text((if (ic != null) "  " else "") + label, color = if (on) Color.White else Color(0xFFB5B9C4), fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
 @Composable
-private fun MenuCap(t: String, modifier: Modifier = Modifier) { Text(t, color = Color(0xFFB5B9C4), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = modifier.padding(start = 2.dp)) }
+private fun MenuCap(t: String, modifier: Modifier = Modifier) { Text(t, color = Color(0xFFB5B9C4), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = modifier.padding(start = 2.dp)) }
 
 /** Daftar chapter (ketuk untuk pindah), chapter yang sedang dibaca ditandai. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -777,7 +820,7 @@ private fun ChapterSheet(chapters: List<com.ninonime.app.data.komik.KomikChapter
 @Composable
 private fun GlassRound(icon: String, desc: String, enabled: Boolean = true, size: Int = 44, onClick: () -> Unit) {
     Box(
-        Modifier.size(width = (size + 10).dp, height = size.dp).liquidGlass(RoundedCornerShape(20.dp), Color(0xFF2B2E35))
+        Modifier.size(width = (size + 10).dp, height = size.dp).liquidGlass(RoundedCornerShape(20.dp), Color(0xFF2C2F36), alpha = 0.92f)
             .clickable(remember { MutableInteractionSource() }, null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(NnIcons.get(icon, 2.2f), desc, tint = if (enabled) Nn.Tx else Nn.Mu.copy(alpha = 0.4f), modifier = Modifier.size(20.dp)) }
@@ -869,8 +912,8 @@ private fun SlideReader(
     val leftStep = if (rtl) 1 else -1
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0B0B0B)).zoomable(zoom).pointerInput(rtl, total) {
-            detectTapGestures(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (!zoom.on) onLongPage(pager.currentPage + 1) }) { o ->
-                if (zoom.on) return@detectTapGestures
+            detectQuickTaps(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (!zoom.on) onLongPage(pager.currentPage + 1) }) { o ->
+                if (zoom.on) return@detectQuickTaps
                 val f = o.x / size.width.coerceAtLeast(1)
                 val fy = o.y / size.height.coerceAtLeast(1)
                 when { !ui && (fy < 0.14f || fy > 0.86f) -> onUi(true); f < 0.28f -> go(pager.currentPage + leftStep); f > 0.72f -> go(pager.currentPage - leftStep); else -> onUi(!ui) }
@@ -885,12 +928,12 @@ private fun SlideReader(
         Scrim(ui, true, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali ke info komik") { onBack() }
-                    Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2B2E35)).padding(horizontal = 18.dp, vertical = 8.dp)) {
+                    Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).padding(horizontal = 18.dp, vertical = 8.dp)) {
                         Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1)
                     }
@@ -900,7 +943,7 @@ private fun SlideReader(
         Scrim(ui, false, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 SlideBar(shownPage, total, onBack, onSettings, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
@@ -915,7 +958,7 @@ private fun SlideBar(page: Int, total: Int, onBack: () -> Unit, onSettings: () -
     val shape = RoundedCornerShape(26.dp)
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 26.dp)
-            .liquidGlass(shape, Color(0xFF2B2E35)).height(54.dp).padding(horizontal = 6.dp),
+            .liquidGlass(shape, Color(0xFF2C2F36), alpha = 0.92f).height(54.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onBack), contentAlignment = Alignment.Center) {
