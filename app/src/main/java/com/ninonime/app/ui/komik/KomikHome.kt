@@ -221,8 +221,8 @@ private fun ResumeCard(l: KomikApi.LastRead, onClick: () -> Unit) {
             Text(srcName(l.src), color = Nn.Mu, fontSize = 10.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
             Text(l.title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             Text("Chapter ${l.chapter} · halaman ${l.page}", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            // jumlah halaman chapter belum tercatat di server; bilah menunjukkan posisi kecil seperti Ninokuu saat total belum diketahui
-            ProgressBar(0.08f, Nn.Red, Modifier.padding(top = 8.dp))
+            // posisi halaman dalam chapter (jumlah halaman dicatat di HP saat membaca); belum tercatat → bilah kecil seperti Ninokuu
+            ProgressBar(com.ninonime.app.data.komik.KomikReader.pageFrac(l.src, l.id, l.chapter, l.page) ?: 0.04f, Nn.Red, Modifier.padding(top = 8.dp))
         }
         Box(Modifier.size(42.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("play", 2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(18.dp))

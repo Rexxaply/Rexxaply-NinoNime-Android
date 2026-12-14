@@ -39,6 +39,23 @@ object KomikReader {
         e.apply()
     }
 
+    // ---- jumlah halaman chapter terakhir per komik (server riwayat tidak menyimpannya) → bilah progres Lanjut baca & Riwayat ----
+    private fun totKey(src: String, id: String) = "nk_tot:$src|$id"
+    private fun chKey(label: String) = label.take(40).ifEmpty { "-" }
+    fun saveTotal(src: String, id: String, chapterLabel: String, total: Int) {
+        if (total <= 0) return
+        val v = chKey(chapterLabel) + "\u0001" + total
+        if (Supa.prefs().getString(totKey(src, id), null) != v) Supa.prefs().edit().putString(totKey(src, id), v).apply()
+    }
+    /** Posisi halaman dalam chapter (0..1), atau null kalau jumlah halaman chapter itu belum tercatat di HP ini. */
+    fun pageFrac(src: String, id: String, chapterLabel: String, page: Int): Float? {
+        val v = Supa.prefs().getString(totKey(src, id), null) ?: return null
+        val cut = v.lastIndexOf('\u0001'); if (cut < 0) return null
+        if (v.substring(0, cut) != chKey(chapterLabel)) return null
+        val tot = v.substring(cut + 1).toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return (page.toFloat() / tot).coerceIn(.04f, 1f)
+    }
+
     /** chapter_id terakhir dibuka per komik (di HP; tabel history akun hanya menyimpan nomor chapter). */
     fun lastChapterId(src: String, id: String): String? = Supa.prefs().getString("nk_last:$src|$id", null)?.takeIf { it.isNotEmpty() }
     fun setLastChapterId(src: String, id: String, ch: String) { Supa.prefs().edit().putString("nk_last:$src|$id", ch).apply() }

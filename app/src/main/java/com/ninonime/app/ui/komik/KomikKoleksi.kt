@@ -631,6 +631,8 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
 }
 
 private fun histFrac(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?): Float {
+    // posisi halaman di chapter terakhir dibaca bila jumlah halamannya tercatat di HP; selain itu perkiraan chapter / chapter terbaru
+    com.ninonime.app.data.komik.KomikReader.pageFrac(h.src, h.id, h.chapter, h.page)?.let { return it }
     val L = num(lt?.ch); val R = num(h.chapter)
     return if (L != null && L > 0 && R != null) ((R / L).toFloat()).coerceIn(.04f, 1f) else .04f
 }

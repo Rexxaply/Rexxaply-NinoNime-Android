@@ -1,6 +1,12 @@
 package com.ninonime.app.ui.komik
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.BackHandler
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -149,7 +155,11 @@ private fun ShareRow(text: String, sub: String?, onClick: () -> Unit) {
     }
 }
 
-/** Layar pemilih bagian: tumpukan halaman (atas, di layar, bawah) + kotak pilihan yang bisa digeser dan ditarik tepinya. */
+/**
+ * Layar pemilih bagian (seperti Ninokuu PWA): tumpukan halaman (atas, di layar, bawah) selebar layar dan bisa digulir;
+ * kotak pilihan diatur dengan menarik garis tepinya (menarik garis ke ujung layar ikut menggulir). Geser di tempat lain = gulir.
+ * Tampil sebagai lapisan penuh di atas pembaca (bukan Dialog) supaya tombol bawah selalu pas di layar.
+ */
 @Composable
 private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: () -> Unit, onWhole: () -> Unit, onShare: (Bitmap) -> Unit) {
     val ctx = LocalContext.current
@@ -157,110 +167,147 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
     val win = remember(page, pages.size) { ShareMath.pageWindow(page, pages.size) }
     var bmps by remember { mutableStateOf<List<Bitmap>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var tiles by remember { mutableStateOf<List<Bitmap>?>(null) }                     // pratinjau dipotong per 2048 px (aman untuk GPU)
+    var pvW by remember { mutableStateOf(1) }
+    var pvH by remember { mutableStateOf(1) }
     var spans by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }      // rentang y tiap halaman di tumpukan (piksel penuh)
     var stackW by remember { mutableStateOf(1) }
     var stackH by remember { mutableStateOf(1) }
-    var rect by remember { mutableStateOf(Rect.Zero) }                               // dalam piksel layar pratinjau
+    var rect by remember { mutableStateOf(Rect.Zero) }                               // dalam piksel konten pratinjau
     var made by remember { mutableStateOf(false) }
-    var dispW by remember { mutableStateOf(1f) }                                     // ukuran pratinjau di layar (piksel)
+    var dispW by remember { mutableStateOf(1f) }
     var dispH by remember { mutableStateOf(1f) }
+    val scroll = rememberScrollState()
 
+    BackHandler(onBack = onCancel)
     LaunchedEffect(win) {
         val loaded = win.map { n -> loadPage(ctx, pages[n - 1], ref) }
         if (loaded.any { it == null }) { failed = true; return@LaunchedEffect }
+        val screenW = ctx.resources.displayMetrics.widthPixels.toFloat()
         withContext(Dispatchers.Default) {
             val src = loaded.filterNotNull()
             val w = ShareMath.stackWidth(src.map { it.width }, src.map { it.height })
             val hs = ShareMath.scaledHeights(src.map { it.width }, src.map { it.height }, w)
             val scaled = src.mapIndexed { i, b -> if (b.width == w && b.height == hs[i]) b else Bitmap.createScaledBitmap(b, w, hs[i], true) }
             val sp = ShareMath.spans(hs); val h = hs.sum()
-            // pratinjau diperkecil supaya aman digambar di GPU
-            val ps = minOf(1f, 2400f / h, 900f / w)
+            // pratinjau setajam lebar layar; tinggi total dibatasi supaya memori aman
+            val ps = minOf(1f, screenW / w, 9000f / h)
             val pw = (w * ps).toInt().coerceAtLeast(1); val ph = (h * ps).toInt().coerceAtLeast(1)
-            val pv = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
-            val cv = android.graphics.Canvas(pv); cv.drawColor(android.graphics.Color.WHITE)
             val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
-            scaled.forEachIndexed { i, b -> cv.drawBitmap(b, null, android.graphics.RectF(0f, sp[i].first * ps, pw.toFloat(), sp[i].second * ps), paint) }
-            bmps = scaled; spans = sp; stackW = w; stackH = h; preview = pv
+            val out = ArrayList<Bitmap>()
+            var y0 = 0
+            while (y0 < ph) {
+                val th = minOf(2048, ph - y0)
+                val tb = Bitmap.createBitmap(pw, th, Bitmap.Config.ARGB_8888)
+                val cv = android.graphics.Canvas(tb); cv.drawColor(android.graphics.Color.WHITE)
+                cv.translate(0f, -y0.toFloat())
+                scaled.forEachIndexed { i, b ->
+                    val a = sp[i].first * ps; val z = sp[i].second * ps
+                    if (z > y0 && a < y0 + th) cv.drawBitmap(b, null, android.graphics.RectF(0f, a, pw.toFloat(), z), paint)
+                }
+                out += tb; y0 += th
+            }
+            bmps = scaled; spans = sp; stackW = w; stackH = h; pvW = pw; pvH = ph; tiles = out
         }
     }
 
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF05080D)).statusBarsPadding().navigationBarsPadding()) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF05080D))
+            // tahan semua sentuhan supaya pembaca di bawahnya tidak ikut bereaksi
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } },
+    ) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text("Pilih bagian · Halaman ${win.first}–${win.last}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("Seret garis untuk mengatur, seret kotak untuk memindahkan", color = Color(0xFF9EA3AF), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("Tarik garis tepi untuk mengatur, geser untuk menggulir", color = Color(0xFF9EA3AF), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                val pv = preview
-                if (failed) Text("Halaman belum bisa dimuat.", color = Color(0xFFB5B9C4), fontSize = 13.sp)
-                else if (pv == null) LoadingDots()
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val ts = tiles
+                if (failed) Text("Halaman belum bisa dimuat.", color = Color(0xFFB5B9C4), fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+                else if (ts == null) Box(Modifier.align(Alignment.Center)) { LoadingDots() }
                 else {
                     val d = LocalDensity.current
-                    val maxWpx = with(d) { maxWidth.toPx() }; val maxHpx = with(d) { maxHeight.toPx() }
-                    val k = minOf(maxWpx / pv.width, maxHpx / pv.height)
-                    val dw = pv.width * k; val dh = pv.height * k
-                    // kotak awal = halaman yang sedang di layar (bagian tengah tumpukan)
-                    LaunchedEffect(pv, dw, dh) {
+                    val pad = with(d) { 14.dp.toPx() }
+                    val viewH = with(d) { maxHeight.toPx() }
+                    val dw = with(d) { maxWidth.toPx() } - pad * 2
+                    val k = dw / pvW; val dh = pvH * k
+                    // kotak awal = halaman yang sedang di layar; gulir supaya tepi atasnya terlihat
+                    LaunchedEffect(ts, dw) {
                         dispW = dw; dispH = dh
                         if (!made) {
                             val i = (page - win.first).coerceIn(0, spans.lastIndex)
                             rect = Rect(0f, spans[i].first.toFloat() / stackH * dh, dw, spans[i].second.toFloat() / stackH * dh); made = true
+                            snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
+                            scroll.scrollTo((rect.top - with(d) { 24.dp.toPx() }).toInt().coerceAtLeast(0))
                         }
                     }
-                    val slop = with(d) { 30.dp.toPx() }; val minSide = with(d) { 48.dp.toPx() }
-                    Box(
-                        Modifier.size(with(d) { dw.toDp() }, with(d) { dh.toDp() })
-                            .pointerInput(dw, dh) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown()
-                                    val r0 = rect; val pt = down.position
-                                    val inY = pt.y > r0.top - slop && pt.y < r0.bottom + slop
-                                    val inX = pt.x > r0.left - slop && pt.x < r0.right + slop
-                                    val eL = inY && abs(pt.x - r0.left) < slop; val eR = inY && abs(pt.x - r0.right) < slop
-                                    val eT = inX && abs(pt.y - r0.top) < slop; val eB = inX && abs(pt.y - r0.bottom) < slop
-                                    val move = !(eL || eR || eT || eB) && r0.contains(pt)
-                                    if (!(eL || eR || eT || eB || move)) return@awaitEachGesture
-                                    do {
-                                        val ev = awaitPointerEvent()
-                                        val c = ev.changes.first()
-                                        val dx = c.positionChange().x; val dy = c.positionChange().y
-                                        var l = rect.left; var t = rect.top; var r = rect.right; var b = rect.bottom
-                                        if (move) {
-                                            val w0 = r - l; val h0 = b - t
-                                            l = (l + dx).coerceIn(0f, dw - w0); t = (t + dy).coerceIn(0f, dh - h0); r = l + w0; b = t + h0
-                                        } else {
-                                            if (eL) l += dx; if (eR) r += dx; if (eT) t += dy; if (eB) b += dy
+                    val slop = with(d) { 26.dp.toPx() }; val minSide = with(d) { 48.dp.toPx() }
+                    val edgeZone = with(d) { 64.dp.toPx() }; val step = with(d) { 9.dp.toPx() }
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(with(d) { dw.toDp() }, with(d) { dh.toDp() })
+                                .pointerInput(dw, dh, viewH) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val r0 = rect; val pt = down.position
+                                        val inY = pt.y > r0.top - slop && pt.y < r0.bottom + slop
+                                        val inX = pt.x > r0.left - slop && pt.x < r0.right + slop
+                                        val eL = inY && abs(pt.x - r0.left) < slop; val eR = !eL && inY && abs(pt.x - r0.right) < slop
+                                        val eT = inX && abs(pt.y - r0.top) < slop; val eB = !eT && inX && abs(pt.y - r0.bottom) < slop
+                                        if (!(eL || eR || eT || eB)) return@awaitEachGesture   // bukan garis tepi → biarkan digulir
+                                        down.consume()
+                                        val gx = if (eL) pt.x - r0.left else if (eR) pt.x - r0.right else 0f
+                                        val gy = if (eT) pt.y - r0.top else if (eB) pt.y - r0.bottom else 0f
+                                        var pos = pt
+                                        while (true) {
+                                            val ev = withTimeoutOrNull(16L) { awaitPointerEvent() }
+                                            if (ev != null) {
+                                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!c.pressed) break
+                                                pos = c.position; c.consume()
+                                            }
+                                            // garis atas/bawah didorong ke ujung layar → gulir otomatis, garis ikut jari
+                                            if (eT || eB) {
+                                                val vy = pos.y + with(d) { 8.dp.toPx() } - scroll.value
+                                                val want = when { vy > viewH - edgeZone -> step; vy < edgeZone -> -step; else -> 0f }
+                                                if (want != 0f) { val used = scroll.dispatchRawDelta(want); pos = Offset(pos.x, pos.y + used) }
+                                            }
+                                            var l = rect.left; var t = rect.top; var r = rect.right; var b = rect.bottom
+                                            if (eL) l = pos.x - gx; if (eR) r = pos.x - gx; if (eT) t = pos.y - gy; if (eB) b = pos.y - gy
                                             val (nl, nr) = ShareMath.clampSpan(l, r, dw, minSide); val (nt, nb) = ShareMath.clampSpan(t, b, dh, minSide)
-                                            l = nl; r = nr; t = nt; b = nb
+                                            rect = Rect(nl, nt, nr, nb)
                                         }
-                                        rect = Rect(l, t, r, b)
-                                        c.consume()
-                                    } while (ev.changes.any { it.pressed })
-                                }
-                            },
-                    ) {
-                        Image(pv.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                        Canvas(Modifier.fillMaxSize()) {
-                            val dim = Color(0xAA000000); val r = rect
-                            drawRect(dim, Offset.Zero, Size(size.width, r.top))
-                            drawRect(dim, Offset(0f, r.bottom), Size(size.width, size.height - r.bottom))
-                            drawRect(dim, Offset(0f, r.top), Size(r.left, r.height))
-                            drawRect(dim, Offset(r.right, r.top), Size(size.width - r.right, r.height))
-                            drawRect(Color.White, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
-                            val hr = 5.dp.toPx(); val cs = listOf(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight, Offset(r.center.x, r.top), Offset(r.center.x, r.bottom), Offset(r.left, r.center.y), Offset(r.right, r.center.y))
-                            cs.forEach { drawCircle(Color(0xFFE0242B), hr, it); drawCircle(Color.White, hr, it, style = Stroke(1.5.dp.toPx())) }
+                                    }
+                                },
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                ts.forEach { tb -> Image(tb.asImageBitmap(), null, Modifier.fillMaxWidth().height(with(d) { (tb.height * k).toDp() }), contentScale = ContentScale.FillBounds) }
+                            }
+                            Canvas(Modifier.fillMaxSize()) {
+                                val dim = Color(0xB3000000); val r = rect
+                                drawRect(dim, Offset.Zero, Size(size.width, r.top))
+                                drawRect(dim, Offset(0f, r.bottom), Size(size.width, size.height - r.bottom))
+                                drawRect(dim, Offset(0f, r.top), Size(r.left, r.height))
+                                drawRect(dim, Offset(r.right, r.top), Size(size.width - r.right, r.height))
+                                drawRect(Color.White, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
+                                // pegangan putih bulat seperti Ninokuu PWA
+                                val lw = 40.dp.toPx(); val th = 6.dp.toPx(); val cr = CornerRadius(th / 2)
+                                drawRoundRect(Color.White, Offset(r.center.x - lw / 2, r.top - th / 2), Size(lw, th), cr)
+                                drawRoundRect(Color.White, Offset(r.center.x - lw / 2, r.bottom - th / 2), Size(lw, th), cr)
+                                drawRoundRect(Color.White, Offset(r.left - th / 2, r.center.y - lw / 2), Size(th, lw), cr)
+                                drawRoundRect(Color.White, Offset(r.right - th / 2, r.center.y - lw / 2), Size(th, lw), cr)
+                            }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
+            Row(Modifier.fillMaxWidth().background(Color(0xFF0B0E14)).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PickBtn("Batal", false, Modifier.weight(1f), onCancel)
-                PickBtn("Seluruh", false, Modifier.weight(1f)) { if (preview != null) rect = Rect(0f, 0f, dispW, dispH) }
+                PickBtn("Seluruh", false, Modifier.weight(1f)) { if (tiles != null) rect = Rect(0f, 0f, dispW, dispH) }
                 PickBtn("Bagikan", true, Modifier.weight(1f)) {
                     val src = bmps
-                    if (src == null || preview == null || rect.width <= 0f) return@PickBtn
+                    if (src == null || tiles == null || rect.width <= 0f) return@PickBtn
                     val r = rect; val fx = stackW / dispW; val fy = stackH / dispH
                     sc.launch { onShare(withContext(Dispatchers.Default) { cropStack(src, spans, r, fx, fy) }) }
                 }

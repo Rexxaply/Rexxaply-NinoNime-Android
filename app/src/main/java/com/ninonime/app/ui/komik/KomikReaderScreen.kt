@@ -583,6 +583,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             if (slide && !slideReported) return@collect
             curPage = p
             KomikReader.savePos(src, id, chId, p, s.images.size)
+            KomikReader.saveTotal(src, id, label, s.images.size)
             if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
         }
     }
@@ -764,11 +765,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         androidx.compose.animation.AnimatedVisibility(!full || pulled, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (full) Color(0x99000000) else Color.Black))
         }
+        // pilih bagian = lapisan penuh di atas pembaca (paling atas)
+        val shareSet = set
+        val shareN = shareFor
+        if (shareN != null && shareSet != null) KomikShareFlow(shareSet.images, shareSet.ref, shareN, d?.title.orEmpty(), label) { shareFor = null }
     }
     }
-    val shareSet = set
-    val shareN = shareFor
-    if (shareN != null && shareSet != null) KomikShareFlow(shareSet.images, shareSet.ref, shareN, d?.title.orEmpty(), label) { shareFor = null }
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
 }
 
