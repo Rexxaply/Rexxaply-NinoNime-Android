@@ -97,7 +97,7 @@ object KomikHomeState {
 /** Beranda Mode Baca (susunan Ninokuu): logo, sapaan + kutipan, Lanjut baca, Top 10 populer, Jelajah kategori, Update terbaru. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
+fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     val src = KomikHomeState.src
     val sort = KomikHomeState.sortFor(src)?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
     var sortSheet by remember { mutableStateOf(false) }
@@ -135,7 +135,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
             Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
             last?.let { l ->
                 Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
-                ResumeCard(l) { onOpen(l.src, l.id) }
+                ResumeCard(l) { onRead(l.src, l.id, l.chapter, l.page) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)

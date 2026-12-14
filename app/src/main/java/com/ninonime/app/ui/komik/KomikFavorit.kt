@@ -66,11 +66,12 @@ object KomikFavState {
 
 /** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
-fun KomikFavorit(openComic: (String, String) -> Unit) {
+fun KomikFavorit(openComic: (String, String) -> Unit, readComic: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     val sub = KomikFavState.sub
     val ctxAct = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     // membuka komik lalu kembali → tetap di sub-tab yang sama (tidak ke Koleksi)
     val onOpen = { s: String, id: String -> KomikFavState.keep = true; openComic(s, id) }
+    val onRead = { s: String, id: String, ch: String, p: Int -> KomikFavState.keep = true; readComic(s, id, ch, p) }
     // keluar dari tab Favorit → kembali ke Koleksi (menu Unduhan/Riwayat di Lainnya mengatur sub-tab sebelum membuka tab ini)
     androidx.compose.runtime.DisposableEffect(Unit) {
         val act = ctxAct
@@ -128,8 +129,8 @@ fun KomikFavorit(openComic: (String, String) -> Unit) {
         ) { sb ->
             when (sb) {
                 "unduhan" -> UnduhanPane(qUnd, undList)
-                "koleksi" -> KoleksiPane(qKol, kolGrid, kolList, onOpen)
-                else -> RiwayatPane(qRiw, riwList, onOpen)
+                "koleksi" -> KoleksiPane(qKol, kolGrid, kolList, onOpen, onRead)
+                else -> RiwayatPane(qRiw, riwList, onOpen, onRead)
             }
         }
     }

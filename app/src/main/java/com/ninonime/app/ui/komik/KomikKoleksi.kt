@@ -339,7 +339,7 @@ internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: Strin
 // ============================================================ Koleksi
 
 @Composable
-fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, onOpen: (String, String) -> Unit) {
+fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, onOpen: (String, String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     if (!gate("Koleksi")) return
     val all = KomikLibrary.lib
     LaunchedEffect(all.size) { KomikLibrary.refreshLatest() }
@@ -422,7 +422,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
             if (shown.isEmpty()) item(key = "empty") { Box(Modifier.animateItem()) { Empty() } }
-            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
+            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
         }
     }
     SelectDock(selecting, sel.size, { sel = emptySet() }) {
@@ -528,7 +528,7 @@ private fun Bar(frac: Float, modifier: Modifier = Modifier) {
 /** Baris daftar web (.fa-row): judul, sumber · lonceng · "Ch. x / terbaru", bar progres, lencana +N di kanan. Tekan lama = pilih. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: (KomikHistItem?) -> Unit) {
     val L = num(lt?.ch); val R = num(r?.chapter)
     val frac = if (L != null && L > 0 && R != null) ((R / L).toFloat()).coerceIn(.04f, 1f) else 0f
     val gap = if (L != null && R != null && L > R) Math.floor(L).toInt() - Math.floor(R).toInt() else 0
@@ -560,7 +560,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
                 Bar(frac, Modifier.padding(top = 3.dp))
             }
             if (gap > 0) Row(
-                Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 11.dp, vertical = 6.dp),
+                Modifier.clip(CircleShape).background(Nn.Red).clickable { onPlay(r) }.padding(horizontal = 11.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text("+$gap", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
@@ -574,7 +574,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
 // ============================================================ Riwayat
 
 @Composable
-fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit) {
+fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     if (!gate("Riwayat")) return
     val histAll = KomikLibrary.hist
     if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca akan muncul di sini."); return }
@@ -597,7 +597,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 0.dp, bottom = 130.dp)) {
         if (top != null) {
             item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.animateItem().padding(top = 12.dp, bottom = 12.dp)) }
-            item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }) { oneDel = top } } }
+            item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }, { onRead(top.src, top.id, top.chapter, top.page) }) { oneDel = top } } }
         }
         item(key = "rt") {
             Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -607,7 +607,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
             }
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }) { oneDel = h } } }
+        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
     }
     SelectDock(selecting, sel.size, { sel = emptySet() }) {
         BarAct("check", "Semua") { sel = hist.map { keyOf(it.src, it.id) }.toSet() }
@@ -665,7 +665,7 @@ private fun DotsBtn(onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: () -> Unit) {
+private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box {
@@ -678,7 +678,7 @@ private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLate
                 HistChapter(h)
                 Bar(histFrac(h, lt), Modifier.padding(top = 2.dp))
                 Row(
-                    Modifier.padding(top = 10.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onClick).padding(horizontal = 20.dp),
+                    Modifier.padding(top = 10.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onPlay).padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(13.dp))
@@ -693,7 +693,7 @@ private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLate
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: () -> Unit) {
+private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(vertical = 12.dp),
@@ -710,7 +710,7 @@ private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLates
                 Bar(histFrac(h, lt), Modifier.padding(top = 3.dp))
             }
             Row(
-                Modifier.height(36.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onClick).padding(horizontal = 14.dp),
+                Modifier.height(36.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onPlay).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(12.dp))
