@@ -661,7 +661,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
                 s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { if (lpShare) sharePage(it) },
-                autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onPage = { slidePage = it }, onEnd = { endVisible = it },
+                autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize().zoomable(zoom)
@@ -757,7 +757,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         // saat menu terbuka bilah status HP ikut muncul: latarnya hitam transparan supaya ikon tetap terbaca
         // mode standar: bilah status HP selalu tampak dengan latar hitam pekat. Fullscreen: hitam transparan, muncul & hilang bersama panel
         val barsShown = !(full && !ui && !menu && !chSheet)
-        androidx.compose.animation.AnimatedVisibility(barsShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
+        // fullscreen: saat panel muncul bilah status TANPA latar; latar hitam transparan hanya saat bilah ditarik manual (panel tersembunyi)
+        val pulled = full && !barsShown && WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current) > 0
+        androidx.compose.animation.AnimatedVisibility(!full || pulled, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (full) Color(0x99000000) else Color.Black))
         }
     }
@@ -794,7 +796,7 @@ private fun ReaderMenu(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MenuBtn("Chapter", "list", label, Modifier.weight(1f), onChapters)
-            MenuBtn("Bagikan halaman", "send", null, Modifier.weight(1f), onShare)
+            MenuBtn("Share", "send", null, Modifier.weight(1f), onShare)
         }
         MenuCap("BACAAN", Modifier.padding(top = 2.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF363A43))) {
@@ -1005,7 +1007,7 @@ private fun SeekTrack(page: Int, total: Int, onSeek: (Int) -> Unit, modifier: Mo
 @Composable
 private fun SlideReader(
     s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, zoom: Zoom, onLongPage: (Int) -> Unit, autoLeft: Int,
-    nextCh: String?, onNext: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onPage: (Int) -> Unit, onEnd: (Boolean) -> Unit,
+    nextCh: String?, onNext: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onReload: () -> Unit, onChapters: () -> Unit, onPage: (Int) -> Unit, onEnd: (Boolean) -> Unit,
 ) {
     val sc = rememberCoroutineScope()
     val total = s.images.size
@@ -1043,10 +1045,15 @@ private fun SlideReader(
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali ke info komik") { onBack() }
-                    Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).padding(horizontal = 18.dp, vertical = 8.dp)) {
+                    Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { onChapters() }.padding(horizontal = 18.dp, vertical = 8.dp)) {
                         Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1)
+                            Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                        }
                     }
+                    GlassRound("refresh", "Muat ulang chapter") { onReload() }
+                    GlassRound("dots", "Pengaturan baca") { onSettings() }
                 }
             }
         }
@@ -1056,14 +1063,14 @@ private fun SlideReader(
             enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                SlideBar(shownPage, total, onBack, onSettings, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
+                SlideBar(shownPage, total, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
             }
         }
     }
 }
 
 @Composable
-private fun SlideBar(page: Int, total: Int, onBack: () -> Unit, onSettings: () -> Unit, onFirst: () -> Unit, onLeft: () -> Unit, onRight: () -> Unit, onLast: () -> Unit) {
+private fun SlideBar(page: Int, total: Int, onFirst: () -> Unit, onLeft: () -> Unit, onRight: () -> Unit, onLast: () -> Unit) {
     val tint = Color(0xFFD9D9D9)
     val shape = RoundedCornerShape(26.dp)
     Row(
@@ -1071,26 +1078,32 @@ private fun SlideBar(page: Int, total: Int, onBack: () -> Unit, onSettings: () -
             .liquidGlass(shape, Color(0xFF2C2F36), alpha = 0.92f).height(54.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("back", 2.2f), "Kembali", tint = tint, modifier = Modifier.size(20.dp))
-        }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            BarGlyph("«", onFirst); BarGlyph("‹", onLeft)
+            BarGlyph(true, true, onFirst); BarGlyph(false, true, onLeft)
             Text(
                 buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Color.White)) { append("$page") }; append(" of "); withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Color.White)) { append("$total") } },
                 color = tint, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp), maxLines = 1,
             )
-            BarGlyph("›", onRight); BarGlyph("»", onLast)
-        }
-        Box(Modifier.size(44.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onSettings), contentAlignment = Alignment.Center) {
-            Icon(KomikIcons.get("sliders"), "Pengaturan baca", tint = tint, modifier = Modifier.size(19.dp))
+            BarGlyph(false, false, onRight); BarGlyph(true, false, onLast)
         }
     }
 }
 
+/** Panah bilah slide digambar sendiri (bukan huruf) supaya tepat di tengah-tengah tinggi teks "8 of 37". */
 @Composable
-private fun BarGlyph(g: String, onClick: () -> Unit) {
+private fun BarGlyph(dbl: Boolean, left: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(width = 42.dp, height = 44.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(g, color = Color(0xFFD9D9D9), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        val sw = 2.4f; val cw = 5f; val gap = 5f
+        val totalW = sw + cw + if (dbl) gap else 0f
+        androidx.compose.foundation.Canvas(Modifier.size(width = totalW.dp, height = 13.dp)) {
+            val h = size.height; val strokePx = sw.dp.toPx(); val cwPx = cw.dp.toPx()
+            val path = androidx.compose.ui.graphics.Path()
+            for (n in 0 until (if (dbl) 2 else 1)) {
+                val o = strokePx / 2f + n * gap.dp.toPx()
+                if (left) { path.moveTo(o + cwPx, strokePx / 2f); path.lineTo(o, h / 2f); path.lineTo(o + cwPx, h - strokePx / 2f) }
+                else { path.moveTo(o, strokePx / 2f); path.lineTo(o + cwPx, h / 2f); path.lineTo(o, h - strokePx / 2f) }
+            }
+            drawPath(path, Color(0xFFD9D9D9), style = androidx.compose.ui.graphics.drawscope.Stroke(strokePx, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
     }
 }
