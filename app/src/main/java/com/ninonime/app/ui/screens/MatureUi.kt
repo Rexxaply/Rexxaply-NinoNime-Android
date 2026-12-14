@@ -352,7 +352,7 @@ internal fun MatureSaveBar(a: Anime, modifier: Modifier = Modifier) {
             }.padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(NnIcons.get(if (saved) "heartF" else "heart", 2f), null, tint = if (saved) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp))
+        com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.HEART, saved, NnIcons.get(if (saved) "heartF" else "heart", 2f), null, Nn.RedT, Nn.Tx, 17.dp)
         Spacer(Modifier.width(7.dp))
         Text(if (saved) "Tersimpan di Favorit 18+" else "Simpan ke Favorit 18+", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = if (saved) Nn.RedT else Nn.Tx)
     }

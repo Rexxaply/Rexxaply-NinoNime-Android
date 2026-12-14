@@ -77,8 +77,9 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Icon(NnIcons.get("heart", if (liked) 2.8f else 2f), if (liked) "Batal like" else "Like episode", tint = tint,
-            modifier = Modifier.size(17.dp).graphicsLayer { scaleX = pop; scaleY = pop })
+        com.ninonime.app.ui.common.ReactIcon(
+            com.ninonime.app.ui.common.ReactKind.HEART, liked, NnIcons.get("heart", if (liked) 2.8f else 2f), if (liked) "Batal like" else "Like episode", Nn.Red, Nn.Tx, 17.dp,
+        )
         Text(if (count > 0) "$count" else "Like", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
     }
 }

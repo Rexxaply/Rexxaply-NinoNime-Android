@@ -184,14 +184,14 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Text("  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
-                            RoundBtn("heart", "Favorit", 48.dp, on = fav) {
+                            RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
                                 if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
                                 favScope.launch {
                                     if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                     else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess { NnToast.show("Ditambahkan ke Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                 }
                             }
-                            RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell) {
+                            RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell, fx = com.ninonime.app.ui.common.ReactKind.BELL) {
                                 if (!fav) { NnToast.show("Simpan ke Favorit dulu untuk menyalakan notifikasi."); return@RoundBtn }
                                 favScope.launch {
                                     runCatching { KomikLibrary.setNotify(src, id, !bell) }
@@ -199,7 +199,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                         .onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                 }
                             }
-                            RoundBtn("like", "Suka seri ini", 48.dp, on = like) { like = !like }
+                            RoundBtn("like", "Suka seri ini", 48.dp, on = like, fx = com.ninonime.app.ui.common.ReactKind.LIKE) { like = !like }
                         }
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
@@ -357,11 +357,15 @@ private fun buildAnn(label: String, title: String, desc: String): androidx.compo
 }
 
 @Composable
-internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit.Dp, on: Boolean = false, onClick: () -> Unit) {
+internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit.Dp, on: Boolean = false, fx: com.ninonime.app.ui.common.ReactKind? = null, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clip(CircleShape).background(if (on) Color(0x33E0242B) else Color(0x99141B27)).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(if (size > 44.dp) 20.dp else 19.dp)) }
+    ) {
+        val isz = if (size > 44.dp) 20.dp else 19.dp
+        if (fx != null) com.ninonime.app.ui.common.ReactIcon(fx, on, KomikIcons.get(icon), desc, Nn.RedT, Nn.Tx, isz)
+        else Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(isz))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
