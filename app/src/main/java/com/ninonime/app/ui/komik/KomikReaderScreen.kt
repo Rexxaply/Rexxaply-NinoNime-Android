@@ -331,6 +331,7 @@ private fun Modifier.zoomable(z: Zoom): Modifier = this
 
 /**
  * Pendeteksi ketuk cepat: ketuk sekali dipicu setelah jendela [gap] ms (bukan 300 ms bawaan) bila tak ada ketukan kedua; ketuk dua kali dan tekan lama tetap didukung.
+ * Tekan lama hanya terpicu bila satu jari diam di dalam batas gerak (tidak menggeser/menggulir dan tidak mencubit 2 jari).
  * Gestur yang dimakan pihak lain (gulir, cubit) dibatalkan tanpa memicu apa pun.
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectQuickTaps(
@@ -338,8 +339,20 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectQu
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
+        val slop = viewConfiguration.touchSlop
         val up = try {
-            withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+            withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Main)
+                    if (ev.changes.all { !it.isConsumed && it.previousPressed && !it.pressed }) return@withTimeout ev.changes[0]
+                    if (ev.changes.count { it.pressed } > 1) return@withTimeout null
+                    if (ev.changes.any { it.isConsumed || it.position.x < 0f || it.position.y < 0f || it.position.x > size.width || it.position.y > size.height }) return@withTimeout null
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeout null
+                    if ((c.position - down.position).getDistance() > slop) return@withTimeout null
+                    val fin = awaitPointerEvent(PointerEventPass.Final)
+                    if (fin.changes.any { it.isConsumed }) return@withTimeout null
+                }
+            }
         } catch (e: androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException) {
             onLongPress(down.position); waitForUpOrCancellation(); return@awaitEachGesture
         } ?: return@awaitEachGesture
@@ -639,8 +652,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
     }
 
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var shareFor by remember { mutableStateOf<Int?>(null) }
     fun sharePage(n: Int) { shareFor = n }
+    fun longSharePage(n: Int) {
+        if (!lpShare || menu || chSheet || shareFor != null || zoom.on || set == null || total <= 0) return
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        sharePage(n.coerceIn(1, total))
+    }
+    val onLongShareScroll by androidx.compose.runtime.rememberUpdatedState { longSharePage(listPage) }
     BackHandler { if (menu) menu = false else exit() }
 
     val backdropLayer = rememberGraphicsLayer()
@@ -661,12 +681,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 }
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
-                s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { if (lpShare) sharePage(it) },
+                s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
                 autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize().zoomable(zoom)
-                    .pointerInput(Unit) { detectQuickTaps(onTap = { if (!zoom.on) ui = !ui }, onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (lpShare && !zoom.on) sharePage(listPage) }) }
+                    .pointerInput(Unit) { detectQuickTaps(onTap = { if (!zoom.on) ui = !ui }, onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { onLongShareScroll() }) }
                     .zoomLayer(zoom).backdropSource(backdrop).nestedScroll(hideOnScroll),
                 state = list,
             ) {
@@ -1022,6 +1042,7 @@ private fun SlideReader(
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { onPage((it + 1).coerceAtMost(total)); onEnd(it >= total) } }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
     val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)   // detektor ketuk dibuat sekali: jangan menangkap nilai ui yang basi
+    val onLongPageNow by androidx.compose.runtime.rememberUpdatedState(onLongPage)
     LaunchedEffect(pager.currentPage) { zoom.reset() }
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it && autoHideNow) onUi(false) } }
     fun go(i: Int) { sc.launch { pager.animateScrollToPage(i.coerceIn(0, total)) } }
@@ -1031,7 +1052,7 @@ private fun SlideReader(
     val leftStep = if (rtl) 1 else -1
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0B0B0B)).zoomable(zoom).pointerInput(rtl, total) {
-            detectQuickTaps(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (!zoom.on) onLongPage(pager.currentPage + 1) }) { o ->
+            detectQuickTaps(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { if (!zoom.on && pager.currentPage < total) onLongPageNow(pager.currentPage + 1) }) { o ->
                 if (zoom.on) return@detectQuickTaps
                 val f = o.x / size.width.coerceAtLeast(1)
                 val fy = o.y / size.height.coerceAtLeast(1)
