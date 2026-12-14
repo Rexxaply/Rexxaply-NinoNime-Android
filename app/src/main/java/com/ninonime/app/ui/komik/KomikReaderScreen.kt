@@ -175,7 +175,6 @@ private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint
             }
         }
         .background(tint.copy(alpha = if (alpha > 0f) alpha else if (blurOn) 0.66f else 0.88f))
-        .border(1.dp, Nn.Line, shape)
 }
 
 /**
@@ -433,14 +432,14 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
 /** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
 @Composable
 private fun BoxScope.Scrim(visible: Boolean, top: Boolean, height: androidx.compose.ui.unit.Dp) {
-    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(130)), exit = fadeOut(tween(110))) {
+    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(130)), exit = fadeOut(tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))) {
         Box(Modifier.fillMaxWidth().height(height).background(if (top) ScrimTop else ScrimBottom))
     }
 }
 
 /** Animasi memuat tanpa teks: tiga titik yang berdenyut bergantian. */
 @Composable
-private fun LoadingDots(modifier: Modifier = Modifier) {
+internal fun LoadingDots(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "dots")
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (i in 0..2) {
@@ -522,9 +521,11 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     zoom.cap = 40f * androidx.compose.ui.platform.LocalDensity.current.density
     val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halaman panjang — dialihkan ke mode scroll.") } }
     val slide = mode == "slide" && !longStrip
-    var slidePage by remember(chId) { mutableIntStateOf(1) }
     // halaman terakhir yang dilihat, dipakai bersama mode scroll & slide agar posisinya selalu sama saat berganti mode
     var curPage by remember(chId) { mutableIntStateOf(KomikReader.readPos(src, id, chId).coerceAtLeast(1)) }
+    var slidePage by remember(chId) { mutableIntStateOf(curPage) }
+    // slide: nilai awal slidePage belum tentu halaman sebenarnya; jangan simpan sebelum pager melaporkan halaman pertamanya (dulu menimpa posisi dengan halaman 1)
+    var slideReported by remember(chId, slide) { mutableStateOf(false) }
     var resumed by remember(chId) { mutableStateOf(false) }
     val listPage by remember(chId, total) { derivedStateOf { if (total == 0) 1 else (list.firstVisibleItemIndex + 1).coerceIn(1, total) } }
     val page = if (slide) slidePage else listPage
@@ -543,7 +544,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         // bilah status & navigasi HP muncul/hilang bersama bilah pembaca (seperti Ninokuu PWA)
-        if (full && !ui && !menu && !chSheet) ctl.hide(WindowInsetsCompat.Type.systemBars()) else ctl.show(WindowInsetsCompat.Type.systemBars())
+        if (full && !ui && !menu && !chSheet) { kotlinx.coroutines.delay(260); ctl.hide(WindowInsetsCompat.Type.systemBars()) } else ctl.show(WindowInsetsCompat.Type.systemBars())   // tunda sedikit: bilah HP ikut menghilang halus bersama panel
     }
     DisposableEffect(act) {
         onDispose { act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }; KomikReader.flush() }
@@ -579,6 +580,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         val x = d
         snapshotFlow { if (slide) slidePage else listPage }.collect { p ->
             if (!resumed && !slide) return@collect
+            if (slide && !slideReported) return@collect
             curPage = p
             KomikReader.savePos(src, id, chId, p, s.images.size)
             if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
@@ -636,10 +638,8 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
     }
 
-    fun sharePage(n: Int) {
-        val u = set?.images?.getOrNull(n - 1) ?: return
-        ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, u) }, null))
-    }
+    var shareFor by remember { mutableStateOf<Int?>(null) }
+    fun sharePage(n: Int) { shareFor = n }
     BackHandler { if (menu) menu = false else exit() }
 
     val backdropLayer = rememberGraphicsLayer()
@@ -661,7 +661,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
                 s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { if (lpShare) sharePage(it) },
-                autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it }, onEnd = { endVisible = it },
+                autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize().zoomable(zoom)
@@ -680,7 +680,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && !slide, true, 190.dp)
         AnimatedVisibility(
             ui && !slide, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -707,7 +707,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && set != null && !slide, false, 230.dp)
         AnimatedVisibility(
             ui && set != null && !slide, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -734,7 +734,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
 
         // ---- menu pengaturan (sama dengan menu "Mode baca" di Ninokuu PWA) ----
-        if (menu) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); d.consume(); menu = false; waitForUpOrCancellation() } })
+        // latar di belakang menu digelapkan supaya kartu menu jelas terpisah dari halaman komik; ketuk di luar menu langsung menutup
+        val menuDim by androidx.compose.animation.animateColorAsState(if (menu) Color(0x73000000) else Color.Transparent, tween(if (menu) 200 else 340), label = "menuDim")
+        Box(Modifier.fillMaxSize().background(menuDim).then(if (menu) Modifier.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); d.consume(); menu = false; waitForUpOrCancellation() } } else Modifier))
         AnimatedVisibility(
             menu, Modifier.align(if (slide) Alignment.BottomEnd else Alignment.TopEnd),
             enter = fadeIn(tween(160)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.8f, 420f), initialScale = 0.88f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
@@ -764,6 +766,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
     }
     }
+    val shareSet = set
+    val shareN = shareFor
+    if (shareN != null && shareSet != null) KomikShareFlow(shareSet.images, shareSet.ref, shareN, d?.title.orEmpty(), label) { shareFor = null }
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
 }
 
@@ -778,7 +783,7 @@ private fun ReaderMenu(
     val sub = Color(0xFFB5B9C4)
     Column(
         modifier.fillMaxWidth(0.86f).heightIn(max = 640.dp)
-            .shadow(14.dp, shape).background(Color(0xF22C2F36), shape).border(1.dp, Color(0x1AFFFFFF), shape).clip(shape)
+            .shadow(24.dp, shape).background(Color(0xFA2A2D34), shape).border(1.dp, Color(0x2EFFFFFF), shape).clip(shape)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -799,7 +804,7 @@ private fun ReaderMenu(
             MenuBtn("Share", "send", null, Modifier.weight(1f), onShare)
         }
         MenuCap("BACAAN", Modifier.padding(top = 2.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF363A43))) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B3F49))) {
             MenuRow("Sembunyikan menu otomatis") { MenuSwitch(autoHide, onAutoHide) }
             MenuDivider()
             MenuRow("Tekan lama untuk bagikan") { MenuSwitch(longPress, onLongPress) }
@@ -821,7 +826,7 @@ private fun MenuBtn(text: String, icon: String, sub: String?, modifier: Modifier
     val shape = RoundedCornerShape(14.dp)
     val ic = NnIcons.get(icon, 2f)
     Row(
-        modifier.height(44.dp).clip(shape).background(Color(0xFF3A3E47)).border(1.dp, Color(0x1AFFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
+        modifier.height(44.dp).clip(shape).background(Color(0xFF3B3F49)).border(1.dp, Color(0x29FFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(ic, null, tint = Color(0xFFFF5A5F), modifier = Modifier.size(18.dp))
@@ -839,7 +844,7 @@ private fun MenuRow(label: String, trailing: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MenuDivider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))) }
+private fun MenuDivider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF))) }
 
 /** Saklar gaya pil dengan morph: ibu jari meregang ke arah tujuan (tepi depan cepat, tepi belakang menyusul) lalu menyusut; jalur berubah warna halus. */
 @Composable
@@ -876,7 +881,7 @@ private fun MenuSeg(
     val track = rememberMorphTrack()
     val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
     val inner = RoundedCornerShape(if (compact) 14.dp else 12.dp)
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF3A3E47)).padding(if (compact) 2.dp else 4.dp)) {
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(if (compact) Color(0xFF2B2E35) else Color(0xFF3B3F49)).padding(if (compact) 2.dp else 4.dp)) {
         MorphPill(track, sel, Color(0xFFD92027), if (compact) 14.dp else 12.dp)
         Row(if (compact && !fillItems) Modifier.fillMaxHeight() else Modifier.fillMaxSize()) {
             items.forEachIndexed { i, (k, label) ->
@@ -1040,7 +1045,7 @@ private fun SlideReader(
         Scrim(ui, true, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1060,7 +1065,7 @@ private fun SlideReader(
         Scrim(ui, false, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(110)) + slideOutVertically(SpringOut) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 SlideBar(shownPage, total, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
