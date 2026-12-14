@@ -1018,10 +1018,10 @@ private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProg
     val enterScale by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0.96f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endS")
     val enterY by androidx.compose.animation.core.animateDpAsState(if (shown) 0.dp else 16.dp, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endY")
     val counting = autoLeft > 0 && !autoCancelled && nextCh != null
-    val autoStatus = when {
-        counting -> "run"
-        autoCancelled && nextCh != null -> "cancelled"
-        else -> "none"
+    val endMode = when {
+        counting -> "auto"
+        autoCancelled -> "cancelled"
+        else -> "manual"
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 56.dp).navigationBarsPadding()
@@ -1029,46 +1029,52 @@ private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProg
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Akhir chapter $label", color = Nn.Mu, fontSize = 13.sp)
-        AnimatedContent(
-            targetState = autoStatus,
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-            label = "autoStatus",
-        ) { status ->
-            when (status) {
-                "run" -> Box(
-                    Modifier.fillMaxWidth().height(42.dp).clip(CircleShape)
-                        .background(Color(0xFF4A1216))
-                        .clickable(onClick = onCancelAuto),
-                    contentAlignment = Alignment.Center,
-                ) {
+        if (nextCh != null) {
+            AnimatedContent(
+                targetState = endMode,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                label = "endAction",
+            ) { mode ->
+                if (mode == "auto") {
                     Box(
-                        Modifier.align(Alignment.CenterStart)
-                            .fillMaxHeight()
-                            .fillMaxWidth(autoProgress.coerceIn(0f, 1f))
-                            .background(Nn.Red),
-                    )
-                    Text(
-                        "Lanjut ke Chapter $nextCh... ketuk untuk batal",
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                        Modifier.fillMaxWidth().height(50.dp).clip(CircleShape)
+                            .background(Color(0xFF4A1216))
+                            .clickable(onClick = onCancelAuto),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.align(Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .fillMaxWidth(autoProgress.coerceIn(0f, 1f))
+                                .background(Nn.Red),
+                        )
+                        Text(
+                            "Lanjut ke Chapter $nextCh... ketuk untuk batal",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (mode == "cancelled") Text("Lanjut otomatis dibatalkan", color = Nn.Mu, fontSize = 12.sp)
+                        Row(
+                            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red).clickable(onClick = onNext),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Text("  Lanjut ke Chapter $nextCh", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
-                "cancelled" -> Text("Lanjut otomatis dibatalkan", color = Nn.Mu, fontSize = 12.sp)
-                else -> {}
             }
+        } else {
+            Text("Kamu sudah sampai di chapter terakhir", color = Nn.Soft, fontSize = 13.sp)
         }
-        if (nextCh != null) Row(
-            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red).clickable(onClick = onNext),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text("  Lanjut ke Chapter $nextCh", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-        } else Text("Kamu sudah sampai di chapter terakhir", color = Nn.Soft, fontSize = 13.sp)
         Text("Kembali ke info komik", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack).padding(horizontal = 20.dp, vertical = 11.dp))
     }
 }
