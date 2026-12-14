@@ -118,7 +118,7 @@ object KomikuDirect {
         val host = runCatching { URI(chapterId).host.orEmpty() }.getOrDefault("")
         if (!Regex("(^|\\.)komiku\\.(org|to|id)$").containsMatchIn(host)) throw KomikError("Link bukan dari Komiku")
         val d = html(chapterId)
-        val imgs = d.select("#Baca_Komik img").map { imgOf(it) }.filter { it.isNotEmpty() && !it.contains("komiku-promosi", ignoreCase = true) }
+        val imgs = d.select("#Baca_Komik img").map { imgOf(it) }.filter { it.isNotEmpty() && !Regex("komiku-promosi|promo|banner|iklan|ganti-?server|server-?gambar", RegexOption.IGNORE_CASE).containsMatchIn(it) }
         if (imgs.isEmpty()) throw KomikError("Chapter ini tidak berisi gambar.")
         return KomikPageSet(chapterId, imgs)
     }

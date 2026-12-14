@@ -66,7 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -79,6 +79,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
@@ -134,29 +137,42 @@ private fun Modifier.backdropSource(b: Backdrop): Modifier = this
  * Kaca cair: latar halaman diburamkan sungguhan (Android 12+; di bawahnya diganti kaca gelap pekat), diberi warna tipis,
  * kilau lembut di bagian atas, dan tepi yang menyala di kiri-atas / redup di kanan-bawah. Isi di belakang tidak tembus terbaca.
  */
+@androidx.annotation.RequiresApi(31)
+private fun glassEffect(): androidx.compose.ui.graphics.RenderEffect {
+    val sat = android.graphics.ColorMatrix().apply { setSaturation(1.7f) }          // seperti backdrop-filter: saturate()
+    val inner = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat))
+    return android.graphics.RenderEffect.createChainEffect(android.graphics.RenderEffect.createBlurEffect(26f, 26f, android.graphics.Shader.TileMode.CLAMP), inner).asComposeRenderEffect()
+}
+
 @Composable
-private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0B1018), strength: Float = 1f): Modifier {
+private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0E1118), strength: Float = 1f): Modifier {
     val bd = LocalBackdrop.current
     val blurOn = bd != null && android.os.Build.VERSION.SDK_INT >= 31
     val mine = rememberGraphicsLayer()
     var pos by remember { mutableStateOf(Offset.Zero) }
-    val fill = if (blurOn) 0.42f else 0.88f
+    val fill = if (blurOn) 0.50f else 0.90f
     return this
         .clip(shape)
         .onGloballyPositioned { pos = it.positionInWindow() }
         .drawBehind {
             if (blurOn && bd != null) {
-                mine.renderEffect = BlurEffect(30f, 30f, TileMode.Clamp)
+                if (android.os.Build.VERSION.SDK_INT >= 31) mine.renderEffect = glassEffect()
                 mine.record { translate(bd.origin.x - pos.x, bd.origin.y - pos.y) { drawLayer(bd.layer) } }
                 drawLayer(mine)
             }
         }
-        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = fill * 0.8f), tint.copy(alpha = fill), tint.copy(alpha = (fill + 0.12f).coerceAtMost(1f)))))
+        .background(tint.copy(alpha = fill))
         .drawWithContent {
             drawContent()
-            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f * strength), Color.Transparent), endY = size.height * 0.55f))
+            // kilau diagonal (sheen) seperti ::before pada .glass iOS
+            drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.26f * strength), 0.4f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color.White.copy(alpha = 0.10f * strength),
+                start = Offset.Zero, end = Offset(size.width, size.height),
+            ))
+            // garis cahaya tipis di sisi dalam bagian atas (inset highlight)
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.55f * strength), Color.Transparent)), topLeft = Offset(size.width * 0.12f, 1.5f), size = androidx.compose.ui.geometry.Size(size.width * 0.76f, 1.2f))
         }
-        .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.26f))), shape)
+        .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.30f))), shape)
 }
 
 /** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
@@ -253,11 +269,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
     // layar penuh imersif (disembunyikan setelah transisi masuk selesai supaya halaman di belakang tidak melonjak)
     val act = ctx as? Activity
-    LaunchedEffect(act, full, menu, chSheet) {
+    LaunchedEffect(act, full, ui, menu, chSheet) {
         if (act == null) return@LaunchedEffect
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (full && !menu && !chSheet) { delay(if (menu) 0 else 260); ctl.hide(WindowInsetsCompat.Type.systemBars()) } else ctl.show(WindowInsetsCompat.Type.systemBars())
+        // bilah status & navigasi HP muncul/hilang bersama bilah pembaca (seperti Ninokuu PWA)
+        if (full && !ui && !menu && !chSheet) ctl.hide(WindowInsetsCompat.Type.systemBars()) else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
     DisposableEffect(act) {
         onDispose { act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }; KomikReader.flush() }
@@ -384,7 +401,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 38.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali") { exit() }
                     Row(
                         Modifier.weight(1f).liquidGlass(RoundedCornerShape(24.dp)).clickable { chSheet = true }.padding(horizontal = 16.dp, vertical = 7.dp),
@@ -409,7 +426,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -440,7 +457,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             exit = fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (slide) 1f else 0f)),
         ) {
             ReaderMenu(
-                Modifier.then(if (slide) Modifier.navigationBarsPadding().padding(end = 12.dp, bottom = 96.dp) else Modifier.statusBarsPadding().padding(end = 12.dp, top = 38.dp + 44.dp + 14.dp)),
+                Modifier.then(if (slide) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(end = 12.dp, bottom = 96.dp) else Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(end = 12.dp, top = 8.dp + 52.dp + 10.dp)),
                 mode, rtl, longStrip, label, autoHide, full, autoScroll, autoNext,
                 onMode = { m -> mode = m; prefs.edit().putString("nk_read_mode", m).apply() },
                 onDir = { r -> rtl = r; prefs.edit().putString("nk_read_dir", if (r) "rtl" else "ltr").apply() },
@@ -648,7 +665,7 @@ private fun SlideReader(
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 38.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali ke info komik") { onBack() }
                     Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 7.dp)) {
                         Text(title, color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -674,7 +691,7 @@ private fun SlideBar(page: Int, total: Int, onBack: () -> Unit, onSettings: () -
     val tint = Color(0xFFD9D9D9)
     val shape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 26.dp)
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 26.dp)
             .liquidGlass(shape).height(52.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
