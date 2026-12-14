@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -517,6 +518,44 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val cur = chapters.getOrNull(idx)
     val prev = if (idx >= 0) chapters.getOrNull(idx + 1) else null        // lebih lama
     val next = if (idx > 0) chapters.getOrNull(idx - 1) else null         // lebih baru
+    val likeChKey = cur?.ch?.takeIf { it.isNotBlank() } ?: chId
+    var chLiked by remember(src, id, likeChKey) { mutableStateOf(false) }
+    var chLikeCount by remember(src, id, likeChKey) { mutableStateOf(0) }
+    var chLikeBusy by remember(src, id, likeChKey) { mutableStateOf(false) }
+    LaunchedEffect(src, id, likeChKey, com.ninonime.app.data.Supa.session?.userId) {
+        val info = runCatching { KomikApi.likeInfo(src, id, likeChKey) }.getOrNull()
+        if (info != null) { chLiked = info.liked; chLikeCount = info.count }
+    }
+    fun toggleChLike() {
+        if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu untuk memberi like."); return }
+        if (chLikeBusy) return
+        val oldLiked = chLiked
+        val oldCount = chLikeCount
+        val nextOn = !oldLiked
+        chLikeBusy = true
+        chLiked = nextOn
+        chLikeCount = (oldCount + if (nextOn) 1 else -1).coerceAtLeast(0)
+        sc.launch {
+            try {
+                KomikApi.setLike(src, id, likeChKey, d?.title.orEmpty(), nextOn)
+                if (nextOn) {
+                    NnToast.show("Kamu menyukai chapter ini")
+                    launch {
+                        runCatching { com.ninonime.app.data.Account.refreshProfile() }
+                        runCatching { com.ninonime.app.data.Exp.refresh() }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                chLiked = oldLiked
+                chLikeCount = oldCount
+                NnToast.show(e.message ?: "Gagal menyimpan like. Coba lagi.")
+            } finally {
+                chLikeBusy = false
+            }
+        }
+    }
 
     var set by remember(chId) { mutableStateOf<KomikPageSet?>(null) }
     var err by remember(chId) { mutableStateOf<String?>(null) }
@@ -732,6 +771,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
                 s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
+                liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() },
                 autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
@@ -750,7 +790,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 state = list,
             ) {
                 itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
-                item(key = "$chId#end") { EndOfChapter(label, next?.ch, autoLeft, autoProg.value, autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
+                item(key = "$chId#end") { EndOfChapter(label, next?.ch, chLiked, chLikeCount, { toggleChLike() }, autoLeft, autoProg.value, autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
 
@@ -801,15 +841,16 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                         Text("$page / $total", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         SeekTrack(page, total, { p -> sc.launch { list.scrollToItem((p - 1).coerceIn(0, (total - 1).coerceAtLeast(0))) } }, Modifier.weight(1f))
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassRound("back", "Chapter sebelumnya", enabled = prev != null, size = 48) { goChapter(prev?.id) }
                         Row(
                             Modifier.weight(1f).height(48.dp).then(if (next != null) Modifier.clip(RoundedCornerShape(24.dp)).background(Nn.Red) else Modifier.liquidGlass(RoundedCornerShape(24.dp))).clickable(enabled = next != null) { goChapter(next?.id) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(NnIcons.get(if (next != null) "play" else "check", 2f), null, tint = if (next != null) Color.White else Nn.Mu, modifier = Modifier.size(16.dp))
-                            Text(if (next != null) "  Lanjut ke Chapter ${next.ch}" else "  Chapter terakhir", color = if (next != null) Color.White else Nn.Mu, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(if (next != null) "  Lanjut Ch. ${next.ch}" else "  Chapter terakhir", color = if (next != null) Color.White else Nn.Mu, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() }
                         GlassRound(if (next != null) "chev" else "home", if (next != null) "Chapter berikutnya" else "Kembali ke info komik", size = 48) { if (next != null) goChapter(next.id) else exit() }
                     }
                 }
@@ -1030,6 +1071,32 @@ private fun GlassRound(icon: String, desc: String, enabled: Boolean = true, size
     ) { Icon(NnIcons.get(icon, 2.2f), desc, tint = if (enabled) Nn.Tx else Nn.Mu.copy(alpha = 0.4f), modifier = Modifier.size(20.dp)) }
 }
 
+/** Tombol Like chapter di bar kontrol pembaca (serasi dengan LikeBtn di KomikDetail). */
+@Composable
+private fun ReaderLikeBtn(on: Boolean, count: Int, size: Int = 44, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(size.dp)
+            .widthIn(min = (size + 6).dp)
+            .liquidGlass(RoundedCornerShape(20.dp), if (on) Color(0xFF4A181D) else Color(0xFF2C2F36), alpha = 0.92f)
+            .border(1.dp, if (on) Color(0x66E0242B) else Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick)
+            .padding(horizontal = if (count > 0) 12.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+    ) {
+        com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.LIKE, on, KomikIcons.get("like"), "Suka chapter ini", Nn.RedT, Nn.Tx, 19.dp)
+        if (count > 0) Text(
+            if (count >= 1000) "%.1f rb".format(count / 1000.0) else count.toString(),
+            color = if (on) Nn.RedT else Nn.Tx,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 /** Satu halaman: lebar penuh, tinggi mengikuti gambar; tempat kosong + putaran selama memuat, ketuk untuk mengulang bila gagal. */
 @Composable
 private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolean = false, onRatio: (Float) -> Unit = {}) {
@@ -1058,7 +1125,7 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
 }
 
 @Composable
-private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit, onNext: () -> Unit, onBack: () -> Unit) {
+private fun EndOfChapter(label: String, nextCh: String?, liked: Boolean, likeCount: Int, onToggleLike: () -> Unit, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit, onNext: () -> Unit, onBack: () -> Unit) {
     var shown by remember(label) { mutableStateOf(false) }
     LaunchedEffect(label) { shown = true }
     val enterA by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endA")
@@ -1076,6 +1143,34 @@ private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProg
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Akhir chapter $label", color = Nn.Mu, fontSize = 13.sp)
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(if (liked) Color(0x33E0242B) else Color(0x99141B27))
+                .border(1.dp, if (liked) Color(0x66E0242B) else Nn.Line, CircleShape)
+                .clickable(onClick = onToggleLike)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.LIKE, liked, KomikIcons.get("like"), "Suka chapter ini", Nn.RedT, Nn.Tx, 18.dp)
+            Text(
+                if (liked) "Disukai" else "Suka chapter ini",
+                color = if (liked) Nn.RedT else Nn.Tx,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (likeCount > 0) Text(
+                if (likeCount >= 1000) "%.1f rb".format(likeCount / 1000.0) else likeCount.toString(),
+                color = if (liked) Nn.RedT else Nn.Soft,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         if (nextCh != null) {
             AnimatedContent(
                 targetState = endMode,
@@ -1152,7 +1247,9 @@ private fun SeekTrack(page: Int, total: Int, onSeek: (Int) -> Unit, modifier: Mo
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SlideReader(
-    s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, zoom: Zoom, onLongPage: (Int) -> Unit, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit,
+    s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, zoom: Zoom, onLongPage: (Int) -> Unit,
+    liked: Boolean, likeCount: Int, onToggleLike: () -> Unit,
+    autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit,
     nextCh: String?, onNext: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onReload: () -> Unit, onChapters: () -> Unit, onPage: (Int) -> Unit, onEnd: (Boolean) -> Unit,
 ) {
     val sc = rememberCoroutineScope()
@@ -1181,7 +1278,7 @@ private fun SlideReader(
     ) {
         HorizontalPager(pager, Modifier.fillMaxSize().zoomLayer(zoom).backdropSource(backdrop), userScrollEnabled = !zoom.on, reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
             if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true, onRatio = onRatio)
-            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, autoLeft, autoProgress, autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, liked, likeCount, onToggleLike, autoLeft, autoProgress, autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
         }
         // atas: tombol kembali + judul & chapter, diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik
         Scrim(ui, true, 190.dp)
@@ -1199,6 +1296,7 @@ private fun SlideReader(
                             Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 4.dp).size(14.dp))
                         }
                     }
+                    ReaderLikeBtn(liked, likeCount, size = 44) { onToggleLike() }
                     GlassRound("refresh", "Muat ulang chapter") { onReload() }
                     GlassRound("dots", "Pengaturan baca") { onSettings() }
                 }

@@ -126,16 +126,19 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val x = d
     val chapters = x?.chapters.orEmpty()
     val first = chapters.lastOrNull()      // chapter paling awal (daftar dari server: terbaru di atas)
-    // "Mulai baca" = lanjut dari chapter terakhir dibuka (bila ada & masih di daftar), selain itu chapter paling awal
+    val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
+    var lastCh by remember(src, id) { mutableStateOf(com.ninonime.app.data.komik.KomikReader.lastChapterId(src, id)) }
+    val readVer = com.ninonime.app.data.komik.KomikReadMarks.version
+    LaunchedEffect(src, id, readVer) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
+    val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
+    // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
+    val resumeChapter = remember(chapters, lastCh) { lastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
+    val targetChapter = resumeChapter ?: first
+    val isResume = resumeChapter != null
     val readSoon = {
-        val resumeId = com.ninonime.app.data.komik.KomikReader.lastChapterId(src, id)?.takeIf { r -> chapters.any { it.id == r } }
-        val t = resumeId ?: first?.id
+        val t = targetChapter?.id
         if (t != null) onRead(t) else NnToast.show("Belum ada chapter untuk dibaca.")
     }
-    val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
-    var lastCh by remember(src, id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(src, id) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
-    val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
     // pratinjau chapter (menurun: terbaru di atas): 3 terbaru di atas + TERAKHIR DIBACA di paling bawah (tanpa duplikat)
     val preview = remember(chapters, lastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh) }
     // judul muncul di tengah bilah atas setelah kepala (sampul + judul) tergulir lewat
@@ -190,7 +193,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                             ) {
                                 Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Text("  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isResume) "  Lanjut baca" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
                                 if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
@@ -318,7 +321,11 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
             enter = androidx.compose.animation.slideInVertically(tween(460, delayMillis = 120, easing = RfabEase)) { it + 120 },
             exit = androidx.compose.animation.slideOutVertically(tween(300)) { it + 120 },
         ) {
-            ReadFab(first?.ch.orEmpty().ifEmpty { "1" }, onClick = readSoon)
+            ReadFab(
+                label = if (isResume) "Lanjut baca" else "Mulai baca",
+                ch = targetChapter?.ch.orEmpty().ifEmpty { "1" },
+                onClick = readSoon,
+            )
         }
     }
 
@@ -327,9 +334,9 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
 
 private val RfabEase = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
-/** Bar lengket "Mulai baca · Chapter N" (Ninokuu .rfab-wrap): kapsul kaca 64 dp + gradasi gelap di belakangnya, ditekan mengecil 96%. */
+/** Bar lengket "Mulai/Lanjut baca · Chapter N" (Ninokuu .rfab-wrap): kapsul kaca 64 dp + gradasi gelap di belakangnya, ditekan mengecil 96%. */
 @Composable
-private fun ReadFab(ch: String, onClick: () -> Unit) {
+private fun ReadFab(label: String, ch: String, onClick: () -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val k by androidx.compose.animation.core.animateFloatAsState(if (pressed) .96f else 1f, androidx.compose.animation.core.spring(.6f, 700f), label = "rfabPress")
@@ -347,7 +354,7 @@ private fun ReadFab(ch: String, onClick: () -> Unit) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x2EE0242B)), contentAlignment = Alignment.Center) {
                 Icon(NnIcons.get("play", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
             }
-            Text("Mulai baca", color = Nn.RedT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Nn.RedT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("Chapter $ch", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Icon(NnIcons.get("chev", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
         }

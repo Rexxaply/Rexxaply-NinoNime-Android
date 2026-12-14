@@ -1,24 +1,15 @@
 package com.ninonime.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +23,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -39,10 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +57,11 @@ import com.ninonime.app.data.LeaderEntry
 import com.ninonime.app.data.LeaderPeriod
 import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val PERIODS = listOf("ALL" to LeaderPeriod.All, "30D" to LeaderPeriod.Month, "7D" to LeaderPeriod.Week)
+private val LEADER_SLIDE = tween<Float>(520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
 private val TEAL = Color(0xFF3DD6EE)
 private val TEAL_TX = Color(0xFFA5F0FF)
 private val GOLD = Color(0xFFF2B33D)
@@ -74,13 +69,29 @@ private const val CONTENT_H = 158
 
 /**
  * Kartu Top Leader Beranda (HP): judul + saklar ALL · 30D · 7D (indikator "morph": sisi kiri/kanan bergerak dengan permulaan berbeda sehingga
- * memanjang lalu menyusut), isi berganti dengan geser + pudar + skala peregas. Kiri juara 1, kanan juara 2 & 3, lalu #4 dan #5.
+ * memanjang lalu menyusut), bisa digeser (HorizontalPager) dan berpindah otomatis ALL → 30D → 7D → ALL seperti carousel Top 10.
+ * Kiri juara 1, kanan juara 2 & 3, lalu #4 dan #5.
  */
 @Composable
 internal fun TopLeaderCard() {
     val open = LocalOpenTab.current
-    var sel by rememberSaveable { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(initialPage = 0, pageCount = { PERIODS.size })
+    val sel = pager.currentPage
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    var interactTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Account.profile != null) { for ((_, p) in PERIODS) Leader.load(p, limit = 5) }
+    // auto-berpindah ALL → 30D → 7D → ALL tiap 3,8 dtk (sama seperti Top 10); berhenti saat disentuh/digeser & reset setelah interaksi manual
+    LaunchedEffect(pager, dragging, pager.isScrollInProgress, interactTick) {
+        if (dragging || pager.isScrollInProgress) return@LaunchedEffect
+        while (true) {
+            delay(3800)
+            if (!dragging && !pager.isScrollInProgress) {
+                val next = (pager.currentPage + 1) % PERIODS.size
+                pager.animateScrollToPage(next, animationSpec = LEADER_SLIDE)
+            }
+        }
+    }
     val shape = RoundedCornerShape(26.dp)
     val t = rememberFxTick(); val fxOn = LocalFxOn.current
     Column(
@@ -112,17 +123,16 @@ internal fun TopLeaderCard() {
                 // "›" memakai gaya yang sama persis dengan judul (ukuran, ketebalan, warna, jarak huruf)
                 Text("TOP LEADERBOARD ›", color = TEAL_TX, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .6.sp, maxLines = 1, softWrap = false)
             }
-            PeriodSwitch(sel) { sel = it }
+            PeriodSwitch(sel) { i ->
+                interactTick++
+                if (i != pager.currentPage) scope.launch { pager.animateScrollToPage(i, animationSpec = LEADER_SLIDE) }
+            }
         }
-        AnimatedContent(
-            targetState = sel,
-            transitionSpec = {
-                val dir = if (targetState > initialState) 1 else -1
-                (fadeIn(tween(240, delayMillis = 70)) + scaleIn(spring(Spring.DampingRatioNoBouncy, 320f), initialScale = .93f) +
-                    slideInHorizontally(spring(Spring.DampingRatioLowBouncy, 330f)) { it / 7 * dir }) togetherWith
-                    (fadeOut(tween(130)) + scaleOut(tween(180), targetScale = .96f) + slideOutHorizontally(tween(200)) { -it / 9 * dir }) using SizeTransform(clip = false)
-            },
-            label = "leaderPeriod",
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 1,
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth(),
         ) { i ->
             LeaderBody(PERIODS[i].second, open)
         }
