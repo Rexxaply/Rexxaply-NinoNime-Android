@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -397,13 +398,13 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
             if (f == null) 0f else ZoomMath.scrubProgress(f.index, (-f.offset / f.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f), li.totalItemsCount)
         }
     }
-    val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 5.dp, tween(150), label = "fsW")
+    val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 4.dp, tween(150), label = "fsW")
     val color by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0xD9FFFFFF), tween(150), label = "fsC")
-    val borderColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0x59FFFFFF) else Color(0xFF0B1018).copy(alpha = 0.55f), tween(150), label = "fsB")
+    val borderColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0x33FFFFFF) else Color(0xFF7D8594).copy(alpha = 0.48f), tween(150), label = "fsB")
     val alpha by androidx.compose.animation.core.animateFloatAsState(if (visible || dragging) 1f else 0f, tween(if (visible || dragging) 150 else 320), label = "fsA")
     val slideX by androidx.compose.animation.core.animateDpAsState(if (visible || dragging) 0.dp else 8.dp, tween(260), label = "fsX")
-    val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 2.dp, tween(150), label = "fsG")
-    val glowColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x80000000), tween(150), label = "fsGC")
+    val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 1.5.dp, tween(150), label = "fsG")
+    val glowColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x40000000), tween(150), label = "fsGC")
     fun seek(y: Float) {
         val (i, f) = ZoomMath.scrubTarget(ZoomMath.scrubRatio(y, trackPx, thumbPx), list.layoutInfo.totalItemsCount)
         val size = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 0
@@ -434,15 +435,18 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
                 Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(slideX.roundToPx(), y()) }
                     .graphicsLayer { this.alpha = alpha }
                     .shadow(glow, CircleShape, clip = false, ambientColor = glowColor, spotColor = glowColor)
-                    .width(width).height(56.dp).background(color, CircleShape).border(1.dp, borderColor, CircleShape),
+                    .width(width).height(56.dp).background(color, CircleShape).border(0.5.dp, borderColor, CircleShape),
             )
             AnimatedVisibility(
-                dragging, Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(-44.dp.roundToPx(), y() + 14.dp.roundToPx()) },
+                dragging,
+                Modifier.align(Alignment.TopEnd)
+                    .wrapContentWidth(Alignment.End, unbounded = true)
+                    .offset { androidx.compose.ui.unit.IntOffset(-20.dp.roundToPx(), y() + 14.dp.roundToPx()) },
                 enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(140), initialScale = 0.85f, transformOrigin = TransformOrigin(1f, 0.5f)),
                 exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(tween(100), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0.5f)),
             ) {
-                Text("hal. $page / $total", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF22C2F36)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                Text("Hal $page / $total", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF22C2F36)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
     }
@@ -625,21 +629,17 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     fun goChapter(c: String?) { if (c != null) { KomikReader.flush(); chId = c } }
     // lanjut otomatis ke chapter berikutnya setelah akhir chapter terlihat selama N detik
     var autoLeft by remember(chId) { mutableIntStateOf(0) }
+    var autoNextCancelled by remember(chId) { mutableStateOf(false) }
     val autoProg = remember(chId) { androidx.compose.animation.core.Animatable(0f) }
     var shareFor by remember { mutableStateOf<Int?>(null) }
-    val autoRunning = endVisible && autoNext > 0 && next != null && !menu && !chSheet && shareFor == null
+    val autoRunning = endVisible && autoNext > 0 && next != null && !autoNextCancelled && !menu && !chSheet && shareFor == null
     LaunchedEffect(chId, autoRunning, autoNext, next?.id) {
         if (autoRunning && next != null) {
+            autoLeft = autoNext
             autoProg.snapTo(0f)
-            val progJob = launch {
-                autoProg.animateTo(1f, tween(autoNext * 1000, easing = androidx.compose.animation.core.LinearEasing))
-            }
-            try {
-                for (n in autoNext downTo 1) { autoLeft = n; delay(1000) }
-                autoLeft = 0; goChapter(next.id)
-            } finally {
-                progJob.cancel()
-            }
+            autoProg.animateTo(1f, tween(autoNext * 1000, easing = androidx.compose.animation.core.LinearEasing))
+            autoLeft = 0
+            goChapter(next.id)
         } else {
             autoLeft = 0
             autoProg.snapTo(0f)
@@ -701,7 +701,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
                 s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
-                autoLeft = autoLeft, autoProgress = autoProg.value, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
+                autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize().zoomable(zoom)
@@ -710,7 +710,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 state = list,
             ) {
                 itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
-                item(key = "$chId#end") { EndOfChapter(label, next?.ch, autoLeft, autoProg.value, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
+                item(key = "$chId#end") { EndOfChapter(label, next?.ch, autoLeft, autoProg.value, autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
 
@@ -1011,24 +1011,17 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
 }
 
 @Composable
-private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProgress: Float, onNext: () -> Unit, onBack: () -> Unit) {
+private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit, onNext: () -> Unit, onBack: () -> Unit) {
     var shown by remember(label) { mutableStateOf(false) }
     LaunchedEffect(label) { shown = true }
     val enterA by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endA")
     val enterScale by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0.96f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endS")
     val enterY by androidx.compose.animation.core.animateDpAsState(if (shown) 0.dp else 16.dp, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endY")
-    val counting = autoLeft > 0 && nextCh != null
-    val iconShift: Float
-    val shimmerX: Float
-    if (counting) {
-        val fx = rememberInfiniteTransition(label = "autoNextFx")
-        val shift by fx.animateFloat(0f, 5f, infiniteRepeatable(tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "arrowShift")
-        val sh by fx.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "btnShimmer")
-        iconShift = shift
-        shimmerX = sh
-    } else {
-        iconShift = 0f
-        shimmerX = -1f
+    val counting = autoLeft > 0 && !autoCancelled && nextCh != null
+    val autoStatus = when {
+        counting -> "run"
+        autoCancelled && nextCh != null -> "cancelled"
+        else -> "none"
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 56.dp).navigationBarsPadding()
@@ -1036,51 +1029,44 @@ private fun EndOfChapter(label: String, nextCh: String?, autoLeft: Int, autoProg
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Akhir chapter $label", color = Nn.Mu, fontSize = 13.sp)
-        AnimatedVisibility(counting, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Canvas(Modifier.size(18.dp)) {
-                    val sw = 2.2.dp.toPx()
-                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = StrokeCap.Round)
-                    val inset = sw / 2f
-                    val arcSize = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw)
-                    drawArc(Color(0x2EFFFFFF), 0f, 360f, false, Offset(inset, inset), arcSize, style = stroke)
-                    drawArc(Nn.Red, -90f, 360f * autoProgress.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = stroke)
+        AnimatedContent(
+            targetState = autoStatus,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+            label = "autoStatus",
+        ) { status ->
+            when (status) {
+                "run" -> Box(
+                    Modifier.fillMaxWidth().height(42.dp).clip(CircleShape)
+                        .background(Color(0xFF4A1216))
+                        .clickable(onClick = onCancelAuto),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .fillMaxWidth(autoProgress.coerceIn(0f, 1f))
+                            .background(Nn.Red),
+                    )
+                    Text(
+                        "Lanjut ke Chapter $nextCh... ketuk untuk batal",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Lanjut otomatis dalam ", color = Nn.Mu, fontSize = 12.sp)
-                    AnimatedContent(
-                        targetState = autoLeft.coerceAtLeast(1),
-                        transitionSpec = {
-                            (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(200))) togetherWith
-                                (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(160)))
-                        },
-                        label = "autoSec",
-                    ) { sec ->
-                        Text("$sec", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(" dtk", color = Nn.Mu, fontSize = 12.sp)
-                }
+                "cancelled" -> Text("Lanjut otomatis dibatalkan", color = Nn.Mu, fontSize = 12.sp)
+                else -> {}
             }
         }
         if (nextCh != null) Row(
-            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red)
-                .drawWithContent {
-                    drawContent()
-                    if (counting) {
-                        val w = size.width
-                        drawRect(
-                            androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                listOf(Color.Transparent, Color(0x33FFFFFF), Color.Transparent),
-                                startX = shimmerX * w - w * 0.35f,
-                                endX = shimmerX * w + w * 0.35f,
-                            ),
-                        )
-                    }
-                }
-                .clickable(onClick = onNext),
+            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red).clickable(onClick = onNext),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp).graphicsLayer { translationX = iconShift * density })
+            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
             Text("  Lanjut ke Chapter $nextCh", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
         } else Text("Kamu sudah sampai di chapter terakhir", color = Nn.Soft, fontSize = 13.sp)
         Text("Kembali ke info komik", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack).padding(horizontal = 20.dp, vertical = 11.dp))
@@ -1113,7 +1099,7 @@ private fun SeekTrack(page: Int, total: Int, onSeek: (Int) -> Unit, modifier: Mo
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SlideReader(
-    s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, zoom: Zoom, onLongPage: (Int) -> Unit, autoLeft: Int, autoProgress: Float,
+    s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, zoom: Zoom, onLongPage: (Int) -> Unit, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit,
     nextCh: String?, onNext: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onReload: () -> Unit, onChapters: () -> Unit, onPage: (Int) -> Unit, onEnd: (Boolean) -> Unit,
 ) {
     val sc = rememberCoroutineScope()
@@ -1142,7 +1128,7 @@ private fun SlideReader(
     ) {
         HorizontalPager(pager, Modifier.fillMaxSize().zoomLayer(zoom).backdropSource(backdrop), userScrollEnabled = !zoom.on, reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
             if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true, onRatio = onRatio)
-            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, autoLeft, autoProgress, onNext = onNext, onBack = onBack) }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, autoLeft, autoProgress, autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
         }
         // atas: tombol kembali + judul & chapter, diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik
         Scrim(ui, true, 190.dp)
