@@ -64,9 +64,29 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -99,18 +119,76 @@ import kotlin.math.roundToInt
 
 private val Glass = Color(0xCC0B1018)
 
-/**
- * Kaca cair: isi tembus pandang bergradasi terang di sudut atas, tepi tipis yang menyala di kiri-atas dan redup di kanan-bawah,
- * serta kilau lembut di bagian atas. (Compose tidak punya blur latar sungguhan di semua versi Android, jadi ini pendekatan visual.)
- */
-private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0B1018), strength: Float = 1f): Modifier = this
-    .clip(shape)
-    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.20f * strength), tint.copy(alpha = 0.58f), tint.copy(alpha = 0.72f))))
+/** Sumber blur latar: gambar halaman direkam ke satu layer, lalu tiap panel kaca menggambar potongan layer itu yang diburamkan. */
+private class Backdrop(val layer: GraphicsLayer) { var origin by mutableStateOf(Offset.Zero) }
+private val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+private fun Modifier.backdropSource(b: Backdrop): Modifier = this
+    .onGloballyPositioned { b.origin = it.positionInWindow() }
     .drawWithContent {
-        drawContent()
-        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * strength), Color.Transparent), endY = size.height * 0.5f))
+        b.layer.record { this@drawWithContent.drawContent() }
+        drawLayer(b.layer)
     }
-    .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.28f))), shape)
+
+/**
+ * Kaca cair: latar halaman diburamkan sungguhan (Android 12+; di bawahnya diganti kaca gelap pekat), diberi warna tipis,
+ * kilau lembut di bagian atas, dan tepi yang menyala di kiri-atas / redup di kanan-bawah. Isi di belakang tidak tembus terbaca.
+ */
+@Composable
+private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint: Color = Color(0xFF0B1018), strength: Float = 1f): Modifier {
+    val bd = LocalBackdrop.current
+    val blurOn = bd != null && android.os.Build.VERSION.SDK_INT >= 31
+    val mine = rememberGraphicsLayer()
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    val fill = if (blurOn) 0.42f else 0.88f
+    return this
+        .clip(shape)
+        .onGloballyPositioned { pos = it.positionInWindow() }
+        .drawBehind {
+            if (blurOn && bd != null) {
+                mine.renderEffect = BlurEffect(30f, 30f, TileMode.Clamp)
+                mine.record { translate(bd.origin.x - pos.x, bd.origin.y - pos.y) { drawLayer(bd.layer) } }
+                drawLayer(mine)
+            }
+        }
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = fill * 0.8f), tint.copy(alpha = fill), tint.copy(alpha = (fill + 0.12f).coerceAtMost(1f)))))
+        .drawWithContent {
+            drawContent()
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f * strength), Color.Transparent), endY = size.height * 0.55f))
+        }
+        .border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.26f))), shape)
+}
+
+/** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
+@Composable
+private fun BoxScope.Scrim(visible: Boolean, top: Boolean, height: androidx.compose.ui.unit.Dp) {
+    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+        Box(Modifier.fillMaxWidth().height(height).background(if (top) ScrimTop else ScrimBottom))
+    }
+}
+
+/** Animasi memuat tanpa teks: tiga titik yang berdenyut bergantian. */
+@Composable
+private fun LoadingDots(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "dots")
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (i in 0..2) {
+            val a by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(520, delayMillis = i * 150), RepeatMode.Reverse), label = "d$i")
+            Box(Modifier.size(9.dp).graphicsLayer { scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a; alpha = a }.clip(CircleShape).background(Nn.Red))
+        }
+    }
+}
+
+/** Kerangka halaman saat gambar dimuat: kilau bergerak, tanpa angka atau huruf. */
+@Composable
+private fun PageSkeleton(modifier: Modifier) {
+    val t = rememberInfiniteTransition(label = "sk")
+    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300), RepeatMode.Restart), label = "x")
+    Box(modifier.background(Color(0xFF0B1018)).drawBehind {
+        val w = size.width
+        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color(0x1AFFFFFF), Color.Transparent), startX = x * w - w * 0.4f, endX = x * w + w * 0.4f))
+    }, contentAlignment = Alignment.Center) { LoadingDots() }
+}
 
 private val SpringIn = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.78f, androidx.compose.animation.core.Spring.StiffnessMediumLow)
 private val SpringOut = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(1f, androidx.compose.animation.core.Spring.StiffnessMedium)
@@ -160,7 +238,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var chSheet by remember { mutableStateOf(false) }
     // slide tidak tersedia untuk manhwa/manhua (strip panjang)
     val kindText = (d?.type.orEmpty() + " " + d?.tags.orEmpty().joinToString(" ")).lowercase()
-    val longStrip = "manhwa" in kindText || "manhua" in kindText
+    var stripSeen by remember(id) { mutableStateOf(false) }
+    val longStrip = "manhwa" in kindText || "manhua" in kindText || stripSeen
+    val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halaman panjang — dialihkan ke mode scroll.") } }
     val slide = mode == "slide" && !longStrip
     var slidePage by remember(chId) { mutableIntStateOf(1) }
     val listPage by remember(chId, total) { derivedStateOf { if (total == 0) 1 else (list.firstVisibleItemIndex + 1).coerceIn(1, total) } }
@@ -173,11 +253,11 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
     // layar penuh imersif (disembunyikan setelah transisi masuk selesai supaya halaman di belakang tidak melonjak)
     val act = ctx as? Activity
-    LaunchedEffect(act, full) {
+    LaunchedEffect(act, full, menu, chSheet) {
         if (act == null) return@LaunchedEffect
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (full) { delay(260); ctl.hide(WindowInsetsCompat.Type.systemBars()) } else ctl.show(WindowInsetsCompat.Type.systemBars())
+        if (full && !menu && !chSheet) { delay(if (menu) 0 else 260); ctl.hide(WindowInsetsCompat.Type.systemBars()) } else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
     DisposableEffect(act) {
         onDispose { act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }; KomikReader.flush() }
@@ -267,6 +347,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
     BackHandler { if (menu) menu = false else exit() }
 
+    val backdropLayer = rememberGraphicsLayer()
+    val backdrop = remember { Backdrop(backdropLayer) }
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05080D))) {
         val s = set
         when {
@@ -277,29 +360,30 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Nn.Red, strokeWidth = 2.5.dp, modifier = Modifier.size(30.dp))
-                    Text(if (label.isNotEmpty()) "Menyiapkan Chapter $label…" else "Menyiapkan halaman…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
+                    LoadingDots()
+                    Text("Memuat halaman", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
                 }
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
-                s, src, d?.title.orEmpty(), label, startPage = if (listPage > 1) listPage else KomikReader.readPos(src, id, chId), rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide,
+                s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = if (listPage > 1) listPage else KomikReader.readPos(src, id, chId), rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide,
                 autoLeft = autoLeft, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onPage = { slidePage = it }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
-                Modifier.fillMaxSize().nestedScroll(hideOnScroll).pointerInput(Unit) { detectTapGestures(onTap = { ui = !ui }) },
+                Modifier.fillMaxSize().backdropSource(backdrop).nestedScroll(hideOnScroll).pointerInput(Unit) { detectTapGestures(onTap = { ui = !ui }) },
                 state = list,
             ) {
-                itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1) }
+                itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
                 item(key = "$chId#end") { EndOfChapter(label, next?.ch, autoLeft, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
 
         // ---- bilah atas (gulir): gradien + pegas; diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik ----
+        Scrim(ui && !slide, true, 190.dp)
         AnimatedVisibility(
             ui && !slide, Modifier.align(Alignment.TopCenter),
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
-            Box(Modifier.fillMaxWidth().background(ScrimTop)) {
+            Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 38.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali") { exit() }
                     Row(
@@ -319,11 +403,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
 
         // ---- bilah bawah (gulir): gradien + pegas ----
+        Scrim(ui && set != null && !slide, false, 230.dp)
         AnimatedVisibility(
             ui && set != null && !slide, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
-            Box(Modifier.fillMaxWidth().background(ScrimBottom)) {
+            Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp),
@@ -366,6 +451,11 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 onAutoNext = { autoNext = it; prefs.edit().putInt("nk_read_an", it).apply() },
             )
         }
+        // saat menu terbuka bilah status HP ikut muncul: latarnya hitam transparan supaya ikon tetap terbaca
+        androidx.compose.animation.AnimatedVisibility(menu || chSheet, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(120))) {
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color(0x99000000)))
+        }
+    }
     }
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
 }
@@ -458,7 +548,7 @@ private fun GlassRound(icon: String, desc: String, enabled: Boolean = true, size
 
 /** Satu halaman: lebar penuh, tinggi mengikuti gambar; tempat kosong + putaran selama memuat, ketuk untuk mengulang bila gagal. */
 @Composable
-private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolean = false) {
+private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolean = false, onRatio: (Float) -> Unit = {}) {
     val ctx = LocalContext.current
     var attempt by remember(url) { mutableIntStateOf(0) }
     androidx.compose.runtime.key(attempt) {
@@ -468,7 +558,8 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
         }.crossfade(true).build()
         SubcomposeAsyncImage(
             req, contentDescription = "Halaman $n", modifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
-            loading = { Box((if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp)).background(Color(0xFF0B1018)), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nn.Mu, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) } },
+            onSuccess = { st -> val dr = st.result.drawable; if (dr.intrinsicWidth > 0) onRatio(dr.intrinsicHeight.toFloat() / dr.intrinsicWidth) },
+            loading = { PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp)) },
             error = {
                 Column(
                     (if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)).background(Color(0xFF0B1018)).clickable { attempt++ },
@@ -524,7 +615,7 @@ private fun SeekTrack(page: Int, total: Int, onSeek: (Int) -> Unit, modifier: Mo
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SlideReader(
-    s: KomikPageSet, src: String, title: String, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, autoLeft: Int,
+    s: KomikPageSet, src: String, title: String, backdrop: Backdrop, onRatio: (Float) -> Unit, label: String, startPage: Int, rtl: Boolean, ui: Boolean, onUi: (Boolean) -> Unit, autoHide: Boolean, autoLeft: Int,
     nextCh: String?, onNext: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onPage: (Int) -> Unit, onEnd: (Boolean) -> Unit,
 ) {
     val sc = rememberCoroutineScope()
@@ -546,16 +637,17 @@ private fun SlideReader(
             }
         },
     ) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
-            if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true)
+        HorizontalPager(pager, Modifier.fillMaxSize().backdropSource(backdrop), reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
+            if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true, onRatio = onRatio)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, autoLeft, onNext = onNext, onBack = onBack) }
         }
         // atas: tombol kembali + judul & chapter, diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik
+        Scrim(ui, true, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.TopCenter),
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { -it / 2 },
         ) {
-            Box(Modifier.fillMaxWidth().background(ScrimTop)) {
+            Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 38.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassRound("back", "Kembali ke info komik") { onBack() }
                     Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 7.dp)) {
@@ -565,11 +657,12 @@ private fun SlideReader(
                 }
             }
         }
+        Scrim(ui, false, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(tween(200)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(160)) + slideOutVertically(SpringOut) { it / 2 },
         ) {
-            Box(Modifier.fillMaxWidth().background(ScrimBottom)) {
+            Box(Modifier.fillMaxWidth()) {
                 SlideBar(shownPage, total, onBack, onSettings, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
             }
         }

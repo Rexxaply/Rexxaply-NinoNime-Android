@@ -346,7 +346,8 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     if (all.isEmpty()) { Hint("heart", "Koleksi masih kosong", "Ketuk ikon hati di halaman komik untuk menyimpannya di sini."); return }
 
     val sc = rememberCoroutineScope()
-    var filter by rememberSaveable { mutableStateOf(ALL) }
+    var filter by remember { mutableStateOf(KomikFavState.filter) }
+    androidx.compose.runtime.LaunchedEffect(filter) { KomikFavState.filter = filter }
     var sel by remember { mutableStateOf(setOf<String>()) }
     var moveDlg by remember { mutableStateOf(false) }
     var newShelf by remember { mutableStateOf("") }

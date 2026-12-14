@@ -82,8 +82,15 @@ private val CATS = listOf(Triple("manga", "Manga" to "Jepang", "🇯🇵"), Trip
 
 /** Pilihan Beranda yang bertahan selama aplikasi terbuka (sumber & urutan per sumber). */
 object KomikHomeState {
-    var src by mutableStateOf("komiku")
+    private val sp get() = com.ninonime.app.data.Supa.prefs()
+    private var _src by mutableStateOf(sp.getString("nk_home_src", "komiku") ?: "komiku")
+    /** Sumber terpilih; disimpan di HP supaya tidak kembali ke Komiku setelah aplikasi ditutup / dimatikan sistem. */
+    var src: String
+        get() = _src
+        set(v) { _src = v; sp.edit().putString("nk_home_src", v).apply() }
     val sort = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    fun sortFor(s: String): String? = sort[s] ?: sp.getString("nk_home_sort_$s", null)?.also { sort[s] = it }
+    fun setSort(s: String, k: String) { sort[s] = k; sp.edit().putString("nk_home_sort_$s", k).apply() }
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
@@ -92,7 +99,7 @@ object KomikHomeState {
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
     val src = KomikHomeState.src
-    val sort = KomikHomeState.sort[src]?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
+    val sort = KomikHomeState.sortFor(src)?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
     var sortSheet by remember { mutableStateOf(false) }
     // isi & posisi gulir disimpan di KomikCache: pindah tab lalu kembali tidak memuat ulang dan tidak melompat ke atas
     val st = KomikCache.homeList(src, sort)
@@ -159,7 +166,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit) {
                         KomikIconBtn("sort", "Urutkan") { sortSheet = true }
                         // sama dengan menu Urutkan di Favorit NinoNime: kartu tarik-turun, sorotan berpindah dengan pegas, centang emas
                         NnMenu(sortSheet, { sortSheet = false }) {
-                            for (k in SRC_SORTS[src].orEmpty()) NnMenuItem(SORT_NAME[k] ?: k, { KomikHomeState.sort[src] = k }, icon = "sort", selected = k == sort)
+                            for (k in SRC_SORTS[src].orEmpty()) NnMenuItem(SORT_NAME[k] ?: k, { KomikHomeState.setSort(src, k) }, icon = "sort", selected = k == sort)
                         }
                     }
                     KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }

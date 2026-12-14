@@ -50,16 +50,32 @@ private val SUBS = listOf("koleksi" to "Koleksi", "riwayat" to "Riwayat", "unduh
 private val AUTO = listOf("never" to "Jangan", "now" to "Langsung", "1d" to "1 hari", "7d" to "7 hari")
 
 /** Sub-tab Favorit yang aktif (dipakai juga oleh menu Unduhan/Riwayat baca di tab Lainnya). */
-object KomikFavState { var sub by mutableStateOf("koleksi"); var keep = false }
+object KomikFavState {
+    private val sp get() = com.ninonime.app.data.Supa.prefs()
+    private var _sub by mutableStateOf(sp.getString("nk_fav_sub", "koleksi") ?: "koleksi")
+    private var _filter by mutableStateOf(sp.getString("nk_fav_filter", "all") ?: "all")
+    var keep = false
+    /** Sub-tab & rak Koleksi disimpan di HP: tetap sama setelah aplikasi ditutup lalu dibuka lagi. */
+    var sub: String
+        get() = _sub
+        set(v) { _sub = v; sp.edit().putString("nk_fav_sub", v).apply() }
+    var filter: String
+        get() = _filter
+        set(v) { _filter = v; sp.edit().putString("nk_fav_filter", v).apply() }
+}
 
 /** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
 fun KomikFavorit(openComic: (String, String) -> Unit) {
     val sub = KomikFavState.sub
+    val ctxAct = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     // membuka komik lalu kembali → tetap di sub-tab yang sama (tidak ke Koleksi)
     val onOpen = { s: String, id: String -> KomikFavState.keep = true; openComic(s, id) }
     // keluar dari tab Favorit → kembali ke Koleksi (menu Unduhan/Riwayat di Lainnya mengatur sub-tab sebelum membuka tab ini)
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (KomikFavState.keep) KomikFavState.keep = false else KomikFavState.sub = "koleksi" } }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val act = ctxAct
+        onDispose { if (KomikFavState.keep) KomikFavState.keep = false else if (act?.isChangingConfigurations != true && act?.isFinishing != true) KomikFavState.sub = "koleksi" }
+    }
     // pencarian & posisi gulir diingat per sub-tab (tersinkron saat berpindah tab atau kembali dari komik)
     var qKol by rememberSaveable { mutableStateOf("") }
     var qRiw by rememberSaveable { mutableStateOf("") }
