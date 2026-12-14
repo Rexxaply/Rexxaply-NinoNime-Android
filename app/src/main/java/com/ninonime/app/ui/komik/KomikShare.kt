@@ -219,7 +219,7 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text("Pilih bagian · Halaman ${win.first}–${win.last}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("Tarik garis tepi untuk mengatur, geser untuk menggulir", color = Color(0xFF9EA3AF), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("Tarik tepi untuk ukuran, tahan kotak untuk geser", color = Color(0xFF9EA3AF), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val ts = tiles
@@ -243,39 +243,101 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
                     }
                     val slop = with(d) { 26.dp.toPx() }; val minSide = with(d) { 48.dp.toPx() }
                     val edgeZone = with(d) { 64.dp.toPx() }; val step = with(d) { 9.dp.toPx() }
+                    val padTopPx = with(d) { 8.dp.toPx() }
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    var isMovingBox by remember { mutableStateOf(false) }
+                    val rectNow by androidx.compose.runtime.rememberUpdatedState(rect)
+                    val onRectNow by androidx.compose.runtime.rememberUpdatedState<(Rect) -> Unit> { rect = it }
                     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.size(with(d) { dw.toDp() }, with(d) { dh.toDp() })
                                 .pointerInput(dw, dh, viewH) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
-                                        val r0 = rect; val pt = down.position
+                                        val r0 = rectNow; val pt = down.position
                                         val inY = pt.y > r0.top - slop && pt.y < r0.bottom + slop
                                         val inX = pt.x > r0.left - slop && pt.x < r0.right + slop
                                         val eL = inY && abs(pt.x - r0.left) < slop; val eR = !eL && inY && abs(pt.x - r0.right) < slop
                                         val eT = inX && abs(pt.y - r0.top) < slop; val eB = !eT && inX && abs(pt.y - r0.bottom) < slop
-                                        if (!(eL || eR || eT || eB)) return@awaitEachGesture   // bukan garis tepi → biarkan digulir
-                                        down.consume()
-                                        val gx = if (eL) pt.x - r0.left else if (eR) pt.x - r0.right else 0f
-                                        val gy = if (eT) pt.y - r0.top else if (eB) pt.y - r0.bottom else 0f
-                                        var pos = pt
-                                        while (true) {
-                                            val ev = withTimeoutOrNull(16L) { awaitPointerEvent() }
-                                            if (ev != null) {
-                                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!c.pressed) break
-                                                pos = c.position; c.consume()
+                                        if (eL || eR || eT || eB) {
+                                            down.consume()
+                                            val gx = if (eL) pt.x - r0.left else if (eR) pt.x - r0.right else 0f
+                                            val gy = if (eT) pt.y - r0.top else if (eB) pt.y - r0.bottom else 0f
+                                            var pos = pt
+                                            while (true) {
+                                                val ev = withTimeoutOrNull(16L) { awaitPointerEvent() }
+                                                if (ev != null) {
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!c.pressed) break
+                                                    pos = c.position; c.consume()
+                                                }
+                                                // garis atas/bawah didorong ke ujung layar → gulir otomatis, garis ikut jari
+                                                if (eT || eB) {
+                                                    val vy = pos.y + padTopPx - scroll.value
+                                                    val want = when { vy > viewH - edgeZone -> step; vy < edgeZone -> -step; else -> 0f }
+                                                    if (want != 0f) { val used = scroll.dispatchRawDelta(want); pos = Offset(pos.x, pos.y + used) }
+                                                }
+                                                val cur = rectNow
+                                                var l = cur.left; var t = cur.top; var r = cur.right; var b = cur.bottom
+                                                if (eL) l = pos.x - gx; if (eR) r = pos.x - gx; if (eT) t = pos.y - gy; if (eB) b = pos.y - gy
+                                                val (nl, nr) = ShareMath.clampSpan(l, r, dw, minSide); val (nt, nb) = ShareMath.clampSpan(t, b, dh, minSide)
+                                                onRectNow(Rect(nl, nt, nr, nb))
                                             }
-                                            // garis atas/bawah didorong ke ujung layar → gulir otomatis, garis ikut jari
-                                            if (eT || eB) {
-                                                val vy = pos.y + with(d) { 8.dp.toPx() } - scroll.value
+                                            return@awaitEachGesture
+                                        }
+                                        // tahan di dalam kotak (di luar pegangan tepi) → pindahkan posisi kotak; geser langsung = gulir biasa
+                                        val insideBox = pt.x > r0.left && pt.x < r0.right && pt.y > r0.top && pt.y < r0.bottom
+                                        if (!insideBox) return@awaitEachGesture
+                                        val touchSlop = viewConfiguration.touchSlop
+                                        var lastPos = pt
+                                        var held = false
+                                        try {
+                                            withTimeout(280L) {
+                                                while (true) {
+                                                    val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
+                                                    if (ev.changes.count { it.pressed } != 1) break
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!c.pressed || c.isConsumed) break
+                                                    if ((c.position - pt).getDistance() > touchSlop) break
+                                                    lastPos = c.position
+                                                    val fin = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                                                    if (fin.changes.any { it.isConsumed }) break
+                                                }
+                                            }
+                                        } catch (e: androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException) {
+                                            held = true
+                                        }
+                                        if (!held) return@awaitEachGesture
+                                        isMovingBox = true
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        try {
+                                            while (true) {
+                                                val ev = withTimeoutOrNull(16L) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main) }
+                                                var dy = 0f
+                                                if (ev != null) {
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!c.pressed) break
+                                                    dy = c.position.y - lastPos.y
+                                                    lastPos = c.position
+                                                    c.consume()
+                                                }
+                                                val vy = lastPos.y + padTopPx - scroll.value
                                                 val want = when { vy > viewH - edgeZone -> step; vy < edgeZone -> -step; else -> 0f }
-                                                if (want != 0f) { val used = scroll.dispatchRawDelta(want); pos = Offset(pos.x, pos.y + used) }
+                                                if (want != 0f) {
+                                                    val used = scroll.dispatchRawDelta(want)
+                                                    if (used != 0f) {
+                                                        lastPos = Offset(lastPos.x, lastPos.y + used)
+                                                        dy += used
+                                                    }
+                                                }
+                                                if (dy != 0f) {
+                                                    val cur = rectNow
+                                                    val (nt, nb) = ShareMath.moveSpan(cur.top, cur.bottom, dy, dh)
+                                                    onRectNow(Rect(cur.left, nt, cur.right, nb))
+                                                }
                                             }
-                                            var l = rect.left; var t = rect.top; var r = rect.right; var b = rect.bottom
-                                            if (eL) l = pos.x - gx; if (eR) r = pos.x - gx; if (eT) t = pos.y - gy; if (eB) b = pos.y - gy
-                                            val (nl, nr) = ShareMath.clampSpan(l, r, dw, minSide); val (nt, nb) = ShareMath.clampSpan(t, b, dh, minSide)
-                                            rect = Rect(nl, nt, nr, nb)
+                                        } finally {
+                                            isMovingBox = false
                                         }
                                     }
                                 },
@@ -289,7 +351,11 @@ private fun SharePicker(pages: List<String>, ref: String, page: Int, onCancel: (
                                 drawRect(dim, Offset(0f, r.bottom), Size(size.width, size.height - r.bottom))
                                 drawRect(dim, Offset(0f, r.top), Size(r.left, r.height))
                                 drawRect(dim, Offset(r.right, r.top), Size(size.width - r.right, r.height))
-                                drawRect(Color.White, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
+                                if (isMovingBox) {
+                                    drawRect(Color(0x22FFFFFF), r.topLeft, r.size)
+                                    drawRect(Color(0x55FFFFFF), r.topLeft, r.size, style = Stroke(8.dp.toPx()))
+                                }
+                                drawRect(Color.White, r.topLeft, r.size, style = Stroke((if (isMovingBox) 3.dp else 2.dp).toPx()))
                                 // pegangan putih bulat seperti Ninokuu PWA
                                 val lw = 40.dp.toPx(); val th = 6.dp.toPx(); val cr = CornerRadius(th / 2)
                                 drawRoundRect(Color.White, Offset(r.center.x - lw / 2, r.top - th / 2), Size(lw, th), cr)

@@ -395,11 +395,13 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
             if (f == null) 0f else ZoomMath.scrubProgress(f.index, (-f.offset / f.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f), li.totalItemsCount)
         }
     }
-    val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 4.dp, tween(150), label = "fsW")
-    val color by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x99FFFFFF), tween(150), label = "fsC")
+    val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 5.dp, tween(150), label = "fsW")
+    val color by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0xD9FFFFFF), tween(150), label = "fsC")
+    val borderColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0x59FFFFFF) else Color(0xFF0B1018).copy(alpha = 0.55f), tween(150), label = "fsB")
     val alpha by androidx.compose.animation.core.animateFloatAsState(if (visible || dragging) 1f else 0f, tween(if (visible || dragging) 150 else 320), label = "fsA")
     val slideX by androidx.compose.animation.core.animateDpAsState(if (visible || dragging) 0.dp else 8.dp, tween(260), label = "fsX")
-    val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 0.dp, tween(150), label = "fsG")
+    val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 2.dp, tween(150), label = "fsG")
+    val glowColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x80000000), tween(150), label = "fsGC")
     fun seek(y: Float) {
         val (i, f) = ZoomMath.scrubTarget(ZoomMath.scrubRatio(y, trackPx, thumbPx), list.layoutInfo.totalItemsCount)
         val size = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 0
@@ -429,8 +431,8 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
             Box(
                 Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(slideX.roundToPx(), y()) }
                     .graphicsLayer { this.alpha = alpha }
-                    .shadow(glow, CircleShape, clip = false, ambientColor = Color(0xFFE0242B), spotColor = Color(0xFFE0242B))
-                    .width(width).height(56.dp).background(color, CircleShape),
+                    .shadow(glow, CircleShape, clip = false, ambientColor = glowColor, spotColor = glowColor)
+                    .width(width).height(56.dp).background(color, CircleShape).border(1.dp, borderColor, CircleShape),
             )
             AnimatedVisibility(
                 dragging, Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(-44.dp.roundToPx(), y() + 14.dp.roundToPx()) },

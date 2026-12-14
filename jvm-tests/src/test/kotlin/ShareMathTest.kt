@@ -29,4 +29,13 @@ class ShareMathTest {
         assertEquals(0f to 20f, ShareMath.clampSpan(-5f, 3f, 100f, 20f))        // minimal 20
         assertEquals(80f to 100f, ShareMath.clampSpan(95f, 130f, 100f, 20f))    // dijepit di kanan, tetap minimal 20
     }
+
+    @Test fun moveSpanKeepsHeight() {
+        assertEquals(150f to 350f, ShareMath.moveSpan(100f, 300f, 50f, 1000f))
+        assertEquals(60f to 260f, ShareMath.moveSpan(100f, 300f, -40f, 1000f))
+        assertEquals(0f to 200f, ShareMath.moveSpan(100f, 300f, -250f, 1000f))      // mentok atas, tinggi tetap 200
+        assertEquals(800f to 1000f, ShareMath.moveSpan(700f, 900f, 300f, 1000f))    // mentok bawah, tinggi tetap 200
+        assertEquals(0f to 1000f, ShareMath.moveSpan(0f, 1000f, 50f, 1000f))        // penuh tidak bergeser
+        assertEquals(0f to 0f, ShareMath.moveSpan(10f, 50f, 20f, 0f))
+    }
 }

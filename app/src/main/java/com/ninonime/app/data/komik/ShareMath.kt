@@ -33,4 +33,12 @@ object ShareMath {
         if (e - s < min) { if (s + min <= max) e = s + min else { e = max; s = max - min } }
         return s to e
     }
+
+    /** Pindahkan rentang [start]..[end] sejauh [delta] di dalam 0..[max] dengan mempertahankan ukurannya tetap utuh. */
+    fun moveSpan(start: Float, end: Float, delta: Float, max: Float): Pair<Float, Float> {
+        val m = max.coerceAtLeast(0f)
+        val span = (end - start).coerceIn(0f, m)
+        val s = (start + delta).coerceIn(0f, (m - span).coerceAtLeast(0f))
+        return s to (s + span)
+    }
 }
