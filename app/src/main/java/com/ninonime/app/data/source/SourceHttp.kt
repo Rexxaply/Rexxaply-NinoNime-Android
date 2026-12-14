@@ -142,6 +142,43 @@ object SourceHttp {
         return textCapped()
     }
 
+    /** Hasil uji koneksi satu domain: URL tujuan akhir, kode HTTP, dan potongan awal isi HTML. */
+    data class ProbeResponse(val finalUrl: String, val code: Int, val body: String)
+
+    /**
+     * GET terkontrol mengikuti maksimal [maxRedirects] hop redirect untuk uji domain panel developer.
+     * Membaca maksimal 128 KB isi teks agar cepat dan aman dari respons besar.
+     */
+    suspend fun probe(url: String, maxRedirects: Int = 5): ProbeResponse {
+        var cur = url
+        var hops = 0
+        while (true) {
+            val req = Request.Builder().url(cur).header("User-Agent", UA).build()
+            val step = await(noRedirect.newCall(req)) { r ->
+                if (r.code in setOf(301, 302, 303, 307, 308)) {
+                    val loc = r.header("Location")?.trim().orEmpty()
+                    if (loc.isNotEmpty()) {
+                        val next = cur.toHttpUrl().resolve(loc)?.toString() ?: loc
+                        Triple(next, r.code, null as String?)
+                    } else Triple(cur, r.code, "")
+                } else {
+                    val snippet = r.body?.let { b ->
+                        val src = b.source()
+                        src.request(131_072L)
+                        val take = minOf(src.buffer.size, 131_072L)
+                        val cs = b.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                        src.buffer.clone().readString(take, cs).removePrefix("\uFEFF")
+                    }.orEmpty()
+                    Triple(cur, r.code, snippet)
+                }
+            }
+            if (step.third != null) return ProbeResponse(step.first, step.second, step.third!!)
+            hops++
+            if (hops > maxRedirects) throw IOException("Terlalu banyak redirect (>$maxRedirects)")
+            cur = step.first
+        }
+    }
+
     /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. Bisa dibatalkan (lihat [await]). */
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url).header("User-Agent", UA)
