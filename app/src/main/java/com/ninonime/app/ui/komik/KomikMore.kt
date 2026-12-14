@@ -66,6 +66,7 @@ fun KomikMore(onAdmin: () -> Unit, onKeypass: () -> Unit) {
     val scroll = rememberScrollState()
     when {
         page == null -> MoreHome(onAdmin, scroll)
+        page == "k-about" -> AkunPage("about", onKeypass)
         page.startsWith("k-") -> KomikSubPage(page) { AkunStore.page = null }
         else -> AkunPage(page, onKeypass)
     }
@@ -133,7 +134,10 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Divider()
             MoreRow("sparkle", "Yang baru di versi ini", "Fitur baru & panduan bergambar") { NnToast.show("Catatan versi Mode Baca hadir saat dirilis.") }
             Divider()
-            MoreRow("info", "Tentang aplikasi", "Versi ${BuildConfig.VERSION_NAME} · cek pembaruan") { AkunStore.page = "k-about" }
+            MoreRow(
+                "info", "Tentang aplikasi",
+                com.ninonime.app.data.Updater.latest?.let { "Pembaruan ${it.version} tersedia · kamu memakai ${BuildConfig.VERSION_NAME}" } ?: "Versi ${BuildConfig.VERSION_NAME} · cek pembaruan",
+            ) { AkunStore.page = "about" }
             Divider()
             MoreRow("shield", "Kebijakan privasi", "") { AkunStore.page = "k-privacy" }
             Divider()

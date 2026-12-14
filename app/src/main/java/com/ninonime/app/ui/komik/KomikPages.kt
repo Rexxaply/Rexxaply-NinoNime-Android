@@ -1,6 +1,5 @@
 package com.ninonime.app.ui.komik
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,20 +26,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.BuildConfig
-import com.ninonime.app.R
-import com.ninonime.app.data.Account
+import com.ninonime.app.data.Exp
+import com.ninonime.app.data.ExpLogRow
+import com.ninonime.app.data.ReadLogRow
+import com.ninonime.app.data.RecapSync
 import com.ninonime.app.data.Supa
-import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikApi
-import com.ninonime.app.data.komik.KomikTime
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.screens.AkunStore
 import com.ninonime.app.ui.screens.PageFrameFixed
@@ -54,10 +50,11 @@ import com.ninonime.app.ui.screens.shareImage
 import com.ninonime.app.ui.screens.storyBitmap
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.ninonime.app.ui.theme.Nn
 import java.time.LocalDate
-import java.time.ZoneId
 
 /** Halaman turunan "Lainnya" Mode Baca (AkunStore.page = "k-…"). */
 @Composable
@@ -65,7 +62,7 @@ fun KomikSubPage(page: String, onBack: () -> Unit) {
     when (page) {
         "k-settings" -> PageFrameFixed("Pengaturan", onBack) { SettingsPage() }
         "k-recap" -> RecapPage(onBack)
-        "k-about" -> PageFrameFixed("Tentang aplikasi", onBack) { AboutPage() }
+        "k-about" -> PageFrameFixed("Tentang aplikasi", onBack) { com.ninonime.app.ui.screens.AboutPage() }
         "k-privacy" -> PageFrameFixed(KomikDocs.privacy.title, onBack) { DocPage(KomikDocs.privacy) }
         "k-terms" -> PageFrameFixed(KomikDocs.terms.title, onBack) { DocPage(KomikDocs.terms) }
         "k-backup" -> PageFrameFixed("Backup data offline", onBack) { FilePage("Simpan koleksi, riwayat baca, dan pengaturan Ninokuu ke satu file .json di HP.", "Buat file backup") }
@@ -166,18 +163,36 @@ private fun RecapPage(onBack: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var period by remember { mutableStateOf("week") }
     var logs by remember { mutableStateOf<List<KomikApi.ReadLog>?>(null) }
+    var expLogs by remember { mutableStateOf<List<ExpLogRow>>(emptyList()) }
+    var watchDates by remember { mutableStateOf<Set<LocalDate>>(emptySet()) }
     var meta by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val wib = ZoneId.of("Asia/Jakarta")
+    val wib = RecapSync.WIB
     LaunchedEffect(tick) {
         err = null
         try {
-            logs = KomikApi.readLog(LocalDate.now(wib).minusDays(35).toString())
-            meta = runCatching { KomikApi.historyMeta() }.getOrDefault(emptyMap())
-        } catch (e: Exception) { err = "Rekap belum bisa dimuat." }
+            val today = LocalDate.now(wib)
+            val earliest = RecapSync.earliestStart(today, "week", "month")
+            val sinceIso = RecapSync.sinceIso(earliest)
+            coroutineScope {
+                val readJob = async { KomikApi.readLog(sinceIso) }
+                val metaJob = async { runCatching { KomikApi.historyMeta() }.getOrDefault(emptyMap()) }
+                val expJob = async { runCatching { Exp.expLogsSince(earliest).rows }.getOrDefault(emptyList()) }
+                val watchJob = async { runCatching { Exp.watchDatesSince(earliest) }.getOrDefault(emptySet()) }
+                if (Exp.daily == null) launch { runCatching { Exp.refresh() } }
+                val rLogs = readJob.await()
+                val rMeta = metaJob.await()
+                val rExp = expJob.await()
+                val rWatch = watchJob.await()
+                meta = rMeta
+                expLogs = rExp
+                watchDates = rWatch
+                logs = rLogs
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = "Rekap belum bisa dimuat." }
     }
     PageFrameFixed("Rekap bacaan", onBack, trailing = {
         Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { logs = null; tick++ }, contentAlignment = Alignment.Center) {
@@ -192,15 +207,14 @@ private fun RecapPage(onBack: () -> Unit) {
             l == null -> KomikLoading()
             else -> {
                 val today = LocalDate.now(wib)
-                val from = if (period == "month") today.withDayOfMonth(1) else today.minusDays((today.dayOfWeek.value - 1).toLong())
-                val inRange = l.mapNotNull { r -> KomikTime.epochMs(r.at)?.let { java.time.Instant.ofEpochMilli(it).atZone(wib).toLocalDate() to r } }.filter { !it.first.isBefore(from) }
-                val slots = if (period == "month") today.lengthOfMonth() else 7
-                val perDay = (0 until slots).map { i -> val d = from.plusDays(i.toLong()); inRange.count { it.first == d } }
-                val keys = inRange.map { it.second.src + "|" + it.second.id }
-                val top = keys.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3).map { (k, n) ->
-                    val m = meta[k]; Triple(m?.first.orEmpty(), m?.second.orEmpty(), n)
+                val readRows = remember(l) { l.map { ReadLogRow(it.src, it.id, it.at) } }
+                val readDates = remember(l) { l.mapNotNull { RecapSync.wibDateOf(it.at) }.toSet() }
+                val reading = remember(period, today, readRows) { RecapSync.summarizeReading(period, today, readRows) }
+                val shared = remember(period, today, expLogs, readDates, watchDates) { RecapSync.summarizeActivity(period, today, expLogs, readDates + watchDates) }
+                val top = remember(reading, meta) {
+                    reading.top.map { (k, n) -> val m = meta[k]; Triple(m?.first.orEmpty(), m?.second.orEmpty(), n) }
                 }
-                val data = KomikRecap(period, inRange.size, keys.toSet().size, perDay.count { it > 0 }, if (period == "month") today.dayOfMonth else today.dayOfWeek.value, (Account.profile?.exp ?: 0L).toInt(), perDay, top)
+                val data = KomikRecap(period, reading.chapters, reading.series, shared.activeDays, shared.elapsedDays, shared.exp, reading.perDay, top)
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { KomikRecapCard(data) }
                     fun run(action: suspend (android.graphics.Bitmap) -> Unit) {
@@ -246,38 +260,8 @@ private fun Small(v: String, k: String) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Tentang, dokumen, berkas
+// Dokumen, berkas
 // ---------------------------------------------------------------------------------------------------------------------
-
-@Composable
-private fun AboutPage() {
-    val card = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(card).background(Nn.S1).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(R.drawable.nk_wordmark), "Ninokuu", modifier = Modifier.height(44.dp))
-        Text("Baca manga, manhwa, dan manhua dari banyak sumber dalam satu aplikasi.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Versi ${BuildConfig.VERSION_NAME}"); Pill("Android")
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(card).background(Nn.S1)) {
-        MoreRow("refresh", "Cek pembaruan", "Kamu memakai ${BuildConfig.VERSION_NAME} · ketuk untuk memeriksa") { AkunStore.page = "about" }
-        Divider()
-        MoreRow("layers", "Sumber yang didukung", KOMIK_SOURCES.joinToString(", ") { it.name }) {}
-        Divider()
-        MoreRow("cloud", "Sinkronisasi", "Supabase · koleksi, riwayat, pengaturan (satu akun dengan NinoNime)") {}
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(card).background(Nn.S1).padding(16.dp)) {
-        Text("Penting diketahui", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Ninokuu tidak menyimpan atau mengunggah komik. Aplikasi hanya menampilkan konten dari situs sumber pihak ketiga. Hak cipta tetap milik penulis dan penerbitnya. Dukung karya favoritmu lewat rilis resminya bila tersedia.",
-            color = Nn.Mu, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp),
-        )
-    }
-    Text("Dibuat dengan ♥ oleh Rexxaply\n© 2026 Ninokuu", color = Nn.Mu, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
-}
-
-@Composable
-private fun Pill(t: String) { Text(t, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).padding(horizontal = 12.dp, vertical = 5.dp)) }
 
 @Composable
 private fun DocPage(d: KomikDocs.Doc) {

@@ -248,6 +248,29 @@ private fun Summary() {
         WayDiv()
         Way("heart", Color(0xFFFF6B9A), "Like episode", "+3 EXP", "Sekali per episode",
             (t?.like ?: 0) / (t?.likeCap ?: 30).toFloat(), "${t?.like ?: 0}/${t?.likeCap ?: 30} hari ini")
+        WayDiv()
+        Text(
+            "BACAAN · NINOKUU",
+            style = MaterialTheme.typography.labelSmall,
+            color = Nn.Mu,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp),
+        )
+        val readNow = t?.read ?: 0; val readCap = t?.readCap ?: 100
+        Way("book", Color(0xFF6FC3F2), "Baca chapter sampai habis", "+5 EXP", "Sekali per chapter",
+            readNow / readCap.toFloat(), "$readNow/$readCap hari ini", done = readNow >= readCap)
+        WayDiv()
+        val likeComicNow = t?.likeComic ?: 0; val likeComicCap = t?.likeComicCap ?: 20
+        Way("heart", Color(0xFFFF6B9A), "Like seri komik", "+5 EXP", "Sekali per komik",
+            likeComicNow / likeComicCap.toFloat(), "$likeComicNow/$likeComicCap hari ini", done = likeComicNow >= likeComicCap)
+        WayDiv()
+        val likeChNow = t?.likeChapter ?: 0; val likeChCap = t?.likeChapterCap ?: 30
+        Way("heart", Color(0xFFFF8A65), "Like chapter", "+3 EXP", "Sekali per chapter",
+            likeChNow / likeChCap.toFloat(), "$likeChNow/$likeChCap hari ini", done = likeChNow >= likeChCap)
+        WayDiv()
+        val libNow = t?.library ?: 0; val libCap = t?.libraryCap ?: 20
+        Way("tag", Nn.Gold, "Simpan komik ke koleksi", "+3 EXP", "Sekali per komik",
+            libNow / libCap.toFloat(), "$libNow/$libCap hari ini", done = libNow >= libCap)
     }
     Text(
         "EXP & level satu akun dengan Ninokuu: membaca manga di Ninokuu juga menambah EXP di sini. Progres harian dihitung sejak 00.00 WIB; " +

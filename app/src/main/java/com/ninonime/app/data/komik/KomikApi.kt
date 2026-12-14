@@ -174,9 +174,18 @@ object KomikApi {
 
     /** Waktu baca chapter (read_log Ninokuu; hanya baca) sejak [sinceIso], untuk Rekap bacaan. */
     data class ReadLog(val src: String, val id: String, val at: String)
-    suspend fun readLog(sinceIso: String): List<ReadLog> {
-        val a = Supa.rest("read_log?select=source,comic_id,read_at&read_at=gte.$sinceIso&order=read_at.desc&limit=3000") as? JsonArray ?: return emptyList()
-        return a.mapNotNull { e -> (e as? JsonObject)?.let { ReadLog(it["source"].str(), it["comic_id"].str(), it["read_at"].str()) } }
+    suspend fun readLog(sinceIso: String, maxPages: Int = 5): List<ReadLog> {
+        val out = ArrayList<ReadLog>()
+        val pageSize = 1000
+        for (page in 0 until maxPages) {
+            val off = page * pageSize
+            val a = Supa.rest("read_log?select=source,comic_id,read_at&read_at=gte.$sinceIso&order=read_at.desc&limit=$pageSize&offset=$off") as? JsonArray ?: break
+            for (e in a) {
+                (e as? JsonObject)?.let { out.add(ReadLog(it["source"].str(), it["comic_id"].str(), it["read_at"].str())) }
+            }
+            if (a.size < pageSize) break
+        }
+        return out
     }
 
     /** Judul + sampul tiap komik di riwayat ("source|comic_id" -> judul to sampul), untuk daftar "paling sering dibaca" di rekap. */

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -222,11 +223,16 @@ private fun PassPage(onDone: () -> Unit) {
 // Tentang, privasi, ketentuan
 // ---------------------------------------------------------------------------------------------------
 @Composable
-private fun AboutPage() {
+internal fun AboutPage() {
+    val komikSources = com.ninonime.app.data.komik.KOMIK_SOURCES.filter { it.ready }.joinToString(", ") { it.name }
     Card(Modifier.padding(top = 4.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.foundation.Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(48.dp))
-            Text("Jadwal tayang dan info anime, satu akun dengan Ninokuu Manga.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                androidx.compose.foundation.Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(38.dp))
+                Box(Modifier.width(1.dp).height(26.dp).background(Nn.Line))
+                androidx.compose.foundation.Image(painterResource(R.drawable.nk_wordmark), "Ninokuu", Modifier.height(30.dp))
+            }
+            Text("Nonton anime, donghua, drama, dan film, serta baca manga, manhwa, dan manhua dalam satu aplikasi.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in listOf("Versi ${BuildConfig.VERSION_NAME}", "Android")) Text(
                     t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
@@ -239,16 +245,18 @@ private fun AboutPage() {
     UpdateBlock()
     Spacer(Modifier.height(12.dp))
     Group {
-        InfoRow("tv", "Data anime", "MyAnimeList lewat Jikan · jam tayang dalam WIB")
+        InfoRow("layers", "Sumber Ninokuu", komikSources)
         Divider()
-        InfoRow("cloud", "Akun", "Supabase · satu akun dengan Ninokuu")
+        InfoRow("tv", "NinoNime", "Menonton anime, donghua, drama, dan film, lengkap dengan info & jadwal tayang dalam WIB")
+        Divider()
+        InfoRow("cloud", "Sinkronisasi", "Supabase · koleksi, riwayat, pengaturan, dan progres akun")
     }
     Spacer(Modifier.height(12.dp))
     Card {
         Text("Penting diketahui", style = MaterialTheme.typography.titleSmall)
-        Text("NinoNime tidak menyimpan atau mengunggah video. Tombol tonton hanya membuka layanan resmi. Hak cipta tiap karya milik pemiliknya.", style = MaterialTheme.typography.bodySmall)
+        Text("NinoNime & Ninokuu tidak menyimpan atau mengunggah video maupun komik. Aplikasi hanya menampilkan informasi dan konten dari layanan pihak ketiga. Hak cipta tiap karya tetap milik kreator, penulis, studio, dan penerbit resminya. Dukung karya favoritmu lewat rilis resmi bila tersedia.", style = MaterialTheme.typography.bodySmall)
     }
-    Text("Dibuat dengan ♥ oleh Rexxaply\n© 2026 NinoNime", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+    Text("Dibuat dengan ♡ oleh Rexxa\n© 2026 NinoNime & Ninokuu", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
 }
 
 /** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol ke halaman unduhan). */
@@ -274,7 +282,7 @@ private fun UpdateBlock() {
         Spacer(Modifier.height(12.dp))
     }
     Group {
-        InfoRow("refresh", if (busy) "Memeriksa…" else "Periksa pembaruan", "Versi ${BuildConfig.VERSION_NAME}") {
+        InfoRow("refresh", if (busy) "Memeriksa…" else "Cek pembaruan", "Kamu memakai ${BuildConfig.VERSION_NAME} · ketuk untuk memeriksa") {
             if (!busy) { busy = true; scope.launch { val m = Updater.check(manual = true); busy = false; if (m != null) com.ninonime.app.ui.common.NnToast.show(m) } }
         }
     }
