@@ -413,49 +413,59 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
     Box(
         Modifier.align(Alignment.CenterEnd).fillMaxHeight()
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-            .padding(top = 72.dp, bottom = 80.dp, end = 4.dp).width(32.dp)
-            .onSizeChanged { trackPx = it.height.toFloat() }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume(); dragging = true
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                    seek(down.position.y)
-                    do {
-                        val ev = awaitPointerEvent()
-                        ev.changes.forEach { if (it.positionChanged()) seek(it.position.y); it.consume() }
-                    } while (ev.changes.any { it.pressed })
-                    dragging = false
-                }
-            },
+            .padding(top = 72.dp, bottom = 80.dp, end = 4.dp)
+            .onSizeChanged { trackPx = it.height.toFloat() },
     ) {
         if (alpha > 0.01f) {
-            val y = { (progress * (trackPx - thumbPx)).coerceAtLeast(0f).toInt() }
-            Box(
-                Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(slideX.roundToPx(), y()) }
-                    .graphicsLayer { this.alpha = alpha }
-                    .shadow(glow, CircleShape, clip = false, ambientColor = glowColor, spotColor = glowColor)
-                    .width(width).height(56.dp).background(color, CircleShape).border(0.5.dp, borderColor, CircleShape),
-            )
-            AnimatedVisibility(
-                dragging,
+            Row(
                 Modifier.align(Alignment.TopEnd)
-                    .wrapContentWidth(Alignment.End, unbounded = true)
-                    .offset { androidx.compose.ui.unit.IntOffset(-20.dp.roundToPx(), y() + 14.dp.roundToPx()) },
-                enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(140), initialScale = 0.85f, transformOrigin = TransformOrigin(1f, 0.5f)),
-                exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(tween(100), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0.5f)),
+                    .offset { androidx.compose.ui.unit.IntOffset(slideX.roundToPx(), (progress * (trackPx - thumbPx)).coerceAtLeast(0f).toInt()) }
+                    .height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Hal $page / $total", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF22C2F36)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
+                AnimatedVisibility(
+                    dragging,
+                    enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(140), initialScale = 0.85f, transformOrigin = TransformOrigin(1f, 0.5f)),
+                    exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(tween(100), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0.5f)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Hal $page / $total", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF22C2F36)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+                    }
+                }
+                Box(
+                    Modifier.graphicsLayer { this.alpha = alpha }
+                        .shadow(glow, CircleShape, clip = false, ambientColor = glowColor, spotColor = glowColor)
+                        .width(width).height(56.dp).background(color, CircleShape).border(0.5.dp, borderColor, CircleShape),
+                )
             }
         }
+        Box(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(32.dp)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume(); dragging = true
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        seek(down.position.y)
+                        do {
+                            val ev = awaitPointerEvent()
+                            ev.changes.forEach { if (it.positionChanged()) seek(it.position.y); it.consume() }
+                        } while (ev.changes.any { it.pressed })
+                        dragging = false
+                    }
+                },
+        )
     }
 }
 
 /** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
 @Composable
 private fun BoxScope.Scrim(visible: Boolean, top: Boolean, height: androidx.compose.ui.unit.Dp) {
-    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(130)), exit = fadeOut(tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))) {
+    AnimatedVisibility(visible, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter), enter = fadeIn(tween(130)), exit = fadeOut(tween(300, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing))) {
         Box(Modifier.fillMaxWidth().height(height).background(if (top) ScrimTop else ScrimBottom))
     }
 }
@@ -566,8 +576,8 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         if (act == null) return@LaunchedEffect
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        // bilah status & navigasi HP muncul/hilang bersama bilah pembaca (seperti Ninokuu PWA)
-        if (full && !ui && !menu && !chSheet) { kotlinx.coroutines.delay(260); ctl.hide(WindowInsetsCompat.Type.systemBars()) } else ctl.show(WindowInsetsCompat.Type.systemBars())   // tunda sedikit: bilah HP ikut menghilang halus bersama panel
+        // bilah status & navigasi HP disembunyikan lebih dulu saat kontrol ditutup agar tidak tertinggal di atas halaman
+        if (full && !ui && !menu && !chSheet) ctl.hide(WindowInsetsCompat.Type.systemBars()) else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
     DisposableEffect(act) {
         onDispose { act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }; KomikReader.flush() }
@@ -645,15 +655,36 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             autoProg.snapTo(0f)
         }
     }
-    // gulir otomatis (mode gulir)
+    // gulir otomatis (mode gulir): jeda saat disentuh/digulir manual atau panel terbuka, lalu otomatis jalan lagi (tidak mematikan saklar)
+    var readerTouching by remember { mutableStateOf(false) }
+    val autoScrollPaused by androidx.compose.runtime.rememberUpdatedState(
+        readerTouching || menu || chSheet || shareFor != null || zoom.on
+    )
     LaunchedEffect(set, slide, autoScroll) {
         if (set == null || slide || autoScroll <= 0) return@LaunchedEffect
         val perSec = listOf(0f, 60f, 130f, 240f)[autoScroll.coerceIn(0, 3)] * ctx.resources.displayMetrics.density
         var last = androidx.compose.runtime.withFrameNanos { it }
+        var wasPaused = false
         while (true) {
+            if (autoScrollPaused || list.isScrollInProgress) {
+                wasPaused = true
+                kotlinx.coroutines.delay(50)
+                last = androidx.compose.runtime.withFrameNanos { it }
+                continue
+            }
+            if (wasPaused) {
+                wasPaused = false
+                kotlinx.coroutines.delay(400)
+                if (autoScrollPaused || list.isScrollInProgress) {
+                    wasPaused = true
+                    continue
+                }
+                last = androidx.compose.runtime.withFrameNanos { it }
+            }
             val now = androidx.compose.runtime.withFrameNanos { it }
-            val dist = perSec * (now - last) / 1_000_000_000f; last = now
-            if (!list.isScrollInProgress || true) list.scrollBy(dist)
+            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            last = now
+            if (dt > 0f && list.canScrollForward) list.scrollBy(perSec * dt)
         }
     }
     // gulir ≈ 70 px → bilah hilang sendiri (bila "Sembunyikan menu otomatis" aktif)
@@ -704,7 +735,16 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
-                Modifier.fillMaxSize().zoomable(zoom)
+                Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                readerTouching = ev.changes.any { it.pressed }
+                            }
+                        }
+                    }
+                    .zoomable(zoom)
                     .pointerInput(Unit) { detectQuickTaps(onTap = { if (!zoom.on) ui = !ui }, onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { onLongShareScroll() }) }
                     .zoomLayer(zoom).backdropSource(backdrop).nestedScroll(hideOnScroll),
                 state = list,
@@ -720,7 +760,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && !slide, true, 190.dp)
         AnimatedVisibility(
             ui && !slide, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -747,12 +787,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         Scrim(ui && set != null && !slide, false, 230.dp)
         AnimatedVisibility(
             ui && set != null && !slide, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp),
+                        Modifier.fillMaxWidth()
+                            .liquidGlass(RoundedCornerShape(22.dp), Color(0xFF0B1018), alpha = 0.82f)
+                            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(22.dp))
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Text("$page / $total", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
@@ -1140,7 +1183,7 @@ private fun SlideReader(
         Scrim(ui, true, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1160,7 +1203,7 @@ private fun SlideReader(
         Scrim(ui, false, 190.dp)
         AnimatedVisibility(
             ui, Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
+            enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
                 SlideBar(shownPage, total, onFirst = { go(if (rtl) total else 0) }, onLeft = { go(cur + leftStep) }, onRight = { go(cur - leftStep) }, onLast = { go(if (rtl) 0 else total) })
