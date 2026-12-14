@@ -25,13 +25,7 @@ object KomikReader {
     suspend fun pages(src: String, chapterId: String, force: Boolean = false): KomikPageSet {
         val k = "$src|$chapterId"
         if (!force) synchronized(memo) { memo[k] }?.let { if (System.currentTimeMillis() - it.at < 30 * 60_000L) return it.v }
-        val o = KomikApi.call(buildJsonObject { put("action", "pages"); put("source", src); put("chapter_id", chapterId) })
-        KomikModels.checkError(o)
-        val imgs = o["images"].arr().mapNotNull { e ->
-            (e as? JsonObject)?.get("u").str().ifEmpty { null } ?: e.str().ifEmpty { null }
-        }
-        if (imgs.isEmpty()) throw KomikError("Tidak menemukan gambar di chapter ini. Mungkin chapter terkunci atau situsnya berubah.")
-        val v = KomikPageSet(o["ref"].str(), imgs)
+        val v = KomikApi.pages(src, chapterId)
         synchronized(memo) { memo[k] = Memo(System.currentTimeMillis(), v); if (memo.size > 12) memo.remove(memo.keys.first()) }
         return v
     }

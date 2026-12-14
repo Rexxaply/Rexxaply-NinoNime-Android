@@ -103,6 +103,14 @@ object KomikWestDirect {
         throw KomikError("WestManga dari HP: ${last?.message ?: "jaringan bermasalah"}", blocked = true).also { KomikSourceConfig.onDirectFail() }
     }
 
+    /** Halaman chapter langsung dari HP (token kunjungan). */
+    suspend fun pages(chapterId: String): KomikPageSet {
+        val d = get("/api/v/${enc(chapterId)}")["data"].obj()
+        val imgs = d?.get("images").arr().map { abs(it.str()) }.filter { it.isNotEmpty() }
+        if (imgs.isEmpty()) throw KomikError("Chapter ini tidak berisi gambar.")
+        return KomikPageSet("$base/", imgs)
+    }
+
     private val TYPE = mapOf("JP" to "manga", "KR" to "manhwa", "CN" to "manhua")
     private val COUNTRY = mapOf("manga" to "JP", "manhwa" to "KR", "manhua" to "CN")
     private val SCORE_KEYS = listOf("user_rate", "rating", "score", "rate", "rating_avg", "avg_rating", "average_rating", "rating_value", "star", "stars")

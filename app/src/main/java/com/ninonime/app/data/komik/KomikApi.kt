@@ -126,6 +126,20 @@ object KomikApi {
         return d
     }
 
+    /** Daftar halaman chapter: server dulu; Shinigami/WestManga/Komiku (ditolak Cloudflare) lewat jaringan HP, sama seperti detail. */
+    suspend fun pages(src: String, chapterId: String): KomikPageSet {
+        val server: suspend () -> KomikPageSet = {
+            val o = call(buildJsonObject { put("action", "pages"); put("source", src); put("chapter_id", chapterId) })
+            KomikModels.checkError(o)
+            val imgs = o["images"].arr().mapNotNull { e -> (e as? JsonObject)?.get("u").str().ifEmpty { null } ?: e.str().ifEmpty { null } }
+            if (imgs.isEmpty()) throw KomikError("Tidak menemukan gambar di chapter ini. Mungkin chapter terkunci atau situsnya berubah.")
+            KomikPageSet(o["ref"].str(), imgs)
+        }
+        return if (isDirect(src)) KomikDirect.pages(chapterId)
+        else if (src == "westmanga") west({ KomikWestDirect.pages(chapterId) }, server)
+        else komikuFallback(src, server, { KomikuDirect.pages(chapterId) })
+    }
+
     /** Sambungan daftar chapter untuk seri yang chapternya dipotong server (offset dari [KomikDetail.moreOffset]). */
     suspend fun moreChapters(src: String, id: String, offset: Int): Pair<List<KomikChapter>, Int?> {
         val o = call(buildJsonObject { put("action", "more_chapters"); put("source", src); put("comic_id", id); put("offset", offset) })

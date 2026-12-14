@@ -77,5 +77,15 @@ object KomikDirect {
     }
 
     /** Referer yang dibutuhkan situs gambar Shinigami. */
+    /** Halaman chapter langsung dari HP (server ditolak Cloudflare). */
+    suspend fun pages(chapterId: String): KomikPageSet {
+        val d = get("/v1/chapter/detail/${enc(chapterId)}")["data"].obj()
+        val base = d?.get("base_url").str(); val ch = d?.get("chapter").obj()
+        val path = ch?.get("path").str()
+        val imgs = ch?.get("data").arr().map { it.str() }.filter { it.isNotEmpty() }.map { f -> if (f.startsWith("http", ignoreCase = true)) f else base + path + f }
+        if (imgs.isEmpty()) throw KomikError("Chapter ini tidak berisi gambar.")
+        return KomikPageSet(REFERER, imgs)
+    }
+
     val REFERER get() = "$SITE/"
 }
