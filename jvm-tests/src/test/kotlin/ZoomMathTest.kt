@@ -55,4 +55,29 @@ class ZoomMathTest {
         assertEquals(1f, ZoomMath.doubleTapTarget(2.5f))
         assertEquals(2f, ZoomMath.doubleTapTarget(1f, 2f))
     }
+
+    @Test fun splitPanKeepsRemainderForList() {
+        val w = 1000f; val s = 2f                                   // maxOffset = 500
+        assertEquals(120f to 0f, ZoomMath.splitPan(100f, 20f, w, s))                // belum mentok: semua dipakai offset
+        val (o1, r1) = ZoomMath.splitPan(480f, 70f, w, s)                           // melewati batas atas: 20 untuk offset, 50 sisa
+        assertEquals(500f, o1, 0.001f); assertEquals(50f, r1, 0.001f)
+        val (o2, r2) = ZoomMath.splitPan(-480f, -70f, w, s)
+        assertEquals(-500f, o2, 0.001f); assertEquals(-50f, r2, 0.001f)
+        val (o3, r3) = ZoomMath.splitPan(500f, 30f, w, s)                           // sudah di batas: semua jadi sisa
+        assertEquals(500f, o3, 0.001f); assertEquals(30f, r3, 0.001f)
+        val (o4, r4) = ZoomMath.splitPan(0f, 40f, w, 1f)                            // tanpa zoom: semua diteruskan ke daftar
+        assertEquals(0f, o4, 0.001f); assertEquals(40f, r4, 0.001f)
+    }
+
+    @Test fun scrubMapping() {
+        assertEquals(0f, ZoomMath.scrubRatio(0f, 1000f, 100f))
+        assertEquals(1f, ZoomMath.scrubRatio(1000f, 1000f, 100f))
+        assertEquals(0.5f, ZoomMath.scrubRatio(500f, 1000f, 100f), 0.001f)
+        assertEquals(0 to 0f, ZoomMath.scrubTarget(0f, 11))
+        assertEquals(10 to 0f, ZoomMath.scrubTarget(1f, 11))
+        val (i, f) = ZoomMath.scrubTarget(0.25f, 11)                                 // 2.5
+        assertEquals(2, i); assertEquals(0.5f, f, 0.001f)
+        assertEquals(0 to 0f, ZoomMath.scrubTarget(0.7f, 1))
+        assertEquals(0.25f, ZoomMath.scrubProgress(2, 0.5f, 11), 0.001f)
+    }
 }

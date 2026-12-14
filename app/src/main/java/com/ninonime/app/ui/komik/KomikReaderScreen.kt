@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -216,8 +217,11 @@ private class Zoom {
         scale = ZoomMath.elasticScale(rawScale, ZoomMath.MIN_SCALE, zmax)
         val k = scale / before
         val nx = ZoomMath.focalOffset(tx, c.x, w, k) + pan.x
-        val ny = ZoomMath.focalOffset(ty, c.y, h, k) + pan.y
-        tx = ZoomMath.clampOffset(nx, w, scale); ty = ZoomMath.clampOffset(ny, h, scale)
+        val fy = ZoomMath.clampOffset(ZoomMath.focalOffset(ty, c.y, h, k), h, scale)
+        // geseran vertikal dua jari: yang muat dipakai offset, SISANYA diteruskan ke gulir daftar (tidak dibuang di batas)
+        val (ny, rest) = ZoomMath.splitPan(fy, pan.y, h, scale)
+        tx = ZoomMath.clampOffset(nx, w, scale); ty = ny
+        if (rest != 0f) sink?.invoke(rest)
         rawX = tx; rawY = ty; rubX = 0f; rubY = 0f
     }
 
@@ -352,6 +356,78 @@ private fun Modifier.zoomLayer(z: Zoom): Modifier = this.graphicsLayer {
     transformOrigin = TransformOrigin(0.5f, 0.5f)
     scaleX = z.scale; scaleY = z.scale
     translationX = z.tx + z.rubX; translationY = z.ty + z.rubY
+}
+
+/**
+ * Bilah gulir cepat di tepi kanan (mode scroll): muncul saat menggulir/disentuh, menghilang halus ~1,2 dtk setelah diam.
+ * Tekan/ketuk jalur atau seret = loncat ke posisi chapter itu secara langsung; saat diseret jempol menebal & merah, plus pil "hal. X / N".
+ */
+@Composable
+private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyListState, total: Int, page: Int) {
+    val sc = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    var dragging by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
+    var trackPx by remember { mutableStateOf(0f) }
+    val thumbPx = with(d) { 56.dp.toPx() }
+    val scrolling = list.isScrollInProgress
+    LaunchedEffect(scrolling, dragging) {
+        if (scrolling || dragging) visible = true else { kotlinx.coroutines.delay(1200); visible = false }
+    }
+    val progress by remember(list) {
+        derivedStateOf {
+            val li = list.layoutInfo; val f = li.visibleItemsInfo.firstOrNull()
+            if (f == null) 0f else ZoomMath.scrubProgress(f.index, (-f.offset / f.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f), li.totalItemsCount)
+        }
+    }
+    val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 4.dp, tween(150), label = "fsW")
+    val color by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x99FFFFFF), tween(150), label = "fsC")
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (visible || dragging) 1f else 0f, tween(if (visible || dragging) 150 else 320), label = "fsA")
+    val slideX by androidx.compose.animation.core.animateDpAsState(if (visible || dragging) 0.dp else 8.dp, tween(260), label = "fsX")
+    val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 0.dp, tween(150), label = "fsG")
+    fun seek(y: Float) {
+        val (i, f) = ZoomMath.scrubTarget(ZoomMath.scrubRatio(y, trackPx, thumbPx), list.layoutInfo.totalItemsCount)
+        val size = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 0
+        sc.launch { list.scrollToItem(i, (f * size).toInt()) }
+    }
+    Box(
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+            .padding(top = 72.dp, bottom = 80.dp, end = 4.dp).width(32.dp)
+            .onSizeChanged { trackPx = it.height.toFloat() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume(); dragging = true
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    seek(down.position.y)
+                    do {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach { if (it.positionChanged()) seek(it.position.y); it.consume() }
+                    } while (ev.changes.any { it.pressed })
+                    dragging = false
+                }
+            },
+    ) {
+        if (alpha > 0.01f) {
+            val y = { (progress * (trackPx - thumbPx)).coerceAtLeast(0f).toInt() }
+            Box(
+                Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(slideX.roundToPx(), y()) }
+                    .graphicsLayer { this.alpha = alpha }
+                    .shadow(glow, CircleShape, clip = false, ambientColor = Color(0xFFE0242B), spotColor = Color(0xFFE0242B))
+                    .width(width).height(56.dp).background(color, CircleShape),
+            )
+            AnimatedVisibility(
+                dragging, Modifier.align(Alignment.TopEnd).offset { androidx.compose.ui.unit.IntOffset(-44.dp.roundToPx(), y() + 14.dp.roundToPx()) },
+                enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(tween(140), initialScale = 0.85f, transformOrigin = TransformOrigin(1f, 0.5f)),
+                exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(tween(100), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0.5f)),
+            ) {
+                Text("hal. $page / $total", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF22C2F36)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+        }
+    }
 }
 
 /** Gradien tetap di tepi layar (tidak ikut bergeser bersama bilah, jadi tidak ada celah kosong saat efek pegas memantul). */
@@ -595,6 +671,8 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 item(key = "$chId#end") { EndOfChapter(label, next?.ch, autoLeft, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
+
+        if (!slide && s != null && err == null && total > 0) FastScrollBar(list, total, listPage)
 
         // ---- bilah atas (gulir): gradien + pegas; diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik ----
         Scrim(ui && !slide, true, 190.dp)
