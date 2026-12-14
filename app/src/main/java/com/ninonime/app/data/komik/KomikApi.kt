@@ -193,4 +193,42 @@ object KomikApi {
         val a = Supa.rest("history?select=source,comic_id,title,cover&order=read_at.desc&limit=500") as? JsonArray ?: return emptyMap()
         return a.mapNotNull { e -> (e as? JsonObject)?.let { (it["source"].str() + "|" + it["comic_id"].str()) to (it["title"].str() to KomikImg.direct(it["cover"].str())) } }.toMap()
     }
+
+    /** Status & jumlah like komik/chapter (RPC `like_info` milik Ninokuu; `chapter = ""` untuk like seri komik). */
+    data class LikeInfo(val count: Int, val liked: Boolean)
+    suspend fun likeInfo(src: String, id: String, chapter: String = ""): LikeInfo {
+        val o = Supa.rpc("like_info", buildJsonObject {
+            put("p_source", src)
+            put("p_comic", id)
+            put("p_chapter", chapter.take(40))
+        }) as? JsonObject ?: return LikeInfo(0, false)
+        val n = o["n"].str().toIntOrNull() ?: 0
+        val liked = o["liked"].str().equals("true", ignoreCase = true)
+        return LikeInfo(n, liked)
+    }
+
+    /**
+     * Toggle like seri komik (`chapter = ""` → trigger DB `likes_award` memberi +5 EXP `like_comic`, maks 20/hari)
+     * atau like chapter (`chapter != ""` → +3 EXP `like_chapter`, maks 30/hari). Sama persis dengan web Ninokuu (`store.js`).
+     */
+    suspend fun setLike(src: String, id: String, chapter: String = "", title: String = "", on: Boolean) {
+        if (Supa.session == null) throw IllegalStateException("Masuk dulu untuk memberi like.")
+        val ch = chapter.take(40)
+        if (on) {
+            Supa.upsert(
+                "likes",
+                buildJsonObject {
+                    put("source", src)
+                    put("comic_id", id)
+                    put("chapter", ch)
+                    put("title", title.take(300))
+                },
+                "user_id,source,comic_id,chapter",
+                ignoreDuplicates = true,
+            )
+        } else {
+            fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+            Supa.delete("likes?source=eq.${enc(src)}&comic_id=eq.${enc(id)}&chapter=eq.${enc(ch)}")
+        }
+    }
 }

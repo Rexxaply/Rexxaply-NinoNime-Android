@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -96,7 +97,13 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val libRow = KomikLibrary.lib.firstOrNull { it.src == src && it.id == id }
     val fav = libRow != null
     val bell = libRow?.notify == true
-    var like by rememberSaveable { mutableStateOf(false) }
+    var like by remember(src, id) { mutableStateOf(false) }
+    var likeCount by remember(src, id) { mutableStateOf(0) }
+    var likeBusy by remember(src, id) { mutableStateOf(false) }
+    LaunchedEffect(src, id, com.ninonime.app.data.Supa.session?.userId) {
+        val info = runCatching { KomikApi.likeInfo(src, id) }.getOrNull()
+        if (info != null) { like = info.liked; likeCount = info.count }
+    }
     var similar by remember { mutableStateOf<List<KomikItem>>(emptyList()) }
     var similarByGenre by remember { mutableStateOf(false) }
     var otherSheet by remember { mutableStateOf(false) }
@@ -200,7 +207,36 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                         .onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                 }
                             }
-                            RoundBtn("like", "Suka seri ini", 48.dp, on = like, fx = com.ninonime.app.ui.common.ReactKind.LIKE) { like = !like }
+                            LikeBtn(on = like, count = likeCount) {
+                                if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu untuk memberi like."); return@LikeBtn }
+                                if (likeBusy) return@LikeBtn
+                                val oldLiked = like
+                                val oldCount = likeCount
+                                val next = !oldLiked
+                                likeBusy = true
+                                like = next
+                                likeCount = (oldCount + if (next) 1 else -1).coerceAtLeast(0)
+                                favScope.launch {
+                                    try {
+                                        KomikApi.setLike(src, id, "", x.title, next)
+                                        if (next) {
+                                            NnToast.show("Kamu menyukai komik ini")
+                                            launch {
+                                                runCatching { com.ninonime.app.data.Account.refreshProfile() }
+                                                runCatching { com.ninonime.app.data.Exp.refresh() }
+                                            }
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        like = oldLiked
+                                        likeCount = oldCount
+                                        NnToast.show(e.message ?: "Gagal menyimpan like. Coba lagi.")
+                                    } finally {
+                                        likeBusy = false
+                                    }
+                                }
+                            }
                         }
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
@@ -370,6 +406,32 @@ internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit
         val isz = if (size > 44.dp) 20.dp else 19.dp
         if (fx != null) com.ninonime.app.ui.common.ReactIcon(fx, on, KomikIcons.get(icon), desc, Nn.RedT, Nn.Tx, isz)
         else Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(isz))
+    }
+}
+
+@Composable
+private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(48.dp)
+            .widthIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(if (on) Color(0x33E0242B) else Color(0x99141B27))
+            .border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (count > 0) 14.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.LIKE, on, KomikIcons.get("like"), "Suka seri ini", Nn.RedT, Nn.Tx, 20.dp)
+        if (count > 0) Text(
+            if (count >= 1000) "%.1f rb".format(count / 1000.0) else count.toString(),
+            color = if (on) Nn.RedT else Nn.Tx,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
