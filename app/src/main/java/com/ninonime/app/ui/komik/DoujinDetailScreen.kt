@@ -791,74 +791,91 @@ private fun DoujinChapterCard(
             )
 
             Row(
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (dateLabel.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            NnIcons.get("clock", 2f),
-                            null,
-                            tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
-                            modifier = Modifier.size(11.5.dp),
-                        )
-                        Text(
-                            dateLabel,
-                            color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                Row(
+                    Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    if (dateLabel.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                NnIcons.get("clock", 2f),
+                                null,
+                                tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
+                                modifier = Modifier.size(11.dp),
+                            )
+                            Text(
+                                dateLabel,
+                                color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.2.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-                if (viewsLabel.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            NnIcons.get("eye", 2f),
-                            null,
-                            tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            viewsLabel,
-                            color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                    if (viewsLabel.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                NnIcons.get("eye", 2f),
+                                null,
+                                tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
+                                modifier = Modifier.size(11.dp),
+                            )
+                            Text(
+                                viewsLabel,
+                                color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 if (isNew24h) {
                     Text(
                         "NEW",
                         color = Color.White,
-                        fontSize = 8.5.sp,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF10B981))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                            .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                     )
                 }
                 if (isLastRead) {
                     Text(
                         "TERAKHIR",
                         color = Color.White,
-                        fontSize = 8.5.sp,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(DoujinAccent)
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                            .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                     )
                 }
             }
