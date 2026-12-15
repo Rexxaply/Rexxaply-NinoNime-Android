@@ -224,6 +224,13 @@ fun DoujinFolderScreen(
         if (!MatureMode.show || !MatureMode.confirmed) exitFolder()
     }
 
+    // Segarkan RemoteConfig di latar bila > 5 menit agar perubahan doujindesu_base_url di Supabase langsung aktif tanpa hapus data aplikasi
+    LaunchedEffect(Unit) {
+        if (System.currentTimeMillis() - com.ninonime.app.data.config.RemoteConfig.updatedAt > 5 * 60_000L) {
+            runCatching { com.ninonime.app.data.config.RemoteConfig.refresh() }
+        }
+    }
+
     remember { DoujinLibrary.ensure() }
 
     val stack = DoujinSessionState.stack

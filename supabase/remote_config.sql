@@ -20,7 +20,8 @@ insert into public.app_remote_config (key, value, description) values
   ('kuronime_base_url',   'https://kuronime.sbs',                          'Anime: Kuronime'),
   ('anichin_base_url',    'https://anichin.moe',                           'Donghua: Anichin'),
   ('animasu_base_url',    'https://animasu.love',                          'Anime: Animasu'),
-  ('nekopoi_base_url',    'https://nekopoi.care',                          'Sumber 18+ (hanya dipakai bila Mode Dewasa aktif)')
+  ('nekopoi_base_url',    'https://nekopoi.care',                          'Sumber 18+ (hanya dipakai bila Mode Dewasa aktif)'),
+  ('doujindesu_base_url', 'https://doujin.desu.xxx',                       'Sumber 18+ Ninokuu Manga (hanya dipakai bila Mode Dewasa aktif)')
 on conflict (key) do nothing;
 
 -- Nilai harus https:// tanpa garis miring akhir (aplikasi juga memvalidasi dan memakai bawaan bila tidak valid).

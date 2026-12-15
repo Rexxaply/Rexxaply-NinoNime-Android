@@ -56,7 +56,7 @@ object DoujindesuSource {
     val category: ContentCategory = ContentCategory.MATURE
 
     val baseUrl: String
-        get() = RemoteConfig.getUrl("doujindesu_base_url", DEFAULT_BASE_URL).trimEnd('/')
+        get() = RemoteConfig.doujindesuBaseUrl()
 
     val referer: String get() = "$baseUrl/"
 

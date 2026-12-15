@@ -32,6 +32,7 @@ data class DoujinItem(
     val rating: String,
     val latestChapter: String,
     val genres: List<String>,
+    val latestChapterAtMs: Long = 0L,
 )
 
 /** Satu halaman daftar katalog 18+ lengkap dengan metadata paginasi numerik. */
@@ -57,6 +58,7 @@ data class DoujinChapter(
     val title: String,
     val createdAt: String,
     val views: Long = 0L,
+    val publishedAtMs: Long = 0L,
 )
 
 /** Metadata lengkap halaman Detail Komik 18+ dengan 5 taksonomi interaktif. */
@@ -244,7 +246,11 @@ object DoujindesuParser {
         val title = o["title"].s()
         if (slug.isEmpty() || title.isEmpty()) return null
         val chs = (o["chapters"] as? JsonArray).orEmpty()
-        val latestCh = (chs.firstOrNull() as? JsonObject)?.get("chapter_number").numStr()
+        val firstCh = chs.firstOrNull() as? JsonObject
+        val latestCh = firstCh?.get("chapter_number").numStr()
+        val latestAtMs = parseTimestampMs(
+            firstCh?.get("created_at").s().ifEmpty { o["updated_at"].s() },
+        )
         val genres = (o["manga_genres"] as? JsonArray).orEmpty().mapNotNull { ge ->
             ((ge as? JsonObject)?.get("genres") as? JsonObject)?.get("name")?.s()?.takeIf { it.isNotEmpty() }
         }
@@ -258,6 +264,7 @@ object DoujindesuParser {
             rating = formatRating(o["rating"].s()),
             latestChapter = latestCh,
             genres = genres,
+            latestChapterAtMs = latestAtMs,
         )
     }
 
@@ -309,12 +316,14 @@ object DoujindesuParser {
             val cid = co["id"].s().ifEmpty { co["slug"].s() }
             if (cid.isEmpty()) return@mapNotNull null
             val num = co["chapter_number"].numStr().ifEmpty { co["number"].numStr() }
+            val createdRaw = co["created_at"].s().ifEmpty { co["published_at"].s() }
             DoujinChapter(
                 id = cid,
                 number = num,
                 title = co["title"].s(),
-                createdAt = co["created_at"].s(),
+                createdAt = createdRaw,
                 views = co["views"].l() ?: co["view_count"].l() ?: 0L,
+                publishedAtMs = parseTimestampMs(createdRaw),
             )
         }.distinctBy { it.id }
 
@@ -433,6 +442,11 @@ object DoujindesuParser {
     private val RAW_URL = Regex("(?i)https?://\\S+")
     private val MULTI_SPACE = Regex("[ \\t\\u00A0]+")
     private val MULTI_NL = Regex("\\n{3,}")
+    private val BATCH_RANGE_LINE = Regex(
+        "(?i)(?:^|\\b)(?:chapter|ch\\.?|vol\\.?|volume|episode|ep\\.?|part)\\s*0*\\d+(?:\\.\\d+)?\\s*(?:-|–|—|~|to|s/?d)\\s*0*\\d+(?:\\.\\d+)?(?:\\s*(?:end|tamat|batch|\\(batch\\)|\\[batch\\]|pdf|cbz|rar|zip))?\\s*$",
+    )
+    private val STANDALONE_RANGE = Regex("(?i)^\\s*\\[?\\(?\\s*0*\\d+(?:\\.\\d+)?\\s*(?:-|–|—|~)\\s*0*\\d+(?:\\.\\d+)?\\s*(?:batch|end|tamat)?\\s*\\)?\\]?\\s*$")
+    private val SYNOPSIS_PREFIX = Regex("(?i)^(?:sinopsis|synopsis|deskripsi|description)\\s*[:\\-]\\s*")
 
     private val JUNK_KEYWORDS = listOf(
         "download batch", "link download", "download disini", "download di sini", "download pdf", "download cbz",
@@ -450,8 +464,8 @@ object DoujindesuParser {
      * Pipeline pembersihan sinopsis multi-tahap:
      * 1. Multi-pass HTML entity unescaping (hingga 3 pass sampai stabil).
      * 2. Konversi `<br>`/`</p>` -> `\n`, hapus seluruh tag HTML & fragmen tag rusak (`strong>`, `/p>`, dll.).
-     * 3. Buang baris/frasa sampah (link unduhan, `.rar`/`.zip`, host mirror, password, baris promo/judul ulang, URL mentah).
-     * 4. Normalisasi spasi & batasi maksimal 2 baris baru berturut-turut; kembalikan `""` bila kosong/hanya simbol.
+     * 3. Buang baris/frasa sampah (unduhan batch, rentang batch `Chapter 1-10` / `Ch. 01 - 12 (Batch)`, `.rar`/`.zip`, host mirror, password, baris promo, URL mentah).
+     * 4. Deduplikasi paragraf duplikat, normalisasi spasi & maksimal 2 baris baru berturut-turut; kembalikan `""` bila kosong/hanya simbol.
      */
     fun cleanSynopsis(raw: String): String {
         if (raw.isBlank()) return ""
@@ -463,9 +477,11 @@ object DoujindesuParser {
         text = text.replace(Regex("(?i)</?(?:strong|em|p|b|i|u|span|div|a)\\b"), " ")
 
         val kept = ArrayList<String>()
+        val seenNorm = HashSet<String>()
         for (rawLine in text.split('\n')) {
             val withoutUrls = RAW_URL.replace(rawLine, " ")
-            val line = MULTI_SPACE.replace(withoutUrls, " ").trim()
+            var line = MULTI_SPACE.replace(withoutUrls, " ").trim()
+            line = SYNOPSIS_PREFIX.replaceFirst(line, "").trim()
             if (line.isEmpty()) {
                 if (kept.isNotEmpty() && kept.last().isNotEmpty()) kept += ""
                 continue
@@ -473,7 +489,14 @@ object DoujindesuParser {
             val lower = line.lowercase(Locale.ROOT)
             if (JUNK_KEYWORDS.any { it in lower }) continue
             if (PROMO_LINE_KEYWORDS.any { it in lower } && line.length <= 160) continue
+            if (STANDALONE_RANGE.matches(line)) continue
+            // Buang baris atau akhiran rentang batch seperti "Chapter 1-10" / "Ch. 01 - 12 (Batch)"
+            val strippedRange = BATCH_RANGE_LINE.replace(line, "").trim().trimEnd('-', '–', '—', ':', '|', ',')
+            if (strippedRange.isEmpty()) continue
+            line = strippedRange
             if (line.none { it.isLetterOrDigit() }) continue
+            val normKey = line.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "")
+            if (normKey.length >= 16 && !seenNorm.add(normKey)) continue
             kept += line
         }
 
@@ -516,6 +539,58 @@ object DoujindesuParser {
 
     private val ID_MONTHS = arrayOf("JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES")
     private val ISO_DATE_RE = Regex("^(\\d{4})-(\\d{2})-(\\d{2})")
+    private const val DAY_MS = 24L * 60L * 60L * 1000L
+
+    /** Parse timestamp ISO-8601 (`2026-12-15T14:30:00Z`, `2026-12-15 14:30:00`, `2026-12-15`) ke epoch ms; `0L` bila tak valid. */
+    fun parseTimestampMs(raw: String): Long {
+        val s = raw.trim()
+        if (s.isEmpty()) return 0L
+        runCatching { return java.time.Instant.parse(s).toEpochMilli() }
+        runCatching { return java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }
+        val normalized = if (' ' in s && 'T' !in s) s.replace(' ', 'T') else s
+        runCatching {
+            return java.time.LocalDateTime.parse(normalized).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+        }
+        runCatching {
+            val m = ISO_DATE_RE.find(s) ?: return 0L
+            val ld = java.time.LocalDate.of(
+                m.groupValues[1].toInt(),
+                m.groupValues[2].toInt(),
+                m.groupValues[3].toInt(),
+            )
+            return ld.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        return 0L
+    }
+
+    /** `true` bila chapter dirilis dalam 24 jam terakhir (`0 <= nowMs - publishedAtMs <= 24 jam`). */
+    fun isChapterNew(publishedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (publishedAtMs <= 0L) return false
+        val diff = nowMs - publishedAtMs
+        return diff in 0L..DAY_MS
+    }
+
+    /** `true` bila chapter terbaru lebih besar daripada terakhir dibaca pengguna, atau ada rilis baru dalam 24 jam terakhir. */
+    fun hasNewUpdate(
+        latestChapter: String,
+        lastReadChapter: String?,
+        latestPublishedAtMs: Long = 0L,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val lNum = parseChapterNumber(latestChapter)
+        val rNum = lastReadChapter?.let(::parseChapterNumber)
+        if (lNum != null && rNum != null && lNum > rNum) return true
+        if (latestPublishedAtMs > 0L && isChapterNew(latestPublishedAtMs, nowMs)) {
+            if (rNum == null || lNum == null || lNum > rNum) return true
+        }
+        return false
+    }
+
+    private fun parseChapterNumber(raw: String): Double? {
+        val trimmed = raw.trim().replace(',', '.')
+        trimmed.toDoubleOrNull()?.let { return it }
+        return Regex("(\\d+(?:\\.\\d+)?)").find(trimmed)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+    }
 
     /** Format tanggal ISO (`2026-12-14` / `2026-12-14T...`) menjadi format singkat bulan Indonesia (`14 DES`). */
     fun formatChapterDate(iso: String): String {

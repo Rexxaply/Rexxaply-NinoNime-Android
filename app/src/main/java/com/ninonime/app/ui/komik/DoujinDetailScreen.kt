@@ -8,18 +8,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,10 +43,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -389,15 +402,61 @@ internal fun DoujinDetailPane(
                             }
                         }
 
-                        // Daftar kartu item chapter
+                        // Daftar kartu item chapter dalam wadah scrollable independen (header, search, & sort tetap diam)
                         if (displayedChapters.isEmpty()) {
                             KomikMessage(
                                 if (chapterQuery.isNotBlank()) "Chapter \"$chapterQuery\" tidak ditemukan."
                                 else "Belum ada chapter yang tersedia.",
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                displayedChapters.forEach { ch ->
+                            val chListState = rememberLazyListState()
+                            val innerScrollGuard = remember(chListState) {
+                                object : NestedScrollConnection {
+                                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                        // Serap sisa geseran vertikal selama daftar chapter masih punya ruang gulir agar halaman induk tetap diam
+                                        return if (available.y != 0f && (chListState.canScrollForward || chListState.canScrollBackward)) {
+                                            Offset(0f, available.y)
+                                        } else Offset.Zero
+                                    }
+
+                                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                        return if (available.y != 0f && (chListState.canScrollForward || chListState.canScrollBackward)) {
+                                            Velocity(0f, available.y)
+                                        } else Velocity.Zero
+                                    }
+                                }
+                            }
+                            LazyColumn(
+                                state = chListState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 460.dp)
+                                    .nestedScroll(innerScrollGuard)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val info = chListState.layoutInfo
+                                        val total = info.totalItemsCount
+                                        val visible = info.visibleItemsInfo.size
+                                        if (total > visible && visible > 0) {
+                                            val barW = 3.dp.toPx()
+                                            val padY = 6.dp.toPx()
+                                            val trackH = (size.height - padY * 2f).coerceAtLeast(24f)
+                                            val thumbH = (trackH * (visible.toFloat() / total.toFloat())).coerceIn(28.dp.toPx(), trackH * 0.65f)
+                                            val maxFirst = (total - visible).coerceAtLeast(1)
+                                            val frac = (chListState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+                                            val topY = padY + (trackH - thumbH) * frac
+                                            drawRoundRect(
+                                                color = Color(0x55FFFFFF),
+                                                topLeft = Offset(size.width - barW, topY),
+                                                size = Size(barW, thumbH),
+                                                cornerRadius = CornerRadius(barW, barW),
+                                            )
+                                        }
+                                    },
+                                contentPadding = PaddingValues(end = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(displayedChapters, key = { it.id }) { ch ->
                                     val isLast = track?.lastChapterId == ch.id
                                     val isRead = track?.readChapters?.contains(ch.id) == true
                                     val dlKey = "${d.slug}|${ch.id}"
@@ -553,6 +612,7 @@ private fun DoujinChapterCard(
     }
     val dateLabel = remember(chapter.createdAt) { DoujindesuParser.formatChapterDate(chapter.createdAt) }
     val viewsLabel = remember(chapter.views) { DoujindesuParser.formatViewsCount(chapter.views) }
+    val isNew24h = remember(chapter.publishedAtMs) { DoujindesuParser.isChapterNew(chapter.publishedAtMs) }
 
     Row(
         Modifier.fillMaxWidth()
@@ -656,6 +716,18 @@ private fun DoujinChapterCard(
                             softWrap = false,
                         )
                     }
+                }
+                if (isNew24h) {
+                    Text(
+                        "NEW",
+                        color = Color.White,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF10B981))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
                 }
                 if (isLastRead) {
                     Text(

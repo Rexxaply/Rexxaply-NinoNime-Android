@@ -92,22 +92,29 @@ object SourceHttp {
     }
 
     /**
-     * Klien untuk Coil: DNS DoH yang sama dengan [client]. Untuk gambar dari situs eksternal (sampul dari sumber) menambahkan
-     * User-Agent dan Referer `https://<host>/` bila belum ada, karena banyak situs menolak gambar tanpa Referer.
+     * Klien untuk Coil: DNS DoH yang sama dengan [client], dengan dispatcher lega (64 total / 12 per host),
+     * retry otomatis saat sambungan putus, dan timeout realistis (15 dtk connect / 25 dtk read) agar gambar komik cepat & tahan latensi.
+     * Untuk gambar dari situs eksternal menambahkan User-Agent dan Referer `https://<host>/` bila belum ada.
      */
     val imageClient: OkHttpClient by lazy {
-        client.newBuilder().addInterceptor { chain ->
-            val req = chain.request()
-            if (isOwn(req.url.host)) chain.proceed(req)
-            else {
-                val b = req.newBuilder()
-                if (req.header("User-Agent") == null) b.header("User-Agent", UA)
-                if (req.header("Referer") == null) {
-                    b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
+        client.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 })
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (isOwn(req.url.host)) chain.proceed(req)
+                else {
+                    val b = req.newBuilder()
+                    if (req.header("User-Agent") == null) b.header("User-Agent", UA)
+                    if (req.header("Referer") == null) {
+                        b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
+                    }
+                    chain.proceed(b.build())
                 }
-                chain.proceed(b.build())
             }
-        }.build()
+            .build()
     }
 
     /** Batas isi respons teks (HTML/JSON) yang mau dibaca: server yang mengirim file biner besar tidak membuat aplikasi kehabisan memori. */

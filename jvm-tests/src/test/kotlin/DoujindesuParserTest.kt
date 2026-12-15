@@ -130,23 +130,48 @@ class DoujindesuParserTest {
     fun cleanSynopsis_stripsEntitiesTagsFragmentsAndJunkLines() {
         val dirty = """
             &amp;lt;p&amp;gt;strong&gt;Kisah Utama&amp;lt;/strong&amp;gt; tentang petualangan di akademi sihir &amp;amp; rahasia malam.&amp;lt;/p&amp;gt;
+            &lt;p&gt;Kisah Utama tentang petualangan di akademi sihir &amp; rahasia malam.&lt;/p&gt;
             &lt;br/&gt;Baca Doujin Sub Indo Full Color Uncensored
             Download Batch files.rar https://mirror.example/archive.rar
             Mirror Google Drive: https://drive.google.com/file/d/abc
             Password : doujin123
+            Chapter 1-10
+            Ch. 01 - 12 (Batch)
+            Vol 1-2
             &lt;p&gt;Paragraf kedua yang sah dengan tanda kutip &#039;aman&#039;.&lt;/p&gt;
         """.trimIndent()
         val cleaned = DoujindesuParser.cleanSynopsis(dirty)
         assertTrue(cleaned.contains("Kisah Utama tentang petualangan di akademi sihir & rahasia malam."))
+        assertEquals(1, Regex("Kisah Utama tentang petualangan").findAll(cleaned).count())
         assertTrue(cleaned.contains("Paragraf kedua yang sah dengan tanda kutip 'aman'."))
         assertFalse(cleaned.contains("strong>"))
         assertFalse(cleaned.contains("<p>"))
         assertFalse(cleaned.contains("files.rar"))
         assertFalse(cleaned.contains("Download Batch"))
+        assertFalse(cleaned.contains("Chapter 1-10"))
+        assertFalse(cleaned.contains("Ch. 01 - 12"))
+        assertFalse(cleaned.contains("Vol 1-2"))
         assertFalse(cleaned.contains("https://"))
         assertFalse(cleaned.contains("Password"))
         assertFalse(cleaned.contains("Sub Indo"))
         assertEquals("", DoujindesuParser.cleanSynopsis("&lt;p&gt;--- *** ...&lt;/p&gt;"))
+    }
+
+    @Test
+    fun isChapterNew_andHasNewUpdate_within24Hours() {
+        val now = DoujindesuParser.parseTimestampMs("2026-12-16T10:00:00Z")
+        assertTrue(now > 0L)
+        assertTrue(DoujindesuParser.isChapterNew(now - 2 * 3_600_000L, now))
+        assertTrue(DoujindesuParser.isChapterNew(now - 23 * 3_600_000L, now))
+        assertFalse(DoujindesuParser.isChapterNew(now - 25 * 3_600_000L, now))
+        assertFalse(DoujindesuParser.isChapterNew(0L, now))
+        assertFalse(DoujindesuParser.isChapterNew(-100L, now))
+        assertEquals(0L, DoujindesuParser.parseTimestampMs("not-a-date"))
+
+        assertTrue(DoujindesuParser.hasNewUpdate("68", "1.1", 0L, now))
+        assertFalse(DoujindesuParser.hasNewUpdate("10", "10", 0L, now))
+        assertTrue(DoujindesuParser.hasNewUpdate("10", null, now - 3_600_000L, now))
+        assertFalse(DoujindesuParser.hasNewUpdate("10", "10", now - 3_600_000L, now))
     }
 
     @Test

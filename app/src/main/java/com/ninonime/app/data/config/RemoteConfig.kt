@@ -38,6 +38,10 @@ object RemoteConfig {
     val DRAMA = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
     /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
     val PANEL = SOURCES + DRAMA
+    /** Kunci resmi `app_remote_config` untuk sumber 18+ Ninokuu (terpisah dari [PANEL] reguler). */
+    const val KEY_DOUJINDESU_BASE_URL = "doujindesu_base_url"
+    const val DEFAULT_DOUJINDESU_BASE_URL = "https://doujin.desu.xxx"
+
     /** Domain bawaan di kode (dipakai bila config kosong). */
     val DEFAULTS: Map<String, String> = mapOf(
         "samehadaku" to SamehadakuSource.BASE_URL,
@@ -95,6 +99,10 @@ object RemoteConfig {
         if (id != key && id in DRAMA && domains[id] != null) return true
         return kv[key] != null
     }
+
+    /** Alamat base URL dinamis Doujindesu (`doujindesu_base_url` di `app_remote_config`) tanpa garis miring akhir. */
+    fun doujindesuBaseUrl(): String =
+        getUrl(KEY_DOUJINDESU_BASE_URL, DEFAULT_DOUJINDESU_BASE_URL).trim().trimEnd('/')
 
     /** Domain sumber [sourceId] dari config, atau [defaultUrl] bila tidak diatur / tidak valid. */
     fun domainFor(sourceId: String, defaultUrl: String): String = domains[sourceId] ?: defaultUrl

@@ -163,12 +163,17 @@ fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, small
     }
 }
 
-/** Kartu grid 3 kolom untuk komik 18+ (Beranda, See More, Pencarian, Hasil Kategori) dengan badge reaktif Favorit & Terakhir Dibaca. */
+/** Kartu grid 3 kolom untuk komik 18+ (Beranda, See More, Pencarian, Hasil Kategori) dengan badge sampul ala Ninokuu reguler. */
 @Composable
 internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
     val isFav = com.ninonime.app.data.komik.DoujinLibrary.favs.any { it.slug == item.slug }
+    val histItem = com.ninonime.app.data.komik.DoujinLibrary.history.firstOrNull { it.slug == item.slug }
     val track = com.ninonime.app.data.komik.DoujinLibrary.tracks[item.slug]
+    val lastReadNum = histItem?.lastChapterNum?.takeIf { it.isNotBlank() }
+        ?: track?.lastChapterLabel?.takeIf { it.isNotBlank() }
+    val showNewUpdate = DoujindesuParser.hasNewUpdate(item.latestChapter, lastReadNum, item.latestChapterAtMs)
+
     Column(modifier.clip(shape).clickable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth()
@@ -178,23 +183,27 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
                 .border(0.75.dp, DoujinGlassBorder, shape),
         ) {
             DoujinCover(item.cover, item.title, Modifier.fillMaxSize())
-            if (item.type.isNotBlank()) {
+
+            // Pojok kiri atas: badge NEW UPDATE (seperti Ninokuu reguler)
+            if (showNewUpdate) {
                 Text(
-                    item.type,
+                    "NEW UPDATE",
                     color = Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    lineHeight = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(5.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC0B1018))
-                        .border(0.5.dp, DoujinGlassBorder, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(DoujinAccent)
+                        .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                 )
             }
+
+            // Pojok kanan atas: ikon hati reaktif bila di Favorit 18+
             if (isFav) {
                 Box(
                     Modifier.align(Alignment.TopEnd)
@@ -208,26 +217,41 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
                     Icon(NnIcons.get("heartF", 2f), null, tint = DoujinAccent, modifier = Modifier.size(11.dp))
                 }
             }
-            val bottomBadge = when {
-                track != null && track.lastChapterLabel.isNotBlank() -> "Terakhir Ch. ${track.lastChapterLabel}"
-                item.latestChapter.isNotBlank() -> "Ch. ${item.latestChapter}"
-                else -> ""
-            }
-            if (bottomBadge.isNotBlank()) {
+
+            // Pojok kiri bawah: dua pill bertumpuk "Terbaru N" (merah/pink) & "Dibaca N" / "Belum dibaca" (gelap frosted)
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(5.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (item.latestChapter.isNotBlank()) {
+                    Text(
+                        "Terbaru ${item.latestChapter}",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(DoujinAccent)
+                            .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
+                    )
+                }
                 Text(
-                    bottomBadge,
-                    color = Color.White,
+                    if (lastReadNum != null) "Dibaca $lastReadNum" else "Belum dibaca",
+                    color = Nn.Tx,
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (track != null) Color(0xD910B981) else DoujinAccent.copy(alpha = 0.88f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xCC0B1018))
+                        .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                 )
             }
         }
@@ -239,8 +263,17 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
             lineHeight = 15.5.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
+        if (item.type.isNotBlank()) {
+            Text(
+                item.type,
+                color = Nn.Mu,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 1.dp, start = 2.dp, bottom = 2.dp),
+            )
+        }
     }
 }
 

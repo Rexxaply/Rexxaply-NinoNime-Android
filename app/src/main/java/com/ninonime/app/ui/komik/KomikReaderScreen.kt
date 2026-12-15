@@ -519,15 +519,54 @@ internal fun LoadingDots(modifier: Modifier = Modifier) {
     }
 }
 
-/** Kerangka halaman saat gambar dimuat: kilau bergerak, tanpa angka atau huruf. */
+/** Kerangka halaman saat gambar dimuat: kilau bergerak halus + teks singkat `"Memuat halaman <N>..."`. */
 @Composable
-private fun PageSkeleton(modifier: Modifier) {
+private fun PageSkeleton(modifier: Modifier, pageNum: Int = 0) {
     val t = rememberInfiniteTransition(label = "sk")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300), RepeatMode.Restart), label = "x")
     Box(modifier.background(Color(0xFF0B1018)).drawBehind {
         val w = size.width
         drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color(0x1AFFFFFF), Color.Transparent), startX = x * w - w * 0.4f, endX = x * w + w * 0.4f))
-    }, contentAlignment = Alignment.Center) { LoadingDots() }
+    }, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LoadingDots()
+            if (pageNum > 0) {
+                Text("Memuat halaman $pageNum...", color = Nn.Mu, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+private val UUID_OR_HASH_RE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$|^[0-9a-fA-F]{12,}$")
+
+/** `true` bila string adalah UUID, hash acak, URL, atau penanda internal — DILARANG tampil sebagai label chapter di UI. */
+private fun isRandomChapterSlug(s: String): Boolean {
+    val t = s.trim()
+    if (t.isEmpty() || t == KomikResume.AUTO) return true
+    if (t.startsWith("http://", true) || t.startsWith("https://", true)) return true
+    if (UUID_OR_HASH_RE.matches(t)) return true
+    return t.length >= 16 && ' ' !in t && t.count { it.isDigit() } >= 4 && t.count { it.isLetter() } >= 4
+}
+
+/** Bersihkan pesan error chapter agar URL mentah, slug acak, atau nama kelas exception tidak pernah bocor ke layar pengguna. */
+private fun cleanReaderError(raw: String?): String {
+    val s = raw?.trim().orEmpty()
+    if (s.isEmpty() || "http://" in s.lowercase() || "https://" in s.lowercase() || "exception" in s.lowercase() || "socket" in s.lowercase() || "timeout" in s.lowercase() || "unable to resolve" in s.lowercase() || s.length > 140) {
+        return "Gagal memuat chapter. Periksa koneksi internet lalu coba lagi."
+    }
+    return s
+}
+
+/** Kunci cache Coil bersih: hapus query cache-buster sementara (`t`, `ts`, `_`, `rand`) agar cache disk & memori tetap hit optimal. */
+private fun cleanImageCacheKey(url: String): String {
+    val qIdx = url.indexOf('?')
+    if (qIdx < 0) return url
+    val base = url.substring(0, qIdx)
+    val kept = url.substring(qIdx + 1).split('&').filter { part ->
+        val k = part.substringBefore('=').lowercase()
+        k.isNotEmpty() && k !in setOf("t", "ts", "_", "rand", "cb", "nocache", "v")
+    }
+    return if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}"
 }
 
 private val SpringIn = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.78f, androidx.compose.animation.core.Spring.StiffnessMediumLow)
@@ -737,7 +776,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             for (i in lo..hi) {
                 val u = imgs[i]
                 if (enqueued.add(u)) {
-                    val req = buildPageImageRequest(ctx, u, s.ref, saver, crossfadeMs = 0)
+                    val req = buildPageImageRequest(ctx, u, s.ref, src, saver, crossfadeMs = 0)
                     prefetchDisposables.add(loader.enqueue(req))
                 }
             }
@@ -757,9 +796,11 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var wasSlide by remember { mutableStateOf(slide) }
     LaunchedEffect(slide) { if (wasSlide && !slide && set != null) list.scrollToItem((curPage - 1).coerceAtLeast(0)); wasSlide = slide }
     val cleanHintCh = resumeHint?.chapterLabel.orEmpty().takeIf {
-        it.isNotBlank() && !it.startsWith("/") && !it.startsWith("content://", ignoreCase = true) && !it.startsWith("file://", ignoreCase = true)
+        !isRandomChapterSlug(it) && !it.startsWith("/") && !it.startsWith("content://", ignoreCase = true) && !it.startsWith("file://", ignoreCase = true)
     }.orEmpty()
-    val label = cur?.ch.orEmpty().ifEmpty { cleanHintCh.ifEmpty { com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(chId) } }
+    val fallbackCh = com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(chId).takeUnless(::isRandomChapterSlug).orEmpty()
+    val label = cur?.ch.orEmpty().takeUnless(::isRandomChapterSlug)
+        ?: cleanHintCh.ifEmpty { fallbackCh }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
     val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)
     var uiShownAt by remember { mutableStateOf(0L) }
@@ -962,9 +1003,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         val shownErr = err ?: detailErr
         when {
             shownErr != null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Chapter tidak bisa dibuka", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(shownErr, color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
-                Text("Coba lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { if (chId == KomikResume.AUTO) detailTick++ else tick++ }.padding(horizontal = 24.dp, vertical = 12.dp))
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Nn.Red.copy(alpha = 0.16f)).border(1.dp, Nn.Red.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(NnIcons.get("info", 2f), null, tint = Nn.RedT, modifier = Modifier.size(22.dp))
+                }
+                Text("Chapter tidak bisa dibuka", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                Text(cleanReaderError(shownErr), color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
+                Text("Coba Lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { if (chId == KomikResume.AUTO) detailTick++ else tick++ }.padding(horizontal = 24.dp, vertical = 12.dp))
             }
             s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1015,7 +1059,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                             Text(displayTitle.ifBlank { "Memuat…" }, color = Nn.Tx, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (label.isNotBlank()) "Chapter $label" else "Chapter", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                             }
                         }
@@ -1361,60 +1405,119 @@ private fun ReaderLikeBtn(on: Boolean, count: Int, size: Int = 44, onClick: () -
     }
 }
 
-/** Bangun ImageRequest halaman komik dengan header Referer, ukuran decode konsisten, dan kunci cache yang seragam untuk prefetch & render. */
+/** Bangun ImageRequest halaman komik dengan header Referer dinamis, ukuran decode konsisten, dan kunci cache bersih untuk prefetch & render. */
 private fun buildPageImageRequest(
     ctx: android.content.Context,
     url: String,
     ref: String,
+    src: String,
     saver: Boolean,
     crossfadeMs: Int,
 ): ImageRequest {
     val direct = KomikImg.direct(url)
+    val cacheKey = cleanImageCacheKey(direct)
     val screenW = ctx.resources.displayMetrics.widthPixels.coerceAtLeast(720)
     val decodeW = if (saver) (screenW * 0.75f).toInt().coerceAtLeast(540) else screenW
-    val memKey = if (saver) "sv|$direct" else "hd|$direct"
+    val memKey = if (saver) "sv|$cacheKey" else "hd|$cacheKey"
+    val dynamicRef = if (src == com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID) {
+        com.ninonime.app.data.komik.DoujindesuSource.referer
+    } else {
+        KomikImg.parts(url).second.ifEmpty { ref }
+    }
     return ImageRequest.Builder(ctx)
         .data(direct)
         .apply {
-            val r = KomikImg.parts(url).second.ifEmpty { ref }
-            if (r.isNotEmpty()) {
-                addHeader("Referer", r)
+            if (dynamicRef.isNotEmpty()) {
+                addHeader("Referer", dynamicRef)
                 addHeader("User-Agent", com.ninonime.app.data.source.SourceHttp.UA)
             }
         }
         .size(coil.size.Dimension(decodeW), coil.size.Dimension.Undefined)
         .memoryCacheKey(memKey)
-        .diskCacheKey(direct)
+        .diskCacheKey(cacheKey)
         .let { if (crossfadeMs <= 0) it.crossfade(false) else it.crossfade(crossfadeMs) }
         .build()
 }
 
-/** Satu halaman: lebar penuh, tinggi mengikuti gambar; gambar di RAM tampil instan tanpa crossfade/kedipan gelap, ketuk untuk ulang bila gagal. */
+/**
+ * Satu halaman: lebar penuh, tinggi mengikuti gambar; gambar di RAM tampil instan tanpa crossfade/kedipan gelap.
+ * Auto-retry senyap hingga 2 kali bila terjadi error jaringan/timeout sementara sebelum menampilkan status gagal bersih.
+ */
 @Composable
 private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolean = false, onRatio: (Float) -> Unit = {}) {
     val ctx = LocalContext.current
     val saver = KomikSettings.saver.value
+    val scope = rememberCoroutineScope()
     var attempt by remember(url) { mutableIntStateOf(0) }
+    var autoRetries by remember(url) { mutableIntStateOf(0) }
+    var retryingSilent by remember(url) { mutableStateOf(false) }
+
     androidx.compose.runtime.key(attempt) {
         val direct = KomikImg.direct(url)
-        val memKey = if (saver) "sv|$direct" else "hd|$direct"
+        val cacheKey = cleanImageCacheKey(direct)
+        val memKey = if (saver) "sv|$cacheKey" else "hd|$cacheKey"
         val memCached = remember(memKey, attempt) {
             coil.Coil.imageLoader(ctx).memoryCache?.get(coil.memory.MemoryCache.Key(memKey)) != null
         }
-        val req = remember(url, ref, saver, attempt, memCached) {
-            buildPageImageRequest(ctx, url, ref, saver, crossfadeMs = if (memCached) 0 else 120)
+        val req = remember(url, ref, src, saver, attempt, memCached) {
+            buildPageImageRequest(ctx, url, ref, src, saver, crossfadeMs = if (memCached) 0 else 120)
         }
         SubcomposeAsyncImage(
-            req, contentDescription = "Halaman $n", modifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
-            onSuccess = { st -> val dr = st.result.drawable; if (dr.intrinsicWidth > 0) onRatio(dr.intrinsicHeight.toFloat() / dr.intrinsicWidth) },
-            loading = { PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp)) },
+            req,
+            contentDescription = "Halaman $n",
+            modifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+            contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
+            onSuccess = { st ->
+                retryingSilent = false
+                val dr = st.result.drawable
+                if (dr.intrinsicWidth > 0) onRatio(dr.intrinsicHeight.toFloat() / dr.intrinsicWidth)
+            },
+            onError = {
+                if (autoRetries < 2 && !retryingSilent) {
+                    retryingSilent = true
+                    val nextRetry = autoRetries + 1
+                    scope.launch {
+                        delay(nextRetry * 650L)
+                        autoRetries = nextRetry
+                        retryingSilent = false
+                        attempt++
+                    }
+                }
+            },
+            loading = { PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp), pageNum = n) },
             error = {
-                Column(
-                    (if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)).background(Color(0xFF0B1018)).clickable { attempt++ },
-                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("Halaman $n gagal dimuat", color = Nn.Mu, fontSize = 13.sp)
-                    Text("Ketuk untuk mengulang", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                if (retryingSilent || autoRetries < 2) {
+                    PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp), pageNum = n)
+                } else {
+                    Column(
+                        (if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(300.dp)).background(Color(0xFF0B1018)).padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).background(Nn.Red.copy(alpha = 0.16f)).border(1.dp, Nn.Red.copy(alpha = 0.5f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(NnIcons.get("info", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
+                        }
+                        Text("Gagal memuat halaman $n", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                        Text(
+                            "Coba Lagi",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(top = 12.dp)
+                                .clip(CircleShape)
+                                .background(Nn.Red)
+                                .clickable {
+                                    autoRetries = 0
+                                    retryingSilent = false
+                                    attempt++
+                                }
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             },
         )
@@ -1594,7 +1697,7 @@ private fun SlideReader(
                     ) {
                         Text(title.ifBlank { "Memuat…" }, color = Nn.Tx, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (label.isNotBlank()) "Chapter $label" else "Chapter", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                         }
                     }
