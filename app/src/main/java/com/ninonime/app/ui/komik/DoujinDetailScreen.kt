@@ -410,22 +410,29 @@ internal fun DoujinDetailPane(
                             )
                         } else {
                             val chListState = rememberLazyListState()
+                            LaunchedEffect(chapterAsc, chapterQuery) {
+                                chListState.scrollToItem(0)
+                            }
                             val innerScrollGuard = remember(chListState) {
                                 object : NestedScrollConnection {
                                     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                                        // Serap sisa geseran vertikal selama daftar chapter masih punya ruang gulir agar halaman induk tetap diam
-                                        return if (available.y != 0f && (chListState.canScrollForward || chListState.canScrollBackward)) {
-                                            Offset(0f, available.y)
-                                        } else Offset.Zero
+                                        if (available.y == 0f) return Offset.Zero
+                                        // Di batas atas & ditarik ke atas -> teruskan ke halaman induk agar info komik bisa digulir naik
+                                        if (available.y > 0f && !chListState.canScrollBackward) return Offset.Zero
+                                        // Di batas bawah & didorong ke bawah -> teruskan ke halaman induk agar tidak nyangkut
+                                        if (available.y < 0f && !chListState.canScrollForward) return Offset.Zero
+                                        return Offset(0f, available.y)
                                     }
 
                                     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                                        return if (available.y != 0f && (chListState.canScrollForward || chListState.canScrollBackward)) {
-                                            Velocity(0f, available.y)
-                                        } else Velocity.Zero
+                                        if (available.y == 0f) return Velocity.Zero
+                                        if (available.y > 0f && !chListState.canScrollBackward) return Velocity.Zero
+                                        if (available.y < 0f && !chListState.canScrollForward) return Velocity.Zero
+                                        return Velocity(0f, available.y)
                                     }
                                 }
                             }
+                            val sortTag = if (chapterAsc) "a" else "d"
                             LazyColumn(
                                 state = chListState,
                                 modifier = Modifier
@@ -456,7 +463,7 @@ internal fun DoujinDetailPane(
                                 contentPadding = PaddingValues(end = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(displayedChapters.size, key = { i -> "${displayedChapters[i].id}_$i" }) { idx ->
+                                items(displayedChapters.size, key = { i -> "${sortTag}_${displayedChapters[i].id}_$i" }) { idx ->
                                     val ch = displayedChapters[idx]
                                     val isLast = track?.lastChapterId == ch.id
                                     val isRead = track?.readChapters?.contains(ch.id) == true
