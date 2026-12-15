@@ -235,6 +235,7 @@ data class DoujinFav(
     val cover: String,
     val type: String,
     val addedAt: Long,
+    val latestChapter: String = "",
 )
 
 /** Tracking chapter terakhir yang dibaca untuk satu seri 18+. */
@@ -295,7 +296,7 @@ object DoujinLibrary {
             val m = el as? JsonObject ?: return@mapNotNull null
             val slug = m["s"].s()
             if (slug.isEmpty()) return@mapNotNull null
-            DoujinFav(slug, m["t"].s(), m["c"].s(), m["tp"].s(), m["at"].l() ?: 0L)
+            DoujinFav(slug, m["t"].s(), m["c"].s(), m["tp"].s(), m["at"].l() ?: 0L, m["lc"].s())
         }
         tracks.clear()
         (o?.get("r") as? JsonArray).orEmpty().forEach { el ->
@@ -330,6 +331,7 @@ object DoujinLibrary {
                 favs.forEach { f ->
                     add(buildJsonObject {
                         put("s", f.slug); put("t", f.title); put("c", f.cover); put("tp", f.type); put("at", f.addedAt)
+                        if (f.latestChapter.isNotBlank()) put("lc", f.latestChapter)
                     })
                 }
             })
@@ -356,10 +358,10 @@ object DoujinLibrary {
 
     fun isFav(slug: String): Boolean { ensure(); return favs.any { it.slug == slug } }
 
-    fun toggleFav(slug: String, title: String, cover: String, type: String): Boolean {
+    fun toggleFav(slug: String, title: String, cover: String, type: String, latestChapter: String = ""): Boolean {
         ensure()
         val exists = favs.any { it.slug == slug }
-        favs = if (exists) favs.filterNot { it.slug == slug } else listOf(DoujinFav(slug, title, cover, type, System.currentTimeMillis())) + favs
+        favs = if (exists) favs.filterNot { it.slug == slug } else listOf(DoujinFav(slug, title, cover, type, System.currentTimeMillis(), latestChapter)) + favs
         emitFlows()
         save()
         return !exists

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,9 +54,33 @@ import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
-internal val DoujinAccent = Color(0xFFE5484D)
-internal val DoujinGlassBg = Color(0xCC121826)
-internal val DoujinGlassBorder = Color(0x28FFFFFF)
+internal val DoujinAccent = Nn.Red
+internal val DoujinGlassBg = Color(0xCC141B27)
+internal val DoujinGlassBorder = Color(0x26FFFFFF)
+
+/** Jumlah kolom grid responsif seragam (HP: 3 kolom, tablet: 4–5 kolom) dipakai di Beranda 18+, Favorit 18+, See More, & Pencarian. */
+@Composable
+internal fun doujinGridCols(): Int {
+    val w = LocalConfiguration.current.screenWidthDp
+    return when {
+        w >= 840 -> 5
+        w >= 600 -> 4
+        else -> 3
+    }
+}
+
+/** Kerangka shimmer grid selaras dengan base Ninokuu (`SkeletonCard` + `shimmerBrush`). */
+@Composable
+internal fun DoujinGridSkeleton(cols: Int, rows: Int = 3, modifier: Modifier = Modifier) {
+    val brush = shimmerBrush()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                repeat(cols) { Box(Modifier.weight(1f)) { SkeletonCard(brush) } }
+            }
+        }
+    }
+}
 
 /**
  * Penjaga `FLAG_SECURE` berbasis penghitung referensi agar perpindahan antar layar 18+
@@ -163,9 +188,14 @@ fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, small
     }
 }
 
-/** Kartu grid 3 kolom untuk komik 18+ (Beranda, See More, Pencarian, Hasil Kategori) dengan badge sampul ala Ninokuu reguler. */
+/** Kartu grid sampul 18+ seragam dengan base Ninokuu (`KomikCard` + `LibCard`): rasio 0.72, gradient scrim bawah, badge Terbaru/Dibaca/NEW UPDATE, & tombol hati opsional. */
 @Composable
-internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DoujinGridCard(
+    item: DoujinItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onToggleFav: (() -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(12.dp)
     val isFav = com.ninonime.app.data.komik.DoujinLibrary.favs.any { it.slug == item.slug }
     val histItem = com.ninonime.app.data.komik.DoujinLibrary.history.firstOrNull { it.slug == item.slug }
@@ -184,6 +214,17 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
         ) {
             DoujinCover(item.cover, item.title, Modifier.fillMaxSize())
 
+            // Gradient scrim bawah halus agar badge & teks selalu kontras di atas sampul terang
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1f to Color(0xB80B1018),
+                    ),
+                ),
+            )
+
             // Pojok kiri atas: badge NEW UPDATE (seperti Ninokuu reguler)
             if (showNewUpdate) {
                 Text(
@@ -198,27 +239,33 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
                         .align(Alignment.TopStart)
                         .padding(5.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(DoujinAccent)
+                        .background(Nn.Red)
                         .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                 )
             }
 
-            // Pojok kanan atas: ikon hati reaktif bila di Favorit 18+
-            if (isFav) {
+            // Pojok kanan atas: ikon hati reaktif (bila di Favorit 18+ atau aksi hapus/toggle cepat disediakan)
+            if (isFav || onToggleFav != null) {
                 Box(
                     Modifier.align(Alignment.TopEnd)
                         .padding(5.dp)
-                        .size(20.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(Color(0xCC0B1018))
-                        .border(0.6.dp, DoujinAccent.copy(alpha = 0.7f), CircleShape),
+                        .border(0.75.dp, if (isFav) Nn.Red.copy(alpha = 0.7f) else DoujinGlassBorder, CircleShape)
+                        .let { if (onToggleFav != null) it.clickable(onClick = onToggleFav) else it },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(NnIcons.get("heartF", 2f), null, tint = DoujinAccent, modifier = Modifier.size(11.dp))
+                    Icon(
+                        NnIcons.get(if (isFav) "heartF" else "heart", 2f),
+                        if (onToggleFav != null) "Hapus dari Favorit 18+" else null,
+                        tint = if (isFav) Nn.Red else Nn.Soft,
+                        modifier = Modifier.size(12.dp),
+                    )
                 }
             }
 
-            // Pojok kiri bawah: dua pill bertumpuk "Terbaru N" (merah/pink) & "Dibaca N" / "Belum dibaca" (gelap frosted)
+            // Pojok kiri bawah: dua pill bertumpuk "Terbaru N" (merah) & "Dibaca N" / "Belum dibaca" (gelap frosted)
             Column(
                 Modifier.align(Alignment.BottomStart).padding(5.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -235,7 +282,7 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
                         softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(DoujinAccent)
+                            .background(Nn.Red)
                             .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
                     )
                 }
@@ -258,9 +305,9 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
         Text(
             item.title,
             color = Nn.Tx,
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 15.5.sp,
+            lineHeight = 16.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
@@ -269,7 +316,7 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
             Text(
                 item.type,
                 color = Nn.Mu,
-                fontSize = 10.5.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 1.dp, start = 2.dp, bottom = 2.dp),
             )
@@ -279,25 +326,21 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
 
 /**
  * Navigasi internal 4 tab bergaya Liquid Glass (`Beranda`, `Favorit`, `Pencarian`, `Categories`)
- * dengan kapsul sorotan morph pegas serasi dengan Ninokuu.
+ * dengan kapsul sorotan morph pegas serasi dengan `SourceSegmented` base Ninokuu.
  */
 @Composable
 internal fun DoujinTabBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val tabs = listOf("Beranda", "Favorit", "Pencarian", "Categories")
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val track = rememberMorphTrack()
     Box(
         modifier.fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xD91A2233), Color(0xCC111724)),
-                ),
-            )
-            .border(1.dp, DoujinGlassBorder, shape)
+            .background(Nn.S1)
+            .border(1.dp, Nn.Line, shape)
             .padding(4.dp),
     ) {
-        MorphPill(track, selected, DoujinAccent, 12.dp, Modifier.height(36.dp))
+        MorphPill(track, selected, Nn.Red, 11.dp, Modifier.height(34.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             tabs.forEachIndexed { idx, label ->
                 val active = idx == selected
@@ -305,8 +348,8 @@ internal fun DoujinTabBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modi
                 Box(
                     Modifier.weight(1f)
                         .track(track, idx)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .clickable(remember { MutableInteractionSource() }, null) { onSelect(idx) }
                         .padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center,
@@ -319,6 +362,46 @@ internal fun DoujinTabBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modi
                         maxLines = 1,
                         softWrap = false,
                         letterSpacing = (-0.1).sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Sub-tab morph pegas bergaya base Ninokuu (`Favorit` | `Riwayat`). */
+@Composable
+internal fun DoujinSubTabBar(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    val track = rememberMorphTrack()
+    Box(
+        modifier.fillMaxWidth()
+            .clip(shape)
+            .background(Nn.S1)
+            .border(1.dp, Nn.Line, shape)
+            .padding(4.dp),
+    ) {
+        MorphPill(track, selected, Nn.Red, 11.dp, Modifier.height(34.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            labels.forEachIndexed { idx, label ->
+                val active = idx == selected
+                val textColor = lerp(Nn.Mu, Color.White, track.cover(idx))
+                Box(
+                    Modifier.weight(1f)
+                        .track(track, idx)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .clickable(remember { MutableInteractionSource() }, null) { onSelect(idx) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = textColor,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

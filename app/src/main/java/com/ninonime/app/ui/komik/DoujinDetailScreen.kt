@@ -1,8 +1,20 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,62 +125,56 @@ internal fun DoujinDetailPane(
 
     val saved = DoujinLibrary.favs.any { it.slug == slug }
     val track = DoujinLibrary.tracks[slug]
+    val pageScroll = rememberScrollState()
+    val rawTopBarProgress by remember { derivedStateOf { (pageScroll.value / 420f).coerceIn(0f, 1f) } }
+    val topBarProgress by animateFloatAsState(
+        targetValue = rawTopBarProgress,
+        animationSpec = tween(200, easing = FastOutSlowInEasing),
+        label = "doujinTopBar",
+    )
 
-    Column(Modifier.fillMaxSize().background(Nn.Bg)) {
-        // Header atas
-        Row(
-            Modifier.fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+        // Latar sampul blur parallax lembut bergaya KomikDetail base Ninokuu
+        detail?.let { d ->
             Box(
-                Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(DoujinGlassBg)
-                    .border(1.dp, DoujinGlassBorder, RoundedCornerShape(13.dp))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
+                Modifier.fillMaxWidth()
+                    .height(400.dp)
+                    .graphicsLayer {
+                        val off = pageScroll.value.toFloat()
+                        translationY = -off * 0.28f
+                        alpha = (1f - off / 1300f).coerceIn(0.22f, 1f)
+                    },
             ) {
-                Icon(NnIcons.get("back", 2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(20.dp))
-            }
-            Text(
-                detail?.title ?: "Detail Komik",
-                color = Nn.Tx,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            detail?.let { d ->
+                DoujinCover(d.cover, d.title, Modifier.fillMaxSize().blur(26.dp).alpha(0.55f), smallVeil = false)
                 Box(
-                    Modifier.size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(if (saved) DoujinAccent.copy(alpha = 0.22f) else DoujinGlassBg)
-                        .border(1.dp, if (saved) DoujinAccent.copy(alpha = 0.65f) else DoujinGlassBorder, RoundedCornerShape(13.dp))
-                        .clickable {
-                            val on = DoujinLibrary.toggleFav(d.slug, d.title, d.cover, d.type)
-                            NnToast.show(if (on) "Disimpan di Favorit 18+" else "Dihapus dari Favorit 18+")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        NnIcons.get(if (saved) "heartF" else "heart", 2f),
-                        "Favorit 18+",
-                        tint = if (saved) DoujinAccent else Nn.Tx,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0f to Color(0x800B1018), 0.55f to Color(0xD90B1018), 1f to Nn.Bg),
+                    ),
+                )
             }
         }
 
         when {
-            loading && detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = DoujinAccent, strokeWidth = 2.4.dp, modifier = Modifier.size(28.dp))
+            loading && detail == null -> {
+                val b = shimmerBrush()
+                Column(
+                    Modifier.fillMaxSize().statusBarsPadding().padding(top = 66.dp, start = 18.dp, end = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(b))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.width(90.dp).height(18.dp).clip(CircleShape).background(b))
+                            Box(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(6.dp)).background(b))
+                            Box(Modifier.fillMaxWidth(0.75f).height(20.dp).clip(RoundedCornerShape(6.dp)).background(b))
+                            Box(Modifier.fillMaxWidth(0.55f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(b))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(b))
+                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp)).background(b))
+                }
             }
-            error != null && detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            error != null && detail == null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp), contentAlignment = Alignment.Center) {
                 KomikMessage(error ?: "Gagal memuat detail.", retry = { reload++ })
             }
             detail != null -> {
@@ -176,32 +182,34 @@ internal fun DoujinDetailPane(
                 val resumeCh = d.chapters.firstOrNull { it.id == track?.lastChapterId }
                 val firstCh = d.chapters.lastOrNull() ?: d.chapters.firstOrNull()
                 val targetCh = resumeCh ?: firstCh
+                val latestChNum = d.chapters.firstOrNull()?.number.orEmpty()
                 val displayedChapters = remember(d.chapters, chapterQuery, chapterAsc) {
                     DoujindesuParser.filterAndSortChapters(d.chapters, chapterQuery, chapterAsc)
                 }
 
                 Column(
-                    Modifier.weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.fillMaxSize()
+                        .verticalScroll(pageScroll)
+                        .statusBarsPadding()
+                        .padding(top = 66.dp, start = 18.dp, end = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    // Kartu Hero: Sampul + Judul + Aksi Baca & Favorit
+                    // Kartu Hero bergaya KomikDetail base Ninokuu: sampul 124dp + pill 18+/tipe + judul 20sp + status dot
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(
-                            Modifier.width(114.dp)
+                            Modifier.width(124.dp)
                                 .aspectRatio(0.72f)
                                 .clip(RoundedCornerShape(14.dp))
+                                .background(Nn.S2)
                                 .border(1.dp, DoujinGlassBorder, RoundedCornerShape(14.dp)),
                         ) {
                             DoujinCover(d.cover, d.title, Modifier.fillMaxSize(), smallVeil = false)
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -211,63 +219,113 @@ internal fun DoujinDetailPane(
                                     Text(
                                         d.type,
                                         color = Nn.Soft,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Nn.S2)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                                    )
-                                }
-                                if (d.rating.isNotBlank()) {
-                                    Text(
-                                        "★ ${d.rating}",
-                                        color = Nn.Gold,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color(0x66141B27))
+                                            .border(0.6.dp, DoujinGlassBorder, RoundedCornerShape(50))
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
                                     )
                                 }
                             }
                             Text(
                                 d.title,
                                 color = Nn.Tx,
-                                fontSize = 17.sp,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                lineHeight = 22.sp,
-                                maxLines = 3,
+                                lineHeight = 23.5.sp,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 8.dp),
                             )
-                            if (d.status.isNotBlank()) {
-                                Text(
-                                    "Status: ${d.status} · ${d.chapters.size} chapter",
-                                    color = Nn.Mu,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                            if (targetCh != null) {
-                                Spacer(Modifier.height(2.dp))
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Brush.horizontalGradient(listOf(DoujinAccent, Color(0xFFC8232C))))
-                                        .clickable { onRead(d.slug, targetCh.id) }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        if (resumeCh != null) "Lanjut Ch. ${resumeCh.number.ifBlank { "?" }}"
-                                        else "Mulai Baca Ch. ${targetCh.number.ifBlank { "1" }}",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Row(
+                                Modifier.padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (d.rating.isNotBlank()) {
+                                    Text("★ ${d.rating}", color = Nn.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (d.status.isNotBlank()) {
+                                    val stCol = when (d.status.lowercase()) {
+                                        "ongoing" -> Nn.Ok
+                                        "hiatus" -> Nn.Gold
+                                        else -> Nn.Mu
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Box(Modifier.size(7.dp).clip(CircleShape).background(stCol))
+                                        Text(d.status, color = stCol, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
+                            if (d.views > 0) {
+                                Row(
+                                    Modifier.padding(top = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(NnIcons.get("eye", 2f), null, tint = Nn.Mu, modifier = Modifier.size(12.dp))
+                                    Text(DoujindesuParser.formatViewsCount(d.views), color = Nn.Mu, fontSize = 11.5.sp)
+                                }
+                            }
+                            Text(
+                                "${d.chapters.size} chapter",
+                                color = Nn.Mu,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+
+                    // Baris aksi seragam KomikDetail: [Mulai / Lanjut baca 48dp pill merah] + [Favorit 18+ 48dp bulat]
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (targetCh != null) {
+                            Row(
+                                Modifier.weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(Nn.Red)
+                                    .clickable { onRead(d.slug, targetCh.id) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Text(
+                                    if (resumeCh != null) "  Lanjut baca · Ch. ${resumeCh.number.ifBlank { "?" }}"
+                                    else "  Mulai baca · Ch. ${targetCh.number.ifBlank { "1" }}",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        Box(
+                            Modifier.size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (saved) Nn.Red.copy(alpha = 0.2f) else Nn.S1)
+                                .border(1.dp, if (saved) Nn.Red.copy(alpha = 0.65f) else Nn.Line, CircleShape)
+                                .clickable {
+                                    val on = DoujinLibrary.toggleFav(d.slug, d.title, d.cover, d.type, latestChNum)
+                                    NnToast.show(if (on) "Disimpan di Favorit 18+" else "Dihapus dari Favorit 18+")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                NnIcons.get(if (saved) "heartF" else "heart", 2f),
+                                "Favorit 18+",
+                                tint = if (saved) Nn.Red else Nn.Tx,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
 
@@ -510,6 +568,48 @@ internal fun DoujinDetailPane(
                     Spacer(Modifier.height(28.dp).navigationBarsPadding())
                 }
             }
+        }
+
+        // Sticky Top Bar dengan smooth fade morph + hairline bawah (identik dengan KomikDetail base Ninokuu)
+        Column(
+            Modifier.align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(Nn.Bg.copy(alpha = 0.94f * topBarProgress)),
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x990B1018))
+                        .border(1.dp, DoujinGlassBorder, CircleShape)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(NnIcons.get("back", 2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(20.dp))
+                }
+                AnimatedVisibility(
+                    visible = topBarProgress > 0.72f,
+                    modifier = Modifier.weight(1f),
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 },
+                    exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 3 },
+                ) {
+                    Text(
+                        detail?.title ?: "Detail Komik",
+                        color = Nn.Tx,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(0.75.dp).background(Color.White.copy(alpha = 0.10f * topBarProgress)))
         }
     }
 }

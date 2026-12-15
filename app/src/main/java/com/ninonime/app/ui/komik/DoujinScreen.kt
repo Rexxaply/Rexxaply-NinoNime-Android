@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -116,7 +120,7 @@ object DoujinSessionState {
 
     // Favorit, Riwayat, & Categories root scroll
     var favSubTab by mutableIntStateOf(0)       // 0 = Favorit, 1 = Riwayat
-    var favScroll by mutableStateOf(ScrollState(0))
+    var favGridState by mutableStateOf(LazyGridState())
         private set
     var historyScroll by mutableStateOf(ScrollState(0))
         private set
@@ -155,7 +159,7 @@ object DoujinSessionState {
         homeLoaded = false
         homeScroll = ScrollState(0)
         favSubTab = 0
-        favScroll = ScrollState(0)
+        favGridState = LazyGridState()
         historyScroll = ScrollState(0)
         catScroll = ScrollState(0)
         searchQuery = ""
@@ -481,36 +485,36 @@ private fun DoujinHomeTab(
             }
             Spacer(Modifier.height(14.dp))
         }
+        val cols = doujinGridCols()
         when {
             loading && doujinshi.isEmpty() && manhwa.isEmpty() -> {
-                Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = DoujinAccent, strokeWidth = 2.4.dp, modifier = Modifier.size(28.dp))
-                }
+                Spacer(Modifier.height(12.dp))
+                DoujinGridSkeleton(cols = cols, rows = 3)
             }
             error != null && doujinshi.isEmpty() && manhwa.isEmpty() -> {
                 KomikMessage(error ?: "Gagal memuat katalog.", retry = { reload++ })
             }
             else -> {
-                // Seksi 1: Doujinshi & Manga (grid 3 kolom x maksimal 5 baris = 15 item + See More)
+                // Seksi 1: Doujinshi & Manga (grid responsif 3–5 kolom, maksimal 15 item + See More)
                 DoujinSectionHeader("Doujinshi & Manga", "Terbaru · 15 judul pilihan")
                 Spacer(Modifier.height(10.dp))
                 if (doujinshi.isEmpty()) {
                     KomikMessage("Belum ada judul Doujinshi & Manga.")
                 } else {
-                    DoujinGrid3(doujinshi.take(15), onOpenDetail)
+                    DoujinGrid(doujinshi.take(15), cols, onOpenDetail)
                     Spacer(Modifier.height(12.dp))
                     SeeMoreButton("See More", onSeeMoreDoujinshi)
                 }
 
                 Spacer(Modifier.height(22.dp))
 
-                // Seksi 2: Manhwa (grid 3 kolom x maksimal 5 baris = 15 item + See More)
+                // Seksi 2: Manhwa (grid responsif 3–5 kolom, maksimal 15 item + See More)
                 DoujinSectionHeader("Manhwa", "Terbaru · 15 judul pilihan")
                 Spacer(Modifier.height(10.dp))
                 if (manhwa.isEmpty()) {
                     KomikMessage("Belum ada judul Manhwa.")
                 } else {
-                    DoujinGrid3(manhwa.take(15), onOpenDetail)
+                    DoujinGrid(manhwa.take(15), cols, onOpenDetail)
                     Spacer(Modifier.height(12.dp))
                     SeeMoreButton("See More", onSeeMoreManhwa)
                 }
@@ -547,23 +551,23 @@ private fun SeeMoreButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Grid 3 kolom seragam untuk Beranda (15 item) dan Daftar Penuh (24 item). */
+/** Grid responsif (3 kolom HP, 4–5 kolom tablet) seragam dengan base Ninokuu. */
 @Composable
-private fun DoujinGrid3(items: List<DoujinItem>, onOpen: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items.chunked(3).forEach { row ->
+private fun DoujinGrid(items: List<DoujinItem>, cols: Int = doujinGridCols(), onOpen: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.chunked(cols).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { item ->
                     DoujinGridCard(item = item, onClick = { onOpen(item.slug) }, modifier = Modifier.weight(1f))
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 // =================================================================================================
-// TAB 2: FAVORIT & RIWAYAT BACAAN 18+ (Sub-tab Liquid Glass: Favorit | Riwayat)
+// TAB 2: FAVORIT & RIWAYAT BACAAN 18+ (Sub-tab Liquid Glass: Favorit [LazyVerticalGrid] | Riwayat)
 // =================================================================================================
 
 @Composable
@@ -577,121 +581,67 @@ private fun DoujinFavoritesTab(
     val histCount = DoujinLibrary.history.size
 
     Column(Modifier.fillMaxSize()) {
-        // Sub-tab pill bergaya Liquid Glass: Favorit | Riwayat
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(DoujinGlassBg)
-                .border(1.dp, DoujinGlassBorder, RoundedCornerShape(13.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            listOf("Favorit ($favCount)", "Riwayat ($histCount)").forEachIndexed { idx, label ->
-                val active = subTab == idx
-                Box(
-                    Modifier.weight(1f)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) DoujinAccent else Color.Transparent)
-                        .clickable { DoujinSessionState.favSubTab = idx },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        color = if (active) Color.White else Nn.Mu,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        // Sub-tab morph pegas bergaya base Ninokuu: Favorit | Riwayat
+        DoujinSubTabBar(
+            labels = listOf("Favorit ($favCount)", "Riwayat ($histCount)"),
+            selected = subTab,
+            onSelect = { DoujinSessionState.favSubTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
 
         if (subTab == 0) {
             val favs = DoujinLibrary.favs
-            Column(
-                Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(DoujinSessionState.favScroll)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                DoujinSectionHeader("Favorit 18+", "Tersimpan privat di HP ini · terpisah dari koleksi utama")
-                if (favs.isEmpty()) {
-                    DoujinEmptyHint("heart", "Belum ada favorit 18+", "Ketuk ikon hati pada halaman detail komik 18+ untuk menyimpannya di sini.")
-                } else {
-                    favs.forEach { fav ->
-                        val track = DoujinLibrary.tracks[fav.slug]
-                        val shape = RoundedCornerShape(16.dp)
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(shape)
-                                .background(DoujinGlassBg)
-                                .border(1.dp, DoujinGlassBorder, shape)
-                                .clickable { onOpenDetail(fav.slug) }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            DoujinCover(
-                                fav.cover,
-                                fav.title,
-                                Modifier.size(width = 56.dp, height = 76.dp).clip(RoundedCornerShape(10.dp)),
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    fav.title,
-                                    color = Nn.Tx,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    lineHeight = 18.sp,
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    if (fav.type.isNotBlank()) {
-                                        Text(
-                                            fav.type,
-                                            color = Nn.Mu,
-                                            fontSize = 10.5.sp,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(5.dp))
-                                                .background(Nn.S2)
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                    Text(
-                                        if (track != null && track.lastChapterId.isNotBlank()) "Terakhir: Ch. ${track.lastChapterLabel}"
-                                        else "Belum dibaca",
-                                        color = if (track != null) DoujinAccent else Nn.Mu,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (track != null) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (track != null && track.lastChapterId.isNotBlank()) {
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(11.dp))
-                                        .background(DoujinAccent)
-                                        .clickable {
-                                            onResume(fav.slug, track.lastChapterId, DoujinLibrary.lastPageFor(fav.slug, track.lastChapterId))
-                                        }
-                                        .padding(horizontal = 11.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("Lanjut", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+            val cols = doujinGridCols()
+            if (favs.isEmpty()) {
+                DoujinEmptyHint("heart", "Belum ada favorit 18+", "Ketuk ikon hati pada halaman detail komik 18+ untuk menyimpannya di sini.")
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    state = DoujinSessionState.favGridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "fav_head") {
+                        DoujinSectionHeader("Favorit 18+", "Tersimpan privat di HP ini · terpisah dari koleksi utama")
+                    }
+                    items(favs.size, key = { i -> "fav_${favs[i].slug}_$i" }) { idx ->
+                        val fav = favs[idx]
+                        val cachedHome = DoujinSessionState.homeDoujinshi.firstOrNull { it.slug == fav.slug }
+                            ?: DoujinSessionState.homeManhwa.firstOrNull { it.slug == fav.slug }
+                        val cachedDet = DoujindesuSource.cachedDetail(fav.slug)
+                        val latestCh = cachedHome?.latestChapter?.takeIf { it.isNotBlank() }
+                            ?: cachedDet?.chapters?.firstOrNull()?.number?.takeIf { it.isNotBlank() }
+                            ?: fav.latestChapter
+                        val latestAtMs = cachedHome?.latestChapterAtMs
+                            ?: cachedDet?.chapters?.firstOrNull()?.publishedAtMs
+                            ?: 0L
+                        val gridItem = DoujinItem(
+                            id = fav.slug,
+                            slug = fav.slug,
+                            title = fav.title,
+                            cover = fav.cover,
+                            type = fav.type,
+                            status = "",
+                            rating = "",
+                            latestChapter = latestCh,
+                            genres = emptyList(),
+                            latestChapterAtMs = latestAtMs,
+                        )
+                        DoujinGridCard(
+                            item = gridItem,
+                            onClick = { onOpenDetail(fav.slug) },
+                            onToggleFav = {
+                                DoujinLibrary.toggleFav(fav.slug, fav.title, fav.cover, fav.type, latestCh)
+                                NnToast.show("Dihapus dari Favorit 18+")
+                            },
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "fav_nav_spacer") {
+                        Spacer(Modifier.height(16.dp).navigationBarsPadding())
                     }
                 }
-                Spacer(Modifier.height(28.dp).navigationBarsPadding())
             }
         } else {
             DoujinHistoryPane(
@@ -984,21 +934,20 @@ private fun DoujinProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 private fun DoujinEmptyHint(icon: String, title: String, subtitle: String) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 48.dp, start = 20.dp, end = 20.dp),
+        Modifier.fillMaxWidth().padding(top = 56.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(58.dp)
+            Modifier.size(64.dp)
                 .clip(CircleShape)
-                .background(DoujinGlassBg)
-                .border(1.dp, DoujinGlassBorder, CircleShape),
+                .background(Nn.S1)
+                .border(1.dp, Nn.Line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(NnIcons.get(icon, 2f), null, tint = Nn.Mu, modifier = Modifier.size(24.dp))
+            Icon(NnIcons.get(icon, 2f), null, tint = Nn.Mu, modifier = Modifier.size(26.dp))
         }
-        Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(subtitle, color = Nn.Mu, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+        Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+        Text(subtitle, color = Nn.Mu, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -1124,14 +1073,13 @@ private fun DoujinSearchTab(onOpenDetail: (String) -> Unit) {
         }
 
         val qEmpty = query.isBlank() && selectedGenre == null
+        val cols = doujinGridCols()
         when {
             qEmpty -> {
-                KomikMessage("Ketik kata kunci judul atau pilih Genre 18+ untuk mulai mencari.")
+                DoujinEmptyHint("search", "Cari Komik 18+", "Ketik kata kunci judul atau pilih Genre 18+ untuk mulai mencari.")
             }
             loading && result == null -> {
-                Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = DoujinAccent, strokeWidth = 2.4.dp, modifier = Modifier.size(26.dp))
-                }
+                DoujinGridSkeleton(cols = cols, rows = 3)
             }
             error != null && result == null -> {
                 KomikMessage(error ?: "Pencarian gagal.", retry = { retryTick++ })
@@ -1144,9 +1092,9 @@ private fun DoujinSearchTab(onOpenDetail: (String) -> Unit) {
                     fontSize = 12.sp,
                 )
                 if (res.items.isEmpty()) {
-                    KomikMessage("Tidak ada komik 18+ yang cocok.")
+                    DoujinEmptyHint("search", "Tidak ada yang cocok", "Ubah kata kunci pencarian atau pilih genre lain.")
                 } else {
-                    DoujinGrid3(res.items, onOpenDetail)
+                    DoujinGrid(res.items, cols, onOpenDetail)
                     DoujinPaginationBar(
                         current = res.page,
                         totalPages = res.totalPages,
@@ -1537,19 +1485,21 @@ private fun DoujinFullListPane(
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
         ) {
+            val cols = doujinGridCols()
             when {
-                loading && data == null -> Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = DoujinAccent, strokeWidth = 2.4.dp, modifier = Modifier.size(28.dp))
+                loading && data == null -> {
+                    Spacer(Modifier.height(8.dp))
+                    DoujinGridSkeleton(cols = cols, rows = 4)
                 }
                 error != null && data == null -> KomikMessage(error ?: "Gagal memuat halaman.", retry = { reload++ })
                 data != null -> {
                     val d = data!!
                     if (d.items.isEmpty()) {
-                        KomikMessage("Belum ada judul pada halaman ini.")
+                        DoujinEmptyHint("book", "Belum ada judul", "Belum ada judul pada halaman ini.")
                     } else {
                         Spacer(Modifier.height(4.dp))
-                        // Grid 3 kolom x 8 baris = 24 item per halaman
-                        DoujinGrid3(d.items.take(24), onOpenDetail)
+                        // Grid responsif (3 kolom HP, 4–5 kolom tablet), 24 item per halaman
+                        DoujinGrid(d.items.take(24), cols, onOpenDetail)
                         Spacer(Modifier.height(8.dp))
                         DoujinPaginationBar(
                             current = d.page,
