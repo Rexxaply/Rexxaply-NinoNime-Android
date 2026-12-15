@@ -50,9 +50,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextStyle
@@ -413,21 +417,22 @@ internal fun DoujinDetailPane(
                             LaunchedEffect(chapterAsc, chapterQuery) {
                                 chListState.scrollToItem(0)
                             }
+                            var startedAtTop by remember { mutableStateOf(false) }
+                            var startedAtBottom by remember { mutableStateOf(false) }
                             val innerScrollGuard = remember(chListState) {
                                 object : NestedScrollConnection {
                                     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                                         if (available.y == 0f) return Offset.Zero
-                                        // Di batas atas & ditarik ke atas -> teruskan ke halaman induk agar info komik bisa digulir naik
-                                        if (available.y > 0f && !chListState.canScrollBackward) return Offset.Zero
-                                        // Di batas bawah & didorong ke bawah -> teruskan ke halaman induk agar tidak nyangkut
-                                        if (available.y < 0f && !chListState.canScrollForward) return Offset.Zero
+                                        // Hanya teruskan ke halaman induk jika sentuhan memang dimulai saat sudah mentok di atas/bawah
+                                        if (available.y > 0f && startedAtTop && !chListState.canScrollBackward) return Offset.Zero
+                                        if (available.y < 0f && startedAtBottom && !chListState.canScrollForward) return Offset.Zero
                                         return Offset(0f, available.y)
                                     }
 
                                     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                                         if (available.y == 0f) return Velocity.Zero
-                                        if (available.y > 0f && !chListState.canScrollBackward) return Velocity.Zero
-                                        if (available.y < 0f && !chListState.canScrollForward) return Velocity.Zero
+                                        if (available.y > 0f && startedAtTop && !chListState.canScrollBackward) return Velocity.Zero
+                                        if (available.y < 0f && startedAtBottom && !chListState.canScrollForward) return Velocity.Zero
                                         return Velocity(0f, available.y)
                                     }
                                 }
@@ -438,6 +443,13 @@ internal fun DoujinDetailPane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 460.dp)
+                                    .pointerInput(chListState) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                            startedAtTop = !chListState.canScrollBackward
+                                            startedAtBottom = !chListState.canScrollForward
+                                        }
+                                    }
                                     .nestedScroll(innerScrollGuard)
                                     .drawWithContent {
                                         drawContent()
