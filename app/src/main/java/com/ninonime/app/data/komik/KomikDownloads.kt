@@ -309,10 +309,14 @@ object KomikDownloads {
                 cover = CustomCovers.coverOf(item.coverKey, item.cover),
                 desc = "Berkas komik offline di HP",
                 status = "Offline",
-                author = "",
-                type = "",
                 tags = emptyList(),
+                author = "",
+                score = "",
+                views = "",
+                url = "",
                 chapters = chaptersDesc,
+                moreOffset = null,
+                type = "",
             )
         }
 
@@ -327,10 +331,14 @@ object KomikDownloads {
             cover = cover,
             desc = "Berkas komik offline di HP",
             status = "Offline",
-            author = "",
-            type = "",
             tags = emptyList(),
+            author = "",
+            score = "",
+            views = "",
+            url = "",
             chapters = listOf(KomikChapter(id = fallbackChRef, ch = chLabel, title = "CBZ", at = "", url = "")),
+            moreOffset = null,
+            type = "",
         )
     }
 
