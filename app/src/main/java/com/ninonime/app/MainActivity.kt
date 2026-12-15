@@ -278,14 +278,10 @@ fun App() {
     }
     val nav = rememberNavController()
     val readScope = rememberCoroutineScope()
-    // "Lanjut baca": langsung ke halaman baca di chapter terakhir (halaman terakhir ikut dipulihkan); gagal → buka info komik
+    // "Lanjut baca": langsung berpindah seketika ke pembaca membawa metadata yang sudah ada (detail & halaman dimuat di dalam Reader)
     val readComic = { s: String, i: String, ch: String, p: Int ->
-        readScope.launch {
-            val cid = runCatching { com.ninonime.app.ui.komik.KomikResume.target(s, i, ch, p) }.getOrNull()
-            if (cid != null) nav.navigate("k-read/" + KomikRoute.enc(s, i) + "/" + KomikRoute.enc("ch", cid))
-            else nav.navigate("k-detail/" + KomikRoute.enc(s, i))
-        }
-        Unit
+        val cid = com.ninonime.app.ui.komik.KomikResume.stage(s, i, ch, p)
+        nav.navigate("k-read/" + KomikRoute.enc(s, i) + "/" + KomikRoute.enc("ch", cid))
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route

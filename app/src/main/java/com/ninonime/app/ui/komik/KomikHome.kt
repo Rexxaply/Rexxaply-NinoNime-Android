@@ -135,7 +135,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
             last?.let { l ->
                 Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
-                ResumeCard(l) { onRead(l.src, l.id, l.chapter, l.page) }
+                ResumeCard(l) { KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)

@@ -509,21 +509,37 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val ctx = LocalContext.current
     val sc = rememberCoroutineScope()
     val prefs = com.ninonime.app.data.Supa.prefs()
+    val resumeHint = remember(src, id) { KomikResume.consume(src, id) }
     var chId by rememberSaveable { mutableStateOf(startCh) }
     var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
-    LaunchedEffect(src, id) {
-        if (d == null) runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }.onSuccess { d = it }
+    var detailErr by remember(src, id) { mutableStateOf<String?>(null) }
+    var detailTick by remember(src, id) { mutableIntStateOf(0) }
+    LaunchedEffect(src, id, detailTick) {
+        detailErr = null
+        val curD = d ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
+            .onFailure { if (chId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik." }
+            .getOrNull()
+        if (curD != null) {
+            d = curD
+            if (chId == KomikResume.AUTO) {
+                val resolved = KomikResume.resolveFromDetail(src, id, curD, resumeHint?.chapterLabel.orEmpty(), resumeHint?.page ?: 1)
+                if (resolved != null) chId = resolved
+                else detailErr = "Belum ada chapter untuk dibaca."
+            }
+        }
     }
     val chapters = d?.chapters.orEmpty()
     val idx = chapters.indexOfFirst { it.id == chId }
     val cur = chapters.getOrNull(idx)
     val prev = if (idx >= 0) chapters.getOrNull(idx + 1) else null        // lebih lama
     val next = if (idx > 0) chapters.getOrNull(idx - 1) else null         // lebih baru
-    val likeChKey = cur?.ch?.takeIf { it.isNotBlank() } ?: chId
+    val displayTitle = d?.title?.ifBlank { null } ?: resumeHint?.title.orEmpty()
+    val likeChKey = cur?.ch?.takeIf { it.isNotBlank() } ?: resumeHint?.chapterLabel?.takeIf { it.isNotBlank() } ?: chId.takeIf { it != KomikResume.AUTO }.orEmpty()
     var chLiked by remember(src, id, likeChKey) { mutableStateOf(false) }
     var chLikeCount by remember(src, id, likeChKey) { mutableStateOf(0) }
     var chLikeBusy by remember(src, id, likeChKey) { mutableStateOf(false) }
     LaunchedEffect(src, id, likeChKey, com.ninonime.app.data.Supa.session?.userId) {
+        if (likeChKey.isEmpty()) return@LaunchedEffect
         val info = runCatching { KomikApi.likeInfo(src, id, likeChKey) }.getOrNull()
         if (info != null) { chLiked = info.liked; chLikeCount = info.count }
     }
@@ -562,6 +578,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var err by remember(chId) { mutableStateOf<String?>(null) }
     var tick by remember(chId) { mutableIntStateOf(0) }
     LaunchedEffect(chId, tick) {
+        if (chId == KomikResume.AUTO) return@LaunchedEffect
         set = null; err = null
         try { set = KomikReader.pages(src, chId, force = tick > 0) }
         catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = "Gagal memuat chapter." }
@@ -596,7 +613,13 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halaman panjang — dialihkan ke mode scroll.") } }
     val slide = mode == "slide" && !longStrip
     // halaman terakhir yang dilihat, dipakai bersama mode scroll & slide agar posisinya selalu sama saat berganti mode
-    var curPage by remember(chId) { mutableIntStateOf(KomikReader.readPos(src, id, chId).coerceAtLeast(1)) }
+    var curPage by remember(chId) {
+        mutableIntStateOf(
+            KomikReader.readPos(src, id, chId).takeIf { it > 1 }
+                ?: resumeHint?.page?.takeIf { it > 1 }
+                ?: 1,
+        )
+    }
     var slidePage by remember(chId) { mutableIntStateOf(curPage) }
     // slide: nilai awal slidePage belum tentu halaman sebenarnya; jangan simpan sebelum pager melaporkan halaman pertamanya (dulu menimpa posisi dengan halaman 1)
     var slideReported by remember(chId, slide) { mutableStateOf(false) }
@@ -643,7 +666,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
     var wasSlide by remember { mutableStateOf(slide) }
     LaunchedEffect(slide) { if (wasSlide && !slide && set != null) list.scrollToItem((curPage - 1).coerceAtLeast(0)); wasSlide = slide }
-    val label = cur?.ch.orEmpty().ifEmpty { chId }
+    val label = cur?.ch.orEmpty().ifEmpty { resumeHint?.chapterLabel.orEmpty().ifEmpty { if (chId == KomikResume.AUTO) "…" else chId } }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
     val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)
     var uiShownAt by remember { mutableStateOf(0L) }
@@ -674,8 +697,10 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
     // buka chapter: tandai terbaca, ingat sebagai terakhir dibuka, lanjut dari halaman terakhir
     LaunchedEffect(chId) {
-        KomikReadMarks.mark(src, id, chId)
-        KomikReader.setLastChapterId(src, id, chId)
+        if (chId != KomikResume.AUTO) {
+            KomikReadMarks.mark(src, id, chId)
+            KomikReader.setLastChapterId(src, id, chId)
+        }
         ui = true
     }
     LaunchedEffect(set) {
@@ -734,10 +759,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             autoProg.snapTo(0f)
         }
     }
-    // gulir otomatis (mode gulir): jeda saat disentuh/digulir manual atau panel terbuka, lalu otomatis jalan lagi (tidak mematikan saklar)
+    // gulir otomatis (mode gulir):
+    // - Ketuk tombol melayang Pause -> jeda manual (autoScrollManualPaused = true) + langsung tampilkan panel menu/overlay (ui = true)
+    // - Ketuk Play -> lanjutkan gulir + sembunyikan overlay (ui = false)
+    // - Tahan/sentuh layar atau gulir manual -> jeda sementara selama jari menempel (ikon jadi Play), lepas jari -> otomatis lanjut lagi (ikon kembali Pause)
     var readerTouching by remember { mutableStateOf(false) }
+    var autoScrollManualPaused by remember(chId, autoScroll) { mutableStateOf(false) }
+    val autoScrollHoldPaused = readerTouching || list.isScrollInProgress
     val autoScrollPaused by androidx.compose.runtime.rememberUpdatedState(
-        readerTouching || menu || chSheet || shareFor != null || zoom.on
+        autoScrollManualPaused || autoScrollHoldPaused || menu || chSheet || shareFor != null || zoom.on
     )
     LaunchedEffect(set, slide, autoScroll) {
         if (set == null || slide || autoScroll <= 0) return@LaunchedEffect
@@ -745,16 +775,16 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         var last = androidx.compose.runtime.withFrameNanos { it }
         var wasPaused = false
         while (true) {
-            if (autoScrollPaused || list.isScrollInProgress) {
+            if (autoScrollPaused) {
                 wasPaused = true
-                kotlinx.coroutines.delay(50)
+                kotlinx.coroutines.delay(45)
                 last = androidx.compose.runtime.withFrameNanos { it }
                 continue
             }
             if (wasPaused) {
                 wasPaused = false
-                kotlinx.coroutines.delay(400)
-                if (autoScrollPaused || list.isScrollInProgress) {
+                kotlinx.coroutines.delay(180)
+                if (autoScrollPaused) {
                     wasPaused = true
                     continue
                 }
@@ -797,20 +827,21 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05080D))) {
         val s = set
+        val shownErr = err ?: detailErr
         when {
-            err != null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            shownErr != null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Chapter tidak bisa dibuka", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(err.orEmpty(), color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
-                Text("Coba lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { tick++ }.padding(horizontal = 24.dp, vertical = 12.dp))
+                Text(shownErr, color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
+                Text("Coba lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { if (chId == KomikResume.AUTO) detailTick++ else tick++ }.padding(horizontal = 24.dp, vertical = 12.dp))
             }
             s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     LoadingDots()
-                    Text("Memuat halaman", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
+                    Text("Memuat halaman…", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
                 }
             }
             slide -> androidx.compose.runtime.key(chId) { SlideReader(
-                s, src, d?.title.orEmpty(), backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
+                s, src, displayTitle, backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
                 liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() },
                 autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
@@ -836,30 +867,79 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
         if (!slide && s != null && err == null && total > 0) FastScrollBar(list, total, listPage)
 
-        // ---- bilah atas (gulir): gradien + pegas; diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik ----
+        // ---- bilah atas (gulir): seluruh kapsul terkunci tinggi 46.dp agar garis atas & bawah rata sempurna ----
         Scrim(ui && !slide, true, 190.dp)
         AnimatedVisibility(
             ui && !slide, Modifier.align(Alignment.TopCenter),
             enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassRound("back", "Kembali") { exit() }
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassRound("back", "Kembali", size = 46) { exit() }
                     Row(
-                        Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { chSheet = true }.padding(horizontal = 18.dp, vertical = 8.dp),
+                        Modifier.weight(1f).height(46.dp).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { if (chapters.isNotEmpty()) chSheet = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d?.title.orEmpty(), color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                            Text(displayTitle.ifBlank { "Memuat…" }, color = Nn.Tx, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1)
-                                Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                                Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                             }
                         }
                     }
-                    GlassRound("refresh", "Muat ulang chapter") { tick++ }
-                    GlassRound("dots", "Pengaturan baca") { menu = !menu }
+                    GlassRound("refresh", "Muat ulang chapter", size = 46) { if (chId == KomikResume.AUTO) detailTick++ else tick++ }
+                    GlassRound("dots", "Pengaturan baca", size = 46) { menu = !menu }
                 }
+            }
+        }
+
+        // ---- tombol melayang Pause / Play gulir otomatis (naik mulus ke atas seek bar saat panel menu tampil) ----
+        val showAutoFab = !slide && s != null && shownErr == null && autoScroll > 0 && !zoom.on && shareFor == null
+        val autoFabBottom by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (ui) 148.dp else 22.dp,
+            animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "autoFabB",
+        )
+        AnimatedVisibility(
+            visible = showAutoFab,
+            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(end = 14.dp, bottom = autoFabBottom),
+            enter = fadeIn(tween(180)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.85f),
+            exit = fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(160), targetScale = 0.85f),
+        ) {
+            val pausedVisual = autoScrollManualPaused || autoScrollHoldPaused
+            Row(
+                Modifier
+                    .height(46.dp)
+                    .liquidGlass(CircleShape, if (pausedVisual) Color(0xFF2C2F36) else Color(0xFF4A181D), alpha = 0.92f)
+                    .border(1.dp, if (pausedVisual) Color(0x2EFFFFFF) else Color(0x88E0242B), CircleShape)
+                    .clickable(remember { MutableInteractionSource() }, null) {
+                        if (!autoScrollManualPaused) {
+                            autoScrollManualPaused = true
+                            ui = true
+                        } else {
+                            autoScrollManualPaused = false
+                            ui = false
+                        }
+                    }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    NnIcons.get(if (pausedVisual) "play" else "pause", 2.2f),
+                    contentDescription = if (pausedVisual) "Lanjutkan gulir otomatis" else "Jeda gulir otomatis",
+                    tint = if (pausedVisual) Nn.Tx else Nn.RedT,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    "${autoScroll}x",
+                    color = if (pausedVisual) Nn.Tx else Nn.RedT,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
 
@@ -1357,18 +1437,21 @@ private fun SlideReader(
             enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { -it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 2 },
         ) {
             Box(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassRound("back", "Kembali ke info komik") { onBack() }
-                    Column(Modifier.weight(1f).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { onChapters() }.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                        Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassRound("back", "Kembali ke info komik", size = 46) { onBack() }
+                    Column(
+                        Modifier.weight(1f).height(46.dp).liquidGlass(RoundedCornerShape(22.dp), Color(0xFF2C2F36), alpha = 0.92f).clickable { onChapters() }.padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(title.ifBlank { "Memuat…" }, color = Nn.Tx, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1)
-                            Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                            Text("Chapter $label", color = Color(0xFFB5B9C4), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                         }
                     }
-                    ReaderLikeBtn(liked, likeCount, size = 44) { onToggleLike() }
-                    GlassRound("refresh", "Muat ulang chapter") { onReload() }
-                    GlassRound("dots", "Pengaturan baca") { onSettings() }
+                    ReaderLikeBtn(liked, likeCount, size = 46) { onToggleLike() }
+                    GlassRound("refresh", "Muat ulang chapter", size = 46) { onReload() }
+                    GlassRound("dots", "Pengaturan baca", size = 46) { onSettings() }
                 }
             }
         }
