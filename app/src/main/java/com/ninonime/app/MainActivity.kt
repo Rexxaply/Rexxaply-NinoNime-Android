@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 .okHttpClient(com.ninonime.app.data.source.SourceHttp.imageClient)      // DoH Cloudflare + Referer/User-Agent untuk sampul sumber eksternal
                 .respectCacheHeaders(false)
                 .components {
+                    add(com.ninonime.app.data.komik.CbzCoilFetcher.Factory()) // halaman & sampul arsip CBZ/ZIP offline
                     add(com.ninonime.app.data.AnimWebpDecoder.Factory())      // stiker WebP animasi
                     if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory()) else add(coil.decode.GifDecoder.Factory())      // GIF animasi (banner)
                 }
@@ -184,6 +185,7 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.Push.init(applicationContext)
         com.ninonime.app.ui.player.PlayerHost.init(applicationContext)
         com.ninonime.app.data.download.Downloads.init(applicationContext)
+        com.ninonime.app.data.komik.KomikDownloads.init(applicationContext)
         com.ninonime.app.ui.player.Pip.attach(this)
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(

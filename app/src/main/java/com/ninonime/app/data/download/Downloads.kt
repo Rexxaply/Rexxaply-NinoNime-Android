@@ -2,7 +2,6 @@ package com.ninonime.app.data.download
 
 import android.content.Context
 import android.content.Intent
-import android.os.Environment
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -96,13 +95,10 @@ object Downloads {
     // ------------------------------------------------------------------------------------------------ penyimpanan
 
     /**
-     * Folder unduhan aplikasi. Selalu memastikan `.nomedia` ada (dibuat bila hilang) supaya pemindai media Android tidak pernah
-     * mengindeks video unduhan → tidak muncul di Galeri / aplikasi pemutar lain. Berlaku juga untuk subfolder (.nomedia menurun).
+     * Folder unduhan internal privat aplikasi (`context.filesDir/downloads`).
+     * Hanya bisa diakses oleh aplikasi sendiri dan tidak pernah ditulis/diekspor ke folder file HP pengguna.
      */
-    private fun baseDir(): File = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: app.filesDir, "NinoNime").apply {
-        mkdirs()
-        runCatching { File(this, ".nomedia").let { if (!it.exists()) it.createNewFile() } }
-    }
+    private fun baseDir(): File = File(app.filesDir, "downloads").apply { mkdirs() }
     private val indexFile get() = File(app.filesDir, "downloads_index.json")
     private val queueFile get() = File(app.filesDir, "downloads_queue.json")
     private fun safe(s: String): String {
@@ -139,6 +135,7 @@ object Downloads {
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
+        CustomCovers.ensure(app)
         runCatching {
             if (indexFile.exists()) {
                 val arr = JSONArray(indexFile.readText())
@@ -276,7 +273,7 @@ object Downloads {
 
     fun delete(it: Item) {
         it.subs.forEach { f -> runCatching { File(f.path).delete() } }
-        runCatching { File(it.path).delete(); File(it.path).parentFile?.takeIf { d -> d.list().isNullOrEmpty() }?.delete() }
+        runCatching { File(it.path).delete(); File(it.path).parentFile?.takeIf { d -> d != baseDir() && d.list().isNullOrEmpty() }?.delete() }
         items.remove(it); saveItems()
     }
 

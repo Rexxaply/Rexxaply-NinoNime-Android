@@ -48,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.download.DownloadStorage
+import com.ninonime.app.data.komik.DlChapterReq
 import com.ninonime.app.data.komik.DlJob
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikChapter
@@ -148,7 +150,10 @@ private fun UnduhBody(x: KomikDetail) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(KomikIcons.get("folder"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
-                    Column { Text("Simpan ke", color = Nn.Mu, fontSize = 10.5.sp); Text("Documents / Ninokuu / ${x.title}", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2) }
+                    Column {
+                        Text("Simpan ke", color = Nn.Mu, fontSize = 10.5.sp)
+                        Text("${DownloadStorage.mangaFolderLabel()} / ${x.title}", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Label("PILIH CHAPTER")
@@ -176,7 +181,7 @@ private fun UnduhBody(x: KomikDetail) {
             Row(
                 Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(bg).clickable(enabled = n > 0) {
                     val ch = chapters.filter { it.id in picked }
-                    KomikDownloads.enqueue(DlJob(x.src, x.id, x.title, x.cover, ch.map { it.ch.ifEmpty { "?" } }, fmt))
+                    KomikDownloads.enqueue(DlJob(x.src, x.id, x.title, x.cover, ch.map { DlChapterReq(it.id, it.ch.ifEmpty { "?" }) }, fmt))
                     NnToast.show("$n chapter masuk antrean unduhan"); picked.clear(); mode = "own"
                 }.padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

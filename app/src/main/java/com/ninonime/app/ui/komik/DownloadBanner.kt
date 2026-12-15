@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.BuildConfig
+import com.ninonime.app.data.download.CustomCovers
 import com.ninonime.app.data.komik.KomikDownloads
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -46,11 +46,7 @@ import com.ninonime.app.ui.theme.NnIcons
  */
 @Composable
 fun DownloadBanner(top: Boolean) {
-    // SIMULASI kemajuan hanya di build dev sampai unduhan nyata tersambung (Tahap 2)
-    if (BuildConfig.DEV) {
-        LaunchedEffect(Unit) { KomikDownloads.simulate() }
-        LaunchedEffect(Unit) { KomikDownloads.autoHideDone() }
-    }
+    LaunchedEffect(Unit) { KomikDownloads.autoHideDone() }
     val bias by animateFloatAsState(if (top) -1f else 1f, spring(dampingRatio = 0.85f, stiffness = 260f), label = "dlBias")
     val job = KomikDownloads.active
     val note = KomikDownloads.doneNote
@@ -65,9 +61,9 @@ fun DownloadBanner(top: Boolean) {
             Column(Modifier.fillMaxWidth().shadow(14.dp, shape).clip(shape).background(Color(0xF2141B27)).border(1.dp, Nn.Line, shape)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                     if (job != null) KomikCover(job.cover, job.src, job.title, Modifier.size(width = 34.dp, height = 46.dp).clip(RoundedCornerShape(7.dp)).background(Nn.S2))
-                    else KomikDownloads.saved.lastOrNull()?.let { KomikCover(it.cover, it.src, it.title, Modifier.size(width = 34.dp, height = 46.dp).clip(RoundedCornerShape(7.dp)).background(Nn.S2)) }
+                    else KomikDownloads.saved.firstOrNull()?.let { KomikCover(CustomCovers.coverOf(it.coverKey, it.cover), it.src, it.title, Modifier.size(width = 34.dp, height = 46.dp).clip(RoundedCornerShape(7.dp)).background(Nn.S2)) }
                     Column(Modifier.weight(1f)) {
-                        Text(job?.title ?: KomikDownloads.saved.lastOrNull()?.title.orEmpty(), color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(job?.title ?: KomikDownloads.saved.firstOrNull()?.title.orEmpty(), color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             if (job != null) "Ch. ${job.chapters.getOrNull(job.index).orEmpty()} · ${job.index + 1}/${job.chapters.size} chapter · hal ${job.page}/${job.pageTotal}" else note.orEmpty(),
                             color = Nn.Mu, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

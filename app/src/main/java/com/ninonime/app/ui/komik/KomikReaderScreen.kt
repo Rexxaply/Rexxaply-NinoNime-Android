@@ -159,8 +159,12 @@ private fun Modifier.backdropSource(b: Backdrop): Modifier = this
  * kilau lembut di bagian atas, dan tepi yang menyala di kiri-atas / redup di kanan-bawah. Isi di belakang tidak tembus terbaca.
  */
 @androidx.annotation.RequiresApi(31)
-private fun glassEffect(): androidx.compose.ui.graphics.RenderEffect =
-    android.graphics.RenderEffect.createBlurEffect(9f, 9f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+private object ReaderBlur {
+    val bar: androidx.compose.ui.graphics.RenderEffect =
+        android.graphics.RenderEffect.createBlurEffect(9f, 9f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+    val menu: androidx.compose.ui.graphics.RenderEffect =
+        android.graphics.RenderEffect.createBlurEffect(18f, 18f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+}
 
 /** Bilah gelap transparan dengan blur tipis (sama seperti Ninokuu PWA): tanpa kilau, tanpa tepi menyala. */
 @Composable
@@ -174,12 +178,43 @@ private fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape, tint
         .onGloballyPositioned { pos = it.positionInWindow() }
         .drawBehind {
             if (blurOn && bd != null) {
-                if (android.os.Build.VERSION.SDK_INT >= 31) mine.renderEffect = glassEffect()
+                if (android.os.Build.VERSION.SDK_INT >= 31) mine.renderEffect = ReaderBlur.bar
                 mine.record { translate(bd.origin.x - pos.x, bd.origin.y - pos.y) { drawLayer(bd.layer) } }
                 drawLayer(mine)
             }
         }
         .background(tint.copy(alpha = if (alpha > 0f) alpha else if (blurOn) 0.66f else 0.88f))
+}
+
+/** Kaca kartu menu pengaturan bacaan: blur lembut sedikit tembus halaman manga (Android 12+) + fallback translucent kaca rapi. */
+@Composable
+private fun Modifier.menuGlassCard(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val bd = LocalBackdrop.current
+    val blurOn = bd != null && android.os.Build.VERSION.SDK_INT >= 31
+    val mine = rememberGraphicsLayer()
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    val fillBrush = remember(blurOn) {
+        if (blurOn) {
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xB31B202C), Color(0xBD121620)))
+        } else {
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xDE1B202C), Color(0xE8121620)))
+        }
+    }
+    val edgeBrush = remember {
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x42FFFFFF), Color(0x1CFFFFFF)))
+    }
+    return this
+        .clip(shape)
+        .onGloballyPositioned { pos = it.positionInWindow() }
+        .drawBehind {
+            if (blurOn && bd != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) mine.renderEffect = ReaderBlur.menu
+                mine.record { translate(bd.origin.x - pos.x, bd.origin.y - pos.y) { drawLayer(bd.layer) } }
+                drawLayer(mine)
+            }
+        }
+        .background(fillBrush, shape)
+        .border(1.dp, edgeBrush, shape)
 }
 
 /**
@@ -509,13 +544,18 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val ctx = LocalContext.current
     val sc = rememberCoroutineScope()
     val prefs = com.ninonime.app.data.Supa.prefs()
+    val isLocal = src == com.ninonime.app.data.komik.KomikDownloads.LOCAL_SRC
     val resumeHint = remember(src, id) { KomikResume.consume(src, id) }
     var chId by rememberSaveable { mutableStateOf(startCh) }
-    var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
+    var d by remember { mutableStateOf(if (isLocal) null else KomikCache.detail(src, id)) }
     var detailErr by remember(src, id) { mutableStateOf<String?>(null) }
     var detailTick by remember(src, id) { mutableIntStateOf(0) }
-    LaunchedEffect(src, id, detailTick) {
+    LaunchedEffect(src, id, chId, detailTick) {
         detailErr = null
+        if (isLocal) {
+            d = runCatching { com.ninonime.app.data.komik.KomikDownloads.localDetail(ctx, id, chId) }.getOrNull()
+            return@LaunchedEffect
+        }
         val curD = d ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
             .onFailure { if (chId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik." }
             .getOrNull()
@@ -539,7 +579,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var chLikeCount by remember(src, id, likeChKey) { mutableStateOf(0) }
     var chLikeBusy by remember(src, id, likeChKey) { mutableStateOf(false) }
     LaunchedEffect(src, id, likeChKey, com.ninonime.app.data.Supa.session?.userId) {
-        if (likeChKey.isEmpty()) return@LaunchedEffect
+        if (isLocal || likeChKey.isEmpty()) return@LaunchedEffect
         val info = runCatching { KomikApi.likeInfo(src, id, likeChKey) }.getOrNull()
         if (info != null) { chLiked = info.liked; chLikeCount = info.count }
     }
@@ -580,7 +620,10 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     LaunchedEffect(chId, tick) {
         if (chId == KomikResume.AUTO) return@LaunchedEffect
         set = null; err = null
-        try { set = KomikReader.pages(src, chId, force = tick > 0) }
+        try {
+            set = if (isLocal) com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, chId)
+            else KomikReader.pages(src, chId, force = tick > 0)
+        }
         catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = "Gagal memuat chapter." }
     }
 
@@ -681,8 +724,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         // bilah status & navigasi HP disembunyikan lebih dulu saat kontrol ditutup agar tidak tertinggal di atas halaman
         if (full && !ui && !menu && !chSheet) ctl.hide(WindowInsetsCompat.Type.systemBars()) else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
-    DisposableEffect(act) {
-        onDispose { act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }; KomikReader.flush() }
+    val chIdNow by androidx.compose.runtime.rememberUpdatedState(chId)
+    DisposableEffect(act, isLocal) {
+        onDispose {
+            act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+            if (isLocal) com.ninonime.app.data.komik.KomikDownloads.onReaderExit(chIdNow) else KomikReader.flush()
+        }
     }
     // keluar: bilah status dimunculkan lebih dulu selagi pembaca masih menutupi layar, baru kembali — halaman info tidak "tertekan" turun
     var leaving by remember { mutableStateOf(false) }
@@ -720,8 +767,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             if (slide && !slideReported) return@collect
             curPage = p
             KomikReader.savePos(src, id, chId, p, s.images.size)
-            KomikReader.saveTotal(src, id, label, s.images.size)
-            if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
+            if (isLocal) {
+                if (s.images.isNotEmpty() && p >= s.images.size) com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
+            } else {
+                KomikReader.saveTotal(src, id, label, s.images.size)
+                if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
+            }
         }
     }
     // akhir chapter terlihat (gulir: item penutup; slide: halaman penutup)
@@ -732,10 +783,14 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == s.images.size }.collect { endVisible = it }
     }
     // EXP baca: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik
-    LaunchedEffect(set) {
+    LaunchedEffect(set, isLocal) {
         set ?: return@LaunchedEffect
-        val opened = System.currentTimeMillis()
         snapshotFlow { endVisible }.first { it }
+        if (isLocal) {
+            com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
+            return@LaunchedEffect
+        }
+        val opened = System.currentTimeMillis()
         val left = 15_500L - (System.currentTimeMillis() - opened)
         if (left > 0) delay(left)
         KomikReader.award(src, id, label)
@@ -861,7 +916,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 state = list,
             ) {
                 itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
-                item(key = "$chId#end") { EndOfChapter(label, next?.ch, chLiked, chLikeCount, { toggleChLike() }, autoLeft, autoProg.value, autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
+                item(key = "$chId#end") { EndOfChapter(label, next?.ch, showLike = !isLocal, backLabel = if (isLocal) "Kembali ke unduhan" else "Kembali ke info komik", liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() }, autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
 
@@ -970,16 +1025,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                             Icon(NnIcons.get(if (next != null) "play" else "check", 2f), null, tint = if (next != null) Color.White else Nn.Mu, modifier = Modifier.size(16.dp))
                             Text(if (next != null) "  Lanjut Ch. ${next.ch}" else "  Chapter terakhir", color = if (next != null) Color.White else Nn.Mu, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() }
-                        GlassRound(if (next != null) "chev" else "home", if (next != null) "Chapter berikutnya" else "Kembali ke info komik", size = 48) { if (next != null) goChapter(next.id) else exit() }
+                        if (!isLocal) ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() }
+                        GlassRound(if (next != null) "chev" else "home", if (next != null) "Chapter berikutnya" else "Kembali", size = 48) { if (next != null) goChapter(next.id) else exit() }
                     }
                 }
             }
         }
 
-        // ---- menu pengaturan (sama dengan menu "Mode baca" di Ninokuu PWA) ----
-        // latar di belakang menu digelapkan supaya kartu menu jelas terpisah dari halaman komik; ketuk di luar menu langsung menutup
-        val menuDim by androidx.compose.animation.animateColorAsState(if (menu) Color(0x73000000) else Color.Transparent, tween(if (menu) 200 else 340), label = "menuDim")
+        // ---- menu pengaturan (gaya kaca cair dengan blur lembut sedikit tembus halaman komik) ----
+        val menuDim by androidx.compose.animation.animateColorAsState(if (menu) Color(0x3D000000) else Color.Transparent, tween(if (menu) 200 else 300), label = "menuDim")
         Box(Modifier.fillMaxSize().background(menuDim).then(if (menu) Modifier.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(requireUnconsumed = false); d.consume(); menu = false; waitForUpOrCancellation() } } else Modifier))
         AnimatedVisibility(
             menu, Modifier.align(if (slide) Alignment.BottomEnd else Alignment.TopEnd),
@@ -1017,7 +1071,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
 }
 
-/** Menu "Mode baca": kartu gelap pekat yang padat; mode, bagikan, chapter/laporkan, lalu grup pengaturan bacaan. Muat satu layar tanpa gulir. */
+/** Menu "Mode baca": kartu kaca semi-transparan dengan blur lembut sedikit tembus ke latar manga; teks & kontrol tetap kontras. */
 @Composable
 private fun ReaderMenu(
     modifier: Modifier, mode: String, rtl: Boolean, longStrip: Boolean, label: String, autoHide: Boolean, longPress: Boolean, full: Boolean, autoScroll: Int, autoNext: Int,
@@ -1025,10 +1079,11 @@ private fun ReaderMenu(
     onFull: (Boolean) -> Unit, onAutoScroll: (Int) -> Unit, onAutoNext: (Int) -> Unit,
 ) {
     val shape = RoundedCornerShape(24.dp)
-    val sub = Color(0xFFB5B9C4)
+    val groupShape = RoundedCornerShape(16.dp)
     Column(
         modifier.fillMaxWidth(0.86f).heightIn(max = 640.dp)
-            .shadow(24.dp, shape).background(Color(0xFA2A2D34), shape).border(1.dp, Color(0x2EFFFFFF), shape).clip(shape)
+            .shadow(20.dp, shape, ambientColor = Color(0x66000000), spotColor = Color(0x80000000))
+            .menuGlassCard(shape)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1049,7 +1104,12 @@ private fun ReaderMenu(
             MenuBtn("Share", "send", null, Modifier.weight(1f), onShare)
         }
         MenuCap("BACAAN", Modifier.padding(top = 2.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B3F49))) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(groupShape)
+                .background(Color(0x54242A36))
+                .border(0.75.dp, Color(0x22FFFFFF), groupShape),
+        ) {
             MenuRow("Sembunyikan menu otomatis") { MenuSwitch(autoHide, onAutoHide) }
             MenuDivider()
             MenuRow("Tekan lama untuk bagikan") { MenuSwitch(longPress, onLongPress) }
@@ -1071,12 +1131,12 @@ private fun MenuBtn(text: String, icon: String, sub: String?, modifier: Modifier
     val shape = RoundedCornerShape(14.dp)
     val ic = NnIcons.get(icon, 2f)
     Row(
-        modifier.height(44.dp).clip(shape).background(Color(0xFF3B3F49)).border(1.dp, Color(0x29FFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
+        modifier.height(44.dp).clip(shape).background(Color(0x54242A36)).border(1.dp, Color(0x28FFFFFF), shape).clickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(ic, null, tint = Color(0xFFFF5A5F), modifier = Modifier.size(18.dp))
         Text("  $text", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        if (sub != null) Text(" $sub", color = Color(0xFF9EA3AF), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        if (sub != null) Text(" $sub", color = Color(0xFFB4BAC6), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1107,7 +1167,7 @@ private fun MenuSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         launch { l.animateTo(tl, if (fwd) trail else lead) }
         launch { r.animateTo(tr, if (fwd) lead else trail) }
     }
-    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFD92027) else Color(0xFF5A5F6B), tween(220), label = "swBg")
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFFD92027) else Color(0x7A484E5C), tween(220), label = "swBg")
     Box(Modifier.size(width = 52.dp, height = 30.dp).clip(CircleShape).background(bg).clickable(remember { MutableInteractionSource() }, null) { onChange(!on) }) {
         Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(l.value.roundToInt(), ((with(d) { 30.dp.toPx() } - thumb) / 2f).roundToInt()) }
@@ -1126,7 +1186,14 @@ private fun MenuSeg(
     val track = rememberMorphTrack()
     val sel = items.indexOfFirst { it.first == cur }.coerceAtLeast(0)
     val inner = RoundedCornerShape(if (compact) 14.dp else 12.dp)
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(if (compact) Color(0xFF2B2E35) else Color(0xFF3B3F49)).padding(if (compact) 2.dp else 4.dp)) {
+    val outerShape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .clip(outerShape)
+            .background(if (compact) Color(0x4D0D1119) else Color(0x54242A36))
+            .border(0.75.dp, Color(0x1CFFFFFF), outerShape)
+            .padding(if (compact) 2.dp else 4.dp),
+    ) {
         MorphPill(track, sel, Color(0xFFD92027), if (compact) 14.dp else 12.dp)
         Row(if (compact && !fillItems) Modifier.fillMaxHeight() else Modifier.fillMaxSize()) {
             items.forEachIndexed { i, (k, label) ->
@@ -1147,7 +1214,7 @@ private fun MenuSeg(
 }
 
 @Composable
-private fun MenuCap(t: String, modifier: Modifier = Modifier) { Text(t, color = Color(0xFFB5B9C4), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = modifier.padding(start = 2.dp)) }
+private fun MenuCap(t: String, modifier: Modifier = Modifier) { Text(t, color = Color(0xFFC8CDD8), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = modifier.padding(start = 2.dp)) }
 
 /** Daftar chapter (ketuk untuk pindah), chapter yang sedang dibaca ditandai. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1275,7 +1342,7 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
 }
 
 @Composable
-private fun EndOfChapter(label: String, nextCh: String?, liked: Boolean, likeCount: Int, onToggleLike: () -> Unit, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit, onNext: () -> Unit, onBack: () -> Unit) {
+private fun EndOfChapter(label: String, nextCh: String?, showLike: Boolean = true, backLabel: String = "Kembali ke info komik", liked: Boolean, likeCount: Int, onToggleLike: () -> Unit, autoLeft: Int, autoProgress: Float, autoCancelled: Boolean, onCancelAuto: () -> Unit, onNext: () -> Unit, onBack: () -> Unit) {
     var shown by remember(label) { mutableStateOf(false) }
     LaunchedEffect(label) { shown = true }
     val enterA by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "endA")
@@ -1293,7 +1360,7 @@ private fun EndOfChapter(label: String, nextCh: String?, liked: Boolean, likeCou
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Akhir chapter $label", color = Nn.Mu, fontSize = 13.sp)
-        Row(
+        if (showLike) Row(
             Modifier
                 .clip(CircleShape)
                 .background(if (liked) Color(0x33E0242B) else Color(0x99141B27))
@@ -1367,7 +1434,7 @@ private fun EndOfChapter(label: String, nextCh: String?, liked: Boolean, likeCou
         } else {
             Text("Kamu sudah sampai di chapter terakhir", color = Nn.Soft, fontSize = 13.sp)
         }
-        Text("Kembali ke info komik", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack).padding(horizontal = 20.dp, vertical = 11.dp))
+        Text(backLabel, color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onBack).padding(horizontal = 20.dp, vertical = 11.dp))
     }
 }
 
@@ -1426,9 +1493,10 @@ private fun SlideReader(
             }
         },
     ) {
+        val isLocalSlide = src == com.ninonime.app.data.komik.KomikDownloads.LOCAL_SRC
         HorizontalPager(pager, Modifier.fillMaxSize().zoomLayer(zoom).backdropSource(backdrop), userScrollEnabled = !zoom.on, reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
             if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true, onRatio = onRatio)
-            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, liked, likeCount, onToggleLike, autoLeft, autoProgress, autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, showLike = !isLocalSlide, backLabel = if (isLocalSlide) "Kembali ke unduhan" else "Kembali ke info komik", liked = liked, likeCount = likeCount, onToggleLike = onToggleLike, autoLeft = autoLeft, autoProgress = autoProgress, autoCancelled = autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
         }
         // atas: tombol kembali + judul & chapter, diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik
         Scrim(ui, true, 190.dp)
@@ -1449,7 +1517,7 @@ private fun SlideReader(
                             Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                         }
                     }
-                    ReaderLikeBtn(liked, likeCount, size = 46) { onToggleLike() }
+                    if (!isLocalSlide) ReaderLikeBtn(liked, likeCount, size = 46) { onToggleLike() }
                     GlassRound("refresh", "Muat ulang chapter", size = 46) { onReload() }
                     GlassRound("dots", "Pengaturan baca", size = 46) { onSettings() }
                 }
