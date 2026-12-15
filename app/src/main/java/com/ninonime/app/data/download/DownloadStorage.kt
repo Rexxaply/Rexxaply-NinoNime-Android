@@ -289,12 +289,6 @@ object DownloadStorage {
             }
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             app.contentResolver.update(uri, done, null, null)
-            val dataPath = runCatching {
-                app.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
-                    if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
-                }
-            }.getOrNull()
-            if (!dataPath.isNullOrBlank() && File(dataPath).canRead()) return dataPath
             return uri.toString()
         } catch (e: Exception) {
             runCatching { app.contentResolver.delete(uri, null, null) }
@@ -404,12 +398,10 @@ object DownloadStorage {
                 } else if (KomikStorageLogic.isArchiveName(name)) {
                     val sz = if (c.isNull(3)) 0L else c.getLong(3)
                     val mod = if (c.isNull(4)) System.currentTimeMillis() else c.getLong(4)
-                    val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                    val realFile = resolvePrimaryFileFromDocId(id)?.takeIf { it.exists() && it.canRead() }
-                    val pathOrUri = realFile?.absolutePath ?: docUri.toString()
-                    val dedupKey = (realFile?.absolutePath ?: docUri.toString()).lowercase(Locale.ROOT)
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
+                    val dedupKey = docUri.lowercase(Locale.ROOT)
                     if (!out.containsKey(dedupKey)) {
-                        out[dedupKey] = ScannedArchive(pathOrUri, name, parentLabel, if (sz > 0L) sz else (realFile?.length() ?: 0L), mod)
+                        out[dedupKey] = ScannedArchive(docUri, name, parentLabel, sz, mod)
                     }
                 }
             }
@@ -447,12 +439,11 @@ object DownloadStorage {
                 val sz = if (c.isNull(3)) 0L else c.getLong(3)
                 val modSec = if (c.isNull(4)) 0L else c.getLong(4)
                 val dataPath = if (c.isNull(5)) null else c.getString(5)
-                val realFile = dataPath?.let(::File)?.takeIf { it.exists() && it.canRead() }
                 val contentUri = Uri.withAppendedPath(col, id.toString()).toString()
-                val pathOrUri = realFile?.absolutePath ?: contentUri
-                val key = (realFile?.absolutePath ?: contentUri).lowercase(Locale.ROOT)
-                if (!out.containsKey(key)) {
-                    out[key] = ScannedArchive(pathOrUri, name, parent, sz, if (modSec > 0) modSec * 1000L else System.currentTimeMillis())
+                val pathKey = dataPath?.lowercase(Locale.ROOT)
+                val uriKey = contentUri.lowercase(Locale.ROOT)
+                if ((pathKey == null || !out.containsKey(pathKey)) && !out.containsKey(uriKey)) {
+                    out[uriKey] = ScannedArchive(contentUri, name, parent, sz, if (modSec > 0) modSec * 1000L else System.currentTimeMillis())
                 }
             }
         }

@@ -234,6 +234,12 @@ object KomikDownloads {
 
     fun dismissDone() { doneNote = null }
 
+    /** Cari entri tersimpan berdasarkan kunci seri atau path/URI salah satu chapternya (untuk staging judul & nomor chapter bersih). */
+    fun findSaved(localKey: String, chapterPathOrUri: String = ""): DlSaved? =
+        saved.firstOrNull { it.key == localKey }
+            ?: synchronized(transientLocals) { transientLocals[localKey] }
+            ?: chapterPathOrUri.takeIf { it.isNotEmpty() }?.let { ref -> saved.firstOrNull { s -> s.files.any { it.pathOrUri == ref } } }
+
     /**
      * Buka file `.cbz` / `.zip` yang dipilih pengguna lewat SAF (`OpenDocument`):
      * - Menyimpan izin baca bila didukung provider.
@@ -247,8 +253,8 @@ object KomikDownloads {
         val displayName = queryDisplayName(app, uri).ifBlank { uri.lastPathSegment?.substringAfterLast('/') ?: "Komik.cbz" }
         val sizeBytes = querySize(app, uri)
         val docId = runCatching { if (DocumentsContract.isDocumentUri(app, uri)) DocumentsContract.getDocumentId(uri) else null }.getOrNull()
-        val directFile = docId?.let { DownloadStorage.resolvePrimaryFileFromDocId(it) }?.takeIf { it.exists() && it.canRead() }
-        val targetRef = directFile?.absolutePath ?: uri.toString()
+        val parentName = docId?.let { DownloadStorage.resolvePrimaryFileFromDocId(it)?.parentFile?.name }.orEmpty()
+        val targetRef = uri.toString()
 
         val pages = CbzSupport.openPages(app, targetRef)
         if (pages.isEmpty()) {
@@ -261,14 +267,13 @@ object KomikDownloads {
             return@withContext Result.success(existing.key to targetRef)
         }
 
-        val parentName = directFile?.parentFile?.name.orEmpty()
         val (title, chLabel) = KomikStorageLogic.guessTitleAndChapter(displayName, parentName)
         val fmt = if (displayName.endsWith(".zip", ignoreCase = true)) "ZIP" else "CBZ"
         val key = "pick|" + targetRef.hashCode().toUInt().toString(16)
         val chFile = DlChapterFile(
             ch = chLabel,
             pathOrUri = targetRef,
-            bytes = if (sizeBytes > 0L) sizeBytes else (directFile?.length() ?: 0L),
+            bytes = sizeBytes,
             format = fmt,
         )
         val entry = DlSaved(

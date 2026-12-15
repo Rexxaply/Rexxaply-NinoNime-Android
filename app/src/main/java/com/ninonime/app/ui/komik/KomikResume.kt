@@ -25,6 +25,15 @@ object KomikResume {
 
     /** Simpan metadata resume & kembalikan chapterId instan (dari cache/lokal bila ada, atau [AUTO] untuk diselesaikan di Reader). */
     fun stage(src: String, id: String, chapterLabel: String, page: Int, title: String = ""): String {
+        // Berkas unduhan/CBZ lokal: `chapterLabel` sudah berupa path/URI file target — JANGAN kembalikan AUTO ("__resume__")!
+        if (src == com.ninonime.app.data.komik.KomikDownloads.LOCAL_SRC) {
+            val savedItem = com.ninonime.app.data.komik.KomikDownloads.findSaved(id, chapterLabel)
+            val resolvedTitle = title.ifBlank { savedItem?.title.orEmpty() }
+            val cleanCh = savedItem?.files?.firstOrNull { it.pathOrUri == chapterLabel }?.ch?.takeIf { it.isNotBlank() }
+                ?: com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(chapterLabel)
+            pending = Pending(src, id, resolvedTitle, cleanCh, page)
+            return chapterLabel.ifBlank { savedItem?.files?.firstOrNull()?.pathOrUri ?: AUTO }
+        }
         val resolvedTitle = title.ifBlank {
             titleHints["$src|$id"]
                 ?: KomikCache.detail(src, id)?.title

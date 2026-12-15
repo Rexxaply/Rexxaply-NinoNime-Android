@@ -58,14 +58,7 @@ object CbzSupport {
         val app = ctx.applicationContext
         val u = runCatching { Uri.parse(pathOrUri) }.getOrNull() ?: return null
 
-        // Coba resolusi langsung ke File penyimpanan utama bila diizinkan OS (nol salin)
-        runCatching {
-            val docId = if (DocumentsContract.isDocumentUri(app, u)) DocumentsContract.getDocumentId(u) else null
-            val direct = docId?.let { DownloadStorage.resolvePrimaryFileFromDocId(it) }
-            if (direct != null && direct.exists() && direct.isFile && direct.canRead()) return direct
-        }
-
-        // Salin satu kali ke cache LRU agar ZipFile bisa seek acak tanpa mendekompres seluruh arsip di RAM
+        // Salin satu kali lewat ContentResolver (patuh Scoped Storage Android 10-15) ke cache LRU agar ZipFile bisa seek acak
         return synchronized(this) {
             val dir = File(app.cacheDir, "cbz_open").apply { mkdirs() }
             val expectedLen = DownloadStorage.lengthOf(app, pathOrUri)
@@ -77,9 +70,17 @@ object CbzSupport {
             }
             val tmp = File(dir, "$hash.tmp")
             val copied = runCatching {
-                app.contentResolver.openInputStream(u)?.use { ins ->
+                val viaStream = app.contentResolver.openInputStream(u)?.use { ins ->
                     FileOutputStream(tmp).use { out -> ins.copyTo(out, 64 * 1024) }
-                } ?: return@runCatching false
+                    true
+                } ?: false
+                if (!viaStream) {
+                    app.contentResolver.openFileDescriptor(u, "r")?.use { pfd ->
+                        java.io.FileInputStream(pfd.fileDescriptor).use { ins ->
+                            FileOutputStream(tmp).use { out -> ins.copyTo(out, 64 * 1024) }
+                        }
+                    } ?: return@runCatching false
+                }
                 tmp.exists() && tmp.length() > 0L
             }.getOrDefault(false)
             if (!copied) {

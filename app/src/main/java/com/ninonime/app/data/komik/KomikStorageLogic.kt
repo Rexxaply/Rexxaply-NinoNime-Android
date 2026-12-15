@@ -248,4 +248,18 @@ object KomikStorageLogic {
 
         return (stem.ifEmpty { "Komik Lokal" }) to "1"
     }
+
+    /**
+     * Pastikan label chapter untuk top bar selalu bersih (tidak pernah menampilkan path `/storage/...` atau `content://...`).
+     */
+    fun cleanDisplayChapter(raw: String): String {
+        val s = raw.trim()
+        if (s.isEmpty() || s == "__resume__") return "…"
+        if (s.startsWith("/") || s.startsWith("content://", ignoreCase = true) || s.startsWith("file://", ignoreCase = true)) {
+            val decoded = runCatching { java.net.URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+            val tail = decoded.substringAfterLast('/').substringAfterLast(':')
+            return guessTitleAndChapter(tail).second.ifBlank { "1" }
+        }
+        return s
+    }
 }

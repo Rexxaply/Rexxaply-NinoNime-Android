@@ -123,4 +123,11 @@ class KomikStorageLogicTest {
         assertEquals("Solo Leveling" to "12.5", KomikStorageLogic.guessTitleAndChapter("Chapter 12.5.cbz", parentDirName = "Solo Leveling"))
         assertEquals("Dandadan" to "42", KomikStorageLogic.guessTitleAndChapter("Ch. 042.zip", parentDirName = "Dandadan"))
     }
+
+    @Test fun cleanDisplayChapterStripsPathsAndExtensions() {
+        assertEquals("1.1", KomikStorageLogic.cleanDisplayChapter("/storage/emulated/0/Documents/Ninokuu/Ninokuu Manga/Judul/Chapter 1.1.cbz"))
+        assertEquals("12", KomikStorageLogic.cleanDisplayChapter("content://com.android.externalstorage.documents/document/primary%3ADocuments%2FNinokuu%2FChapter%2012.zip"))
+        assertEquals("…", KomikStorageLogic.cleanDisplayChapter("__resume__"))
+        assertEquals("1.1", KomikStorageLogic.cleanDisplayChapter("1.1"))
+    }
 }

@@ -553,7 +553,17 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     LaunchedEffect(src, id, chId, detailTick) {
         detailErr = null
         if (isLocal) {
-            d = runCatching { com.ninonime.app.data.komik.KomikDownloads.localDetail(ctx, id, chId) }.getOrNull()
+            val localD = runCatching { com.ninonime.app.data.komik.KomikDownloads.localDetail(ctx, id, chId) }.getOrNull()
+            if (localD != null) {
+                d = localD
+                if (chId == KomikResume.AUTO) {
+                    val resolved = localD.chapters.firstOrNull()?.id
+                    if (!resolved.isNullOrBlank()) chId = resolved
+                    else detailErr = "Belum ada chapter lokal untuk dibaca."
+                }
+            } else if (chId == KomikResume.AUTO) {
+                detailErr = "Berkas komik lokal tidak ditemukan."
+            }
             return@LaunchedEffect
         }
         val curD = d ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
@@ -624,7 +634,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             set = if (isLocal) com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, chId)
             else KomikReader.pages(src, chId, force = tick > 0)
         }
-        catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = "Gagal memuat chapter." }
+        catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e.message?.takeIf { it.isNotBlank() } ?: "Gagal memuat chapter." }
     }
 
     val list = remember(chId) { LazyListState() }
@@ -709,7 +719,10 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
     var wasSlide by remember { mutableStateOf(slide) }
     LaunchedEffect(slide) { if (wasSlide && !slide && set != null) list.scrollToItem((curPage - 1).coerceAtLeast(0)); wasSlide = slide }
-    val label = cur?.ch.orEmpty().ifEmpty { resumeHint?.chapterLabel.orEmpty().ifEmpty { if (chId == KomikResume.AUTO) "…" else chId } }
+    val cleanHintCh = resumeHint?.chapterLabel.orEmpty().takeIf {
+        it.isNotBlank() && !it.startsWith("/") && !it.startsWith("content://", ignoreCase = true) && !it.startsWith("file://", ignoreCase = true)
+    }.orEmpty()
+    val label = cur?.ch.orEmpty().ifEmpty { cleanHintCh.ifEmpty { com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(chId) } }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
     val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)
     var uiShownAt by remember { mutableStateOf(0L) }
