@@ -272,7 +272,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                 }
-                items(preview, key = { it.id }) { c -> KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) } }
+                items(preview.size, key = { i -> "${preview[i].id}_$i" }) { idx -> val c = preview[idx]; KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) } }
                 if (similar.isNotEmpty()) item(key = "similar") {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -280,7 +280,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             Text("${srcName(src)} · ${if (similarByGenre) "genre sama" else "populer"}", color = Nn.Mu, fontSize = 11.5.sp)
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(similar, key = { it.id }) { it2 -> Box(Modifier.width(108.dp)) { KomikCard(it2) { onOpen(it2.src, it2.id) } } }
+                            items(similar.size, key = { i -> "${similar[i].src}|${similar[i].id}_$i" }) { idx -> val it2 = similar[idx]; Box(Modifier.width(108.dp)) { KomikCard(it2) { onOpen(it2.src, it2.id) } } }
                         }
                     }
                 }

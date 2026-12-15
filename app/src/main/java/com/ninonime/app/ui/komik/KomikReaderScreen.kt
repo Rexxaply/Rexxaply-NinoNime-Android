@@ -1353,7 +1353,7 @@ private fun ChapterSheet(chapters: List<com.ninonime.app.data.komik.KomikChapter
                 decorationBox = { inner -> Box { if (q.isEmpty()) Text("Cari nomor atau judul chapter…", color = Nn.Mu, fontSize = 14.sp); inner() } },
             )
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                items(shown.size, key = { shown[it].id }) { i ->
+                items(shown.size, key = { i -> "${shown[i].id}_$i" }) { i ->
                     val c = shown[i]; val on = c.id == curId
                     val ago = com.ninonime.app.data.komik.KomikTime.ago(c.at, now)
                     Row(

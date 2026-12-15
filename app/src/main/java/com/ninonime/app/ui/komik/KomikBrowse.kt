@@ -82,7 +82,7 @@ fun KomikGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
-        items(state.items, key = { it.src + "|" + it.id }) { if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
+        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
         // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
         if (state.loading && state.items.isEmpty()) items(if (list) 6 else 9, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
         else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }

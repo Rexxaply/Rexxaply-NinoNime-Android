@@ -237,7 +237,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
             }
             if (CatPrefs.grid) {
                 val rows = shown.distinctBy { it.id }.chunked(cols)
-                itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
+                itemsIndexed(rows, key = { idx, r -> "g${r.first().id}_$idx" }) { i, row ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -249,7 +249,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
             } else if (cols >= 5) {
                 // layar lebar: kartu detail dua per baris, bukan satu kartu melebar
                 val rows = shown.distinctBy { it.id }.chunked(2)
-                itemsIndexed(rows, key = { _, r -> "d" + r.first().id }) { i, row ->
+                itemsIndexed(rows, key = { idx, r -> "d${r.first().id}_$idx" }) { i, row ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { a -> CatCard(a, Modifier.weight(1f), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") } }
                         repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }

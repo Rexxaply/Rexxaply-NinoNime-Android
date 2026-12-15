@@ -430,7 +430,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                     GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(shown, key = { it }) { n -> EpCell(a, n, Modifier) }
+                    items(shown.size, key = { i -> "${shown[i]}_$i" }) { idx -> val n = shown[idx]; EpCell(a, n, Modifier) }
                 }
             }
         }

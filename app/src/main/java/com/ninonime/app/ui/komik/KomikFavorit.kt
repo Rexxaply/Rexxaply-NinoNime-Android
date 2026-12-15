@@ -349,7 +349,8 @@ private fun UnduhanPane(
                 )
             }
         } else {
-            items(savedShown, key = { "s_${it.key}" }) { s ->
+            items(savedShown.size, key = { i -> "s_${savedShown[i].key}_$i" }) { idx ->
+                val s = savedShown[idx]
                 val shownCover = CustomCovers.coverOf(s.coverKey, s.cover)
                 Row(
                     Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card)
@@ -423,7 +424,8 @@ private fun UnduhanPane(
                 Text(s.title, color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${s.files.size} chapter tersimpan · ketuk untuk membaca offline", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                 LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(s.files, key = { it.pathOrUri }) { f ->
+                    items(s.files.size, key = { i -> "${s.files[i].pathOrUri}_$i" }) { idx ->
+                        val f = s.files[idx]
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(12.dp))
                                 .clickable {

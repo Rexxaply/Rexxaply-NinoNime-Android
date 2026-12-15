@@ -240,7 +240,8 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         val rooms = remember(totalEps, startRoom, roomCodes) { roomCodes?.let { c -> (listOf(0) + c).distinct() } ?: (0..maxOf(totalEps, startRoom)).toList() }
         // lockRoom: ruang dikunci ke satu episode (pemutar) → deretan "Anime / Eps N" disembunyikan
         if (!lockRoom) LazyRow(state = rememberLazyListState((rooms.indexOf(room) - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(rooms, key = { it }) { r ->
+            items(rooms.size, key = { i -> "${rooms[i]}_$i" }) { idx ->
+                val r = rooms[idx]
                 val on = r == room
                 val shape = RoundedCornerShape(12.dp)
                 val c = counts[r] ?: 0
@@ -445,7 +446,8 @@ private fun NotifSheet(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp),
                 )
                 else -> LazyColumn(Modifier.height((l.size.coerceAtMost(5) * 74).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(l, key = { it.id }) { n ->
+                    items(l.size, key = { i -> "${l[i].id}_$i" }) { idx ->
+                        val n = l[idx]
                         val shape = RoundedCornerShape(16.dp)
                         Row(
                             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)

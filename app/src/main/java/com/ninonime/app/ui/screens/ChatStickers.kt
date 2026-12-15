@@ -189,7 +189,8 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                             Text(if (uploading) "Memproses…" else "Buat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
-                    items(l, key = { it.key }) { s ->
+                    items(l.size, key = { i -> "${l[i].key}_$i" }) { idx ->
+                        val s = l[idx]
                         Box(
                             Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Nn.S1)
                                 .combinedClickable(onClick = { onPick(s) }, onLongClick = { opt = s.key }).padding(6.dp),

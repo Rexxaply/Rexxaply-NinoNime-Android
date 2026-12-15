@@ -140,7 +140,8 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                             )
                         }
                     }
-                    items(visible, key = { it.id }) { c ->
+                    items(visible.size, key = { i -> "${visible[i].id}_$i" }) { idx ->
+                        val c = visible[idx]
                         KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) }
                     }
                     if (shown.size > limit) item(key = "more") { LaunchedEffect(limit) { limit += 60 }; Box(Modifier.fillMaxWidth().height(1.dp)) }

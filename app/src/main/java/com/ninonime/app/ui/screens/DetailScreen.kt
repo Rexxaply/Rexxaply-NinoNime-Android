@@ -310,13 +310,13 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         single -> Unit
                         total > 0 && nums.isEmpty() -> item(key = "enone") { Text("Episode \"${epQ.trim()}\" tidak ditemukan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
-                        grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
+                        grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { ri, r -> "g${r.first()}_$ri" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                        else -> itemsIndexed(nums, key = { _, n -> "e$n" }) { i, n ->
+                        else -> itemsIndexed(nums, key = { idx, n -> "e${n}_$idx" }) { i, n ->
                             EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == lastCode, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE), batch = batch, picked = n in sel, skip = skipOf(n)) {
                                 if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap)
                             }

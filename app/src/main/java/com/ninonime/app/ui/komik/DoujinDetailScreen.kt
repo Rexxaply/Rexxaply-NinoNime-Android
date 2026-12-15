@@ -456,7 +456,8 @@ internal fun DoujinDetailPane(
                                 contentPadding = PaddingValues(end = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(displayedChapters, key = { it.id }) { ch ->
+                                items(displayedChapters.size, key = { i -> "${displayedChapters[i].id}_$i" }) { idx ->
+                                    val ch = displayedChapters[idx]
                                     val isLast = track?.lastChapterId == ch.id
                                     val isRead = track?.readChapters?.contains(ch.id) == true
                                     val dlKey = "${d.slug}|${ch.id}"

@@ -442,7 +442,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     if (d.rel.isNotEmpty()) item(key = "ld" + f.uri + "|" + d.rel) {
                         Text(d.rel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                     }
-                    items(d.videos.size, key = { "lv" + d.videos[it].uri }) { i ->
+                    items(d.videos.size, key = { i -> "lv${d.videos[i].uri}_$i" }) { i ->
                         val v = d.videos[i]
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).clickable { PlayerHost.openLocal(d.videos, i) }.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -478,7 +478,8 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     }
                 }
             }
-            items(jobs, key = { "j" + it.id }) { j ->
+            items(jobs.size, key = { i -> "j${jobs[i].id}_$i" }) { idx ->
+                val j = jobs[idx]
                 val shape = RoundedCornerShape(16.dp)
                 val jobCover = CustomCovers.coverOf(CustomCovers.videoKey(j.animeId), j.cover)
                 Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -511,7 +512,8 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     Text(mbText(all.sumOf { it.bytes }), fontSize = 13.sp, color = Nn.Mu)
                 }
             }
-            items(groups, key = { "g" + it.first().animeId }) { l ->
+            items(groups.size, key = { i -> "g${groups[i].first().animeId}_$i" }) { idx ->
+                val l = groups[idx]
                 SavedGroup(
                     l,
                     onEditCover = { coverTarget = l.first() },

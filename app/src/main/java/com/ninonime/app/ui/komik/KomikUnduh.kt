@@ -160,7 +160,8 @@ private fun UnduhBody(x: KomikDetail) {
                     Text("Hapus pilihan", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { picked.clear(); mode = "own" }.padding(4.dp))
                 }
             }
-            items(shown, key = { it.id }) { c ->
+            items(shown.size, key = { i -> "${shown[i].id}_$i" }) { idx ->
+                val c = shown[idx]
                 val st = when { c.ch in saved -> 2; c.ch in queued -> 1; else -> 0 }
                 CheckRow(c, idx = chapters.indexOf(c), on = c.id in picked || st == 1, locked = st != 0, status = st) {
                     if (c.id in picked) picked.remove(c.id) else picked.add(c.id); mode = "own"

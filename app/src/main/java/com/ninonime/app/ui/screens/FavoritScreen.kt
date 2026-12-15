@@ -284,7 +284,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
                 item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
-                gridItems(l, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
+                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
             }
             section("ongoing", "Ongoing", ongoing)
             section("tamat", "Tamat", tamat)

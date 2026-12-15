@@ -635,7 +635,7 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     val groups = serverGroups()
     val cg = currentGroup()
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((groups.size * 64 + 20).coerceAtMost(460).dp)) {
-        itemsIndexed(groups, key = { _, g -> g.name + g.web }) { _, g ->
+        itemsIndexed(groups, key = { idx, g -> "${g.name}_${g.web}_$idx" }) { _, g ->
             // semua resolusi yang tersedia (bukan hanya default): server dengan varian MP4 (mis. Abyss 720p/1080p/480p)
             val sub = g.indices.flatMap { i ->
                 val st = PlayerHost.streams[i]
@@ -663,13 +663,13 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     val count = (if (variants.isNotEmpty()) variants.size else rows.size + hls.size).coerceAtLeast(1)
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((count * 64 + 20).coerceAtMost(460).dp)) {
         if (variants.isNotEmpty()) {
-            itemsIndexed(variants, key = { _, v -> v.url }) { i, v ->
+            itemsIndexed(variants, key = { idx, v -> "${v.url}_$idx" }) { i, v ->
                 Option(v.quality.ifBlank { "Auto" }, null, i == PlayerHost.variantIndex) {
                     if (i != PlayerHost.variantIndex) PlayerHost.playVariant(i); onDismiss()
                 }
             }
         } else {
-            itemsIndexed(rows, key = { _, i -> i }) { _, i ->
+            itemsIndexed(rows, key = { idx, i -> "${i}_$idx" }) { _, i ->
                 val s = PlayerHost.streams[i]
                 Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
             }
@@ -699,7 +699,7 @@ internal fun AudioSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     val opts = PlayerHost.audioOptions
     val mixed = opts.any { it.group >= 0 } && opts.any { it.ext >= 0 }
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((opts.size * 64 + 20).coerceAtMost(460).dp)) {
-        itemsIndexed(opts, key = { _, o -> o.id }) { _, o ->
+        itemsIndexed(opts, key = { idx, o -> "${o.id}_$idx" }) { _, o ->
             Option(o.label, if (mixed) (if (o.group >= 0) "Trek video" else "Sulih suara") else null, o.id == PlayerHost.selectedAudioId) {
                 PlayerHost.selectAudio(o); onDismiss()
             }

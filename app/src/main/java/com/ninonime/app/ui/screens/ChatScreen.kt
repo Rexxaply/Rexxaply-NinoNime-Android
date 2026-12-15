@@ -391,7 +391,8 @@ fun ChatScreen(onBack: () -> Unit) {
                     Text("Sapa teman-teman NinoNime duluan.", fontSize = 12.5.sp, color = Nn.Mu)
                 }
                 else -> LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
-                    items(items, key = { it.key }, contentType = { it::class }) { row ->
+                    items(items.size, key = { i -> "${items[i].key}_$i" }, contentType = { i -> items[i]::class }) { idx ->
+                        val row = items[idx]
                         when (row) {
                             is DayItem -> DayChip(row.label)
                             is NewItem -> UnreadDivider(unreadAtOpen)

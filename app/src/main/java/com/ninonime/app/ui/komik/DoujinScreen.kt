@@ -429,7 +429,8 @@ private fun DoujinHomeTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(end = 4.dp),
             ) {
-                items(recentHistory, key = { "resume_${it.slug}" }) { h ->
+                items(recentHistory.size, key = { i -> "resume_${recentHistory[i].slug}_$i" }) { idx ->
+                    val h = recentHistory[idx]
                     val shape = RoundedCornerShape(16.dp)
                     val frac = if (h.totalPages > 0) (h.lastPage.toFloat() / h.totalPages.toFloat()).coerceIn(0.05f, 1f) else 0.08f
                     Row(

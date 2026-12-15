@@ -421,13 +421,13 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Box(Modifier.animateItem()) { Empty() } }
-            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
+            items(shown.size, key = { i -> "${shown[i].src}|${shown[i].id}_$i" }) { idx -> val m = shown[idx]; Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
             if (shown.isEmpty()) item(key = "empty") { Box(Modifier.animateItem()) { Empty() } }
-            items(shown, key = { it.src + "|" + it.id }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
+            items(shown.size, key = { i -> "${shown[i].src}|${shown[i].id}_$i" }) { idx -> val m = shown[idx]; Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
         }
     }
     com.ninonime.app.ui.common.ScrollTopButton(
@@ -618,7 +618,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
             }
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        items(rest, key = { "r" + it.src + "|" + it.id }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
+        items(rest.size, key = { i -> "r${rest[i].src}|${rest[i].id}_$i" }) { idx -> val h = rest[idx]; Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
     }
     com.ninonime.app.ui.common.ScrollTopButton(
         visible = showTop && !selecting,
