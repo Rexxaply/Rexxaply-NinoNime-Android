@@ -56,6 +56,7 @@ data class DoujinChapter(
     val number: String,
     val title: String,
     val createdAt: String,
+    val views: Long = 0L,
 )
 
 /** Metadata lengkap halaman Detail Komik 18+ dengan 5 taksonomi interaktif. */
@@ -313,6 +314,7 @@ object DoujindesuParser {
                 number = num,
                 title = co["title"].s(),
                 createdAt = co["created_at"].s(),
+                views = co["views"].l() ?: co["view_count"].l() ?: 0L,
             )
         }.distinctBy { it.id }
 
@@ -321,7 +323,7 @@ object DoujindesuParser {
             slug = slug,
             title = title,
             cover = o["cover_url"].s(),
-            description = o["description"].s().trim(),
+            description = cleanSynopsis(o["description"].s()),
             type = formatType(o["type"].s()),
             status = formatStatus(o["status"].s()),
             altTitles = altTitles,
@@ -422,6 +424,152 @@ object DoujindesuParser {
         raw.trim().lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
+
+    private val HTML_ENTITY_DEC = Regex("&#(\\d+);")
+    private val HTML_ENTITY_HEX = Regex("&#[xX]([0-9a-fA-F]+);")
+    private val BR_OR_P_CLOSE = Regex("(?i)<\\s*(?:br\\s*/?|/p\\s*|/div\\s*)>")
+    private val HTML_TAG = Regex("<[^>]+>")
+    private val BROKEN_TAG_FRAG = Regex("(?i)(?:^|[^a-zA-Z0-9])/?(?:strong|em|p|b|i|u|span|div|a|br|h[1-6])>")
+    private val RAW_URL = Regex("(?i)https?://\\S+")
+    private val MULTI_SPACE = Regex("[ \\t\\u00A0]+")
+    private val MULTI_NL = Regex("\\n{3,}")
+
+    private val JUNK_KEYWORDS = listOf(
+        "download batch", "link download", "download disini", "download di sini", "download pdf", "download cbz",
+        ".rar", ".zip", "files.rar", "archive.rar",
+        "mirror", "google drive", "mediafire", "mega.nz", "zippyshare", "pixeldrain", "krakenfiles", "terabox",
+        "password :", "password:", "pass :", "pw :",
+    )
+
+    private val PROMO_LINE_KEYWORDS = listOf(
+        "baca doujin", "baca komik", "baca manga", "baca manhwa",
+        "sub indo", "bahasa indonesia", "full color", "uncensored",
+    )
+
+    /**
+     * Pipeline pembersihan sinopsis multi-tahap:
+     * 1. Multi-pass HTML entity unescaping (hingga 3 pass sampai stabil).
+     * 2. Konversi `<br>`/`</p>` -> `\n`, hapus seluruh tag HTML & fragmen tag rusak (`strong>`, `/p>`, dll.).
+     * 3. Buang baris/frasa sampah (link unduhan, `.rar`/`.zip`, host mirror, password, baris promo/judul ulang, URL mentah).
+     * 4. Normalisasi spasi & batasi maksimal 2 baris baru berturut-turut; kembalikan `""` bila kosong/hanya simbol.
+     */
+    fun cleanSynopsis(raw: String): String {
+        if (raw.isBlank()) return ""
+        var text = unescapeHtmlMultiPass(raw, maxPasses = 3)
+        text = text.replace("\r\n", "\n").replace('\r', '\n')
+        text = BR_OR_P_CLOSE.replace(text, "\n")
+        text = HTML_TAG.replace(text, " ")
+        text = BROKEN_TAG_FRAG.replace(text, " ")
+        text = text.replace(Regex("(?i)</?(?:strong|em|p|b|i|u|span|div|a)\\b"), " ")
+
+        val kept = ArrayList<String>()
+        for (rawLine in text.split('\n')) {
+            val withoutUrls = RAW_URL.replace(rawLine, " ")
+            val line = MULTI_SPACE.replace(withoutUrls, " ").trim()
+            if (line.isEmpty()) {
+                if (kept.isNotEmpty() && kept.last().isNotEmpty()) kept += ""
+                continue
+            }
+            val lower = line.lowercase(Locale.ROOT)
+            if (JUNK_KEYWORDS.any { it in lower }) continue
+            if (PROMO_LINE_KEYWORDS.any { it in lower } && line.length <= 160) continue
+            if (line.none { it.isLetterOrDigit() }) continue
+            kept += line
+        }
+
+        val joined = MULTI_NL.replace(kept.joinToString("\n").trim(), "\n\n").trim()
+        return if (joined.any { it.isLetterOrDigit() }) joined else ""
+    }
+
+    /** Decode entitas HTML berulang hingga stabil (maks [maxPasses] kali) untuk menangani double-encoding seperti `&amp;gt;`. */
+    fun unescapeHtmlMultiPass(input: String, maxPasses: Int = 3): String {
+        var cur = input
+        repeat(maxPasses.coerceAtLeast(1)) {
+            val next = unescapeHtmlOnce(cur)
+            if (next == cur) return cur
+            cur = next
+        }
+        return cur
+    }
+
+    private fun unescapeHtmlOnce(s: String): String {
+        if ('&' !in s) return s
+        var out = s
+            .replace("&nbsp;", " ", ignoreCase = true)
+            .replace("&quot;", "\"", ignoreCase = true)
+            .replace("&#039;", "'")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'", ignoreCase = true)
+            .replace("&lt;", "<", ignoreCase = true)
+            .replace("&gt;", ">", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
+        out = HTML_ENTITY_DEC.replace(out) { m ->
+            val cp = m.groupValues[1].toIntOrNull()
+            if (cp != null && cp in 32..0x10FFFF) runCatching { String(Character.toChars(cp)) }.getOrDefault(m.value) else " "
+        }
+        out = HTML_ENTITY_HEX.replace(out) { m ->
+            val cp = m.groupValues[1].toIntOrNull(16)
+            if (cp != null && cp in 32..0x10FFFF) runCatching { String(Character.toChars(cp)) }.getOrDefault(m.value) else " "
+        }
+        return out
+    }
+
+    private val ID_MONTHS = arrayOf("JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES")
+    private val ISO_DATE_RE = Regex("^(\\d{4})-(\\d{2})-(\\d{2})")
+
+    /** Format tanggal ISO (`2026-12-14` / `2026-12-14T...`) menjadi format singkat bulan Indonesia (`14 DES`). */
+    fun formatChapterDate(iso: String): String {
+        val m = ISO_DATE_RE.find(iso.trim()) ?: return iso.trim().take(10)
+        val month = m.groupValues[2].toIntOrNull() ?: return iso.trim().take(10)
+        val day = m.groupValues[3].toIntOrNull() ?: return iso.trim().take(10)
+        if (month !in 1..12 || day !in 1..31) return iso.trim().take(10)
+        return "$day ${ID_MONTHS[month - 1]}"
+    }
+
+    /** Format angka jumlah pembaca dengan pemisah ribuan titik (`21138` -> `21.138`). */
+    fun formatViewsCount(views: Long): String {
+        if (views <= 0L) return ""
+        val s = views.toString()
+        val sb = StringBuilder(s.length + s.length / 3)
+        for (i in s.indices) {
+            if (i > 0 && (s.length - i) % 3 == 0) sb.append('.')
+            sb.append(s[i])
+        }
+        return sb.toString()
+    }
+
+    /** Format waktu relatif bahasa Indonesia (`Baru saja`, `5 mnt lalu`, `2 jam lalu`, `3 hari lalu`). */
+    fun formatRelativeTime(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+        if (timestampMs <= 0L) return ""
+        val diffSec = ((nowMs - timestampMs) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < 60L -> "Baru saja"
+            diffSec < 3600L -> "${diffSec / 60L} mnt lalu"
+            diffSec < 86_400L -> "${diffSec / 3600L} jam lalu"
+            diffSec < 2_592_000L -> "${diffSec / 86_400L} hari lalu"
+            diffSec < 31_536_000L -> "${diffSec / 2_592_000L} bln lalu"
+            else -> "${diffSec / 31_536_000L} thn lalu"
+        }
+    }
+
+    /** Filter chapter berdasarkan nomor/judul dan urutkan Descending (terbaru/terbesar dulu) atau Ascending (terlama/terkecil dulu). */
+    fun filterAndSortChapters(chapters: List<DoujinChapter>, query: String, ascending: Boolean): List<DoujinChapter> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        val filtered = if (q.isEmpty()) chapters else chapters.filter { ch ->
+            ch.number.lowercase(Locale.ROOT).contains(q) || ch.title.lowercase(Locale.ROOT).contains(q)
+        }
+        return if (ascending) {
+            filtered.sortedWith(compareBy<DoujinChapter> { chapterSortKey(it) }.thenBy { it.id })
+        } else {
+            filtered.sortedWith(compareByDescending<DoujinChapter> { chapterSortKey(it) }.thenByDescending { it.id })
+        }
+    }
+
+    private fun chapterSortKey(ch: DoujinChapter): Double {
+        ch.number.trim().replace(',', '.').toDoubleOrNull()?.let { return it }
+        Regex("(\\d+(?:\\.\\d+)?)").find(ch.number.ifBlank { ch.title })?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.let { return it }
+        return -1.0
+    }
 
     private fun formatType(t: String): String = when (t.trim().lowercase(Locale.ROOT)) {
         "doujinshi" -> "Doujinshi"

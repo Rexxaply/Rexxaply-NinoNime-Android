@@ -699,9 +699,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     // halaman terakhir yang dilihat, dipakai bersama mode scroll & slide agar posisinya selalu sama saat berganti mode
     var curPage by remember(chId) {
         mutableIntStateOf(
-            KomikReader.readPos(src, id, chId).takeIf { it > 1 }
-                ?: resumeHint?.page?.takeIf { it > 1 }
-                ?: 1,
+            if (isMature) {
+                resumeHint?.page?.takeIf { it > 1 }
+                    ?: com.ninonime.app.data.komik.DoujinLibrary.lastPageFor(id, chId).takeIf { it > 1 }
+                    ?: 1
+            } else {
+                KomikReader.readPos(src, id, chId).takeIf { it > 1 }
+                    ?: resumeHint?.page?.takeIf { it > 1 }
+                    ?: 1
+            },
         )
     }
     var slidePage by remember(chId) { mutableIntStateOf(curPage) }
@@ -787,10 +793,19 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
 
     // buka chapter: tandai terbaca, ingat sebagai terakhir dibuka, lanjut dari halaman terakhir
-    LaunchedEffect(chId, label) {
+    LaunchedEffect(chId, label, d?.title) {
         if (chId != KomikResume.AUTO) {
             if (isMature) {
-                com.ninonime.app.data.komik.DoujinLibrary.noteRead(id, chId, label)
+                com.ninonime.app.data.komik.DoujinLibrary.recordHistory(
+                    slug = id,
+                    title = displayTitle.ifBlank { id },
+                    coverUrl = d?.cover.orEmpty(),
+                    lastChapterSlug = chId,
+                    lastChapterNum = label,
+                    lastChapterTitle = cur?.title.orEmpty(),
+                    lastPage = curPage,
+                    totalPages = set?.images?.size ?: 0,
+                )
             } else {
                 KomikReadMarks.mark(src, id, chId)
                 KomikReader.setLastChapterId(src, id, chId)
@@ -800,13 +815,13 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
     LaunchedEffect(set) {
         val s = set ?: return@LaunchedEffect
-        val at = KomikReader.readPos(src, id, chId)
+        val at = if (isMature) curPage else KomikReader.readPos(src, id, chId)
         if (!slide && at > 1 && at < s.images.size) list.scrollToItem(at - 1)
         resumed = true
         // bilah tersembunyi sendiri setelah sebentar agar halaman langsung terlihat penuh
         if (!slide && autoHide) { delay(1800); ui = false }
     }
-    // posisi halaman → HP seketika, ke akun (riwayat) berkala
+    // posisi halaman → HP seketika, ke akun (riwayat) berkala (18+ terisolasi khusus di DoujinLibrary)
     LaunchedEffect(set, d?.title, slide) {
         val s = set ?: return@LaunchedEffect
         val x = d
@@ -814,12 +829,25 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             if (!resumed && !slide) return@collect
             if (slide && !slideReported) return@collect
             curPage = p
-            KomikReader.savePos(src, id, chId, p, s.images.size)
-            if (isLocal) {
-                if (s.images.isNotEmpty() && p >= s.images.size) com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
-            } else if (!isMature) {
-                KomikReader.saveTotal(src, id, label, s.images.size)
-                if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
+            if (isMature) {
+                com.ninonime.app.data.komik.DoujinLibrary.recordHistory(
+                    slug = id,
+                    title = displayTitle.ifBlank { id },
+                    coverUrl = x?.cover.orEmpty(),
+                    lastChapterSlug = chId,
+                    lastChapterNum = label,
+                    lastChapterTitle = cur?.title.orEmpty(),
+                    lastPage = p,
+                    totalPages = s.images.size,
+                )
+            } else {
+                KomikReader.savePos(src, id, chId, p, s.images.size)
+                if (isLocal) {
+                    if (s.images.isNotEmpty() && p >= s.images.size) com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
+                } else {
+                    KomikReader.saveTotal(src, id, label, s.images.size)
+                    if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
+                }
             }
         }
     }

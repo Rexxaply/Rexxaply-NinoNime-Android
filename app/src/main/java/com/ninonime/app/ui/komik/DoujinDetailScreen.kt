@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,7 @@ import com.ninonime.app.data.komik.DoujinDetail
 import com.ninonime.app.data.komik.DoujinDownloads
 import com.ninonime.app.data.komik.DoujinLibrary
 import com.ninonime.app.data.komik.DoujinTaxTerm
+import com.ninonime.app.data.komik.DoujindesuParser
 import com.ninonime.app.data.komik.DoujindesuSource
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
@@ -55,10 +60,11 @@ import com.ninonime.app.ui.theme.NnIcons
 
 /**
  * Layar Detail Komik 18+ di dalam Folder 18+ Ninokuu:
+ * - Sinopsis bersih hasil seleksi ketat (fallback `"Tidak ada sinopsis."` bila kosong).
  * - Kartu **Series Information** lengkap (`Type`, `Status`, `Alternative Titles`, `Authors`, `Groups`, `Series`, `Characters`, `Genres`).
  * - Seluruh nilai `Genres`, `Authors`, `Groups`, `Series`, dan `Characters` interaktif (klik -> daftar komik terfilter).
- * - Favorit 18+ terisolasi (`DoujinLibrary`) dengan pelacakan terakhir dibaca.
- * - Unduh chapter privat ke `context.filesDir/ninokuu_18/` (`.nomedia`), dilarang menulis ke `Documents/Ninokuu`.
+ * - Kartu **List Chapter** bergaya Liquid Glass dengan pencarian real-time, Sort By (`↑↓`), badge nomor, judul multi-line wrap penuh,
+ *   caption tanggal singkat (`14 DES`) & jumlah pembaca (`21.138`), serta tombol unduh privat ke `context.filesDir/ninokuu_18/`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +80,8 @@ internal fun DoujinDetailPane(
     var loading by remember(slug) { mutableStateOf(detail == null) }
     var error by remember(slug) { mutableStateOf<String?>(null) }
     var reload by remember(slug) { mutableIntStateOf(0) }
+    var chapterQuery by remember(slug) { mutableStateOf("") }
+    var chapterAsc by remember(slug) { mutableStateOf(false) }
 
     LaunchedEffect(slug, reload) {
         if (detail == null || reload > 0) {
@@ -151,6 +159,9 @@ internal fun DoujinDetailPane(
                 val resumeCh = d.chapters.firstOrNull { it.id == track?.lastChapterId }
                 val firstCh = d.chapters.lastOrNull() ?: d.chapters.firstOrNull()
                 val targetCh = resumeCh ?: firstCh
+                val displayedChapters = remember(d.chapters, chapterQuery, chapterAsc) {
+                    DoujindesuParser.filterAndSortChapters(d.chapters, chapterQuery, chapterAsc)
+                }
 
                 Column(
                     Modifier.weight(1f)
@@ -243,66 +254,176 @@ internal fun DoujinDetailPane(
                         }
                     }
 
-                    // Sinopsis (jika tersedia)
-                    if (d.description.isNotBlank()) {
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(DoujinGlassBg)
-                                .border(1.dp, DoujinGlassBorder, RoundedCornerShape(16.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("SINOPSIS", color = Nn.Mu, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                            Text(d.description, color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp)
-                        }
+                    // Sinopsis (bersih hasil seleksi ketat + fallback "Tidak ada sinopsis.")
+                    val cleanDesc = d.description.trim()
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(DoujinGlassBg)
+                            .border(1.dp, DoujinGlassBorder, RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("SINOPSIS", color = Nn.Mu, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(
+                            cleanDesc.ifEmpty { "Tidak ada sinopsis." },
+                            color = if (cleanDesc.isNotEmpty()) Nn.Soft else Nn.Mu,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
                     }
 
                     // Kartu Series Information (seluruh taksonomi klikable -> filter)
                     SeriesInformationCard(detail = d, onOpenTaxonomy = onOpenTaxonomy)
 
-                    // Daftar Chapter + Unduh Privat (filesDir/ninokuu_18)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Kartu List Chapter bergaya Liquid Glass (Pencarian + Sort By + Wrap Penuh + Caption Tanggal & Views)
+                    val listShape = RoundedCornerShape(18.dp)
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(listShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xD9161E2E), Color(0xCC101624))))
+                            .border(1.dp, DoujinGlassBorder, listShape)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Header: ikon buku + "List Chapter (N)"
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Daftar Chapter", color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Box(
+                                Modifier.size(30.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(DoujinAccent.copy(alpha = 0.18f))
+                                    .border(0.8.dp, DoujinAccent.copy(alpha = 0.45f), RoundedCornerShape(9.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(NnIcons.get("book", 2f), null, tint = DoujinAccent, modifier = Modifier.size(15.dp))
+                            }
                             Text(
-                                "${d.chapters.size} chapter · unduhan privat",
+                                "List Chapter (${d.chapters.size})",
+                                color = Nn.Tx,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                if (chapterAsc) "Terlama" else "Terbaru",
                                 color = Nn.Mu,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (d.chapters.isEmpty()) {
-                            KomikMessage("Belum ada chapter yang tersedia.")
-                        } else {
-                            d.chapters.forEach { ch ->
-                                val isLast = track?.lastChapterId == ch.id
-                                val isRead = track?.readChapters?.contains(ch.id) == true
-                                val dlKey = "${d.slug}|${ch.id}"
-                                val dlProg = DoujinDownloads.downloading[dlKey]
-                                val isDl = DoujinDownloads.isDownloaded(ctx, d.slug, ch.id)
-                                DoujinChapterRow(
-                                    chapter = ch,
-                                    isLastRead = isLast,
-                                    isRead = isRead,
-                                    downloadProgress = dlProg,
-                                    isDownloaded = isDl,
-                                    onRead = { onRead(d.slug, ch.id) },
-                                    onDownload = {
-                                        if (isDl) {
-                                            DoujinDownloads.deleteChapter(ctx, d.slug, ch.id)
-                                            NnToast.show("Unduhan privat dihapus")
-                                        } else {
-                                            DoujinDownloads.downloadChapter(ctx, d.slug, ch.id) { res ->
-                                                res.onSuccess { NnToast.show("Chapter ${ch.number} tersimpan privat") }
-                                                    .onFailure { NnToast.show(it.message ?: "Gagal mengunduh chapter") }
-                                            }
-                                        }
-                                    },
+
+                        // Baris Kontrol: Kolom Pencarian Chapter + Tombol Sort By (↑↓)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val fieldShape = RoundedCornerShape(12.dp)
+                            Row(
+                                Modifier.weight(1f)
+                                    .height(42.dp)
+                                    .clip(fieldShape)
+                                    .background(Color(0x990B1018))
+                                    .border(1.dp, DoujinGlassBorder, fieldShape)
+                                    .padding(horizontal = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (chapterQuery.isEmpty()) {
+                                        Text(
+                                            "Cari Chapter Ex: 99",
+                                            color = Nn.Mu.copy(alpha = 0.7f),
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = chapterQuery,
+                                        onValueChange = { chapterQuery = it.take(40) },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                                        cursorBrush = SolidColor(DoujinAccent),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (chapterQuery.isNotEmpty()) {
+                                    Box(
+                                        Modifier.size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x22FFFFFF))
+                                            .clickable { chapterQuery = "" },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(NnIcons.get("x", 2.2f), "Bersihkan", tint = Nn.Soft, modifier = Modifier.size(12.dp))
+                                    }
+                                }
+                            }
+
+                            // Tombol Sort By (↑↓)
+                            val sortShape = RoundedCornerShape(12.dp)
+                            Box(
+                                Modifier.size(42.dp)
+                                    .clip(sortShape)
+                                    .background(if (chapterAsc) DoujinAccent.copy(alpha = 0.22f) else Color(0x990B1018))
+                                    .border(
+                                        1.dp,
+                                        if (chapterAsc) DoujinAccent.copy(alpha = 0.6f) else DoujinGlassBorder,
+                                        sortShape,
+                                    )
+                                    .clickable { chapterAsc = !chapterAsc },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    NnIcons.get("updown", 2f),
+                                    if (chapterAsc) "Urutkan terbaru" else "Urutkan terlama",
+                                    tint = if (chapterAsc) DoujinAccent else Nn.Tx,
+                                    modifier = Modifier.size(18.dp),
                                 )
+                            }
+                        }
+
+                        // Daftar kartu item chapter
+                        if (displayedChapters.isEmpty()) {
+                            KomikMessage(
+                                if (chapterQuery.isNotBlank()) "Chapter \"$chapterQuery\" tidak ditemukan."
+                                else "Belum ada chapter yang tersedia.",
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                displayedChapters.forEach { ch ->
+                                    val isLast = track?.lastChapterId == ch.id
+                                    val isRead = track?.readChapters?.contains(ch.id) == true
+                                    val dlKey = "${d.slug}|${ch.id}"
+                                    val dlProg = DoujinDownloads.downloading[dlKey]
+                                    val isDl = DoujinDownloads.isDownloaded(ctx, d.slug, ch.id)
+                                    DoujinChapterCard(
+                                        comicTitle = d.title,
+                                        chapter = ch,
+                                        isLastRead = isLast,
+                                        isRead = isRead,
+                                        downloadProgress = dlProg,
+                                        isDownloaded = isDl,
+                                        onRead = { onRead(d.slug, ch.id) },
+                                        onDownload = {
+                                            if (isDl) {
+                                                DoujinDownloads.deleteChapter(ctx, d.slug, ch.id)
+                                                NnToast.show("Unduhan privat dihapus")
+                                            } else {
+                                                DoujinDownloads.downloadChapter(ctx, d.slug, ch.id) { res ->
+                                                    res.onSuccess { NnToast.show("Chapter ${ch.number} tersimpan privat") }
+                                                        .onFailure { NnToast.show(it.message ?: "Gagal mengunduh chapter") }
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -405,8 +526,15 @@ private fun MetaChipSection(
     }
 }
 
+/**
+ * Kartu item chapter individual bergaya Liquid Glass:
+ * - Kiri: badge kotak rounded beraksen warna menampilkan nomor chapter ringkas (`27`, `7.2`, `6.3`).
+ * - Tengah: judul multi-line wrap penuh (tanpa elipsis/terpotong) + caption tanggal singkat (`14 DES`) & jumlah pembaca (`21.138`).
+ * - Kanan: tombol lingkaran unduh privat (`filesDir/ninokuu_18/`).
+ */
 @Composable
-private fun DoujinChapterRow(
+private fun DoujinChapterCard(
+    comicTitle: String,
     chapter: DoujinChapter,
     isLastRead: Boolean,
     isRead: Boolean,
@@ -415,44 +543,120 @@ private fun DoujinChapterRow(
     onRead: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(13.dp)
-    val label = buildString {
-        append("Chapter ")
-        append(chapter.number.ifBlank { "?" })
-        if (chapter.title.isNotBlank() && !chapter.title.equals("Chapter ${chapter.number}", true)) {
-            append(" · ")
-            append(chapter.title)
-        }
+    val shape = RoundedCornerShape(14.dp)
+    val badgeShape = RoundedCornerShape(10.dp)
+    val numText = chapter.number.ifBlank { "?" }
+    val displayTitle = when {
+        chapter.title.isNotBlank() && !chapter.title.equals("Chapter $numText", ignoreCase = true) -> chapter.title.trim()
+        comicTitle.isNotBlank() -> "$comicTitle Chapter $numText"
+        else -> "Chapter $numText"
     }
+    val dateLabel = remember(chapter.createdAt) { DoujindesuParser.formatChapterDate(chapter.createdAt) }
+    val viewsLabel = remember(chapter.views) { DoujindesuParser.formatViewsCount(chapter.views) }
+
     Row(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(if (isLastRead) DoujinAccent.copy(alpha = 0.14f) else DoujinGlassBg)
+            .background(if (isLastRead) DoujinAccent.copy(alpha = 0.15f) else Color(0x990B1018))
             .border(
                 width = 1.dp,
-                color = if (isLastRead) DoujinAccent.copy(alpha = 0.55f) else DoujinGlassBorder,
+                color = if (isLastRead) DoujinAccent.copy(alpha = 0.6f) else DoujinGlassBorder,
                 shape = shape,
             )
             .clickable(onClick = onRead)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 11.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    label,
-                    color = when {
-                        isLastRead -> DoujinAccent
-                        isRead -> Color(0xFF7D8594)
-                        else -> Nn.Tx
-                    },
-                    fontSize = 13.5.sp,
-                    fontWeight = if (isLastRead) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+        // Kiri: Badge Nomor Chapter beraksen warna
+        Box(
+            Modifier
+                .widthIn(min = 42.dp)
+                .height(38.dp)
+                .clip(badgeShape)
+                .background(
+                    if (isLastRead) DoujinAccent
+                    else DoujinAccent.copy(alpha = if (isRead) 0.14f else 0.24f),
                 )
+                .border(
+                    0.8.dp,
+                    if (isLastRead) DoujinAccent else DoujinAccent.copy(alpha = if (isRead) 0.35f else 0.6f),
+                    badgeShape,
+                )
+                .padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                numText,
+                color = if (isLastRead) Color.White else if (isRead) Color(0xFFFFB5B8).copy(alpha = 0.72f) else Color(0xFFFFC5C8),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+
+        // Tengah: Judul multi-line wrap penuh + Baris Caption Metadata
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                displayTitle,
+                color = when {
+                    isLastRead -> Color.White
+                    isRead -> Nn.Tx.copy(alpha = 0.56f)
+                    else -> Nn.Tx
+                },
+                fontSize = 13.sp,
+                fontWeight = if (isLastRead) FontWeight.Bold else FontWeight.SemiBold,
+                lineHeight = 18.sp,
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (dateLabel.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            NnIcons.get("clock", 2f),
+                            null,
+                            tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
+                            modifier = Modifier.size(11.5.dp),
+                        )
+                        Text(
+                            dateLabel,
+                            color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.3.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                if (viewsLabel.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            NnIcons.get("eye", 2f),
+                            null,
+                            tint = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.65f) else Nn.Mu,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            viewsLabel,
+                            color = if (isRead && !isLastRead) Nn.Mu.copy(alpha = 0.7f) else Nn.Mu,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
                 if (isLastRead) {
                     Text(
                         "TERAKHIR",
@@ -466,24 +670,16 @@ private fun DoujinChapterRow(
                     )
                 }
             }
-            val meta = buildList {
-                if (chapter.createdAt.isNotBlank()) add(chapter.createdAt.take(10))
-                if (isDownloaded) add("Tersimpan privat")
-                else if (isRead && !isLastRead) add("Sudah dibaca")
-            }.joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(meta, color = if (isRead && !isLastRead) Color(0xFF5D6574) else Nn.Mu, fontSize = 11.sp, maxLines = 1)
-            }
         }
 
-        // Tombol unduh privat / status selesai
+        // Kanan: Tombol lingkaran unduh privat (progres -> centang bila tersimpan)
         Box(
-            Modifier.size(34.dp)
+            Modifier.size(36.dp)
                 .clip(CircleShape)
-                .background(if (isDownloaded) Nn.Ok.copy(alpha = 0.16f) else Color(0x14FFFFFF))
+                .background(if (isDownloaded) Nn.Ok.copy(alpha = 0.16f) else Color(0x18FFFFFF))
                 .border(
                     0.8.dp,
-                    if (isDownloaded) Nn.Ok.copy(alpha = 0.5f) else DoujinGlassBorder,
+                    if (isDownloaded) Nn.Ok.copy(alpha = 0.55f) else DoujinGlassBorder,
                     CircleShape,
                 )
                 .let { if (downloadProgress == null) it.clickable(onClick = onDownload) else it },
@@ -497,8 +693,8 @@ private fun DoujinChapterRow(
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp),
                 )
-                isDownloaded -> Icon(NnIcons.get("check", 2.3f), "Tersimpan privat", tint = Nn.Ok, modifier = Modifier.size(15.dp))
-                else -> Icon(KomikIcons.get("download"), "Unduh privat", tint = Nn.Soft, modifier = Modifier.size(15.dp))
+                isDownloaded -> Icon(NnIcons.get("check", 2.3f), "Tersimpan privat", tint = Nn.Ok, modifier = Modifier.size(16.dp))
+                else -> Icon(KomikIcons.get("download"), "Unduh privat", tint = Nn.Soft, modifier = Modifier.size(16.dp))
             }
         }
     }

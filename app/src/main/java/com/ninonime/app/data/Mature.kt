@@ -66,13 +66,13 @@ object MatureMode {
     fun load() {
         show = Supa.prefs().getBoolean(KEY, false); confirmed = false; pending = null
         loadAccessCached()                                    // tanpa izin → show dipaksa false
-        if (!show) { MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache() }                // metadata 18+ tidak tersisa di RAM saat sakelar mati
+        if (!show) { MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache(); com.ninonime.app.ui.komik.DoujinSessionState.reset() }                // metadata 18+ tidak tersisa di RAM saat sakelar mati
     }
 
     fun set(on: Boolean) {
         if (on && !unlocked) return                           // terkunci: hanya developer yang bisa membuka
         show = on
-        if (!on) { confirmed = false; pending = null; MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache() }
+        if (!on) { confirmed = false; pending = null; MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache(); com.ninonime.app.ui.komik.DoujinSessionState.reset() }
         Supa.prefs().edit().putBoolean(KEY, on).commit()      // tulis seketika, supaya tidak hilang bila aplikasi dimatikan paksa
     }
 

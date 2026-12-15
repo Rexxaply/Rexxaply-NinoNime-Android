@@ -163,10 +163,12 @@ fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, small
     }
 }
 
-/** Kartu grid 3 kolom untuk komik 18+ (Beranda, See More, Pencarian, Hasil Kategori). */
+/** Kartu grid 3 kolom untuk komik 18+ (Beranda, See More, Pencarian, Hasil Kategori) dengan badge reaktif Favorit & Terakhir Dibaca. */
 @Composable
 internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
+    val isFav = com.ninonime.app.data.komik.DoujinLibrary.favs.any { it.slug == item.slug }
+    val track = com.ninonime.app.data.komik.DoujinLibrary.tracks[item.slug]
     Column(modifier.clip(shape).clickable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth()
@@ -193,19 +195,38 @@ internal fun DoujinGridCard(item: DoujinItem, onClick: () -> Unit, modifier: Mod
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
-            if (item.latestChapter.isNotBlank()) {
+            if (isFav) {
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xCC0B1018))
+                        .border(0.6.dp, DoujinAccent.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(NnIcons.get("heartF", 2f), null, tint = DoujinAccent, modifier = Modifier.size(11.dp))
+                }
+            }
+            val bottomBadge = when {
+                track != null && track.lastChapterLabel.isNotBlank() -> "Terakhir Ch. ${track.lastChapterLabel}"
+                item.latestChapter.isNotBlank() -> "Ch. ${item.latestChapter}"
+                else -> ""
+            }
+            if (bottomBadge.isNotBlank()) {
                 Text(
-                    "Ch. ${item.latestChapter}",
+                    bottomBadge,
                     color = Color.White,
-                    fontSize = 9.5.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(5.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(DoujinAccent.copy(alpha = 0.88f))
+                        .background(if (track != null) Color(0xD910B981) else DoujinAccent.copy(alpha = 0.88f))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }

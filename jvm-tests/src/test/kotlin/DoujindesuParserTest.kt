@@ -1,7 +1,9 @@
+import com.ninonime.app.data.komik.DoujinChapter
 import com.ninonime.app.data.komik.DoujinPageToken
 import com.ninonime.app.data.komik.DoujindesuParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DoujindesuParserTest {
@@ -104,8 +106,8 @@ class DoujindesuParserTest {
               "views": 12345,
               "term_list": "Neko No Oyashiro:group:neko-no-oyashiro|Original:series:original|Mika:character:mika|Author X:author:author-x|Romance:genre:romance",
               "chapters": [
-                {"id": "ch-2", "chapter_number": "2", "title": "Bab 2", "created_at": "2026-12-01T10:00:00Z"},
-                {"id": "ch-1", "chapter_number": "1", "title": "Bab 1", "created_at": "2026-11-30T10:00:00Z"}
+                {"id": "ch-2", "chapter_number": "2", "title": "Bab 2", "created_at": "2026-12-14T10:00:00Z", "views": 21138},
+                {"id": "ch-1", "chapter_number": "1", "title": "Bab 1", "created_at": "2026-11-30T10:00:00Z", "views": 950}
               ]
             }
         """.trimIndent()
@@ -121,6 +123,55 @@ class DoujindesuParserTest {
         assertEquals("romance", d.genres.single().slug)
         assertEquals(2, d.chapters.size)
         assertEquals("ch-2", d.chapters.first().id)
+        assertEquals(21138L, d.chapters.first().views)
+    }
+
+    @Test
+    fun cleanSynopsis_stripsEntitiesTagsFragmentsAndJunkLines() {
+        val dirty = """
+            &amp;lt;p&amp;gt;strong&gt;Kisah Utama&amp;lt;/strong&amp;gt; tentang petualangan di akademi sihir &amp;amp; rahasia malam.&amp;lt;/p&amp;gt;
+            &lt;br/&gt;Baca Doujin Sub Indo Full Color Uncensored
+            Download Batch files.rar https://mirror.example/archive.rar
+            Mirror Google Drive: https://drive.google.com/file/d/abc
+            Password : doujin123
+            &lt;p&gt;Paragraf kedua yang sah dengan tanda kutip &#039;aman&#039;.&lt;/p&gt;
+        """.trimIndent()
+        val cleaned = DoujindesuParser.cleanSynopsis(dirty)
+        assertTrue(cleaned.contains("Kisah Utama tentang petualangan di akademi sihir & rahasia malam."))
+        assertTrue(cleaned.contains("Paragraf kedua yang sah dengan tanda kutip 'aman'."))
+        assertFalse(cleaned.contains("strong>"))
+        assertFalse(cleaned.contains("<p>"))
+        assertFalse(cleaned.contains("files.rar"))
+        assertFalse(cleaned.contains("Download Batch"))
+        assertFalse(cleaned.contains("https://"))
+        assertFalse(cleaned.contains("Password"))
+        assertFalse(cleaned.contains("Sub Indo"))
+        assertEquals("", DoujindesuParser.cleanSynopsis("&lt;p&gt;--- *** ...&lt;/p&gt;"))
+    }
+
+    @Test
+    fun formatChapterDate_viewsAndFilterSort() {
+        assertEquals("14 DES", DoujindesuParser.formatChapterDate("2026-12-14"))
+        assertEquals("29 NOV", DoujindesuParser.formatChapterDate("2026-11-29T08:15:00Z"))
+        assertEquals("2 MAR", DoujindesuParser.formatChapterDate("2026-03-02"))
+        assertEquals("21.138", DoujindesuParser.formatViewsCount(21138L))
+        assertEquals("950", DoujindesuParser.formatViewsCount(950L))
+        assertEquals("", DoujindesuParser.formatViewsCount(0L))
+        val now = 1_776_000_000_000L
+        assertEquals("Baru saja", DoujindesuParser.formatRelativeTime(now - 20_000L, now))
+        assertEquals("15 mnt lalu", DoujindesuParser.formatRelativeTime(now - 15 * 60_000L, now))
+        assertEquals("2 jam lalu", DoujindesuParser.formatRelativeTime(now - 2 * 3_600_000L, now))
+        assertEquals("3 hari lalu", DoujindesuParser.formatRelativeTime(now - 3 * 86_400_000L, now))
+
+        val chs = listOf(
+            DoujinChapter("c1", "6.3", "Part 1", "2026-11-01", 100),
+            DoujinChapter("c2", "27", "Graduation Chapter 27", "2026-12-14", 21138),
+            DoujinChapter("c3", "7.2", "Vol 2 Part 2", "2026-11-29", 500),
+        )
+        assertEquals(listOf("27", "7.2", "6.3"), DoujindesuParser.filterAndSortChapters(chs, "", ascending = false).map { it.number })
+        assertEquals(listOf("6.3", "7.2", "27"), DoujindesuParser.filterAndSortChapters(chs, "", ascending = true).map { it.number })
+        assertEquals(listOf("27"), DoujindesuParser.filterAndSortChapters(chs, "27", ascending = false).map { it.number })
+        assertEquals(listOf("7.2"), DoujindesuParser.filterAndSortChapters(chs, "vol 2", ascending = false).map { it.number })
     }
 
     @Test

@@ -14,6 +14,9 @@ import com.ninonime.app.data.source.SourceHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -243,9 +246,22 @@ data class DoujinReadTrack(
     val updatedAt: Long,
 )
 
+/** Satu entri Riwayat Bacaan khusus Folder 18+ Ninokuu (terisolasi di HP, terbaru di atas). */
+data class DoujinHistoryItem(
+    val slug: String,
+    val title: String,
+    val coverUrl: String,
+    val lastChapterSlug: String,
+    val lastChapterNum: String,
+    val lastChapterTitle: String = "",
+    val lastPage: Int = 1,
+    val totalPages: Int = 0,
+    val lastReadAt: Long = System.currentTimeMillis(),
+)
+
 /**
- * Favorit & Tracking Terakhir Dibaca khusus Folder 18+ Ninokuu.
- * Disimpan lokal privat per akun di SharedPreferences (`doujin_lib_<userId>`); TIDAK pernah masuk ke `KomikLibrary` / Supabase / backup.
+ * Favorit, Tracking Terakhir Dibaca, & Riwayat Bacaan khusus Folder 18+ Ninokuu.
+ * Disimpan lokal privat per akun di SharedPreferences (`doujin_lib_<userId>`); TIDAK pernah masuk ke `KomikLibrary` / Supabase / backup / EXP.
  */
 object DoujinLibrary {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -254,7 +270,21 @@ object DoujinLibrary {
     var favs by mutableStateOf<List<DoujinFav>>(emptyList())
         private set
     val tracks = mutableStateMapOf<String, DoujinReadTrack>()
+    var history by mutableStateOf<List<DoujinHistoryItem>>(emptyList())
+        private set
+    private val _favsFlow = MutableStateFlow<List<DoujinFav>>(emptyList())
+    val favsFlow: StateFlow<List<DoujinFav>> = _favsFlow.asStateFlow()
+    private val _tracksFlow = MutableStateFlow<Map<String, DoujinReadTrack>>(emptyMap())
+    val tracksFlow: StateFlow<Map<String, DoujinReadTrack>> = _tracksFlow.asStateFlow()
+    private val _historyFlow = MutableStateFlow<List<DoujinHistoryItem>>(emptyList())
+    val historyFlow: StateFlow<List<DoujinHistoryItem>> = _historyFlow.asStateFlow()
     private var loadedFor: String? = null
+
+    private fun emitFlows() {
+        _favsFlow.value = favs
+        _tracksFlow.value = tracks.toMap()
+        _historyFlow.value = history
+    }
 
     fun ensure() {
         val k = prefKey()
@@ -275,6 +305,23 @@ object DoujinLibrary {
             val set = (m["cs"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
             tracks[slug] = DoujinReadTrack(slug, m["cid"].s(), m["cl"].s(), set, m["at"].l() ?: 0L)
         }
+        history = (o?.get("h") as? JsonArray).orEmpty().mapNotNull { el ->
+            val m = el as? JsonObject ?: return@mapNotNull null
+            val slug = m["s"].s()
+            if (slug.isEmpty()) return@mapNotNull null
+            DoujinHistoryItem(
+                slug = slug,
+                title = m["t"].s().ifEmpty { slug },
+                coverUrl = m["c"].s(),
+                lastChapterSlug = m["cs"].s(),
+                lastChapterNum = m["cn"].s(),
+                lastChapterTitle = m["ct"].s(),
+                lastPage = (m["lp"].l()?.toInt() ?: 1).coerceAtLeast(1),
+                totalPages = (m["tp"].l()?.toInt() ?: 0).coerceAtLeast(0),
+                lastReadAt = m["at"].l() ?: 0L,
+            )
+        }.sortedByDescending { it.lastReadAt }
+        emitFlows()
     }
 
     private fun save() {
@@ -294,6 +341,15 @@ object DoujinLibrary {
                     })
                 }
             })
+            put("h", buildJsonArray {
+                history.forEach { h ->
+                    add(buildJsonObject {
+                        put("s", h.slug); put("t", h.title); put("c", h.coverUrl)
+                        put("cs", h.lastChapterSlug); put("cn", h.lastChapterNum); put("ct", h.lastChapterTitle)
+                        put("lp", h.lastPage); put("tp", h.totalPages); put("at", h.lastReadAt)
+                    })
+                }
+            })
         }
         Supa.prefs().edit().putString(prefKey(), o.toString()).apply()
     }
@@ -304,6 +360,7 @@ object DoujinLibrary {
         ensure()
         val exists = favs.any { it.slug == slug }
         favs = if (exists) favs.filterNot { it.slug == slug } else listOf(DoujinFav(slug, title, cover, type, System.currentTimeMillis())) + favs
+        emitFlows()
         save()
         return !exists
     }
@@ -316,6 +373,70 @@ object DoujinLibrary {
         val prev = tracks[slug]
         val nextSet = (prev?.readChapters.orEmpty() + chapterId)
         tracks[slug] = DoujinReadTrack(slug, chapterId, chapterLabel.ifBlank { "?" }, nextSet, System.currentTimeMillis())
+        emitFlows()
+        save()
+    }
+
+    /** Catat / perbarui entri Riwayat Bacaan 18+ (otomatis di urutan teratas, tanpa duplikasi, terisolasi di HP). */
+    fun recordHistory(
+        slug: String,
+        title: String,
+        coverUrl: String,
+        lastChapterSlug: String,
+        lastChapterNum: String,
+        lastChapterTitle: String = "",
+        lastPage: Int = 1,
+        totalPages: Int = 0,
+    ) {
+        if (slug.isBlank() || lastChapterSlug.isBlank()) return
+        ensure()
+        val now = System.currentTimeMillis()
+        val old = history.firstOrNull { it.slug == slug }
+        val resolvedTitle = title.ifBlank { old?.title.orEmpty() }.ifBlank { slug }
+        val resolvedCover = coverUrl.ifBlank { old?.coverUrl.orEmpty() }
+        val resolvedNum = lastChapterNum.ifBlank { old?.lastChapterNum.orEmpty() }.ifBlank { "?" }
+        val resolvedChTitle = lastChapterTitle.ifBlank { if (old?.lastChapterSlug == lastChapterSlug) old.lastChapterTitle else "" }
+        val item = DoujinHistoryItem(
+            slug = slug,
+            title = resolvedTitle,
+            coverUrl = resolvedCover,
+            lastChapterSlug = lastChapterSlug,
+            lastChapterNum = resolvedNum,
+            lastChapterTitle = resolvedChTitle,
+            lastPage = lastPage.coerceAtLeast(1),
+            totalPages = totalPages.coerceAtLeast(0),
+            lastReadAt = now,
+        )
+        history = (listOf(item) + history.filterNot { it.slug == slug }).take(150)
+        val prev = tracks[slug]
+        tracks[slug] = DoujinReadTrack(
+            slug = slug,
+            lastChapterId = lastChapterSlug,
+            lastChapterLabel = resolvedNum,
+            readChapters = prev?.readChapters.orEmpty() + lastChapterSlug,
+            updatedAt = now,
+        )
+        emitFlows()
+        save()
+    }
+
+    fun lastPageFor(slug: String, chapterId: String): Int {
+        ensure()
+        val h = history.firstOrNull { it.slug == slug && it.lastChapterSlug == chapterId }
+        return h?.lastPage ?: 1
+    }
+
+    fun removeHistoryItem(slug: String) {
+        ensure()
+        history = history.filterNot { it.slug == slug }
+        emitFlows()
+        save()
+    }
+
+    fun clearAllHistory() {
+        ensure()
+        history = emptyList()
+        emitFlows()
         save()
     }
 

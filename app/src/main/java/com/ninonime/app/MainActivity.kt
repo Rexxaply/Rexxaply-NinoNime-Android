@@ -488,8 +488,8 @@ fun App() {
             ) {
                 if (KomikConfig.open) com.ninonime.app.ui.komik.DoujinFolderScreen(
                     onBack = { nav.popBackStack() },
-                    onRead = { slug, chId ->
-                        val staged = com.ninonime.app.ui.komik.KomikResume.stage(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug, chId, 1)
+                    onRead = { slug, chId, page ->
+                        val staged = com.ninonime.app.ui.komik.KomikResume.stage(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug, chId, page)
                         nav.navigate("k-read/" + KomikRoute.enc(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug) + "/" + KomikRoute.enc("ch", staged))
                     },
                 )
