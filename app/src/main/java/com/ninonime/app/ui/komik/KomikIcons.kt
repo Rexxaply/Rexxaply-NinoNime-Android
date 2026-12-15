@@ -18,7 +18,6 @@ object KomikIcons {
         "pen" to listOf("M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"),
         "folder" to listOf("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"),
         "sliders" to listOf("M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0", "M16 4v4M10 10v4M18 16v4"),
-        "bug" to listOf("M8 6a4 4 0 0 1 8 0v2H8Z", "M6 10h12v4a6 6 0 0 1-12 0Z", "M12 10v10", "M3 13h3M18 13h3M4 7l3 2M20 7l-3 2M4 20l3-3M20 20l-3-3"),
         "import" to listOf("M12 3v12", "m7 10 5 5 5-5", "M5 21h14"),
         "chart" to listOf("M4 20V10M10 20V4M16 20v-7M22 20H2"),
         "phone" to listOf("M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z", "M11 18h2"),

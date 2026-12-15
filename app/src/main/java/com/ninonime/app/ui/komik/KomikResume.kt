@@ -34,6 +34,14 @@ object KomikResume {
             pending = Pending(src, id, resolvedTitle, cleanCh, page)
             return chapterLabel.ifBlank { savedItem?.files?.firstOrNull()?.pathOrUri ?: AUTO }
         }
+        // Sumber 18+ Ninokuu (terisolasi dari riwayat/cache reguler)
+        if (src == com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID) {
+            val cached = com.ninonime.app.data.komik.DoujindesuSource.cachedDetail(id)
+            val resolvedTitle = title.ifBlank { cached?.title.orEmpty() }
+            val chLabel = cached?.chapters?.firstOrNull { it.id == chapterLabel }?.number.orEmpty()
+            pending = Pending(src, id, resolvedTitle, chLabel, page)
+            return chapterLabel.ifBlank { cached?.chapters?.lastOrNull()?.id ?: AUTO }
+        }
         val resolvedTitle = title.ifBlank {
             titleHints["$src|$id"]
                 ?: KomikCache.detail(src, id)?.title

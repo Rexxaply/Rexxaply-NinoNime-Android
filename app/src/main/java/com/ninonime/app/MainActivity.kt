@@ -333,7 +333,7 @@ fun App() {
 
     // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
-    val barHide by animateFloatAsState(if (route == "admin" || route == "mature" || inDetail || com.ninonime.app.ui.screens.paneOpen(route) || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    val barHide by animateFloatAsState(if (route == "admin" || route == "mature" || route == "k-mature" || inDetail || com.ninonime.app.ui.screens.paneOpen(route) || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
     // mode berganti → ke Beranda mode itu (halaman dalam mode lama ikut ditutup; posisi tab tiap mode diingat)
     var lastRead by remember { mutableStateOf(readMode) }
     // tumpukan layar mode lama dibuang seluruhnya: Beranda mode baru jadi dasar tumpukan, jadi tombol kembali tidak pernah bisa menyeberang ke mode lain
@@ -407,7 +407,7 @@ fun App() {
                 CompositionLocalProvider(LocalAnimScope provides this) { Box(Modifier.fillMaxSize().background(Nn.Bg)) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
                     t.isRead -> if (KomikConfig.open) when (t) {
-                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) }, onRead = readComic)
+                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) }, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
                         Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                         else -> KomikFavorit({ s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, readComic)
                     } else Box(Modifier.fillMaxSize())
@@ -478,6 +478,21 @@ fun App() {
             ) { e ->
                 val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
                 if (ref != null && KomikConfig.open) KomikUnduhScreen(ref.first, ref.second, onBack = { nav.popBackStack() })
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-mature",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) {
+                if (KomikConfig.open) com.ninonime.app.ui.komik.DoujinFolderScreen(
+                    onBack = { nav.popBackStack() },
+                    onRead = { slug, chId ->
+                        val staged = com.ninonime.app.ui.komik.KomikResume.stage(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug, chId, 1)
+                        nav.navigate("k-read/" + KomikRoute.enc(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug) + "/" + KomikRoute.enc("ch", staged))
+                    },
+                )
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -665,7 +680,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-read/") == true || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 

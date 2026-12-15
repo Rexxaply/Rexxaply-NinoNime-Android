@@ -97,7 +97,7 @@ object KomikHomeState {
 /** Beranda Mode Baca (susunan Ninokuu): logo, sapaan + kutipan, Lanjut baca, Top 10 populer, Jelajah kategori, Update terbaru. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
+fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
     val sort = KomikHomeState.sortFor(src)?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
     var sortSheet by remember { mutableStateOf(false) }
@@ -155,6 +155,9 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                     }
                 }
             }
+            if (com.ninonime.app.data.MatureMode.show) {
+                KomikMatureFolderCard(onOpen = onOpenMature, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(SORT_NAME[sort] ?: "Update terbaru")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,6 +178,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             SourceSegmented(src, Modifier.padding(top = 12.dp, bottom = 14.dp)) { KomikHomeState.src = it }
         }
     }
+    com.ninonime.app.ui.screens.MatureGate()
 }
 
 /** Lembar pilihan tunggal (Urutkan): baris dengan centang merah di pilihan aktif. */

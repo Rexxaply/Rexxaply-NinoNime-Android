@@ -545,9 +545,24 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val sc = rememberCoroutineScope()
     val prefs = com.ninonime.app.data.Supa.prefs()
     val isLocal = src == com.ninonime.app.data.komik.KomikDownloads.LOCAL_SRC
+    val isMature = src == com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID
+    if (isMature) {
+        SecureScreenEffect(enabled = true)
+        LaunchedEffect(com.ninonime.app.data.MatureMode.show, com.ninonime.app.data.MatureMode.confirmed) {
+            if (!com.ninonime.app.data.MatureMode.show || !com.ninonime.app.data.MatureMode.confirmed) onBack()
+        }
+    }
     val resumeHint = remember(src, id) { KomikResume.consume(src, id) }
     var chId by rememberSaveable { mutableStateOf(startCh) }
-    var d by remember { mutableStateOf(if (isLocal) null else KomikCache.detail(src, id)) }
+    var d by remember {
+        mutableStateOf(
+            when {
+                isLocal -> null
+                isMature -> com.ninonime.app.data.komik.DoujindesuSource.cachedDetail(id)?.let { com.ninonime.app.data.komik.DoujindesuSource.toKomikDetail(it) }
+                else -> KomikCache.detail(src, id)
+            },
+        )
+    }
     var detailErr by remember(src, id) { mutableStateOf<String?>(null) }
     var detailTick by remember(src, id) { mutableIntStateOf(0) }
     LaunchedEffect(src, id, chId, detailTick) {
@@ -563,6 +578,19 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 }
             } else if (chId == KomikResume.AUTO) {
                 detailErr = "Berkas komik lokal tidak ditemukan."
+            }
+            return@LaunchedEffect
+        }
+        if (isMature) {
+            val curD = d ?: runCatching { com.ninonime.app.data.komik.DoujindesuSource.toKomikDetail(com.ninonime.app.data.komik.DoujindesuSource.detail(id)) }
+                .onFailure { if (chId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik 18+." }
+                .getOrNull()
+            if (curD != null) {
+                d = curD
+                if (chId == KomikResume.AUTO) {
+                    val resolved = curD.chapters.lastOrNull()?.id
+                    if (resolved != null) chId = resolved else detailErr = "Belum ada chapter untuk dibaca."
+                }
             }
             return@LaunchedEffect
         }
@@ -589,7 +617,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var chLikeCount by remember(src, id, likeChKey) { mutableStateOf(0) }
     var chLikeBusy by remember(src, id, likeChKey) { mutableStateOf(false) }
     LaunchedEffect(src, id, likeChKey, com.ninonime.app.data.Supa.session?.userId) {
-        if (isLocal || likeChKey.isEmpty()) return@LaunchedEffect
+        if (isLocal || isMature || likeChKey.isEmpty()) return@LaunchedEffect
         val info = runCatching { KomikApi.likeInfo(src, id, likeChKey) }.getOrNull()
         if (info != null) { chLiked = info.liked; chLikeCount = info.count }
     }
@@ -631,8 +659,11 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         if (chId == KomikResume.AUTO) return@LaunchedEffect
         set = null; err = null
         try {
-            set = if (isLocal) com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, chId)
-            else KomikReader.pages(src, chId, force = tick > 0)
+            set = when {
+                isLocal -> com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, chId)
+                isMature -> com.ninonime.app.data.komik.DoujindesuSource.chapterPages(ctx, id, chId)
+                else -> KomikReader.pages(src, chId, force = tick > 0)
+            }
         }
         catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e.message?.takeIf { it.isNotBlank() } ?: "Gagal memuat chapter." }
     }
@@ -756,10 +787,14 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
 
     // buka chapter: tandai terbaca, ingat sebagai terakhir dibuka, lanjut dari halaman terakhir
-    LaunchedEffect(chId) {
+    LaunchedEffect(chId, label) {
         if (chId != KomikResume.AUTO) {
-            KomikReadMarks.mark(src, id, chId)
-            KomikReader.setLastChapterId(src, id, chId)
+            if (isMature) {
+                com.ninonime.app.data.komik.DoujinLibrary.noteRead(id, chId, label)
+            } else {
+                KomikReadMarks.mark(src, id, chId)
+                KomikReader.setLastChapterId(src, id, chId)
+            }
         }
         ui = true
     }
@@ -782,7 +817,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             KomikReader.savePos(src, id, chId, p, s.images.size)
             if (isLocal) {
                 if (s.images.isNotEmpty() && p >= s.images.size) com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
-            } else {
+            } else if (!isMature) {
                 KomikReader.saveTotal(src, id, label, s.images.size)
                 if (x != null) KomikReader.noteRead(src, id, x.title, x.cover, label, p)
             }
@@ -795,14 +830,15 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         if (slide) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == s.images.size }.collect { endVisible = it }
     }
-    // EXP baca: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik
-    LaunchedEffect(set, isLocal) {
+    // EXP baca: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik (tidak berlaku untuk lokal & 18+)
+    LaunchedEffect(set, isLocal, isMature) {
         set ?: return@LaunchedEffect
         snapshotFlow { endVisible }.first { it }
         if (isLocal) {
             com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
             return@LaunchedEffect
         }
+        if (isMature) return@LaunchedEffect
         val opened = System.currentTimeMillis()
         val left = 15_500L - (System.currentTimeMillis() - opened)
         if (left > 0) delay(left)
@@ -929,7 +965,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 state = list,
             ) {
                 itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
-                item(key = "$chId#end") { EndOfChapter(label, next?.ch, showLike = !isLocal, backLabel = if (isLocal) "Kembali ke unduhan" else "Kembali ke info komik", liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() }, autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
+                item(key = "$chId#end") { EndOfChapter(label, next?.ch, showLike = !isLocal && !isMature, backLabel = when { isLocal -> "Kembali ke unduhan"; isMature -> "Kembali ke detail 18+"; else -> "Kembali ke info komik" }, liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() }, autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
             }
         }
 
@@ -1038,7 +1074,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                             Icon(NnIcons.get(if (next != null) "play" else "check", 2f), null, tint = if (next != null) Color.White else Nn.Mu, modifier = Modifier.size(16.dp))
                             Text(if (next != null) "  Lanjut Ch. ${next.ch}" else "  Chapter terakhir", color = if (next != null) Color.White else Nn.Mu, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (!isLocal) ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() }
+                        if (!isLocal && !isMature) ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() }
                         GlassRound(if (next != null) "chev" else "home", if (next != null) "Chapter berikutnya" else "Kembali", size = 48) { if (next != null) goChapter(next.id) else exit() }
                     }
                 }
@@ -1313,7 +1349,10 @@ private fun buildPageImageRequest(
         .data(direct)
         .apply {
             val r = KomikImg.parts(url).second.ifEmpty { ref }
-            if (r.isNotEmpty()) addHeader("Referer", r)
+            if (r.isNotEmpty()) {
+                addHeader("Referer", r)
+                addHeader("User-Agent", com.ninonime.app.data.source.SourceHttp.UA)
+            }
         }
         .size(coil.size.Dimension(decodeW), coil.size.Dimension.Undefined)
         .memoryCacheKey(memKey)
@@ -1507,9 +1546,10 @@ private fun SlideReader(
         },
     ) {
         val isLocalSlide = src == com.ninonime.app.data.komik.KomikDownloads.LOCAL_SRC
+        val isMatureSlide = src == com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID
         HorizontalPager(pager, Modifier.fillMaxSize().zoomLayer(zoom).backdropSource(backdrop), userScrollEnabled = !zoom.on, reverseLayout = rtl, beyondViewportPageCount = 1, key = { "p$it" }) { i ->
             if (i < total) PageImage(s.images[i], s.ref, src, i + 1, fit = true, onRatio = onRatio)
-            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, showLike = !isLocalSlide, backLabel = if (isLocalSlide) "Kembali ke unduhan" else "Kembali ke info komik", liked = liked, likeCount = likeCount, onToggleLike = onToggleLike, autoLeft = autoLeft, autoProgress = autoProgress, autoCancelled = autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EndOfChapter(label, nextCh, showLike = !isLocalSlide && !isMatureSlide, backLabel = when { isLocalSlide -> "Kembali ke unduhan"; isMatureSlide -> "Kembali ke detail 18+"; else -> "Kembali ke info komik" }, liked = liked, likeCount = likeCount, onToggleLike = onToggleLike, autoLeft = autoLeft, autoProgress = autoProgress, autoCancelled = autoCancelled, onCancelAuto = onCancelAuto, onNext = onNext, onBack = onBack) }
         }
         // atas: tombol kembali + judul & chapter, diturunkan supaya tidak tertutup kamera depan / bilah status yang ditarik
         Scrim(ui, true, 190.dp)
@@ -1530,7 +1570,7 @@ private fun SlideReader(
                             Icon(NnIcons.get("down", 2.2f), null, tint = Color(0xFFB5B9C4), modifier = Modifier.padding(start = 3.dp).size(13.dp))
                         }
                     }
-                    if (!isLocalSlide) ReaderLikeBtn(liked, likeCount, size = 46) { onToggleLike() }
+                    if (!isLocalSlide && !isMatureSlide) ReaderLikeBtn(liked, likeCount, size = 46) { onToggleLike() }
                     GlassRound("refresh", "Muat ulang chapter", size = 46) { onReload() }
                     GlassRound("dots", "Pengaturan baca", size = 46) { onSettings() }
                 }

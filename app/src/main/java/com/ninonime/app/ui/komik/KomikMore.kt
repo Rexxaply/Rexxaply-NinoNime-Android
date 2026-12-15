@@ -141,8 +141,6 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             Divider()
-            MoreRow("bug", "Lapor bug & saran", "Lewat server Discord Ninokuu") { NnToast.show("Server Discord Ninokuu sedang disiapkan") }
-            Divider()
             MoreRow("sparkle", "Yang baru di versi ini", "Fitur baru & panduan bergambar") { NnToast.show("Catatan versi Mode Baca hadir saat dirilis.") }
             Divider()
             MoreRow(

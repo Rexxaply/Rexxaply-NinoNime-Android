@@ -46,6 +46,10 @@ object SourceRegistry {
     /** Sumber utama satu kategori (null untuk 18+ saat sakelar mati). */
     fun forCategory(cat: ContentCategory): VideoSource? = sources.firstOrNull { it.category == cat }?.takeIf(::allowed)
 
+    /** Sumber komik 18+ Ninokuu ([DoujindesuSource], isAdult = true): selalu null selama sakelar 18+ mati. */
+    fun komikMature(): com.ninonime.app.data.komik.DoujindesuSource? =
+        com.ninonime.app.data.komik.DoujindesuSource.takeIf { MatureMode.show && it.isAdult }
+
     /** Sumber dengan id / alias [id] (null bila tidak ada atau 18+ saat sakelar mati). */
     fun byId(id: String): VideoSource? = if (id.isEmpty()) null
     else sources.firstOrNull { it.sourceId == id || id in it.aliases }?.takeIf(::allowed)

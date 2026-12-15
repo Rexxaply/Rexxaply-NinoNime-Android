@@ -336,11 +336,6 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
-                    Row(
-                        Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x99141B27)).border(1.dp, Nn.Line, RoundedCornerShape(21.dp))
-                            .clickable { NnToast.show("Laporan komik hadir di tahap berikutnya.") }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) { Icon(KomikIcons.get("bug"), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("Laporkan", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.10f * topBarProgress)))
