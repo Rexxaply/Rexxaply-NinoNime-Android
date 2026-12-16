@@ -225,6 +225,16 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(0)
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
         if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
+        // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)
+        val cb = i?.data?.takeIf { it.scheme == com.ninonime.app.BuildConfig.AUTH_SCHEME && it.host == "auth-callback" }
+        if (cb != null) {
+            i?.data = null
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val msg = runCatching { Account.handleAuthCallback(cb) }.getOrElse { "Gagal memproses tautan balik. Coba lagi." }
+                com.ninonime.app.ui.common.NnToast.show(msg)
+            }
+            return
+        }
         // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>), selain itu diabaikan
         val uid = runCatching {
             val d = i?.data ?: return@runCatching null

@@ -181,6 +181,8 @@ private fun AkunInfoPage(onKeypass: () -> Unit) {
         Divider()
         InfoRow("lock", "Ganti password", "") { AkunStore.page = "pass" }
     }
+    Spacer(Modifier.height(14.dp))
+    GoogleLinkCard()
     KeypassSection(onKeypass)
     Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     MatureToggleRow()

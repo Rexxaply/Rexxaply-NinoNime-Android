@@ -58,6 +58,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ninonime" android:host="u" />
             </intent-filter>
+            <!-- balik dari OAuth (tautan Google) di Custom Tab: ninonime://auth-callback (release) atau ninonime-dev://auth-callback (dev), skema dari build.gradle.kts -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${authScheme}" android:host="auth-callback" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -74,6 +74,8 @@ jobs:
           FCM_KEY_MAIN: ${{ vars.FCM_API_KEY_MAIN || secrets.FCM_API_KEY_MAIN }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          # Client ID OAuth tipe Web (masuk dengan Google); dibaca build.gradle.kts → BuildConfig.GOOGLE_WEB_CLIENT_ID (kosong = masuk Google mati)
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           SIGN_ARGS=""
           if [ -n "$SIGN_FILE" ]; then

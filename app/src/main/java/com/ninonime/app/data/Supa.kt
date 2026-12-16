@@ -265,6 +265,48 @@ object Supa {
         if (t != null) runCatching { auth("/logout?scope=local", null, token = t) }
     }
 
+    // ---------- Masuk dengan Google & tautan identitas (id_token, Manual Linking + PKCE) ----------
+    /** Satu identitas masuk yang tertaut ke akun (GET /auth/v1/user → identities). */
+    data class Identity(val identityId: String, val provider: String, val email: String?)
+
+    /** Tukar ID token Google + nonce MENTAH jadi sesi (Supabase meng-hash nonce lalu mencocokkannya dengan klaim di token). Token tidak pernah dicatat. */
+    suspend fun signInWithIdToken(provider: String, idToken: String, rawNonce: String) {
+        setSession(auth("/token?grant_type=id_token", buildJsonObject { put("provider", provider); put("id_token", idToken); put("nonce", rawNonce) }) as? JsonObject)
+        if (session == null) throw ApiError("Gagal masuk. Coba lagi.")
+    }
+
+    /** Daftar identitas akun yang sedang masuk. */
+    suspend fun identities(): List<Identity> {
+        val t = accessToken() ?: throw ApiError("Sesi berakhir. Masuk lagi.")
+        val u = auth("/user", null, method = "GET", token = t) as? JsonObject ?: return emptyList()
+        val arr = u["identities"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.str("identity_id") ?: return@mapNotNull null
+            Identity(id, o.str("provider").orEmpty(), (o["identity_data"] as? JsonObject)?.str("email"))
+        }
+    }
+
+    /** Alamat otorisasi untuk MENAUTKAN penyedia ke akun yang sedang masuk (PKCE, tanpa pengalihan HTTP otomatis). */
+    suspend fun linkAuthorizeUrl(provider: String, redirectTo: String, challenge: String): String {
+        val t = accessToken() ?: throw ApiError("Sesi berakhir. Masuk lagi.")
+        val path = "/user/identities/authorize?provider=${enc(provider)}&redirect_to=${enc(redirectTo)}&code_challenge=${enc(challenge)}&code_challenge_method=s256&skip_http_redirect=true"
+        val u = (auth(path, null, method = "GET", token = t) as? JsonObject)?.str("url")
+        if (u == null || !u.startsWith("https://")) throw ApiError("Gagal memulai penautan. Coba lagi.")
+        return u
+    }
+
+    /** Tukar kode PKCE dari tautan balik jadi sesi baru (pengguna yang sama, identitas bertambah). */
+    suspend fun exchangePkce(code: String, verifier: String) {
+        setSession(auth("/token?grant_type=pkce", buildJsonObject { put("auth_code", code); put("code_verifier", verifier) }) as? JsonObject)
+    }
+
+    /** Putuskan satu identitas. Server menolak bila itu satu-satunya cara masuk. */
+    suspend fun unlinkIdentity(identityId: String) {
+        val t = accessToken() ?: throw ApiError("Sesi berakhir. Masuk lagi.")
+        auth("/user/identities/${enc(identityId)}", null, method = "DELETE", token = t)
+    }
+
     // ---------- REST & RPC ----------
     suspend fun rest(path: String): JsonElement? = call("GET", "/rest/v1/$path", null, auth = true)
     suspend fun rpc(fn: String, args: JsonObject = JsonObject(emptyMap())): JsonElement? =
