@@ -39,6 +39,8 @@ object PushOpen {
     val anime = androidx.compose.runtime.mutableIntStateOf(0)
     /** Kode bagikan profil dari tautan (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
     val profile = androidx.compose.runtime.mutableStateOf("")
+    /** true = ketukan notifikasi Ninokuu: Beranda membuka kotak lonceng (bukan halaman anime). */
+    val notifs = androidx.compose.runtime.mutableStateOf(false)
 }
 
 object Push {
@@ -116,7 +118,7 @@ object Push {
         return if (ok) u else null
     }
 
-    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, url: String = "") {
+    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, url: String = "", notifyId: Int? = null) {
         if (!canPost(ctx)) return
         channel(ctx)
         val link = if (url.isNotBlank()) safeUrl(url) else null
@@ -126,7 +128,7 @@ object Push {
         val n = NotificationCompat.Builder(ctx, if (link != null) CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(System.currentTimeMillis().toInt(), n) }
+        runCatching { NotificationManagerCompat.from(ctx).notify(notifyId ?: System.currentTimeMillis().toInt(), n) }
     }
 }
 
@@ -144,6 +146,13 @@ class PushService : FirebaseMessagingService() {
             val v = d["version"].orEmpty()
             if (v.isBlank() || !Updater.newer(v, BuildConfig.VERSION_NAME)) return
             Push.show(applicationContext, title, body, 0, kind, d["url"].orEmpty())
+            return
+        }
+        if (kind == "ninokuu") {
+            // notifikasi Ninokuu (id server negatif): id sistem sendiri; tidak membawa anime_id → ketukan membuka kotak lonceng
+            val sid = d["id"]?.toLongOrNull() ?: d["notif_id"]?.toLongOrNull()
+            val t = if (title.startsWith("Ninokuu", ignoreCase = true)) title else "Ninokuu · $title"
+            Push.show(applicationContext, t, body, 0, kind, notifyId = sid?.let { NotifLogic.systemId(it) })
             return
         }
         Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, kind)

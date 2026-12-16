@@ -59,3 +59,55 @@ class NotifLogicTest {
         assertTrue(NotifLogic.ninokuuHint(n.copy(chapter = ""), false).contains("kabar"))
     }
 }
+
+class NotifPopupTest {
+    private fun nk(id: Long, at: Long, read: Boolean = false, kind: String = "ninokuu") =
+        Notif(id, "Judul $id", "isi", null, null, "", read, at, kind)
+
+    @Test fun idNegatifTerdeteksiBaru_danTidakBerulang() {
+        val items = listOf(nk(-5, 300), nk(-4, 200), nk(-3, 100))
+        val first = NotifLogic.popupCandidates(items, seen = emptySet(), firstRun = false)
+        assertEquals(listOf(-5L, -4L, -3L), first.map { it.id })                      // id negatif tidak terlewat
+        val seen = NotifLogic.nextSeen(items, emptySet())
+        assertTrue(NotifLogic.popupCandidates(items, seen, false).isEmpty())            // pemeriksaan berikutnya: tidak muncul lagi
+        val again = NotifLogic.popupCandidates(listOf(nk(-6, 400)) + items, seen, false)
+        assertEquals(listOf(-6L), again.map { it.id })                                  // hanya yang benar-benar baru
+    }
+
+    @Test fun pertamaKali_hanyaMencatat_tanpaPopup() {
+        val items = listOf(nk(-2, 20), nk(-1, 10))
+        assertTrue(NotifLogic.popupCandidates(items, emptySet(), firstRun = true).isEmpty())
+        assertEquals(setOf(-2L, -1L), NotifLogic.nextSeen(items, emptySet()))
+    }
+
+    @Test fun hanyaNinokuuYangBelumDibaca() {
+        val items = listOf(nk(-1, 10, read = true), nk(7, 20, kind = ""), nk(-2, 30, kind = "chat"), nk(-3, 40))
+        assertEquals(listOf(-3L), NotifLogic.popupCandidates(items, emptySet(), false).map { it.id })
+    }
+
+    @Test fun batasTigaPopup_sisanyaTetapDianggapTerlihat() {
+        val items = (1..6).map { nk(-it.toLong(), it * 10L) }
+        val c = NotifLogic.popupCandidates(items, emptySet(), false)
+        assertEquals(3, c.size); assertEquals(-6L, c.first().id)
+        assertEquals(6, NotifLogic.nextSeen(items, emptySet()).size)                    // yang tak dimunculkan tidak muncul belakangan
+    }
+
+    @Test fun ingatanDipangkas_dan_disimpanKeTeks() {
+        val many = (1..400).map { nk(-it.toLong(), it.toLong()) }
+        assertEquals(NotifLogic.SEEN_MAX, NotifLogic.nextSeen(many, emptySet()).size)
+        val s = setOf(-3L, 5L, -9L)
+        assertEquals(s, NotifLogic.decodeSeen(NotifLogic.encodeSeen(s)))
+        assertTrue(NotifLogic.decodeSeen(null).isEmpty()); assertEquals(setOf(1L), NotifLogic.decodeSeen("x,1,,y"))
+    }
+
+    @Test fun idSistem_stabil_tidakNegatif_dan_diLuarRentangBiasa() {
+        assertEquals(NotifLogic.systemId(-12), NotifLogic.systemId(-12))
+        assertTrue(NotifLogic.systemId(-12) > 0 && NotifLogic.systemId(-12) != NotifLogic.systemId(-13))
+        assertTrue(NotifLogic.systemId(Long.MIN_VALUE + 1) > 0)
+    }
+
+    @Test fun judulPopup_awalanNinokuu_tanpaDobel() {
+        assertEquals("Ninokuu · One Piece", NotifLogic.popupTitle(nk(-1, 1).copy(title = "One Piece")))
+        assertEquals("Ninokuu: Rilis", NotifLogic.popupTitle(nk(-1, 1).copy(title = "Ninokuu: Rilis")))
+    }
+}

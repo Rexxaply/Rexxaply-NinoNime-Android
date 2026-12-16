@@ -404,6 +404,8 @@ fun NotifBell(modifier: Modifier = Modifier) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(30_000) } }
     }
+    // ketukan pop-up notifikasi Ninokuu → buka kotak lonceng (aman: tidak membuka halaman anime)
+    LaunchedEffect(com.ninonime.app.data.PushOpen.notifs.value) { if (com.ninonime.app.data.PushOpen.notifs.value) { com.ninonime.app.data.PushOpen.notifs.value = false; open = true } }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
         Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))

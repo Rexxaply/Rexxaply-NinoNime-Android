@@ -71,4 +71,33 @@ object NotifLogic {
         val what = n.chapter.takeIf { it.isNotBlank() }?.let { "chapter $it" } ?: "kabar"
         return if (readModeOpen) "Buka Mode Baca (Ninokuu) untuk melihat $what." else "Ini $what dari Ninokuu. Buka aplikasi Ninokuu untuk melihatnya."
     }
+
+    /** Id notifikasi sistem untuk notifikasi Ninokuu (id server NEGATIF): rentang 0x4E4B0000.. supaya tidak bentrok dengan notifikasi anime/pembaruan. */
+    fun systemId(serverId: Long): Int = 0x4E4B0000 + (Math.abs(serverId) % 0xFFFF).toInt()
+
+    /** Batas pop-up sekali periksa (sisanya tetap ada di kotak lonceng) dan ukuran ingatan id yang sudah pernah dimunculkan. */
+    const val POPUP_MAX = 3
+    const val SEEN_MAX = 300
+
+    /**
+     * Notifikasi Ninokuu yang perlu dimunculkan sebagai pop-up sistem: `kind = ninokuu`, BELUM dibaca, dan id-nya belum ada di [seen]
+     * (himpunan id, BUKAN "id terbesar", karena id Ninokuu negatif). Terbaru dulu, paling banyak [POPUP_MAX]. [firstRun] (belum pernah ada
+     * ingatan) → tidak ada pop-up sama sekali (hanya mencatat), supaya notifikasi lama tidak membanjir saat pertama kali.
+     * Notifikasi anime NinoNime tidak ikut: itu sudah dikirim lewat push FCM.
+     */
+    fun popupCandidates(items: List<Notif>, seen: Set<Long>, firstRun: Boolean): List<Notif> =
+        if (firstRun) emptyList()
+        else items.filter { isNinokuu(it) && !it.read && it.id !in seen }.sortedByDescending { it.at ?: 0L }.take(POPUP_MAX)
+
+    /** Ingatan baru: id yang sudah ada + SEMUA notifikasi Ninokuu di daftar saat ini (yang tak dimunculkan karena batas pun dianggap terlihat), dipangkas ke [SEEN_MAX] terbaru. */
+    fun nextSeen(items: List<Notif>, seen: Set<Long>): Set<Long> {
+        val fresh = items.filter { isNinokuu(it) }.sortedByDescending { it.at ?: 0L }.map { it.id }
+        return (fresh + seen.toList()).distinct().take(SEEN_MAX).toSet()
+    }
+
+    fun encodeSeen(s: Set<Long>): String = s.joinToString(",")
+    fun decodeSeen(raw: String?): Set<Long> = raw.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+
+    /** Judul pop-up Ninokuu: awalan "Ninokuu · " (tanpa dobel bila judul sudah memuatnya). */
+    fun popupTitle(n: Notif): String = if (n.title.startsWith("Ninokuu", ignoreCase = true)) n.title else "Ninokuu · ${n.title}"
 }

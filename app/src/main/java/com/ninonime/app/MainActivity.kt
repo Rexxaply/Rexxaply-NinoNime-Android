@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
+        com.ninonime.app.data.NinokuuPopup.check(this)
     }
     /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
     private fun askPush() {
@@ -223,6 +224,7 @@ class MainActivity : ComponentActivity() {
             val v = i?.getIntExtra("push_anime", 0) ?: 0      // bukan Int / hilang → 0 (tanpa API deprecated)
             if (v in 1..999_999_999) v else 0
         }.getOrDefault(0)
+        if (runCatching { i?.getStringExtra("push_kind") }.getOrNull() == "ninokuu") com.ninonime.app.data.PushOpen.notifs.value = true
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
         if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
         // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)
