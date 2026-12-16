@@ -545,12 +545,16 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                     .clickable {
                         ThemeAudio.toggle(ctx, songKey,
                             // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; gagal → null → sumber berikutnya)
-                            ThemeAudio.TrackSource { YouTubeAudio.resolve(t.title, t.artist) },
+                            ThemeAudio.TrackSource {
+                                YouTubeAudio.resolve(t.title, t.artist)?.let { ThemeAudio.Audio(it.url, it.userAgent) }
+                            },
                             // 2) audio AnimeThemes bila tersedia
-                            ThemeAudio.TrackSource { t.audio.takeIf { it.isNotBlank() } },
+                            ThemeAudio.TrackSource { t.audio.takeIf { it.isNotBlank() }?.let { ThemeAudio.Audio(it) } },
                             // 3) cuplikan 30 dtk iTunes (satu-satunya sumber berlabel "Cuplikan 30 dtk")
                             ThemeAudio.TrackSource(preview = true) {
-                                meta?.preview?.takeIf { it.isNotEmpty() } ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() }
+                                (meta?.preview?.takeIf { it.isNotEmpty() }
+                                    ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() })
+                                    ?.let { ThemeAudio.Audio(it) }
                             },
                         )
                     },

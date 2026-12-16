@@ -350,6 +350,7 @@ class AnimeExtrasLogicTest {
 
     @Test fun youTubeQuery_judulBersihArtisOfficialAudio() {
         assertEquals("Unravel TK from Ling tosite sigure official audio", AnimeExtrasLogic.youTubeQuery("Unravel (日本語)", "TK from Ling tosite sigure"))
+        assertEquals("Ember Torch sumika official audio", AnimeExtrasLogic.youTubeQuery("Ember Torch (エンバートーチ)", "sumika"))
         assertEquals("unravel official audio", AnimeExtrasLogic.youTubeQuery("unravel", "   "))
     }
 
@@ -365,6 +366,15 @@ class AnimeExtrasLogicTest {
         assertEquals("audioId", AnimeExtrasLogic.parseYouTubeSearch(root, "unravel", "TK from Ling tosite sigure"))
     }
 
+    @Test fun ytSearch_judulJepangDalamKurung_cocokLewatVarianKatakana() {
+        val root = ytSearch(
+            ytVideo("lyricId", "Ember Torch - SUMIKA (Lirik Lagu)", "3:28", "Kawai Lyrics"),
+            ytVideo("otherId", "エンバートーチ / sumika", "3:31", "Some Channel"),
+            ytVideo("officialMv", "sumika / エンバートーチ【Music Video】", "3:55", "sumika official"),
+        )
+        assertEquals("officialMv", AnimeExtrasLogic.parseYouTubeSearch(root, "Ember Torch (エンバートーチ)", "sumika"))
+    }
+
     @Test fun ytSearch_salahJudulAtauLiveTanpaDurasi_null() {
         assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("x", "Completely Different Song", "3:30", "Channel")), "unravel", "TK"))
         assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("y", "unravel", "LIVE", "TK")), "unravel", "TK"))
@@ -374,7 +384,7 @@ class AnimeExtrasLogicTest {
 
     @Test fun ytAudio_utamakanAudioMp4BerbitrateTertinggi() {
         val root = obj(
-            """{"streamingData":{"adaptiveFormats":[
+            """{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[
               {"mimeType":"audio/webm; codecs=\"opus\"","bitrate":160000,"url":"https://example.com/a.webm"},
               {"mimeType":"audio/mp4; codecs=\"mp4a.40.5\"","bitrate":50000,"url":"https://example.com/a139.m4a"},
               {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000,"url":"https://example.com/a140.m4a"},
@@ -386,14 +396,17 @@ class AnimeExtrasLogicTest {
 
     @Test fun ytAudio_cadanganWebm_dan_nullBilaTakAdaUrlLangsung() {
         val webmOnly = obj(
-            """{"streamingData":{"adaptiveFormats":[
+            """{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[
               {"mimeType":"audio/webm; codecs=\"opus\"","bitrate":120000,"url":"https://example.com/w.webm"},
               {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000}
             ]}}"""
         )
         assertEquals("https://example.com/w.webm", AnimeExtrasLogic.parseYouTubeAudio(webmOnly))
-        val cipherOnly = obj("""{"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"signatureCipher":"s=abc"}]}}""")
+        val cipherOnly = obj("""{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"signatureCipher":"s=abc"}]}}""")
         assertNull(AnimeExtrasLogic.parseYouTubeAudio(cipherOnly))
         assertNull(AnimeExtrasLogic.parseYouTubeAudio(obj("""{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""")))
+        // status bukan OK harus ditolak walau streamingData berisi URL
+        val blocked = obj("""{"playabilityStatus":{"status":"UNPLAYABLE"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"url":"https://example.com/a.m4a"}]}}""")
+        assertNull(AnimeExtrasLogic.parseYouTubeAudio(blocked))
     }
 }

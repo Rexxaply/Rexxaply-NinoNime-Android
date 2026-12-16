@@ -306,7 +306,8 @@ object AnimeExtrasLogic {
     }
 
     // ---------------------------------------------------------------- iTunes Search API (cover album + cuplikan)
-    private val PAREN = Regex("""\s*[(（\[].*?[)）\]]""")
+    private val PAREN = Regex("""\s*[(（\[【].*?[)）\]】]""")
+    private val TITLE_PAREN = Regex("""[(（\[【]([^)）\]】]+)[)）\]】]""")
     private fun plain(s: String) = WORD.replace(s.lowercase(), "")
 
     /** Judul untuk pencarian: tanpa tanda kutip & keterangan dalam kurung ("Judul (日本語)" → "Judul"). */
@@ -336,9 +337,28 @@ object AnimeExtrasLogic {
     }
 
     // ---------------------------------------------------------------- YouTube InnerTube (lagu penuh)
-    /** Kueri pencarian lagu penuh: judul bersih + artis + "official audio". */
+    /** Kueri pencarian lagu penuh: judul bersih (tanpa kurung Latin/Jepang) + artis + "official audio". */
     fun youTubeQuery(title: String, artist: String): String =
         listOf(songQuery(title), artist.trim(), "official audio").filter { it.isNotEmpty() }.joinToString(" ")
+
+    /**
+     * Varian judul untuk pencocokan YouTube: judul bersih tanpa kurung + isi tiap kurung (mis. "Ember Torch (エンバートーチ)"
+     * → "Ember Torch" dan "エンバートーチ"), supaya judul campuran Romaji + Katakana/Kanji tetap dikenali.
+     */
+    private fun titleVariants(raw: String): List<String> {
+        val t = raw.trim()
+        if (t.isEmpty()) return emptyList()
+        val out = ArrayList<String>()
+        songQuery(t).lowercase().takeIf { it.isNotEmpty() }?.let { out += it }
+        for (m in TITLE_PAREN.findAll(t)) {
+            val v = m.groupValues[1].trim().lowercase()
+            if (v.isNotEmpty() && v !in out) out += v
+        }
+        return out
+    }
+
+    /** Status `playabilityStatus.status` respons player InnerTube (mis. "OK", "LOGIN_REQUIRED", "UNPLAYABLE") atau null. */
+    fun youTubeStatus(root: JsonObject): String? = root.o("playabilityStatus")?.s("status")
 
     /** "4:04" / "1:02:03" → detik; null bila bukan angka waktu. */
     private fun timeSec(raw: String?): Int? {
@@ -373,15 +393,17 @@ object AnimeExtrasLogic {
 
     /**
      * Respons pencarian YouTube (`youtubei/v1/search`) → `videoId` lagu terbaik untuk [title] + [artist].
-     * Kandidat wajib berdurasi 1:30–7:00 (membuang live/premiere/shorts/1 jam) dan judulnya cocok; skor mengutamakan
-     * channel "Topic" / "official audio" / artis cocok dan menghukum live/cover/instrumental/loop/lyric. null bila tak yakin.
+     * Kandidat wajib berdurasi 1:30–7:00 (membuang live/premiere/shorts/1 jam) dan judulnya cocok, termasuk lewat varian
+     * dalam kurung Jepang/Latin ("Ember Torch (エンバートーチ)" ≈ "エンバートーチ"); skor mengutamakan channel "Topic" /
+     * "official audio" / artis cocok dan menghukum live/cover/instrumental/loop/lyric. null bila tak yakin.
      */
     fun parseYouTubeSearch(root: JsonObject, title: String, artist: String): String? {
-        val wantTitle = plain(songQuery(title))
-        if (wantTitle.isEmpty()) return null
-        val wantWords = words(songQuery(title)).filter { it.length >= 2 }.toSet()
+        val wantVars = titleVariants(title)
+        val wantPlains = wantVars.map { plain(it) }.filter { it.isNotEmpty() }
+        if (wantPlains.isEmpty()) return null
+        val wantWordSets = wantVars.map { words(it) }.filter { it.isNotEmpty() }
         val artistWords = words(artist).filter { it.length >= 3 }.toSet()
-        val wantLower = title.lowercase()
+        val wantAllLower = wantVars.joinToString(" ")
         val cands = ArrayList<JsonObject>()
         collectVideoRenderers(root, cands)
         var bestId: String? = null
@@ -389,11 +411,17 @@ object AnimeExtrasLogic {
         for (v in cands) {
             val id = v.s("videoId")?.takeIf { it.length >= 6 } ?: continue
             val tt = runsText(v.o("title"))
-            val tk = plain(tt)
-            if (tk.isEmpty()) continue
-            val exact = tk == wantTitle
-            val contains = tk.contains(wantTitle) || wantTitle.contains(tk)
-            val overlap = if (wantWords.isEmpty()) 0.0 else wantWords.count { it in words(songQuery(tt)) }.toDouble() / wantWords.size
+            if (tt.isBlank()) continue
+            val candVars = titleVariants(tt)
+            val candPlains = candVars.map { plain(it) }.filter { it.isNotEmpty() }
+            if (candPlains.isEmpty()) continue
+            val exact = wantPlains.any { wp -> candPlains.any { it == wp } }
+            val contains = wantPlains.any { wp ->
+                candPlains.any { cp -> minOf(wp.length, cp.length) >= 3 && (wp.contains(cp) || cp.contains(wp)) }
+            }
+            val candWords = candVars.flatMap { words(it) }.toSet()
+            val overlap = if (wantWordSets.isEmpty()) 0.0 else
+                wantWordSets.maxOf { ws -> ws.count { it in candWords }.toDouble() / ws.size }
             if (!exact && !contains && overlap < 0.5) continue
             val lenRo = v.o("lengthText") ?: v.a("thumbnailOverlays")?.objs()
                 ?.firstNotNullOfOrNull { it.o("thumbnailOverlayTimeStatusRenderer")?.takeIf { s -> s.s("style") != "LIVE" }?.o("text") }
@@ -414,9 +442,9 @@ object AnimeExtrasLogic {
             for ((w, pen) in listOf(
                 "live" to 4.0, "cover" to 4.0, "karaoke" to 3.0, "instrumental" to 3.0, "nightcore" to 3.0,
                 "loop" to 4.0, "1 hour" to 4.0, "slowed" to 2.0, "reverb" to 2.0, "remix" to 2.0, "sped up" to 2.0,
-                "lyrics" to 1.0, "lyric" to 1.0,
+                "lyrics" to 1.0, "lyric" to 1.0, "lirik" to 1.0,
             )) {
-                if (hasPhrase(signal, w) && !wantLower.contains(w)) score -= pen
+                if (hasPhrase(signal, w) && !wantAllLower.contains(w)) score -= pen
             }
             if (score > bestScore) { bestScore = score; bestId = id }
         }
@@ -426,9 +454,11 @@ object AnimeExtrasLogic {
     /**
      * Respons `youtubei/v1/player` → URL audio langsung terbaik dari `streamingData.adaptiveFormats`: utamakan
      * `audio/mp4` (paling kompatibel dengan ExoPlayer) ber-bitrate tertinggi, lalu `audio/webm` bila tak ada mp4.
-     * Format tanpa `url` langsung (hanya `signatureCipher`) dilewati. null bila tidak ada audio yang bisa diputar.
+     * Hanya diproses bila `playabilityStatus.status == "OK"`; format tanpa `url` langsung (hanya `signatureCipher`)
+     * dilewati. null bila tidak ada audio yang bisa diputar.
      */
     fun parseYouTubeAudio(root: JsonObject): String? {
+        if (youTubeStatus(root) != "OK") return null
         val sd = root.o("streamingData") ?: return null
         val formats = (sd.a("adaptiveFormats")?.objs() ?: emptyList()) + (sd.a("formats")?.objs() ?: emptyList())
         val audio = formats.mapNotNull { f ->

@@ -1,5 +1,6 @@
 package com.ninonime.app.data
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,14 +18,17 @@ import java.util.concurrent.TimeUnit
 /**
  * Lagu penuh (3–5 menit) dari YouTube / YouTube Music untuk tab SOUNDTRACK, lewat endpoint InnerTube resmi.
  * Dua langkah: `youtubei/v1/search` (WEB) → `videoId` terbaik ([AnimeExtrasLogic.parseYouTubeSearch]), lalu
- * `youtubei/v1/player` (klien IOS, yang memberi `url` audio langsung tanpa `signatureCipher`) → URL audio
- * `audio/mp4`/`audio/webm` terbaik ([AnimeExtrasLogic.parseYouTubeAudio]).
+ * `youtubei/v1/player` (klien ANDROID_VR lebih dulu, cadangan IOS; keduanya memberi `url` audio langsung tanpa
+ * `signatureCipher`) → URL audio `audio/mp4`/`audio/webm` terbaik ([AnimeExtrasLogic.parseYouTubeAudio]).
  *
  * - Klien OkHttp bersih: hanya `Content-Type`/`Accept`/`User-Agent` YouTube; tanpa header situs streaming, tanpa dependency baru.
- * - Cache memori `videoId` dan URL audio per lagu selama 45 menit (URL googlevideo punya `expire`).
+ * - Hasil [Stream] membawa User-Agent klien yang menerbitkan URL, supaya ExoPlayer memakai UA yang sama ke `googlevideo.com`
+ *   (mencegah HTTP 403).
+ * - Cache memori `videoId` dan [Stream] per lagu selama 45 menit (URL googlevideo punya `expire`).
  * - Semua galat (jaringan/parse/status) ditelan menjadi null; pembatalan coroutine diteruskan.
  */
 object YouTubeAudio {
+    private const val TAG = "YouTubeAudio"
     private const val API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
     private const val SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?key=$API_KEY&prettyPrint=false"
     private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?key=$API_KEY&prettyPrint=false"
@@ -41,9 +45,12 @@ object YouTubeAudio {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    private class Hit(val value: String, val at: Long)
-    private val videoMem = ConcurrentHashMap<String, Hit>()
-    private val urlMem = ConcurrentHashMap<String, Hit>()
+    /** URL audio langsung + User-Agent klien InnerTube yang menerbitkannya (dipakai juga oleh ExoPlayer). */
+    data class Stream(val url: String, val userAgent: String)
+
+    private class Hit<T>(val value: T, val at: Long)
+    private val videoMem = ConcurrentHashMap<String, Hit<String>>()
+    private val urlMem = ConcurrentHashMap<String, Hit<Stream>>()
 
     private fun searchBody(query: String) = buildJsonObject {
         putJsonObject("context") {
@@ -55,7 +62,7 @@ object YouTubeAudio {
         put("type", "video")
     }.toString()
 
-    private fun playerBody(videoId: String, vr: Boolean = false) = buildJsonObject {
+    private fun playerBody(videoId: String, vr: Boolean) = buildJsonObject {
         putJsonObject("context") {
             putJsonObject("client") {
                 if (vr) {
@@ -80,17 +87,38 @@ object YouTubeAudio {
             .header("Referer", "https://www.youtube.com/")
             .post(body.toRequestBody(JSON)).build()
         http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) return@withContext null
+            if (!r.isSuccessful) {
+                Log.d(TAG, "HTTP ${r.code} dari ${if (url == SEARCH_URL) "search" else "player"}")
+                return@withContext null
+            }
             val text = r.body?.string().orEmpty()
-            try { Supa.json.parseToJsonElement(text) as? JsonObject } catch (e: Exception) { null }
+            try {
+                Supa.json.parseToJsonElement(text) as? JsonObject
+            } catch (e: Exception) {
+                Log.d(TAG, "JSON respons tidak valid: ${e.javaClass.simpleName}")
+                null
+            }
         }
     }
 
+    /** Coba satu klien `/player`: hanya diterima bila `playabilityStatus.status == "OK"` dan ada URL audio langsung. */
+    private suspend fun tryClient(id: String, vr: Boolean, ua: String, label: String): Stream? {
+        val root = post(PLAYER_URL, playerBody(id, vr), ua)
+        if (root == null) { Log.d(TAG, "$label: tidak ada respons"); return null }
+        val status = AnimeExtrasLogic.youTubeStatus(root)
+        if (status != "OK") { Log.d(TAG, "$label: player status=${status ?: "(kosong)"}"); return null }
+        val url = AnimeExtrasLogic.parseYouTubeAudio(root)
+        if (url == null) { Log.d(TAG, "$label: status OK tapi tanpa URL audio langsung"); return null }
+        Log.d(TAG, "$label: dapat URL audio (len=${url.length})")
+        return Stream(url, ua)
+    }
+
     /**
-     * URL audio langsung untuk lagu [title] oleh [artist]; null bila tidak ditemukan / YouTube menolak / jaringan gagal.
-     * Hasil sukses di-cache (videoId & URL) 45 menit; kegagalan tidak di-cache supaya bisa dicoba lagi nanti.
+     * URL audio langsung + User-Agent untuk lagu [title] oleh [artist]; null bila tidak ditemukan / YouTube menolak / jaringan gagal.
+     * Klien player dicoba berurutan ANDROID_VR lalu IOS. Hasil sukses di-cache (videoId & [Stream]) 45 menit; kegagalan tidak
+     * di-cache supaya bisa dicoba lagi nanti.
      */
-    suspend fun resolve(title: String, artist: String): String? {
+    suspend fun resolve(title: String, artist: String): Stream? {
         val t = title.trim()
         if (t.isEmpty()) return null
         return try {
@@ -98,18 +126,29 @@ object YouTubeAudio {
             val key = AnimeExtrasLogic.songQuery(t).lowercase() + "|" + artist.trim().lowercase()
             var id = videoMem[key]?.takeIf { now - it.at < TTL_MS }?.value
             if (id == null) {
-                val root = post(SEARCH_URL, searchBody(AnimeExtrasLogic.youTubeQuery(t, artist)), WEB_UA) ?: return null
-                id = AnimeExtrasLogic.parseYouTubeSearch(root, t, artist) ?: return null
+                val q = AnimeExtrasLogic.youTubeQuery(t, artist)
+                Log.d(TAG, "search: '$q'")
+                val root = post(SEARCH_URL, searchBody(q), WEB_UA)
+                if (root == null) { Log.d(TAG, "search: respons kosong/gagal"); return null }
+                id = AnimeExtrasLogic.parseYouTubeSearch(root, t, artist)
+                if (id == null) { Log.d(TAG, "search: tidak ada videoId yang cocok"); return null }
+                Log.d(TAG, "search: pilih videoId=$id")
                 videoMem[key] = Hit(id, now)
+            } else {
+                Log.d(TAG, "search: cache videoId=$id")
             }
-            urlMem[id]?.takeIf { now - it.at < TTL_MS }?.value?.let { return it }
-            val url = post(PLAYER_URL, playerBody(id), IOS_UA)?.let { AnimeExtrasLogic.parseYouTubeAudio(it) }
-                ?: post(PLAYER_URL, playerBody(id, vr = true), ANDROID_VR_UA)?.let { AnimeExtrasLogic.parseYouTubeAudio(it) }
-                ?: return null
-            urlMem[id] = Hit(url, now)
-            url
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { null }
+            urlMem[id]?.takeIf { now - it.at < TTL_MS }?.value?.let { Log.d(TAG, "player: cache URL"); return it }
+            val stream = tryClient(id, vr = true, ANDROID_VR_UA, "ANDROID_VR")
+                ?: tryClient(id, vr = false, IOS_UA, "IOS")
+            if (stream == null) { Log.d(TAG, "player: semua klien gagal untuk $id"); return null }
+            urlMem[id] = Hit(stream, now)
+            stream
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "resolve gagal: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
     }
 
     fun clear() { videoMem.clear(); urlMem.clear() }

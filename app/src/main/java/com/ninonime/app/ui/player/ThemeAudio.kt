@@ -1,6 +1,7 @@
 package com.ninonime.app.ui.player
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,11 +10,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.ninonime.app.data.SpectrumTap
 import com.ninonime.app.ui.common.NnToast
 import kotlinx.coroutines.CoroutineScope
@@ -26,13 +29,19 @@ import kotlinx.coroutines.launch
  * Pemutar audio mini untuk lagu OP/ED di tab Soundtrack. Satu lagu sekali putar, terpisah dari pemutar episode:
  * dihentikan saat episode dibuka ([PlayerHost.open]), saat tab/halaman ditinggalkan, dan dijeda saat aplikasi ke latar belakang.
  * Sumber audio per lagu berurutan (dicari malas saat Play): (1) lagu penuh dari YouTube (InnerTube, [YouTubeAudio]),
- * (2) audio AnimeThemes bila ada, (3) cuplikan 30 dtk resmi dari iTunes. Bila sumber gagal diputar, otomatis lanjut ke
- * sumber berikutnya. Semua dipanggil dari thread utama.
+ * (2) audio AnimeThemes bila ada, (3) cuplikan 30 dtk resmi dari iTunes. Sumber YouTube diputar dengan User-Agent yang
+ * sama dengan klien InnerTube-nya (lewat [DefaultHttpDataSource.Factory] + [ProgressiveMediaSource]) agar tidak kena 403.
+ * Bila sumber gagal diputar, otomatis lanjut ke sumber berikutnya. Semua dipanggil dari thread utama.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object ThemeAudio {
+    private const val TAG = "ThemeAudio"
+
+    /** Hasil resolusi sumber: URL audio + User-Agent opsional (wajib sama dengan klien InnerTube untuk URL YouTube). */
+    class Audio(val url: String, val userAgent: String? = null)
+
     /** Satu calon sumber audio untuk tombol Play: [resolve] dipanggil berurutan; [preview] = cuplikan 30 dtk iTunes. */
-    class TrackSource(val preview: Boolean = false, val resolve: suspend () -> String?)
+    class TrackSource(val preview: Boolean = false, val resolve: suspend () -> Audio?)
 
     /** Kunci lagu yang sedang dimuat/diputar/dijeda; null = tidak ada. */
     var key by mutableStateOf<String?>(null); private set
@@ -57,7 +66,12 @@ object ThemeAudio {
             loading = state == Player.STATE_BUFFERING
             if (state == Player.STATE_ENDED) stop()
         }
-        override fun onPlayerError(error: PlaybackException) { next() }          // sumber ini gagal → coba sumber berikutnya
+        override fun onPlayerError(error: PlaybackException) {
+            val c = error.cause
+            val http = if (c is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) " HTTP=${c.responseCode}" else ""
+            Log.d(TAG, "player error: code=${error.errorCode}$http ${c?.javaClass?.simpleName}: ${c?.message ?: error.message}")
+            next()          // sumber ini gagal → coba sumber berikutnya
+        }
     }
 
     /**
@@ -83,15 +97,19 @@ object ThemeAudio {
         job = scope.launch {
             loading = true
             while (true) {
-                val src = queue.removeFirstOrNull() ?: run { fail(); return@launch }
-                val url = try { src.resolve() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null }
+                val src = queue.removeFirstOrNull() ?: run { Log.d(TAG, "semua sumber habis"); fail(); return@launch }
+                Log.d(TAG, "mencoba sumber preview=${src.preview} sisa=${queue.size}")
+                val audio = try { src.resolve() }
+                    catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+                    catch (e: Exception) { Log.d(TAG, "resolve error: ${e.javaClass.simpleName}: ${e.message}"); null }
                 if (key != k) return@launch                                  // sudah diganti/dihentikan selagi mencari
-                if (!url.isNullOrEmpty()) { start(url, src.preview); return@launch }
+                if (audio == null || audio.url.isEmpty()) { Log.d(TAG, "sumber kosong, lanjut berikutnya"); continue }
+                start(audio, src.preview); return@launch
             }
         }
     }
 
-    private fun start(u: String, isPreview: Boolean) {
+    private fun start(a: Audio, isPreview: Boolean) {
         val ctx = appCtx ?: return
         val exo = player ?: run {
             val t = SpectrumTap()
@@ -107,7 +125,16 @@ object ThemeAudio {
                 .setHandleAudioBecomingNoisy(true).build().also { it.addListener(listener); player = it; tap = t }
         }
         preview = isPreview; loading = true
-        exo.setMediaItem(MediaItem.fromUri(u)); exo.prepare(); exo.playWhenReady = true
+        val ua = a.userAgent?.takeIf { it.isNotBlank() }
+        Log.d(TAG, "start preview=$isPreview customUa=${ua != null} url=${a.url.take(64)}")
+        if (ua != null) {
+            // googlevideo menolak (403) bila User-Agent beda dengan klien InnerTube yang menerbitkan URL
+            val http = DefaultHttpDataSource.Factory().setUserAgent(ua)
+            exo.setMediaSource(ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(a.url)))
+        } else {
+            exo.setMediaItem(MediaItem.fromUri(a.url))
+        }
+        exo.prepare(); exo.playWhenReady = true
     }
 
     /** Posisi & durasi (ms) untuk seekbar; 0 bila belum diketahui. */
