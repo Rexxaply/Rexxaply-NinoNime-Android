@@ -1,5 +1,26 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.State
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -317,8 +338,9 @@ private fun StatusBox(text: String, retry: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-private fun LazyListScope.skeleton(prefix: String, count: Int, h: Dp, side: Dp) {
-    items(count, key = { "$prefix$it" }) { Box(Modifier.padding(horizontal = side).card().height(h)) }
+/** Skeleton shimmer satu item (semua kartu berbagi satu animasi); hilang dengan fade halus; kartu asli masuk dengan fade 280 ms (animateItem). */
+private fun LazyListScope.skeleton(prefix: String, kind: Skel, count: Int, side: Dp) {
+    item(key = prefix) { SkeletonList(kind, count, Modifier.padding(horizontal = side).animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = tween(200))) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -328,7 +350,7 @@ private fun LazyListScope.skeleton(prefix: String, count: Int, h: Dp, side: Dp) 
 fun LazyListScope.castItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.castState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.castState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 84.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", Skel.CAST, 4, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.castErr), true, onRefresh) }
         Load.OK -> {
             item(key = "x_ctl") { CastControls(x, Modifier.padding(horizontal = side)) }
@@ -336,10 +358,10 @@ fun LazyListScope.castItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
                 if (x.chars.isEmpty()) item(key = "x_none") { StatusBox("Belum ada data karakter di AniList.", false, onRefresh) }
                 val langs = AnimeExtrasLogic.languages(x.chars)
                 val lang = if (x.lang in langs) x.lang else langs.firstOrNull() ?: x.lang
-                items(x.chars, key = { "x_c${it.id}" }) { c -> CharacterCard(c, lang, Modifier.padding(horizontal = side)) }
+                items(x.chars, key = { "x_c${it.id}" }) { c -> CharacterCard(c, lang, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
             } else {
                 if (x.staff.isEmpty()) item(key = "x_none") { StatusBox("Belum ada data staff di AniList.", false, onRefresh) }
-                items(x.staff, key = { "x_s${it.person.id}" }) { s -> StaffCard(s, Modifier.padding(horizontal = side)) }
+                items(x.staff, key = { "x_s${it.person.id}" }) { s -> StaffCard(s, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
             }
         }
     }
@@ -432,7 +454,7 @@ private fun StaffCard(s: StaffMember, modifier: Modifier = Modifier) {
 fun LazyListScope.soundtrackItems(x: DetailExtras, poster: String, side: Dp, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.themesState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.themesState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 80.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", Skel.THEME, 4, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.themesErr), true, onRefresh) }
         Load.OK -> {
             if (x.themes.isEmpty()) item(key = "x_none") { StatusBox("Daftar lagu belum tersedia.", false, onRefresh) }
@@ -445,9 +467,116 @@ fun LazyListScope.soundtrackItems(x: DetailExtras, poster: String, side: Dp, onR
                         Text("${list.size} lagu", fontSize = 12.5.sp, color = Nn.Mu)
                     }
                 }
-                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, poster, Modifier.padding(horizontal = side)) }
+                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, poster, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Animasi memuat tab SOUNDTRACK
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Satu putaran 0..1 linear (ms); hanya dipanggil saat sesuatu memang sedang memuat, jadi animasinya berhenti sendiri begitu selesai. */
+@Composable
+private fun rememberLoopPhase(ms: Int): State<Float> =
+    rememberInfiniteTransition(label = "loop").animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Restart), label = "p")
+
+/** Kilau menyapu dari kiri ke kanan di atas blok placeholder; [phase] dibaca hanya saat menggambar (tanpa recompose per frame). */
+private fun Modifier.shimmer(phase: State<Float>): Modifier = this.drawBehind {
+    val w = size.width.coerceAtLeast(1f)
+    val x = (phase.value * 2.4f - 0.7f) * w
+    drawRect(
+        Brush.horizontalGradient(
+            0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.08f), 1f to Color.Transparent,
+            startX = x - w * 0.35f, endX = x + w * 0.35f,
+        ),
+    )
+}
+
+internal enum class Skel { CAST, THEME, SEASON, COVER }
+
+/**
+ * Skeleton shimmer yang meniru bentuk kartu asli tiap tab: CAST (avatar + nama/peran + avatar pengisi suara), THEME (cover 56dp, badge,
+ * judul & artis, lingkaran Play 40dp), SEASON (banner 128dp sudut 14dp dengan badge/judul/metadata di kiri), COVER (banner 19:6 + dua poster 2:3).
+ * Semua kartu berbagi SATU animasi kilau (satu rememberInfiniteTransition per daftar) yang berhenti sendiri begitu data tiba.
+ */
+@Composable
+private fun SkeletonList(kind: Skel, count: Int, modifier: Modifier = Modifier) {
+    val phase = rememberLoopPhase(1300)
+    val block = Color.White.copy(alpha = 0.06f)
+    fun Modifier.ph(shape: androidx.compose.ui.graphics.Shape) = this.clip(shape).background(block).shimmer(phase)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (kind == Skel.COVER) 10.dp else 8.dp)) {
+        when (kind) {
+            Skel.COVER -> {
+                Box(Modifier.fillMaxWidth().aspectRatio(19f / 6f).ph(RoundedCornerShape(12.dp)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(2) { Box(Modifier.weight(1f).aspectRatio(2f / 3f).ph(RoundedCornerShape(12.dp))) }
+                }
+            }
+            else -> repeat(count) { i ->
+                val wide = i % 2 == 0
+                when (kind) {
+                    Skel.SEASON -> Box(Modifier.fillMaxWidth().height(128.dp).clip(CardShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CardShape)) {
+                        Box(Modifier.fillMaxSize().shimmer(phase))
+                        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.7f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.width(64.dp).height(20.dp).ph(CircleShape).background(Nn.Red.copy(alpha = 0.12f)))
+                            Box(Modifier.fillMaxWidth(if (wide) 0.9f else 0.7f).height(14.dp).ph(CircleShape))
+                            Box(Modifier.fillMaxWidth(0.5f).height(11.dp).ph(CircleShape))
+                        }
+                    }
+                    else -> Row(
+                        Modifier.fillMaxWidth().card().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(56.dp).ph(RoundedCornerShape(10.dp)))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (kind == Skel.THEME) Box(Modifier.width(54.dp).height(16.dp).ph(RoundedCornerShape(6.dp)).background(Nn.Red.copy(alpha = 0.12f)))
+                            Box(Modifier.fillMaxWidth(if (wide) 0.82f else 0.64f).height(13.dp).ph(CircleShape))
+                            Box(Modifier.fillMaxWidth(if (wide) 0.46f else 0.58f).height(11.dp).ph(CircleShape))
+                        }
+                        Box(Modifier.size(if (kind == Skel.THEME) 40.dp else 44.dp).ph(CircleShape))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Cincin merah yang berputar halus (busur 100° di atas lintasan tipis) untuk tombol Play 40dp saat audio disiapkan. */
+@Composable
+private fun LoadingRing(modifier: Modifier = Modifier) {
+    val phase = rememberLoopPhase(900)
+    Canvas(modifier.size(26.dp)) {
+        val sw = 2.6.dp.toPx()
+        val inset = sw / 2
+        val box = Size(size.width - sw, size.height - sw)
+        drawCircle(Color.White.copy(alpha = 0.14f), radius = box.width / 2, style = Stroke(sw))
+        drawArc(
+            Nn.Red, startAngle = phase.value * 360f - 90f, sweepAngle = 100f, useCenter = false,
+            topLeft = Offset(inset, inset), size = box, style = Stroke(sw, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** Bilah indeterminate tipis berwarna merah + teks "Memuat audio..."; tinggi sama dengan seekbar (24dp + baris teks) supaya kartu tidak melompat. */
+@Composable
+private fun LoadingAudioBar() {
+    val phase = rememberLoopPhase(1200)
+    Column {
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).drawBehind {
+                    val w = size.width; val seg = w * 0.38f
+                    val start = -seg + (w + seg) * phase.value
+                    drawRoundRect(
+                        Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Nn.Red, 1f to Color.Transparent, startX = start, endX = start + seg),
+                        topLeft = Offset(start, 0f), size = Size(seg, size.height), cornerRadius = CornerRadius(size.height / 2),
+                    )
+                },
+            )
+        }
+        Text("Memuat audio...", fontSize = 11.sp, color = Nn.Mu)
     }
 }
 
@@ -492,7 +621,10 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
     val ctx = LocalContext.current
     val songKey = "${t.kind.name}${t.no}:${t.title}"
     val active = ThemeAudio.key == songKey
+    val loadingNow = active && ThemeAudio.loading                   // menyiapkan sumber / buffering: audio belum berbunyi
     val shape = CardShape
+    val borderColor by animateColorAsState(if (active) Nn.Red.copy(alpha = if (loadingNow) 0.85f else 0.6f) else Nn.Line, tween(250), label = "border")
+    val tint by animateColorAsState(if (loadingNow) Nn.Red.copy(alpha = 0.07f) else Color.Transparent, tween(250), label = "tint")
 
     // cover album dicari malas hanya untuk kartu yang tampil; gagal/tidak cocok → poster anime
     var meta by remember(songKey) { mutableStateOf<ThemeMeta?>(null) }
@@ -513,7 +645,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
     }
 
     Column(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(BorderStroke(1.dp, if (active) Nn.Red.copy(alpha = 0.6f) else Nn.Line), shape).padding(12.dp),
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).background(tint).border(BorderStroke(1.dp, borderColor), shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -539,9 +671,9 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                 )
                 if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (active) EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp)
+            AnimatedVisibility(active && !loadingNow, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp) }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (active) Nn.Red else Nn.S2)
+                Modifier.size(40.dp).clip(CircleShape).background(if (active && !loadingNow) Nn.Red else Nn.S2)
                     .clickable {
                         ThemeAudio.toggle(ctx, songKey,
                             // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; gagal → null → sumber berikutnya)
@@ -562,23 +694,26 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (active && ThemeAudio.loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                if (loadingNow) LoadingRing()
                 else Icon(
                     NnIcons.get(if (active && ThemeAudio.playing) "pause" else "play", 2f), if (active && ThemeAudio.playing) "Jeda" else "Putar",
                     tint = if (active) Color.White else Nn.Tx, modifier = Modifier.size(18.dp),
                 )
             }
         }
-        if (active) {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                ThemeProgress(
-                    frac = if (drag >= 0f) drag else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f, enabled = dur > 0,
-                    onSeek = { drag = it; pos = (it * dur).toLong() },
-                    onDone = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (ThemeAudio.preview) "Cuplikan 30 dtk" else "", fontSize = 11.sp, color = Nn.Mu)
-                    Text("${clock(pos)} / ${clock(dur)}", fontSize = 11.sp, color = Nn.Mu)
+        AnimatedVisibility(active, enter = fadeIn(tween(200)) + expandVertically(tween(220)), exit = fadeOut(tween(120)) + shrinkVertically(tween(160))) {
+            Crossfade(loadingNow, animationSpec = tween(250), label = "audioState") { loading ->
+                if (loading) LoadingAudioBar()
+                else Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    ThemeProgress(
+                        frac = if (drag >= 0f) drag else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f, enabled = dur > 0,
+                        onSeek = { drag = it; pos = (it * dur).toLong() },
+                        onDone = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (ThemeAudio.preview) "Cuplikan 30 dtk" else "", fontSize = 11.sp, color = Nn.Mu)
+                        Text("${clock(pos)} / ${clock(dur)}", fontSize = 11.sp, color = Nn.Mu)
+                    }
                 }
             }
         }
@@ -593,11 +728,11 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
 fun LazyListScope.seasonItems(x: DetailExtras, busyId: Int, side: Dp, onOpen: (RelatedAnime) -> Unit, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.relState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.relState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 128.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", Skel.SEASON, 3, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.relErr), true, onRefresh) }
         Load.OK -> {
             if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di AniList.", false, onRefresh) }
-            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, r.id == busyId, Modifier.padding(horizontal = side)) { if (busyId == 0) onOpen(r) } }
+            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, r.id == busyId, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) { if (busyId == 0) onOpen(r) } }
         }
     }
 }
@@ -643,14 +778,14 @@ fun LazyListScope.coverItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
         }
     }
     when (x.picsState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 2, 200.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", Skel.COVER, 1, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.picsErr), true, onRefresh) }
         Load.OK -> {
             if (x.pics.isEmpty()) item(key = "x_none") { StatusBox("Belum ada gambar di AniList.", false, onRefresh) }
             // banner (lebar) satu per baris, poster 2 kolom
-            items(x.pics.filter { it.wide }, key = { "x_w${it.url}" }) { w -> CoverCell(w.url, 19f / 6f, Modifier.padding(horizontal = side)) { x.viewing = w.url } }
+            items(x.pics.filter { it.wide }, key = { "x_w${it.url}" }) { w -> CoverCell(w.url, 19f / 6f, Modifier.padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null)) { x.viewing = w.url } }
             items(x.pics.filter { !it.wide }.chunked(2), key = { "x_p${it.first().url}" }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = side).animateItem(fadeInSpec = tween(280), placementSpec = null, fadeOutSpec = null), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (u in row) CoverCell(u.url, 2f / 3f, Modifier.weight(1f)) { x.viewing = u.url }
                     repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
