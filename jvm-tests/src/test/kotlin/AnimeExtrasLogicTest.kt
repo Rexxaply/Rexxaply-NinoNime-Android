@@ -159,4 +159,39 @@ class AnimeExtrasLogicTest {
         assertEquals("https://a/y.ogg", m.first { it.title == "A" }.audio)
         assertFalse(m.first { it.title == "Lagu Lain" }.audio.isEmpty())
     }
+
+    // ------------------------------------------------------------ relasi musim & galeri sampul
+    @Test fun relasi_hanyaAnime_urutanPrioritas() {
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":[
+          {"relation":"Adaptation","entry":[{"mal_id":50,"type":"manga","name":"Manga"}]},
+          {"relation":"Side story","entry":[{"mal_id":30,"type":"anime","name":"Side"}]},
+          {"relation":"Sequel","entry":[{"mal_id":20,"type":"anime","name":"Lanjutan"},{"mal_id":21,"type":"manga","name":"Novel"}]},
+          {"relation":"Other","entry":[{"mal_id":40,"type":"anime","name":"Lain"}]},
+          {"relation":"Prequel","entry":[{"mal_id":10,"type":"anime","name":"Awal"}]},
+          {"relation":"Summary","entry":[{"mal_id":20,"type":"anime","name":"Lanjutan (dobel)"}]}
+        ]}"""))
+        assertEquals(listOf(10, 20, 30, 40), r.map { it.malId })
+        assertEquals(listOf("Prequel", "Sequel", "Side story", "Other"), r.map { it.relation })
+    }
+
+    @Test fun relasi_kosongAtauRusak_tidakCrash() {
+        assertTrue(AnimeExtrasLogic.parseRelations(obj("{}")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseRelations(obj("""{"data":[{"relation":"Sequel"},{"entry":[{"type":"anime"}]}]}""")).isEmpty())
+    }
+
+    @Test fun relasi_urutanAsliDijagaDalamSatuRelasi() {
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":[{"relation":"Sequel","entry":[
+          {"mal_id":3,"type":"anime","name":"C"},{"mal_id":1,"type":"anime","name":"A"},{"mal_id":2,"type":"anime","name":"B"}]}]}"""))
+        assertEquals(listOf(3, 1, 2), r.map { it.malId })
+    }
+
+    @Test fun gambar_webpBesarDiutamakan_httpDitolak_tanpaDuplikat() {
+        val l = AnimeExtrasLogic.parsePictures(obj("""{"data":[
+          {"jpg":{"image_url":"https://c/1.jpg","large_image_url":"https://c/1l.jpg"},"webp":{"large_image_url":"https://c/1.webp"}},
+          {"jpg":{"large_image_url":"https://c/2l.jpg"}},
+          {"jpg":{"image_url":"http://c/3.jpg"}},
+          {"jpg":{"large_image_url":"https://c/2l.jpg"}}
+        ]}"""))
+        assertEquals(listOf("https://c/1.webp", "https://c/2l.jpg"), l)
+    }
 }

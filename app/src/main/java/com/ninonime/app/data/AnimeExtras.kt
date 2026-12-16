@@ -65,6 +65,12 @@ object AnimeExtras {
     suspend fun staff(mal: Int, force: Boolean = false): List<StaffMember> =
         AnimeExtrasLogic.parseStaff(AnimeApi.raw("/anime/$mal/staff", JIKAN_TTL_MIN, force))
 
+    suspend fun relations(mal: Int, force: Boolean = false): List<RelatedAnime> =
+        AnimeExtrasLogic.parseRelations(AnimeApi.raw("/anime/$mal/relations", JIKAN_TTL_MIN, force))
+
+    suspend fun pictures(mal: Int, force: Boolean = false): List<String> =
+        AnimeExtrasLogic.parsePictures(AnimeApi.raw("/anime/$mal/pictures", JIKAN_TTL_MIN, force))
+
     /** Daftar OP/ED dari Jikan + audio dari AnimeThemes (bila ada). Jikan gagal → galat; AnimeThemes gagal → daftar tanpa audio. */
     suspend fun themes(mal: Int, force: Boolean = false): List<ThemeSong> = coroutineScope {
         val at = async { runCatching { animeThemes(mal, force) }.getOrDefault(emptyList()) }

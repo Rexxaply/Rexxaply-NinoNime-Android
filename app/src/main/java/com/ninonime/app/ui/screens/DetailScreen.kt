@@ -258,7 +258,10 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 // data tab lain dimuat saat tabnya dibuka (lazy), jadi tab EPISODE tetap instan
                 LaunchedEffect(tab, tabsOn, cur.id) {
                     if (!tabsOn) return@LaunchedEffect
-                    when (tab) { DetailTab.CAST -> extras.loadCast(cur); DetailTab.OST -> extras.loadThemes(cur); DetailTab.EPISODE -> Unit }
+                    when (tab) {
+                        DetailTab.CAST -> extras.loadCast(cur); DetailTab.OST -> extras.loadThemes(cur)
+                        DetailTab.SEASON -> extras.loadRelations(cur); DetailTab.COVER -> extras.loadPictures(cur); DetailTab.EPISODE -> Unit
+                    }
                 }
                 // lagu OP/ED berhenti saat tab SOUNDTRACK ditinggalkan / halaman ditutup, dan dijeda saat aplikasi ke latar belakang
                 DisposableEffect(tab) { onDispose { if (tab == DetailTab.OST) com.ninonime.app.ui.player.ThemeAudio.stop() } }
@@ -269,6 +272,13 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     onDispose { lifeOwner.lifecycle.removeObserver(ob) }
                 }
                 val onEpisodes = !tabsOn || tab == DetailTab.EPISODE
+                // ketuk relasi musim → pencarian dalam aplikasi dengan judul itu (filter dibersihkan supaya hasilnya tidak tersaring)
+                val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
+                val goSearch = { title: String ->
+                    val c = cur.category
+                    SearchStore.section = c; SearchStore.query[c] = title; SearchStore.type[c] = ""; SearchStore.status[c] = ""; SearchStore.genres[c] = emptyList()
+                    openTab("cari")
+                }
                 LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -330,6 +340,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     }
                     if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }
                     if (tabsOn && tab == DetailTab.OST) soundtrackItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.OST) } }
+                    if (tabsOn && tab == DetailTab.SEASON) seasonItems(extras, SIDE, goSearch) { tabScope.launch { extras.refresh(cur, DetailTab.SEASON) } }
+                    if (tabsOn && tab == DetailTab.COVER) coverItems(extras, cur.cover, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.COVER) } }
                     when {
                         single || !onEpisodes -> Unit
                         total > 0 && nums.isEmpty() -> item(key = "enone") { Text("Episode \"${epQ.trim()}\" tidak ditemukan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }

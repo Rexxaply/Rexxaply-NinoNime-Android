@@ -1,5 +1,26 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.ninonime.app.data.RelatedAnime
+import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +84,7 @@ import kotlinx.coroutines.CancellationException
 // jadi daftar episode tetap instan. Logika murni (pencocokan mal_id, pembaca JSON) di data/AnimeExtrasLogic.kt.
 // ---------------------------------------------------------------------------------------------------------------------
 
-enum class DetailTab(val label: String) { EPISODE("EPISODE"), CAST("KARAKTER & STAFF"), OST("SOUNDTRACK") }
+enum class DetailTab(val label: String) { EPISODE("EPISODE"), CAST("KARAKTER & STAFF"), OST("SOUNDTRACK"), SEASON("SEASON"), COVER("COVER") }
 
 enum class CastMode { CHARS, STAFF }
 
@@ -83,6 +104,16 @@ class DetailExtras {
     var themes by mutableStateOf<List<ThemeSong>>(emptyList()); private set
     var themesState by mutableStateOf(Load.IDLE); private set
     var themesErr by mutableStateOf(""); private set
+
+    var relations by mutableStateOf<List<RelatedAnime>>(emptyList()); private set
+    var relState by mutableStateOf(Load.IDLE); private set
+    var relErr by mutableStateOf(""); private set
+
+    var pics by mutableStateOf<List<String>>(emptyList()); private set
+    var picsState by mutableStateOf(Load.IDLE); private set
+    var picsErr by mutableStateOf(""); private set
+    /** Gambar yang sedang dibuka layar penuh di tab COVER. */
+    var viewing by mutableStateOf<String?>(null)
 
     var mode by mutableStateOf(CastMode.CHARS)
     var lang by mutableStateOf("Japanese")
@@ -125,11 +156,43 @@ class DetailExtras {
         catch (e: Exception) { themesErr = msg(e); themesState = Load.ERROR }
     }
 
+    suspend fun loadRelations(a: Anime, force: Boolean = false) {
+        if (relState == Load.LOADING || (!force && relState == Load.OK)) return
+        relState = Load.LOADING
+        try {
+            val id = malId(a, force && mal == null)
+            if (id == null) { relErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; relState = Load.ERROR; return }
+            relations = AnimeExtras.relations(id, force); relState = Load.OK
+        } catch (e: CancellationException) { relState = Load.IDLE; throw e }
+        catch (e: Exception) { relErr = msg(e); relState = Load.ERROR }
+    }
+
+    suspend fun loadPictures(a: Anime, force: Boolean = false) {
+        if (picsState == Load.LOADING || (!force && picsState == Load.OK)) return
+        picsState = Load.LOADING
+        try {
+            val id = malId(a, force && mal == null)
+            if (id == null) { picsErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; picsState = Load.ERROR; return }
+            pics = AnimeExtras.pictures(id, force); picsState = Load.OK
+        } catch (e: CancellationException) { picsState = Load.IDLE; throw e }
+        catch (e: Exception) { picsErr = msg(e); picsState = Load.ERROR }
+    }
+
     /** Tombol ↻: muat ulang tab yang terbuka; tab lainnya ikut dimuat ulang saat dibuka berikutnya. */
     suspend fun refresh(a: Anime, tab: DetailTab) {
+        // tab lain (yang tidak sedang memuat) dikembalikan ke IDLE supaya dimuat ulang saat dibuka
+        fun idleOthers(keep: DetailTab) {
+            if (keep != DetailTab.CAST && castState != Load.LOADING) castState = Load.IDLE
+            if (keep != DetailTab.OST && themesState != Load.LOADING) themesState = Load.IDLE
+            if (keep != DetailTab.SEASON && relState != Load.LOADING) relState = Load.IDLE
+            if (keep != DetailTab.COVER && picsState != Load.LOADING) picsState = Load.IDLE
+        }
+        idleOthers(tab)
         when (tab) {
-            DetailTab.CAST -> { if (themesState != Load.LOADING) themesState = Load.IDLE; castState = Load.IDLE; loadCast(a, force = true) }
-            DetailTab.OST -> { if (castState != Load.LOADING) castState = Load.IDLE; themesState = Load.IDLE; loadThemes(a, force = true) }
+            DetailTab.CAST -> { castState = Load.IDLE; loadCast(a, force = true) }
+            DetailTab.OST -> { themesState = Load.IDLE; loadThemes(a, force = true) }
+            DetailTab.SEASON -> { relState = Load.IDLE; loadRelations(a, force = true) }
+            DetailTab.COVER -> { picsState = Load.IDLE; loadPictures(a, force = true) }
             DetailTab.EPISODE -> Unit
         }
     }
@@ -139,21 +202,69 @@ class DetailExtras {
 // Baris tab
 // ---------------------------------------------------------------------------------------------------------------------
 
+private class TabDir(var last: Int, var dir: Int = 0, var placed: Boolean = false)
+
+/**
+ * Baris tab yang bisa digeser + garis bawah "Stretchy Underline": ujung kiri & kanan garis memakai pegas berbeda, sehingga garis
+ * memanjang ke arah tujuan lalu menyusut (pindah ke kanan: ujung kanan cepat, ujung kiri lambat; ke kiri sebaliknya).
+ * Tab aktif otomatis digulir ke tengah. Skala animasi sistem 0 = garis langsung pindah.
+ */
 @Composable
 fun DetailTabBar(selected: DetailTab, onSelect: (DetailTab) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = DetailTab.entries
+    val sel = tabs.indexOf(selected)
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    val bounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() }      // px: kiri & kanan tiap tab di dalam isi yang digulir
+    var viewW by remember { mutableIntStateOf(0) }
+
+    // arah perpindahan dihitung sekali per perubahan pilihan (objek biasa, bukan state, supaya tidak memicu komposisi ulang)
+    val h = remember { TabDir(sel) }
+    if (sel != h.last) { h.dir = if (sel > h.last) 1 else -1; h.last = sel }
+    val still = remember { runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    val b = bounds[sel]
+    val instant = still || b == null || !h.placed                           // pertama kali terukur & animasi dimatikan: langsung, tanpa meluncur dari 0
+    SideEffect { if (b != null) h.placed = true }
+    val right = h.dir >= 0
+    val startSpec: AnimationSpec<Dp> = if (instant) snap() else spring(dampingRatio = 0.85f, stiffness = if (right) 200f else 600f)
+    val endSpec: AnimationSpec<Dp> = if (instant) snap() else spring(dampingRatio = 0.85f, stiffness = if (right) 600f else 200f)
+    val iStart by animateDpAsState(with(density) { (b?.first ?: 0).toDp() }, startSpec, label = "tabStart")
+    val iEnd by animateDpAsState(with(density) { (b?.second ?: 0).toDp() }, endSpec, label = "tabEnd")
+
+    // tab aktif digulir ke tengah bila daftar tab lebih lebar dari layar
+    LaunchedEffect(sel, b, viewW) {
+        val bb = b ?: return@LaunchedEffect
+        if (viewW <= 0 || scroll.maxValue <= 0) return@LaunchedEffect
+        val target = ((bb.first + bb.second) / 2 - viewW / 2).coerceIn(0, scroll.maxValue)
+        if (still) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+    }
+
     Box(modifier.fillMaxWidth()) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Nn.Line))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            for (t in DetailTab.entries) {
-                val on = t == selected
-                Column(Modifier.clickable { onSelect(t) }) {
-                    Text(
-                        t.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1, softWrap = false,
-                        color = if (on) Nn.Tx else Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                    )
-                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(if (on) Nn.Red else androidx.compose.ui.graphics.Color.Transparent))
+        Box(Modifier.fillMaxWidth().onSizeChanged { viewW = it.width }.horizontalScroll(scroll)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                tabs.forEachIndexed { i, t ->
+                    val on = i == sel
+                    Column(
+                        Modifier.onGloballyPositioned { c ->
+                            val x = c.positionInParent().x.roundToInt()
+                            val v = x to x + c.size.width
+                            if (bounds[i] != v) bounds[i] = v
+                        }.clickable { onSelect(t) },
+                    ) {
+                        Text(
+                            t.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1, softWrap = false,
+                            color = if (on) Nn.Tx else Nn.Mu, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                    }
                 }
             }
+            if (b != null) Box(
+                Modifier.align(Alignment.BottomStart).offset(x = iStart).width((iEnd - iStart).coerceAtLeast(0.dp)).height(3.dp)
+                    .clip(CircleShape).background(Nn.Red),
+            )
         }
     }
 }
@@ -372,6 +483,97 @@ private fun ThemeCard(t: ThemeSong, modifier: Modifier = Modifier) {
                     tint = if (current) androidx.compose.ui.graphics.Color.White else Nn.Tx, modifier = Modifier.size(18.dp),
                 )
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tab SEASON (relasi / urutan musim)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** [onOpen] menerima judul entri yang diketuk; pemanggil membukanya lewat pencarian dalam aplikasi. */
+fun LazyListScope.seasonItems(x: DetailExtras, side: Dp, onOpen: (String) -> Unit, onRefresh: () -> Unit) {
+    item(key = "x_mal") { MalRow(x, onRefresh, Modifier.padding(horizontal = side)) }
+    when (x.relState) {
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 64.dp, side)
+        Load.ERROR -> item(key = "x_err") { StatusBox(x.relErr, true, onRefresh) }
+        Load.OK -> {
+            if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di MyAnimeList.", false, onRefresh) }
+            items(x.relations, key = { "x_r${it.malId}" }) { r -> RelationCard(r, Modifier.padding(horizontal = side)) { onOpen(r.title) } }
+        }
+    }
+}
+
+@Composable
+private fun RelationCard(r: RelatedAnime, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Prequel / Sequel / Parent story = alur utama (aksen merah); relasi lain (Side story, Spin-off, …) abu-abu
+    val main = r.relation.lowercase() in setOf("prequel", "sequel", "parent story")
+    Row(
+        modifier.card().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            r.relation.ifEmpty { "Terkait" }, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            color = if (main) Nn.RedT else Nn.Mu,
+            modifier = Modifier.clip(CircleShape).background(if (main) Nn.Red.copy(alpha = 0.16f) else Nn.S2).padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+        Text(r.title.ifEmpty { "(tanpa judul)" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("›", fontSize = 18.sp, color = Nn.Mu)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tab COVER (galeri gambar poster dari MyAnimeList)
+// ---------------------------------------------------------------------------------------------------------------------
+
+fun LazyListScope.coverItems(x: DetailExtras, fallback: String, side: Dp, onRefresh: () -> Unit) {
+    item(key = "x_mal") {
+        Column {
+            MalRow(x, onRefresh, Modifier.padding(horizontal = side))
+            x.viewing?.let { CoverViewer(it) { x.viewing = null } }
+        }
+    }
+    when (x.picsState) {
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", 2, 200.dp, side)
+        Load.ERROR -> item(key = "x_err") { StatusBox(x.picsErr, true, onRefresh) }
+        Load.OK -> {
+            val list = x.pics.ifEmpty { listOfNotNull(fallback.takeIf { it.isNotEmpty() }) }
+            if (list.isEmpty()) item(key = "x_none") { StatusBox("Belum ada gambar di MyAnimeList.", false, onRefresh) }
+            items(list.chunked(2), key = { "x_p${it.first()}" }) { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (u in row) CoverCell(u, Modifier.weight(1f)) { x.viewing = u }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverCell(url: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.aspectRatio(2f / 3f).clip(shape).background(Nn.S2).border(BorderStroke(1.dp, Nn.Line), shape).clickable(onClick = onClick)) {
+        AsyncImage(
+            model = ImageRequest.Builder(ctx).data(url).crossfade(true).size(360, 540).build(), contentDescription = "Sampul",
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        )
+    }
+}
+
+/** Pratinjau layar penuh; ketuk di mana saja atau tombol kembali untuk menutup. */
+@Composable
+private fun CoverViewer(url: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(ctx).data(url).crossfade(true).build(), contentDescription = "Sampul",
+                modifier = Modifier.fillMaxWidth().padding(16.dp), contentScale = ContentScale.Fit,
+            )
         }
     }
 }

@@ -30,6 +30,9 @@ enum class ThemeKind { OP, ED }
 /** Satu lagu pembuka/penutup. [audio] kosong bila AnimeThemes tidak punya berkasnya. */
 data class ThemeSong(val kind: ThemeKind, val no: Int, val title: String, val artist: String, val eps: String, val audio: String = "")
 
+/** Satu relasi anime (tab SEASON): [relation] = "Sequel", "Prequel", "Parent story", dst. */
+data class RelatedAnime(val relation: String, val malId: Int, val title: String)
+
 /** Hasil pencocokan judul sumber → entri MyAnimeList. */
 data class MalMatch(val malId: Int, val title: String)
 
@@ -180,4 +183,30 @@ object AnimeExtrasLogic {
         }
         return out.sortedWith(compareBy<ThemeSong> { it.kind.ordinal }.thenBy { it.no })
     }
+
+    // ---------------------------------------------------------------- relasi musim (SEASON)
+    private val RELATION_ORDER = listOf("Prequel", "Sequel", "Parent story", "Side story", "Spin-off", "Alternative version", "Summary")
+    private fun relationRank(r: String): Int = RELATION_ORDER.indexOfFirst { it.equals(r, true) }.let { if (it < 0) RELATION_ORDER.size else it }
+
+    /**
+     * /anime/{id}/relations → hanya entri bertipe anime (manga/novel dibuang), diurutkan Prequel, Sequel, Parent story, Side story,
+     * Spin-off, Alternative version, Summary, lalu relasi lain; urutan asli dijaga dalam satu relasi. Satu judul hanya tampil sekali.
+     */
+    fun parseRelations(root: JsonObject): List<RelatedAnime> {
+        val rows = root.a("data")?.objs() ?: return emptyList()
+        return rows.flatMap { r ->
+            val rel = r.s("relation").orEmpty().trim()
+            r.a("entry")?.objs()?.filter { it.s("type").equals("anime", true) }?.mapNotNull { e ->
+                e.i("mal_id")?.let { RelatedAnime(rel, it, e.s("name").orEmpty()) }
+            } ?: emptyList()
+        }.distinctBy { it.malId }.sortedBy { relationRank(it.relation) }
+    }
+
+    // ---------------------------------------------------------------- galeri sampul (COVER)
+    /** /anime/{id}/pictures → URL gambar besar (webp bila ada), tanpa duplikat. */
+    fun parsePictures(root: JsonObject): List<String> =
+        (root.a("data")?.objs() ?: emptyList()).mapNotNull { d ->
+            val w = d.o("webp"); val j = d.o("jpg")
+            (w?.s("large_image_url") ?: j?.s("large_image_url") ?: w?.s("image_url") ?: j?.s("image_url"))?.takeIf { it.startsWith("https://") }
+        }.distinct()
 }
