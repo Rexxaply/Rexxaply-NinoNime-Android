@@ -28,11 +28,11 @@ data class KomikLatest(val ch: String, val at: String, val type: String)
 /**
  * Koleksi & Riwayat dari akun (sama dengan web Ninokuu). Hanya BACA dari server; skema database tidak diubah.
  * Label "Terbaru", "NEW UPDATE", lencana "+N" dan jenis komik berasal dari chapter terbaru tiap komik. Seperti di web,
- * itu dicek diam-diam: maks. 12 komik per putaran, 2 sekaligus, tiap komik paling sering 45 menit sekali.
+ * itu dicek diam-diam: maks. 12 komik per putaran, 2 sekaligus, tiap komik paling sering 15 menit sekali.
  */
 object KomikLibrary {
     private const val STALE_MS = 3 * 60_000L
-    private const val CHECK_MS = 45 * 60_000L
+    private const val CHECK_MS = 15 * 60_000L
     val lib = mutableStateListOf<KomikLibItem>()
     val hist = mutableStateListOf<KomikHistItem>()
     val latest = mutableStateMapOf<String, KomikLatest>()
@@ -86,7 +86,7 @@ object KomikLibrary {
 
     /**
      * Cek chapter terbaru + jenis komik. Komik yang datanya belum lengkap (belum ada chapter terbaru atau jenisnya) diisi dulu,
-     * beberapa putaran berturut-turut (maks. 48 komik per pembukaan Koleksi); sesudahnya tiap komik dicek ulang paling cepat 45 menit sekali.
+     * beberapa putaran berturut-turut (maks. 48 komik per pembukaan Koleksi); sesudahnya tiap komik dicek ulang paling cepat 15 menit sekali (selama Koleksi terlihat).
      */
     suspend fun refreshLatest() {
         loadLatest()

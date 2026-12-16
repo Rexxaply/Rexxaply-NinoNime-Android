@@ -73,7 +73,7 @@ object Account {
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
     }
-    fun clear() { com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { identityList = null; com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -302,7 +302,12 @@ object Account {
     }
 
     /** Identitas masuk yang tertaut ke akun ini (untuk kartu Akun Google). */
-    suspend fun identities(): List<Supa.Identity> = Supa.identities()
+    suspend fun identities(): List<Supa.Identity> = Supa.identities().also { identityList = it }
+
+    /** Hasil terakhir [identities] (null = belum dimuat); dipakai baris Email di halaman Akun untuk menandai akun yang hanya masuk lewat Google. */
+    var identityList by mutableStateOf<List<Supa.Identity>?>(null); private set
+    /** True bila SEMUA cara masuk akun ini hanyalah Google (tanpa password/email). */
+    val onlyGoogle: Boolean get() = identityList?.let { l -> l.isNotEmpty() && l.all { it.provider == "google" } } == true
 
     /** Buka Chrome Custom Tab untuk MENAUTKAN Google ke akun yang sedang masuk (Manual Linking + PKCE). Hasilnya diterima [handleAuthCallback]. */
     suspend fun startGoogleLink(ctx: Context) {

@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
@@ -342,7 +343,14 @@ internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: Strin
 fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, onOpen: (String, String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     if (!gate("Koleksi")) return
     val all = KomikLibrary.lib
-    LaunchedEffect(all.size) { KomikLibrary.refreshLatest() }
+    // Cek chapter baru otomatis selama Koleksi terlihat dan aplikasi di depan (saat dibuka/kembali, lalu tiap 3 menit; per komik tetap dibatasi
+    // KomikLibrary.CHECK_MS). Urutan "Update terbaru" ikut naik sendiri karena KomikLibrary.latest adalah state; tidak perlu ketuk komik dulu.
+    val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(all.size, lifeOwner) {
+        lifeOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) { KomikLibrary.refreshLatest(); kotlinx.coroutines.delay(180_000L) }
+        }
+    }
     if (all.isEmpty()) { Hint("heart", "Koleksi masih kosong", "Ketuk ikon hati di halaman komik untuk menyimpannya di sini."); return }
 
     val sc = rememberCoroutineScope()

@@ -127,6 +127,24 @@ object RecapSync {
         )
     }
 
+    /** Jumlah komik yang ditambahkan ke Koleksi pada periode [period], dari tanggal tambah ([addedAt]) tiap komik, dalam kalender WIB. */
+    fun countCollectionAdded(period: String, today: LocalDate, addedAt: List<String>): Int {
+        val w = window(period, today)
+        return addedAt.count { raw -> wibDateOf(raw)?.let { !it.isBefore(w.from) && !it.isAfter(w.to) } == true }
+    }
+
+    /** Jumlah like komik + like chapter yang tercatat (baris exp_log kind like_comic / like_chapter) pada periode [period]. */
+    fun countReadingLikes(period: String, today: LocalDate, expLogs: List<ExpLogRow>): Int {
+        val w = window(period, today)
+        var n = 0
+        for (row in expLogs) {
+            if (row.amount <= 0 || (row.kind != "like_comic" && row.kind != "like_chapter")) continue
+            val d = wibDateOf(row.atIso) ?: continue
+            if (!d.isBefore(w.from) && !d.isAfter(w.to)) n++
+        }
+        return n
+    }
+
     /**
      * Hitung progres harian (reset 00.00 WIB) untuk 4 item EXP bacaan Ninokuu dari baris [expLogs]:
      * - read (maks 100/hari), like_comic (maks 20/hari), like_chapter (maks 30/hari), library (maks 20/hari).

@@ -116,7 +116,10 @@ private fun RecapCardBody(r: Exp.Recap) {
         } else Text("Belum ada tontonan di periode ini. Tonton anime untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
         if (r.genres.isNotEmpty()) {
             Text("Genre favorit", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.genres.take(3).forEachIndexed { i, g -> GenreChip(g.first, g.second, listOf(Nn.RedT, Nn.Gold, Color(0xFFF2F4F8))[i]) } }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // lebar dibagi menurut panjang nama: nama pendek tidak memakan jatah, nama panjang tetap utuh sebisanya (selebihnya elipsis)
+                r.genres.take(3).forEachIndexed { i, g -> GenreChip(g.first, g.second, listOf(Nn.RedT, Nn.Gold, Color(0xFFF2F4F8))[i], Modifier.weight((g.first.length + 4).toFloat(), fill = false)) }
+            }
         }
         StatsBar(r)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -241,13 +244,13 @@ private fun TopGrid(top: List<Exp.TopAnime>) {
 }
 
 @Composable
-private fun GenreChip(name: String, n: Int, c: Color) =
+private fun GenreChip(name: String, n: Int, c: Color, modifier: Modifier = Modifier) =
     Row(
-        Modifier.clip(CircleShape).background(c.copy(alpha = .16f)).border(1.dp, c.copy(alpha = .5f), CircleShape).padding(horizontal = 13.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.clip(CircleShape).background(c.copy(alpha = .16f)).border(1.dp, c.copy(alpha = .5f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1)
-        Text("$n", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = c)
+        Text(name, Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("$n", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = c, maxLines = 1, softWrap = false)
     }
 
 @Composable
@@ -272,7 +275,7 @@ private fun StatsBar(r: Exp.Recap) {
 
 
 /** Data rekap bacaan Ninokuu: dihitung dari read_log (chapter dibaca sampai habis) per minggu / bulan kalender WIB. */
-internal class KomikRecap(val period: String, val chapters: Int, val series: Int, val active: Int, val days: Int, val exp: Int, val perDay: List<Int>, val top: List<Triple<String, String, Int>>)
+internal class KomikRecap(val period: String, val chapters: Int, val series: Int, val active: Int, val days: Int, val exp: Int, val perDay: List<Int>, val top: List<Triple<String, String, Int>>, val likes: Int = 0, val collection: Int = 0)
 
 /** Kartu rekap bacaan: susunan dan gaya sama dengan [RecapCard] (profil + streak, judul, dua angka besar, grafik, 3 judul teratas, statistik, logo Ninokuu). */
 @Composable
@@ -344,7 +347,10 @@ private fun KomikRecapBody(r: KomikRecap) {
         } else Text("Belum ada chapter yang dibaca sampai habis di periode ini. Baca komik untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
         val ss = RoundedCornerShape(22.dp)
         val exp = if (r.exp >= 1000) "%.1f rb".format(ID, r.exp / 1000.0) else "${r.exp}"
-        val cells = listOf(Triple("sparkle", exp, "EXP") to Nn.Gold, Triple("book", "${r.series}", "Judul") to Nn.RedT, Triple("cal", "${r.active}/${r.days}", "Hari aktif") to Nn.Gold)
+        val cells = listOf(
+            Triple("sparkle", exp, "EXP") to Nn.Gold, Triple("heart", "${r.likes}", "Like") to Nn.RedT,
+            Triple("bookmark", "${r.collection}", "Koleksi") to Nn.RedT, Triple("cal", "${r.active}/${r.days}", "Hari aktif") to Nn.Gold,
+        )
         Row(Modifier.fillMaxWidth().clip(ss).background(Color.White.copy(alpha = .07f)).border(1.dp, Color.White.copy(alpha = .1f), ss).padding(vertical = 12.dp)) {
             cells.forEach { (t, c) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {

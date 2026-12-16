@@ -177,7 +177,7 @@ private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.L
 private fun AkunInfoPage(onKeypass: () -> Unit) {
     Text("MASUK & KEAMANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     Group {
-        InfoRow("mail", "Email", Supa.session?.email.orEmpty())
+        InfoRow("mail", "Email", Supa.session?.email.orEmpty().let { if (Account.onlyGoogle && it.isNotEmpty()) "$it (via Google)" else it })
         Divider()
         InfoRow("lock", "Ganti password", "") { AkunStore.page = "pass" }
     }

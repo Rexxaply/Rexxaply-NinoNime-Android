@@ -180,6 +180,7 @@ private fun RecapPage(onBack: () -> Unit) {
                 val expJob = async { runCatching { Exp.expLogsSince(earliest).rows }.getOrDefault(emptyList()) }
                 val watchJob = async { runCatching { Exp.watchDatesSince(earliest) }.getOrDefault(emptySet()) }
                 if (Exp.daily == null) launch { runCatching { Exp.refresh() } }
+                if (com.ninonime.app.data.komik.KomikLibrary.stale()) launch { runCatching { com.ninonime.app.data.komik.KomikLibrary.refresh() } }
                 val rLogs = readJob.await()
                 val rMeta = metaJob.await()
                 val rExp = expJob.await()
@@ -211,7 +212,10 @@ private fun RecapPage(onBack: () -> Unit) {
                 val top = remember(reading, meta) {
                     reading.top.map { (k, n) -> val m = meta[k]; Triple(m?.first.orEmpty(), m?.second.orEmpty(), n) }
                 }
-                val data = KomikRecap(period, reading.chapters, reading.series, shared.activeDays, shared.elapsedDays, shared.exp, reading.perDay, top)
+                val addedDates = com.ninonime.app.data.komik.KomikLibrary.lib.map { it.addedAt }
+                val collection = remember(period, today, addedDates) { RecapSync.countCollectionAdded(period, today, addedDates) }
+                val likes = remember(period, today, expLogs) { RecapSync.countReadingLikes(period, today, expLogs) }
+                val data = KomikRecap(period, reading.chapters, reading.series, shared.activeDays, shared.elapsedDays, shared.exp, reading.perDay, top, likes, collection)
                 Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { KomikRecapCard(data) }
                     fun run(action: suspend (android.graphics.Bitmap) -> Unit) {
