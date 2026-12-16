@@ -391,7 +391,8 @@ class AnimeExtrasLogicTest {
               {"mimeType":"video/mp4; codecs=\"avc1\"","bitrate":2000000,"url":"https://example.com/v.mp4"}
             ]}}"""
         )
-        assertEquals("https://example.com/a140.m4a", AnimeExtrasLogic.parseYouTubeAudio(root))
+        assertEquals("https://example.com/a140.m4a", AnimeExtrasLogic.parseYouTubeAudio(root)?.url)
+        assertEquals(false, AnimeExtrasLogic.parseYouTubeAudio(root)?.isHls)
     }
 
     @Test fun ytAudio_cadanganWebm_dan_nullBilaTakAdaUrlLangsung() {
@@ -401,12 +402,43 @@ class AnimeExtrasLogicTest {
               {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000}
             ]}}"""
         )
-        assertEquals("https://example.com/w.webm", AnimeExtrasLogic.parseYouTubeAudio(webmOnly))
+        assertEquals("https://example.com/w.webm", AnimeExtrasLogic.parseYouTubeAudio(webmOnly)?.url)
         val cipherOnly = obj("""{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"signatureCipher":"s=abc"}]}}""")
         assertNull(AnimeExtrasLogic.parseYouTubeAudio(cipherOnly))
         assertNull(AnimeExtrasLogic.parseYouTubeAudio(obj("""{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""")))
         // status bukan OK harus ditolak walau streamingData berisi URL
         val blocked = obj("""{"playabilityStatus":{"status":"UNPLAYABLE"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"url":"https://example.com/a.m4a"}]}}""")
         assertNull(AnimeExtrasLogic.parseYouTubeAudio(blocked))
+    }
+
+    @Test fun ytAudio_hlsManifestDidukungDanDidahulukanUntukIos() {
+        val root = obj(
+            """{"playabilityStatus":{"status":"OK"},"streamingData":{
+              "hlsManifestUrl":"https://example.com/hls.m3u8",
+              "adaptiveFormats":[
+                {"mimeType":"audio/webm; codecs=\"opus\"","bitrate":160000,"url":"https://example.com/a.webm"},
+                {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000,"url":"https://example.com/a140.m4a"}
+              ]}}"""
+        )
+        // default: direct dulu, HLS terakhir
+        assertEquals(listOf("https://example.com/a140.m4a", "https://example.com/a.webm", "https://example.com/hls.m3u8"),
+            AnimeExtrasLogic.parseYouTubeAudios(root).map { it.url })
+        // IOS: HLS dulu
+        val top = AnimeExtrasLogic.parseYouTubeAudio(root, preferHls = true)
+        assertEquals("https://example.com/hls.m3u8", top?.url)
+        assertEquals(true, top?.isHls)
+        assertEquals(listOf("https://example.com/hls.m3u8", "https://example.com/a140.m4a", "https://example.com/a.webm"),
+            AnimeExtrasLogic.parseYouTubeAudios(root, preferHls = true).map { it.url })
+        // hanya HLS tanpa adaptiveFormats
+        val hlsOnly = obj("""{"playabilityStatus":{"status":"OK"},"streamingData":{"hlsManifestUrl":"https://example.com/only.m3u8"}}""")
+        val m = AnimeExtrasLogic.parseYouTubeAudio(hlsOnly)
+        assertEquals("https://example.com/only.m3u8", m?.url)
+        assertEquals(true, m?.isHls)
+    }
+
+    @Test fun youTubeVisitorData_diambilDariResponseContext() {
+        assertEquals("Cgs123%3D%3D", AnimeExtrasLogic.youTubeVisitorData(obj("""{"responseContext":{"visitorData":"Cgs123%3D%3D"}}""")))
+        assertNull(AnimeExtrasLogic.youTubeVisitorData(obj("""{"responseContext":{}}""")))
+        assertNull(AnimeExtrasLogic.youTubeVisitorData(obj("{}")))
     }
 }

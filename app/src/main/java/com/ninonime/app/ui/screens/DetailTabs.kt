@@ -546,7 +546,9 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                         ThemeAudio.toggle(ctx, songKey,
                             // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; gagal → null → sumber berikutnya)
                             ThemeAudio.TrackSource {
-                                YouTubeAudio.resolve(t.title, t.artist)?.let { ThemeAudio.Audio(it.url, it.userAgent) }
+                                YouTubeAudio.resolve(t.title, t.artist)?.let {
+                                    ThemeAudio.Audio(it.url, it.userAgent, it.isHls)
+                                }
                             },
                             // 2) audio AnimeThemes bila tersedia
                             ThemeAudio.TrackSource { t.audio.takeIf { it.isNotBlank() }?.let { ThemeAudio.Audio(it) } },

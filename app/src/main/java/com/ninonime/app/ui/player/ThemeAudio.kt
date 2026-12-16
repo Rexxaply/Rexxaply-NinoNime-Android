@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.ninonime.app.data.SpectrumTap
 import com.ninonime.app.ui.common.NnToast
@@ -37,8 +38,8 @@ import kotlinx.coroutines.launch
 object ThemeAudio {
     private const val TAG = "ThemeAudio"
 
-    /** Hasil resolusi sumber: URL audio + User-Agent opsional (wajib sama dengan klien InnerTube untuk URL YouTube). */
-    class Audio(val url: String, val userAgent: String? = null)
+    /** Hasil resolusi sumber: URL audio + User-Agent opsional (wajib sama dengan klien InnerTube untuk URL YouTube) + [isHls]. */
+    class Audio(val url: String, val userAgent: String? = null, val isHls: Boolean = false)
 
     /** Satu calon sumber audio untuk tombol Play: [resolve] dipanggil berurutan; [preview] = cuplikan 30 dtk iTunes. */
     class TrackSource(val preview: Boolean = false, val resolve: suspend () -> Audio?)
@@ -126,11 +127,15 @@ object ThemeAudio {
         }
         preview = isPreview; loading = true
         val ua = a.userAgent?.takeIf { it.isNotBlank() }
-        Log.d(TAG, "start preview=$isPreview customUa=${ua != null} url=${a.url.take(64)}")
-        if (ua != null) {
+        Log.d(TAG, "start preview=$isPreview customUa=${ua != null} hls=${a.isHls} url=${a.url.take(64)}")
+        if (a.isHls || ua != null) {
             // googlevideo menolak (403) bila User-Agent beda dengan klien InnerTube yang menerbitkan URL
-            val http = DefaultHttpDataSource.Factory().setUserAgent(ua)
-            exo.setMediaSource(ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(a.url)))
+            val http = DefaultHttpDataSource.Factory()
+            if (ua != null) http.setUserAgent(ua)
+            val item = MediaItem.fromUri(a.url)
+            val source = if (a.isHls) HlsMediaSource.Factory(http).createMediaSource(item)
+            else ProgressiveMediaSource.Factory(http).createMediaSource(item)
+            exo.setMediaSource(source)
         } else {
             exo.setMediaItem(MediaItem.fromUri(a.url))
         }

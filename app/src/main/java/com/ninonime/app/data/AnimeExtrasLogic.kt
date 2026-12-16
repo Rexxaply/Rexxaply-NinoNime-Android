@@ -43,6 +43,9 @@ data class RelatedAnime(
 /** Cover album kotak 300x300 dan cuplikan 30 detik dari iTunes Search API untuk satu lagu (salah satunya boleh kosong). */
 data class ThemeMeta(val cover: String, val preview: String)
 
+/** URL audio dari `/youtubei/v1/player` YouTube: audio langsung atau manifest HLS ([isHls] = true). */
+data class YouTubeMedia(val url: String, val isHls: Boolean)
+
 /** Gambar tab COVER; [wide] = banner (lebar), selain itu poster. */
 data class CoverImage(val url: String, val wide: Boolean)
 
@@ -360,6 +363,10 @@ object AnimeExtrasLogic {
     /** Status `playabilityStatus.status` respons player InnerTube (mis. "OK", "LOGIN_REQUIRED", "UNPLAYABLE") atau null. */
     fun youTubeStatus(root: JsonObject): String? = root.o("playabilityStatus")?.s("status")
 
+    /** `responseContext.visitorData` dari respons InnerTube (dikirim ulang ke `/player` agar tidak LOGIN_REQUIRED); null bila tak ada. */
+    fun youTubeVisitorData(root: JsonObject): String? =
+        root.o("responseContext")?.s("visitorData")?.takeIf { it.isNotBlank() }
+
     /** "4:04" / "1:02:03" → detik; null bila bukan angka waktu. */
     private fun timeSec(raw: String?): Int? {
         val t = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -452,14 +459,15 @@ object AnimeExtrasLogic {
     }
 
     /**
-     * Respons `youtubei/v1/player` → URL audio langsung terbaik dari `streamingData.adaptiveFormats`: utamakan
-     * `audio/mp4` (paling kompatibel dengan ExoPlayer) ber-bitrate tertinggi, lalu `audio/webm` bila tak ada mp4.
+     * Semua opsi audio dari respons `youtubei/v1/player`, berurutan sesuai preferensi:
+     * [preferHls] = true (klien IOS) → `hlsManifestUrl` dulu, lalu `adaptiveFormats`;
+     * selain itu → `adaptiveFormats` dulu (`audio/mp4` ber-bitrate tertinggi, lalu `audio/webm`), lalu `hlsManifestUrl`.
      * Hanya diproses bila `playabilityStatus.status == "OK"`; format tanpa `url` langsung (hanya `signatureCipher`)
-     * dilewati. null bila tidak ada audio yang bisa diputar.
+     * dilewati. Daftar kosong bila tidak ada audio yang bisa diputar.
      */
-    fun parseYouTubeAudio(root: JsonObject): String? {
-        if (youTubeStatus(root) != "OK") return null
-        val sd = root.o("streamingData") ?: return null
+    fun parseYouTubeAudios(root: JsonObject, preferHls: Boolean = false): List<YouTubeMedia> {
+        if (youTubeStatus(root) != "OK") return emptyList()
+        val sd = root.o("streamingData") ?: return emptyList()
         val formats = (sd.a("adaptiveFormats")?.objs() ?: emptyList()) + (sd.a("formats")?.objs() ?: emptyList())
         val audio = formats.mapNotNull { f ->
             val mime = f.s("mimeType").orEmpty()
@@ -467,6 +475,14 @@ object AnimeExtrasLogic {
             val url = f.s("url")?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             Triple(url, mime.startsWith("audio/mp4", true), f.i("bitrate") ?: 0)
         }
-        return (audio.filter { it.second }.maxByOrNull { it.third } ?: audio.maxByOrNull { it.third })?.first
+        val mp4 = audio.filter { it.second }.maxByOrNull { it.third }?.let { YouTubeMedia(it.first, false) }
+        val webm = audio.filter { !it.second }.maxByOrNull { it.third }?.let { YouTubeMedia(it.first, false) }
+        val hls = sd.s("hlsManifestUrl")?.takeIf { it.startsWith("https://") }?.let { YouTubeMedia(it, true) }
+        val direct = listOfNotNull(mp4, webm)
+        return if (preferHls) listOfNotNull(hls) + direct else direct + listOfNotNull(hls)
     }
+
+    /** Opsi audio terbaik (pertama dari [parseYouTubeAudios]). */
+    fun parseYouTubeAudio(root: JsonObject, preferHls: Boolean = false): YouTubeMedia? =
+        parseYouTubeAudios(root, preferHls).firstOrNull()
 }
