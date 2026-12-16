@@ -41,6 +41,7 @@ import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Exp
 import com.ninonime.app.data.Level
+import androidx.compose.foundation.combinedClickable
 import com.ninonime.app.data.Push
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.data.komik.KomikDownloads
@@ -137,8 +138,16 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         TrakteerCard(app = "Ninokuu")
         MoreSection("Dukungan")
         Group {
-            MoreRow("bell", "Notifikasi HP", if (notifOn) "Aktif · HP terdaftar · ketuk untuk kirim tes" else "Mati · ketuk untuk mengaktifkan") {
+            MoreRow("bell", "Notifikasi HP", if (notifOn) "Aktif · ketuk untuk kirim tes · tahan untuk pengaturan" else "Mati · ketuk untuk mengaktifkan", onLongClick = {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) {
+                // aktif → kirim satu notifikasi tes lokal (pop-up); mati / izin belum ada → buka pengaturan notifikasi HP
+                if (Push.canPost(ctx) && NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+                    Push.show(ctx, "Tes notifikasi", "Notifikasi HP berfungsi. Pop-up ini hanya tes.", 0, "test")
+                    NnToast.show("Notifikasi tes dikirim")
+                } else {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
             }
             Divider()
             MoreRow("sparkle", "Yang baru di versi ini", "Fitur baru & panduan bergambar") { NnToast.show("Catatan versi Mode Baca hadir saat dirilis.") }
@@ -193,9 +202,10 @@ internal fun Group(content: @Composable () -> Unit) {
 internal fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line)) }
 
 @Composable
-internal fun MoreRow(icon: String, title: String, sub: String, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun MoreRow(icon: String, title: String, sub: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        Modifier.fillMaxWidth().then(if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier.clickable(onClick = onClick)).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(KomikIcons.get(icon), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))

@@ -902,16 +902,21 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     // EXP baca: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik (tidak berlaku untuk lokal & 18+)
     LaunchedEffect(set, isLocal, isMature) {
         set ?: return@LaunchedEffect
+        // waktu chapter dibuka dicatat SAAT chapter selesai dimuat (bukan saat akhir terlihat): 15 dtk dihitung sejak dibuka,
+        // jadi yang membaca ≥ 15 dtk langsung dapat EXP begitu sampai akhir (sebelumnya menunggu 15 dtk LAGI setelah akhir)
+        val opened = System.currentTimeMillis()
         snapshotFlow { endVisible }.first { it }
         if (isLocal) {
             com.ninonime.app.data.komik.KomikDownloads.noteFinished(chId)
             return@LaunchedEffect
         }
         if (isMature) return@LaunchedEffect
-        val opened = System.currentTimeMillis()
         val left = 15_500L - (System.currentTimeMillis() - opened)
         if (left > 0) delay(left)
         KomikReader.award(src, id, label)
+        // EXP dihitung server (trigger read_log): segarkan profil & EXP supaya angka di layar ikut naik
+        runCatching { com.ninonime.app.data.Account.refreshProfile() }
+        runCatching { com.ninonime.app.data.Exp.refresh() }
     }
     fun goChapter(c: String?) { if (c != null) { KomikReader.flush(); chId = c } }
     // lanjut otomatis ke chapter berikutnya setelah akhir chapter terlihat selama N detik
