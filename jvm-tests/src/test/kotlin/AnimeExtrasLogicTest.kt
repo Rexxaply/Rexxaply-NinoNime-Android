@@ -5,118 +5,151 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Tab Karakter & Staff / Soundtrack di Detail: pencocokan judul → mal_id, pembaca JSON Jikan & AnimeThemes, urutan, penggabungan audio. */
+/** Tab Detail: pencocokan judul → AniList, pembaca JSON AniList GraphQL (karakter, staff, relasi, sampul) & AnimeThemes. */
 class AnimeExtrasLogicTest {
     private fun obj(s: String) = Json.parseToJsonElement(s) as JsonObject
     private fun arr(s: String) = Json.parseToJsonElement(s) as JsonArray
 
-    // ------------------------------------------------------------ pencocokan mal_id
+    // ------------------------------------------------------------ judul
     @Test fun cleanQuery_buangEmbelEmbelSitus() {
         assertEquals("Koori no Jouheki Season 2", AnimeExtrasLogic.cleanQuery("Nonton Koori no Jouheki Season 2 Subtitle Indonesia [BD] (Batch)"))
         assertEquals("Zatsu Tabi", AnimeExtrasLogic.cleanQuery("Zatsu Tabi Sub Indo"))
     }
 
+    @Test fun canon_courPartDanOrdinal_jadiSeason() {
+        assertEquals("Judul Season 2", AnimeExtrasLogic.canon("Judul Cour 2"))
+        assertEquals("Judul Season 3", AnimeExtrasLogic.canon("Judul part 3"))
+        assertEquals("Judul Season 2", AnimeExtrasLogic.canon("Judul 2nd Cour"))
+    }
+
+    @Test fun varian_courDua_memberiPartDanOrdinalDanNamaDasar() {
+        assertEquals(
+            listOf("Chitose-kun wa Ramune Bin no Naka Cour 2", "Chitose-kun wa Ramune Bin no Naka Part 2",
+                "Chitose-kun wa Ramune Bin no Naka 2nd Season", "Chitose-kun wa Ramune Bin no Naka"),
+            AnimeExtrasLogic.queryVariants("Chitose-kun wa Ramune Bin no Naka Cour 2 Sub Indo"),
+        )
+    }
+
+    @Test fun varian_tanpaPenanda_satuSaja() {
+        assertEquals(listOf("Frieren"), AnimeExtrasLogic.queryVariants("Frieren Sub Indo"))
+        assertTrue(AnimeExtrasLogic.queryVariants("   ").isEmpty())
+    }
+
+    // ------------------------------------------------------------ pencocokan AniList
     private val hasil = arr("""[
-      {"mal_id":1,"title":"Koori no Jouheki","title_english":"Ice Wall","type":"TV"},
-      {"mal_id":2,"title":"Koori no Jouheki 2nd Season","titles":[{"type":"Default","title":"Koori no Jouheki 2nd Season"}],"type":"TV"},
-      {"mal_id":3,"title":"Koori no Jouheki","type":"Music"}
+      {"id":10,"idMal":100,"title":{"romaji":"Koori no Jouheki","english":"Ice Wall","native":null},"synonyms":[],"format":"TV"},
+      {"id":20,"idMal":200,"title":{"romaji":"Koori no Jouheki 2nd Season","english":null,"native":null},"synonyms":null,"format":"TV"},
+      {"id":30,"idMal":null,"title":{"romaji":"Koori no Jouheki","english":null,"native":null},"format":"MUSIC"}
     ]""")
 
-    @Test fun pickMal_judulSamaDipilih() {
-        assertEquals(1, AnimeExtrasLogic.pickMal("Koori no Jouheki Sub Indo", hasil)?.malId)
+    @Test fun pick_judulSamaDipilih_formatMusicDibuang() {
+        val m = AnimeExtrasLogic.pickAniList("Koori no Jouheki Sub Indo".let(AnimeExtrasLogic::cleanQuery), hasil)
+        assertEquals(10, m?.anilistId); assertEquals(100, m?.malId); assertEquals("Koori no Jouheki", m?.title)
     }
 
-    @Test fun pickMal_musimDuaTidakSalahKeMusimSatu() {
-        assertEquals(2, AnimeExtrasLogic.pickMal("Koori no Jouheki Season 2", hasil)?.malId)
-        assertNull(AnimeExtrasLogic.pickMal("Koori no Jouheki Season 3", hasil))
+    @Test fun pick_musimDuaTidakSalahKeMusimSatu() {
+        assertEquals(20, AnimeExtrasLogic.pickAniList("Koori no Jouheki Season 2", hasil)?.anilistId)
     }
 
-    @Test fun pickMal_tidakYakinMakaNull() {
-        assertNull(AnimeExtrasLogic.pickMal("Anime Lain Sama Sekali", hasil))
-        assertNull(AnimeExtrasLogic.pickMal("", hasil))
+    @Test fun pick_judulInggrisDanSinonimJugaCocok() {
+        assertEquals(10, AnimeExtrasLogic.pickAniList("Ice Wall", hasil)?.anilistId)
+        val s = arr("""[{"id":5,"idMal":55,"title":{"romaji":"Chitose-kun wa Ramune Bin no Naka","english":null,"native":null},"synonyms":["Chiramune"],"format":"TV"}]""")
+        assertEquals(5, AnimeExtrasLogic.pickAniList("Chiramune", s)?.anilistId)
     }
 
-    @Test fun pickMal_judulInggrisJugaCocok() {
-        assertEquals(1, AnimeExtrasLogic.pickMal("Ice Wall", hasil)?.malId)
+    @Test fun pick_tidakYakin_null_idMalKosongJadiNol() {
+        assertNull(AnimeExtrasLogic.pickAniList("Judul Yang Tidak Ada", hasil))
+        assertEquals(0, AnimeExtrasLogic.parseMatch(obj("""{"id":7,"idMal":null,"title":{"romaji":"X"}}"""))?.malId)
+        assertNull(AnimeExtrasLogic.parseMatch(null))
     }
 
-    // ------------------------------------------------------------ karakter
-    private val chars = obj("""{"data":[
-      {"character":{"mal_id":10,"name":"Sup, A","images":{"jpg":{"image_url":"https://cdn/a.jpg"}}},"role":"Supporting","favorites":5,
-       "voice_actors":[{"person":{"mal_id":100,"name":"JP One","images":{"jpg":{"image_url":"https://cdn/p1.jpg"}}},"language":"Japanese"}]},
-      {"character":{"mal_id":11,"name":"Main, B","images":{"webp":{"image_url":"https://cdn/b.webp"},"jpg":{"image_url":"https://cdn/b.jpg"}}},"role":"Main","favorites":1,
-       "voice_actors":[{"person":{"mal_id":101,"name":"EN Two","images":{"jpg":{"image_url":"https://cdn/p2.jpg"}}},"language":"English"},
-                       {"person":{"mal_id":102,"name":"JP Two","images":{"jpg":{"image_url":"https://cdn/p3.jpg"}}},"language":"Japanese"}]},
-      {"character":{"mal_id":12,"name":"Main, C","images":{"jpg":{"image_url":"https://cdn/images/questionmark_23.gif"}}},"role":"Main","favorites":900,"voice_actors":[]}
-    ]}""")
-
-    @Test fun karakter_mainDuluLaluFavorit() {
-        val c = AnimeExtrasLogic.parseCharacters(chars)
-        assertEquals(listOf(12, 11, 10), c.map { it.id })
-        assertTrue(c[0].main && c[1].main && !c[2].main)
+    @Test fun pick_courDua_cocokDenganPartDuaDanSecondSeason() {
+        val r = arr("""[
+          {"id":1,"idMal":1,"title":{"romaji":"Chitose-kun wa Ramune Bin no Naka","english":"Chitose Is in the Ramune Bottle","native":null},"format":"TV"},
+          {"id":2,"idMal":2,"title":{"romaji":"Chitose-kun wa Ramune Bin no Naka Part 2","english":"Chitose Is in the Ramune Bottle 2nd Cour","native":null},"format":"TV"}]""")
+        assertEquals(2, AnimeExtrasLogic.pickAniList("Chitose-kun wa Ramune Bin no Naka Cour 2", r)?.anilistId)
+        val r2 = arr("""[{"id":3,"idMal":3,"title":{"romaji":"Chitose-kun wa Ramune Bin no Naka 2nd Season"},"format":"TV"}]""")
+        assertEquals(3, AnimeExtrasLogic.pickAniList("Chitose-kun wa Ramune Bin no Naka Cour 2", r2)?.anilistId)
     }
 
-    @Test fun karakter_fotoWebpDiutamakan_dummyDikosongkan() {
-        val c = AnimeExtrasLogic.parseCharacters(chars).associateBy { it.id }
-        assertEquals("https://cdn/b.webp", c[11]?.image)
-        assertEquals("", c[12]?.image)
+    @Test fun pick_courDua_tidakSalahPilihMusimSatu() {
+        val r = arr("""[{"id":1,"idMal":1,"title":{"romaji":"Chitose-kun wa Ramune Bin no Naka"},"format":"TV"}]""")
+        assertNull(AnimeExtrasLogic.pickAniList("Chitose-kun wa Ramune Bin no Naka Cour 2", r))
     }
 
-    @Test fun bahasa_japaneseDulu_dinamis() {
-        assertEquals(listOf("Japanese", "English"), AnimeExtrasLogic.languages(AnimeExtrasLogic.parseCharacters(chars)))
+    // ------------------------------------------------------------ karakter & seiyuu
+    private val cast = obj("""{"data":{"Media":{"characters":{"edges":[
+      {"role":"SUPPORTING","node":{"id":2,"name":{"full":"Mikasa","native":"ミカサ"},"image":{"large":"https://s4.anilist.co/c2.png"}},
+       "voiceActors":[{"id":11,"name":{"full":"Yui Ishikawa"},"languageV2":"Japanese","image":{"large":"https://s4.anilist.co/s11.png"}}]},
+      {"role":"MAIN","node":{"id":1,"name":{"full":"Eren Yeager","native":null},"image":{"large":"https://s4.anilist.co/c1.png"}},
+       "voiceActors":[
+         {"id":21,"name":{"full":"Bryce Papenbrook"},"languageV2":"English","image":{"large":"https://s4.anilist.co/s21.png"}},
+         {"id":22,"name":{"full":"Yuuki Kaji"},"languageV2":"Japanese","image":null},
+         {"id":23,"name":{"full":null},"languageV2":"Korean","image":null}]},
+      {"role":"MAIN","node":{"id":3,"name":{"full":null,"native":null},"image":null},"voiceActors":null},
+      {"role":"BACKGROUND","node":null}
+    ]}}}}""")
+
+    @Test fun karakter_mainDuluLaluUrutanAniList_namaKosongDibuang() {
+        val l = AnimeExtrasLogic.parseCharacters(cast)
+        assertEquals(listOf(1, 2), l.map { it.id })
+        assertTrue(l[0].main); assertTrue(!l[1].main)
+        assertEquals("https://s4.anilist.co/c1.png", l[0].image)
     }
 
-    @Test fun seiyuu_menurutBahasa() {
-        val c = AnimeExtrasLogic.parseCharacters(chars).first { it.id == 11 }
-        assertEquals("JP Two", AnimeExtrasLogic.voiceFor(c, "Japanese")?.person?.name)
-        assertEquals("EN Two", AnimeExtrasLogic.voiceFor(c, "english")?.person?.name)
-        assertNull(AnimeExtrasLogic.voiceFor(c, "Korean"))
+    @Test fun seiyuu_bahasaDinamis_japaneseDulu_dataNullAman() {
+        val l = AnimeExtrasLogic.parseCharacters(cast)
+        assertEquals(listOf("Japanese", "English"), AnimeExtrasLogic.languages(l))
+        assertEquals("Yuuki Kaji", AnimeExtrasLogic.voiceFor(l[0], "Japanese")?.person?.name)
+        assertEquals("", AnimeExtrasLogic.voiceFor(l[0], "Japanese")?.person?.image)       // image null → kosong, bukan crash
+        assertEquals(2, l[0].voices.size)                                                    // seiyuu tanpa nama dibuang
+        assertNull(AnimeExtrasLogic.voiceFor(l[1], "English"))
     }
 
-    @Test fun karakter_jsonKosongAtauRusak_tidakCrash() {
+    @Test fun karakter_jsonKosongRusakAtauGalat_tidakCrash() {
         assertTrue(AnimeExtrasLogic.parseCharacters(obj("{}")).isEmpty())
-        assertTrue(AnimeExtrasLogic.parseCharacters(obj("""{"data":[{"role":"Main"},{"character":{"name":"x"}}]}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseCharacters(obj("""{"data":{"Media":null}}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseCharacters(obj("""{"data":{"Media":{"characters":null}}}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseCharacters(obj("""{"data":{"Media":{"characters":{"edges":[1,"x",null]}}}}""")).isEmpty())
+    }
+
+    @Test fun gambarDefaultAniList_dikosongkan() {
+        val l = AnimeExtrasLogic.parseCharacters(obj("""{"data":{"Media":{"characters":{"edges":[
+          {"role":"MAIN","node":{"id":1,"name":{"full":"A"},"image":{"large":"https://s4.anilist.co/file/anilistcdn/character/large/default.jpg"}}}]}}}}"""))
+        assertEquals("", l[0].image)
     }
 
     // ------------------------------------------------------------ staff
-    @Test fun staff_peranPentingDulu() {
-        val s = AnimeExtrasLogic.parseStaff(obj("""{"data":[
-          {"person":{"mal_id":1,"name":"Key Animator","images":{"jpg":{"image_url":"u1"}}},"positions":["Key Animation"]},
-          {"person":{"mal_id":2,"name":"Sutradara","images":{"jpg":{"image_url":"u2"}}},"positions":["Director","Episode Director"]},
-          {"person":{"mal_id":3,"name":"Komposer","images":{"jpg":{"image_url":"u3"}}},"positions":["Music"]}
-        ]}"""))
-        assertEquals(listOf(2, 3, 1), s.map { it.person.id })
-        assertEquals(listOf("Director", "Episode Director"), s[0].positions)
+    @Test fun staff_peranPentingDulu_peranGandaDigabung_namaKosongDibuang() {
+        val s = AnimeExtrasLogic.parseStaff(obj("""{"data":{"Media":{"staff":{"edges":[
+          {"role":"Key Animation","node":{"id":5,"name":{"full":"Animator"},"image":{"large":"https://s4.anilist.co/5.png"}}},
+          {"role":"Music","node":{"id":6,"name":{"full":"Komposer"},"image":null}},
+          {"role":"Director","node":{"id":7,"name":{"full":"Sutradara"},"image":null}},
+          {"role":"Episode Director (ep 1)","node":{"id":7,"name":{"full":"Sutradara"},"image":null}},
+          {"role":"Producer","node":{"id":8,"name":{"full":null},"image":null}}
+        ]}}}}"""))
+        assertEquals(listOf("Sutradara", "Komposer", "Animator"), s.map { it.person.name })
+        assertEquals(listOf("Director", "Episode Director (ep 1)"), s[0].positions)
     }
 
-    // ------------------------------------------------------------ tema Jikan
-    @Test fun temaJikan_barisLengkap() {
-        val t = AnimeExtrasLogic.parseThemeLine("""#2: "Gurenge (紅蓮華)" by LiSA (eps 1-12)""", ThemeKind.OP, 1)
-        assertEquals(ThemeKind.OP, t.kind); assertEquals(2, t.no)
-        assertEquals("Gurenge (紅蓮華)", t.title); assertEquals("LiSA", t.artist); assertEquals("eps 1-12", t.eps)
+    @Test fun staff_directorOfPhotographyBukanDirector_perantambahanDalamKurungTetapDikenali() {
+        val s = AnimeExtrasLogic.parseStaff(obj("""{"data":{"Media":{"staff":{"edges":[
+          {"role":"Director of Photography","node":{"id":1,"name":{"full":"DP"}}},
+          {"role":"Music (eps 1-3)","node":{"id":2,"name":{"full":"Komposer"}}},
+          {"role":"Director","node":{"id":3,"name":{"full":"Sutradara"}}}]}}}}"""))
+        assertEquals(listOf("Sutradara", "Komposer", "DP"), s.map { it.person.name })
     }
 
-    @Test fun temaJikan_tanpaNomorTanpaEps_nomorDariUrutan() {
-        val t = AnimeExtrasLogic.parseThemeLine("\"Judul\" by Artis (CV: Seseorang)", ThemeKind.ED, 3)
-        assertEquals(4, t.no); assertEquals("Judul", t.title); assertEquals("Artis (CV: Seseorang)", t.artist); assertEquals("", t.eps)
+    @Test fun staff_kosongAtauRusak_tidakCrash() {
+        assertTrue(AnimeExtrasLogic.parseStaff(obj("{}")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseStaff(obj("""{"data":{"Media":{"staff":{"edges":null}}}}""")).isEmpty())
     }
 
-    @Test fun temaJikan_bentukAneh_tetapTampilSebagaiJudul() {
-        val t = AnimeExtrasLogic.parseThemeLine("Lagu tanpa tanda kutip", ThemeKind.OP, 0)
-        assertEquals("Lagu tanpa tanda kutip", t.title); assertEquals("", t.artist); assertEquals(1, t.no)
-    }
-
-    @Test fun temaJikan_opDanEd() {
-        val l = AnimeExtrasLogic.parseThemes(obj("""{"data":{"openings":["1: \"A\" by X"],"endings":["1: \"B\" by Y","2: \"C\" by Z (eps 5-8)"]}}"""))
-        assertEquals(listOf("OP1", "ED1", "ED2"), l.map { "${it.kind}${it.no}" })
-    }
-
-    // ------------------------------------------------------------ AnimeThemes + gabung
+    // ------------------------------------------------------------ AnimeThemes (audio)
     private val at = obj("""{"anime":[{"animethemes":[
       {"type":"OP","sequence":1,"song":{"title":"A","artists":[{"name":"X"},{"name":"X2"}]},
        "animethemeentries":[{"episodes":"1-12","videos":[{"audio":{"link":"https://a.animethemes.moe/A.ogg"}}]}]},
@@ -132,106 +165,68 @@ class AnimeExtrasLogicTest {
         assertEquals(1, l[1].no); assertEquals("", l[1].audio)
     }
 
-    @Test fun animeThemes_linkBukanHttpsDitolak() {
+    @Test fun animeThemes_linkBukanHttpsDitolak_dataKosongAman() {
         val l = AnimeExtrasLogic.parseAnimeThemes(obj("""{"anime":[{"animethemes":[{"type":"OP","sequence":1,"song":{"title":"A"},
           "animethemeentries":[{"videos":[{"audio":{"link":"http://x/a.ogg"}}]}]}]}]}"""))
         assertEquals("", l[0].audio)
+        assertTrue(AnimeExtrasLogic.parseAnimeThemes(obj("""{"anime":[]}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseAnimeThemes(obj("{}")).isEmpty())
     }
 
-    @Test fun gabung_audioMenempelDiLaguJikan() {
-        val jikan = AnimeExtrasLogic.parseThemes(obj("""{"data":{"openings":["1: \"A\" by X (eps 1-12)"],"endings":["1: \"B\" by Y"]}}"""))
-        val m = AnimeExtrasLogic.mergeThemes(jikan, AnimeExtrasLogic.parseAnimeThemes(at))
-        assertEquals(2, m.size)
-        assertEquals("https://a.animethemes.moe/A.ogg", m[0].audio); assertEquals("eps 1-12", m[0].eps)
-        assertTrue(m[1].audio.isEmpty())
-    }
-
-    @Test fun gabung_jikanKosong_isiDariAnimeThemes() {
-        val m = AnimeExtrasLogic.mergeThemes(emptyList(), AnimeExtrasLogic.parseAnimeThemes(at))
-        assertEquals(listOf("OP1", "ED1"), m.map { "${it.kind}${it.no}" })
-        assertNotNull(m.firstOrNull { it.audio.isNotEmpty() })
-    }
-
-    @Test fun gabung_nomorBeda_dicocokkanLewatJudul() {
-        val jikan = listOf(ThemeSong(ThemeKind.OP, 1, "A", "X", ""), ThemeSong(ThemeKind.OP, 2, "Lagu Lain", "Q", ""))
-        val atl = listOf(ThemeSong(ThemeKind.OP, 1, "Lagu Lain", "Q", "", "https://a/x.ogg"), ThemeSong(ThemeKind.OP, 2, "A", "X", "", "https://a/y.ogg"))
-        val m = AnimeExtrasLogic.mergeThemes(jikan, atl)
-        assertEquals("https://a/y.ogg", m.first { it.title == "A" }.audio)
-        assertFalse(m.first { it.title == "Lagu Lain" }.audio.isEmpty())
-    }
-
-    // ------------------------------------------------------------ relasi musim & galeri sampul
-    @Test fun relasi_hanyaAnime_urutanPrioritas() {
-        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":[
-          {"relation":"Adaptation","entry":[{"mal_id":50,"type":"manga","name":"Manga"}]},
-          {"relation":"Side story","entry":[{"mal_id":30,"type":"anime","name":"Side"}]},
-          {"relation":"Sequel","entry":[{"mal_id":20,"type":"anime","name":"Lanjutan"},{"mal_id":21,"type":"manga","name":"Novel"}]},
-          {"relation":"Other","entry":[{"mal_id":40,"type":"anime","name":"Lain"}]},
-          {"relation":"Prequel","entry":[{"mal_id":10,"type":"anime","name":"Awal"}]},
-          {"relation":"Summary","entry":[{"mal_id":20,"type":"anime","name":"Lanjutan (dobel)"}]}
-        ]}"""))
-        assertEquals(listOf(10, 20, 30, 40), r.map { it.malId })
-        assertEquals(listOf("Prequel", "Sequel", "Side story", "Other"), r.map { it.relation })
+    // ------------------------------------------------------------ relasi (SEASON)
+    @Test fun relasi_hanyaAnime_urutanPrioritas_labelRapi() {
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":{"Media":{"relations":{"edges":[
+          {"relationType":"SOURCE","node":{"id":50,"type":"MANGA","title":{"romaji":"Manga"}}},
+          {"relationType":"SIDE_STORY","node":{"id":30,"type":"ANIME","title":{"romaji":"Side","english":"Side EN"}}},
+          {"relationType":"SEQUEL","node":{"id":20,"type":"ANIME","title":{"romaji":"Lanjutan"}}},
+          {"relationType":"OTHER","node":{"id":40,"type":"ANIME","title":{"romaji":null,"english":"Lain"}}},
+          {"relationType":"PREQUEL","node":{"id":10,"type":"ANIME","title":{"romaji":"Awal"}}},
+          {"relationType":"PARENT","node":{"id":15,"type":"ANIME","title":{"romaji":"Induk"}}},
+          {"relationType":"SUMMARY","node":{"id":20,"type":"ANIME","title":{"romaji":"Lanjutan (dobel)"}}},
+          {"relationType":"ALTERNATIVE","node":{"id":60,"type":"ANIME","title":{"romaji":"Alt"}}}
+        ]}}}}"""))
+        assertEquals(listOf(10, 20, 15, 30, 60, 40), r.map { it.id })
+        assertEquals(listOf("Prequel", "Sequel", "Parent story", "Side story", "Alternative version", "Other"), r.map { it.relation })
+        assertEquals("Lain", r.last().title)                          // romaji null → english
     }
 
     @Test fun relasi_kosongAtauRusak_tidakCrash() {
         assertTrue(AnimeExtrasLogic.parseRelations(obj("{}")).isEmpty())
-        assertTrue(AnimeExtrasLogic.parseRelations(obj("""{"data":[{"relation":"Sequel"},{"entry":[{"type":"anime"}]}]}""")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseRelations(obj("""{"data":{"Media":{"relations":{"edges":[{"relationType":"SEQUEL"},{"node":{"type":"ANIME"}}]}}}}""")).isEmpty())
     }
 
     @Test fun relasi_urutanAsliDijagaDalamSatuRelasi() {
-        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":[{"relation":"Sequel","entry":[
-          {"mal_id":3,"type":"anime","name":"C"},{"mal_id":1,"type":"anime","name":"A"},{"mal_id":2,"type":"anime","name":"B"}]}]}"""))
-        assertEquals(listOf(3, 1, 2), r.map { it.malId })
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":{"Media":{"relations":{"edges":[
+          {"relationType":"SEQUEL","node":{"id":3,"type":"ANIME","title":{"romaji":"C"}}},
+          {"relationType":"SEQUEL","node":{"id":1,"type":"ANIME","title":{"romaji":"A"}}},
+          {"relationType":"SEQUEL","node":{"id":2,"type":"ANIME","title":{"romaji":"B"}}}]}}}}"""))
+        assertEquals(listOf(3, 1, 2), r.map { it.id })
     }
 
-    @Test fun gambar_webpBesarDiutamakan_httpDitolak_tanpaDuplikat() {
-        val l = AnimeExtrasLogic.parsePictures(obj("""{"data":[
-          {"jpg":{"image_url":"https://c/1.jpg","large_image_url":"https://c/1l.jpg"},"webp":{"large_image_url":"https://c/1.webp"}},
-          {"jpg":{"large_image_url":"https://c/2l.jpg"}},
-          {"jpg":{"image_url":"http://c/3.jpg"}},
-          {"jpg":{"large_image_url":"https://c/2l.jpg"}}
-        ]}"""))
-        assertEquals(listOf("https://c/1.webp", "https://c/2l.jpg"), l)
+    @Test fun relasi_jenisTakDikenal_labelDirapikan() {
+        assertEquals("Side story", AnimeExtrasLogic.relationLabel("side_story"))
+        assertEquals("Compilation", AnimeExtrasLogic.relationLabel("COMPILATION"))
     }
 
-    // ------------------------------------------------------------ Cour N ↔ Part N ↔ Nth Season
-    @Test fun canon_courDanPart_jadiSeason() {
-        assertEquals("Judul Season 2", AnimeExtrasLogic.canon("Judul Cour 2"))
-        assertEquals("Judul Season 3", AnimeExtrasLogic.canon("Judul part 3"))
+    // ------------------------------------------------------------ sampul (COVER)
+    @Test fun sampul_coverBannerLokal_tanpaDuplikat_httpDitolak() {
+        val root = obj("""{"data":{"Media":{"coverImage":{"extraLarge":"https://s4.anilist.co/xl.jpg","large":"https://s4.anilist.co/l.jpg"},"bannerImage":"https://s4.anilist.co/b.jpg"}}}""")
+        val l = AnimeExtrasLogic.parseCovers(root, "https://cdn.myanimelist.net/p.jpg")
+        assertEquals(listOf("https://s4.anilist.co/xl.jpg", "https://s4.anilist.co/b.jpg", "https://cdn.myanimelist.net/p.jpg"), l.map { it.url })
+        assertEquals(listOf(false, true, false), l.map { it.wide })
+        assertEquals(2, AnimeExtrasLogic.parseCovers(root, "https://s4.anilist.co/xl.jpg").size)         // poster lokal yang sama tidak diulang
+        assertEquals(2, AnimeExtrasLogic.parseCovers(root, "http://x/p.jpg").size)
     }
 
-    @Test fun varian_courDua_memberiPartDanOrdinalDanNamaDasar() {
-        val v = AnimeExtrasLogic.queryVariants("Chitose-kun wa Ramune Bin no Naka Cour 2 Sub Indo")
-        assertEquals(
-            listOf("Chitose-kun wa Ramune Bin no Naka Cour 2", "Chitose-kun wa Ramune Bin no Naka Part 2",
-                "Chitose-kun wa Ramune Bin no Naka 2nd Season", "Chitose-kun wa Ramune Bin no Naka"), v,
-        )
+    @Test fun sampul_tanpaCover_pakaiLokalSaja_nullAman() {
+        assertEquals(listOf("https://c/p.jpg"), AnimeExtrasLogic.parseCovers(obj("""{"data":{"Media":{"coverImage":null,"bannerImage":null}}}"""), "https://c/p.jpg").map { it.url })
+        assertTrue(AnimeExtrasLogic.parseCovers(obj("{}")).isEmpty())
+        assertNotNull(AnimeExtrasLogic.media(obj("""{"data":{"Media":{}}}""")))
     }
 
-    @Test fun varian_tanpaPenanda_satuSaja() {
-        assertEquals(listOf("Frieren"), AnimeExtrasLogic.queryVariants("Frieren Sub Indo"))
-        assertTrue(AnimeExtrasLogic.queryVariants("   ").isEmpty())
-    }
-
-    @Test fun pickMal_courDua_cocokDenganSecondSeasonDanPart() {
-        val r = arr("""[
-          {"mal_id":1,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka"},
-          {"mal_id":2,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka 2nd Season"}]""")
-        assertEquals(2, AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r)?.malId)
-        val r2 = arr("""[{"mal_id":3,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka Part 2"}]""")
-        assertEquals(3, AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r2)?.malId)
-    }
-
-    @Test fun pickMal_courDua_tidakSalahPilihMusimSatu() {
-        val r = arr("""[{"mal_id":1,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka"}]""")
-        assertNull(AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r))
-    }
-
-    @Test fun karakter_gambarNullAtauKosong_fallbackKeWebp_tidakCrash() {
-        val l = AnimeExtrasLogic.parseCharacters(obj("""{"data":[
-          {"role":"Main","favorites":null,"character":{"mal_id":1,"name":"A","images":{"jpg":{"image_url":null},"webp":{"image_url":"https://c/a.webp"}}},"voice_actors":null},
-          {"role":"Supporting","character":{"mal_id":2,"name":"B","images":null}}]}"""))
-        assertEquals(listOf("https://c/a.webp", ""), l.map { it.image })
+    // ------------------------------------------------------------ galat GraphQL
+    @Test fun graphqlError_pesanDiambil() {
+        assertEquals("Too Many Requests.", AnimeExtrasLogic.graphqlError(obj("""{"errors":[{"message":"Too Many Requests.","status":429}],"data":null}""")))
+        assertNull(AnimeExtrasLogic.graphqlError(obj("""{"data":{"Media":null}}""")))
     }
 }
