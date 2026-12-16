@@ -1,0 +1,162 @@
+package com.ninonime.app.data
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Tab Karakter & Staff / Soundtrack di Detail: pencocokan judul → mal_id, pembaca JSON Jikan & AnimeThemes, urutan, penggabungan audio. */
+class AnimeExtrasLogicTest {
+    private fun obj(s: String) = Json.parseToJsonElement(s) as JsonObject
+    private fun arr(s: String) = Json.parseToJsonElement(s) as JsonArray
+
+    // ------------------------------------------------------------ pencocokan mal_id
+    @Test fun cleanQuery_buangEmbelEmbelSitus() {
+        assertEquals("Koori no Jouheki Season 2", AnimeExtrasLogic.cleanQuery("Nonton Koori no Jouheki Season 2 Subtitle Indonesia [BD] (Batch)"))
+        assertEquals("Zatsu Tabi", AnimeExtrasLogic.cleanQuery("Zatsu Tabi Sub Indo"))
+    }
+
+    private val hasil = arr("""[
+      {"mal_id":1,"title":"Koori no Jouheki","title_english":"Ice Wall","type":"TV"},
+      {"mal_id":2,"title":"Koori no Jouheki 2nd Season","titles":[{"type":"Default","title":"Koori no Jouheki 2nd Season"}],"type":"TV"},
+      {"mal_id":3,"title":"Koori no Jouheki","type":"Music"}
+    ]""")
+
+    @Test fun pickMal_judulSamaDipilih() {
+        assertEquals(1, AnimeExtrasLogic.pickMal("Koori no Jouheki Sub Indo", hasil)?.malId)
+    }
+
+    @Test fun pickMal_musimDuaTidakSalahKeMusimSatu() {
+        assertEquals(2, AnimeExtrasLogic.pickMal("Koori no Jouheki Season 2", hasil)?.malId)
+        assertNull(AnimeExtrasLogic.pickMal("Koori no Jouheki Season 3", hasil))
+    }
+
+    @Test fun pickMal_tidakYakinMakaNull() {
+        assertNull(AnimeExtrasLogic.pickMal("Anime Lain Sama Sekali", hasil))
+        assertNull(AnimeExtrasLogic.pickMal("", hasil))
+    }
+
+    @Test fun pickMal_judulInggrisJugaCocok() {
+        assertEquals(1, AnimeExtrasLogic.pickMal("Ice Wall", hasil)?.malId)
+    }
+
+    // ------------------------------------------------------------ karakter
+    private val chars = obj("""{"data":[
+      {"character":{"mal_id":10,"name":"Sup, A","images":{"jpg":{"image_url":"https://cdn/a.jpg"}}},"role":"Supporting","favorites":5,
+       "voice_actors":[{"person":{"mal_id":100,"name":"JP One","images":{"jpg":{"image_url":"https://cdn/p1.jpg"}}},"language":"Japanese"}]},
+      {"character":{"mal_id":11,"name":"Main, B","images":{"webp":{"image_url":"https://cdn/b.webp"},"jpg":{"image_url":"https://cdn/b.jpg"}}},"role":"Main","favorites":1,
+       "voice_actors":[{"person":{"mal_id":101,"name":"EN Two","images":{"jpg":{"image_url":"https://cdn/p2.jpg"}}},"language":"English"},
+                       {"person":{"mal_id":102,"name":"JP Two","images":{"jpg":{"image_url":"https://cdn/p3.jpg"}}},"language":"Japanese"}]},
+      {"character":{"mal_id":12,"name":"Main, C","images":{"jpg":{"image_url":"https://cdn/images/questionmark_23.gif"}}},"role":"Main","favorites":900,"voice_actors":[]}
+    ]}""")
+
+    @Test fun karakter_mainDuluLaluFavorit() {
+        val c = AnimeExtrasLogic.parseCharacters(chars)
+        assertEquals(listOf(12, 11, 10), c.map { it.id })
+        assertTrue(c[0].main && c[1].main && !c[2].main)
+    }
+
+    @Test fun karakter_fotoWebpDiutamakan_dummyDikosongkan() {
+        val c = AnimeExtrasLogic.parseCharacters(chars).associateBy { it.id }
+        assertEquals("https://cdn/b.webp", c[11]?.image)
+        assertEquals("", c[12]?.image)
+    }
+
+    @Test fun bahasa_japaneseDulu_dinamis() {
+        assertEquals(listOf("Japanese", "English"), AnimeExtrasLogic.languages(AnimeExtrasLogic.parseCharacters(chars)))
+    }
+
+    @Test fun seiyuu_menurutBahasa() {
+        val c = AnimeExtrasLogic.parseCharacters(chars).first { it.id == 11 }
+        assertEquals("JP Two", AnimeExtrasLogic.voiceFor(c, "Japanese")?.person?.name)
+        assertEquals("EN Two", AnimeExtrasLogic.voiceFor(c, "english")?.person?.name)
+        assertNull(AnimeExtrasLogic.voiceFor(c, "Korean"))
+    }
+
+    @Test fun karakter_jsonKosongAtauRusak_tidakCrash() {
+        assertTrue(AnimeExtrasLogic.parseCharacters(obj("{}")).isEmpty())
+        assertTrue(AnimeExtrasLogic.parseCharacters(obj("""{"data":[{"role":"Main"},{"character":{"name":"x"}}]}""")).isEmpty())
+    }
+
+    // ------------------------------------------------------------ staff
+    @Test fun staff_peranPentingDulu() {
+        val s = AnimeExtrasLogic.parseStaff(obj("""{"data":[
+          {"person":{"mal_id":1,"name":"Key Animator","images":{"jpg":{"image_url":"u1"}}},"positions":["Key Animation"]},
+          {"person":{"mal_id":2,"name":"Sutradara","images":{"jpg":{"image_url":"u2"}}},"positions":["Director","Episode Director"]},
+          {"person":{"mal_id":3,"name":"Komposer","images":{"jpg":{"image_url":"u3"}}},"positions":["Music"]}
+        ]}"""))
+        assertEquals(listOf(2, 3, 1), s.map { it.person.id })
+        assertEquals(listOf("Director", "Episode Director"), s[0].positions)
+    }
+
+    // ------------------------------------------------------------ tema Jikan
+    @Test fun temaJikan_barisLengkap() {
+        val t = AnimeExtrasLogic.parseThemeLine("""#2: "Gurenge (紅蓮華)" by LiSA (eps 1-12)""", ThemeKind.OP, 1)
+        assertEquals(ThemeKind.OP, t.kind); assertEquals(2, t.no)
+        assertEquals("Gurenge (紅蓮華)", t.title); assertEquals("LiSA", t.artist); assertEquals("eps 1-12", t.eps)
+    }
+
+    @Test fun temaJikan_tanpaNomorTanpaEps_nomorDariUrutan() {
+        val t = AnimeExtrasLogic.parseThemeLine("\"Judul\" by Artis (CV: Seseorang)", ThemeKind.ED, 3)
+        assertEquals(4, t.no); assertEquals("Judul", t.title); assertEquals("Artis (CV: Seseorang)", t.artist); assertEquals("", t.eps)
+    }
+
+    @Test fun temaJikan_bentukAneh_tetapTampilSebagaiJudul() {
+        val t = AnimeExtrasLogic.parseThemeLine("Lagu tanpa tanda kutip", ThemeKind.OP, 0)
+        assertEquals("Lagu tanpa tanda kutip", t.title); assertEquals("", t.artist); assertEquals(1, t.no)
+    }
+
+    @Test fun temaJikan_opDanEd() {
+        val l = AnimeExtrasLogic.parseThemes(obj("""{"data":{"openings":["1: \"A\" by X"],"endings":["1: \"B\" by Y","2: \"C\" by Z (eps 5-8)"]}}"""))
+        assertEquals(listOf("OP1", "ED1", "ED2"), l.map { "${it.kind}${it.no}" })
+    }
+
+    // ------------------------------------------------------------ AnimeThemes + gabung
+    private val at = obj("""{"anime":[{"animethemes":[
+      {"type":"OP","sequence":1,"song":{"title":"A","artists":[{"name":"X"},{"name":"X2"}]},
+       "animethemeentries":[{"episodes":"1-12","videos":[{"audio":{"link":"https://a.animethemes.moe/A.ogg"}}]}]},
+      {"type":"ED","sequence":null,"song":{"title":"B","artists":[{"name":"Y"}]},
+       "animethemeentries":[{"episodes":"1-12","videos":[{"audio":null}]}]},
+      {"type":"XX","sequence":1}
+    ]}]}""")
+
+    @Test fun animeThemes_audioDanArtis() {
+        val l = AnimeExtrasLogic.parseAnimeThemes(at)
+        assertEquals(2, l.size)
+        assertEquals("https://a.animethemes.moe/A.ogg", l[0].audio); assertEquals("X, X2", l[0].artist)
+        assertEquals(1, l[1].no); assertEquals("", l[1].audio)
+    }
+
+    @Test fun animeThemes_linkBukanHttpsDitolak() {
+        val l = AnimeExtrasLogic.parseAnimeThemes(obj("""{"anime":[{"animethemes":[{"type":"OP","sequence":1,"song":{"title":"A"},
+          "animethemeentries":[{"videos":[{"audio":{"link":"http://x/a.ogg"}}]}]}]}]}"""))
+        assertEquals("", l[0].audio)
+    }
+
+    @Test fun gabung_audioMenempelDiLaguJikan() {
+        val jikan = AnimeExtrasLogic.parseThemes(obj("""{"data":{"openings":["1: \"A\" by X (eps 1-12)"],"endings":["1: \"B\" by Y"]}}"""))
+        val m = AnimeExtrasLogic.mergeThemes(jikan, AnimeExtrasLogic.parseAnimeThemes(at))
+        assertEquals(2, m.size)
+        assertEquals("https://a.animethemes.moe/A.ogg", m[0].audio); assertEquals("eps 1-12", m[0].eps)
+        assertTrue(m[1].audio.isEmpty())
+    }
+
+    @Test fun gabung_jikanKosong_isiDariAnimeThemes() {
+        val m = AnimeExtrasLogic.mergeThemes(emptyList(), AnimeExtrasLogic.parseAnimeThemes(at))
+        assertEquals(listOf("OP1", "ED1"), m.map { "${it.kind}${it.no}" })
+        assertNotNull(m.firstOrNull { it.audio.isNotEmpty() })
+    }
+
+    @Test fun gabung_nomorBeda_dicocokkanLewatJudul() {
+        val jikan = listOf(ThemeSong(ThemeKind.OP, 1, "A", "X", ""), ThemeSong(ThemeKind.OP, 2, "Lagu Lain", "Q", ""))
+        val atl = listOf(ThemeSong(ThemeKind.OP, 1, "Lagu Lain", "Q", "", "https://a/x.ogg"), ThemeSong(ThemeKind.OP, 2, "A", "X", "", "https://a/y.ogg"))
+        val m = AnimeExtrasLogic.mergeThemes(jikan, atl)
+        assertEquals("https://a/y.ogg", m.first { it.title == "A" }.audio)
+        assertFalse(m.first { it.title == "Lagu Lain" }.audio.isEmpty())
+    }
+}

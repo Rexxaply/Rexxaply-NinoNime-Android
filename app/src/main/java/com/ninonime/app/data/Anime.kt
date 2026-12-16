@@ -185,6 +185,7 @@ object AnimeApi {
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("jikan_cache", Context.MODE_PRIVATE)
         ScheduleCache.init(ctx)
+        AnimeExtras.init(ctx)
         // buang cache lama (>2 hari)
         val p = sp ?: return
         val old = p.all.keys.filter { k -> (p.getString(k, null)?.substringBefore('|')?.toLongOrNull() ?: 0L) < System.currentTimeMillis() - 2 * 86_400_000L }
@@ -193,7 +194,7 @@ object AnimeApi {
 
     /** Ukuran cache data anime & jadwal di HP (karakter ≈ byte), dan pembersihnya. Gambar sampul dikelola terpisah. */
     fun cacheSize(): Long = (sp?.all?.values?.sumOf { (it as? String)?.length ?: 0 } ?: 0).toLong() + ScheduleCache.size()
-    fun clearCache() { mem.clear(); sp?.edit()?.clear()?.apply(); ScheduleCache.clear() }
+    fun clearCache() { mem.clear(); sp?.edit()?.clear()?.apply(); ScheduleCache.clear(); AnimeExtras.clear() }
 
     private fun cached(k: String, ttlMin: Int): Pair<JsonObject?, JsonObject?> {   // (segar, basi)
         val now = System.currentTimeMillis()
@@ -228,6 +229,9 @@ object AnimeApi {
             stale?.takeIf { !force } ?: throw ApiError("Server data anime sedang sibuk. Coba lagi sebentar.")
         }
     }
+
+    /** Akses mentah ke Jikan lewat antrean & cache yang sama (dipakai tab Karakter/Staff/Soundtrack di Detail). [force] = lewati cache. */
+    suspend fun raw(path: String, ttlMin: Int, force: Boolean = false): JsonObject = jget(path, ttlMin, force)
 
     // ---------- pemetaan JSON Jikan → Anime (sama dengan mapA di web) ----------
     private fun JsonObject.o(k: String): JsonObject? = this[k] as? JsonObject
