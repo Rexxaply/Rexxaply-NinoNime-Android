@@ -83,6 +83,7 @@ import com.ninonime.app.data.CoverImage
 import com.ninonime.app.data.StaffMember
 import com.ninonime.app.data.ThemeKind
 import com.ninonime.app.data.ThemeSong
+import com.ninonime.app.data.YouTubeAudio
 import com.ninonime.app.ui.player.ThemeAudio
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -483,7 +484,7 @@ private fun ThemeProgress(frac: Float, enabled: Boolean, onSeek: (Float) -> Unit
 /**
  * Kartu lagu: cover album 56dp (iTunes, cadangan poster anime) · badge OP1/ED1 + keterangan episode · judul (merah saat aktif) · artis · tombol
  * Play/Pause 40dp. Saat lagu aktif (diputar/dijeda) muncul seekbar merah yang bisa digeser dengan waktu `mm:ss / mm:ss`.
- * Audio: AnimeThemes bila ada, selain itu / bila gagal → cuplikan 30 dtk resmi iTunes (dicari saat Play).
+ * Audio berurutan saat Play: (1) lagu penuh YouTube (dicari malas, spinner selama menyiapkan), (2) AnimeThemes, (3) cuplikan 30 dtk iTunes.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -541,7 +542,18 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
             if (active) EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(if (active) Nn.Red else Nn.S2)
-                    .clickable { ThemeAudio.toggle(ctx, songKey, t.audio) { meta?.preview?.takeIf { it.isNotEmpty() } ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() } } },
+                    .clickable {
+                        ThemeAudio.toggle(ctx, songKey,
+                            // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; gagal → null → sumber berikutnya)
+                            ThemeAudio.TrackSource { YouTubeAudio.resolve(t.title, t.artist) },
+                            // 2) audio AnimeThemes bila tersedia
+                            ThemeAudio.TrackSource { t.audio.takeIf { it.isNotBlank() } },
+                            // 3) cuplikan 30 dtk iTunes (satu-satunya sumber berlabel "Cuplikan 30 dtk")
+                            ThemeAudio.TrackSource(preview = true) {
+                                meta?.preview?.takeIf { it.isNotEmpty() } ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() }
+                            },
+                        )
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (active && ThemeAudio.loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)

@@ -337,4 +337,63 @@ class AnimeExtrasLogicTest {
         assertNull(AnimeExtrasLogic.bestTitleMatch(emptyList(), listOf(listOf("Apa saja"))))
         assertNull(AnimeExtrasLogic.bestTitleMatch(listOf("Judul A"), listOf(listOf("Sesuatu Lain Sama Sekali"))))
     }
+
+    // ------------------------------------------------------------ YouTube InnerTube (lagu penuh)
+    private fun ytSearch(vararg videos: String): JsonObject = obj(
+        """{"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[${videos.joinToString(",")}]}}]}}}}}"""
+    )
+
+    private fun ytVideo(id: String, title: String, len: String, owner: String, badges: String = ""): String {
+        val b = if (badges.isEmpty()) "[]" else """[{"metadataBadgeRenderer":{"label":"$badges"}}]"""
+        return """{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"$title"}]},"lengthText":{"simpleText":"$len"},"ownerText":{"runs":[{"text":"$owner"}]},"badges":$b}}"""
+    }
+
+    @Test fun youTubeQuery_judulBersihArtisOfficialAudio() {
+        assertEquals("Unravel TK from Ling tosite sigure official audio", AnimeExtrasLogic.youTubeQuery("Unravel (日本語)", "TK from Ling tosite sigure"))
+        assertEquals("unravel official audio", AnimeExtrasLogic.youTubeQuery("unravel", "   "))
+    }
+
+    @Test fun ytSearch_pilihOfficialAudioBukanLiveCoverAtauLoop() {
+        val root = ytSearch(
+            ytVideo("liveId", "unravel (Live)", "4:30", "Some Channel"),
+            ytVideo("coverId", "Unravel - Cover", "4:05", "Cover Channel"),
+            ytVideo("loopId", "Unravel 1 Hour Loop", "1:00:00", "Loops"),
+            ytVideo("shortId", "unravel", "0:45", "Shorts"),
+            ytVideo("mvId", "unravel Music Video", "4:03", "TK from Ling tosite sigure"),
+            ytVideo("audioId", "unravel", "4:04", "TK from Ling tosite sigure - Topic", "Official Audio"),
+        )
+        assertEquals("audioId", AnimeExtrasLogic.parseYouTubeSearch(root, "unravel", "TK from Ling tosite sigure"))
+    }
+
+    @Test fun ytSearch_salahJudulAtauLiveTanpaDurasi_null() {
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("x", "Completely Different Song", "3:30", "Channel")), "unravel", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("y", "unravel", "LIVE", "TK")), "unravel", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("z", "unravel", "4:00", "Channel")), "", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(obj("{}"), "unravel", "TK"))
+    }
+
+    @Test fun ytAudio_utamakanAudioMp4BerbitrateTertinggi() {
+        val root = obj(
+            """{"streamingData":{"adaptiveFormats":[
+              {"mimeType":"audio/webm; codecs=\"opus\"","bitrate":160000,"url":"https://example.com/a.webm"},
+              {"mimeType":"audio/mp4; codecs=\"mp4a.40.5\"","bitrate":50000,"url":"https://example.com/a139.m4a"},
+              {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000,"url":"https://example.com/a140.m4a"},
+              {"mimeType":"video/mp4; codecs=\"avc1\"","bitrate":2000000,"url":"https://example.com/v.mp4"}
+            ]}}"""
+        )
+        assertEquals("https://example.com/a140.m4a", AnimeExtrasLogic.parseYouTubeAudio(root))
+    }
+
+    @Test fun ytAudio_cadanganWebm_dan_nullBilaTakAdaUrlLangsung() {
+        val webmOnly = obj(
+            """{"streamingData":{"adaptiveFormats":[
+              {"mimeType":"audio/webm; codecs=\"opus\"","bitrate":120000,"url":"https://example.com/w.webm"},
+              {"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":130000}
+            ]}}"""
+        )
+        assertEquals("https://example.com/w.webm", AnimeExtrasLogic.parseYouTubeAudio(webmOnly))
+        val cipherOnly = obj("""{"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"signatureCipher":"s=abc"}]}}""")
+        assertNull(AnimeExtrasLogic.parseYouTubeAudio(cipherOnly))
+        assertNull(AnimeExtrasLogic.parseYouTubeAudio(obj("""{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""")))
+    }
 }

@@ -45,7 +45,7 @@ object AnimeExtras {
     private val atMem = HashMap<String, Pair<Long, List<ThemeSong>>>()
 
     fun init(ctx: Context) { sp = ctx.getSharedPreferences("mal_map", Context.MODE_PRIVATE) }
-    fun clear() { sp?.edit()?.clear()?.apply(); mem.clear(); atMem.clear() }
+    fun clear() { sp?.edit()?.clear()?.apply(); mem.clear(); atMem.clear(); YouTubeAudio.clear() }
 
     // ------------------------------------------------------------------------------------------------------ AniList GraphQL
     private fun describe(e: IOException) = "Network: ${e.javaClass.simpleName}${e.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}"

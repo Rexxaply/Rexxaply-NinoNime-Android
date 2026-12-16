@@ -2,6 +2,7 @@ package com.ninonime.app.data
 
 import com.ninonime.app.data.source.TitleNorm
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -332,5 +333,110 @@ object AnimeExtrasLogic {
         val cover = hit.s("artworkUrl100")?.replace("100x100bb", "300x300bb")?.takeIf { it.startsWith("https://") }.orEmpty()
         val preview = hit.s("previewUrl")?.takeIf { it.startsWith("https://") }.orEmpty()
         return if (cover.isEmpty() && preview.isEmpty()) null else ThemeMeta(cover, preview)
+    }
+
+    // ---------------------------------------------------------------- YouTube InnerTube (lagu penuh)
+    /** Kueri pencarian lagu penuh: judul bersih + artis + "official audio". */
+    fun youTubeQuery(title: String, artist: String): String =
+        listOf(songQuery(title), artist.trim(), "official audio").filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** "4:04" / "1:02:03" → detik; null bila bukan angka waktu. */
+    private fun timeSec(raw: String?): Int? {
+        val t = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val parts = t.split(':')
+        if (parts.size !in 1..3) return null
+        val n = parts.map { it.trim().toIntOrNull() ?: return null }
+        return when (n.size) {
+            1 -> n[0]
+            2 -> n[0] * 60 + n[1]
+            else -> n[0] * 3600 + n[1] * 60 + n[2]
+        }
+    }
+
+    private fun runsText(o: JsonObject?): String =
+        o?.s("simpleText") ?: o?.a("runs")?.objs()?.mapNotNull { it.s("text") }?.joinToString("").orEmpty()
+
+    /** Kumpulkan semua `videoRenderer` / `compactVideoRenderer` di pohon JSON pencarian YouTube (struktur bisa berubah-ubah). */
+    private fun collectVideoRenderers(el: JsonElement, out: MutableList<JsonObject>) {
+        when (el) {
+            is JsonObject -> for ((k, v) in el) {
+                if ((k == "videoRenderer" || k == "compactVideoRenderer") && v is JsonObject) out += v
+                else collectVideoRenderers(v, out)
+            }
+            is JsonArray -> for (v in el) collectVideoRenderers(v, out)
+            else -> Unit
+        }
+    }
+
+    private fun hasPhrase(text: String, phrase: String): Boolean =
+        Regex("(?:^|[^\\p{L}\\p{N}])" + Regex.escape(phrase) + "(?:$|[^\\p{L}\\p{N}])").containsMatchIn(text)
+
+    /**
+     * Respons pencarian YouTube (`youtubei/v1/search`) → `videoId` lagu terbaik untuk [title] + [artist].
+     * Kandidat wajib berdurasi 1:30–7:00 (membuang live/premiere/shorts/1 jam) dan judulnya cocok; skor mengutamakan
+     * channel "Topic" / "official audio" / artis cocok dan menghukum live/cover/instrumental/loop/lyric. null bila tak yakin.
+     */
+    fun parseYouTubeSearch(root: JsonObject, title: String, artist: String): String? {
+        val wantTitle = plain(songQuery(title))
+        if (wantTitle.isEmpty()) return null
+        val wantWords = words(songQuery(title)).filter { it.length >= 2 }.toSet()
+        val artistWords = words(artist).filter { it.length >= 3 }.toSet()
+        val wantLower = title.lowercase()
+        val cands = ArrayList<JsonObject>()
+        collectVideoRenderers(root, cands)
+        var bestId: String? = null
+        var bestScore = 0.0
+        for (v in cands) {
+            val id = v.s("videoId")?.takeIf { it.length >= 6 } ?: continue
+            val tt = runsText(v.o("title"))
+            val tk = plain(tt)
+            if (tk.isEmpty()) continue
+            val exact = tk == wantTitle
+            val contains = tk.contains(wantTitle) || wantTitle.contains(tk)
+            val overlap = if (wantWords.isEmpty()) 0.0 else wantWords.count { it in words(songQuery(tt)) }.toDouble() / wantWords.size
+            if (!exact && !contains && overlap < 0.5) continue
+            val lenRo = v.o("lengthText") ?: v.a("thumbnailOverlays")?.objs()
+                ?.firstNotNullOfOrNull { it.o("thumbnailOverlayTimeStatusRenderer")?.takeIf { s -> s.s("style") != "LIVE" }?.o("text") }
+            val sec = timeSec(runsText(lenRo)) ?: continue
+            if (sec < 90 || sec > 420) continue
+            val owner = runsText(v.o("ownerText")).ifEmpty { runsText(v.o("longBylineText")).ifEmpty { runsText(v.o("shortBylineText")) } }
+            val badges = (v.a("badges")?.objs().orEmpty() + v.a("ownerBadges")?.objs().orEmpty())
+                .mapNotNull { it.o("metadataBadgeRenderer")?.s("label") }.joinToString(" ")
+            val signal = "$tt $owner $badges".lowercase()
+            var score = if (exact) 4.0 else if (contains) 3.0 else 2.0 * overlap
+            val artistHit = artistWords.isNotEmpty() &&
+                artistWords.count { hasPhrase(signal, it) } >= maxOf(1, (artistWords.size + 1) / 2)
+            if (artistHit) score += 2.0
+            if (hasPhrase(signal, "topic")) score += 2.0
+            if (hasPhrase(signal, "official audio")) score += 1.5
+            else if (hasPhrase(signal, "audio")) score += 0.75
+            if (hasPhrase(signal, "music video") || hasPhrase(signal, "official video")) score += 0.5
+            for ((w, pen) in listOf(
+                "live" to 4.0, "cover" to 4.0, "karaoke" to 3.0, "instrumental" to 3.0, "nightcore" to 3.0,
+                "loop" to 4.0, "1 hour" to 4.0, "slowed" to 2.0, "reverb" to 2.0, "remix" to 2.0, "sped up" to 2.0,
+                "lyrics" to 1.0, "lyric" to 1.0,
+            )) {
+                if (hasPhrase(signal, w) && !wantLower.contains(w)) score -= pen
+            }
+            if (score > bestScore) { bestScore = score; bestId = id }
+        }
+        return if (bestScore >= 2.0) bestId else null
+    }
+
+    /**
+     * Respons `youtubei/v1/player` → URL audio langsung terbaik dari `streamingData.adaptiveFormats`: utamakan
+     * `audio/mp4` (paling kompatibel dengan ExoPlayer) ber-bitrate tertinggi, lalu `audio/webm` bila tak ada mp4.
+     * Format tanpa `url` langsung (hanya `signatureCipher`) dilewati. null bila tidak ada audio yang bisa diputar.
+     */
+    fun parseYouTubeAudio(root: JsonObject): String? {
+        val sd = root.o("streamingData") ?: return null
+        val formats = (sd.a("adaptiveFormats")?.objs() ?: emptyList()) + (sd.a("formats")?.objs() ?: emptyList())
+        val audio = formats.mapNotNull { f ->
+            val mime = f.s("mimeType").orEmpty()
+            if (!mime.startsWith("audio/", true)) return@mapNotNull null
+            val url = f.s("url")?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+            Triple(url, mime.startsWith("audio/mp4", true), f.i("bitrate") ?: 0)
+        }
+        return (audio.filter { it.second }.maxByOrNull { it.third } ?: audio.maxByOrNull { it.third })?.first
     }
 }
