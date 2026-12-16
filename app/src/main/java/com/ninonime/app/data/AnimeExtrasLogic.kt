@@ -61,6 +61,29 @@ object AnimeExtrasLogic {
         Regex("""\b(?:nonton|batch|sub(?:title)?\s+indo(?:nesia)?)\b""", RegexOption.IGNORE_CASE),
     )
 
+    private val COUR = Regex("""\b(?:cour|part|cours|bagian)\s*(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Padanan penanda lanjutan: "Cour 2" / "Part 2" / "Bagian 2" dianggap sama dengan "Season 2" (di MyAnimeList judulnya bisa "Part 2" atau "2nd Season").
+     * Dipakai di kedua sisi saat membandingkan, supaya "Chitose-kun wa Ramune Bin no Naka Cour 2" cocok dengan "… 2nd Season" / "… Part 2".
+     */
+    fun canon(title: String): String = COUR.replace(title) { "Season ${it.groupValues[1]}" }
+
+    private fun ordinal(n: Int) = when { n % 100 in 11..13 -> "${n}th"; n % 10 == 1 -> "${n}st"; n % 10 == 2 -> "${n}nd"; n % 10 == 3 -> "${n}rd"; else -> "${n}th" }
+
+    /**
+     * Kata kunci pencarian Jikan untuk satu judul, berurutan dari yang paling mirip: judul bersih → "Cour N" jadi "Part N" → "Nth Season" →
+     * nama dasar tanpa penanda (pickMal yang memilih entri musim yang benar). Tanpa penanda lanjutan: hanya satu kata kunci.
+     */
+    fun queryVariants(title: String): List<String> {
+        val q = cleanQuery(title)
+        if (q.isEmpty()) return emptyList()
+        val m = COUR.find(q) ?: return listOf(q)
+        val n = m.groupValues[1].toIntOrNull() ?: return listOf(q)
+        fun rep(r: String) = q.replaceRange(m.range, r).replace(Regex("""\s+"""), " ").trim()
+        return listOf(q, rep("Part $n"), rep("${ordinal(n)} Season"), rep("")).filter { it.isNotEmpty() }.distinct()
+    }
+
     /** Judul untuk kata kunci pencarian Jikan: embel-embel situs ("Sub Indo", "[BD]", "Nonton", "(Batch)") dibuang. */
     fun cleanQuery(title: String): String =
         QUERY_NOISE.fold(title) { t, r -> r.replace(t, " ") }.replace(Regex("""\s+"""), " ").trim()
@@ -71,13 +94,14 @@ object AnimeExtrasLogic {
      * [limit=1] seperti usulan awal terlalu rawan salah pilih, jadi pemanggil meminta beberapa hasil dan memilih di sini.
      */
     fun pickMal(title: String, results: JsonArray): MalMatch? {
+        val title = canon(title)
         val q = TitleNorm.key(title)
         if (q.isEmpty()) return null
         val cand = results.objs().filter { it.i("mal_id") != null && it.s("type") !in setOf("Music", "CM", "PV") }
         fun hit(d: JsonObject) = MalMatch(d.i("mal_id")!!, d.s("title") ?: d.s("title_english").orEmpty())
-        cand.firstOrNull { d -> namesOf(d).any { TitleNorm.key(it) == q } }?.let { return hit(it) }
+        cand.firstOrNull { d -> namesOf(d).any { TitleNorm.key(canon(it)) == q } }?.let { return hit(it) }
         val best = cand.mapNotNull { d ->
-            val s = namesOf(d).filter { seasonTag(TitleNorm.key(it)) == seasonTag(q) }.maxOfOrNull { jaccard(it, title) } ?: return@mapNotNull null
+            val s = namesOf(d).map(::canon).filter { seasonTag(TitleNorm.key(it)) == seasonTag(q) }.maxOfOrNull { jaccard(it, title) } ?: return@mapNotNull null
             d to s
         }.maxByOrNull { it.second }
         return best?.takeIf { it.second >= 0.8 }?.first?.let(::hit)
@@ -85,7 +109,7 @@ object AnimeExtrasLogic {
 
     // ---------------------------------------------------------------- karakter
     private fun image(o: JsonObject?): String =
-        o?.o("images")?.let { it.o("webp")?.s("image_url") ?: it.o("jpg")?.s("image_url") }.orEmpty()
+        o?.o("images")?.let { im -> im.o("webp")?.s("image_url")?.takeIf { it.isNotBlank() } ?: im.o("jpg")?.s("image_url")?.takeIf { it.isNotBlank() } }.orEmpty()
             .takeUnless { it.contains("questionmark") || it.endsWith("/icon/") }.orEmpty()
 
     private fun person(o: JsonObject?): CastPerson? =

@@ -194,4 +194,44 @@ class AnimeExtrasLogicTest {
         ]}"""))
         assertEquals(listOf("https://c/1.webp", "https://c/2l.jpg"), l)
     }
+
+    // ------------------------------------------------------------ Cour N ↔ Part N ↔ Nth Season
+    @Test fun canon_courDanPart_jadiSeason() {
+        assertEquals("Judul Season 2", AnimeExtrasLogic.canon("Judul Cour 2"))
+        assertEquals("Judul Season 3", AnimeExtrasLogic.canon("Judul part 3"))
+    }
+
+    @Test fun varian_courDua_memberiPartDanOrdinalDanNamaDasar() {
+        val v = AnimeExtrasLogic.queryVariants("Chitose-kun wa Ramune Bin no Naka Cour 2 Sub Indo")
+        assertEquals(
+            listOf("Chitose-kun wa Ramune Bin no Naka Cour 2", "Chitose-kun wa Ramune Bin no Naka Part 2",
+                "Chitose-kun wa Ramune Bin no Naka 2nd Season", "Chitose-kun wa Ramune Bin no Naka"), v,
+        )
+    }
+
+    @Test fun varian_tanpaPenanda_satuSaja() {
+        assertEquals(listOf("Frieren"), AnimeExtrasLogic.queryVariants("Frieren Sub Indo"))
+        assertTrue(AnimeExtrasLogic.queryVariants("   ").isEmpty())
+    }
+
+    @Test fun pickMal_courDua_cocokDenganSecondSeasonDanPart() {
+        val r = arr("""[
+          {"mal_id":1,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka"},
+          {"mal_id":2,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka 2nd Season"}]""")
+        assertEquals(2, AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r)?.malId)
+        val r2 = arr("""[{"mal_id":3,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka Part 2"}]""")
+        assertEquals(3, AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r2)?.malId)
+    }
+
+    @Test fun pickMal_courDua_tidakSalahPilihMusimSatu() {
+        val r = arr("""[{"mal_id":1,"type":"TV","title":"Chitose-kun wa Ramune Bin no Naka"}]""")
+        assertNull(AnimeExtrasLogic.pickMal("Chitose-kun wa Ramune Bin no Naka Cour 2", r))
+    }
+
+    @Test fun karakter_gambarNullAtauKosong_fallbackKeWebp_tidakCrash() {
+        val l = AnimeExtrasLogic.parseCharacters(obj("""{"data":[
+          {"role":"Main","favorites":null,"character":{"mal_id":1,"name":"A","images":{"jpg":{"image_url":null},"webp":{"image_url":"https://c/a.webp"}}},"voice_actors":null},
+          {"role":"Supporting","character":{"mal_id":2,"name":"B","images":null}}]}"""))
+        assertEquals(listOf("https://c/a.webp", ""), l.map { it.image })
+    }
 }

@@ -95,6 +95,7 @@ enum class Load { IDLE, LOADING, OK, ERROR }
 class DetailExtras {
     var mal by mutableStateOf<MalMatch?>(null); private set
     var malState by mutableStateOf(Load.IDLE); private set
+    var malErr by mutableStateOf(""); private set
 
     var chars by mutableStateOf<List<CastCharacter>>(emptyList()); private set
     var staff by mutableStateOf<List<StaffMember>>(emptyList()); private set
@@ -119,7 +120,8 @@ class DetailExtras {
     var lang by mutableStateOf("Japanese")
 
     private val notFound = "Anime ini belum ditemukan di MyAnimeList."
-    private fun msg(e: Exception) = e.message?.takeIf { it.isNotBlank() } ?: "Gagal memuat data."
+    /** Sebab asli galat, singkat: "HTTP 429 (Rate limit)", "Network: …", "Parse error: …". */
+    private fun msg(e: Exception) = e.message?.takeIf { it.isNotBlank() } ?: "Galat: ${e.javaClass.simpleName}"
 
     /** mal_id: dari katalog MAL langsung, selain itu dicari sekali & dicache. null + [malState] OK = memang tidak ketemu. */
     private suspend fun malId(a: Anime, force: Boolean): Int? {
@@ -128,7 +130,7 @@ class DetailExtras {
         return try {
             val m = AnimeExtras.malOf(a, force); mal = m; malState = Load.OK; m?.malId
         } catch (e: CancellationException) { malState = Load.IDLE; throw e }
-        catch (e: Exception) { malState = Load.ERROR; null }
+        catch (e: Exception) { malErr = msg(e); malState = Load.ERROR; null }
     }
 
     suspend fun loadCast(a: Anime, force: Boolean = false) {
@@ -136,7 +138,7 @@ class DetailExtras {
         castState = Load.LOADING
         try {
             val id = malId(a, force && mal == null)
-            if (id == null) { castErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; castState = Load.ERROR; return }
+            if (id == null) { castErr = if (malState == Load.ERROR) malErr else notFound; castState = Load.ERROR; return }
             val c = AnimeExtras.characters(id, force); val s = AnimeExtras.staff(id, force)
             chars = c; staff = s; castState = Load.OK
             val langs = AnimeExtrasLogic.languages(c)
@@ -150,7 +152,7 @@ class DetailExtras {
         themesState = Load.LOADING
         try {
             val id = malId(a, force && mal == null)
-            if (id == null) { themesErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; themesState = Load.ERROR; return }
+            if (id == null) { themesErr = if (malState == Load.ERROR) malErr else notFound; themesState = Load.ERROR; return }
             themes = AnimeExtras.themes(id, force); themesState = Load.OK
         } catch (e: CancellationException) { themesState = Load.IDLE; throw e }
         catch (e: Exception) { themesErr = msg(e); themesState = Load.ERROR }
@@ -161,7 +163,7 @@ class DetailExtras {
         relState = Load.LOADING
         try {
             val id = malId(a, force && mal == null)
-            if (id == null) { relErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; relState = Load.ERROR; return }
+            if (id == null) { relErr = if (malState == Load.ERROR) malErr else notFound; relState = Load.ERROR; return }
             relations = AnimeExtras.relations(id, force); relState = Load.OK
         } catch (e: CancellationException) { relState = Load.IDLE; throw e }
         catch (e: Exception) { relErr = msg(e); relState = Load.ERROR }
@@ -172,7 +174,7 @@ class DetailExtras {
         picsState = Load.LOADING
         try {
             val id = malId(a, force && mal == null)
-            if (id == null) { picsErr = if (malState == Load.ERROR) "Tidak ada koneksi ke MyAnimeList." else notFound; picsState = Load.ERROR; return }
+            if (id == null) { picsErr = if (malState == Load.ERROR) malErr else notFound; picsState = Load.ERROR; return }
             pics = AnimeExtras.pictures(id, force); picsState = Load.OK
         } catch (e: CancellationException) { picsState = Load.IDLE; throw e }
         catch (e: Exception) { picsErr = msg(e); picsState = Load.ERROR }
@@ -274,10 +276,11 @@ fun DetailTabBar(selected: DetailTab, onSelect: (DetailTab) -> Unit, modifier: M
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun MalRow(x: DetailExtras, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+private fun MalRow(x: DetailExtras, busy: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val label = when {
+        busy -> "MAL: memuat..."                                      // tab ini sedang (memuat ulang) data
         x.mal != null -> "MAL: ${x.mal?.title.orEmpty()}"
-        x.malState == Load.LOADING || x.malState == Load.IDLE -> "MAL: mencari…"
+        x.malState == Load.LOADING || x.malState == Load.IDLE -> "MAL: memuat..."
         x.malState == Load.ERROR -> "MAL: gagal dimuat"
         else -> "MAL: tidak ditemukan"
     }
@@ -304,6 +307,9 @@ private fun Portrait(url: String, modifier: Modifier = Modifier) {
 private val CardShape = RoundedCornerShape(14.dp)
 private fun Modifier.card() = this.fillMaxWidth().clip(CardShape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), CardShape)
 
+/** Galat teknis diberi awalan supaya jelas; pesan "tidak ditemukan" apa adanya. */
+private fun errText(e: String) = if (e.startsWith("HTTP") || e.startsWith("Network") || e.startsWith("Parse") || e.startsWith("Galat")) "Gagal memuat — $e" else e
+
 @Composable
 private fun StatusBox(text: String, retry: Boolean, onRefresh: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -324,10 +330,10 @@ private fun LazyListScope.skeleton(prefix: String, count: Int, h: Dp, side: Dp) 
 // ---------------------------------------------------------------------------------------------------------------------
 
 fun LazyListScope.castItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
-    item(key = "x_mal") { MalRow(x, onRefresh, Modifier.padding(horizontal = side)) }
+    item(key = "x_mal") { MalRow(x, x.castState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.castState) {
         Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 84.dp, side)
-        Load.ERROR -> item(key = "x_err") { StatusBox(x.castErr, true, onRefresh) }
+        Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.castErr), true, onRefresh) }
         Load.OK -> {
             item(key = "x_ctl") { CastControls(x, Modifier.padding(horizontal = side)) }
             if (x.mode == CastMode.CHARS) {
@@ -428,10 +434,10 @@ private fun StaffCard(s: StaffMember, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 fun LazyListScope.soundtrackItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
-    item(key = "x_mal") { MalRow(x, onRefresh, Modifier.padding(horizontal = side)) }
+    item(key = "x_mal") { MalRow(x, x.themesState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.themesState) {
         Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 68.dp, side)
-        Load.ERROR -> item(key = "x_err") { StatusBox(x.themesErr, true, onRefresh) }
+        Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.themesErr), true, onRefresh) }
         Load.OK -> {
             if (x.themes.isEmpty()) item(key = "x_none") { StatusBox("Daftar lagu belum tersedia di MyAnimeList.", false, onRefresh) }
             for (kind in ThemeKind.entries) {
@@ -493,10 +499,10 @@ private fun ThemeCard(t: ThemeSong, modifier: Modifier = Modifier) {
 
 /** [onOpen] menerima judul entri yang diketuk; pemanggil membukanya lewat pencarian dalam aplikasi. */
 fun LazyListScope.seasonItems(x: DetailExtras, side: Dp, onOpen: (String) -> Unit, onRefresh: () -> Unit) {
-    item(key = "x_mal") { MalRow(x, onRefresh, Modifier.padding(horizontal = side)) }
+    item(key = "x_mal") { MalRow(x, x.relState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.relState) {
         Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 64.dp, side)
-        Load.ERROR -> item(key = "x_err") { StatusBox(x.relErr, true, onRefresh) }
+        Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.relErr), true, onRefresh) }
         Load.OK -> {
             if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di MyAnimeList.", false, onRefresh) }
             items(x.relations, key = { "x_r${it.malId}" }) { r -> RelationCard(r, Modifier.padding(horizontal = side)) { onOpen(r.title) } }
@@ -529,13 +535,13 @@ private fun RelationCard(r: RelatedAnime, modifier: Modifier = Modifier, onClick
 fun LazyListScope.coverItems(x: DetailExtras, fallback: String, side: Dp, onRefresh: () -> Unit) {
     item(key = "x_mal") {
         Column {
-            MalRow(x, onRefresh, Modifier.padding(horizontal = side))
+            MalRow(x, x.picsState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side))
             x.viewing?.let { CoverViewer(it) { x.viewing = null } }
         }
     }
     when (x.picsState) {
         Load.IDLE, Load.LOADING -> skeleton("x_sk", 2, 200.dp, side)
-        Load.ERROR -> item(key = "x_err") { StatusBox(x.picsErr, true, onRefresh) }
+        Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.picsErr), true, onRefresh) }
         Load.OK -> {
             val list = x.pics.ifEmpty { listOfNotNull(fallback.takeIf { it.isNotEmpty() }) }
             if (list.isEmpty()) item(key = "x_none") { StatusBox("Belum ada gambar di MyAnimeList.", false, onRefresh) }

@@ -48,12 +48,14 @@ object AnimeExtras {
             if (now - at < MISS_MS) return null
         }
         var found: MalMatch? = null
-        for (t in listOf(a.title, a.alt).filter { it.isNotBlank() }.distinct()) {
-            val q = AnimeExtrasLogic.cleanQuery(t)
-            if (q.isEmpty()) continue
-            val res = AnimeApi.raw("/anime?q=${URLEncoder.encode(q, "UTF-8")}&limit=5&sfw=true", JIKAN_TTL_MIN, force)["data"] as? JsonArray ?: continue
-            found = AnimeExtrasLogic.pickMal(t, res)
-            if (found != null) break
+        var tried = 0
+        search@ for (t in listOf(a.title, a.alt).filter { it.isNotBlank() }.distinct()) {
+            for (q in AnimeExtrasLogic.queryVariants(t)) {
+                if (tried++ >= 6) break@search                       // batasi permintaan pencarian per anime (hemat kuota Jikan)
+                val res = AnimeApi.raw("/anime?q=${URLEncoder.encode(q, "UTF-8")}&limit=10&sfw=true", JIKAN_TTL_MIN, force)["data"] as? JsonArray ?: continue
+                found = AnimeExtrasLogic.pickMal(t, res)
+                if (found != null) break@search
+            }
         }
         sp?.edit()?.putString(key, "${found?.malId ?: 0}|$now|${found?.title.orEmpty().replace('|', ' ')}")?.apply()
         return found
