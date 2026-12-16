@@ -315,4 +315,26 @@ class AnimeExtrasLogicTest {
         assertEquals("紅蓮の弓矢", AnimeExtrasLogic.songNative("Guren no Yumiya (紅蓮の弓矢)"))
         assertNull(AnimeExtrasLogic.songNative("Judul (TV Size)"))
     }
+
+    // ------------------------------------------------------------ buka Info langsung dari kartu SEASON
+    @Test fun relasi_idMalDanJudulInggrisDibawa() {
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":{"Media":{"relations":{"edges":[
+          {"relationType":"SEQUEL","node":{"id":1,"idMal":777,"type":"ANIME","title":{"romaji":"Shingeki no Kyojin 2","english":"Attack on Titan Season 2"}}},
+          {"relationType":"SIDE_STORY","node":{"id":2,"idMal":null,"type":"ANIME","title":{"romaji":"Same","english":"same"}}}]}}}}"""))
+        assertEquals(777, r[0].malId); assertEquals("Attack on Titan Season 2", r[0].alt)
+        assertEquals(0, r[1].malId); assertEquals("", r[1].alt)                    // judul Inggris sama dgn romaji → kosong
+    }
+
+    @Test fun cocokJudul_persisDanCourSamaDenganSeason() {
+        val wants = listOf("Chitose-kun wa Ramune Bin no Naka 2nd Season")
+        val c = listOf(listOf("Chitose-kun wa Ramune Bin no Naka"), listOf("Chitose-kun wa Ramune Bin no Naka Cour 2 Sub Indo"))
+        assertEquals(1, AnimeExtrasLogic.bestTitleMatch(wants, c))
+    }
+
+    @Test fun cocokJudul_musimBerbedaTidakDipilih_dan_kosongBilaTakYakin() {
+        val wants = listOf("Shingeki no Kyojin Season 2")
+        assertNull(AnimeExtrasLogic.bestTitleMatch(wants, listOf(listOf("Shingeki no Kyojin"), listOf("Shingeki no Kyojin Season 3"))))
+        assertNull(AnimeExtrasLogic.bestTitleMatch(emptyList(), listOf(listOf("Apa saja"))))
+        assertNull(AnimeExtrasLogic.bestTitleMatch(listOf("Judul A"), listOf(listOf("Sesuatu Lain Sama Sekali"))))
+    }
 }

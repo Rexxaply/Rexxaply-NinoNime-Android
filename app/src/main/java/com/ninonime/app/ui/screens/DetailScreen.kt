@@ -99,6 +99,8 @@ import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.AnimeExtras
+import com.ninonime.app.data.RelatedAnime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
 import com.ninonime.app.data.EpInfo
@@ -272,12 +274,16 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     onDispose { lifeOwner.lifecycle.removeObserver(ob) }
                 }
                 val onEpisodes = !tabsOn || tab == DetailTab.EPISODE
-                // ketuk relasi musim → pencarian dalam aplikasi dengan judul itu (filter dibersihkan supaya hasilnya tidak tersaring)
-                val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
-                val goSearch = { title: String ->
-                    val c = cur.category
-                    SearchStore.section = c; SearchStore.query[c] = title; SearchStore.type[c] = ""; SearchStore.status[c] = ""; SearchStore.genres[c] = emptyList()
-                    openTab("cari")
+                // ketuk kartu relasi → langsung buka Info anime itu (dicari diam-diam di sumber yang sama; spinner di kartu selama mencari)
+                var openingId by remember(id) { mutableIntStateOf(0) }
+                val goOpen = { r: RelatedAnime ->
+                    openingId = r.id
+                    tabScope.launch {
+                        val target = try { AnimeExtras.resolveRelated(cur, r) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                        openingId = 0
+                        if (target != null) open(target, "rel") else com.ninonime.app.ui.common.NnToast.show("Anime ini belum tersedia di aplikasi.")
+                    }
+                    Unit
                 }
                 LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
@@ -340,7 +346,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     }
                     if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }
                     if (tabsOn && tab == DetailTab.OST) soundtrackItems(extras, cur.cover, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.OST) } }
-                    if (tabsOn && tab == DetailTab.SEASON) seasonItems(extras, SIDE, goSearch) { tabScope.launch { extras.refresh(cur, DetailTab.SEASON) } }
+                    if (tabsOn && tab == DetailTab.SEASON) seasonItems(extras, openingId, SIDE, goOpen) { tabScope.launch { extras.refresh(cur, DetailTab.SEASON) } }
                     if (tabsOn && tab == DetailTab.COVER) coverItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.COVER) } }
                     when {
                         single || !onEpisodes -> Unit

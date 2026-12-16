@@ -32,6 +32,8 @@ data class ThemeSong(val kind: ThemeKind, val no: Int, val title: String, val ar
 data class RelatedAnime(
     val relation: String, val id: Int, val title: String,
     val banner: String = "", val cover: String = "", val format: String = "", val year: Int? = null, val eps: Int? = null,
+    /** id MyAnimeList (0 = tidak ada) dan judul Inggris (kosong bila sama/tak ada): dipakai membuka info anime langsung di aplikasi. */
+    val malId: Int = 0, val alt: String = "",
 ) {
     /** Baris metadata kecil: `TV · 2020 · 12 eps` (bagian yang kosong dilewati). */
     val meta: String get() = listOfNotNull(format.takeIf { it.isNotEmpty() }, year?.toString(), eps?.takeIf { it > 0 }?.let { "$it eps" }).joinToString(" · ")
@@ -130,6 +132,25 @@ object AnimeExtrasLogic {
         return best?.takeIf { it.second >= 0.8 }?.first?.let(::parseMatch)
     }
 
+    /**
+     * Cari kandidat (hasil pencarian sumber, tiap kandidat = daftar judulnya) yang benar-benar anime yang sama dengan [wants]: kunci judul
+     * persis (setelah embel-embel situs dibuang & "Cour N" = "Season N"), atau kemiripan kata ≥ 0,8 dengan penanda musim yang sama.
+     * Mengembalikan indeks kandidat; null bila tidak yakin (lebih baik gagal daripada membuka musim yang salah).
+     */
+    fun bestTitleMatch(wants: List<String>, candidates: List<List<String>>): Int? {
+        val ws = wants.map { canon(cleanQuery(it)) }.filter { it.isNotEmpty() }
+        val wk = ws.map { TitleNorm.key(it) }.filter { it.isNotEmpty() }.toSet()
+        if (wk.isEmpty()) return null
+        fun names(c: List<String>) = c.map { canon(cleanQuery(it)) }.filter { it.isNotEmpty() }
+        candidates.indexOfFirst { c -> names(c).any { TitleNorm.key(it) in wk } }.takeIf { it >= 0 }?.let { return it }
+        var best = -1; var bestScore = 0.0
+        candidates.forEachIndexed { i, c ->
+            val sc = names(c).maxOfOrNull { n -> ws.filter { w -> seasonTag(TitleNorm.key(n)) == seasonTag(TitleNorm.key(w)) }.maxOfOrNull { w -> jaccard(n, w) } ?: 0.0 } ?: 0.0
+            if (sc > bestScore) { bestScore = sc; best = i }
+        }
+        return if (best >= 0 && bestScore >= 0.8) best else null
+    }
+
     // ---------------------------------------------------------------- karakter
     private fun person(id: Int?, name: JsonObject?, image: JsonObject?): CastPerson? =
         id?.let { CastPerson(it, name?.s("full")?.trim().orEmpty().ifEmpty { name?.s("native").orEmpty() }, image?.s("large")?.takeIf { u -> u.startsWith("https://") && !u.contains("default.jpg") }.orEmpty()) }
@@ -220,6 +241,7 @@ object AnimeExtrasLogic {
             rt to RelatedAnime(
                 relationLabel(rt), id, titleOf(n), https(n.s("bannerImage")), https(ci?.s("extraLarge")).ifEmpty { https(ci?.s("large")) },
                 formatLabel(n.s("format").orEmpty()), n.i("seasonYear"), n.i("episodes"),
+                n.i("idMal") ?: 0, n.o("title")?.s("english")?.takeIf { it.isNotBlank() && !it.equals(titleOf(n), true) }.orEmpty(),
             )
         }.distinctBy { it.second.id }.sortedBy { relationRank(it.first) }.map { it.second }
     }

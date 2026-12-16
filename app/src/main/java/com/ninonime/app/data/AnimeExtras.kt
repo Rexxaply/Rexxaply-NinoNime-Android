@@ -3,6 +3,7 @@ package com.ninonime.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.SourceRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -101,7 +102,7 @@ object AnimeExtras {
             "characters(sort:[ROLE,RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}} voiceActors{id name{full} languageV2 image{large}}}} " +
             "staff(sort:[RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}}}}}}"
     private const val Q_RELATIONS =
-        "query(\$id:Int){Media(id:\$id,type:ANIME){relations{edges{relationType(version:2) node{id type format seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
+        "query(\$id:Int){Media(id:\$id,type:ANIME){relations{edges{relationType(version:2) node{id idMal type format seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
     private const val Q_COVERS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){coverImage{extraLarge large} bannerImage}}"
 
@@ -154,6 +155,31 @@ object AnimeExtras {
     /** Sampul + banner AniList, ditambah poster lokal [local] bila beda. */
     suspend fun covers(anilistId: Int, local: String, force: Boolean = false): List<CoverImage> =
         AnimeExtrasLogic.parseCovers(gql(Q_COVERS, vars(anilistId), force), local)
+
+    /**
+     * Anime di dalam aplikasi untuk satu kartu SEASON, supaya bisa langsung dibuka ke Info (tanpa lewat pencarian):
+     * - judul dari sumber lain (Samehadaku/Kuronime/Donghua): cari di sumber YANG SAMA dengan judul sekarang lalu pilih yang judulnya benar-benar sama
+     *   ([AnimeExtrasLogic.bestTitleMatch]) → episodenya ikut bisa ditonton;
+     * - bila item sekarang dari katalog MyAnimeList dan AniList punya `idMal` → item katalog MAL;
+     * - selain itu null (kartu memberi tahu "belum tersedia").
+     */
+    suspend fun resolveRelated(cur: Anime, r: RelatedAnime): Anime? {
+        if (cur.sourceId != SRC_JIKAN) {
+            val wants = listOf(r.title, r.alt).filter { it.isNotBlank() }
+            val queries = (AnimeExtrasLogic.queryVariants(r.title) + AnimeExtrasLogic.queryVariants(r.alt)).distinct().take(4)
+            for (q in queries) {
+                val page = try { SourceRegistry.searchIn(cur.category, q, "", 1) }
+                catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null } ?: continue
+                val i = AnimeExtrasLogic.bestTitleMatch(wants, page.items.map { listOf(it.title, it.alt) })
+                if (i != null) return page.items[i]
+            }
+        }
+        if (cur.sourceId == SRC_JIKAN && r.malId > 0) return Anime(
+            id = r.malId, title = r.title, alt = r.alt, cover = r.cover, eps = r.eps, year = r.year, type = r.format,
+            category = ContentCategory.ANIME, sourceId = SRC_JIKAN,
+        )
+        return null
+    }
 
     // ------------------------------------------------------------------------------------------------------ AnimeThemes + MyAnimeList
     /**

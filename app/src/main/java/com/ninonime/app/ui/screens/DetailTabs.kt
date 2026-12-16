@@ -21,13 +21,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ninonime.app.data.RelatedAnime
 import kotlin.math.roundToInt
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.Brush
 import com.ninonime.app.data.ThemeMeta
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -457,10 +458,34 @@ private fun epsLabel(raw: String): String {
 private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 
 /**
+ * Bilah progres tipis (4dp, ujung bulat, tanpa thumb) yang tetap bisa diketuk / digeser untuk seek. Area sentuh 24dp supaya mudah dijangkau jari.
+ * [onSeek] dipanggil terus saat jari bergerak (0..1); [onDone] saat jari diangkat / diketuk.
+ */
+@Composable
+private fun ThemeProgress(frac: Float, enabled: Boolean, onSeek: (Float) -> Unit, onDone: () -> Unit) {
+    var w by remember { mutableIntStateOf(1) }
+    Box(
+        Modifier.fillMaxWidth().height(24.dp).onSizeChanged { w = it.width.coerceAtLeast(1) }
+            .pointerInput(enabled) { if (enabled) detectTapGestures { o -> onSeek((o.x / w).coerceIn(0f, 1f)); onDone() } }
+            .pointerInput(enabled) {
+                if (enabled) detectHorizontalDragGestures(
+                    onDragStart = { o -> onSeek((o.x / w).coerceIn(0f, 1f)) }, onDragEnd = onDone, onDragCancel = onDone,
+                ) { change, _ -> change.consume(); onSeek((change.position.x / w).coerceIn(0f, 1f)) }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) {
+            Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(if (enabled) Nn.Red else Nn.Red.copy(alpha = 0.4f)))
+        }
+    }
+}
+
+/**
  * Kartu lagu: cover album 56dp (iTunes, cadangan poster anime) · badge OP1/ED1 + keterangan episode · judul (merah saat aktif) · artis · tombol
  * Play/Pause 40dp. Saat lagu aktif (diputar/dijeda) muncul seekbar merah yang bisa digeser dengan waktu `mm:ss / mm:ss`.
  * Audio: AnimeThemes bila ada, selain itu / bila gagal → cuplikan 30 dtk resmi iTunes (dicari saat Play).
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
@@ -513,6 +538,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                 )
                 if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (active) EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp)
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(if (active) Nn.Red else Nn.S2)
                     .clickable { ThemeAudio.toggle(ctx, songKey, t.audio) { meta?.preview?.takeIf { it.isNotEmpty() } ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() } } },
@@ -527,15 +553,10 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
         }
         if (active) {
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Slider(
-                    value = if (drag >= 0f) drag else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { drag = it; pos = (it * dur).toLong() },
-                    onValueChangeFinished = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
-                    enabled = dur > 0,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Nn.Red, activeTrackColor = Nn.Red, inactiveTrackColor = Nn.S2,
-                        disabledThumbColor = Nn.Red.copy(alpha = 0.4f), disabledActiveTrackColor = Nn.Red.copy(alpha = 0.4f), disabledInactiveTrackColor = Nn.S2,
-                    ),
+                ThemeProgress(
+                    frac = if (drag >= 0f) drag else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f, enabled = dur > 0,
+                    onSeek = { drag = it; pos = (it * dur).toLong() },
+                    onDone = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (ThemeAudio.preview) "Cuplikan 30 dtk" else "", fontSize = 11.sp, color = Nn.Mu)
@@ -550,22 +571,22 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
 // Tab SEASON (relasi / urutan musim)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** [onOpen] menerima judul entri yang diketuk; pemanggil membukanya lewat pencarian dalam aplikasi. */
-fun LazyListScope.seasonItems(x: DetailExtras, side: Dp, onOpen: (String) -> Unit, onRefresh: () -> Unit) {
+/** [onOpen] menerima entri yang diketuk; pemanggil langsung membuka Info anime itu. [busyId] = id AniList yang sedang dibuka (spinner, ketukan diabaikan). */
+fun LazyListScope.seasonItems(x: DetailExtras, busyId: Int, side: Dp, onOpen: (RelatedAnime) -> Unit, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.relState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.relState) {
         Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 128.dp, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.relErr), true, onRefresh) }
         Load.OK -> {
             if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di AniList.", false, onRefresh) }
-            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, Modifier.padding(horizontal = side)) { onOpen(r.title) } }
+            items(x.relations, key = { "x_r${it.id}" }) { r -> RelationCard(r, r.id == busyId, Modifier.padding(horizontal = side)) { if (busyId == 0) onOpen(r) } }
         }
     }
 }
 
 /** Kartu banner lebar 128dp: banner (cadangan sampul) + scrim gelap kiri & bawah, badge relasi, judul maks 2 baris, `format · tahun · N eps`. */
 @Composable
-private fun RelationCard(r: RelatedAnime, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun RelationCard(r: RelatedAnime, busy: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ctx = LocalContext.current
     // Prequel / Sequel / Parent story = alur utama (badge merah); relasi lain (Side story, Spin-off, …) abu gelap transparan
     val main = r.relation.lowercase() in setOf("prequel", "sequel", "parent story")
@@ -588,6 +609,7 @@ private fun RelationCard(r: RelatedAnime, modifier: Modifier = Modifier, onClick
             Text(r.title.ifEmpty { "(tanpa judul)" }, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
             r.meta.takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(22.dp), color = Nn.Red, strokeWidth = 2.dp)
     }
 }
 

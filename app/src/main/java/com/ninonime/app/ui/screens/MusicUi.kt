@@ -125,14 +125,17 @@ private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp,
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun EqualizerBars(active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier) {
+internal fun EqualizerBars(
+    active: Boolean, tap: com.ninonime.app.data.SpectrumTap?, modifier: Modifier = Modifier,
+    width: androidx.compose.ui.unit.Dp = 54.dp, height: androidx.compose.ui.unit.Dp = 38.dp,
+) {
     var frame by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { frame = it } }
     val n = 9
     val disp = remember { FloatArray(n) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
     val tint by androidx.compose.animation.animateColorAsState(if (active) Color(0xFFC3C8D2) else Color(0xFF6B7280), androidx.compose.animation.core.tween(400), label = "eqTint")
-    androidx.compose.foundation.Canvas(modifier.width(54.dp).height(38.dp)) {
+    androidx.compose.foundation.Canvas(modifier.width(width).height(height)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
         val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
         val nb = com.ninonime.app.data.SpectrumTap.BANDS

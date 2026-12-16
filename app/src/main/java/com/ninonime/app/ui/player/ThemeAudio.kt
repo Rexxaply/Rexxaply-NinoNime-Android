@@ -9,7 +9,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.ninonime.app.data.SpectrumTap
 import com.ninonime.app.ui.common.NnToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +28,7 @@ import kotlinx.coroutines.launch
  * Sumber audio per lagu berurutan: (1) audio AnimeThemes bila ada, (2) cuplikan 30 dtk resmi dari iTunes (dicari malas saat Play).
  * Bila sumber pertama gagal diputar, otomatis lanjut ke sumber berikutnya. Semua dipanggil dari thread utama.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object ThemeAudio {
     /** Kunci lagu yang sedang dimuat/diputar/dijeda; null = tidak ada. */
     var key by mutableStateOf<String?>(null); private set
@@ -31,6 +37,9 @@ object ThemeAudio {
     var loading by mutableStateOf(false); private set
     /** true = yang diputar cuplikan 30 dtk, bukan lagu penuh. */
     var preview by mutableStateOf(false); private set
+
+    /** Penyadap spektrum lagu yang sedang diputar (untuk equalizer di kartu); null bila tidak ada pemutar. */
+    var tap by mutableStateOf<SpectrumTap?>(null); private set
 
     private var appCtx: Context? = null
     private var player: ExoPlayer? = null
@@ -81,9 +90,19 @@ object ThemeAudio {
 
     private fun start(u: String, isPreview: Boolean) {
         val ctx = appCtx ?: return
-        val exo = player ?: ExoPlayer.Builder(ctx)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
-            .setHandleAudioBecomingNoisy(true).build().also { it.addListener(listener); player = it }
+        val exo = player ?: run {
+            val t = SpectrumTap()
+            // jalur audio disadap (TeeAudioProcessor) supaya FFT-nya bisa menggerakkan equalizer, sama seperti Musik Profil
+            val factory = object : DefaultRenderersFactory(ctx) {
+                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(TeeAudioProcessor(t.sink))).build()
+            }
+            ExoPlayer.Builder(ctx, factory)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                .setHandleAudioBecomingNoisy(true).build().also { it.addListener(listener); player = it; tap = t }
+        }
         preview = isPreview; loading = true
         exo.setMediaItem(MediaItem.fromUri(u)); exo.prepare(); exo.playWhenReady = true
     }
@@ -98,6 +117,6 @@ object ThemeAudio {
     fun stop() {
         job?.cancel(); job = null; queue.clear(); lazy = null
         player?.let { it.removeListener(listener); it.release() }
-        player = null; key = null; playing = false; loading = false; preview = false
+        player = null; tap = null; key = null; playing = false; loading = false; preview = false
     }
 }
