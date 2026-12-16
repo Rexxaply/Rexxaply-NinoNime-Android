@@ -11,7 +11,7 @@ name: Build APK
 on:
   push:
     branches: [dev, main]
-    paths-ignore: ["**.md", "docs/**", "admin/**"]
+    paths-ignore: ["**.md", "docs/**", "admin/**", "site/**"]
   workflow_dispatch:
 permissions: {}
 concurrency:
