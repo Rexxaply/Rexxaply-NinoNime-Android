@@ -57,6 +57,7 @@ fun GoogleLinkCard() {
     val tick = Account.googleTick
     // dimuat saat dibuka dan tiap tautan berubah (googleTick naik saat tautan balik dari Custom Tab selesai diproses)
     LaunchedEffect(tick) {
+        msg = null            // pesan "Selesaikan di browser…" tidak boleh tertinggal setelah tautan selesai
         failed = false
         try { ids = Account.identities() }
         catch (e: CancellationException) { throw e }
