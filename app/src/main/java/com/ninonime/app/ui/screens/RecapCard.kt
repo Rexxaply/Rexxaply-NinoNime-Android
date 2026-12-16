@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -79,6 +80,7 @@ private fun watch(min: Int) = if (min >= 60) "${min / 60}j ${min % 60}m" else "$
 internal fun RecapCard(r: Exp.Recap) =
     androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RecapSerif)) { RecapCardBody(r) }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RecapCardBody(r: Exp.Recap) {
     val shape = RoundedCornerShape(30.dp)
@@ -116,9 +118,9 @@ private fun RecapCardBody(r: Exp.Recap) {
         } else Text("Belum ada tontonan di periode ini. Tonton anime untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
         if (r.genres.isNotEmpty()) {
             Text("Genre favorit", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // lebar dibagi menurut panjang nama: nama pendek tidak memakan jatah, nama panjang tetap utuh sebisanya (selebihnya elipsis)
-                r.genres.take(3).forEachIndexed { i, g -> GenreChip(g.first, g.second, listOf(Nn.RedT, Nn.Gold, Color(0xFFF2F4F8))[i], Modifier.weight((g.first.length + 4).toFloat(), fill = false)) }
+            // chip ramping selebar isinya; bila tidak muat satu baris, chip turun ke baris berikutnya (nama genre tidak pernah dipotong)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                r.genres.take(3).forEachIndexed { i, g -> GenreChip(g.first, g.second, listOf(Nn.RedT, Nn.Gold, Color(0xFFF2F4F8))[i]) }
             }
         }
         StatsBar(r)
@@ -246,10 +248,10 @@ private fun TopGrid(top: List<Exp.TopAnime>) {
 @Composable
 private fun GenreChip(name: String, n: Int, c: Color, modifier: Modifier = Modifier) =
     Row(
-        modifier.clip(CircleShape).background(c.copy(alpha = .16f)).border(1.dp, c.copy(alpha = .5f), CircleShape).padding(horizontal = 10.dp, vertical = 7.dp),
+        modifier.clip(CircleShape).background(c.copy(alpha = .16f)).border(1.dp, c.copy(alpha = .5f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(name, Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, softWrap = false)
         Text("$n", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = c, maxLines = 1, softWrap = false)
     }
 

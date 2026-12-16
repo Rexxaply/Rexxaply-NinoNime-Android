@@ -69,6 +69,8 @@ import com.ninonime.app.data.Comment
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
+import com.ninonime.app.data.NotifLogic
+import com.ninonime.app.data.NotifTap
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.SavedState
 import com.ninonime.app.data.Social
@@ -451,22 +453,34 @@ private fun NotifSheet(onClose: () -> Unit) {
                         val shape = RoundedCornerShape(16.dp)
                         Row(
                             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
-                                .clickable(enabled = n.animeId != null || n.kind == "chat") {
-                                    when {
+                                .clickable {
+                                    // semua notifikasi yang diketuk ditandai terbaca (di server & di daftar); lalu aksi sesuai jenisnya
+                                    if (!n.read) { scope.launch { runCatching { Social.markAllRead() } }; list = list?.map { if (it.id == n.id) it.copy(read = true) else it } }
+                                    when (NotifLogic.tap(n)) {
                                         // sebutan/balasan di chat publik → buka chat tepat di pesan itu
-                                        n.kind == "chat" -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
-                                        n.animeId != null -> { onClose(); open(Anime(id = n.animeId, title = n.title, cover = n.cover), "rel") }
+                                        NotifTap.CHAT -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
+                                        NotifTap.ANIME -> { onClose(); open(Anime(id = n.animeId ?: 0, title = n.title, cover = n.cover), "rel") }
+                                        // konten Ninokuu (manga/chapter) tidak ada di NinoNime: jangan buka Info anime, cukup beri tahu
+                                        NotifTap.NINOKUU -> com.ninonime.app.ui.common.NnToast.show(NotifLogic.ninokuuHint(n, com.ninonime.app.data.komik.KomikConfig.open))
+                                        NotifTap.NONE -> Unit
                                     }
                                 }.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (n.kind == "chat" || n.kind == "topup") Box(
+                            if (n.kind == "chat" || n.kind == "topup" || (n.fromNinokuu && n.cover.isEmpty())) Box(
                                 Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.Gold.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
+                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else if (n.fromNinokuu) "book" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
                             else CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (n.fromNinokuu) Text(
+                                        "Ninokuu", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1, softWrap = false,
+                                        modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                    Text(n.title, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = if (n.read) FontWeight.Medium else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (!n.read) Box(Modifier.size(7.dp).clip(CircleShape).background(Nn.Red))
+                                }
                                 Text(n.body, fontSize = 12.sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(ago(n.at), fontSize = 11.sp, color = Nn.Mu.copy(alpha = 0.8f))
                             }
