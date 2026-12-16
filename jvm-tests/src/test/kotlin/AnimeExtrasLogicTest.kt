@@ -229,4 +229,90 @@ class AnimeExtrasLogicTest {
         assertEquals("Too Many Requests.", AnimeExtrasLogic.graphqlError(obj("""{"errors":[{"message":"Too Many Requests.","status":429}],"data":null}""")))
         assertNull(AnimeExtrasLogic.graphqlError(obj("""{"data":{"Media":null}}""")))
     }
+
+    // ------------------------------------------------------------ relasi: banner, sampul, metadata
+    @Test fun relasi_bannerCoverFormatTahunEpisode() {
+        val r = AnimeExtrasLogic.parseRelations(obj("""{"data":{"Media":{"relations":{"edges":[
+          {"relationType":"SEQUEL","node":{"id":1,"type":"ANIME","format":"TV","seasonYear":2020,"episodes":12,"bannerImage":"https://s4.anilist.co/b.jpg",
+            "coverImage":{"extraLarge":"https://s4.anilist.co/xl.jpg","large":"https://s4.anilist.co/l.jpg"},"title":{"romaji":"A"}}},
+          {"relationType":"SIDE_STORY","node":{"id":2,"type":"ANIME","format":"MOVIE","seasonYear":null,"episodes":1,"bannerImage":null,
+            "coverImage":{"extraLarge":null,"large":"https://s4.anilist.co/l2.jpg"},"title":{"romaji":"B"}}},
+          {"relationType":"SPIN_OFF","node":{"id":3,"type":"ANIME","format":"TV_SHORT","episodes":null,"bannerImage":"http://x/b.jpg","coverImage":null,"title":{"romaji":"C"}}}
+        ]}}}}"""))
+        assertEquals("https://s4.anilist.co/b.jpg", r[0].banner); assertEquals("https://s4.anilist.co/xl.jpg", r[0].cover)
+        assertEquals("TV · 2020 · 12 eps", r[0].meta)
+        assertEquals("", r[1].banner); assertEquals("https://s4.anilist.co/l2.jpg", r[1].cover)          // banner null → kosong, cover jatuh ke 'large'
+        assertEquals("Movie · 1 eps", r[1].meta)
+        assertEquals("", r[2].banner); assertEquals("", r[2].cover); assertEquals("TV Short", r[2].meta)   // http ditolak, null aman
+    }
+
+    // ------------------------------------------------------------ daftar lagu dari halaman MyAnimeList
+    private val malHtml = """
+      <h2>Theme Songs</h2><div id="songs" class="theme-songs pl8" style="display:none;">
+      <span class="theme-songs-op">Opening</span><div class="di-b"><script>var x = 1;</script>
+      <table border="0" width="100%"><tr>
+        <td width="8%"><div class="oped-preview-button" onClick="playPreview('1','x')"></div><audio id="preview_1"><source src="" type="audio/mp3"></audio></td>
+        <td width="84%" style="vertical-align: middle;">1:&nbsp;<a href="javascript:openMusicLinkPopup('1', 'Guren no Yumiya', 'Linked\x20Horizon', 'x');">&quot;Guren no Yumiya (&#32005;&#34030;&#12398;&#24339;&#30690;)&quot;</a>&nbsp;by Linked Horizon&nbsp;(eps 1-13)<input type="hidden" id="spotify_url_1" value="https://open.spotify.com/track/x"/>
+        </td><td width="8%"></td></tr>
+        <tr><td width="8%"></td>
+        <td width="84%" style="vertical-align: middle;">2:&nbsp;<a href="#">&quot;Jiyuu no Tsubasa&quot;</a>&nbsp;by Linked Horizon&nbsp;(eps 14-25)</td></tr></table></div>
+      <span class="theme-songs-ed">Ending</span><div class="di-b">
+      <table border="0" width="100%"><tr><td width="8%"></td>
+        <td width="84%">1:&nbsp;<a href="#">&quot;Utsukushiki Zankoku na Sekai&quot;</a>&nbsp;by Yoko Hikasa</td></tr></table></div>
+      <h2>Reviews</h2><table><tr><td width="84%">bukan lagu</td></tr></table>"""
+
+    @Test fun malThemes_opDanEd_judulArtisEpisode() {
+        val l = AnimeExtrasLogic.parseMalThemes(malHtml)
+        assertEquals(listOf("OP1", "OP2", "ED1"), l.map { "${it.kind}${it.no}" })
+        assertEquals("Guren no Yumiya (紅蓮の弓矢)", l[0].title); assertEquals("Linked Horizon", l[0].artist); assertEquals("eps 1-13", l[0].eps)
+        assertEquals("Jiyuu no Tsubasa", l[1].title)
+        assertEquals("Yoko Hikasa", l[2].artist); assertEquals("", l[2].eps); assertEquals("", l[2].audio)
+    }
+
+    @Test fun malThemes_tanpaBagianLagu_atauRusak_kosongTanpaCrash() {
+        assertTrue(AnimeExtrasLogic.parseMalThemes("").isEmpty())
+        assertTrue(AnimeExtrasLogic.parseMalThemes("<html><body>tidak ada lagu</body></html>").isEmpty())
+        assertTrue(AnimeExtrasLogic.parseMalThemes("""<span class="theme-songs-op">Opening</span><td width="84%">""").isEmpty())
+    }
+
+    @Test fun malThemes_hanyaOpening_atauHanyaEnding() {
+        val op = AnimeExtrasLogic.parseMalThemes("""<span class="theme-songs-op">Opening</span><table><tr><td width="84%">1: "A" by X</td></tr></table>""")
+        assertEquals(listOf(ThemeKind.OP), op.map { it.kind })
+        val ed = AnimeExtrasLogic.parseMalThemes("""<span class="theme-songs-ed">Ending</span><table><tr><td width="84%">#1: "B" by Y (eps 1)</td></tr></table>""")
+        assertEquals(listOf(ThemeKind.ED), ed.map { it.kind }); assertEquals("eps 1", ed[0].eps)
+    }
+
+    @Test fun barisTema_bentukAneh_tetapTampilSebagaiJudul() {
+        val t = AnimeExtrasLogic.parseThemeLine("Lagu tanpa format", ThemeKind.ED, 2)
+        assertEquals("Lagu tanpa format", t.title); assertEquals(3, t.no); assertEquals("", t.artist)
+    }
+
+    // ------------------------------------------------------------ iTunes: cover & cuplikan
+    private val itunes = obj("""{"resultCount":3,"results":[
+      {"trackName":"Guren No Yumiya (Cover)","artistName":"Penyanyi Lain","artworkUrl100":"https://is1.mzstatic.com/a/100x100bb.jpg","previewUrl":"https://audio-ssl.itunes.apple.com/x0.m4a"},
+      {"trackName":"Guren No Yumiya","artistName":"Linked Horizon","artworkUrl100":"https://is1.mzstatic.com/b/100x100bb.jpg","previewUrl":"https://audio-ssl.itunes.apple.com/x1.m4a"},
+      {"trackName":"Lain","artistName":"Linked Horizon","artworkUrl100":null,"previewUrl":null}]}""")
+
+    @Test fun itunes_judulDanArtisCocok_cover300() {
+        val m = AnimeExtrasLogic.parseItunes(itunes, "Guren no Yumiya (紅蓮の弓矢)", "Linked Horizon")
+        assertEquals("https://is1.mzstatic.com/b/300x300bb.jpg", m?.cover); assertEquals("https://audio-ssl.itunes.apple.com/x1.m4a", m?.preview)
+    }
+
+    @Test fun itunes_artisBeda_atauJudulBeda_null() {
+        assertNull(AnimeExtrasLogic.parseItunes(itunes, "Guren no Yumiya", "Artis Tidak Dikenal"))
+        assertNull(AnimeExtrasLogic.parseItunes(itunes, "Judul Lain Sekali", "Linked Horizon"))
+        assertNull(AnimeExtrasLogic.parseItunes(obj("{}"), "A", "B")); assertNull(AnimeExtrasLogic.parseItunes(itunes, "", ""))
+    }
+
+    @Test fun itunes_artisKosong_cukupJudul_hasilTanpaHttpsDitolak() {
+        assertEquals("https://audio-ssl.itunes.apple.com/x1.m4a", AnimeExtrasLogic.parseItunes(itunes, "Guren no Yumiya", "")?.preview)
+        val http = obj("""{"results":[{"trackName":"Satu","artistName":"A","artworkUrl100":"http://x/100x100bb.jpg","previewUrl":"http://x/p.m4a"}]}""")
+        assertNull(AnimeExtrasLogic.parseItunes(http, "Satu", "A"))
+    }
+
+    @Test fun songQuery_songNative() {
+        assertEquals("Guren no Yumiya", AnimeExtrasLogic.songQuery("\"Guren no Yumiya (紅蓮の弓矢)\""))
+        assertEquals("紅蓮の弓矢", AnimeExtrasLogic.songNative("Guren no Yumiya (紅蓮の弓矢)"))
+        assertNull(AnimeExtrasLogic.songNative("Judul (TV Size)"))
+    }
 }

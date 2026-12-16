@@ -28,8 +28,17 @@ enum class ThemeKind { OP, ED }
 /** Satu lagu pembuka/penutup. [audio] kosong bila AnimeThemes tidak punya berkasnya. */
 data class ThemeSong(val kind: ThemeKind, val no: Int, val title: String, val artist: String, val eps: String, val audio: String = "")
 
-/** Satu relasi anime (tab SEASON): [relation] = "Sequel", "Prequel", "Parent story", dst; [id] = id AniList. */
-data class RelatedAnime(val relation: String, val id: Int, val title: String)
+/** Satu relasi anime (tab SEASON): [relation] = "Sequel", "Prequel", "Parent story", dst; [id] = id AniList. [banner]/[cover] kosong bila tak ada. */
+data class RelatedAnime(
+    val relation: String, val id: Int, val title: String,
+    val banner: String = "", val cover: String = "", val format: String = "", val year: Int? = null, val eps: Int? = null,
+) {
+    /** Baris metadata kecil: `TV · 2020 · 12 eps` (bagian yang kosong dilewati). */
+    val meta: String get() = listOfNotNull(format.takeIf { it.isNotEmpty() }, year?.toString(), eps?.takeIf { it > 0 }?.let { "$it eps" }).joinToString(" · ")
+}
+
+/** Cover album kotak 300x300 dan cuplikan 30 detik dari iTunes Search API untuk satu lagu (salah satunya boleh kosong). */
+data class ThemeMeta(val cover: String, val preview: String)
 
 /** Gambar tab COVER; [wide] = banner (lebar), selain itu poster. */
 data class CoverImage(val url: String, val wide: Boolean)
@@ -206,8 +215,19 @@ object AnimeExtrasLogic {
             if (!n.s("type").equals("ANIME", true)) return@mapNotNull null
             val id = n.i("id") ?: return@mapNotNull null
             val rt = e.s("relationType").orEmpty()
-            rt to RelatedAnime(relationLabel(rt), id, titleOf(n))
+            val ci = n.o("coverImage")
+            fun https(u: String?) = u?.takeIf { it.startsWith("https://") }.orEmpty()
+            rt to RelatedAnime(
+                relationLabel(rt), id, titleOf(n), https(n.s("bannerImage")), https(ci?.s("extraLarge")).ifEmpty { https(ci?.s("large")) },
+                formatLabel(n.s("format").orEmpty()), n.i("seasonYear"), n.i("episodes"),
+            )
         }.distinctBy { it.second.id }.sortedBy { relationRank(it.first) }.map { it.second }
+    }
+
+    /** Format AniList (TV, TV_SHORT, MOVIE, OVA, ONA, SPECIAL, MUSIC) → label singkat. */
+    fun formatLabel(f: String): String = when (f.uppercase()) {
+        "" -> ""; "TV_SHORT" -> "TV Short"; "MOVIE" -> "Movie"; "SPECIAL" -> "Special"; "MUSIC" -> "Music"
+        else -> f.uppercase()
     }
 
     // ---------------------------------------------------------------- galeri sampul (COVER)
@@ -221,5 +241,74 @@ object AnimeExtrasLogic {
         add(m?.s("bannerImage"), true)
         add(local, false)
         return out
+    }
+
+    // ---------------------------------------------------------------- daftar lagu dari halaman MyAnimeList (cadangan bila AnimeThemes gagal)
+    private val THEME_NO = Regex("""^#?(\d+)\s*:\s*""")
+    private val THEME_EPS = Regex("""\s*\(\s*(eps?\b[^)]*)\)\s*$""", RegexOption.IGNORE_CASE)
+    private val THEME_BY = Regex("""^"(.+?)"\s+by\s+(.+)$""")
+    private val TD84 = Regex("""<td width="84%"[^>]*>(.*?)</td>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    private val TAG = Regex("""<[^>]+>""")
+    private val ENTITY = Regex("""&#(\d+);""")
+
+    private fun htmlText(h: String): String =
+        ENTITY.replace(TAG.replace(h, " ")) { m -> m.groupValues[1].toIntOrNull()?.let { runCatching { String(Character.toChars(it)) }.getOrNull() } ?: "" }
+            .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace(Regex("""\s+"""), " ").trim()
+
+    /** Satu baris tema MAL, mis. `1: "Judul (日本語)" by Artis (eps 1-12)`. Baris yang bentuknya lain tetap tampil sebagai judul. */
+    fun parseThemeLine(raw: String, kind: ThemeKind, index: Int): ThemeSong {
+        var s = raw.trim()
+        val no = THEME_NO.find(s)?.let { m -> s = s.substring(m.range.last + 1); m.groupValues[1].toIntOrNull() } ?: (index + 1)
+        val eps = THEME_EPS.find(s)?.let { m -> s = s.substring(0, m.range.first); m.groupValues[1].trim() }.orEmpty()
+        val by = THEME_BY.find(s.trim())
+        return if (by != null) ThemeSong(kind, no, by.groupValues[1].trim(), by.groupValues[2].trim(), eps)
+        else ThemeSong(kind, no, s.trim().trim('"'), "", eps)
+    }
+
+    /**
+     * Halaman `myanimelist.net/anime/{id}`: bagian "Theme Songs" ditandai `theme-songs-op` (Opening) dan `theme-songs-ed` (Ending); tiap lagu
+     * satu `<td width="84%">`. Null-safe: markup tak dikenal → daftar kosong (tidak melempar). Tanpa audio (MAL hanya memberi teks).
+     */
+    fun parseMalThemes(html: String): List<ThemeSong> {
+        val op = html.indexOf("theme-songs-op")
+        val ed = html.indexOf("theme-songs-ed")
+        fun section(from: Int, to: Int, kind: ThemeKind): List<ThemeSong> {
+            if (from < 0) return emptyList()
+            val end = if (to > from) to else html.indexOf("</table>", from).let { if (it < 0) minOf(html.length, from + 20_000) else it }
+            return TD84.findAll(html.substring(from, end)).map { htmlText(it.groupValues[1]) }.filter { it.isNotBlank() }
+                .mapIndexed { i, t -> parseThemeLine(t, kind, i) }.toList()
+        }
+        return section(op, ed, ThemeKind.OP) + section(ed, -1, ThemeKind.ED)
+    }
+
+    // ---------------------------------------------------------------- iTunes Search API (cover album + cuplikan)
+    private val PAREN = Regex("""\s*[(（\[].*?[)）\]]""")
+    private fun plain(s: String) = WORD.replace(s.lowercase(), "")
+
+    /** Judul untuk pencarian: tanpa tanda kutip & keterangan dalam kurung ("Judul (日本語)" → "Judul"). */
+    fun songQuery(title: String): String = PAREN.replace(title.trim().trim('"'), "").trim()
+
+    /** Judul dalam kurung bila berhuruf non-Latin (untuk pencarian toko Jepang), selain itu null. */
+    fun songNative(title: String): String? =
+        Regex("""[(（]([^)）]+)[)）]""").find(title)?.groupValues?.get(1)?.trim()?.takeIf { s -> s.any { it.code > 0x2E80 } }
+
+    /**
+     * Respons iTunes Search (`entity=song`) → cover 300x300 + cuplikan 30 dtk dari hasil yang JUDULNYA sama (dan artisnya mirip bila diketahui).
+     * Tidak yakin → null: cover lagu yang salah lebih buruk daripada poster anime.
+     */
+    fun parseItunes(root: JsonObject, title: String, artist: String): ThemeMeta? {
+        val want = plain(songQuery(title)).ifEmpty { return null }
+        val artistWords = words(artist).filter { it.length >= 3 }.toSet()
+        val hit = (root.a("results")?.objs() ?: return null).filter { d ->
+            val name = plain(songQuery(d.s("trackName").orEmpty()))
+            val nameOk = name.isNotEmpty() && (name == want || (minOf(name.length, want.length) >= 4 && (name.contains(want) || want.contains(name))))
+            val artistOk = artistWords.isEmpty() || words(d.s("artistName").orEmpty()).any { it in artistWords }
+            nameOk && artistOk
+        }.minByOrNull { if (PAREN.containsMatchIn(it.s("trackName").orEmpty())) 1 else 0 }       // judul polos lebih disukai daripada "(Cover)" / "(Live)"
+            ?: return null
+        val cover = hit.s("artworkUrl100")?.replace("100x100bb", "300x300bb")?.takeIf { it.startsWith("https://") }.orEmpty()
+        val preview = hit.s("previewUrl")?.takeIf { it.startsWith("https://") }.orEmpty()
+        return if (cover.isEmpty() && preview.isEmpty()) null else ThemeMeta(cover, preview)
     }
 }

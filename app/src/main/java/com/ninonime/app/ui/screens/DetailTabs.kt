@@ -21,6 +21,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ninonime.app.data.RelatedAnime
 import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.Brush
+import com.ninonime.app.data.ThemeMeta
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -420,23 +427,23 @@ private fun StaffCard(s: StaffMember, modifier: Modifier = Modifier) {
 // Tab SOUNDTRACK
 // ---------------------------------------------------------------------------------------------------------------------
 
-fun LazyListScope.soundtrackItems(x: DetailExtras, side: Dp, onRefresh: () -> Unit) {
+fun LazyListScope.soundtrackItems(x: DetailExtras, poster: String, side: Dp, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.themesState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.themesState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 68.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", 4, 80.dp, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.themesErr), true, onRefresh) }
         Load.OK -> {
-            if (x.themes.isEmpty()) item(key = "x_none") { StatusBox("Daftar lagu belum tersedia di AnimeThemes.", false, onRefresh) }
+            if (x.themes.isEmpty()) item(key = "x_none") { StatusBox("Daftar lagu belum tersedia.", false, onRefresh) }
             for (kind in ThemeKind.entries) {
                 val list = x.themes.filter { it.kind == kind }
                 if (list.isEmpty()) continue
                 item(key = "x_h${kind.name}") {
-                    Text(
-                        (if (kind == ThemeKind.OP) "Opening (OP) " else "Ending (ED) ") + "(${list.size})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Nn.Tx,
-                        modifier = Modifier.padding(horizontal = side).padding(top = 4.dp),
-                    )
+                    Row(Modifier.fillMaxWidth().padding(horizontal = side).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (kind == ThemeKind.OP) "OPENING" else "ENDING", fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = Nn.Tx)
+                        Text("${list.size} lagu", fontSize = 12.5.sp, color = Nn.Mu)
+                    }
                 }
-                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, Modifier.padding(horizontal = side)) }
+                items(list, key = { "x_t${it.kind.name}${it.no}" }) { t -> ThemeCard(t, poster, Modifier.padding(horizontal = side)) }
             }
         }
     }
@@ -444,37 +451,96 @@ fun LazyListScope.soundtrackItems(x: DetailExtras, side: Dp, onRefresh: () -> Un
 
 private fun epsLabel(raw: String): String {
     val t = raw.trim().replaceFirst(Regex("""^eps?\.?\s*""", RegexOption.IGNORE_CASE), "")
-    return if (t.isEmpty()) "" else "Episode $t"
+    return if (t.isEmpty()) "" else "Ep $t"
 }
 
+private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+
+/**
+ * Kartu lagu: cover album 56dp (iTunes, cadangan poster anime) · badge OP1/ED1 + keterangan episode · judul (merah saat aktif) · artis · tombol
+ * Play/Pause 40dp. Saat lagu aktif (diputar/dijeda) muncul seekbar merah yang bisa digeser dengan waktu `mm:ss / mm:ss`.
+ * Audio: AnimeThemes bila ada, selain itu / bila gagal → cuplikan 30 dtk resmi iTunes (dicari saat Play).
+ */
 @Composable
-private fun ThemeCard(t: ThemeSong, modifier: Modifier = Modifier) {
+private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val current = t.audio.isNotEmpty() && ThemeAudio.url == t.audio
+    val songKey = "${t.kind.name}${t.no}:${t.title}"
+    val active = ThemeAudio.key == songKey
     val shape = CardShape
-    Row(
-        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(BorderStroke(1.dp, if (current) Nn.Red.copy(alpha = 0.6f) else Nn.Line), shape).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            "${t.kind.name}${t.no}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.RedT, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-            modifier = Modifier.width(38.dp).clip(RoundedCornerShape(8.dp)).background(Nn.Red.copy(alpha = 0.14f)).padding(vertical = 6.dp),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(t.title.ifEmpty { "(tanpa judul)" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            epsLabel(t.eps).takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 11.5.sp, color = Nn.Mu.copy(alpha = 0.8f), maxLines = 1) }
+
+    // cover album dicari malas hanya untuk kartu yang tampil; gagal/tidak cocok → poster anime
+    var meta by remember(songKey) { mutableStateOf<ThemeMeta?>(null) }
+    LaunchedEffect(songKey) { meta = AnimeExtras.themeMeta(t.title, t.artist) }
+
+    // posisi & durasi: dibaca tiap 250 ms hanya saat diputar (sekali saat dijeda)
+    var pos by remember { mutableLongStateOf(0L) }
+    var dur by remember { mutableLongStateOf(0L) }
+    var drag by remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(active, ThemeAudio.playing, ThemeAudio.loading) {
+        if (!active) { pos = 0L; dur = 0L; return@LaunchedEffect }
+        while (true) {
+            if (drag < 0f) pos = ThemeAudio.positionMs()
+            dur = ThemeAudio.durationMs()
+            if (!ThemeAudio.playing) break
+            delay(250)
         }
-        if (t.audio.isNotEmpty()) {
+    }
+
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(BorderStroke(1.dp, if (active) Nn.Red.copy(alpha = 0.6f) else Nn.Line), shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val coverShape = RoundedCornerShape(10.dp)
+            Box(Modifier.size(56.dp).clip(coverShape).background(Nn.S2)) {
+                val url = meta?.cover?.takeIf { it.isNotEmpty() } ?: poster
+                if (url.isNotEmpty()) AsyncImage(
+                    model = ImageRequest.Builder(ctx).data(url).crossfade(true).size(168, 168).build(), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${t.kind.name} ${t.no}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Nn.RedT, maxLines = 1, softWrap = false,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Red.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                    epsLabel(t.eps).takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                Text(
+                    t.title.ifEmpty { "(tanpa judul)" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (active) Nn.Red else Nn.Tx,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (current) Nn.Red else Nn.S2).clickable { ThemeAudio.toggle(ctx, t.audio) },
+                Modifier.size(40.dp).clip(CircleShape).background(if (active) Nn.Red else Nn.S2)
+                    .clickable { ThemeAudio.toggle(ctx, songKey, t.audio) { meta?.preview?.takeIf { it.isNotEmpty() } ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() } } },
                 contentAlignment = Alignment.Center,
             ) {
-                if (current && ThemeAudio.loading) CircularProgressIndicator(Modifier.size(18.dp), color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp)
+                if (active && ThemeAudio.loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                 else Icon(
-                    NnIcons.get(if (current && ThemeAudio.playing) "pause" else "play", 2f), if (current && ThemeAudio.playing) "Jeda" else "Putar",
-                    tint = if (current) androidx.compose.ui.graphics.Color.White else Nn.Tx, modifier = Modifier.size(18.dp),
+                    NnIcons.get(if (active && ThemeAudio.playing) "pause" else "play", 2f), if (active && ThemeAudio.playing) "Jeda" else "Putar",
+                    tint = if (active) Color.White else Nn.Tx, modifier = Modifier.size(18.dp),
                 )
+            }
+        }
+        if (active) {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Slider(
+                    value = if (drag >= 0f) drag else if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                    onValueChange = { drag = it; pos = (it * dur).toLong() },
+                    onValueChangeFinished = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
+                    enabled = dur > 0,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Nn.Red, activeTrackColor = Nn.Red, inactiveTrackColor = Nn.S2,
+                        disabledThumbColor = Nn.Red.copy(alpha = 0.4f), disabledActiveTrackColor = Nn.Red.copy(alpha = 0.4f), disabledInactiveTrackColor = Nn.S2,
+                    ),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (ThemeAudio.preview) "Cuplikan 30 dtk" else "", fontSize = 11.sp, color = Nn.Mu)
+                    Text("${clock(pos)} / ${clock(dur)}", fontSize = 11.sp, color = Nn.Mu)
+                }
             }
         }
     }
@@ -488,7 +554,7 @@ private fun ThemeCard(t: ThemeSong, modifier: Modifier = Modifier) {
 fun LazyListScope.seasonItems(x: DetailExtras, side: Dp, onOpen: (String) -> Unit, onRefresh: () -> Unit) {
     item(key = "x_mal") { AniRow(x, x.relState == Load.LOADING, onRefresh, Modifier.padding(horizontal = side)) }
     when (x.relState) {
-        Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 64.dp, side)
+        Load.IDLE, Load.LOADING -> skeleton("x_sk", 3, 128.dp, side)
         Load.ERROR -> item(key = "x_err") { StatusBox(errText(x.relErr), true, onRefresh) }
         Load.OK -> {
             if (x.relations.isEmpty()) item(key = "x_none") { StatusBox("Tidak ada musim atau relasi anime lain di AniList.", false, onRefresh) }
@@ -497,21 +563,31 @@ fun LazyListScope.seasonItems(x: DetailExtras, side: Dp, onOpen: (String) -> Uni
     }
 }
 
+/** Kartu banner lebar 128dp: banner (cadangan sampul) + scrim gelap kiri & bawah, badge relasi, judul maks 2 baris, `format · tahun · N eps`. */
 @Composable
 private fun RelationCard(r: RelatedAnime, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    // Prequel / Sequel / Parent story = alur utama (aksen merah); relasi lain (Side story, Spin-off, …) abu-abu
+    val ctx = LocalContext.current
+    // Prequel / Sequel / Parent story = alur utama (badge merah); relasi lain (Side story, Spin-off, …) abu gelap transparan
     val main = r.relation.lowercase() in setOf("prequel", "sequel", "parent story")
-    Row(
-        modifier.card().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            r.relation.ifEmpty { "Terkait" }, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-            color = if (main) Nn.RedT else Nn.Mu,
-            modifier = Modifier.clip(CircleShape).background(if (main) Nn.Red.copy(alpha = 0.16f) else Nn.S2).padding(horizontal = 10.dp, vertical = 5.dp),
+    val shape = CardShape
+    val img = r.banner.ifEmpty { r.cover }
+    Box(modifier.fillMaxWidth().height(128.dp).clip(shape).background(Nn.S1).border(BorderStroke(1.dp, Nn.Line), shape).clickable(onClick = onClick)) {
+        if (img.isNotEmpty()) AsyncImage(
+            model = ImageRequest.Builder(ctx).data(img).crossfade(true).size(720, 256).build(), contentDescription = null,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
         )
-        Text(r.title.ifEmpty { "(tanpa judul)" }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text("›", fontSize = 18.sp, color = Nn.Mu)
+        // scrim: gelap di kiri (teks) dan di bawah, memudar ke kanan/atas
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF20B1018), 0.55f to Color(0xB30B1018), 1f to Color(0x1A0B1018))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC0B1018))))
+        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.78f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                r.relation.ifEmpty { "Terkait" }, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                color = if (main) Color.White else Nn.Tx,
+                modifier = Modifier.clip(CircleShape).background(if (main) Nn.Red else Color.Black.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            Text(r.title.ifEmpty { "(tanpa judul)" }, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+            r.meta.takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 

@@ -101,7 +101,7 @@ object AnimeExtras {
             "characters(sort:[ROLE,RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}} voiceActors{id name{full} languageV2 image{large}}}} " +
             "staff(sort:[RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}}}}}}"
     private const val Q_RELATIONS =
-        "query(\$id:Int){Media(id:\$id,type:ANIME){relations{edges{relationType(version:2) node{id type title{romaji english native}}}}}}"
+        "query(\$id:Int){Media(id:\$id,type:ANIME){relations{edges{relationType(version:2) node{id type format seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
     private const val Q_COVERS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){coverImage{extraLarge large} bannerImage}}"
 
@@ -155,14 +155,26 @@ object AnimeExtras {
     suspend fun covers(anilistId: Int, local: String, force: Boolean = false): List<CoverImage> =
         AnimeExtrasLogic.parseCovers(gql(Q_COVERS, vars(anilistId), force), local)
 
-    // ------------------------------------------------------------------------------------------------------ AnimeThemes
-    /** Daftar OP/ED + audio dari AnimeThemes lewat id AniList; bila kosong, coba lagi lewat id MyAnimeList. Gagal semua → galat spesifik. */
+    // ------------------------------------------------------------------------------------------------------ AnimeThemes + MyAnimeList
+    /**
+     * Daftar OP/ED. Urutan: AnimeThemes (daftar + audio) lewat id AniList, lalu id MyAnimeList; bila AnimeThemes galat (mis. 503) atau kosong →
+     * teks daftar dari halaman publik MyAnimeList (`idMal`, tanpa audio; cuplikan dicari terpisah saat diputar). Semua gagal → galat pertama yang spesifik.
+     */
     suspend fun themes(m: AniMatch, force: Boolean = false): List<ThemeSong> {
         var first: Exception? = null
         for ((site, id) in listOf("AniList" to m.anilistId, "MyAnimeList" to m.malId)) {
             if (id <= 0) continue
             try {
                 val l = animeThemes(site, id, force)
+                if (l.isNotEmpty()) return l
+            } catch (e: Exception) {
+                if (e is kotlin.coroutines.cancellation.CancellationException) throw e
+                if (first == null) first = e
+            }
+        }
+        if (m.malId > 0) {
+            try {
+                val l = malThemes(m.malId, force)
                 if (l.isNotEmpty()) return l
             } catch (e: Exception) {
                 if (e is kotlin.coroutines.cancellation.CancellationException) throw e
@@ -181,18 +193,86 @@ object AnimeExtras {
             .addQueryParameter("filter[has]", "resources").addQueryParameter("filter[site]", site)
             .addQueryParameter("filter[external_id]", id.toString())
             .addQueryParameter("include", "animethemes.song.artists,animethemes.animethemeentries.videos.audio").build()
-        val text = withContext(Dispatchers.IO) {
+        var err: ApiError? = null
+        for (i in 0 until 2) {                                                  // retry ringan: 5xx / gangguan jaringan diulang sekali
+            if (i > 0) delay(900)
             try {
-                http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
-                    if (!r.isSuccessful) throw ApiError("AnimeThemes: HTTP ${r.code}" + if (r.code == 429) " (Rate limit)" else if (r.code >= 500) " (layanan tidak tersedia)" else "", r.code)
+                val text = withContext(Dispatchers.IO) {
+                    http.newCall(Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", APP_UA).build()).execute().use { r ->
+                        if (!r.isSuccessful) throw ApiError("AnimeThemes: HTTP ${r.code}" + if (r.code == 429) " (Rate limit)" else if (r.code >= 500) " (layanan tidak tersedia)" else "", r.code)
+                        r.body?.string().orEmpty()
+                    }
+                }
+                val root = try { Supa.json.parseToJsonElement(text) as? JsonObject } catch (e: Exception) { null }
+                    ?: throw ApiError("Parse error: respons AnimeThemes bukan JSON")
+                val list = AnimeExtrasLogic.parseAnimeThemes(root)
+                atMem[key] = now to list
+                return list
+            } catch (e: ApiError) { err = e; if (e.status in 400..499 && e.status != 429) break }
+            catch (e: IOException) { err = ApiError("AnimeThemes: " + describe(e)) }
+        }
+        throw err ?: ApiError("AnimeThemes: galat tak dikenal")
+    }
+
+    /** Halaman publik `myanimelist.net/anime/{id}` → teks daftar OP/ED (tanpa audio). Satu permintaan, cache 6 jam. */
+    private suspend fun malThemes(malId: Int, force: Boolean): List<ThemeSong> {
+        val key = "mal:$malId"
+        val now = System.currentTimeMillis()
+        atMem[key]?.let { (at, v) -> if (!force && now - at < AT_TTL_MS) return v }
+        val html = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("https://myanimelist.net/anime/$malId").header("User-Agent", SourceHttp.UA).header("Accept", "text/html").build()
+            try {
+                http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) throw ApiError("MyAnimeList: HTTP ${r.code}" + if (r.code == 429) " (Rate limit)" else "", r.code)
                     r.body?.string().orEmpty()
                 }
-            } catch (e: IOException) { throw ApiError("AnimeThemes: " + describe(e)) }
+            } catch (e: IOException) { throw ApiError("MyAnimeList: " + describe(e)) }
         }
-        val root = try { Supa.json.parseToJsonElement(text) as? JsonObject } catch (e: Exception) { null }
-            ?: throw ApiError("Parse error: respons AnimeThemes bukan JSON")
-        val list = AnimeExtrasLogic.parseAnimeThemes(root)
+        val list = AnimeExtrasLogic.parseMalThemes(html)
         atMem[key] = now to list
         return list
+    }
+
+    // ------------------------------------------------------------------------------------------------------ iTunes Search (cover album + cuplikan)
+    private const val APP_UA = "NinoNime/1.0 (Android)"
+    private val metaMem = HashMap<String, ThemeMeta?>()
+    private val metaGate = Mutex()
+    private var metaLastAt = 0L
+
+    /**
+     * Cover album kotak 300x300 dan cuplikan 30 dtk resmi dari iTunes Search API (publik, tanpa kunci) untuk satu lagu. null = tidak cocok / tidak
+     * terjangkau (tidak melempar). Hasil cocok & tidak-cocok di-cache di memori; kegagalan jaringan tidak di-cache. Antrean ≥450 ms (batas ±20/menit).
+     */
+    suspend fun themeMeta(title: String, artist: String): ThemeMeta? {
+        val key = AnimeExtrasLogic.songQuery(title).lowercase() + "|" + artist.lowercase()
+        if (metaMem.containsKey(key)) return metaMem[key]
+        return metaGate.withLock {
+            if (metaMem.containsKey(key)) return@withLock metaMem[key]
+            val tries = listOfNotNull(
+                AnimeExtrasLogic.songQuery(title) to "",
+                AnimeExtrasLogic.songNative(title)?.let { it to "JP" },                // judul asli Jepang → toko Jepang
+            ).filter { it.first.isNotEmpty() }
+            var found: ThemeMeta? = null
+            var networkOk = false
+            for ((q, country) in tries) {
+                val wait = metaLastAt + 450 - System.currentTimeMillis(); if (wait > 0) delay(wait)
+                metaLastAt = System.currentTimeMillis()
+                val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("term", "$q $artist".trim()).addQueryParameter("media", "music").addQueryParameter("entity", "song")
+                    .addQueryParameter("limit", "8").apply { if (country.isNotEmpty()) addQueryParameter("country", country) }.build()
+                val root = try {
+                    withContext(Dispatchers.IO) {
+                        http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
+                            if (!r.isSuccessful) null else Supa.json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject
+                        }
+                    }
+                } catch (e: Exception) { if (e is kotlin.coroutines.cancellation.CancellationException) throw e; null }
+                if (root != null) networkOk = true
+                found = root?.let { AnimeExtrasLogic.parseItunes(it, title, artist) }
+                if (found != null) break
+            }
+            if (found != null || networkOk) metaMem[key] = found
+            found
+        }
     }
 }

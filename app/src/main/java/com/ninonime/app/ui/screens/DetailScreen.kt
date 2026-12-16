@@ -339,7 +339,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         )
                     }
                     if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }
-                    if (tabsOn && tab == DetailTab.OST) soundtrackItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.OST) } }
+                    if (tabsOn && tab == DetailTab.OST) soundtrackItems(extras, cur.cover, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.OST) } }
                     if (tabsOn && tab == DetailTab.SEASON) seasonItems(extras, SIDE, goSearch) { tabScope.launch { extras.refresh(cur, DetailTab.SEASON) } }
                     if (tabsOn && tab == DetailTab.COVER) coverItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.COVER) } }
                     when {

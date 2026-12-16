@@ -11,19 +11,33 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.ninonime.app.ui.common.NnToast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Pemutar audio mini untuk lagu OP/ED di tab Soundtrack (stream dari AnimeThemes). Satu lagu sekali putar, terpisah dari pemutar episode:
- * dihentikan saat episode dibuka ([PlayerHost.open]), saat tab ditinggalkan, dan dijeda saat aplikasi ke latar belakang.
- * Semua dipanggil dari thread utama.
+ * Pemutar audio mini untuk lagu OP/ED di tab Soundtrack. Satu lagu sekali putar, terpisah dari pemutar episode:
+ * dihentikan saat episode dibuka ([PlayerHost.open]), saat tab/halaman ditinggalkan, dan dijeda saat aplikasi ke latar belakang.
+ * Sumber audio per lagu berurutan: (1) audio AnimeThemes bila ada, (2) cuplikan 30 dtk resmi dari iTunes (dicari malas saat Play).
+ * Bila sumber pertama gagal diputar, otomatis lanjut ke sumber berikutnya. Semua dipanggil dari thread utama.
  */
 object ThemeAudio {
-    /** URL lagu yang sedang dimuat/diputar/dijeda; null = tidak ada. */
-    var url by mutableStateOf<String?>(null); private set
+    /** Kunci lagu yang sedang dimuat/diputar/dijeda; null = tidak ada. */
+    var key by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
+    /** Menyiapkan sumber (mencari cuplikan / buffering). */
     var loading by mutableStateOf(false); private set
+    /** true = yang diputar cuplikan 30 dtk, bukan lagu penuh. */
+    var preview by mutableStateOf(false); private set
 
+    private var appCtx: Context? = null
     private var player: ExoPlayer? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+    private val queue = ArrayDeque<String>()
+    private var lazy: (suspend () -> String?)? = null
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
@@ -31,24 +45,59 @@ object ThemeAudio {
             loading = state == Player.STATE_BUFFERING
             if (state == Player.STATE_ENDED) stop()
         }
-        override fun onPlayerError(error: PlaybackException) { stop(); NnToast.show("Audio lagu tidak bisa diputar.") }
+        override fun onPlayerError(error: PlaybackException) { next() }          // sumber ini gagal → coba sumber berikutnya
     }
 
-    /** Ketuk tombol di kartu lagu: putar, jeda, atau lanjutkan; lagu lain menggantikan yang sedang berjalan. */
-    fun toggle(ctx: Context, u: String) {
+    /**
+     * Ketuk tombol di kartu lagu: putar, jeda, atau lanjutkan; lagu lain menggantikan yang sedang berjalan.
+     * [direct] = URL audio langsung (boleh kosong); [fallback] = pencari cuplikan (dipanggil hanya bila [direct] kosong/gagal).
+     */
+    fun toggle(ctx: Context, k: String, direct: String, fallback: (suspend () -> String?)?) {
         val p = player
-        if (url == u && p != null) { if (p.isPlaying || p.playWhenReady) p.pause() else p.play(); return }
-        val exo = p ?: ExoPlayer.Builder(ctx.applicationContext)
+        if (key == k && p != null) { if (p.isPlaying || p.playWhenReady) p.pause() else p.play(); return }
+        stop()
+        appCtx = ctx.applicationContext
+        key = k; loading = true; playing = false; preview = false
+        queue.clear(); if (direct.isNotEmpty()) queue.addLast(direct)
+        lazy = fallback
+        next()
+    }
+
+    private fun fail() { stop(); NnToast.show("Audio lagu tidak bisa diputar.") }
+
+    /** Mulai sumber berikutnya: antrean URL, lalu pencari cuplikan; habis → gagal. */
+    private fun next() {
+        val k = key ?: return
+        val u = queue.removeFirstOrNull()
+        if (u != null) { start(u, false); return }
+        val f = lazy ?: run { fail(); return }
+        lazy = null; loading = true
+        job = scope.launch {
+            val url = try { f() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null }
+            if (key != k) return@launch                                          // sudah diganti/dihentikan selagi mencari
+            if (url.isNullOrEmpty()) fail() else start(url, true)
+        }
+    }
+
+    private fun start(u: String, isPreview: Boolean) {
+        val ctx = appCtx ?: return
+        val exo = player ?: ExoPlayer.Builder(ctx)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true).build().also { it.addListener(listener); player = it }
-        url = u; loading = true; playing = false
+        preview = isPreview; loading = true
         exo.setMediaItem(MediaItem.fromUri(u)); exo.prepare(); exo.playWhenReady = true
     }
+
+    /** Posisi & durasi (ms) untuk seekbar; 0 bila belum diketahui. */
+    fun positionMs(): Long = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+    fun durationMs(): Long = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
+    fun seekTo(ms: Long) { player?.seekTo(ms.coerceAtLeast(0L)) }
 
     fun pause() { player?.pause() }
 
     fun stop() {
+        job?.cancel(); job = null; queue.clear(); lazy = null
         player?.let { it.removeListener(listener); it.release() }
-        player = null; url = null; playing = false; loading = false
+        player = null; key = null; playing = false; loading = false; preview = false
     }
 }
