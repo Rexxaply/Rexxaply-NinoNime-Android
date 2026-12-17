@@ -199,14 +199,15 @@ internal fun MatureToggleRow() {
     LaunchedEffect(loggedIn) { com.ninonime.app.data.MatureMode.syncAccess() }
 
     fun contact() {
-        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya UID kamu tersedia"); return }
+        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya kode verifikasi bisa dibuat"); return }
         if (busy) return
         scope.launch {
             busy = true
-            val code = runCatching { com.ninonime.app.data.Wallet.topupCode() }.getOrNull()
+            // kode sekali pakai (15 menit), bukan ID Account permanen
+            val res = com.ninonime.app.data.MatureMode.botCode()
             busy = false
-            if (code == null) { com.ninonime.app.ui.common.NnToast.show("UID belum bisa dimuat. Coba lagi."); return@launch }
-            val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nUID : ```$code```\n\n> ⚠️ Langsung kirim, jangan di hapus", "UTF-8").replace("+", "%20")
+            val code = res.getOrElse { e -> com.ninonime.app.ui.common.NnToast.show(e.message ?: "Kode belum bisa dibuat. Coba lagi."); return@launch }
+            val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nKode : ```$code```\n\n> ⚠️ Langsung kirim dalam 15 menit, jangan di hapus", "UTF-8").replace("+", "%20")
             val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/6285190814446?text=$text"))) }.isSuccess
             if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Kirim pesan ke bot di 6285190814446.")
         }
