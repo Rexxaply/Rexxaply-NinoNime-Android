@@ -59,7 +59,7 @@ fun ExpGainHost(barHidden: Boolean) {
     var gain by remember { mutableStateOf<Gain?>(null) }
     LaunchedEffect(Unit) {
         var prev: Long? = null; var n = 0
-        snapshotFlow { Account.profile?.let { it.exp to it.role } }.collect { cur ->
+        snapshotFlow { Account.profile?.let { it.exp to it.role.orEmpty() } }.collect { cur ->
             val before = prev
             prev = cur?.first
             if (cur == null || before == null || cur.first <= before || cur.second == "developer") return@collect
