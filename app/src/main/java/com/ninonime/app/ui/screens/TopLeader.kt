@@ -62,6 +62,13 @@ private val GOLD = Color(0xFFF2B33D)
 private val SILVER = Color(0xFFC9D2E3)
 private val BRONZE = Color(0xFFCD7F32)
 private fun medal(rank: Int) = when (rank) { 1 -> GOLD; 2 -> SILVER; else -> BRONZE }
+/** Ringkas untuk kartu Beranda (halaman Peringkat memakai [fmtExp] lengkap): di bawah 1 juta tetap utuh (285.000), mulai 1 juta per jutaan satu desimal (1,1jt, 12,3jt; 100jt+ tanpa desimal). Dipotong, bukan dibulatkan. */
+internal fun fmtExpShort(v: Long): String {
+    if (v < 1_000_000L) return fmtExp(v)
+    val tenths = v / 100_000L                     // 1.150.000 → 11 → "1,1"
+    return if (tenths >= 1000) "${tenths / 10}jt" else if (tenths % 10 == 0L) "${tenths / 10}jt" else "${tenths / 10},${tenths % 10}jt"
+}
+
 internal fun fmtExp(v: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(v)
 
 /** Avatar + bingkai pengguna mana pun (bingkai & level dari data server), tanpa bergantung pada Wallet milik sendiri. */
@@ -83,10 +90,22 @@ internal fun FrameAvatar(name: String, url: String, frame: String, exp: Long, ro
 }
 
 @Composable
-internal fun ExpPill(exp: Long, modifier: Modifier = Modifier, small: Boolean = false) {
+internal fun ExpPill(exp: Long, modifier: Modifier = Modifier, small: Boolean = false, fitW: Dp? = null) {
+    // jutaan diringkas (1,1jt); [fitW] = lebar kolom yang tersedia: huruf mengecil bertahap (min 8sp), lalu kata "EXP" dibuang, supaya angka tidak pernah terpotong
+    val num = if (fitW != null) fmtExpShort(exp) else fmtExp(exp)      // ringkas hanya di kartu Beranda; halaman Peringkat selalu lengkap
+    val padH = if (small) 7f else 10f
+    var fs = if (small) 10f else 12f
+    var label = "$num EXP"
+    if (fitW != null) {
+        val avail = fitW.value - 2 * padH
+        fun w(l: String, f: Float) = l.length * f * 0.62f
+        while (fs > 8f && w(label, fs) > avail) fs -= .5f
+        if (w(label, fs) > avail) label = num
+        while (fs > 7f && w(label, fs) > avail) fs -= .5f
+    }
     Text(
-        "${fmtExp(exp)} EXP", color = Nn.Gold, fontSize = if (small) 10.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-        modifier = modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = if (small) 7.dp else 10.dp, vertical = if (small) 2.dp else 3.dp),
+        label, color = Nn.Gold, fontSize = fs.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        modifier = modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = padH.dp, vertical = if (small) 2.dp else 3.dp),
     )
 }
 
@@ -160,7 +179,7 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
             textAlign = TextAlign.Center, modifier = Modifier.width(nameW),
         )
         Spacer(Modifier.height(3.dp))
-        if (e != null) ExpPill(e.exp, small = mini)
+        if (e != null) ExpPill(e.exp, small = mini, fitW = if (mini) nameW else null)
     }
 }
 
@@ -187,8 +206,10 @@ private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> 
 /** Widget Beranda. HP: satu kartu (Semua waktu). Tablet: tiga kartu berdampingan (Hari ini, Mingguan, Semua waktu). */
 @Composable
 fun TopLeaderSection() {
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-    if (!wide) { TopLeaderCard(); return }
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    // HP dan tablet POTRET: satu panel (kartu biru ala Ninokuu, dengan ornamen & cahaya di juara 1). Tablet LANDSCAPE: tiga kartu berdampingan.
+    val wide = cfg.screenWidthDp >= 600 && cfg.screenWidthDp > cfg.screenHeightDp
+    if (!wide) { TopLeaderCard(glowFirst = true); return }
     val open = LocalOpenTab.current
     val periods = listOf(LeaderPeriod.Day to "Hari Ini", LeaderPeriod.Week to "Mingguan", LeaderPeriod.All to "Semua Waktu")
     for ((p, _) in periods) LaunchedEffect(p, Account.profile != null) { Leader.load(p, limit = 3) }

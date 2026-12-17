@@ -73,7 +73,7 @@ private const val CONTENT_H = 158
  * Kiri juara 1, kanan juara 2 & 3, lalu #4 dan #5.
  */
 @Composable
-internal fun TopLeaderCard() {
+internal fun TopLeaderCard(glowFirst: Boolean = false) {
     val open = LocalOpenTab.current
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(initialPage = 0, pageCount = { PERIODS.size })
@@ -134,7 +134,7 @@ internal fun TopLeaderCard() {
             pageSpacing = 12.dp,
             modifier = Modifier.fillMaxWidth(),
         ) { i ->
-            LeaderBody(PERIODS[i].second, open)
+            LeaderBody(PERIODS[i].second, open, glowFirst)
         }
         Dots(sel)
     }
@@ -181,7 +181,7 @@ private fun Dots(sel: Int) {
 }
 
 @Composable
-private fun LeaderBody(period: LeaderPeriod, open0: (String) -> Unit) {
+private fun LeaderBody(period: LeaderPeriod, open0: (String) -> Unit, glowFirst: Boolean) {
     // di kartu Beranda, ketuk juara mana pun membuka papan peringkat (bukan profil)
     val open: (String) -> Unit = { Leader.openPeriod = period; open0("leader") }
     val board = Leader.boards[period]
@@ -198,7 +198,7 @@ private fun LeaderBody(period: LeaderPeriod, open0: (String) -> Unit) {
                 ) { value = Cosmetics.equippedMany(uids) }
                 val eqs = eqN ?: emptyMap(); val ready = eqN != null
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items.getOrNull(0)?.let { First(it, eqs[it.uid], !ready, open, Modifier.width(112.dp).fillMaxHeight()) }
+                    items.getOrNull(0)?.let { First(it, eqs[it.uid], !ready, open, Modifier.width(112.dp).fillMaxHeight(), glowFirst) }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (r in 1..2) items.getOrNull(r)?.let { Mid(it, r + 1, eqs[it.uid], !ready, open, Modifier.weight(1f).fillMaxHeight()) } ?: Spacer(Modifier.weight(1f))
@@ -214,10 +214,27 @@ private fun LeaderBody(period: LeaderPeriod, open0: (String) -> Unit) {
 private fun click(uid: String, open: (String) -> Unit) = { open("profile/$uid") }
 
 @Composable
-private fun First(e: LeaderEntry, eq: Equipped?, hold: Boolean, open: (String) -> Unit, modifier: Modifier) {
+private fun First(e: LeaderEntry, eq: Equipped?, hold: Boolean, open: (String) -> Unit, modifier: Modifier, glow: Boolean = false) {
     val shape = RoundedCornerShape(20.dp)
+    val t = rememberFxTick(); val fxOn = LocalFxOn.current
     Column(
         modifier.clip(shape).background(Brush.verticalGradient(listOf(GOLD.copy(alpha = .26f), GOLD.copy(alpha = .08f)))).border(1.5.dp, GOLD.copy(alpha = .65f), shape)
+            // ornamen & cahaya juara 1 (hanya Beranda NinoNime): sorot emas dari atas + pendar di belakang avatar + kerlip bintang; satu jam bersama, hanya gambar ulang
+            .then(if (!glow) Modifier else Modifier.drawBehind {
+                val tt = fxTick(t, fxOn) * .04f
+                val pulse = .5f + .5f * kotlin.math.sin(tt * 1.6f)
+                val c = Offset(size.width / 2f, size.height * .36f)
+                drawCircle(Brush.radialGradient(listOf(GOLD.copy(alpha = .34f + .18f * pulse), Color.Transparent), c, size.width * (.72f + .06f * pulse)), size.width * .8f, c)
+                drawRect(Brush.verticalGradient(listOf(Color(0xFFFFE08A).copy(alpha = .22f + .08f * pulse), Color.Transparent), 0f, size.height * .55f), size = androidx.compose.ui.geometry.Size(size.width, size.height * .55f))
+                val d = 3.dp.toPx()
+                val pts = listOf(Triple(.14f, .16f, 0f), Triple(.86f, .12f, 1.9f), Triple(.10f, .52f, 3.3f), Triple(.90f, .58f, 4.6f), Triple(.30f, .88f, 2.4f), Triple(.78f, .90f, 5.5f))
+                for ((x, y, ph) in pts) {
+                    val a = .25f + .65f * (.5f + .5f * kotlin.math.sin(tt * 2.6f + ph))
+                    val o = Offset(size.width * x, size.height * y); val k = d * (.7f + .5f * a)
+                    drawLine(Color(0xFFFFE9A8).copy(alpha = a), Offset(o.x - k, o.y), Offset(o.x + k, o.y), k * .4f)
+                    drawLine(Color(0xFFFFE9A8).copy(alpha = a), Offset(o.x, o.y - k), Offset(o.x, o.y + k), k * .4f)
+                }
+            })
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = click(e.uid, open)).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -228,7 +245,7 @@ private fun First(e: LeaderEntry, eq: Equipped?, hold: Boolean, open: (String) -
         }
         Spacer(Modifier.height(6.dp))
         Text(e.name, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(fmtExp(e.exp), color = GOLD, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+        Text(fmtExpShort(e.exp), color = GOLD, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
         Text("EXP", color = Nn.Mu, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -245,7 +262,7 @@ private fun Mid(e: LeaderEntry, rank: Int, eq: Equipped?, hold: Boolean, open: (
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 26.dp, animated = true, hold = hold); RankBadge(rank, Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 4.dp), 15.dp) }
             // sisa lebar dipakai angka EXP (rata kanan); font mengecil bertahap agar ratusan ribu / jutaan tetap utuh
-            val ex = fmtExp(e.exp)
+            val ex = fmtExpShort(e.exp)
             Text(ex, color = Nn.Tx, fontSize = when { ex.length >= 9 -> 10.sp; ex.length >= 7 -> 11.5.sp; else -> 13.sp }, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp))
         }
         Text(e.name, color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -261,6 +278,6 @@ private fun Small(e: LeaderEntry, rank: Int, eq: Equipped?, hold: Boolean, open:
         Text("$rank", color = Nn.Mu, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp))
         CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 24.dp, animated = false, hold = hold)
         Text(e.name, color = Nn.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(fmtExp(e.exp), color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(fmtExpShort(e.exp), color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }

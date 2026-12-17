@@ -626,6 +626,7 @@ fun App() {
             text = { Text("Mode Baca komik sedang disiapkan dan belum dibuka. Nantikan di pembaruan berikutnya.") },
             confirmButton = { com.ninonime.app.ui.common.NnTextButton(onClick = { AppMode.soon = false }) { Text("Oke") } },
         )
+        com.ninonime.app.ui.screens.ExpGainHost(barHidden = barHide >= 0.5f)      // pil "+EXP" seperti Ninokuu PWA
         com.ninonime.app.ui.common.NnToastHost()
         com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
         com.ninonime.app.ui.screens.TopUpWatchHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)

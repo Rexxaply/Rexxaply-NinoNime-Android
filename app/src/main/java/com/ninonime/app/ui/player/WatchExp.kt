@@ -47,7 +47,9 @@ internal object WatchExp {
                     val durSec = (dur / 1000).toInt(); val posSec = (PlayerHost.posMs / 1000).toInt()
                     launch {
                         runCatching { Exp.episodeDone(a, ep, durSec, posSec) }.onSuccess { (exp, coin) ->
-                            if (exp > 0) com.ninonime.app.ui.common.NnToast.show("Selesai menonton · +$exp EXP" + if (coin > 0) " · +$coin koin" else "")
+                            // EXP: profil dimuat ulang → pil "+EXP" (ExpGainHost) menampilkan total tambahan sejak pembaruan terakhir (menit tonton + selesai); koin tetap lewat toast
+                            if (exp > 0) runCatching { com.ninonime.app.data.Account.refreshProfile() }
+                            if (coin > 0) { runCatching { com.ninonime.app.data.Wallet.refresh() }; com.ninonime.app.ui.common.NnToast.show("Selesai menonton · +$coin koin") }
                         }
                     }
                 }

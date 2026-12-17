@@ -1,0 +1,129 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.Level
+import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private class Gain(val id: Int, val from: Long, val to: Long)
+
+/**
+ * Pil "+EXP" seperti di Ninokuu PWA: muncul tiap EXP profil bertambah (kanan bawah di atas bilah; di layar tanpa bilah, seperti pembaca, di kanan atas),
+ * menampilkan jumlah, level + progres, dan bilah yang terisi dari posisi lama ke baru. Naik level: bilah mulai dari kosong, teks "Naik ke Lv N!" + toast.
+ * Hilang sendiri setelah 3,2 dtk. Memantau `Account.profile.exp` (jadi cukup ada yang memuat ulang profil); akun developer tidak memunculkannya.
+ */
+@Composable
+fun ExpGainHost(barHidden: Boolean) {
+    var gain by remember { mutableStateOf<Gain?>(null) }
+    LaunchedEffect(Unit) {
+        var prev: Long? = null; var n = 0
+        snapshotFlow { Account.profile?.let { it.exp to it.role } }.collect { cur ->
+            val before = prev
+            prev = cur?.first
+            if (cur == null || before == null || cur.first <= before || cur.second == "developer") return@collect
+            val old = before
+            gain = Gain(++n, old, cur.first)
+            val role = cur.second
+            val a = Level.of(old, role); val b = Level.of(cur.first, role)
+            if (b.lv > a.lv) NnToast.show("Selamat! Kamu naik ke Level ${b.lv}" + if (b.rank != a.rank) " · rank ${b.rank}" else "")
+        }
+    }
+    val g = gain ?: return
+    androidx.compose.runtime.key(g.id) { ExpGainPill(g, barHidden) { if (gain?.id == g.id) gain = null } }
+}
+
+@Composable
+private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
+    val role = Account.profile?.role.orEmpty()
+    val a = remember(g) { Level.of(g.from, role) }; val b = remember(g) { Level.of(g.to, role) }
+    val up = b.lv > a.lv
+    fun frac(exp: Long) = Level.progress(exp, role)?.let { (it.first.toFloat() / it.second).coerceIn(0f, 1f) } ?: 1f
+    val enter = remember { Animatable(0f) }      // masuk: geser 20dp + membesar .96→1 dengan sedikit "membal" (cubic-bezier .2,.9,.3,1.2), 350 ms
+    val fade = remember { Animatable(0f) }
+    val bar = remember { Animatable(if (up) 0f else frac(g.from)) }
+    LaunchedEffect(g) {
+        kotlinx.coroutines.coroutineScope {
+            launch2 { enter.animateTo(1f, tween(350, easing = CubicBezierEasing(.2f, .9f, .3f, 1.2f))) }
+            launch2 { fade.animateTo(1f, tween(300)) }
+            launch2 { delay(200); bar.animateTo(frac(g.to), tween(1100, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+            launch2 { delay(3200); fade.animateTo(0f, tween(400)); onDone() }
+        }
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.fillMaxSize().then(if (top) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()), contentAlignment = if (top) Alignment.TopEnd else Alignment.BottomEnd) {
+        Column(
+            Modifier.padding(end = 14.dp, top = if (top) 76.dp else 0.dp, bottom = if (top) 0.dp else 96.dp)
+                .graphicsLayer {
+                    val e = enter.value
+                    translationY = (1f - e) * 20.dp.toPx() * (if (top) -1f else 1f)
+                    val sc = .96f + .04f * e; scaleX = sc; scaleY = sc
+                    alpha = fade.value.coerceIn(0f, 1f)
+                }
+                .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .widthIn(min = 170.dp).clip(shape)
+                .background(Color(0xE6141B28)).border(1.dp, Nn.Gold.copy(alpha = .4f), shape)
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFFF8A3D)))),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(NnIcons.get("star", 2f), null, tint = Color(0xFF111111), modifier = Modifier.size(14.dp)) }
+                Text("+${fmtExp(g.to - g.from)} EXP", color = Nn.Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            }
+            val prog = Level.progress(g.to, role)
+            Text(
+                if (up) "Naik ke Lv ${b.lv}!" else if (prog != null) "Lv ${b.lv} · ${fmtExp(prog.first)} / ${fmtExp(prog.second)}" else "Lv ${b.lv} · maks",
+                color = Nn.Soft, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(bar.value.coerceIn(0f, 1f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(Nn.Gold, Nn.Red))))
+            }
+        }
+    }
+}
+
+private fun kotlinx.coroutines.CoroutineScope.launch2(block: suspend () -> Unit) { this.launch { block() } }

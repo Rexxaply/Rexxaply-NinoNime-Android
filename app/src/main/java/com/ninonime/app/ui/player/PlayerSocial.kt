@@ -69,7 +69,7 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
                 liked = on; count = (count + if (on) 1 else -1).coerceAtLeast(0); busy = true
                 scope.launch {
                     runCatching { Exp.like(a, ep, on) }
-                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) com.ninonime.app.ui.common.NnToast.show("Like episode · +${it.gained} EXP") }
+                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) scope.launch { runCatching { com.ninonime.app.data.Account.refreshProfile() } } }      // pil "+EXP" muncul dari ExpGainHost
                         .onFailure { liked = !on; count = (count + if (on) -1 else 1).coerceAtLeast(0); com.ninonime.app.ui.common.NnToast.show(it.message ?: "Like gagal.") }
                     busy = false
                 }
