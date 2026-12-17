@@ -202,7 +202,7 @@ fun SourceSegmented(cur: String, modifier: Modifier = Modifier, onPick: (String)
 @Composable
 fun KomikHeader(title: String? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (title == null) Image(painterResource(R.drawable.nk_wordmark), contentDescription = "Ninokuu", modifier = Modifier.height(34.dp))
+        if (title == null) Image(painterResource(R.drawable.nk_wordmark), contentDescription = "Ninokuu", modifier = Modifier.height(40.dp))      // 40dp: tampak sebesar logo NinoNime (gambar NinoNime punya ruang kosong di tepinya)
         else Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SwitchModeButton(toRead = false); ChatButton(); NotifBell()
