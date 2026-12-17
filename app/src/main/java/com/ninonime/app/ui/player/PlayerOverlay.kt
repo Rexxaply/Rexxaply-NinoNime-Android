@@ -533,8 +533,7 @@ private fun FullscreenEffect(act: Activity?) {
         if (act == null) return@DisposableEffect onDispose { }
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         fun restore() {
-            act.requestedOrientation = if (act.resources.configuration.smallestScreenWidthDp >= 600) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-            else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            com.ninonime.app.ui.common.OrientationPolicy.apply(act, readMode = false)
             ctl.show(WindowInsetsCompat.Type.systemBars())
         }
         if (fs) {

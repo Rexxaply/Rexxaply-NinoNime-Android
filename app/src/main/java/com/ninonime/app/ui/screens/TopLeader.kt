@@ -143,7 +143,7 @@ private fun shimmerBrush(): Brush {
 
 /** Satu kolom podium: [e] bisa null (belum ada peserta). [big] = juara 1 (lebih tinggi, mahkota). */
 @Composable
-private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eq: com.ninonime.app.data.Equipped? = null, hold: Boolean = false) {
+private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eq: com.ninonime.app.data.Equipped? = null, hold: Boolean = false, nameW: Dp = if (mini) 64.dp else 96.dp) {
     Column(
         modifier.then(if (e != null) Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onOpen(e.uid) } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -157,7 +157,7 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
         Spacer(Modifier.height(if (mini) 4.dp else 8.dp))
         Text(
             e?.name ?: "—", fontSize = if (mini) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.width(if (mini) 64.dp else 96.dp),
+            textAlign = TextAlign.Center, modifier = Modifier.width(nameW),
         )
         Spacer(Modifier.height(3.dp))
         if (e != null) ExpPill(e.exp, small = mini)
@@ -166,8 +166,11 @@ private fun PodiumSlot(e: LeaderEntry?, rank: Int, avatar: Dp, mini: Boolean, on
 
 /** Podium Top 3: #2 kiri, #1 tengah (lebih tinggi), #3 kanan. */
 @Composable
-private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs0: Map<String, com.ninonime.app.data.Equipped>? = null) {
-    val a1 = if (mini) 50.dp else 84.dp; val a23 = if (mini) 38.dp else 64.dp
+private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier, eqs0: Map<String, com.ninonime.app.data.Equipped>? = null, slotW: Dp? = null) {
+    // slotW (kartu tablet): lebar tiap kolom diukur dari kartu; kolom lebar → avatar sedikit lebih besar dan nama tidak terpotong
+    val roomy = slotW != null && slotW >= 92.dp
+    val a1 = if (mini) (if (roomy) 58.dp else 50.dp) else 84.dp; val a23 = if (mini) (if (roomy) 44.dp else 38.dp) else 64.dp
+    val nameW = slotW ?: if (mini) 64.dp else 96.dp
     // kosmetik terpasang dimuat di sini juga (widget Beranda), supaya bingkainya sama dengan Big 3 di halaman Peringkat
     val uids = items.map { it.uid }
     val loaded by produceState(eqs0 ?: uids.mapNotNull { u -> com.ninonime.app.data.Cosmetics.peek(u)?.let { u to it } }.toMap().takeIf { it.size == uids.size }, uids, eqs0) {
@@ -175,9 +178,9 @@ private fun Podium(items: List<LeaderEntry>, mini: Boolean, onOpen: (String) -> 
     }
     val eqs = loaded ?: emptyMap(); val ready = loaded != null
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (mini) 2.dp else 10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
-        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(1)?.uid?.let { eqs[it] }, hold = !ready)
-        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp), eq = items.getOrNull(0)?.uid?.let { eqs[it] }, hold = !ready)
-        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(2)?.uid?.let { eqs[it] }, hold = !ready)
+        PodiumSlot(items.getOrNull(1), 2, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(1)?.uid?.let { eqs[it] }, hold = !ready, nameW = nameW)
+        PodiumSlot(items.getOrNull(0), 1, a1, mini, onOpen, Modifier.padding(bottom = if (mini) 8.dp else 26.dp), eq = items.getOrNull(0)?.uid?.let { eqs[it] }, hold = !ready, nameW = nameW)
+        PodiumSlot(items.getOrNull(2), 3, a23, mini, onOpen, Modifier.padding(bottom = if (mini) 0.dp else 8.dp), eq = items.getOrNull(2)?.uid?.let { eqs[it] }, hold = !ready, nameW = nameW)
     }
 }
 
@@ -197,22 +200,22 @@ fun TopLeaderSection() {
                 Modifier.weight(1f).height(228.dp).clip(shape)
                     // ketuk di mana pun pada kartu = buka papan peringkat periode ini (tombol "Lihat semua" dan juara juga ke sana)
                     .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { Leader.openPeriod = p; open("leader") }
-                    .background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 16.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .background(Nn.S1).border(1.dp, Nn.Line, shape).padding(start = 14.dp, end = 12.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("TOP LEADERBOARD ›", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                    }
+                // tag di baris sendiri (satu baris, tidak pernah terpotong "LEADERBOAR/D"); judul periode + tombol berbagi baris di bawahnya
+                Text("TOP LEADERBOARD ›", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(
-                        "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { Leader.openPeriod = p; open("leader") }.padding(horizontal = 14.dp, vertical = 7.dp),
+                        "Lihat semua", color = Color(0xFF0B1018), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        modifier = Modifier.clip(CircleShape).background(Nn.Gold).clickable { Leader.openPeriod = p; open("leader") }.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
+                    val slotW = ((maxWidth - 4.dp) / 3).coerceIn(64.dp, 120.dp)
                     when {
-                        board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { Leader.openPeriod = p; open("leader") }, modifier = Modifier.padding(bottom = 10.dp))
+                        board != null && board.items.isNotEmpty() -> Podium(board.items.take(3), mini = true, onOpen = { Leader.openPeriod = p; open("leader") }, modifier = Modifier.padding(bottom = 10.dp), slotW = slotW)
                         board != null || Leader.failed -> Text("Belum ada peringkat", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
                         else -> Box(Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(shimmerBrush()))
                     }

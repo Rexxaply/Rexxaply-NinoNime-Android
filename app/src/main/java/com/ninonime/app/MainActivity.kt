@@ -155,8 +155,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         // HP tetap tegak; tablet (lebar terkecil >= 600dp) boleh diputar miring
-        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        // (tablet diukur dari layar fisik, bukan jendela; lihat OrientationPolicy). Mode Baca dipasang lagi oleh efek di bawah.
+        com.ninonime.app.ui.common.OrientationPolicy.apply(this, readMode = false)
         Supa.init(applicationContext)
         com.ninonime.app.data.ErrorLog.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
@@ -281,8 +281,9 @@ fun App() {
         var c: android.content.Context? = orientCtx
         while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
         (c as? android.app.Activity)?.let { a ->
-            if (a.resources.configuration.smallestScreenWidthDp >= 600)
-                a.requestedOrientation = if (readMode) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            com.ninonime.app.ui.common.OrientationPolicy.apply(a, readMode)
+            if (readMode && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
+                com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
         }
     }
     // online realtime (Supabase Realtime Presence): selagi aplikasi terlihat dan sudah masuk akun, seperti Ninokuu; ke latar → untrack + soket ditutup
