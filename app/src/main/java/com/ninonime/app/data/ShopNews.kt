@@ -42,12 +42,22 @@ object ShopNews {
         if (!force && uid == forUser && now - at < GAP_MS) { hasNew = fresh.any { it !in seen() }; return }
         val since = java.time.Instant.ofEpochMilli(now - BUNDLE_DAYS * 86_400_000L).toString()
         val ids = runCatching {
-            val a = (Supa.rest("cosmetic_items?is_active=eq.true&is_new=eq.true&obtain_method=eq.shop&select=id&limit=100") as? JsonArray).orEmpty()
+            val a = (Supa.rest("cosmetic_items?is_active=eq.true&is_new=eq.true&obtain_method=eq.shop&price_coins=not.is.null&type=in.(${Cosmetics.FRAME},${Cosmetics.NAMEPLATE},${Cosmetics.EFFECT})&select=id&limit=100") as? JsonArray).orEmpty()
             val b = (Supa.rest("cosmetic_bundles?is_active=eq.true&created_at=gte.$since&select=id&limit=50") as? JsonArray).orEmpty()
             (a + b).mapNotNull { (it as? JsonObject)?.str("id") }.toSet()
         }.getOrNull() ?: return
         fresh = ids; at = now; forUser = uid
         hasNew = ids.any { it !in seen() }
+    }
+
+    /**
+     * Dipanggil Store setelah katalog termuat: [shown] = id baru yang benar-benar tampil di tab. Id baru yang tidak tampil
+     * (bundle terjadwal/kedaluwarsa/kosong, dsb.) dibuang supaya tanda NEW di menu tidak macet tanpa tab yang bisa dibuka.
+     */
+    fun sync(shown: Set<String>) {
+        if (Supa.session == null) return
+        fresh = shown; at = System.currentTimeMillis(); forUser = Supa.session?.userId
+        hasNew = shown.any { it !in seen() }
     }
 
     fun clear() { hasNew = false; fresh = emptySet(); at = 0L; forUser = null }

@@ -116,7 +116,6 @@ internal fun CosmeticStore(classic: @Composable () -> Unit) {
                 val c = async { Cosmetics.catalog() }
                 val o = async { runCatching { Cosmetics.ownedIds() }.getOrDefault(emptySet()) }
                 val d = async { Cosmetics.shopDiscount() }
-                launch { runCatching { ShopNews.refresh(force = true) } }
                 bundles = b.await()
                 items = c.await().filter { it.obtain == "shop" && it.price != null }
                 owned = o.await(); discount = d.await()
@@ -134,6 +133,10 @@ internal fun CosmeticStore(classic: @Composable () -> Unit) {
         m[TAB_BUNDLE] = bundles.orEmpty().filter { it.isNew }.map { it.id }
         for (t in listOf(Cosmetics.FRAME, Cosmetics.NAMEPLATE, Cosmetics.EFFECT)) m[t] = items.orEmpty().filter { it.type == t && it.isNew }.map { it.id }
         m
+    }
+    // samakan penanda menu dengan isi Store yang benar-benar tampil (hanya setelah muat sukses)
+    LaunchedEffect(newIds, failed) {
+        if (!failed && bundles != null && items != null) ShopNews.sync(newIds.values.flatten().toSet())
     }
     // membuka tab = barang barunya sudah dilihat (label NEW di tab & menu Store hilang; tanda NEW di kartu/kotak tetap)
     LaunchedEffect(tab, newIds) {
