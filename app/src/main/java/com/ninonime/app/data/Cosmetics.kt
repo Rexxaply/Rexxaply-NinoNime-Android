@@ -88,6 +88,22 @@ object Cosmetics {
     private val last = HashMap<String, Equipped>()
     fun peek(uid: String): Equipped? = synchronized(last) { last[uid] } ?: synchronized(memo) { memo[uid]?.v }
 
+    // Item kosmetik per id untuk chat (bingkai pengirim). null = sudah dicek tapi tidak terbaca. Disimpan selama aplikasi hidup;
+    // bingkai jarang berganti isi, dan id baru (ganti bingkai) otomatis diminta.
+    private val byId = HashMap<String, CosmeticItem?>()
+    private val UUID_RE = Regex("^[0-9a-fA-F-]{36}$")
+    val itemCache: androidx.compose.runtime.snapshots.SnapshotStateMap<String, CosmeticItem?> = androidx.compose.runtime.mutableStateMapOf()
+
+    /** Muat item untuk [ids] yang belum dikenal (satu permintaan kecil, maks 50 id). Gagal → dicoba lagi lain waktu. */
+    suspend fun ensureItems(ids: Collection<String>) {
+        val need = synchronized(byId) { ids.filter { UUID_RE.matches(it) && it !in byId }.distinct().take(50) }
+        if (need.isEmpty()) return
+        val rows = runCatching { Supa.rest("cosmetic_items?id=in.(${need.joinToString(",")})&select=$COLS&limit=${need.size}") as? JsonArray }.getOrNull() ?: return
+        val got = rows.mapNotNull { (it as? JsonObject)?.let(::parse) }.associateBy { it.id }
+        synchronized(byId) { if (byId.size > 300) byId.clear(); for (id in need) byId[id] = got[id] }
+        for (id in need) itemCache[id] = got[id]
+    }
+
     /** Kosmetik terpasang milik [uid] (publik dibaca semua). Satu permintaan kecil dengan embed. Gagal → kosong, profil tetap tampil. */
     suspend fun equippedOf(uid: String): Equipped {
         val other = uid != Supa.session?.userId

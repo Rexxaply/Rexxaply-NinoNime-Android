@@ -188,14 +188,29 @@ internal fun RankAvatar(name: String, url: String, l: LevelInfo, sz: Int = 32) {
 }
 
 /** Lebar total avatar chat termasuk ruang bingkai, dipakai juga sebagai pengisi di pesan beruntun. */
-internal fun chatAvatarSlot(l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank"): androidx.compose.ui.unit.Dp = sz.dp + frameMargin(frame, Frames.tierOf(l.lv), sz.dp) * 2
+internal fun chatAvatarSlot(l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank", cosmetic: com.ninonime.app.data.CosmeticItem? = null): androidx.compose.ui.unit.Dp =
+    sz.dp + (if (cosmetic != null) cosmeticMargin(cosmetic, sz) else frameMargin(frame, Frames.tierOf(l.lv), sz.dp)) * 2
+
+/** Ruang tepi untuk bingkai kosmetik v2 (bingkai = avatar × scale; sebagian boleh menumpang tepi seperti bingkai lama). */
+private fun cosmeticMargin(c: com.ninonime.app.data.CosmeticItem, sz: Int): androidx.compose.ui.unit.Dp = (sz.dp * (c.scale - 1f) / 2f).coerceAtLeast(0.dp) * .6f
+
+/** Bingkai kosmetik v2 pengirim pesan (null = belum dimuat / tidak memasang → bingkai lama). */
+@Composable
+internal fun chatCosmetic(m: ChatMsg): com.ninonime.app.data.CosmeticItem? = m.cf?.let { com.ninonime.app.data.Cosmetics.itemCache[it] }?.takeIf { it.type == com.ninonime.app.data.Cosmetics.FRAME }
 
 /** Ukuran avatar chat publik (dp). */
 internal const val CHAT_AV = 42
 
 /** Avatar chat publik: foto profil + bingkai beranimasi. [frame] = "rank" (ikut rank) atau id bingkai pilihan pemilik (hanya pesan sendiri, server belum membawa pilihan orang lain). */
 @Composable
-internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank") {
+internal fun ChatAvatar(name: String, url: String, l: LevelInfo, sz: Int = CHAT_AV, frame: String = "rank", cosmetic: com.ninonime.app.data.CosmeticItem? = null) {
+    if (cosmetic != null) {
+        // bingkai kosmetik v2 (sama dengan profil & peringkat)
+        Box(Modifier.padding(cosmeticMargin(cosmetic, sz)), contentAlignment = Alignment.Center) {
+            CosmeticAvatar(name, url, frame, 0L, "", cosmetic, sz.dp, animated = LocalFxOn.current.value)
+        }
+        return
+    }
     val tier = Frames.tierOf(l.lv)
     Box(Modifier.padding(frameMargin(frame, tier, sz.dp)).size(sz.dp).frameRing(frame, l.color, tier), contentAlignment = Alignment.Center) {
         Box(Modifier.size((sz - 9).dp).clip(CircleShape)) { Avatar(name, url, sz - 9) }
@@ -334,7 +349,8 @@ internal fun ChatBubble(
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top,
         ) {
             if (!mine) {
-                if (head) Box(Modifier.openAuthor("chat", m.id)) { ChatAvatar(m.name, m.avatar, m.level, frame = m.frame) } else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = m.frame)))
+                val cos = chatCosmetic(m)
+                if (head) Box(Modifier.openAuthor("chat", m.id)) { ChatAvatar(m.name, m.avatar, m.level, frame = m.frame, cosmetic = cos) } else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = m.frame, cosmetic = cos)))
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -377,7 +393,8 @@ internal fun ChatBubble(
             }
             if (mine) {
                 Spacer(Modifier.width(8.dp))
-                if (head) ChatAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level, frame = com.ninonime.app.data.Wallet.frame) else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = com.ninonime.app.data.Wallet.frame)))
+                val cos = chatCosmetic(m)
+                if (head) ChatAvatar(m.name, m.avatar.ifEmpty { Social.myAvatar }, m.level, frame = com.ninonime.app.data.Wallet.frame, cosmetic = cos) else Spacer(Modifier.width(chatAvatarSlot(m.level, frame = com.ninonime.app.data.Wallet.frame, cosmetic = cos)))
             }
         }
     }

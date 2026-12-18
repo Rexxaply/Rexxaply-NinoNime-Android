@@ -1,4 +1,2 @@
-Baru: Store kini punya Bundle, paket dekorasi profil lengkap dengan harga lebih hemat
-Baru: Store dibagi per tab (Bundle, Avatar, Nameplate, Efek profil, Klasik) dengan pratinjau langsung sebelum membeli
-Baru: Tanda NEW muncul di menu Store setiap ada item atau bundle baru
+Perbaikan: Bingkai avatar di Chat Publik kini sama dengan bingkai yang kamu pasang di profil
 Perbaikan: Tampilan Store lebih rapi dan pas di tablet

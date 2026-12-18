@@ -288,6 +288,10 @@ fun ChatScreen(onBack: () -> Unit) {
 
     // tanda online tiap menit (angka cadangan bila presence realtime belum tersambung)
     LaunchedEffect(Unit) { com.ninonime.app.data.Style.sync() }
+    // bingkai kosmetik v2 pengirim: muat item yang belum dikenal (hanya id baru; sekali per id selama aplikasi hidup)
+    LaunchedEffect(Unit) {
+        snapshotFlow { msgs.mapNotNullTo(HashSet()) { it.cf } }.collect { ids -> runCatching { com.ninonime.app.data.Cosmetics.ensureItems(ids) } }
+    }
     LaunchedEffect(Unit) { while (true) { delay(60_000); Chat.ping() } }
     // kabari yang lain bahwa kamu sedang mengetik (berhenti otomatis 4 detik setelah ketikan terakhir / saat kolom kosong)
     var typingSent by remember { mutableStateOf(false) }

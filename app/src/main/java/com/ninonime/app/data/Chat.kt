@@ -33,6 +33,8 @@ data class ChatMsg(
     val replyTo: Long? = null, val replyName: String? = null, val replyBody: String? = null, val replySticker: String? = null,
     val replyPhoto: String? = null,
     val sChat: Int = -1, val sLabel: Int = -1, val frame: String = "rank",   // gaya chat pilihan pengirim (-1 = ikut rank)
+    /** id bingkai avatar kosmetik v2 yang dipasang pengirim (supabase/nn-chat-cosmetic-frame.sql); null = tidak ada → bingkai lama */
+    val cf: String? = null,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
 }
@@ -83,6 +85,7 @@ object Chat {
         replySticker = o.str("reply_sticker")?.takeIf { it.isNotBlank() },
         photo = photoOf(o), replyPhoto = o.str("reply_image")?.takeIf { it.isNotBlank() },
         sChat = o.int("s_chat") ?: -1, sLabel = o.int("s_label") ?: -1, frame = o.str("frame")?.takeIf { it.isNotBlank() } ?: "rank",
+        cf = o.str("cf")?.takeIf { it.isNotBlank() },
     )
 
     private fun photoOf(o: JsonObject): Photo? =
