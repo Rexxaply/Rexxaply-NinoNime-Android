@@ -28,10 +28,10 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Saklarnya `DramaConfig.RELEASED` (`data/source/drama/DramaConfig.kt`). Sekarang `true` (Drama sudah dirilis ke global sejak v1.3.0). Uji pemetaannya: `jvm-tests` (`DramaGateTest`).
 
 ## Mode Baca (Ninokuu di dalam NinoNime): gerbang `KomikConfig.RELEASED` (JANGAN DILUPAKAN saat merge)
-- Saklarnya `KomikConfig.RELEASED` (`data/komik/KomikConfig.kt`) = **`false`** dan HARUS tetap `false` sampai Reza memberi izin eksplisit merilis Mode Baca ke publik.
+- Saklarnya `KomikConfig.RELEASED` (`data/komik/KomikConfig.kt`) = **`true`** sejak v2.0.0 (dirilis atas izin Reza). Jangan diubah lagi tanpa izin Reza.
 - Build `dev` (`BuildConfig.DEV`): Mode Baca penuh. Build `main` dengan `RELEASED=false`: tombol "Beralih ke Ninokuu" hanya memunculkan dialog "Segera hadir" (tanpa splash, tanpa layar komik),
   `AppMode` dipaksa Tonton, dan rute `k-*` diblokir (dialihkan ke Beranda Tonton). Logikanya murni di `KomikGate` (uji: `KomikGateTest`).
-- Sebelum "update" (→ `main`): pastikan `RELEASED` masih `false`.
+- Bila `RELEASED` diset `false` lagi: build `main` kembali menampilkan "Segera hadir".
 - Data komik lewat Edge Function `ninokuu-api` (global; Komiku/Kiryuu/BacaKomik) dan jaringan HP untuk Shinigami; Komiku pindah ke jaringan HP (`KomikuDirect`) selama 30 menit bila server ditolak Cloudflare. Gambar langsung dari situs asal (tidak lewat Supabase).
 
 ## Build

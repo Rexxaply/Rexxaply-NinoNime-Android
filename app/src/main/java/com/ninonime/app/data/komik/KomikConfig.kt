@@ -5,10 +5,10 @@ import com.ninonime.app.BuildConfig
 /**
  * Pengaman rilis Mode Baca (Ninokuu di dalam NinoNime).
  *
- * RELEASED harus tetap `false` sampai Reza memberi izin eksplisit merilis Mode Baca ke publik.
- * Selama false: build dev (BuildConfig.DEV) memakai Mode Baca penuh; build main hanya menampilkan "Segera hadir".
+ * Mode Baca dirilis ke publik di v2.0.0 atas izin Reza (RELEASED = true).
+ * Bila diset false lagi: build dev (BuildConfig.DEV) tetap memakai Mode Baca penuh; build main hanya menampilkan "Segera hadir".
  */
 object KomikConfig {
-    const val RELEASED = false
+    const val RELEASED = true
     val open: Boolean get() = KomikGate.open(BuildConfig.DEV, RELEASED)
 }
