@@ -1,6 +1,12 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,7 +55,8 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private class Gain(val id: Int, val from: Long, val to: Long)
+/** [ver] naik tiap kali EXP bertambah saat pil masih tampil: pil yang sama diperpanjang (angka berguling), bukan diganti baru. */
+private class Gain(val id: Int, val from: Long, val to: Long, val ver: Int = 0)
 
 /**
  * Pil "+EXP" seperti di Ninokuu PWA: muncul tiap EXP profil bertambah (kanan bawah di atas bilah; di layar tanpa bilah, seperti pembaca, di kanan atas),
@@ -66,7 +73,8 @@ fun ExpGainHost(barHidden: Boolean) {
             prev = cur?.first
             if (cur == null || before == null || cur.first <= before || cur.second == "developer") return@collect
             val old = before
-            gain = Gain(++n, old, cur.first)
+            val shown = gain
+            gain = if (shown != null) Gain(shown.id, shown.from, cur.first, shown.ver + 1) else Gain(++n, old, cur.first)
             val role = cur.second
             val a = Level.of(old, role); val b = Level.of(cur.first, role)
             if (b.lv > a.lv) NnToast.show("Selamat! Kamu naik ke Level ${b.lv}" + if (b.rank != a.rank) " · rank ${b.rank}" else "")
@@ -85,11 +93,17 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
     val enter = remember { Animatable(0f) }      // masuk: geser 20dp + membesar .96→1 dengan sedikit "membal" (cubic-bezier .2,.9,.3,1.2), 350 ms
     val fade = remember { Animatable(0f) }
     val bar = remember { Animatable(if (up) 0f else frac(g.from)) }
-    LaunchedEffect(g) {
+    var lastTo by remember { mutableStateOf(g.from) }
+    // masuk sekali (per pil)
+    LaunchedEffect(g.id) { enter.animateTo(1f, tween(350, easing = CubicBezierEasing(.2f, .9f, .3f, 1.2f))) }
+    // tiap tambahan EXP (ver naik): bilah menyusul, pil ditampilkan lagi, dan hitung mundur 3,2 dtk dimulai ulang
+    LaunchedEffect(g.ver) {
+        val first = g.ver == 0
+        if (!first && Level.of(g.to, role).lv > Level.of(lastTo, role).lv) bar.snapTo(0f)
+        lastTo = g.to
         kotlinx.coroutines.coroutineScope {
-            launch2 { enter.animateTo(1f, tween(350, easing = CubicBezierEasing(.2f, .9f, .3f, 1.2f))) }
-            launch2 { fade.animateTo(1f, tween(300)) }
-            launch2 { delay(200); bar.animateTo(frac(g.to), tween(1100, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+            launch2 { fade.animateTo(1f, tween(if (first) 300 else 150)) }
+            launch2 { delay(if (first) 200 else 0); bar.animateTo(frac(g.to), tween(1100, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) }
             launch2 { delay(3200); fade.animateTo(0f, tween(400)); onDone() }
         }
     }
@@ -115,7 +129,11 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
                     Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFFF8A3D)))),
                     contentAlignment = Alignment.Center,
                 ) { Icon(NnIcons.get("star", 2f), null, tint = Color(0xFF111111), modifier = Modifier.size(11.dp)) }
-                Text("+${fmtExp(g.to - g.from)} EXP", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("+", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    RollingNumber(fmtExp(g.to - g.from), Nn.Gold, 13.sp, FontWeight.ExtraBold)
+                    Text(" EXP", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                }
             }
             val prog = Level.progress(g.to, role)
             Text(
@@ -124,6 +142,26 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
             )
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(bar.value.coerceIn(0f, 1f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(Nn.Gold, Nn.Red))))
+            }
+        }
+    }
+}
+
+/** Angka berguling (odometer): tiap digit naik/turun sendiri saat nilainya berubah; digit diposisikan dari kanan supaya satuan tetap segaris. */
+@Composable
+private fun RollingNumber(text: String, color: Color, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) {
+    Row {
+        text.forEachIndexed { i, ch ->
+            androidx.compose.runtime.key(text.length - i) {
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        val dir = if (targetState >= initialState) 1 else -1
+                        (slideInVertically(tween(320, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { it * dir } + fadeIn(tween(200))) togetherWith
+                            (slideOutVertically(tween(320, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { -it * dir } + fadeOut(tween(160)))
+                    },
+                    label = "roll",
+                ) { c -> Text(c.toString(), color = color, fontSize = size, fontWeight = weight, maxLines = 1, softWrap = false) }
             }
         }
     }

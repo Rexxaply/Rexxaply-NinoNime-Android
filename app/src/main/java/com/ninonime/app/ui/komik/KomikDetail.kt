@@ -215,7 +215,11 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
                                 favScope.launch {
                                     if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
-                                    else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess { NnToast.show("Ditambahkan ke Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                                    else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess {
+                                        NnToast.show("Ditambahkan ke Favorit")
+                                        // EXP simpan-ke-koleksi dicatat server; muat ulang profil supaya pil "+EXP" langsung muncul (seperti like)
+                                        launch { runCatching { com.ninonime.app.data.Account.refreshProfile() } }
+                                    }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                 }
                             }
                             RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell, fx = com.ninonime.app.ui.common.ReactKind.BELL) {
