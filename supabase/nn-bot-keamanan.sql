@@ -1,11 +1,11 @@
 -- NinoNime · Pemantau keamanan (peringatan dini lewat email dari Rexxa Bot). JALANKAN MANUAL di Supabase SQL Editor. Aman diulang.
 -- Prasyarat: nn-bot-notif.sql (nn_bot_ok), nn-login-guard.sql (nn_login_log), nn-health.sql (nn_error_log).
--- Hanya MEMBACA. Dipanggil bot dengan kunci bot (sama seperti nn_bot_push_pending); tanpa kunci yang sah hasilnya {ok:false}.
+-- Hanya MEMBACA data (SELECT). Sengaja TIDAK "stable": nn_bot_ok mencatat last_used_at (UPDATE) dan PostgREST menjalankan fungsi stable dalam transaksi baca-saja. Dipanggil bot dengan kunci bot (sama seperti nn_bot_push_pending); tanpa kunci yang sah hasilnya {ok:false}.
 -- Tidak mengembalikan email, password, token, maupun isi pesan pengguna: hanya angka, hash IP (sudah hash di nn_login_log),
 -- dan id profil staf.
 
 create or replace function public.nn_bot_security_stats(p_key text)
-returns json language plpgsql stable security definer set search_path = public as $$
+returns json language plpgsql security definer set search_path = public as $$
 declare r json;
 begin
   if not public.nn_bot_ok(p_key) then return json_build_object('ok', false, 'error', 'Kunci bot tidak valid.'); end if;
