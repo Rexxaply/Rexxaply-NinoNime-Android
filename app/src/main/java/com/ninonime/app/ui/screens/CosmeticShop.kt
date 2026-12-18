@@ -51,6 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ninonime.app.data.Account
@@ -82,6 +85,8 @@ private val RARITY = mapOf(
     "legendary" to ("Legendaris" to Color(0xFFF2B33D)), "special" to ("Spesial" to Color(0xFFFF6B8A)),
 )
 
+/** Lebar konten mulai dianggap tablet. */
+private val WIDE = 600.dp
 private const val TAB_BUNDLE = "bundle"
 private const val TAB_CLASSIC = "klasik"
 private val TABS = listOf(TAB_BUNDLE to "Bundle", Cosmetics.FRAME to "Avatar", Cosmetics.NAMEPLATE to "Nameplate", Cosmetics.EFFECT to "Efek profil", TAB_CLASSIC to "Klasik")
@@ -189,11 +194,18 @@ internal fun CosmeticStore(classic: @Composable () -> Unit) {
                         bl == null -> LoadingRow()
                         bl.isEmpty() && failed -> RetryRow { reload++ }
                         bl.isEmpty() -> Empty("Belum ada bundle yang dijual.")
-                        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            bl.forEach { b ->
-                                val price = Cosmetics.discounted(b.price, discount)
-                                val ownedCount = if (isDev) b.items.size else b.items.count { it.id in owned }
-                                BundleCard(b, price, discount, ownedCount, busy) { pending = Pending.OfBundle(b, price, ownedCount) }
+                        // tablet (lebar ≥ 600dp): 2 kolom kartu supaya tidak melar
+                        else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cols = if (maxWidth >= WIDE) 2 else 1
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (row in bl.chunked(cols)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    for (b in row) {
+                                        val price = Cosmetics.discounted(b.price, discount)
+                                        val ownedCount = if (isDev) b.items.size else b.items.count { it.id in owned }
+                                        Box(Modifier.weight(1f)) { BundleCard(b, price, discount, ownedCount, busy) { pending = Pending.OfBundle(b, price, ownedCount) } }
+                                    }
+                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
@@ -207,8 +219,17 @@ internal fun CosmeticStore(classic: @Composable () -> Unit) {
                         else -> {
                             val sel = il.firstOrNull { it.id == picked[t] } ?: il.first()
                             val price = Cosmetics.discounted(sel.price ?: 0, discount)
-                            ItemSpotlight(sel, price, discount, isDev || sel.id in owned, busy) { pending = Pending.OfItem(sel, price) }
-                            ItemGrid(il, sel.id, owned, isDev) { picked[t] = it.id }
+                            val onBuy = { pending = Pending.OfItem(sel, price) }
+                            // tablet: pratinjau di kiri, grid di kanan; HP: pratinjau di atas grid
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (maxWidth >= WIDE) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                                    Box(Modifier.weight(.42f)) { ItemSpotlight(sel, price, discount, isDev || sel.id in owned, busy, onBuy) }
+                                    Box(Modifier.weight(.58f)) { ItemGrid(il, sel.id, owned, isDev, top = 0.dp) { picked[t] = it.id } }
+                                } else Column(Modifier.fillMaxWidth()) {
+                                    ItemSpotlight(sel, price, discount, isDev || sel.id in owned, busy, onBuy)
+                                    ItemGrid(il, sel.id, owned, isDev) { picked[t] = it.id }
+                                }
+                            }
                         }
                     }
                 }
@@ -274,12 +295,12 @@ private fun ItemSpotlight(item: CosmeticItem, price: Int, discount: Int, owned: 
     }
 }
 
-/** Grid kotak item (3 kolom; nameplate 2 kolom lebar). Ketuk = pratinjau. */
+/** Grid kotak item. Jumlah kolom ikut lebar layar (kotak ±100dp; nameplate ±180dp), jadi di tablet tidak melar. Ketuk = pratinjau. */
 @Composable
-private fun ItemGrid(list: List<CosmeticItem>, selected: String, owned: Set<String>, isDev: Boolean, onPick: (CosmeticItem) -> Unit) {
+private fun ItemGrid(list: List<CosmeticItem>, selected: String, owned: Set<String>, isDev: Boolean, top: Dp = 12.dp, onPick: (CosmeticItem) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().padding(top = top)) {
     val plate = list.firstOrNull()?.type == Cosmetics.NAMEPLATE
-    val cols = if (plate) 2 else 3
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val cols = ((maxWidth + 10.dp) / ((if (plate) 180.dp else 100.dp) + 10.dp)).toInt().coerceIn(if (plate) 2 else 3, if (plate) 4 else 7)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (row in list.chunked(cols)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (ci in row) {

@@ -77,8 +77,17 @@ internal fun StorePage() {
         }
         if (Wallet.shop.isEmpty()) Text("Memuat store…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
         else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items.forEach { f -> FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } } }
+        // tablet (lebar ≥ 600dp): 2 kolom kartu
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cols = if (maxWidth >= 600.dp) 2 else 1
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (row in items.chunked(cols)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (f in row) Box(Modifier.weight(1f)) {
+                        FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
+                    }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
         }
         Column(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(14.dp),
