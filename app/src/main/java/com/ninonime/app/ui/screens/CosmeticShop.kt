@@ -64,6 +64,7 @@ private sealed class Pending {
 }
 
 private val TYPE_LABEL = mapOf(Cosmetics.FRAME to "Bingkai avatar", Cosmetics.NAMEPLATE to "Nameplate", Cosmetics.EFFECT to "Efek profil")
+private val GROUP_TITLE = mapOf(Cosmetics.FRAME to "Avatar", Cosmetics.NAMEPLATE to "Nameplate", Cosmetics.EFFECT to "Efek profil")
 private val RARITY = mapOf(
     "common" to ("Biasa" to Color(0xFFA3ACBD)), "rare" to ("Langka" to Color(0xFF5AA9FF)), "epic" to ("Epik" to Color(0xFFB07CFF)),
     "legendary" to ("Legendaris" to Color(0xFFF2B33D)), "special" to ("Spesial" to Color(0xFFFF6B8A)),
@@ -151,10 +152,22 @@ internal fun CosmeticShopSection() {
         il == null -> LoadingRow()
         il.isEmpty() && failed -> RetryRow { reload++ }
         il.isEmpty() -> Text("Belum ada item yang dijual satuan.", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
-        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            il.forEach { item ->
-                val price = Cosmetics.discounted(item.price ?: 0, discount)
-                ItemRow(item, price, discount, isDev || item.id in owned, busy) { pending = Pending.OfItem(item, price) }
+        // satu sub-bagian per jenis (Bingkai avatar · Nameplate · Efek profil); jenis lain di "Lainnya", jenis kosong tidak ditampilkan
+        else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val groups = il.groupBy { if (it.type in TYPE_LABEL) it.type else "" }
+            (TYPE_LABEL.keys.toList() + "").forEach { type ->
+                val list = groups[type].orEmpty()
+                if (list.isEmpty()) return@forEach
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(GROUP_TITLE[type] ?: "Lainnya", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("${list.size}", color = Nn.Mu, fontSize = 12.sp)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    list.forEach { item ->
+                        val price = Cosmetics.discounted(item.price ?: 0, discount)
+                        ItemRow(item, price, discount, isDev || item.id in owned, busy) { pending = Pending.OfItem(item, price) }
+                    }
+                }
             }
         }
     }
