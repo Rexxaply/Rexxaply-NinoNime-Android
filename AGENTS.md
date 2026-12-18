@@ -129,7 +129,7 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 ### Kosmetik v2 di Edit Profil (avatar_frame · profile_effect · nameplate)
 - Data: `data/Cosmetics.kt` (katalog aktif, kepemilikan, slot terpasang; embed REST publik), pasang/lepas lewat RPC `nn_cosmetic_equip` (`supabase/nn-cosmetics-equip.sql`, jalankan setelah nn-cosmetics-v2.sql).
 - UI: `ui/screens/CosmeticUi.kt` (`AnimWebp`, `CosmeticAvatar`, `NameplateBg`, `EffectLayer`, `ProfilePreviewCard`, `CosmeticSheet`). Grid memakai `static_url`; `animated_url`/`intro_url` hanya di pratinjau dan profil. Intro diputar 1× lalu animasi berulang. Nameplate = latar kartu stat (+ scrim gelap).
-- "Buka Toko" masih mengarah ke Store lama (`AkunStore.page = "store"`); beli item v2 lewat RPC `purchase_cosmetic` belum ada UI-nya.
+- Toko kosmetik v2 ada di Store (`ui/screens/CosmeticShop.kt`, dipanggil dari `StorePage`): Bundle (`Cosmetics.bundles`, RPC `purchase_bundle`) dan Item satuan (`purchase_cosmetic`), harga mengikuti diskon toko aktif (`get_active_shop_discount`), konfirmasi sebelum beli. Bingkai klasik (Sovereign) tetap di bawahnya. "Buka Toko" di sheet Edit Profil membuka Store ini; kepemilikan dimuat ulang tiap sheet dibuka.
 
 ### EXP, login harian, rekap (satu EXP dengan Ninokuu)
 - SQL `supabase/nn-exp.sql` (jalankan setelah nn-profil.sql): nn_watch_tick (+5 EXP/menit putar nyata, maks 60 menit/hari), nn_episode_done (+10 EXP +2 koin, sekali/episode, maks 20/hari, wajib ≥3 menit ditonton), nn_ep_like (+3 EXP, sekali/episode, maks 30/hari), nn_exp_today, nn_recap('week'|'month'|'year'). Semua EXP masuk `profiles.exp` + `exp_log` milik Ninokuu.

@@ -521,9 +521,10 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
     LaunchedEffect(Unit) { eq = com.ninonime.app.data.Cosmetics.equippedOf(com.ninonime.app.data.Supa.session?.userId.orEmpty()) }
     LaunchedEffect(sheet) {
-        if (sheet != null && catalog == null) {
+        if (sheet != null) {
+            // kepemilikan dimuat ulang tiap sheet dibuka (item yang baru dibeli di Store langsung bisa dipasang); katalog cukup sekali
             runCatching { owned = com.ninonime.app.data.Cosmetics.ownedIds() }
-            catalog = runCatching { com.ninonime.app.data.Cosmetics.catalog() }.getOrDefault(emptyList())
+            if (catalog == null) catalog = runCatching { com.ninonime.app.data.Cosmetics.catalog() }.getOrDefault(emptyList())
         }
     }
     LaunchedEffect(reload) {

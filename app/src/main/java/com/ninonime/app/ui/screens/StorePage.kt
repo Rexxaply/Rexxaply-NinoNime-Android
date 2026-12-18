@@ -57,11 +57,16 @@ internal fun StorePage() {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("${Wallet.coins} koin", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
-            Text("Satu item = bingkai avatar + bubble chat + label rank bertema sama.", style = MaterialTheme.typography.bodySmall)
+            Text("Beli bundle, dekorasi profil, dan bingkai dengan koin.", style = MaterialTheme.typography.bodySmall)
         }
         DevBtn(if (Wallet.dailyReady) "Ambil bonus" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
     }
     TopUpCard()
+    CosmeticShopSection()
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp, start = 4.dp)) {
+        Text("Bingkai klasik", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Bingkai avatar + bubble chat + label rank bertema sama", color = Nn.Mu, fontSize = 12.5.sp)
+    }
     Row(Modifier.padding(top = 12.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Semua", "Koin", "Trakteer", "Dimiliki").forEachIndexed { i, t ->
             Text(

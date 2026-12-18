@@ -15,6 +15,18 @@ data class CosmeticItem(
     val price: Int?, val tag: String?, val isNew: Boolean, val isLimited: Boolean,
 )
 
+/**
+ * Bundle kosmetik aktif (panel admin → Bundle). [items] hanya item yang bisa dibaca aplikasi; [until] = batas jual (epoch ms) atau null.
+ * Harga yang dibayar = [price] dipotong diskon toko aktif (dihitung server di purchase_bundle, aplikasi hanya menampilkan).
+ */
+data class CosmeticBundle(
+    val id: String, val slug: String, val name: String, val description: String, val price: Int, val originalPrice: Int?,
+    val bannerUrl: String?, val rarity: String, val isLimited: Boolean, val until: Long?, val items: List<CosmeticItem>,
+)
+
+/** Hasil pembelian: saldo koin baru (null bila server tidak mengirim) dan jumlah item yang benar-benar masuk. */
+data class CosmeticPurchase(val coins: Int?, val added: Int, val total: Int)
+
 /** Slot terpasang milik satu pengguna. */
 data class Equipped(val frame: CosmeticItem? = null, val nameplate: CosmeticItem? = null, val effect: CosmeticItem? = null) {
     fun of(type: String): CosmeticItem? = when (type) { Cosmetics.FRAME -> frame; Cosmetics.NAMEPLATE -> nameplate; else -> effect }
@@ -115,6 +127,62 @@ object Cosmetics {
         }
         return out
     }
+
+    private const val BUNDLE_COLS = "id,slug,name,description,price_coins,original_price_coins,banner_url,rarity,is_limited,available_from,available_until"
+
+    private fun time(o: JsonObject, k: String): Long? =
+        o.str(k)?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+
+    /** Bundle yang sedang dijual (aktif dan di dalam jendela waktu), urut sesuai panel admin. Gagal jaringan → melempar galat (layar menampilkan coba lagi). */
+    suspend fun bundles(): List<CosmeticBundle> {
+        val arr = Supa.rest(
+            "cosmetic_bundles?is_active=eq.true&select=$BUNDLE_COLS,cosmetic_bundle_items(cosmetic_items($COLS))&order=sort_order.asc,created_at.desc&limit=50",
+        ) as? JsonArray ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id") ?: return@mapNotNull null
+            val price = (o["price_coins"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            val from = time(o, "available_from"); val until = time(o, "available_until")
+            if ((from != null && now < from) || (until != null && now >= until)) return@mapNotNull null
+            val items = (o["cosmetic_bundle_items"] as? JsonArray).orEmpty()
+                .mapNotNull { ((it as? JsonObject)?.get("cosmetic_items") as? JsonObject)?.let(::parse) }
+                .distinctBy { it.id }
+                .sortedBy { TYPE_ORDER.indexOf(it.type).let { i -> if (i < 0) 9 else i } }
+            if (items.isEmpty()) return@mapNotNull null
+            CosmeticBundle(
+                id, o.str("slug").orEmpty(), o.str("name").orEmpty(), o.str("description").orEmpty(), price,
+                (o["original_price_coins"] as? JsonPrimitive)?.intOrNull, o.str("banner_url")?.takeIf { it.startsWith("https://") },
+                o.str("rarity") ?: "epic", o.bool("is_limited"), until, items,
+            )
+        }
+    }
+
+    private val TYPE_ORDER = listOf(FRAME, NAMEPLATE, EFFECT)
+
+    /** Diskon toko aktif (0–100 persen) dari promo event. Gagal → 0 (server tetap menghitung harga sebenarnya saat membeli). */
+    suspend fun shopDiscount(): Int =
+        runCatching { (Supa.rpc("get_active_shop_discount") as? JsonPrimitive)?.intOrNull }.getOrNull()?.coerceIn(0, 100) ?: 0
+
+    /** Harga setelah diskon, dibulatkan ke atas, sama persis dengan perhitungan server (ceil(harga × (100 − diskon) / 100)). */
+    fun discounted(price: Int, discount: Int): Int {
+        val d = discount.coerceIn(0, 100)
+        return ((price.toLong() * (100 - d) + 99) / 100).toInt()
+    }
+
+    private fun purchaseResult(r: JsonObject?, def: String, total: Int): CosmeticPurchase {
+        if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: def)
+        val coins = (r["coins"] as? JsonPrimitive)?.intOrNull
+        return CosmeticPurchase(coins, (r["items_added"] as? JsonPrimitive)?.intOrNull ?: total, (r["items_total"] as? JsonPrimitive)?.intOrNull ?: total)
+    }
+
+    /** Beli bundle (supabase/nn-cosmetics-v2.sql purchase_bundle): koin dipotong sekali di server, item yang sudah dimiliki dilewati. */
+    suspend fun buyBundle(b: CosmeticBundle): CosmeticPurchase =
+        purchaseResult(Supa.rpc("purchase_bundle", buildJsonObject { put("p_bundle_id", b.id) }) as? JsonObject, "Gagal membeli bundle. Coba lagi.", b.items.size)
+
+    /** Beli satu item toko (purchase_cosmetic). */
+    suspend fun buyItem(item: CosmeticItem): CosmeticPurchase =
+        purchaseResult(Supa.rpc("purchase_cosmetic", buildJsonObject { put("p_item_id", item.id) }) as? JsonObject, "Gagal membeli item. Coba lagi.", 1)
 
     /** Pasang ([item] != null) atau lepas (null) satu slot milik sendiri (supabase/nn-cosmetics-equip.sql). */
     suspend fun equip(type: String, item: CosmeticItem?) {
