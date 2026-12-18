@@ -187,10 +187,20 @@ object KomikLibrary {
         }
     }
 
-    /** Tarik-untuk-segarkan di Koleksi: muat ulang koleksi dari akun, ambil chapter terbaru dari server, lalu cek komik yang jatuh tempo. */
-    suspend fun pullRefresh() {
+    private const val PULL_GAP_MS = 15_000L                               // aturan egress: tarik-segarkan paling cepat tiap 15 dtk
+    private var lastPullAt = 0L
+
+    /**
+     * Tarik-untuk-segarkan di Koleksi: muat ulang koleksi dari akun, ambil chapter terbaru dari server, lalu cek komik yang jatuh tempo.
+     * Mengembalikan false (tanpa permintaan apa pun) bila tarikan sebelumnya belum lewat [PULL_GAP_MS].
+     */
+    suspend fun pullRefresh(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastPullAt != 0L && now - lastPullAt < PULL_GAP_MS) return false
+        lastPullAt = now
         refresh(true)
         refreshLatest()   // mulai dengan syncServerLatest()
+        return true
     }
 
     suspend fun refresh(force: Boolean = false) {

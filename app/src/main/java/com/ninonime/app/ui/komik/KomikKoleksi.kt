@@ -425,7 +425,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     var pulling by remember { mutableStateOf(false) }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = pulling,
-        onRefresh = { sc.launch { pulling = true; try { KomikLibrary.pullRefresh() } finally { pulling = false } } },
+        onRefresh = { sc.launch { pulling = true; try { if (!KomikLibrary.pullRefresh()) NnToast.show("Koleksi baru saja disegarkan. Coba lagi sebentar lagi.") } finally { pulling = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
     Box(Modifier.fillMaxSize()) {
