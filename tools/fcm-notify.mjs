@@ -12,7 +12,10 @@ if (!sa.client_email || !sa.private_key || !sa.project_id) { console.log('::warn
 
 const topic = process.env.FCM_TOPIC || 'ninonime_updates';
 const version = (process.env.NOTIFY_VERSION || '').trim();
-const body = (process.env.NOTIFY_BODY || 'Versi terbaru sudah tersedia.').slice(0, 300);
+// NOTIFY_SUFFIX (mis. "Klik untuk update") selalu ditaruh di akhir pada baris baru dan tidak ikut terpotong.
+const suffix = (process.env.NOTIFY_SUFFIX || '').trim().slice(0, 60);
+const base = (process.env.NOTIFY_BODY || 'Versi terbaru sudah tersedia.').trim().slice(0, 300 - (suffix ? suffix.length + 1 : 0)).trim();
+const body = suffix ? `${base}\n${suffix}` : base;
 const url = process.env.NOTIFY_URL || 'https://ninokuu.site/ninonime/update/';
 if (!/^\d+(\.\d+)*$/.test(version)) { console.log('::warning::Versi tidak valid, push update dilewati.'); process.exit(0); }
 

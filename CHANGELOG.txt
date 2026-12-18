@@ -1,10 +1,4 @@
-Baru: Server tambahan untuk Film & Drama, jadi pilihan tontonan makin banyak
-Baru: Fitur Baca Manga yang tersambung dengan Ninokuu. Koleksi, riwayat baca, dan kabar chapter baru ikut tersimpan di akunmu
-Baru: Pembaca manga dengan gulir otomatis, mode geser, zoom yang halus, dan unduh chapter untuk dibaca tanpa sinyal
-Baru: Info anime lebih lengkap: daftar episode, karakter & staf, musim, sampul, dan soundtrack yang bisa diputar
-Baru: Masuk lebih cepat dengan akun Google
-Baru: Profil makin keren dengan tema warna, dekorasi, dan nameplate, plus papan peringkat dengan podium juara
-Baru: Pemutar video lebih praktis: geser untuk maju atau mundur, tahan layar untuk kecepatan 2x
-Baru: Membaca manga juga menambah EXP, dan notifikasi kini muncul sebagai pop-up
-Perbaikan: Keamanan aplikasi ditingkatkan supaya akun dan datamu lebih aman
-Perbaikan: Tampilan dan animasi lebih mulus, serta banyak masalah kecil sudah dibereskan
+Baru: Store kini punya Bundle, paket dekorasi profil lengkap dengan harga lebih hemat
+Baru: Store dibagi per tab (Bundle, Avatar, Nameplate, Efek profil, Klasik) dengan pratinjau langsung sebelum membeli
+Baru: Tanda NEW muncul di menu Store setiap ada item atau bundle baru
+Perbaikan: Tampilan Store lebih rapi dan pas di tablet

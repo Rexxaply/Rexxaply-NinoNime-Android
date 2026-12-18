@@ -130,5 +130,6 @@ jobs:
         run: |
           if [ -z "$FCM_SERVICE_ACCOUNT_JSON" ]; then echo "::warning::Secret FCM_SERVICE_ACCOUNT_JSON belum diisi, push pembaruan dilewati."; exit 0; fi
           export NOTIFY_VERSION="$VER"
+          export NOTIFY_SUFFIX="Klik untuk update"
           export NOTIFY_BODY="$(sed 's/\r$//; /^[[:space:]]*$/d' CHANGELOG.txt 2>/dev/null | head -2 | tr '\n' ' ')"
           node tools/fcm-notify.mjs
