@@ -37,6 +37,10 @@ export function katalog() {
     const s = root.querySelector("input[type=search]"); if (flt.q && s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   }
 
+  // nomor urutan yang dipakai lebih dari sekali dalam satu tipe (supaya mudah dirapikan)
+  const dupKey = (i) => i.type + ":" + (i.sort_order ?? 0);
+  const usedOrders = (type, exceptId) => items.filter((x) => x.type === type && x.id !== exceptId).map((x) => x.sort_order ?? 0);
+
   function card(i) {
     const toggle = h("button", { class: "btn sm ghost", type: "button" }, i.is_active ? "Nonaktifkan" : "Aktifkan");
     toggle.onclick = () => busy(toggle, "…", async () => {
@@ -44,13 +48,15 @@ export function katalog() {
       if (error) return toast(R.friendlyError(error), "err");
       i.is_active = !i.is_active; toast(i.is_active ? "Item diaktifkan." : "Item dinonaktifkan."); list();
     });
+    const dup = items.filter((x) => dupKey(x) === dupKey(i)).length > 1;
     return h("div", { class: "card item" + (i.is_active ? "" : " off") },
+      h("div", { class: "ord" + (dup ? " dup" : ""), title: dup ? "Nomor urutan ini dipakai lebih dari satu item" : "Nomor urutan" }, "#" + (i.sort_order ?? 0)),
       h("img", { class: "thumb", src: i.static_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }),
       h("div", { class: "grow" },
         h("b", null, i.name), h("div", { class: "muted small" }, i.slug),
         h("div", { class: "chips" }, chip(R.TYPE_LABEL[i.type]), chip(i.rarity, "r-" + i.rarity), chip(R.OBTAIN_LABEL[i.obtain_method]),
           i.price_coins != null ? chip(i.price_coins + " koin", "gold") : null, i.required_role ? chip("role: " + i.required_role) : null,
-          i.is_new ? chip("BARU", "red") : null, i.is_limited ? chip("TERBATAS", "red") : null, i.is_active ? null : chip("nonaktif", "dim"))),
+          i.is_new ? chip("BARU", "red") : null, i.is_limited ? chip("TERBATAS", "red") : null, i.is_active ? null : chip("nonaktif", "dim"), dup ? chip("urutan ganda", "red") : null)),
       h("div", { class: "col gap" }, h("button", { class: "btn sm", type: "button", onclick: () => form(i) }, "Edit"), toggle));
   }
 
@@ -64,7 +70,7 @@ export function katalog() {
     const errHost = h("div");
     const urlInputs = {};
 
-    const typeSel = bindSelect(f, "type", opt(R.TYPES, R.TYPE_LABEL), () => { introBox.hidden = f.type !== "profile_effect"; bgBox.hidden = f.type !== "nameplate"; sync(); });
+    const typeSel = bindSelect(f, "type", opt(R.TYPES, R.TYPE_LABEL), () => { if (!item) { f.sort_order = nextOrder(f.type); ordIn.value = f.sort_order; } drawOrd(); introBox.hidden = f.type !== "profile_effect"; bgBox.hidden = f.type !== "nameplate"; sync(); });
     const scaleNum = h("input", { type: "number", step: "0.01", min: "0.5", max: "3", value: f.scale });
     const scaleRng = h("input", { type: "range", step: "0.01", min: "0.5", max: "3", value: f.scale });
     scaleNum.oninput = () => { f.scale = scaleNum.value; scaleRng.value = scaleNum.value; sync(); };
@@ -112,6 +118,20 @@ export function katalog() {
     const introBox = h("div", null, slot("intro_url", "URL intro (opsional, *_intro_anim.webp)", "Hanya efek profil: diputar sekali saat profil dibuka."));
     introBox.hidden = f.type !== "profile_effect";
 
+    // Urutan: nomor baru otomatis = nomor terbesar di tipe ini + 1; petunjuk nomor yang sudah terpakai
+    const nextOrder = (type) => Math.max(0, ...usedOrders(type, item?.id)) + 1;
+    if (!item) f.sort_order = nextOrder(f.type);
+    const ordHint = h("span");
+    const ordIn = bindInput(f, "sort_order", { type: "number", step: "1" }, () => drawOrd());
+    function drawOrd() {
+      const used = [...new Set(usedOrders(f.type, item?.id))].sort((a, b) => a - b);
+      const clash = used.includes(Number(f.sort_order));
+      ordHint.textContent = (clash ? "⚠ Nomor " + f.sort_order + " sudah dipakai. " : "") +
+        "Terpakai di " + (R.TYPE_LABEL[f.type] || f.type) + ": " + (used.length ? used.join(", ") : "belum ada") + " · berikutnya: " + nextOrder(f.type);
+      ordHint.style.color = clash ? "#ff8a8a" : "";
+    }
+    drawOrd();
+
     let baseIn;
     const body = h("div", { class: "formgrid" },
       h("div", { class: "col gap" },
@@ -125,7 +145,7 @@ export function katalog() {
           field("Role yang dibutuhkan", bindSelect(f, "required_role", [["", "(tidak ada)"], ...opt(R.ROLES)]), "Wajib bila eksklusif role."),
           field("Harga (koin)", bindInput(f, "price_coins", { type: "number", min: "0", step: "1" }), "Wajib bila dijual di toko."),
           field("Tag", bindInput(f, "tag", { maxlength: 24, placeholder: "mis. Natal" }))),
-        h("div", { class: "grid3" }, field("Urutan", bindInput(f, "sort_order", { type: "number", step: "1" })),
+        h("div", { class: "grid3" }, field("Urutan", ordIn, ordHint),
           field("Scale", h("div", { class: "row gap" }, scaleNum, scaleRng), "Default 1,22."), h("div")),
         bgBox,
         h("div", { class: "row gap wrap" }, bindCheck(f, "is_new", "Baru"), bindCheck(f, "is_limited", "Terbatas"), bindCheck(f, "is_active", "Aktif")),
