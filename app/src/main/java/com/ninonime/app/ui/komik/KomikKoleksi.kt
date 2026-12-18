@@ -339,6 +339,7 @@ internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: Strin
 
 // ============================================================ Koleksi
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, onOpen: (String, String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     if (!gate("Koleksi")) return
@@ -421,6 +422,12 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
             (if (KomikLibrary.grid) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex) > 2
         }
     }
+    var pulling by remember { mutableStateOf(false) }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = pulling,
+        onRefresh = { sc.launch { pulling = true; try { KomikLibrary.pullRefresh() } finally { pulling = false } } },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Box(Modifier.fillMaxSize()) {
     if (KomikLibrary.grid) {
         LazyVerticalGrid(
@@ -447,6 +454,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         BarAct("check", "Semua") { sel = shown.map { key(it) }.toSet() }
         BarAct("folder", "Rak") { newShelf = ""; moveDlg = true }
         BarAct("trash", "Hapus", danger = true) { delDlg = true }
+    }
     }
     }
 

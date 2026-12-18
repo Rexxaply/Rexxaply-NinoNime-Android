@@ -41,6 +41,8 @@ object KomikLibrary {
     var loaded by mutableStateOf(false); private set
     private var at = 0L
     private var latestRun = false
+    /** Komik yang chapter terbarunya baru saja dicek server (cron); tidak perlu di-scrape lagi dari HP. */
+    private val serverFresh = HashSet<String>()
     private var latestLoaded = false
 
     fun key(src: String, id: String) = "$src|$id"
@@ -85,6 +87,32 @@ object KomikLibrary {
     }
 
     /**
+     * Sinkron ringan dari server: satu panggilan RPC (supabase/nn-komik-latest.sql) membaca comic_state milik komik di koleksi,
+     * yang sudah diperbarui cron ninokuu-api. Hanya MENAIKKAN chapter terbaru (tidak pernah menurunkan). Gagal/belum ada SQL = diam,
+     * cek per komik dari HP tetap jalan.
+     */
+    suspend fun syncServerLatest() {
+        loadLatest()
+        if (Supa.session == null || lib.isEmpty()) return
+        val arr = runCatching { Supa.rpc("nn_komik_latest") as? JsonArray }.getOrNull() ?: return
+        var changed = false
+        val fresh = HashSet<String>()
+        for (e in arr) {
+            val o = e as? JsonObject ?: continue
+            val k = key(o["source"].str(), o["comic_id"].str())
+            val ch = o["ch"].str(); if (ch.isEmpty()) continue
+            if ((o["age"].str().toLongOrNull() ?: Long.MAX_VALUE) < 3600L) fresh += k
+            val cur = latest[k]
+            val nNew = o["num"].str().toDoubleOrNull() ?: ch.toDoubleOrNull()
+            val nOld = cur?.ch?.toDoubleOrNull()
+            if (cur != null && (cur.ch == ch || nNew == null || (nOld != null && nNew <= nOld))) continue
+            latest[k] = KomikLatest(ch, o["at"].str(), cur?.type.orEmpty()); changed = true
+        }
+        serverFresh.clear(); serverFresh.addAll(fresh)
+        if (changed) saveLatest()
+    }
+
+    /**
      * Cek chapter terbaru + jenis komik. Komik yang datanya belum lengkap (belum ada chapter terbaru atau jenisnya) diisi dulu,
      * beberapa putaran berturut-turut (maks. 48 komik per pembukaan Koleksi); sesudahnya tiap komik dicek ulang paling cepat 15 menit sekali (selama Koleksi terlihat).
      */
@@ -93,6 +121,7 @@ object KomikLibrary {
         if (latestRun || lib.isEmpty()) return
         latestRun = true
         try {
+            syncServerLatest()
             var done = 0
             while (done < 48) {
                 val now = System.currentTimeMillis(); val p = Supa.prefs()
@@ -100,7 +129,7 @@ object KomikLibrary {
                 val due = lib.toList().filter { m ->
                     val chk = p.getLong(checkedKey(key(m.src, m.id)), 0L)
                     // lengkapi yang kosong paling cepat 6 jam sekali (sumber yang memang tak punya jenis tidak dicoba terus)
-                    if (incomplete(m)) now - chk > 6 * 3_600_000L else now - chk > CHECK_MS
+                    if (incomplete(m)) now - chk > 6 * 3_600_000L else if (key(m.src, m.id) in serverFresh) false else now - chk > CHECK_MS
                 }.sortedBy { if (incomplete(it)) 0 else 1 }.take(12)
                 if (due.isEmpty()) break
                 for (batch in due.chunked(2)) {
@@ -156,6 +185,12 @@ object KomikLibrary {
             )
             Supa.prefs().edit().putString("nk_local_backup_v1", obj.toString()).apply()
         }
+    }
+
+    /** Tarik-untuk-segarkan di Koleksi: muat ulang koleksi dari akun, ambil chapter terbaru dari server, lalu cek komik yang jatuh tempo. */
+    suspend fun pullRefresh() {
+        refresh(true)
+        refreshLatest()   // mulai dengan syncServerLatest()
     }
 
     suspend fun refresh(force: Boolean = false) {
