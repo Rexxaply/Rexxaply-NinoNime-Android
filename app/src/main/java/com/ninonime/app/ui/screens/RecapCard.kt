@@ -188,7 +188,8 @@ private fun RecapChart(r: Exp.Recap) {
         "week" -> { val mon = today.minusDays((today.dayOfWeek.value - 1).toLong()); List(7) { i ->
             val v = r.series.getOrNull(i)?.v ?: 0; Slot(v, if (v > 0) watch(v) else null, days[i], "${mon.plusDays(i.toLong()).dayOfMonth}") } }
         "year" -> List(12) { i -> val v = r.series.getOrNull(i)?.v ?: 0; Slot(v, if (v > 0) watchShort(v) else null, months[i], null) }
-        else -> r.series.mapIndexed { i, b -> Slot(b.v, if (b.v > 0) watchShort(b.v) else null, if (i == 0 || i == r.series.lastIndex) "${i + 1}" else "", null) }
+        // bulanan: tanpa label jam di atas bar (31 bar terlalu rapat, teksnya saling tindih)
+        else -> r.series.mapIndexed { i, b -> Slot(b.v, null, if (i == 0 || i == r.series.lastIndex) "${i + 1}" else "", null) }
     }
     SlotChart(slots, r.period)
 }
