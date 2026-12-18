@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +86,7 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         runCatching { Wallet.refresh() }
         runCatching { Exp.refresh() }
         runCatching { com.ninonime.app.data.komik.KomikLibrary.refresh() }
+        runCatching { com.ninonime.app.data.ShopNews.refresh() }
     }
     val lvi = Level.of(Account.profile?.exp ?: 0, Account.profile?.role.orEmpty())
     val streak = Exp.daily?.streak ?: 0
@@ -108,6 +111,8 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         }
         Group {
             MoreRow("star", "Level & Rank", "${lvi.rank} · Lv ${lvi.lv}" + if (streak > 0) " · 🔥 $streak hari" else "") { AkunStore.page = "level" }
+            Divider()
+            MoreRow("star", "Store", "Bundle · dekorasi profil · bingkai · ${com.ninonime.app.data.Wallet.coins} koin", tag = if (com.ninonime.app.data.ShopNews.hasNew) "NEW" else null) { AkunStore.page = "store" }
             Divider()
             MoreRow("chart", "Rekap bacaan", "7 & 30 hari · bagikan sebagai gambar") { AkunStore.page = "k-recap" }
             Divider()
@@ -201,7 +206,7 @@ internal fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun MoreRow(icon: String, title: String, sub: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun MoreRow(icon: String, title: String, sub: String, onLongClick: (() -> Unit)? = null, tag: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().then(if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier.clickable(onClick = onClick)).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,6 +216,8 @@ internal fun MoreRow(icon: String, title: String, sub: String, onLongClick: (() 
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
+        if (tag != null) Text(tag, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
+            modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         Icon(KomikIcons.get("chev"), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
     }
 }

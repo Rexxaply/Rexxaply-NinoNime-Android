@@ -22,6 +22,8 @@ data class CosmeticItem(
 data class CosmeticBundle(
     val id: String, val slug: String, val name: String, val description: String, val price: Int, val originalPrice: Int?,
     val bannerUrl: String?, val rarity: String, val isLimited: Boolean, val until: Long?, val items: List<CosmeticItem>,
+    /** dibuat dalam [ShopNews.BUNDLE_DAYS] hari terakhir */
+    val isNew: Boolean = false,
 )
 
 /** Hasil pembelian: saldo koin baru (null bila server tidak mengirim) dan jumlah item yang benar-benar masuk. */
@@ -128,7 +130,7 @@ object Cosmetics {
         return out
     }
 
-    private const val BUNDLE_COLS = "id,slug,name,description,price_coins,original_price_coins,banner_url,rarity,is_limited,available_from,available_until"
+    private const val BUNDLE_COLS = "id,slug,name,description,price_coins,original_price_coins,banner_url,rarity,is_limited,available_from,available_until,created_at"
 
     private fun time(o: JsonObject, k: String): Long? =
         o.str(k)?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
@@ -154,6 +156,7 @@ object Cosmetics {
                 id, o.str("slug").orEmpty(), o.str("name").orEmpty(), o.str("description").orEmpty(), price,
                 (o["original_price_coins"] as? JsonPrimitive)?.intOrNull, o.str("banner_url")?.takeIf { it.startsWith("https://") },
                 o.str("rarity") ?: "epic", o.bool("is_limited"), until, items,
+                time(o, "created_at")?.let { now - it < ShopNews.BUNDLE_DAYS * 86_400_000L } ?: false,
             )
         }
     }

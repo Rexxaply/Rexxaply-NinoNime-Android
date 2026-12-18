@@ -71,11 +71,12 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
         ProfileCard { openTab("profile/me") }
+        LaunchedEffect(Unit) { runCatching { com.ninonime.app.data.ShopNews.refresh() } }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
             KpRow("user", Nn.Gold, "Akun", "Email · password · keypass · konten 18+") { AkunStore.page = "akun" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-            KpRow("star", Nn.Gold, "Store", "Bingkai avatar & gaya chat · ${com.ninonime.app.data.Wallet.coins} koin") { AkunStore.page = "store" }
+            KpRow("star", Nn.Gold, "Store", "Bundle · dekorasi profil · bingkai · ${com.ninonime.app.data.Wallet.coins} koin", tag = if (com.ninonime.app.data.ShopNews.hasNew) "NEW" else null) { AkunStore.page = "store" }
         }
         if (Account.isAdmin) {
             Section("Developer")
@@ -160,7 +161,7 @@ private fun Section(t: String) {
 
 
 @Composable
-private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, badge: Boolean = false, onClick: () -> Unit) {
+private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, badge: Boolean = false, tag: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -170,6 +171,8 @@ private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger:
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (danger) Nn.RedT else Nn.Tx)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = if (badge) Nn.RedT else Color.Unspecified)
         }
+        if (tag != null) Text(tag, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
+            modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         if (badge) Text("BARU", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
             modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         if (!danger) Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
