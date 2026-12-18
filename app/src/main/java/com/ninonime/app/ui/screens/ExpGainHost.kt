@@ -94,6 +94,23 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
     val fade = remember { Animatable(0f) }
     val bar = remember { Animatable(if (up) 0f else frac(g.from)) }
     var lastTo by remember { mutableStateOf(g.from) }
+    // angka dihitung naik satu per satu (1, 2, 3, …) dengan getar tipis tiap langkah; selisih besar dilompati per beberapa angka agar ≤ ±0,7 dtk
+    val amount = g.to - g.from
+    var shown by remember { mutableStateOf(0L) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(amount) {
+        if (shown > amount) shown = amount
+        val n = amount - shown
+        if (n <= 0L) return@LaunchedEffect
+        val step = ((n + 29L) / 30L).coerceAtLeast(1L)
+        val gap = (700L / ((n + step - 1L) / step).coerceAtLeast(1L)).coerceIn(30L, 140L)
+        while (shown < amount) {
+            shown = minOf(amount, shown + step)
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            delay(gap)
+        }
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    }
     // masuk sekali (per pil)
     LaunchedEffect(g.id) { enter.animateTo(1f, tween(350, easing = CubicBezierEasing(.2f, .9f, .3f, 1.2f))) }
     // tiap tambahan EXP (ver naik): bilah menyusul, pil ditampilkan lagi, dan hitung mundur 3,2 dtk dimulai ulang
@@ -131,7 +148,7 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
                 ) { Icon(NnIcons.get("star", 2f), null, tint = Color(0xFF111111), modifier = Modifier.size(11.dp)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("+", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                    RollingNumber(fmtExp(g.to - g.from), Nn.Gold, 13.sp, FontWeight.ExtraBold)
+                    RollingNumber(fmtExp(shown), Nn.Gold, 13.sp, FontWeight.ExtraBold)
                     Text(" EXP", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             }
@@ -147,7 +164,7 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
     }
 }
 
-/** Angka berguling (odometer): tiap digit naik/turun sendiri saat nilainya berubah; digit diposisikan dari kanan supaya satuan tetap segaris. */
+/** Angka berguling (odometer): tiap digit berguling naik sendiri saat nilainya berubah; digit diposisikan dari kanan supaya satuan tetap segaris. */
 @Composable
 private fun RollingNumber(text: String, color: Color, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) {
     Row {
@@ -156,9 +173,9 @@ private fun RollingNumber(text: String, color: Color, size: androidx.compose.ui.
                 AnimatedContent(
                     targetState = ch,
                     transitionSpec = {
-                        val dir = if (targetState >= initialState) 1 else -1
-                        (slideInVertically(tween(320, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { it * dir } + fadeIn(tween(200))) togetherWith
-                            (slideOutVertically(tween(320, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { -it * dir } + fadeOut(tween(160)))
+                        // angka hanya naik: digit baru masuk dari bawah, digit lama keluar ke atas
+                        (slideInVertically(tween(220, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { it } + fadeIn(tween(140))) togetherWith
+                            (slideOutVertically(tween(220, easing = CubicBezierEasing(.2f, .8f, .2f, 1f))) { -it } + fadeOut(tween(110)))
                     },
                     label = "roll",
                 ) { c -> Text(c.toString(), color = color, fontSize = size, fontWeight = weight, maxLines = 1, softWrap = false) }
