@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,10 +93,10 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
             launch2 { delay(3200); fade.animateTo(0f, tween(400)); onDone() }
         }
     }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxSize().then(if (top) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()), contentAlignment = if (top) Alignment.TopEnd else Alignment.BottomEnd) {
         Column(
-            Modifier.padding(end = 14.dp, top = if (top) 76.dp else 0.dp, bottom = if (top) 0.dp else 96.dp)
+            Modifier.padding(end = 12.dp, top = if (top) 70.dp else 0.dp, bottom = if (top) 0.dp else 96.dp)
                 .graphicsLayer {
                     val e = enter.value
                     translationY = (1f - e) * 20.dp.toPx() * (if (top) -1f else 1f)
@@ -102,24 +104,25 @@ private fun ExpGainPill(g: Gain, top: Boolean, onDone: () -> Unit) {
                     alpha = fade.value.coerceIn(0f, 1f)
                 }
                 .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .widthIn(min = 170.dp).clip(shape)
+                // lebar mengikuti isi (bilah memakai fillMaxWidth, tanpa IntrinsicSize kartu ikut melebar selebar layar)
+                .widthIn(min = 112.dp).width(IntrinsicSize.Max).clip(shape)
                 .background(Color(0xE6141B28)).border(1.dp, Nn.Gold.copy(alpha = .4f), shape)
-                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
-                    Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFFF8A3D)))),
+                    Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Nn.Gold, Color(0xFFFF8A3D)))),
                     contentAlignment = Alignment.Center,
-                ) { Icon(NnIcons.get("star", 2f), null, tint = Color(0xFF111111), modifier = Modifier.size(14.dp)) }
-                Text("+${fmtExp(g.to - g.from)} EXP", color = Nn.Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                ) { Icon(NnIcons.get("star", 2f), null, tint = Color(0xFF111111), modifier = Modifier.size(11.dp)) }
+                Text("+${fmtExp(g.to - g.from)} EXP", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             }
             val prog = Level.progress(g.to, role)
             Text(
                 if (up) "Naik ke Lv ${b.lv}!" else if (prog != null) "Lv ${b.lv} · ${fmtExp(prog.first)} / ${fmtExp(prog.second)}" else "Lv ${b.lv} · maks",
-                color = Nn.Soft, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = Nn.Soft, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             )
-            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f))) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .1f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(bar.value.coerceIn(0f, 1f)).clip(CircleShape).background(Brush.horizontalGradient(listOf(Nn.Gold, Nn.Red))))
             }
         }
