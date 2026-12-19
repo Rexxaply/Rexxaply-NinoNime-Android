@@ -1,2 +1,3 @@
-Perbaikan: Bingkai avatar di Chat Publik kini sama dengan bingkai yang kamu pasang di profil
-Perbaikan: Tampilan Store lebih rapi dan pas di tablet
+Perbaikan: Halaman manga dari Kiryuu dan sumber lain kini lebih andal dimuat
+Perbaikan: Pencarian lebih akurat, hanya menampilkan judul yang memuat semua kata yang dicari
+Perbaikan: Pilihan resolusi di pemutar lebih akurat dan video NinoNime VIP lebih cepat mulai
