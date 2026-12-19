@@ -61,6 +61,31 @@ object HlsMaster {
         return out
     }
 
+    /** Tinggi dari nama berkas playlist (`…/1080.m3u8` → 1080, `720p.m3u8` → 720); null bila nama bukan angka resolusi. */
+    fun heightFromName(url: String): Int? =
+        Regex("""(?:^|/)(\d{3,4})p?\.m3u8$""", RegexOption.IGNORE_CASE).find(url.substringBefore('?'))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 144..4320 }
+
+    /** Satu calon varian: alamat playlist, alamat segmen pertama, tinggi dari SPS (null = tak terbaca). */
+    data class Probe(val url: String, val segment: String, val spsHeight: Int?)
+
+    /** Varian akhir (alamat, tinggi) dari hasil probe: lihat [pickVariants]. */
+    data class Picked(val url: String, val height: Int, val fromName: Boolean)
+
+    /**
+     * Pilih varian dari [probes] (urutan = prioritas, [probes] pertama = fileUrl):
+     *  - tinggi = SPS bila terbaca, selain itu dari nama berkas (`1080.m3u8` → 1080); tanpa keduanya → dibuang;
+     *  - duplikat = segmen pertama SAMA (dua playlist ke video yang sama) → yang pertama dipertahankan;
+     *  - segmen berbeda tapi tinggi sama → satu per tinggi (utamakan yang tingginya dari SPS, lalu yang namanya cocok);
+     *  - urut dari resolusi tertinggi.
+     */
+    fun pickVariants(probes: List<Probe>): List<Picked> {
+        val bySeg = probes.distinctBy { it.segment }
+        val withH = bySeg.mapNotNull { p -> (p.spsHeight ?: heightFromName(p.url))?.let { Picked(p.url, it, p.spsHeight == null) } }
+        return withH.groupBy { it.height }.values.map { same ->
+            same.firstOrNull { !it.fromName } ?: same.firstOrNull { heightFromName(it.url) == it.height } ?: same.first()
+        }.sortedByDescending { it.height }
+    }
+
     /** Playlist media yang sah: `#EXTM3U` + minimal satu `#EXTINF`. */
     fun isMediaPlaylist(text: String): Boolean = text.trimStart().startsWith("#EXTM3U") && text.contains("#EXTINF")
 

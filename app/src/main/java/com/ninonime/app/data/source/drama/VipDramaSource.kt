@@ -632,8 +632,9 @@ object VipDramaSource : VideoSource {
 
     /**
      * Tanpa master: varian terpisah gaya playcdn (`/playlist/<hash>/<N>/480.m3u8`, atau 720/1080.m3u8 di folder sama).
-     * Nama berkas tidak bisa dipercaya (480.m3u8 berisi 1080p), jadi tinggi asli dibaca dari SPS H.264 di awal segmen pertama
-     * (Range 128 KB per varian, lewat jaringan HP). Varian bertinggi sama dianggap satu. Kurang dari dua → kosong.
+     * Tinggi dibaca dari SPS H.264 di awal segmen pertama (Range 128 KB per varian, lewat jaringan HP); bila tak terbaca
+     * (segmen dibungkus/HEVC) dipakai nama berkas (`720.m3u8` → 720p). Playlist yang segmennya tak terjangkau dibuang;
+     * duplikat = segmen pertama sama ([HlsMaster.pickVariants]). Kurang dari dua → kosong.
      */
     private suspend fun splitVariants(file: String, probe: Map<String, String>, playHeaders: Map<String, String>): List<VideoVariant> = coroutineScope {
         val urls = listOf(file) + HlsMaster.siblingCandidates(file)
@@ -644,13 +645,15 @@ object VipDramaSource : VideoSource {
                 if (!HlsMaster.isMediaPlaylist(text) || HlsMaster.isEncrypted(text)) return@async null
                 val seg = HlsMaster.firstSegment(text, u) ?: return@async null
                 val (sc, sb) = fetchSmall(seg, probe, maxBytes = 128 * 1024, range = true)
-                val h = if (sc in 200..299) HlsMaster.h264Height(sb) else null
-                if (h == null) DramaBackupLog.step("vip", u.take(120), "playcdn varian tanpa SPS terbaca (HTTP $sc)")
-                h?.let { u to it }
+                // segmen harus terjangkau (200/206); SPS tak terbaca (mis. segmen .pict dibungkus) → tinggi dari nama berkas
+                if (sc !in 200..299) return@async null
+                val h = HlsMaster.h264Height(sb)
+                if (h == null) DramaBackupLog.step("vip", u.take(120), "playcdn SPS tak terbaca (HTTP $sc) → label dari nama: ${HlsMaster.heightFromName(u)?.let { "${it}p" } ?: "-"}")
+                HlsMaster.Probe(u, seg, h)
             }
         }.awaitAll().filterNotNull()
-        found.distinctBy { it.second }.sortedByDescending { it.second }
-            .map { (u, h) -> VideoVariant("${h}p", h, u, isHls = true, headers = playHeaders) }
+        HlsMaster.pickVariants(found)
+            .map { VideoVariant("${it.height}p", it.height, it.url, isHls = true, headers = playHeaders) }
             .takeIf { it.size >= 2 } ?: emptyList()
     }
 

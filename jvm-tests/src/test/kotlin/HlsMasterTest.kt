@@ -71,4 +71,33 @@ class HlsMasterTest {
         assertEquals(480, HlsMaster.h264Height(hex(junk + "00000167640016acd940d83de6f011000003000100000300140f162d9600")))
         assertEquals(null, HlsMaster.h264Height(hex("474011100042f025000000016588")))
     }
+
+    @Test fun heightFromFileName() {
+        assertEquals(1080, HlsMaster.heightFromName("https://s/p/h/2/1080.m3u8?x=1"))
+        assertEquals(720, HlsMaster.heightFromName("https://s/p/h/2/720p.m3u8"))
+        assertEquals(null, HlsMaster.heightFromName("https://s/p/h/2/index.m3u8"))
+    }
+
+    @Test fun pickVariantsFallsBackToNameDedupesBySegmentAndSorts() {
+        val p = listOf(
+            HlsMaster.Probe("https://s/h/2/480.m3u8", "https://s/h/2/480/seg0.pict", null),
+            HlsMaster.Probe("https://s/h/2/1080.m3u8", "https://s/h/2/1080/seg0.pict", null),
+            HlsMaster.Probe("https://s/h/2/720.m3u8", "https://s/h/2/720/seg0.pict", null),
+            HlsMaster.Probe("https://s/h/2/360.m3u8", "https://s/h/2/360/seg0.pict", null),
+            HlsMaster.Probe("https://s/h/0/480.m3u8", "https://s/h/2/480/seg0.pict", null),   // segmen sama = duplikat
+        )
+        val r = HlsMaster.pickVariants(p)
+        assertEquals(listOf(1080, 720, 480, 360), r.map { it.height })
+        assertEquals("https://s/h/2/480.m3u8", r[2].url)
+    }
+
+    @Test fun pickVariantsPrefersSpsHeight() {
+        // 480.m3u8 ternyata berisi 1080p (SPS) → satu entri 1080 (dari SPS), bukan dua
+        val p = listOf(
+            HlsMaster.Probe("https://s/h/2/480.m3u8", "https://s/h/a.pict", 1080),
+            HlsMaster.Probe("https://s/h/2/1080.m3u8", "https://s/h/b.pict", null),
+            HlsMaster.Probe("https://s/h/2/720.m3u8", "https://s/h/c.pict", 720),
+        )
+        assertEquals(listOf("https://s/h/2/480.m3u8" to 1080, "https://s/h/2/720.m3u8" to 720), HlsMaster.pickVariants(p).map { it.url to it.height })
+    }
 }
