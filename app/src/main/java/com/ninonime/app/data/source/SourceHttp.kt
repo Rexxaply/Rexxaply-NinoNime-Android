@@ -103,12 +103,15 @@ object SourceHttp {
             .retryOnConnectionFailure(true)
             .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 })
             .addInterceptor { chain ->
-                val req = chain.request()
+                val req0 = chain.request()
+                // penanda "tanpa Referer" (pembaca komik): dibuang, dan Referer bawaan tidak ditambahkan
+                val noRef = req0.header(com.ninonime.app.data.komik.KomikImg.NO_REF_HEADER) != null
+                val req = if (noRef) req0.newBuilder().removeHeader(com.ninonime.app.data.komik.KomikImg.NO_REF_HEADER).removeHeader("Referer").build() else req0
                 if (isOwn(req.url.host)) chain.proceed(req)
                 else {
                     val b = req.newBuilder()
                     if (req.header("User-Agent") == null) b.header("User-Agent", UA)
-                    if (req.header("Referer") == null) {
+                    if (!noRef && req.header("Referer") == null) {
                         b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
                     }
                     chain.proceed(b.build())

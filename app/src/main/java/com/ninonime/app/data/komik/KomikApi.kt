@@ -132,6 +132,12 @@ object KomikApi {
             val o = call(buildJsonObject { put("action", "pages"); put("source", src); put("chapter_id", chapterId) })
             KomikModels.checkError(o)
             val imgs = o["images"].arr().mapNotNull { e -> (e as? JsonObject)?.get("u").str().ifEmpty { null } ?: e.str().ifEmpty { null } }
+            // cadangan lewat server bila HP gagal memuat langsung (lihat KomikImg.proxyFor)
+            for (e in o["images"].arr()) {
+                val j = e as? JsonObject ?: continue
+                val u = j["u"].str(); val p = j["p"].str()
+                if (u.startsWith("https://") && p.startsWith("img=") && "&sig=" in p) KomikImg.rememberProxy(u, BuildConfig.SUPABASE_URL + "/functions/v1/ninokuu-api?" + p)
+            }
             if (imgs.isEmpty()) throw KomikError("Tidak menemukan gambar di chapter ini. Mungkin chapter terkunci atau situsnya berubah.")
             KomikPageSet(o["ref"].str(), imgs)
         }

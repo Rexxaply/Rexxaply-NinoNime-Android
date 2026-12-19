@@ -1410,6 +1410,23 @@ private fun ReaderLikeBtn(on: Boolean, count: Int, size: Int = 44, onClick: () -
     }
 }
 
+/** Ringkasan galat muat gambar untuk ditampilkan: "HTTP 403", "TLS", "DNS", "Timeout", "Cleartext", atau nama jenis galatnya. */
+internal fun pageErrorCode(t: Throwable?): String {
+    var e: Throwable? = t
+    while (e != null) {
+        when (e) {
+            is coil.network.HttpException -> return "HTTP ${e.response.code}"
+            is javax.net.ssl.SSLException -> return "TLS"
+            is java.net.UnknownHostException -> return "DNS"
+            is java.net.SocketTimeoutException -> return "Timeout"
+            is java.net.UnknownServiceException -> return "Cleartext"   // http:// ditolak kebijakan jaringan Android
+            is java.net.ConnectException -> return "Koneksi ditolak"
+        }
+        e = e.cause
+    }
+    return t?.javaClass?.simpleName.orEmpty()
+}
+
 /** Bangun ImageRequest halaman komik dengan header Referer dinamis, ukuran decode konsisten, dan kunci cache bersih untuk prefetch & render. */
 private fun buildPageImageRequest(
     ctx: android.content.Context,
@@ -1418,8 +1435,13 @@ private fun buildPageImageRequest(
     src: String,
     saver: Boolean,
     crossfadeMs: Int,
+    step: Int = 0,
 ): ImageRequest {
     val direct = KomikImg.direct(url)
+    // urutan muat (sama dengan Ninokuu): 0 = cara langsung yang terbukti untuk host ini, 1 = cara langsung satunya
+    // (tanpa/dengan Referer), 2 = lewat server ninokuu-api (cadangan terakhir, memakai kuota server)
+    val proxy = if (step >= 2) KomikImg.proxyFor(url) else null
+    val noRef = KomikImg.prefersNoRef(url) xor (step == 1)
     val cacheKey = cleanImageCacheKey(direct)
     val screenW = ctx.resources.displayMetrics.widthPixels.coerceAtLeast(720)
     val decodeW = if (saver) (screenW * 0.75f).toInt().coerceAtLeast(540) else screenW
@@ -1430,11 +1452,18 @@ private fun buildPageImageRequest(
         KomikImg.parts(url).second.ifEmpty { ref }
     }
     return ImageRequest.Builder(ctx)
-        .data(direct)
+        .data(proxy ?: direct)
         .apply {
-            if (dynamicRef.isNotEmpty()) {
-                addHeader("Referer", dynamicRef)
-                addHeader("User-Agent", com.ninonime.app.data.source.SourceHttp.UA)
+            when {
+                proxy != null -> Unit                       // Referer diurus server
+                noRef -> {
+                    addHeader(KomikImg.NO_REF_HEADER, "1")
+                    addHeader("User-Agent", com.ninonime.app.data.source.SourceHttp.UA)
+                }
+                dynamicRef.isNotEmpty() -> {
+                    addHeader("Referer", dynamicRef)
+                    addHeader("User-Agent", com.ninonime.app.data.source.SourceHttp.UA)
+                }
             }
         }
         .size(coil.size.Dimension(decodeW), coil.size.Dimension.Undefined)
@@ -1456,6 +1485,10 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
     var attempt by remember(url) { mutableIntStateOf(0) }
     var autoRetries by remember(url) { mutableIntStateOf(0) }
     var retryingSilent by remember(url) { mutableStateOf(false) }
+    // cara muat (lihat buildPageImageRequest): 0 → 1 → 2 (server, hanya bila ada alamat bertanda tangan)
+    var step by remember(url) { mutableIntStateOf(0) }
+    val lastStep = remember(url) { if (KomikImg.proxyFor(url) != null) 2 else 1 }
+    var errCode by remember(url) { mutableStateOf("") }
 
     androidx.compose.runtime.key(attempt) {
         val direct = KomikImg.direct(url)
@@ -1464,8 +1497,8 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
         val memCached = remember(memKey, attempt) {
             coil.Coil.imageLoader(ctx).memoryCache?.get(coil.memory.MemoryCache.Key(memKey)) != null
         }
-        val req = remember(url, ref, src, saver, attempt, memCached) {
-            buildPageImageRequest(ctx, url, ref, src, saver, crossfadeMs = if (memCached) 0 else 120)
+        val req = remember(url, ref, src, saver, attempt, memCached, step) {
+            buildPageImageRequest(ctx, url, ref, src, saver, crossfadeMs = if (memCached) 0 else 120, step = step)
         }
         SubcomposeAsyncImage(
             req,
@@ -1474,11 +1507,17 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
             contentScale = if (fit) ContentScale.Fit else ContentScale.FillWidth,
             onSuccess = { st ->
                 retryingSilent = false
+                if (step < 2) KomikImg.learn(url, KomikImg.prefersNoRef(url) xor (step == 1))
                 val dr = st.result.drawable
                 if (dr.intrinsicWidth > 0) onRatio(dr.intrinsicHeight.toFloat() / dr.intrinsicWidth)
             },
-            onError = {
-                if (autoRetries < 2 && !retryingSilent) {
+            onError = { st ->
+                errCode = pageErrorCode(st.result.throwable)
+                // 403/404/401: situs menolak cara ini → langsung cara berikutnya; selain itu (jaringan) ulang sekali dulu
+                val refused = errCode.startsWith("HTTP 4")
+                if (!retryingSilent && step < lastStep && (refused || autoRetries >= 1)) {
+                    step++; autoRetries = 0; attempt++
+                } else if (autoRetries < 2 && !retryingSilent) {
                     retryingSilent = true
                     val nextRetry = autoRetries + 1
                     scope.launch {
@@ -1491,7 +1530,7 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
             },
             loading = { PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp), pageNum = n) },
             error = {
-                if (retryingSilent || autoRetries < 2) {
+                if (retryingSilent || autoRetries < 2 || step < lastStep) {
                     PageSkeleton(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(460.dp), pageNum = n)
                 } else {
                     Column(
@@ -1506,6 +1545,8 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
                             Icon(NnIcons.get("info", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
                         }
                         Text("Gagal memuat halaman $n", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                        // kode galat (HTTP 403, TLS, DNS, ...) + host gambar, supaya penyebabnya kelihatan tanpa logcat
+                        if (errCode.isNotEmpty()) Text(errCode + KomikImg.hostOf(url).let { if (it.isEmpty()) "" else " · $it" }, color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                         Text(
                             "Coba Lagi",
                             color = Color.White,
@@ -1518,6 +1559,7 @@ private fun PageImage(url: String, ref: String, src: String, n: Int, fit: Boolea
                                 .clickable {
                                     autoRetries = 0
                                     retryingSilent = false
+                                    step = 0
                                     attempt++
                                 }
                                 .padding(horizontal = 18.dp, vertical = 8.dp),

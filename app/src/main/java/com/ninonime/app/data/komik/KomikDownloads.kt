@@ -583,12 +583,24 @@ object KomikDownloads {
         }
     }
 
+    /** Urutan sama dengan pembaca: cara langsung yang terbukti → cara langsung satunya (tanpa/dengan Referer) → lewat server. */
     private fun fetchPageBytes(rawUrl: String, fallbackRef: String): Pair<ByteArray, String> {
         val (directUrl, proxyRef) = KomikImg.parts(rawUrl)
         val ref = proxyRef.ifEmpty { fallbackRef }
-        val req = Request.Builder().url(directUrl).apply {
+        val first = KomikImg.prefersNoRef(directUrl)
+        var last: IOException? = null
+        for (noRef in listOf(first, !first)) {
+            try { return fetchOnce(directUrl, if (noRef) "" else ref, noRef, directUrl).also { KomikImg.learn(directUrl, noRef) } }
+            catch (e: IOException) { last = e }
+        }
+        val px = KomikImg.proxyFor(directUrl) ?: throw (last ?: IOException("Gagal memuat halaman"))
+        return fetchOnce(px, "", false, directUrl)
+    }
+
+    private fun fetchOnce(url: String, ref: String, noRef: Boolean, directUrl: String): Pair<ByteArray, String> {
+        val req = Request.Builder().url(url).apply {
             header("User-Agent", SourceHttp.UA)
-            if (ref.isNotEmpty()) header("Referer", ref)
+            if (noRef) header(KomikImg.NO_REF_HEADER, "1") else if (ref.isNotEmpty()) header("Referer", ref)
         }.build()
         SourceHttp.imageClient.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Gagal memuat halaman (HTTP ${r.code})")

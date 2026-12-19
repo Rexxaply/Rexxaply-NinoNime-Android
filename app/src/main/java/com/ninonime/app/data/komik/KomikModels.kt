@@ -93,6 +93,28 @@ object KomikModels {
 object KomikImg {
     private val PROXY = Regex("/functions/v1/ninokuu-api(-dev)?\\?")
 
+    /**
+     * Alamat proxy server (bertanda tangan, dari respons "pages") per alamat asli halaman. Dipakai hanya sebagai cadangan
+     * bila gambar gagal dimuat langsung dari situs (diblokir/menolak HP), sama seperti web Ninokuu. Tidak dipakai lebih dulu
+     * supaya kuota server tetap hemat.
+     */
+    private val proxyOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun rememberProxy(direct: String, proxy: String) { if (proxyOf.size > 3000) proxyOf.clear(); proxyOf[direct] = proxy }
+    fun proxyFor(url: String): String? = proxyOf[url] ?: proxyOf[direct(url)]
+
+    /**
+     * Cara muat langsung yang terbukti berhasil per host gambar: true = TANPA Referer (seperti <img referrerpolicy="no-referrer">
+     * di Ninokuu), false = dengan Referer situs. Belum diketahui → dengan Referer (perilaku lama). Dipelajari saat salah satu
+     * cara berhasil, supaya halaman berikutnya tidak perlu menunggu cara yang gagal dulu.
+     */
+    private val noRefHost = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    fun hostOf(url: String): String = runCatching { java.net.URI(direct(url)).host.orEmpty().lowercase() }.getOrDefault("")
+    fun prefersNoRef(url: String): Boolean = noRefHost[hostOf(url)] ?: false
+    fun learn(url: String, noRef: Boolean) { val h = hostOf(url); if (h.isNotEmpty() && noRefHost[h] != noRef) { if (noRefHost.size > 200) noRefHost.clear(); noRefHost[h] = noRef } }
+
+    /** Header penanda untuk klien gambar: kirim permintaan tanpa Referer (penanda dibuang sebelum dikirim). */
+    const val NO_REF_HEADER = "X-NN-No-Referer"
+
     /** Alamat asli bila [url] adalah alamat proxy; selain itu apa adanya. */
     fun direct(url: String): String = parts(url).first
 
