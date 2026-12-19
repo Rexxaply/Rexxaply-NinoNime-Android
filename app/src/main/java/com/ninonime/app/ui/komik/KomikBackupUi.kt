@@ -217,7 +217,7 @@ internal suspend fun runBkPortableImport(
                     sources = activeSources,
                     existingLib = existing,
                     search = { src, q ->
-                        KomikApi.browse(src, q = q, limit = 12).items.map {
+                        KomikApi.browse(src, q = q, limit = 12, strict = false).items.map {
                             SearchCandidate(it.src, it.id, it.title, it.alt, it.cover)
                         }
                     },

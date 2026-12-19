@@ -90,7 +90,20 @@ object KomikApi {
         }
     }
 
-    suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList()): KomikPageList {
+    /**
+     * Daftar/pencarian komik. Dengan kueri, hasil sumber disaring AND di aplikasi ([com.ninonime.app.data.source.SearchFilter]):
+     * Shinigami/WestManga/BacaKomik mencari longgar (OR) dan mengembalikan semua judul yang hanya memuat satu kata.
+     * [strict] = false → hasil mentah sumber (pencocokan cadangan Backup BK punya pencocok judul sendiri).
+     */
+    suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList(), strict: Boolean = true): KomikPageList {
+        val r = browseRaw(src, q, type, status, sort, page, limit, genres)
+        if (!strict || q.isBlank()) return r
+        val f = com.ninonime.app.data.source.SearchFilter.filter(q, r.items, { it.title }, { listOf(it.alt, com.ninonime.app.data.source.SearchFilter.slugText(it.id)) })
+        // halaman tanpa satu pun hasil yang cocok → berhenti (layar langsung menampilkan "Tidak ditemukan", tidak memuat halaman OR lain)
+        return KomikPageList(f, r.hasNext && f.isNotEmpty())
+    }
+
+    private suspend fun browseRaw(src: String, q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String>): KomikPageList {
         if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit, genres)
         if (src == "westmanga") return west({ KomikWestDirect.browse(q, type, status, sort, page, limit, genres) }, { serverBrowse(src, q, type, status, sort, page, limit, genres) })
         return komikuFallback(src, {

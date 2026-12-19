@@ -149,14 +149,29 @@ object SourceRegistry {
         if (b.kind == "season" && b.sort == "new" && b.status.isEmpty() && b.minScore == 0 && b.year == 0) season(page) else anime.browse(b, page)
 
     // ---------------------------------------------------------------- Pencarian & Jadwal
+    /**
+     * Saringan AND di aplikasi untuk semua hasil pencarian Tontonan (lihat [SearchFilter]): judul, judul alternatif, slug.
+     * Halaman yang tersaring habis → `next = false` supaya layar langsung menampilkan "Tidak ditemukan".
+     */
+    private fun strict(q: String, r: AnimePage): AnimePage {
+        if (q.isBlank()) return r
+        val f = SearchFilter.filter(q, r.items, { it.title }, { listOf(it.alt, SearchFilter.slugText(it.sourceKey)) })
+        return AnimePage(f, r.next && f.isNotEmpty())
+    }
+
     /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
-    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
+    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage = strict(q, searchInRaw(cat, q, type, page))
+
+    private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMerged(page <= 1, { anime.searchPage(q, type, page) }, { animeComplement.searchPage(q, type, 1) })
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
     suspend fun searchFiltered(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
+        strict(q, searchFilteredRaw(cat, q, type, status, sort, page))
+
+    private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
             animeMerged(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, { animeComplement.searchPage(q, type, 1) })
@@ -166,7 +181,7 @@ object SourceRegistry {
     suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && genres.isEmpty()) searchFiltered(cat, q, type, status, sort, page)
-        else forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false)
+        else strict(q, forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false))
 
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
     suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()

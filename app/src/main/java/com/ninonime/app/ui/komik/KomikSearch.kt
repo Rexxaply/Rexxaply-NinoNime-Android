@@ -122,7 +122,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
             C.searchKey = key; st.reset(); load()
         } else if (!st.warm) load()
     }
-    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Komik tidak ditemukan.", list = KomikBrowseState.listLayout) {
+    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = if (C.searchApplied.isBlank()) "Komik tidak ditemukan." else com.ninonime.app.ui.screens.SEARCH_EMPTY, list = KomikBrowseState.listLayout) {
         Column {
             Text("Pencarian", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))

@@ -314,7 +314,7 @@ fun CariScreen() {
                 ListFoot(true, more, moreFailed) { loadMore() }
             }
             l.isEmpty() -> Text(
-                if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",
+                if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else SEARCH_EMPTY,
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
@@ -477,3 +477,5 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
     }
 }
 
+/** Pesan kosong pencarian (sama untuk Tontonan & Komik): hasil yang tidak memuat semua kata kueri sudah dibuang. */
+internal const val SEARCH_EMPTY = "Tidak ditemukan — Coba kata lain, atau pilih sumber lain di atas."
