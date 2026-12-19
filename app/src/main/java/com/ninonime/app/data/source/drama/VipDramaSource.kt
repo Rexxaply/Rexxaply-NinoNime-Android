@@ -571,7 +571,27 @@ object VipDramaSource : VideoSource {
         if (!root.str("status").equals("success", true)) return emptyList()
         val file = root.str("fileUrl")?.takeIf { it.startsWith("http", true) } ?: return emptyList()
         val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to playerUrl)
-        return listOf(VideoStream(DIRECT_SERVER, "Auto", file, headers, isHls = true, isEmbed = false))
+        // fileUrl bisa playlist satu resolusi; pemutar web P2P memakai master (480p/720p/1080p). Cari master supaya ExoPlayer
+        // melihat semua varian dan lembar "Pilih Resolusi" berisi semuanya.
+        val master = findMaster(file, raw, headers)
+        DramaBackupLog.step("vip", playerUrl, "playcdn verify keys=${root.keys.joinToString(",")} · fileUrl=${file.take(90)} · master=${master?.first?.take(90) ?: "-"} · varian=${master?.second ?: emptyList<Int>()}")
+        return listOf(VideoStream(DIRECT_SERVER, "Auto", master?.first ?: file, headers, isHls = true, isEmbed = false))
+    }
+
+    /**
+     * Master playlist (alamat + tinggi variannya) untuk [file]: [file] sendiri bila sudah master, lalu alamat `.m3u8` lain di
+     * respons verify [verifyRaw], lalu nama master lazim di folder yang sama. null = tidak ada master (putar [file] apa adanya).
+     * Hanya playlist teks kecil yang diunduh, masing-masing dibatasi 3 detik.
+     */
+    private suspend fun findMaster(file: String, verifyRaw: String, headers: Map<String, String>): Pair<String, List<Int>>? {
+        suspend fun read(u: String): String? = withTimeoutOrNull(3_000) { runCatching { SourceHttp.get(u, headers) }.getOrNull() }
+        val first = read(file)
+        if (first != null && HlsMaster.isMaster(first)) return file to HlsMaster.variantHeights(first)
+        val cands = (HlsMaster.m3u8Urls(verifyRaw) + HlsMaster.masterCandidates(file)).filter { it != file }.distinct().take(6)
+        return coroutineScope {
+            cands.map { u -> async { read(u)?.takeIf { HlsMaster.isMaster(it) }?.let { u to HlsMaster.variantHeights(it) } } }.awaitAll()
+                .filterNotNull().maxByOrNull { it.second.size }
+        }
     }
 
     private val HYDRAX_INNER_RE = Regex("""https?://(?:[\w.-]*\.)?(?:abyssplayer\.com|abysscdn\.com|abyss\.to|playhydrax\.com|hydrax\.net|short\.icu)/[^\s"'<>]+""", RegexOption.IGNORE_CASE)
@@ -634,7 +654,9 @@ object VipDramaSource : VideoSource {
         val directHls = DIRECT_M3U8_RE.find(playerHtml)?.value?.takeIf { !it.contains("mux.dev", true) }
         if (directHls != null) {
             val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
-            return listOf(VideoStream(DIRECT_SERVER, "Auto", directHls, hdrs, isHls = true, isEmbed = false))
+            // sama dengan playcdn: utamakan master supaya semua resolusi tampil di "Pilih Resolusi"
+            val master = findMaster(directHls, playerHtml, hdrs)?.first
+            return listOf(VideoStream(DIRECT_SERVER, "Auto", master ?: directHls, hdrs, isHls = true, isEmbed = false))
         }
         val directMp4 = DIRECT_MP4_RE.findAll(playerHtml).map { it.value }
             .firstOrNull { u -> !u.contains("preview", true) && !u.contains("thumb", true) && !u.contains("ads", true) }

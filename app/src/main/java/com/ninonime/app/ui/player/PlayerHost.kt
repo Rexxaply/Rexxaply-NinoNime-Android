@@ -920,7 +920,7 @@ object PlayerHost {
             else {
                 for (grp in e.currentTracks.groups) {
                     if (grp.type != C.TRACK_TYPE_VIDEO) continue
-                    val t = (0 until grp.length).firstOrNull { grp.getTrackFormat(it).height == q.height } ?: continue
+                    val t = (0 until grp.length).firstOrNull { grp.isTrackSupported(it) && trackHeight(grp.getTrackFormat(it)) == q.height } ?: continue
                     b.setOverrideForType(TrackSelectionOverride(grp.mediaTrackGroup, t))
                     break
                 }
@@ -1158,13 +1158,16 @@ object PlayerHost {
                 if (!g.isTrackSupported(t)) continue
                 val f = g.getTrackFormat(t)
                 // tinggi bisa 0 bila master tidak mencantumkan RESOLUTION; ambil petunjuk dari id/label format (mis. "…,720p")
-                val h = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label) ?: continue
+                val h = trackHeight(f) ?: continue
                 if (out.none { it.height == h }) out += QualityOpt("${h}p", h, gi, t)
             }
         }
         if (out.isEmpty()) return emptyList()
         return listOf(QualityOpt("Otomatis", 0, -1, -1)) + out.sortedByDescending { it.height }
     }
+
+    /** Tinggi trek video: Format.height, atau petunjuk dari id/label ("…,720p") bila master tidak mencantumkan RESOLUTION. */
+    private fun trackHeight(f: androidx.media3.common.Format): Int? = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label)
 
     private fun heightHint(raw: String?): Int? =
         Regex("""(?:^|[^\d])(\d{3,4})\s*[pP](?:$|[^\w])""").find(raw.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
