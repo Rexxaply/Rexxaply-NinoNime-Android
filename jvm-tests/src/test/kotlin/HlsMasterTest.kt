@@ -26,11 +26,49 @@ class HlsMasterTest {
         assertEquals(listOf("https://cdn.x/v/480.m3u8", "https://cdn.x/v/master.m3u8?t=1"), HlsMaster.m3u8Urls(json))
     }
 
-    @Test fun masterCandidatesKeepQueryAndSkipSelf() {
+    @Test fun masterCandidatesSameFolderThenParent() {
+        val u = "https://stream.playcdn.de/playlist/60b9/2/480.m3u8?x=1"
         assertEquals(
-            listOf("https://cdn.x/v/master.m3u8?t=9", "https://cdn.x/v/playlist.m3u8?t=9"),
-            HlsMaster.masterCandidates("https://cdn.x/v/index.m3u8?t=9"),
+            listOf(
+                "https://stream.playcdn.de/playlist/60b9/2/master.m3u8?x=1", "https://stream.playcdn.de/playlist/60b9/2/index.m3u8?x=1",
+                "https://stream.playcdn.de/playlist/60b9/2/playlist.m3u8?x=1",
+                "https://stream.playcdn.de/playlist/60b9/master.m3u8?x=1", "https://stream.playcdn.de/playlist/60b9/index.m3u8?x=1",
+                "https://stream.playcdn.de/playlist/60b9/playlist.m3u8?x=1",
+            ),
+            HlsMaster.masterCandidates(u),
         )
         assertEquals(emptyList(), HlsMaster.masterCandidates("480.m3u8"))
+    }
+
+    @Test fun siblingCandidatesPlaycdnPattern() {
+        val c = HlsMaster.siblingCandidates("https://s.playcdn.de/playlist/h/2/480.m3u8?x=1")
+        assertEquals(
+            listOf(
+                "https://s.playcdn.de/playlist/h/0/480.m3u8?x=1", "https://s.playcdn.de/playlist/h/1/480.m3u8?x=1",
+                "https://s.playcdn.de/playlist/h/3/480.m3u8?x=1", "https://s.playcdn.de/playlist/h/4/480.m3u8?x=1",
+                "https://s.playcdn.de/playlist/h/2/1080.m3u8?x=1", "https://s.playcdn.de/playlist/h/2/720.m3u8?x=1",
+                "https://s.playcdn.de/playlist/h/2/360.m3u8?x=1",
+            ),
+            c,
+        )
+    }
+
+    @Test fun mediaPlaylistSegmentAndKey() {
+        assertTrue(HlsMaster.isMediaPlaylist(media))
+        assertEquals("https://cdn.x/v/2/seg0.pict", HlsMaster.firstSegment(media, "https://cdn.x/v/2/480.m3u8?x=1"))
+        assertTrue(!HlsMaster.isEncrypted(media))
+        assertTrue(HlsMaster.isEncrypted("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:6,\ns.ts"))
+        assertTrue(!HlsMaster.isEncrypted("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:6,\ns.ts"))
+    }
+
+    private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    @Test fun readsHeightFromH264Sps() {
+        // SPS asli keluaran x264 (ffmpeg testsrc), diawali sampah bungkus/TS seperti segmen .pict
+        val junk = "474011100042f02500"
+        assertEquals(1080, HlsMaster.h264Height(hex(junk + "00000167640028acd940780227e5c044000003000400000300503c60c65800")))
+        assertEquals(720, HlsMaster.h264Height(hex(junk + "0000016764001facd9405005bb011000000300100000030140f183196000")))
+        assertEquals(480, HlsMaster.h264Height(hex(junk + "00000167640016acd940d83de6f011000003000100000300140f162d9600")))
+        assertEquals(null, HlsMaster.h264Height(hex("474011100042f025000000016588")))
     }
 }

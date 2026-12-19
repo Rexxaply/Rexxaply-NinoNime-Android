@@ -571,27 +571,87 @@ object VipDramaSource : VideoSource {
         if (!root.str("status").equals("success", true)) return emptyList()
         val file = root.str("fileUrl")?.takeIf { it.startsWith("http", true) } ?: return emptyList()
         val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to playerUrl)
-        // fileUrl bisa playlist satu resolusi; pemutar web P2P memakai master (480p/720p/1080p). Cari master supaya ExoPlayer
-        // melihat semua varian dan lembar "Pilih Resolusi" berisi semuanya.
-        val master = findMaster(file, raw, headers)
-        DramaBackupLog.step("vip", playerUrl, "playcdn verify keys=${root.keys.joinToString(",")} · fileUrl=${file.take(90)} · master=${master?.first?.take(90) ?: "-"} · varian=${master?.second ?: emptyList<Int>()}")
-        return listOf(VideoStream(DIRECT_SERVER, "Auto", master?.first ?: file, headers, isHls = true, isEmbed = false))
+        // fileUrl bisa playlist satu resolusi; pemutar web P2P menawarkan 480p/720p/1080p. Cari master, atau varian terpisah
+        // gaya playcdn, supaya ExoPlayer/lembar "Pilih Resolusi" berisi semuanya.
+        // Seluruh pencarian dibatasi 3,5 dtk (jatah satu server 7 dtk termasuk api.php & verify): habis → putar fileUrl apa adanya.
+        val probe = probeHeaders(playerUrl)
+        var master: Pair<String, List<Int>>? = null
+        val variants = withTimeoutOrNull(3_500) {
+            master = findMaster(file, raw, probe)
+            if (master == null) splitVariants(file, probe, headers) else emptyList()
+        }
+        master?.let { m ->
+            DramaBackupLog.step("vip", playerUrl, "playcdn master ${m.first.take(90)} · varian=${m.second}")
+            return listOf(VideoStream(DIRECT_SERVER, "Auto", m.first, headers, isHls = true, isEmbed = false))
+        }
+        DramaBackupLog.step("vip", playerUrl, "playcdn verify keys=${root.keys.joinToString(",")} · fileUrl=${file.take(90)} · master=- · varian=${variants?.map { it.height } ?: "batas waktu"}")
+        if (variants != null && variants.size >= 2) {
+            val top = variants.first()
+            return listOf(VideoStream(DIRECT_SERVER, top.quality, top.url, headers, isHls = true, isEmbed = false, variants = variants))
+        }
+        return listOf(VideoStream(DIRECT_SERVER, "Auto", file, headers, isHls = true, isEmbed = false))
+    }
+
+    /** Header seperti permintaan XHR hls.js di halaman pemutar: Referer & Origin = asal pemutar (mis. https://playcdn.de/). */
+    private fun probeHeaders(playerUrl: String): Map<String, String> {
+        val origin = runCatching { java.net.URI(playerUrl).let { "${it.scheme}://${it.host}" } }.getOrDefault("https://playcdn.de")
+        return mapOf("User-Agent" to CHROME_UA, "Referer" to "$origin/", "Origin" to origin, "Accept" to "*/*")
+    }
+
+    /** GET ringan (maks [maxBytes], opsional Range) → (kode HTTP, isi). Gagal/timeout → kode 0. Kode bukan 2xx dicatat di log. */
+    private suspend fun fetchSmall(url: String, hdrs: Map<String, String>, maxBytes: Int = 256 * 1024, range: Boolean = false): Pair<Int, ByteArray> {
+        val res = withTimeoutOrNull(2_000) {
+            runCatching {
+                val b = okhttp3.Request.Builder().url(url)
+                hdrs.forEach { (k, v) -> b.header(k, v) }
+                if (range) b.header("Range", "bytes=0-${maxBytes - 1}")
+                SourceHttp.await(SourceHttp.client.newCall(b.build())) { r ->
+                    val body = if (r.isSuccessful) r.body?.source()?.let { src -> src.request(maxBytes.toLong()); val n = minOf(src.buffer.size, maxBytes.toLong()); src.buffer.readByteArray(n) } else null
+                    r.code to (body ?: ByteArray(0))
+                }
+            }.getOrNull()
+        } ?: (0 to ByteArray(0))
+        if (res.first !in 200..299) DramaBackupLog.step("vip", url.take(120), "playcdn probe HTTP ${res.first}")
+        return res
     }
 
     /**
      * Master playlist (alamat + tinggi variannya) untuk [file]: [file] sendiri bila sudah master, lalu alamat `.m3u8` lain di
-     * respons verify [verifyRaw], lalu nama master lazim di folder yang sama. null = tidak ada master (putar [file] apa adanya).
-     * Hanya playlist teks kecil yang diunduh, masing-masing dibatasi 3 detik.
+     * respons verify [verifyRaw], lalu nama master lazim di folder yang sama dan satu folder di atasnya. null = tidak ada master.
      */
-    private suspend fun findMaster(file: String, verifyRaw: String, headers: Map<String, String>): Pair<String, List<Int>>? {
-        suspend fun read(u: String): String? = withTimeoutOrNull(3_000) { runCatching { SourceHttp.get(u, headers) }.getOrNull() }
+    private suspend fun findMaster(file: String, verifyRaw: String, hdrs: Map<String, String>): Pair<String, List<Int>>? {
+        suspend fun read(u: String): String? = fetchSmall(u, hdrs).let { (c, b) -> if (c in 200..299) String(b) else null }
         val first = read(file)
         if (first != null && HlsMaster.isMaster(first)) return file to HlsMaster.variantHeights(first)
-        val cands = (HlsMaster.m3u8Urls(verifyRaw) + HlsMaster.masterCandidates(file)).filter { it != file }.distinct().take(6)
+        val cands = (HlsMaster.m3u8Urls(verifyRaw) + HlsMaster.masterCandidates(file)).filter { it != file }.distinct().take(8)
         return coroutineScope {
             cands.map { u -> async { read(u)?.takeIf { HlsMaster.isMaster(it) }?.let { u to HlsMaster.variantHeights(it) } } }.awaitAll()
                 .filterNotNull().maxByOrNull { it.second.size }
         }
+    }
+
+    /**
+     * Tanpa master: varian terpisah gaya playcdn (`/playlist/<hash>/<N>/480.m3u8`, atau 720/1080.m3u8 di folder sama).
+     * Nama berkas tidak bisa dipercaya (480.m3u8 berisi 1080p), jadi tinggi asli dibaca dari SPS H.264 di awal segmen pertama
+     * (Range 128 KB per varian, lewat jaringan HP). Varian bertinggi sama dianggap satu. Kurang dari dua → kosong.
+     */
+    private suspend fun splitVariants(file: String, probe: Map<String, String>, playHeaders: Map<String, String>): List<VideoVariant> = coroutineScope {
+        val urls = listOf(file) + HlsMaster.siblingCandidates(file)
+        val found = urls.map { u ->
+            async {
+                val (c, b) = fetchSmall(u, probe)
+                val text = if (c in 200..299) String(b) else return@async null
+                if (!HlsMaster.isMediaPlaylist(text) || HlsMaster.isEncrypted(text)) return@async null
+                val seg = HlsMaster.firstSegment(text, u) ?: return@async null
+                val (sc, sb) = fetchSmall(seg, probe, maxBytes = 128 * 1024, range = true)
+                val h = if (sc in 200..299) HlsMaster.h264Height(sb) else null
+                if (h == null) DramaBackupLog.step("vip", u.take(120), "playcdn varian tanpa SPS terbaca (HTTP $sc)")
+                h?.let { u to it }
+            }
+        }.awaitAll().filterNotNull()
+        found.distinctBy { it.second }.sortedByDescending { it.second }
+            .map { (u, h) -> VideoVariant("${h}p", h, u, isHls = true, headers = playHeaders) }
+            .takeIf { it.size >= 2 } ?: emptyList()
     }
 
     private val HYDRAX_INNER_RE = Regex("""https?://(?:[\w.-]*\.)?(?:abyssplayer\.com|abysscdn\.com|abyss\.to|playhydrax\.com|hydrax\.net|short\.icu)/[^\s"'<>]+""", RegexOption.IGNORE_CASE)
@@ -655,7 +715,7 @@ object VipDramaSource : VideoSource {
         if (directHls != null) {
             val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
             // sama dengan playcdn: utamakan master supaya semua resolusi tampil di "Pilih Resolusi"
-            val master = findMaster(directHls, playerHtml, hdrs)?.first
+            val master = withTimeoutOrNull(2_500) { findMaster(directHls, playerHtml, probeHeaders(playerUrl)) }?.first
             return listOf(VideoStream(DIRECT_SERVER, "Auto", master ?: directHls, hdrs, isHls = true, isEmbed = false))
         }
         val directMp4 = DIRECT_MP4_RE.findAll(playerHtml).map { it.value }
