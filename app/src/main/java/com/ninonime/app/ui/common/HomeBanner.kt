@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +51,22 @@ import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Satu halaman banner Beranda. [art] menggambar sampul (NinoNime & Ninokuu memuat gambar dengan cara berbeda). */
 class BannerItem(
@@ -64,6 +79,7 @@ class BannerItem(
 )
 
 const val BANNER_COUNT = 5
+private const val BANNER_MS = 5_000
 
 /** Layar lebar (tablet atau miring): sampul tegak ditampilkan utuh di kanan supaya tidak terpotong. */
 @Composable
@@ -89,11 +105,20 @@ fun HomeBanner(items: List<BannerItem>, action: String, modifier: Modifier = Mod
     val split = bannerSplit()
     val pager = rememberPagerState { items.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
+    // isi pil titik halaman: 0 → 1 selama menunggu geser berikutnya
+    val fill = remember { Animatable(0f) }
+    var fillPage by remember { mutableIntStateOf(0) }      // halaman yang pilnya sedang terisi; halaman yang baru masuk mulai kosong
     LaunchedEffect(items.size, dragged) {
+        fill.snapTo(0f)
         if (dragged || items.size < 2) return@LaunchedEffect
         while (true) {
-            delay(5_000)
             // diam selagi pemutar menutupi Beranda (hemat baterai & decoder)
+            snapshotFlow { PlayerHost.mode != PlayerHost.Mode.FULL && !pager.isScrollInProgress }.first { it }
+            fill.snapTo(0f); fillPage = pager.currentPage
+            // jeda dihitung delay, bukan lama animasi: bila animasi dimatikan di pengaturan HP, banner tidak bergeser tanpa henti
+            val run = launch { fill.animateTo(1f, tween(BANNER_MS, easing = LinearEasing)) }
+            delay(BANNER_MS.toLong())
+            run.cancel()
             if (PlayerHost.mode != PlayerHost.Mode.FULL) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
@@ -136,14 +161,30 @@ fun HomeBanner(items: List<BannerItem>, action: String, modifier: Modifier = Mod
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(items.size) { i ->
-                Box(Modifier.size(width = if (i == pager.currentPage) 22.dp else 6.dp, height = 6.dp).clip(CircleShape).background(if (i == pager.currentPage) Nn.Red else Color(0x66FFFFFF)))
-            }
-        }
+        if (items.size > 1) BannerDots(items.size, pager, { if (it == fillPage) fill.value else 0f }, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp)) { top() }
     }
 }
+
+/**
+ * Titik halaman: pil memanjang & berpindah mengikuti geseran jari, lalu terisi merah sampai banner berikutnya.
+ * Posisi & [fill] hanya dibaca saat menggambar, jadi animasinya tidak menyusun ulang tampilan.
+ */
+@Composable
+private fun BannerDots(n: Int, pager: PagerState, fill: (Int) -> Float, modifier: Modifier) =
+    Canvas(modifier.size(width = (n * 6 + 16 + (n - 1) * 6).dp, height = 6.dp)) {
+        val d = size.height
+        val r = CornerRadius(d / 2)
+        val pos = pager.currentPage + pager.currentPageOffsetFraction
+        var x = 0f
+        repeat(n) { i ->
+            val on = (1f - abs(pos - i)).coerceIn(0f, 1f)      // 1 = halaman aktif, 0 = bukan
+            val w = d + 16.dp.toPx() * on
+            drawRoundRect(lerp(Color(0x66FFFFFF), Nn.Red.copy(alpha = .4f), on), Offset(x, 0f), Size(w, d), r)
+            if (on > 0f) drawRoundRect(Nn.Red.copy(alpha = on), Offset(x, 0f), Size(d + (w - d) * fill(i), d), r)
+            x += w + d
+        }
+    }
 
 /** Salam satu baris di bawah logo Beranda: "Selamat Siang, Nama". */
 @Composable
