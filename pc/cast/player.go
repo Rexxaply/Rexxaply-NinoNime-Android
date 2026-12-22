@@ -2,12 +2,15 @@ package cast
 
 import (
 	"crypto/rand"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,6 +47,7 @@ type Player struct {
 	Log       func(string)
 	IdleQuit  time.Duration
 	CacheDir  string                 // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
+	ScriptDir string                 // kunci.lua ditulis ke sini tiap pemutar dibuka; kosong = tanpa tombol kunci
 	Warm      func(string)           // dipanggil dengan alamat video sebelum pemutar siap
 	Trace     func(time.Time) string // ringkasan sambungan sejak waktu itu, dicatat kalau videonya lama mulai
 
@@ -70,6 +74,9 @@ type Player struct {
 
 const slowStart = 4 * time.Second
 
+//go:embed kunci.lua
+var lockScript []byte
+
 var (
 	httpErr  = regexp.MustCompile(`(?i)HTTP error (\d{3})`)
 	urlQuery = regexp.MustCompile(`(https?://[^\s?'"]+)\?[^\s'"]*`)
@@ -89,7 +96,27 @@ func (p *Player) args(pipe string) []string {
 	if p.CacheDir != "" {
 		a = append(a, "--gpu-shader-cache-dir="+p.CacheDir)
 	}
+	if s := p.script(); s != "" {
+		a = append(a, "--script="+s)
+	}
 	return append(a, p.ExtraArgs...)
+}
+
+// script menulis ulang kunci.lua supaya selalu sama dengan versi aplikasi. Gagal = video tetap diputar, hanya tanpa tombol kunci.
+func (p *Player) script() string {
+	if p.ScriptDir == "" {
+		return ""
+	}
+	path := filepath.Join(p.ScriptDir, "kunci.lua")
+	err := os.MkdirAll(p.ScriptDir, 0o700)
+	if err == nil {
+		err = os.WriteFile(path, lockScript, 0o600)
+	}
+	if err != nil {
+		log.Print("tombol kunci tidak terpasang: ", err)
+		return ""
+	}
+	return path
 }
 
 func (p *Player) ensure() (*ipc, error) {

@@ -31,6 +31,11 @@ HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Se
 
 **POST /v1/control** `{"action","value"}`: pause, resume, seek (ms), volume (0-100), speed, sub (id; 0 = mati), stop (membalas status terakhir).
 
+## Kunci jendela (`cast/kunci.lua`)
+Skrip mpv yang ikut di dalam .exe. Saat video dalam jendela, gembok muncul di kanan atas ketika mouse bergerak. Terkunci = tanpa bilah judul
+dan kontrol, layar penuh (klik ganda, F, maksimalkan) dibatalkan; jendela tetap bisa digeser dan diubah ukurannya. Bertahan saat ganti episode,
+lepas saat pemutar ditutup. Keadaannya terbaca di properti mpv `user-data/ninonime/terkunci`.
+
 ## Belum didukung
 - Drama lewat CDN Pentos: tokennya harus ditempel dan diperbarui di tiap segmen (lihat `StreamSessions.kt`).
 - Halaman WEB/embed.

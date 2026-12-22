@@ -1,1 +1,1 @@
-Perbaikan: Kursor mouse tidak lagi terlihat di atas video saat Cast
+Baru: Tombol kunci jendela, tampilan tinggal videonya saja dan tidak mudah masuk layar penuh
