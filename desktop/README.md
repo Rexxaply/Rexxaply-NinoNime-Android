@@ -15,4 +15,4 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 - Sumber, akun, riwayat, dan favorit dikompilasi langsung dari `:app` lewat `bersama.txt`. Perubahan di HP ikut ke PC tanpa disalin.
 - `src/android-pc` berisi pengganti kecil kelas Android yang dipakai berkas bersama itu.
 - `./gradlew :desktop:run` menjalankan, `:desktop:test` menguji dan menggambar tiap layar ke `build/layar`.
-- Pemasang: `pemasang.iss` (Inno Setup) memakai tampilan bersama `pc/pemasang/tampilan.iss`. `packageExe` bawaan Compose hanya dipakai CI untuk menguji perpindahan dari versi awal.
+- Pemasang: `pemasang.iss` (Inno Setup) memakai tampilan bersama `pc/pemasang/tampilan.iss`. `packageMsi` bawaan Compose hanya dipakai CI untuk menguji perpindahan dari versi awal.

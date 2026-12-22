@@ -54,7 +54,7 @@ jobs:
 
       - name: Bangun aplikasi
         shell: bash
-        run: ./gradlew :desktop:createDistributable :desktop:packageExe "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
+        run: ./gradlew :desktop:createDistributable :desktop:packageMsi "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
 
       - name: Coba buka aplikasinya
         shell: pwsh
@@ -92,8 +92,13 @@ jobs:
           $ErrorActionPreference = "Stop"
           $un = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
           function Listed { @(Get-ItemProperty $un -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "NinoNime*" } | ForEach-Object { "$($_.DisplayName) | $($_.PSChildName)" }) }
-          Start-Process (Get-ChildItem desktop/build/compose/binaries/main/exe/*.exe)[0].FullName -ArgumentList "/qn" -Wait
-          "sebelum: $(Listed)"
+          $msi = (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi)[0].FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i", "`"$msi`"", "/qn", "/norestart" -Wait -PassThru
+          "sebelum: $(Listed) (kode $($p.ExitCode))"
+          if ((Listed).Count -ne 1) {
+            foreach ($k in "HKLM:\Software", "HKLM:\Software\WOW6432Node") { Get-ItemProperty "$k\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "NinoNime*" } | ForEach-Object { "$k : $($_.PSChildName) $($_.Publisher)" } }
+            throw "versi awal tidak terpasang, perpindahannya tidak bisa diuji"
+          }
           Add-Type -AssemblyName System.Drawing
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
           $null = [W.U]::SetProcessDPIAware()
