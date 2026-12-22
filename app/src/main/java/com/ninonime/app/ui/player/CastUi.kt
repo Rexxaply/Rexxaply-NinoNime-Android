@@ -115,7 +115,7 @@ internal fun CastCard(modifier: Modifier = Modifier) {
         }
         CastRemote()
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 14.dp)) {
                 Text("Selalu putar di PC", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
                 Text("Video yang dibuka langsung tampil di PC yang menyala", fontSize = 11.5.sp, color = Nn.Mu)
             }
