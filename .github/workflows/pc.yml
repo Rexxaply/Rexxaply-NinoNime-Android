@@ -73,6 +73,13 @@ jobs:
           $out = dist\hp-tiruan.exe cari
           Write-Host "jawaban: $out"
           if (-not $out) { Get-Content "$env:APPDATA\NinoNime PC\log.txt"; throw "NinoNime PC tidak menjawab" }
+          netsh advfirewall firewall show rule name="NinoNime PC" verbose
+          if ($LASTEXITCODE) { throw "aturan firewall tidak terpasang" }
+          # sambungan HTTPS lewat alamat LAN: 401 = sampai ke aplikasi, tinggal dipasangkan
+          $ip = ($out | Select-Object -First 1).Split(" ")[1]
+          $code = curl.exe -sk -o NUL -w "%{http_code}" "https://${ip}:47821/v1/status"
+          Write-Host "https $ip : $code"
+          if ($code -ne "401") { throw "server HTTPS tidak menjawab" }
           Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
           if (Get-Process NinoNimePC -ErrorAction SilentlyContinue) { throw "aplikasi masih berjalan setelah dicopot" }
 

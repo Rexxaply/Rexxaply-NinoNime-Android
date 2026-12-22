@@ -20,6 +20,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -102,36 +103,46 @@ class CastLink(private val ctx: Context) {
 
     /**
      * Sertifikat PC buatan sendiri, jadi yang diperiksa sidik jarinya: harus sama dengan yang disimpan saat pemasangan.
-     * [fp] kosong hanya dipakai untuk membaca sertifikat sebelum pemasangan; kebenarannya dibuktikan lewat kode ([pair]).
+     * [fp] kosong hanya dipakai untuk membaca sertifikat sebelum pemasangan ([seen]); kebenarannya dibuktikan lewat kode ([pair]).
+     * Sidik jari dibaca di sini, bukan dari `response.handshake`: OkHttp mengosongkan daftar sertifikat yang bukan dari CA dikenal.
      */
     @Synchronized
-    private fun client(fp: String): OkHttpClient {
-        val net = lan()
-        cached?.let { (f, n, c) -> if (f == fp && n == net) return c }
+    private fun client(fp: String, net: Network?, seen: ((String) -> Unit)? = null): OkHttpClient {
+        if (seen == null) cached?.let { (f, n, c) -> if (f == fp && n == net) return c }
         @SuppressLint("CustomX509TrustManager")
         val tm = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) { throw CertificateException() }
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
                 val got = chain?.firstOrNull()?.encoded?.let(CastProof::fingerprint) ?: throw CertificateException("tanpa sertifikat")
-                if (fp.isNotEmpty() && got != fp) throw CertificateException("sertifikat PC berubah")
+                if (seen != null) seen(got) else if (got != fp) throw CertificateException("sertifikat PC berubah")
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
         val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), null) }
-        val c = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).connectTimeout(3, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        val c = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).connectTimeout(4, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .apply { net?.let { socketFactory(it.socketFactory) } }
             .sslSocketFactory(ssl.socketFactory, tm).hostnameVerifier { _, _ -> true }.build()
-        if (fp.isNotEmpty()) cached = Triple(fp, net, c)
+        if (seen == null) cached = Triple(fp, net, c)
         return c
+    }
+
+    /** Kirim lewat WiFi secara eksplisit; bila sistem menolak jalur itu (mis. VPN), sekali lagi lewat jaringan bawaan. */
+    private fun <T> send(fp: String, req: Request, seen: ((String) -> Unit)? = null, read: (Response) -> T): T {
+        val net = lan()
+        try { return client(fp, net, seen).newCall(req).execute().use(read) } catch (e: IOException) {
+            // hanya kegagalan SEBELUM permintaan terkirim yang boleh diulang
+            if (net == null || !CastErrors.beforeSend(e)) throw e
+        }
+        return client(fp, null, seen).newCall(req).execute().use(read)
     }
 
     private suspend fun call(pc: CastPc, method: String, path: String, body: JsonObject? = null): JsonObject = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("https://${pc.host}:${pc.port}$path").header("Authorization", "Bearer ${pc.token}")
             .method(method, body?.toString()?.toRequestBody(JSON)).build()
-        client(pc.fp).newCall(req).execute().use { r ->
+        send(pc.fp, req) { r ->
             val o = runCatching { Json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject }.getOrNull()
-            if (!r.isSuccessful) throw CastError((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "PC membalas ${r.code}.", unpaired = r.code == 401)
-            o ?: throw CastError("Balasan PC tidak dikenal.")
+            if (!r.isSuccessful) throw CastError((o?.get("error") as? JsonPrimitive)?.contentOrNull ?: "PC membalas ${r.code}", unpaired = r.code == 401)
+            o ?: throw CastError("Balasan PC tidak dikenal")
         }
     }
 
@@ -145,7 +156,8 @@ class CastLink(private val ctx: Context) {
         try { status(pc); return pc } catch (e: IOException) { /* alamat lama mati: cari lagi */ }
         val f = discover().firstOrNull { it.id == pc.id } ?: return null
         val now = pc.copy(host = f.host, port = f.port, name = f.name)
-        return try { status(now); now } catch (e: IOException) { null }
+        status(now)      // PC menjawab pencarian tapi sambungannya gagal: galatnya disampaikan, bukan "tidak ditemukan"
+        return now
     }
 
     /**
@@ -153,18 +165,17 @@ class CastLink(private val ctx: Context) {
      * wajib membuktikan bahwa ia juga tahu kodenya. Perangkat lain yang menyamar sebagai PC gagal di salah satu langkah.
      */
     suspend fun pair(f: CastFound, code: String, phone: String): CastPc = withContext(Dispatchers.IO) {
-        val url = "https://${f.host}:${f.port}"
-        val fp = client("").newCall(Request.Builder().url("$url/v1/status").build()).execute().use { r ->
-            (r.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.encoded?.let(CastProof::fingerprint)
-        } ?: throw CastError("Sertifikat PC tidak terbaca.")
-        if (!fp.startsWith(f.id)) throw CastError("PC ini tidak bisa dipastikan. Coba cari ulang.")
+        var got: String? = null
+        send("", Request.Builder().url("https://${f.host}:${f.port}/v1/status").build(), seen = { got = it }) { }
+        val fp = got ?: throw CastError("Sertifikat PC tidak terbaca")
+        if (!fp.startsWith(f.id)) throw CastError("PC ini tidak bisa dipastikan, coba cari ulang")
         val nonce = CastProof.hex(ByteArray(16).also { SecureRandom().nextBytes(it) })
         val key = CastProof.key(code, fp, nonce)
         val tmp = CastPc(f.id, f.name, f.host, f.port, fp, "")
         val o = call(tmp, "POST", "/v1/pair", buildJsonObject { put("name", phone); put("nonce", nonce); put("proof", CastProof.proof(key, "hp")) })
         val token = (o["token"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val proof = (o["proof"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        if (token.isEmpty() || !CastProof.same(proof, CastProof.proof(key, "pc|$token"))) throw CastError("PC ini tidak bisa membuktikan kodenya.")
+        if (token.isEmpty() || !CastProof.same(proof, CastProof.proof(key, "pc|$token"))) throw CastError("PC ini tidak bisa membuktikan kodenya")
         tmp.copy(token = token)
     }
 }

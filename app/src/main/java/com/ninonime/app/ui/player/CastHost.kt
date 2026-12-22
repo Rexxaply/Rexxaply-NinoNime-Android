@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.cast.CastError
+import com.ninonime.app.data.cast.CastErrors
 import com.ninonime.app.data.cast.CastFound
 import com.ninonime.app.data.cast.CastLink
 import com.ninonime.app.data.cast.CastPc
@@ -75,7 +76,7 @@ object CastHost {
                 if (e.unpaired) CastStore.remove(target.id)
                 sheet = true
                 NnToast.show(if (e.unpaired) "PC meminta dipasangkan ulang." else e.message.orEmpty())
-            } catch (e: Exception) { NnToast.show("Tidak bisa terhubung ke PC.") } finally { busy = null }
+            } catch (e: Exception) { NnToast.show(CastErrors.text(e, target.name)) } finally { busy = null }
         }
     }
 
@@ -97,7 +98,7 @@ object CastHost {
             val why = PlayerHost.castBlock()
             if (why == null) use(p) else { sheet = false; NnToast.show(why) }
             null
-        } catch (e: CancellationException) { throw e } catch (e: CastError) { e.message.orEmpty().replaceFirstChar { it.uppercase() } + "." } catch (e: Exception) { "PC tidak menjawab. Pastikan satu WiFi." }
+        } catch (e: CancellationException) { throw e } catch (e: CastError) { e.message.orEmpty().replaceFirstChar { it.uppercase() } + "." } catch (e: Exception) { CastErrors.text(e, "${f.host}:${f.port}") }
     }
 
     fun forget(p: CastPc) {

@@ -43,7 +43,8 @@ type Player struct {
 	Log       func(string)
 	IdleQuit  time.Duration
 
-	op sync.Mutex // satu operasi putar/tutup pada satu waktu
+	op   sync.Mutex // satu operasi putar/tutup pada satu waktu
+	draw sync.Mutex // layar kode
 
 	mu       sync.Mutex
 	c        *ipc
@@ -428,25 +429,36 @@ func (p *Player) stopIdle() {
 	}
 }
 
-// ShowCode menampilkan kode pemasangan memakai jendela mpv yang sama.
-func (p *Player) ShowCode(code, pcName string) error {
+// OpenCode membuka jendela mpv untuk kode pemasangan; isinya digambar lewat DrawCode.
+func (p *Player) OpenCode() error {
 	p.op.Lock()
 	defer p.op.Unlock()
-	c, err := p.ensure()
-	if err != nil {
+	if _, err := p.ensure(); err != nil {
 		return err
 	}
-	esc := strings.NewReplacer("\\", "", "{", "", "}", "")
-	ev := `{\an5\pos(640,250)\fs40\b1\1c&HFFFFFF&}NinoNime PC` + "\n" +
-		`{\an5\pos(640,360)\fs110\b1\1c&H36B0F2&}` + code[:3] + " " + code[3:] + "\n" +
-		`{\an5\pos(640,470)\fs30\1c&HD0D0D0&}Masukkan kode ini di HP. Berlaku 3 menit.` + "\n" +
-		`{\an5\pos(640,515)\fs24\1c&H909090&}` + esc.Replace(cleanText(pcName, 60))
-	if _, err = c.cmd("osd-overlay", 7, "ass-events", ev, 1280, 720); err == nil {
-		p.mu.Lock()
-		p.codeOn = true
-		p.mu.Unlock()
+	p.mu.Lock()
+	p.codeOn = true
+	p.mu.Unlock()
+	return nil
+}
+
+// DrawCode mengganti isi layar kode. false = layar kode sudah tidak ada (terpasang, ditutup, atau diganti video).
+func (p *Player) DrawCode(screen func(w float64) string) bool {
+	p.draw.Lock() // berurutan dengan hideCode: gambar yang terlambat tidak boleh muncul lagi setelah kode disembunyikan
+	defer p.draw.Unlock()
+	p.mu.Lock()
+	c, on := p.c, p.codeOn
+	p.mu.Unlock()
+	if c == nil || !on {
+		return false
 	}
-	return err
+	w := 1280.0
+	var a float64
+	if raw, err := c.cmd("get_property", "osd-dimensions/aspect"); err == nil && json.Unmarshal(raw, &a) == nil && a > 0.3 && a < 5 {
+		w = float64(int(720 * a))
+	}
+	_, err := c.cmd("osd-overlay", 7, "ass-events", screen(w), int(w), 720)
+	return err == nil
 }
 
 // HideCode dipanggil saat HP berhasil dipasangkan atau kodenya habis; jendela ditutup bila tidak sedang memutar.
@@ -478,6 +490,8 @@ func (p *Player) HideCode(msg string) {
 }
 
 func (p *Player) hideCode(c *ipc) {
+	p.draw.Lock()
+	defer p.draw.Unlock()
 	p.mu.Lock()
 	on := p.codeOn
 	p.codeOn = false

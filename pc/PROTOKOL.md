@@ -12,7 +12,7 @@ HP menyiarkan teks `NINONIME-CAST?1`; PC membalas ke pengirimnya `{"v":1,"name",
 HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Selain `/v1/pair`, wajib `Authorization: Bearer <token>`.
 
 **POST /v1/pair** `{"name","nonce","proof"}` → `{"token","proof","name"}`
-- Dibuka hanya dari PC: kode 6 angka, 3 menit, 5 percobaan, sekali pakai.
+- Dibuka hanya dari PC: kode 6 angka, 3 menit, 5 percobaan, sekali pakai; berganti sendiri selama layar kode terbuka (maksimal 30 menit).
 - `kunci = PBKDF2-HMAC-SHA256(kode, "ninonime-cast|<sidik jari hex>|<nonce>", 200000, 32 byte)`; nonce acak minimal 16 byte (hex).
 - `proof` HP = `hex(HMAC-SHA256(kunci, "hp"))`. HP WAJIB memeriksa balasan = `hex(HMAC-SHA256(kunci, "pc|<token>"))`.
 

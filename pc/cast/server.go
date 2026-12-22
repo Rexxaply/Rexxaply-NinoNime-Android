@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"io"
 	"log"
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,10 +21,10 @@ const (
 
 // App menyatukan penyimpanan, pemutar, dan server.
 type App struct {
-	Store    *Store
-	Player   *Player
-	Name     string // nama PC yang tampil di HP
-	OnPaired func(phone string)
+	Store   *Store
+	Player  *Player
+	Name    string // nama PC yang tampil di HP
+	pairing atomic.Bool
 }
 
 func reply(w http.ResponseWriter, code int, v any) {
@@ -54,14 +54,13 @@ func (a *App) Handler() http.Handler {
 			return
 		}
 		token, proof, err := a.Store.Pair(in.Name, in.Nonce, in.Proof)
+		log.Printf("pasangkan dari %s: %v", r.RemoteAddr, err)
 		if err != nil {
 			fail(w, http.StatusForbidden, err.Error())
 			return
 		}
 		reply(w, 200, map[string]string{"token": token, "proof": proof, "name": a.Name})
-		if a.OnPaired != nil {
-			go a.OnPaired(cleanText(in.Name, 60))
-		}
+		go a.Player.HideCode("HP terhubung: " + cleanText(in.Name, 60))
 	})
 	m.HandleFunc("DELETE /v1/pair", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		if err := a.Store.Forget(bearer(r)); err != nil {
@@ -150,7 +149,7 @@ func (a *App) Serve(ctx context.Context, ln net.Listener, udp net.PacketConn) er
 	}
 	srv := &http.Server{
 		Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 40 * time.Second,
-		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0),
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(log.Writer(), "", log.LstdFlags), // jabat tangan yang gagal tercatat di log.txt
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 	}
 	if udp != nil {

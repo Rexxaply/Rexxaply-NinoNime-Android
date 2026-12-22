@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"time"
 
 	"ninonime-pc/cast"
 )
@@ -83,21 +82,11 @@ func main() {
 	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, Log: func(s string) { log.Print(s) }}}
 
 	pair := func() {
-		code := store.NewCode()
-		if err := app.Player.ShowCode(code, host); err != nil {
+		if err := app.OpenPairing(); err != nil {
 			log.Print("kode: ", err)
-			store.CancelCode()
 			notify("Jendela kode tidak bisa dibuka.")
-			return
 		}
-		time.AfterFunc(3*time.Minute, func() {
-			if store.CodeIs(code) {
-				store.CancelCode()
-				app.Player.HideCode("")
-			}
-		})
 	}
-	app.OnPaired = func(phone string) { app.Player.HideCode("HP terhubung: " + phone) }
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

@@ -1,3 +1,4 @@
+import com.ninonime.app.data.cast.CastErrors
 import com.ninonime.app.data.cast.CastFound
 import com.ninonime.app.data.cast.CastPc
 import com.ninonime.app.data.cast.CastProof
@@ -39,5 +40,16 @@ class CastModelsTest {
     @Test fun `keadaan PC`() {
         val s = CastState.parse(Json.parseToJsonElement("""{"state":"error","cast_id":3,"pos_ms":1000,"dur_ms":0,"volume":150,"error":"Server video menolak PC (HTTP 403).","http":403}""") as JsonObject)
         assertEquals(CastState("error", 3, 1000, 0, 100, "Server video menolak PC (HTTP 403).", 403), s)
+    }
+
+    @Test fun `galat sebelum terkirim dibedakan dari yang sesudahnya`() {
+        assertTrue(CastErrors.beforeSend(java.net.ConnectException("Failed to connect to /192.168.1.5:47821")))
+        assertTrue(CastErrors.beforeSend(java.net.SocketTimeoutException("failed to connect to /192.168.1.5 (port 47821) after 4000ms")))
+        assertTrue(CastErrors.beforeSend(java.net.SocketException("Binding socket to network 103 failed: EPERM (Operation not permitted)")))
+        // perintah putar yang sudah terkirim tidak boleh diulang diam-diam
+        assertEquals(false, CastErrors.beforeSend(java.net.SocketTimeoutException("timeout")))
+        assertEquals(false, CastErrors.beforeSend(java.net.SocketException("Connection reset")))
+        assertTrue(CastErrors.text(java.net.ConnectException("x"), "192.168.1.5:47821").contains("firewall"))
+        assertTrue(CastErrors.text(javax.net.ssl.SSLHandshakeException("sertifikat PC berubah"), "h").contains("sertifikat PC berubah"))
     }
 }

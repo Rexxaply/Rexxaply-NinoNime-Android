@@ -74,3 +74,21 @@ object CastProof {
     fun fingerprint(der: ByteArray): String = hex(MessageDigest.getInstance("SHA-256").digest(der))
     fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it) }
 }
+
+/** Menerjemahkan galat jaringan ke PC supaya jelas harus memeriksa apa. */
+object CastErrors {
+    /** Sambungan TCP belum terbentuk: belum ada yang terkirim. */
+    fun beforeSend(e: Throwable): Boolean = when (e) {
+        is java.net.ConnectException, is java.net.NoRouteToHostException -> true
+        is java.net.SocketTimeoutException -> e.message.orEmpty().contains("connect", true)
+        is java.net.SocketException -> e.message.orEmpty().let { it.contains("EPERM") || it.contains("Binding", true) }
+        else -> false
+    }
+
+    fun text(e: Throwable, host: String): String = when {
+        beforeSend(e) -> "PC terlihat, tapi sambungannya ditahan ($host). Biasanya firewall Windows: pasang ulang NinoNime PC dan izinkan."
+        e is javax.net.ssl.SSLException -> "Sambungan aman ke PC gagal: ${e.message.orEmpty().take(120)}"
+        e is java.net.SocketTimeoutException -> "PC terlalu lama menjawab. Coba lagi."
+        else -> "PC tidak bisa dihubungi: ${e.javaClass.simpleName} ${e.message.orEmpty().take(120)}".trim()
+    }
+}

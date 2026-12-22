@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	codeTTL      = 3 * time.Minute
+	codeTTL      = 3 * time.Minute // tiap kode; sesudahnya berganti sendiri selama layar kode terbuka
 	codeAttempts = 5
 	kdfRounds    = 200_000
 )
@@ -48,13 +48,14 @@ type Store struct {
 	codeEnd  time.Time
 	attempts int
 	now      func() time.Time
+	ttl      time.Duration
 }
 
 func OpenStore(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, "config.json"), now: time.Now}
+	s := &Store{path: filepath.Join(dir, "config.json"), now: time.Now, ttl: codeTTL}
 	if raw, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(raw, &s.cfg) // berkas rusak = mulai baru, HP dipasangkan ulang
 	} else if !os.IsNotExist(err) {
@@ -124,7 +125,8 @@ func (s *Store) Fingerprint() string { return s.fp }
 
 func (s *Store) PhoneCount() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.cfg.Phones) }
 
-// NewCode membuka pemasangan: hanya bisa dipicu dari PC, berlaku 3 menit dan 5 percobaan.
+// NewCode membuka pemasangan: hanya bisa dipicu dari PC, berlaku 3 menit dan 5 percobaan. Kode yang hangus karena salah terus
+// TIDAK langsung diganti (tunggu giliran berikutnya), supaya kode tidak bisa ditebak beruntun.
 func (s *Store) NewCode() string {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -136,9 +138,11 @@ func (s *Store) NewCode() string {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.code, s.codeEnd, s.attempts = c, s.now().Add(codeTTL), codeAttempts
+	s.code, s.codeEnd, s.attempts = c, s.now().Add(s.ttl), codeAttempts
 	return c
 }
+
+func (s *Store) lifetime() time.Duration { s.mu.Lock(); defer s.mu.Unlock(); return s.ttl }
 
 func (s *Store) CancelCode() { s.mu.Lock(); s.code = ""; s.mu.Unlock() }
 
