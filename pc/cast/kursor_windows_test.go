@@ -41,7 +41,31 @@ func TestCursorHides(t *testing.T) {
 		return uintptr(id)
 	}
 	at := [2]int32{300, 300}
+	setCursorPos.Call(300, 300)
+	time.Sleep(300 * time.Millisecond)
+	now, drawn := cursorState() // komputer tanpa mouse (mesin CI) tidak menggambar kursor sama sekali
+	t.Log("kursor digambar di layar ini: ", drawn, now)
 	hwnd := play(true)
+	// mpv sendiri yang ditanya: apakah geseran satu titik sampai kepadanya
+	for _, x := range []int{301, 300} {
+		setCursorPos.Call(uintptr(x), 300)
+		var pos struct {
+			X, Y  int
+			Hover bool
+		}
+		for i := 0; i < 40 && pos.X != x; i++ {
+			time.Sleep(25 * time.Millisecond)
+			raw, err := app.Player.c.cmd("get_property", "mouse-pos")
+			if err != nil || json.Unmarshal(raw, &pos) != nil {
+				t.Fatal("mouse-pos: ", err)
+			}
+		}
+		t.Logf("mouse menurut mpv: %+v", pos)
+		if pos.X != x || !pos.Hover {
+			t.Error("geseran tidak sampai ke mpv")
+		}
+	}
+	time.Sleep(1700 * time.Millisecond)
 	_, over := cursorOver(hwnd)
 	t.Log("tanpa perbaikan, kursor tertinggal: ", over)
 	nudgeCursor(at)
@@ -50,8 +74,8 @@ func TestCursorHides(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		_, shown = cursorOver(hwnd)
 	}
-	if !shown {
-		t.Error("geseran tidak sampai ke mpv")
+	if drawn && !shown {
+		t.Error("kursor tidak terbaca terlihat setelah digeser")
 	}
 	time.Sleep(1700 * time.Millisecond)
 	if now, over := cursorOver(hwnd); over || now != at {

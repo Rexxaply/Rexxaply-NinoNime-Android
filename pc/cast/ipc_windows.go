@@ -114,20 +114,27 @@ func focusWindow(hwnd uintptr) {
 	keybdEvent.Call(alt, 0, up, 0)
 }
 
-// cursorOver: letak kursor, dan apakah ia terlihat di atas jendela itu.
-func cursorOver(hwnd uintptr) ([2]int32, bool) {
+// cursorState: letak kursor, dan apakah ia sedang digambar di layar.
+func cursorState() ([2]int32, bool) {
 	var ci struct {
 		size, flags uint32
 		cursor      uintptr
 		pt          [2]int32
 	}
 	ci.size = uint32(unsafe.Sizeof(ci))
-	if ok, _, _ := getCursorInfo.Call(uintptr(unsafe.Pointer(&ci))); ok == 0 || ci.flags&1 == 0 || ci.cursor == 0 {
-		return ci.pt, false
+	ok, _, _ := getCursorInfo.Call(uintptr(unsafe.Pointer(&ci)))
+	return ci.pt, ok != 0 && ci.flags&1 != 0 && ci.cursor != 0
+}
+
+// cursorOver: letak kursor, dan apakah ia terlihat di atas jendela itu.
+func cursorOver(hwnd uintptr) ([2]int32, bool) {
+	at, shown := cursorState()
+	if !shown {
+		return at, false
 	}
-	w, _, _ := windowAt.Call(uintptr(uint32(ci.pt[0])) | uintptr(uint32(ci.pt[1]))<<32) // POINT dikirim sebagai satu nilai 8 byte
+	w, _, _ := windowAt.Call(uintptr(uint32(at[0])) | uintptr(uint32(at[1]))<<32) // POINT dikirim sebagai satu nilai 8 byte
 	root, _, _ := getAncestor.Call(w, 2)
-	return ci.pt, w != 0 && root == hwnd
+	return at, w != 0 && root == hwnd
 }
 
 func nudgeCursor(at [2]int32) {
