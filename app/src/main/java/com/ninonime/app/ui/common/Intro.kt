@@ -242,7 +242,10 @@ private fun DrawScope.drawMark(s: Float, sh: LogoPaths, c: Offset, k: Float) {
         }
     }
     // kilau putih menyapu logo sesaat setelah warnanya penuh
-    val sp = ((s - 1.95f) / 0.6f).coerceIn(0f, 1f)
+    drawShine(((s - 1.95f) / 0.6f).coerceIn(0f, 1f), c, k)
+}
+
+private fun DrawScope.drawShine(sp: Float, c: Offset, k: Float) {
     if (sp > 0f && sp < 1f) {
         val wk = LogoShape.W * k; val hk = LogoShape.H * k; val bw = wk * 0.35f
         val x = c.x - wk / 2f - bw + (wk + 2f * bw) * sp
@@ -253,5 +256,29 @@ private fun DrawScope.drawMark(s: Float, sh: LogoPaths, c: Offset, k: Float) {
             ),
             blendMode = BlendMode.SrcAtop,
         )
+    }
+}
+
+/**
+ * Logo untuk layar pembaruan: bagian bawah berwarna setinggi [fill] (0..1) dengan permukaan bergelombang ([wave] 0..1), sisanya redup.
+ * [shine] 0..1 = posisi kilau yang menyapu logo.
+ */
+@Composable
+internal fun LogoFill(fill: Float, wave: Float, shine: Float, modifier: Modifier = Modifier) {
+    val shapes = remember { LogoPaths() }
+    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val k = minOf(size.width / LogoShape.W, size.height / LogoShape.H)
+        val c = Offset(size.width / 2f, size.height / 2f)
+        drawMark(T_END, shapes, c, k)
+        if (fill < 1f) {
+            val h = size.height; val amp = h * .025f * (4f * fill * (1f - fill)).coerceIn(.15f, 1f)
+            val y = h * (1f - fill)
+            drawPath(Path().apply {
+                moveTo(0f, 0f); lineTo(0f, y)
+                for (i in 0..24) { val x = i / 24f; lineTo(size.width * x, y + amp * kotlin.math.sin((x * 1.5f + wave) * 2f * Math.PI.toFloat())) }
+                lineTo(size.width, 0f); close()
+            }, Nn.S2.copy(alpha = .93f), blendMode = BlendMode.SrcAtop)
+        }
+        drawShine(shine, c, k)
     }
 }

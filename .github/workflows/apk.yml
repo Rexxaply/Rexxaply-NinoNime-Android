@@ -111,10 +111,12 @@ jobs:
           MSG="$(git log -1 --pretty=%s)"
           NOTE="v$VER: $MSG"
           # info pembaruan untuk aplikasi: diambil lewat tautan unduhan biasa (tidak kena batas permintaan API GitHub)
-          jq -n --arg v "$VER" --arg n "$MSG" '{version:$v, notes:[$n]}' > update.json
+          # sha256 & size: aplikasi mengunduh dan memasang APK-nya sendiri, dan hanya menerima berkas yang cocok
+          SHA="$(sha256sum "$OUT" | cut -d' ' -f1)"; SIZE="$(stat -c%s "$OUT")"
+          jq -n --arg v "$VER" --arg n "$MSG" --arg s "$SHA" --argjson z "$SIZE" '{version:$v, notes:[$n], sha256:$s, size:$z}' > update.json
           # rilis main: catatan per baris dari CHANGELOG.txt (satu catatan per baris, maks 10 yang tampil di aplikasi)
           if [ "$TAG" = "apk-terbaru" ] && [ -s CHANGELOG.txt ]; then
-            jq -R -s --arg v "$VER" '{version:$v, notes:(split("\n") | map(gsub("\r";"") | select(length > 0)))}' CHANGELOG.txt > update.json
+            jq -R -s --arg v "$VER" --arg s "$SHA" --argjson z "$SIZE" '{version:$v, notes:(split("\n") | map(gsub("\r";"") | select(length > 0))), sha256:$s, size:$z}' CHANGELOG.txt > update.json
             NOTE="$(printf 'v%s\n\n' "$VER"; sed 's/\r$//; /^[[:space:]]*$/d; s/^/- /' CHANGELOG.txt)"
           fi
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi

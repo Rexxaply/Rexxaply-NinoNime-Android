@@ -261,10 +261,9 @@ internal fun AboutPage() {
     Text("Dibuat dengan ♡ oleh Rexxa\n© 2026 NinoNime & Ninokuu", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
 }
 
-/** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol ke halaman unduhan). */
+/** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol memasang). */
 @Composable
 private fun UpdateBlock() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val u = Updater.latest
@@ -276,10 +275,8 @@ private fun UpdateBlock() {
             }
             Text("Versi ${u.version} · kamu memakai ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
             for (n in u.notes.take(5)) Text("•  $n", style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
-            NnButton("Perbarui sekarang", {
-                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }, Modifier.fillMaxWidth())
-            Text("Unduh lalu pasang menimpa aplikasi ini. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
+            NnButton("Perbarui sekarang", { com.ninonime.app.data.AppUpdate.start(u) }, Modifier.fillMaxWidth())
+            Text("Dipasang langsung dari aplikasi. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(12.dp))
     }

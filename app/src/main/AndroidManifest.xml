@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- pembaruan langsung dari aplikasi (AppUpdate): memasang APK NinoNime sendiri; Android 12+ tanpa layar konfirmasi -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -23,6 +26,11 @@
 
         <!-- unduhan episode (foreground service, progres di notifikasi) -->
         <service android:name=".data.download.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <!-- hasil pemasangan pembaruan, dan tanda aplikasi baru saja diganti versinya -->
+        <receiver android:name=".data.UpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
 
         <!-- notifikasi push dari server (FCM) -->
         <service android:name=".data.PushService" android:exported="false">

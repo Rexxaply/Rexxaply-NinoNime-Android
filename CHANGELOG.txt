@@ -4,3 +4,4 @@ Baru: Mode hemat data saat memakai data seluler
 Baru: Tombol Lapor rusak untuk video yang bermasalah
 Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu
 Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
+Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser
