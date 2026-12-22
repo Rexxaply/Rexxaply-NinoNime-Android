@@ -81,6 +81,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.subject.segmentation)
+    implementation(libs.code.scanner)
     implementation(libs.firebase.messaging)
     // Masuk dengan Google (Credential Manager + ID token) dan tautan akun lewat Chrome Custom Tabs
     implementation(libs.androidx.credentials)

@@ -115,6 +115,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "restore" -> PageFrameFixed("Pulihkan data", back) { RestorePage() }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
+        "pc" -> PageFrame("Masuk di PC", back) { PcLoginPage(onDone = back) }
         "store" -> PageFrame("Store", back) { StorePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }

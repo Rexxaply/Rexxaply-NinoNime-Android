@@ -242,6 +242,11 @@ object Supa {
         val body = buildJsonObject { put("username", username.trim().lowercase()); put("password", password) }
         setSession(call("POST", "/functions/v1/username-login", body) as? JsonObject)
     }
+    /** NinoNime PC: ambil sesi baru setelah kodenya disetujui dari HP (Edge Function `pc-login`). */
+    suspend fun signInPc(code: String, secret: String) {
+        setSession(call("POST", "/functions/v1/pc-login", buildJsonObject { put("code", code); put("secret", secret) }, failover = false) as? JsonObject)
+        if (session == null) throw ApiError("Gagal masuk. Coba lagi.")
+    }
     /** true = perlu konfirmasi email dulu; false = langsung masuk. */
     suspend fun signUp(email: String, password: String, username: String): Boolean {
         val r = auth("/signup?redirect_to=" + enc(VERIFY_URL), buildJsonObject {

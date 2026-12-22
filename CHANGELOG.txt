@@ -5,3 +5,4 @@ Baru: Tombol Lapor rusak untuk video yang bermasalah
 Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak parallax, di tablet berjajar seperti etalase
 Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
 Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser
+Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
