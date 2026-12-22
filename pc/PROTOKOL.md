@@ -27,6 +27,7 @@ HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Se
 
 **GET /v1/status** → `state` (idle, loading, playing, paused, buffering, ended, error, closed), `pos_ms`, `dur_ms`, `volume`, `speed`,
 `subs`, `error`, `http` (kode penolakan server video, mis. 403). `closed` = jendela ditutup dari PC, lanjutkan di HP dari `pos_ms`.
+`cast_id` unik per pemutaran, juga setelah aplikasi PC dibuka ulang: HP menyimpannya dan menyambung lagi (tanpa mengirim ulang) bila masih sama.
 
 **POST /v1/control** `{"action","value"}`: pause, resume, seek (ms), volume (0-100), speed, sub (id; 0 = mati), stop (membalas status terakhir).
 

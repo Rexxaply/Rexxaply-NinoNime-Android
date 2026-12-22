@@ -43,6 +43,8 @@ object CastStore {
     fun all(): List<CastPc> = CastPc.parseList(Supa.prefs().getString("cast_pcs", null))
     fun last(): CastPc? { val l = all(); val id = Supa.prefs().getString("cast_last", null); return l.firstOrNull { it.id == id } ?: l.firstOrNull() }
     fun save(pc: CastPc) = Supa.prefs().edit().putString("cast_pcs", CastPc.toJson(all().filter { it.id != pc.id } + pc)).putString("cast_last", pc.id).apply()
+    fun session(): CastSession? = CastSession.parse(Supa.prefs().getString("cast_session", null))
+    fun saveSession(s: CastSession?) = Supa.prefs().edit().apply { if (s == null) remove("cast_session") else putString("cast_session", s.json().toString()) }.apply()
     fun remove(id: String) = Supa.prefs().edit().putString("cast_pcs", CastPc.toJson(all().filter { it.id != id })).apply()
 }
 

@@ -1,6 +1,7 @@
 import com.ninonime.app.data.cast.CastErrors
 import com.ninonime.app.data.cast.CastFound
 import com.ninonime.app.data.cast.CastPc
+import com.ninonime.app.data.cast.CastSession
 import com.ninonime.app.data.cast.CastProof
 import com.ninonime.app.data.cast.CastState
 import kotlinx.serialization.json.Json
@@ -40,6 +41,18 @@ class CastModelsTest {
     @Test fun `keadaan PC`() {
         val s = CastState.parse(Json.parseToJsonElement("""{"state":"error","cast_id":3,"pos_ms":1000,"dur_ms":0,"volume":150,"error":"Server video menolak PC (HTTP 403).","http":403}""") as JsonObject)
         assertEquals(CastState("error", 3, 1000, 0, 100, "Server video menolak PC (HTTP 403).", 403), s)
+    }
+
+    @Test fun `sesi cast tersimpan dikenali lagi hanya untuk pemutaran yang sama`() {
+        val c = CastSession("0123456789abcdef", 1_797_935_742, "akun", -42, "Judul \"A\"", "https://x/c.jpg", "DRAMA", "vip", "/k", 1005, 24, "NinoNime 1", "1080p", at = 1_000)
+        assertEquals(c, CastSession.parse(c.json().toString()))
+        for (bad in listOf(null, "", "{rusak", "[]", "{}", c.copy(pcId = "").json().toString(), c.copy(castId = 0).json().toString(), c.copy(episode = 0).json().toString()))
+            assertNull(CastSession.parse(bad), bad)
+        val s = CastState("playing", c.castId, 5, 10, 100, "", 0)
+        assertTrue(c.same(s)); assertEquals(false, c.same(s.copy(castId = c.castId + 1)))
+        for (st in listOf("playing", "paused", "buffering", "loading")) assertTrue(s.copy(state = st).live, st)
+        for (st in listOf("idle", "ended", "closed", "error", "")) assertEquals(false, s.copy(state = st).live, st)
+        assertTrue(c.fresh(1_000)); assertTrue(c.fresh(3_600_000)); assertEquals(false, c.fresh(13 * 3_600_000L)); assertEquals(false, c.fresh(0))
     }
 
     @Test fun `galat sebelum terkirim dibedakan dari yang sesudahnya`() {

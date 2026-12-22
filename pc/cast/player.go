@@ -43,8 +43,9 @@ type Player struct {
 	LogLevel  string   // tingkat log mpv; kosong = warn
 	Log       func(string)
 	IdleQuit  time.Duration
-	CacheDir  string       // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
-	Warm      func(string) // dipanggil dengan alamat video sebelum pemutar siap
+	CacheDir  string                 // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
+	Warm      func(string)           // dipanggil dengan alamat video sebelum pemutar siap
+	Trace     func(time.Time) string // ringkasan sambungan sejak waktu itu, dicatat kalau videonya lama mulai
 
 	op   sync.Mutex // satu operasi putar/tutup pada satu waktu
 	draw sync.Mutex // layar kode
@@ -58,12 +59,16 @@ type Player struct {
 	loaded   bool
 	started  bool // gambar pertama sudah tampil
 	begin    time.Time
+	opened   time.Duration // lama membuka berkas, untuk catatan mulai lambat
 	paused   bool
 	cacheing bool
 	pend     *Payload // subtitle dipasang setelah video terbuka
 	idle     *time.Timer
 	codeOn   bool
+	noNudge  bool // hanya untuk uji
 }
+
+const slowStart = 4 * time.Second
 
 var (
 	httpErr  = regexp.MustCompile(`(?i)HTTP error (\d{3})`)
@@ -73,7 +78,7 @@ var (
 func (p *Player) args(pipe string) []string {
 	a := []string{
 		"--no-config", "--idle=yes", "--force-window=yes", "--fullscreen", "--ontop", "--keep-open=no", "--title=NinoNime PC",
-		"--input-ipc-server=" + pipe, "--ytdl=no", "--load-scripts=no", "--script-opts=osc-idlescreen=no", "--no-terminal", "--save-position-on-quit=no",
+		"--input-ipc-server=" + pipe, "--ytdl=no", "--load-scripts=no", "--script-opts=osc-idlescreen=no,osc-minmousemove=2", "--no-terminal", "--save-position-on-quit=no",
 		"--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=150MiB", "--network-timeout=30", "--sub-auto=no", "--audio-file-auto=no",
 		// CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol
 		"--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy]",
@@ -158,11 +163,17 @@ func (p *Player) Play(v Payload) (int64, error) {
 	h := v.splitHeaders()
 	p.mu.Lock()
 	p.entry, p.loaded, p.started, p.begin, p.paused, p.cacheing, p.pend = -1, false, false, begin, false, false, &v
-	p.st = State{State: "loading", CastID: p.st.CastID + 1, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}}
-	castID := p.st.CastID
+	castID := p.st.CastID + 1
+	if castID == 1 {
+		castID = time.Now().Unix() // tetap unik setelah aplikasi dibuka ulang: HP memakainya untuk mengenali sesi yang disimpannya
+	}
+	p.st = State{State: "loading", CastID: castID, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}}
 	p.mu.Unlock()
 	p.hideCode(c)
 	go p.showLoading(c, castID, v.Title)
+	if !p.noNudge {
+		go p.quietCursor(c, castID)
+	}
 	log.Printf("putar: pemutar siap dalam %s", time.Since(begin).Round(time.Millisecond))
 
 	avopts := map[string]string{}
@@ -217,6 +228,7 @@ func (p *Player) event(m ipcMsg) {
 	case "start-file":
 		p.entry = m.EntryID
 	case "file-loaded":
+		p.opened = time.Since(p.begin)
 		p.loaded = true // HP tetap melihat "loading" sampai gambar pertama tampil
 		p.st.HTTP, p.st.Error = 0, ""
 		if v := p.pend; v != nil {
@@ -226,7 +238,11 @@ func (p *Player) event(m ipcMsg) {
 	case "playback-restart":
 		if p.loaded && !p.started {
 			p.started = true
-			log.Printf("putar: gambar pertama setelah %s", time.Since(p.begin).Round(time.Millisecond))
+			took := time.Since(p.begin)
+			log.Printf("putar: gambar pertama setelah %s", took.Round(time.Millisecond))
+			if took > slowStart && p.Trace != nil {
+				log.Printf("putar: mulai lambat, berkas terbuka setelah %s; %s", p.opened.Round(time.Millisecond), p.Trace(p.begin))
+			}
 			p.refresh()
 			go p.toFront(p.c)
 		}
@@ -329,6 +345,39 @@ func (p *Player) toFront(c *ipc) {
 		}
 	}
 	_, _ = c.cmd("set_property", "ontop", false)
+}
+
+// quietCursor: mpv baru menyembunyikan kursor setelah mouse bergerak di atas jendelanya. Saat Cast jendelanya muncul di bawah kursor
+// yang diam, jadi kursornya digeser satu titik lalu dikembalikan; sesudah itu mpv menyembunyikannya sendiri.
+func (p *Player) quietCursor(c *ipc, castID int64) {
+	var id int64
+	var last [2]int32
+	for n, tries := 0, 0; n < 400 && tries < 12; n++ {
+		p.mu.Lock()
+		alive := p.c == c && p.st.CastID == castID && p.st.State != "error" && p.st.State != "ended" && p.st.State != "closed" && p.st.State != "idle"
+		p.mu.Unlock()
+		if !alive {
+			return
+		}
+		if id == 0 {
+			if raw, err := c.cmd("get_property", "window-id"); err == nil {
+				_ = json.Unmarshal(raw, &id)
+			}
+		}
+		if id != 0 {
+			at, over := cursorOver(uintptr(id))
+			if over && (tries == 0 || at == last) { // kursor yang sedang digerakkan pemakai dibiarkan
+				nudgeCursor(at)
+				tries++
+			}
+			last = at
+		}
+		if tries == 0 {
+			time.Sleep(300 * time.Millisecond)
+		} else {
+			time.Sleep(1500 * time.Millisecond) // mpv menyembunyikannya setelah 1 detik diam
+		}
+	}
 }
 
 func (p *Player) afterLoad(c *ipc, v Payload) {

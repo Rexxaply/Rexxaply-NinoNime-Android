@@ -304,6 +304,32 @@ func wait(t *testing.T, c *Client, what string, ok func(State) bool) State {
 	return s
 }
 
+func TestTrace(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, 5000)) }))
+	defer srv.Close()
+	px, err := StartNetProxy(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer px.Close()
+	begin := time.Now()
+	u, _ := url.Parse("http://" + px.Addr)
+	tr := srv.Client().Transport.(*http.Transport).Clone()
+	tr.Proxy = http.ProxyURL(u)
+	res, err := (&http.Client{Transport: tr}).Get(srv.URL + "/film.mp4?token=rahasia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	s := px.Trace(begin)
+	if !strings.HasPrefix(s, "1 sambungan [+") || !strings.Contains(s, srv.Listener.Addr().String()) || strings.Contains(s, "jawab 0") || strings.Contains(s, "rahasia") {
+		t.Fatal(s)
+	}
+	if s = px.Trace(time.Now()); s != "0 sambungan " {
+		t.Fatal(s)
+	}
+}
+
 func TestCastEndToEnd(t *testing.T) {
 	bin := os.Getenv("NINO_MPV")
 	if bin == "" {
@@ -350,6 +376,9 @@ func TestCastEndToEnd(t *testing.T) {
 	s := wait(t, c, "putar", func(s State) bool {
 		return s.State == "error" || s.State == "playing" && s.PosMs > 6500 && len(s.Subs) > 0
 	})
+	if time.Now().Unix()-s.CastID > 60 {
+		t.Error("cast_id harus unik antar pembukaan aplikasi: ", s.CastID)
+	}
 	if s.State != "playing" || s.PosMs > 14000 || s.Subs[0].Label != "Indonesia" || !s.Subs[0].Selected {
 		for _, r := range append(master.list(), seg.list()...) {
 			t.Log(r.Host, r.URL, r.Header)

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -98,6 +99,11 @@ var (
 	user32        = syscall.NewLazyDLL("user32.dll")
 	setForeground = user32.NewProc("SetForegroundWindow")
 	keybdEvent    = user32.NewProc("keybd_event")
+	getCursorInfo = user32.NewProc("GetCursorInfo")
+	getCursorPos  = user32.NewProc("GetCursorPos")
+	setCursorPos  = user32.NewProc("SetCursorPos")
+	windowAt      = user32.NewProc("WindowFromPoint")
+	getAncestor   = user32.NewProc("GetAncestor")
 )
 
 // focusWindow: Windows hanya mengizinkan pindah fokus dari program yang baru menerima masukan, jadi tombol Alt "ditekan" sebentar.
@@ -106,4 +112,34 @@ func focusWindow(hwnd uintptr) {
 	keybdEvent.Call(alt, 0, 0, 0)
 	setForeground.Call(hwnd)
 	keybdEvent.Call(alt, 0, up, 0)
+}
+
+// cursorOver: letak kursor, dan apakah ia terlihat di atas jendela itu.
+func cursorOver(hwnd uintptr) ([2]int32, bool) {
+	var ci struct {
+		size, flags uint32
+		cursor      uintptr
+		pt          [2]int32
+	}
+	ci.size = uint32(unsafe.Sizeof(ci))
+	if ok, _, _ := getCursorInfo.Call(uintptr(unsafe.Pointer(&ci))); ok == 0 || ci.flags&1 == 0 || ci.cursor == 0 {
+		return ci.pt, false
+	}
+	w, _, _ := windowAt.Call(uintptr(uint32(ci.pt[0])) | uintptr(uint32(ci.pt[1]))<<32) // POINT dikirim sebagai satu nilai 8 byte
+	root, _, _ := getAncestor.Call(w, 2)
+	return ci.pt, w != 0 && root == hwnd
+}
+
+func nudgeCursor(at [2]int32) {
+	set := func(x int32) [2]int32 {
+		var now [2]int32
+		setCursorPos.Call(uintptr(x), uintptr(at[1]))
+		getCursorPos.Call(uintptr(unsafe.Pointer(&now)))
+		return now
+	}
+	if set(at[0]+1) == at { // sudah di tepi kanan
+		set(at[0] - 1)
+	}
+	time.Sleep(40 * time.Millisecond)
+	set(at[0])
 }

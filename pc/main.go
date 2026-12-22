@@ -39,6 +39,14 @@ func findMPV() string {
 	return ""
 }
 
+// openLog menyambung catatan lama: saat update versi lama dan baru sebentar menulis bersamaan. Yang sudah besar diganti baru.
+func openLog(path string) (*os.File, error) {
+	if st, err := os.Stat(path); err == nil && st.Size() > 512<<10 {
+		_ = os.Rename(path, path+".lama")
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+}
+
 func main() {
 	tray := flag.Bool("tray", false, "mulai diam-diam di dekat jam (dipakai saat Windows menyala)")
 	dir := flag.String("data", "", "folder data")
@@ -63,10 +71,11 @@ func main() {
 	if err != nil {
 		fatal("Data NinoNime PC tidak bisa dibuka: " + err.Error())
 	}
-	if f, err := os.Create(filepath.Join(*dir, "log.txt")); err == nil {
+	if f, err := openLog(filepath.Join(*dir, "log.txt")); err == nil {
 		log.SetOutput(f)
 		defer f.Close()
 	}
+	log.Print("NinoNime PC ", version)
 	exe, err := os.Executable()
 	if err != nil {
 		fatal(err.Error())
@@ -107,7 +116,7 @@ func main() {
 		fatal(err.Error())
 	}
 	host, _ := os.Hostname()
-	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, CacheDir: filepath.Join(*dir, "shader"), Warm: proxy.Warm, Log: func(s string) { log.Print(s) }}}
+	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, CacheDir: filepath.Join(*dir, "shader"), Warm: proxy.Warm, Trace: proxy.Trace, Log: func(s string) { log.Print(s) }}}
 
 	pair := func() {
 		if err := app.OpenPairing(); err != nil {

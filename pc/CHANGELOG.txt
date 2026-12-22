@@ -1,3 +1,1 @@
-Baru: Layar tunggu dengan judul dan animasi saat video disiapkan
-Perbaikan: Video lebih cepat mulai setelah Cast ditekan
-Perbaikan: Menu aplikasi lain tidak lagi menutupi video
+Perbaikan: Kursor mouse tidak lagi terlihat di atas video saat Cast

@@ -24,6 +24,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AppMode
+import com.ninonime.app.data.Supa
 import com.ninonime.app.data.cast.CastFound
 import com.ninonime.app.data.cast.CastPc
 import com.ninonime.app.data.cast.CastStore
@@ -185,5 +191,17 @@ private fun CodePage(f: CastFound, onBack: () -> Unit) {
     Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Nn.Red, strokeWidth = 2.dp)
         Text(err ?: if (busy) "Memasangkan…" else "Cukup sekali. Berikutnya tinggal ketuk Cast ke PC.", fontSize = 12.5.sp, color = if (err != null) Nn.RedT else Nn.Mu)
+    }
+}
+
+/** Tiap aplikasi tampil lagi: sambung ke video yang masih diputar di PC (lihat [CastHost.restore]). */
+@Composable
+internal fun CastRestore() {
+    val owner = LocalLifecycleOwner.current
+    val uid = Supa.session?.userId
+    DisposableEffect(owner, uid, AppMode.read) {
+        val ob = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) CastHost.restore() }
+        owner.lifecycle.addObserver(ob)      // dipanggil langsung juga bila aplikasi sudah tampil
+        onDispose { owner.lifecycle.removeObserver(ob) }
     }
 }

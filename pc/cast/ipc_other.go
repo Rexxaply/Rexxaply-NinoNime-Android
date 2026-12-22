@@ -17,3 +17,7 @@ func dialPipe(name string) (io.ReadWriteCloser, error) { return net.Dial("unix",
 func hideConsole(*exec.Cmd) {}
 
 func focusWindow(uintptr) {}
+
+func cursorOver(uintptr) ([2]int32, bool) { return [2]int32{}, false }
+
+func nudgeCursor([2]int32) {}

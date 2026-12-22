@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,6 +27,7 @@ type NetProxy struct {
 	cache        map[string]dnsEntry
 	doh          *http.Client
 	servers      []string
+	trace        []*hop
 }
 
 type dnsEntry struct {
@@ -75,8 +78,53 @@ func (p *NetProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, res.Body)
 }
 
+// hop = catatan satu sambungan, untuk tahu bagian mana yang lambat saat video lama mulainya. Alamat lengkap tidak ikut dicatat.
+type hop struct {
+	host             string
+	at               time.Time
+	dial, first, end atomic.Int64 // milidetik sejak at; 0 = belum
+	bytes            atomic.Int64
+}
+
+func (h *hop) stamp(v *atomic.Int64) { v.CompareAndSwap(0, max(time.Since(h.at).Milliseconds(), 1)) }
+
+func (h *hop) Write(b []byte) (int, error) {
+	h.stamp(&h.first)
+	h.bytes.Add(int64(len(b)))
+	return len(b), nil
+}
+
+func (p *NetProxy) hop(addr string) *hop {
+	h := &hop{host: addr, at: time.Now()}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.trace) >= 40 {
+		p.trace = append([]*hop{}, p.trace[20:]...)
+	}
+	p.trace = append(p.trace, h)
+	return h
+}
+
+// Trace merangkum sambungan yang dibuka sejak waktu itu.
+func (p *NetProxy) Trace(since time.Time) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, h := range p.trace {
+		if h.at.Before(since) || len(out) == 12 {
+			continue
+		}
+		out = append(out, fmt.Sprintf("[+%dms %s sambung %d jawab %d tutup %d ms, %d KB]", h.at.Sub(since).Milliseconds(), h.host,
+			h.dial.Load(), h.first.Load(), h.end.Load(), h.bytes.Load()>>10))
+	}
+	return fmt.Sprintf("%d sambungan %s", len(out), strings.Join(out, " "))
+}
+
 func (p *NetProxy) tunnel(w http.ResponseWriter, r *http.Request) {
+	h := p.hop(r.Host)
+	defer h.stamp(&h.end)
 	up, err := p.dial(r.Context(), r.Host)
+	h.stamp(&h.dial)
 	if err != nil {
 		http.Error(w, "gagal menghubungi server", http.StatusBadGateway)
 		return
@@ -92,7 +140,7 @@ func (p *NetProxy) tunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	done := make(chan struct{}, 2)
 	go func() { _, _ = io.Copy(up, buf); closeWrite(up); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(c, up); closeWrite(c); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(c, io.TeeReader(up, h)); closeWrite(c); done <- struct{}{} }()
 	<-done
 	<-done
 }

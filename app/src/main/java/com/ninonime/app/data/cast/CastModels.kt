@@ -54,8 +54,40 @@ data class CastPc(val id: String, val name: String, val host: String, val port: 
 
 /** Keadaan pemutaran di PC. */
 data class CastState(val state: String, val castId: Long, val posMs: Long, val durMs: Long, val volume: Int, val error: String, val http: Int) {
+    /** Video masih ada di layar PC. */
+    val live: Boolean get() = state == "playing" || state == "paused" || state == "buffering" || state == "loading"
+
     companion object {
         fun parse(o: JsonObject) = CastState(o.s("state"), o.l("cast_id"), o.l("pos_ms"), o.l("dur_ms"), o.l("volume").toInt().coerceIn(0, 100), o.s("error"), o.l("http").toInt())
+    }
+}
+
+/**
+ * Video yang terakhir dikirim HP ini, disimpan supaya HP bisa menyambung lagi setelah aplikasi ditutup. [castId] unik per pemutaran di PC,
+ * jadi sesi lama tidak akan cocok dengan video lain. [title] kosong = judul 18+: tidak ditulis ke penyimpanan dan tidak dipulihkan sendiri.
+ */
+data class CastSession(
+    val pcId: String, val castId: Long, val uid: String, val animeId: Int, val title: String, val cover: String, val category: String,
+    val sourceId: String, val sourceKey: String, val episode: Int, val total: Int, val server: String, val quality: String, val at: Long = 0,
+) {
+    fun same(s: CastState): Boolean = castId > 0 && s.castId == castId
+    fun fresh(now: Long): Boolean = now - at in 0..MAX_AGE
+
+    fun json(): JsonObject = buildJsonObject {
+        put("pc", pcId); put("cast", castId); put("uid", uid); put("id", animeId); put("t", title); put("c", cover); put("k", category)
+        put("s", sourceId); put("sk", sourceKey); put("ep", episode); put("n", total); put("sv", server); put("q", quality); put("at", at)
+    }
+
+    companion object {
+        private const val MAX_AGE = 12 * 3_600_000L
+
+        fun parse(raw: String?): CastSession? {
+            val o = runCatching { Json.parseToJsonElement(raw.orEmpty()) as? JsonObject }.getOrNull() ?: return null
+            return CastSession(
+                o.s("pc"), o.l("cast"), o.s("uid"), o.l("id").toInt(), o.s("t"), o.s("c"), o.s("k"), o.s("s"), o.s("sk"),
+                o.l("ep").toInt(), o.l("n").toInt(), o.s("sv"), o.s("q"), o.l("at"),
+            ).takeIf { it.pcId.isNotEmpty() && it.castId > 0 && it.animeId != 0 && it.episode > 0 }
+        }
     }
 }
 

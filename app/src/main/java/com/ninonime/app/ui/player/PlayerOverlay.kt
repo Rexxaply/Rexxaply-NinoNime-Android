@@ -111,6 +111,7 @@ private val noRipple = MutableInteractionSource()
  */
 @Composable
 fun PlayerOverlay() {
+    CastRestore()
     val mode = PlayerHost.mode
     if (mode == PlayerHost.Mode.HIDDEN) return
     val a = PlayerHost.anime ?: return
