@@ -14,6 +14,7 @@ data/LibraryDisk.kt
 data/MentionNames.kt
 data/NameFallback.kt
 data/NotifLogic.kt
+data/PcLoginCode.kt
 data/Preload.kt
 data/PresenceBook.kt
 data/Profil.kt

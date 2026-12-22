@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ninonime.app.data.Anime
 import com.ninonime.desktop.layout.HeroLayout
+import com.ninonime.desktop.ui.common.PointerParallax
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton

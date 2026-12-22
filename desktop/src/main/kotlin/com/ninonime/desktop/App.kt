@@ -17,10 +17,8 @@ import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.shell.AppShell
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.auth.AuthScreen
-import com.ninonime.desktop.ui.auth.CheckingScreen
-import com.ninonime.desktop.ui.auth.KeypassScreen
-import com.ninonime.desktop.ui.auth.RealNameScreen
+import com.ninonime.desktop.ui.auth.AuthStage
+import com.ninonime.desktop.ui.auth.Gate
 import com.ninonime.desktop.ui.common.ToastHost
 
 /** Urutan gerbangnya sama dengan HP: masuk → keypass → nama asli → isi aplikasi. */
@@ -30,13 +28,14 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
     LaunchedEffect(Supa.session?.userId) { Boot.onSession() }
     CompositionLocalProvider(LocalMetrics provides metrics) {
         Box(Modifier.fillMaxSize()) {
-            when {
-                Supa.session == null -> AuthScreen()
-                Account.access == null -> CheckingScreen()
-                Account.access == false -> KeypassScreen()
-                Account.needName -> RealNameScreen()
-                else -> AppShell(nav)
+            val gate = when {
+                Supa.session == null -> Gate.SIGN_IN
+                Account.access == null -> Gate.CHECKING
+                Account.access == false -> Gate.KEYPASS
+                Account.needName -> Gate.NAME
+                else -> null
             }
+            if (gate != null) AuthStage(gate) else AppShell(nav)
             ToastHost()
         }
     }

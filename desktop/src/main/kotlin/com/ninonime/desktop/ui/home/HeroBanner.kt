@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.ui.common.rememberPointerParallax
+import com.ninonime.desktop.ui.common.trackPointer
 import kotlinx.coroutines.delay
 
 /**

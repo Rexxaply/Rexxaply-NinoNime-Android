@@ -62,6 +62,8 @@ dependencies {
     implementation("org.json:json:20240303")
     // warna bilah judul Windows dan penguncian sesi login ke akun Windows
     implementation("net.java.dev.jna:jna-platform:5.14.0")
+    // gambar QR "masuk lewat HP"
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation(kotlin("test-junit"))
 }
 

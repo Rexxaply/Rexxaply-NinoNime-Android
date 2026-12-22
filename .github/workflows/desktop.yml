@@ -22,6 +22,11 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      # bagian HP yang ikut berubah (Masuk di PC) hanya dikompilasi di sini; APK tetap dibuat dari dev / main
+      - name: Kompilasi aplikasi HP
+        run: ./gradlew :app:compileDebugKotlin :app:processDebugMainManifest --no-daemon && ./gradlew -p jvm-tests test --no-daemon
+      - name: Uji fungsi server
+        run: node --experimental-strip-types supabase/functions/pc-login/test.mjs
       - name: Pustaka gambar untuk merender layar
         run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1
       - name: Uji dan gambar tiap layar

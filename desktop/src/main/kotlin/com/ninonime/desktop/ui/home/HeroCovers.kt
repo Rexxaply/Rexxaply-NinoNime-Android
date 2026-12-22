@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ninonime.app.data.Anime
 import com.ninonime.desktop.layout.HeroLayout
+import com.ninonime.desktop.ui.common.PointerParallax
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.press
 

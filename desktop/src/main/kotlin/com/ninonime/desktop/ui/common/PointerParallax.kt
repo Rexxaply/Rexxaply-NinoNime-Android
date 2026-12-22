@@ -1,4 +1,4 @@
-package com.ninonime.desktop.ui.home
+package com.ninonime.desktop.ui.common
 
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
@@ -14,7 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 
-/** Letak kursor di atas banner, -1..1 dari tengahnya, dihaluskan dengan pegas. */
+/** Letak kursor di atas satu bidang (banner, latar masuk), -1..1 dari tengahnya, dihaluskan dengan pegas. */
 @Stable
 class PointerParallax {
     internal var goal by mutableStateOf(Offset.Zero)

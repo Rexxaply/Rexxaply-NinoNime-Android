@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.layout.HeroLayout
+import com.ninonime.desktop.ui.common.PointerParallax
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.SoftBackdrop
 

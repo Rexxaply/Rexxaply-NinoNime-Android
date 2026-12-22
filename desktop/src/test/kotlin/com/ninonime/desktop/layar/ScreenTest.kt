@@ -9,7 +9,12 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.shell.ShellFrame
+import com.ninonime.desktop.ui.auth.AuthScene
+import com.ninonime.desktop.ui.auth.KeypassScreen
 import com.ninonime.desktop.ui.auth.LoginForm
+import com.ninonime.desktop.ui.auth.LoginScreen
+import com.ninonime.desktop.ui.auth.scan.ScanContent
+import com.ninonime.desktop.ui.auth.scan.ScanState
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.detail.DetailContent
 import com.ninonime.desktop.ui.detail.DetailData
@@ -21,6 +26,7 @@ import com.ninonime.app.data.ContentCategory
 import org.junit.Before
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** Tiap halaman digambar di beberapa ukuran jendela; gagal bila ada halaman yang tidak bisa disusun. */
 class ScreenTest {
@@ -56,5 +62,14 @@ class ScreenTest {
         screen("cari-420", 420, 760, tab = Tab.SEARCH) { SearchContent(hasil(), all) {} }.use { it.shoot() }
     }
 
-    @Test fun masuk() { screen("masuk-1100", 1100, 760, tab = null) { LoginForm("", {}, {}, {}) }.use { it.shoot() } }
+    @Composable private fun login(state: ScanState) = AuthScene(List(30) { "https://contoh/$it.png" }) { LoginScreen({ LoginForm("", {}, {}, {}) }) { ScanContent(state) {} } }
+    private fun masuk(name: String, w: Int, h: Int, state: ScanState = ScanState.Ready("ABCD2345"), density: Float = 1f) = screen(name, w, h, density, tab = null) { login(state) }
+
+    @Test fun masuk() {
+        masuk("masuk-1360", 1360, 840).use { it.shoot(); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
+        masuk("masuk-1024", 1024, 700, ScanState.Seen("ABCD2345")).use { it.shoot() }
+        masuk("masuk-420", 420, 760).use { it.shoot(); it.click(300f, 165f).shoot("hp"); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
+        masuk("masuk-2560", 2560, 1440, ScanState.Stopped("Kode sudah lewat waktu", "Buat kode baru kalau HP-mu sudah siap.")).use { it.shoot() }
+        screen("keypass-1000", 1000, 700, tab = null) { AuthScene(List(30) { "https://contoh/$it.png" }) { KeypassScreen() } }.use { it.shoot() }
+    }
 }

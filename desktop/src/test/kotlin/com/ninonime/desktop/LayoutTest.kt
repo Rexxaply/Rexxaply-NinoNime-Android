@@ -1,5 +1,6 @@
 package com.ninonime.desktop
 
+import com.ninonime.desktop.layout.AuthLayout
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.layout.RowPages
@@ -33,6 +34,15 @@ class LayoutTest {
 
     @Test fun `jendela tidak melebihi layar`() {
         assertEquals(1024 to 720, fitWindow(1360, 840, 1024, 720)); assertEquals(1360 to 840, fitWindow(1360, 840, 1920, 1032))
+    }
+
+    @Test fun `layar masuk muat dan dinding sampulnya menutup jendela`() = sizes.forEach { m ->
+        val l = AuthLayout(m.width, m.height)
+        assertTrue(l.card <= m.width - 32 && l.qr + 2 * l.pad <= l.card, "$m kartu"); assertTrue(l.qr >= 180, "$m qr ${l.qr}")
+        // dinding miring 11 derajat dan digeser kursor sampai 22 dp
+        val c = kotlin.math.cos(.192f); val s = kotlin.math.sin(.192f)
+        assertTrue(l.columns * (l.poster + AuthLayout.GAP) >= m.width * c + m.height * s + 44 || m.height > m.width, "$m lebar dinding")
+        assertTrue(l.height * 1.5f + l.width * .3f >= m.height * c + m.width * s + 28, "$m tinggi dinding")
     }
 
     @Test fun `halaman terakhir tetap penuh`() {

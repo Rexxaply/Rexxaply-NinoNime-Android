@@ -59,7 +59,7 @@ fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifie
     }
 }
 
-private object NearFit : ContentScale {
+internal object NearFit : ContentScale {
     override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
         val x = dstSize.width / srcSize.width; val y = dstSize.height / srcSize.height
         val fit = minOf(x, y)

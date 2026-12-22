@@ -49,6 +49,19 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
     fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(12) }
     fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(12) }
 
+    fun click(x: Float, y: Float): Screen {
+        val at = Offset(x * density, y * density)
+        scene.sendPointerEvent(PointerEventType.Move, at); scene.sendPointerEvent(PointerEventType.Press, at); scene.sendPointerEvent(PointerEventType.Release, at)
+        return run(12)
+    }
+
+    /** Membaca QR dari gambar layarnya sendiri, seperti kamera HP. */
+    fun readQr(): String? {
+        val img = scene.render(time); val bmp = javax.imageio.ImageIO.read(img.encodeToData(EncodedImageFormat.PNG)!!.bytes.inputStream()); img.close()
+        val src = com.google.zxing.RGBLuminanceSource(bmp.width, bmp.height, bmp.getRGB(0, 0, bmp.width, bmp.height, null, 0, bmp.width))
+        return runCatching { com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(src)), mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)).text }.getOrNull()
+    }
+
     fun shoot(tag: String = ""): Screen {
         val img = scene.render(time)
         val id = if (tag.isEmpty()) name else "$name-$tag"
