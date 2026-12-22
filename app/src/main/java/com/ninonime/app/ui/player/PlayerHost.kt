@@ -194,6 +194,95 @@ object PlayerHost {
     var speed by mutableFloatStateOf(1f); private set
     var autoNext by mutableStateOf(true); private set
 
+    // ---- Timer tidur: menit ([sleepLeftMs] > 0) atau akhir episode. Bertahan saat ganti episode, hilang saat pemutar ditutup.
+    /** Sisa waktu timer menit, diperbarui tiap detik; 0 = timer menit tidak aktif. */
+    var sleepLeftMs by mutableLongStateOf(0L); private set
+    var sleepAtEnd by mutableStateOf(false); private set
+    /** Timer sudah berbunyi dan pengguna belum memutar lagi: jangan memutar otomatis, layar boleh mati. */
+    var sleepHold by mutableStateOf(false); private set
+    private var sleepEndAt = 0L
+    private var sleepJob: Job? = null
+
+    fun setSleepMinutes(min: Int) {
+        clearSleep()
+        sleepHold = false
+        sleepEndAt = android.os.SystemClock.elapsedRealtime() + min * 60_000L
+        sleepLeftMs = min * 60_000L
+        sleepJob = scope.launch {
+            while (isActive) {
+                val left = SleepLogic.remaining(sleepEndAt, android.os.SystemClock.elapsedRealtime())
+                sleepLeftMs = left
+                if (left <= 0) break
+                delay(minOf(1_000L, left))
+            }
+            if (isActive) fireSleep()
+        }
+    }
+    fun setSleepEndOfEpisode() { clearSleep(); sleepHold = false; sleepAtEnd = true }
+    fun clearSleep() { sleepJob?.cancel(); sleepJob = null; sleepLeftMs = 0; sleepAtEnd = false }
+    private fun fireSleep() {
+        sleepJob = null; sleepLeftMs = 0
+        if (mode == Mode.HIDDEN) return
+        holdSpeedEnd(); scrubAbort()
+        // halaman web punya pemutar sendiri dan stream yang masih dimuat akan jalan begitu siap: satu-satunya cara pasti berhenti = tutup
+        if (loading || isEmbed) close() else { sleepHold = true; exo?.pause(); saveProgress() }
+        com.ninonime.app.ui.common.NnToast.show("Timer tidur: pemutaran dihentikan")
+    }
+
+    // ---- Lapor rusak
+    val canReport: Boolean get() = !loading && ReportLogic.canReport(anime?.category, isLocal, stream?.serverName)
+    /** Kirim laporan untuk episode & server yang sedang diputar. Hasilnya disampaikan lewat toast. */
+    fun report(reason: String) {
+        val a = anime ?: return
+        if (!canReport) return
+        val n = episode
+        val server = ReportLogic.serverName(stream?.serverName, stream?.isEmbed == true)
+        scope.launch {
+            com.ninonime.app.ui.common.NnToast.show(com.ninonime.app.data.PlayerReport.send(a, n, server, reason))
+        }
+    }
+
+    // ---- Tampilan subtitle & hemat data (disimpan di HP)
+    var subStyle by mutableStateOf(SubStyle()); private set
+    fun chooseSubStyle(v: SubStyle) { subStyle = v; Supa.prefs().edit().putString("player_sub_style", v.encode()).apply() }
+
+    var dataSaver by mutableStateOf(false); private set
+    /** Hemat data menyala DAN jaringan sekarang data seluler / berbayar (WiFi tidak terpengaruh). */
+    private fun saverActive(): Boolean {
+        if (!dataSaver || isLocal) return false
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
+        val wifi = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        return !wifi && cm.isActiveNetworkMetered
+    }
+    /** Pilihan server otomatis: bila resolusi terpisah per stream, ambil yang pas dengan batas hemat data. */
+    private fun saverPick(i: Int): Int = if (!saverActive()) i else DataSaver.sibling(
+        streams.map { it.serverName }, streams.map { it.isEmbed }, streams.map { it.quality }, i,
+    ) { it !in failed && it !in tried }
+
+    /** Pengganti "resolusi tertinggi" saat ganti server: dengan hemat data, yang paling pas dengan batas. */
+    internal fun preferredIndex(group: List<Int>): Int {
+        if (!saverActive()) return group.first()
+        val p = DataSaver.pick(group.map { DataSaver.heightOf(streams[it].quality) })
+        return if (p >= 0) group[p] else group.first()
+    }
+
+    fun chooseDataSaver(on: Boolean) {
+        dataSaver = on
+        Supa.prefs().edit().putBoolean("player_data_saver", on).apply()
+        val e = exo ?: return
+        if (isEmbed || isLocal || mode == Mode.HIDDEN) return
+        // resolusi adaptif (Otomatis) langsung mengikuti; kunci manual dibiarkan
+        if (quality == 0) e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().cap(auto = true).build()
+        if (!saverActive() || loading) return
+        if (variants.isNotEmpty()) {
+            val v = DataSaver.pick(variants.map { it.height })
+            if (v >= 0 && v != variantIndex && variants[v].height < (variant?.height ?: 0)) playVariant(v, manual = false)
+        } else {
+            val j = saverPick(current)
+            if (j != current && DataSaver.heightOf(streams[j].quality) < DataSaver.heightOf(stream?.quality.orEmpty())) playInternal(j, resume = false, saveServerPref = true)
+        }
+    }
+
     /** Tekan-tahan 2x aktif. Kecepatan pilihan pengguna tetap di [speed]; selesai tahan = kembali ke nilai itu (tidak disimpan ke pref). */
     var holdBoost by mutableStateOf(false); private set
     fun holdSpeedStart(): Boolean {
@@ -330,6 +419,8 @@ object PlayerHost {
         speed = p.getFloat("player_speed", 1f)
         autoNext = p.getBoolean("player_autonext", true)
         subOff = p.getBoolean("player_sub_off", false)
+        subStyle = SubStyle.decode(p.getString("player_sub_style", null))
+        dataSaver = p.getBoolean("player_data_saver", false)
         WatchExp.start(app)
     }
 
@@ -344,8 +435,11 @@ object PlayerHost {
         hw.startsWith("mt") || hw.contains("mediatek") || soc.contains("mediatek") || low
     }
     /** Batas resolusi trek adaptif: [auto] = mode Otomatis (dibatasi di perangkat lowTier); false = pilihan manual, tanpa batas. */
-    private fun TrackSelectionParameters.Builder.cap(auto: Boolean): TrackSelectionParameters.Builder =
-        if (auto && lowTier) setMaxVideoSize(1920, 1080) else setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+    private fun TrackSelectionParameters.Builder.cap(auto: Boolean, saver: Boolean = auto): TrackSelectionParameters.Builder = when {
+        saver && saverActive() -> setMaxVideoSize(Int.MAX_VALUE, DataSaver.CAP_HEIGHT)
+        auto && lowTier -> setMaxVideoSize(1920, 1080)
+        else -> setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+    }
     /**
      * Varian awal: varian yang URL-nya SAMA dengan URL stream (default pilihan sumber, mis. Abyss 720p), selain itu tertinggi
      * (perangkat lowTier: tertinggi yang ≤1080p). Daftar varian tetap terurut dari resolusi tertinggi untuk lembar Resolusi.
@@ -353,6 +447,7 @@ object PlayerHost {
     private fun startVariant(s: VideoStream): Int {
         val vs = s.variants
         if (vs.isEmpty()) return -1
+        if (saverActive()) DataSaver.pick(vs.map { it.height }).takeIf { it >= 0 }?.let { return it }
         vs.indexOfFirst { it.url == s.url }.takeIf { it >= 0 }?.let { return it }
         return if (!lowTier) 0 else vs.indexOfFirst { it.height <= 1080 }.takeIf { it >= 0 } ?: 0
     }
@@ -451,6 +546,7 @@ object PlayerHost {
         sniffFallbackIdx = -1
         promoteTries = 0
         statusText = null
+        sleepHold = false
         holdSpeedEnd(); scrubAbort()
         posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
@@ -486,7 +582,7 @@ object PlayerHost {
             // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
             val pref = Supa.prefs().getString("player_server", null)
-            play(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres)), resume = true)
+            play(saverPick(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres))), resume = true)
             // Drama: server susulan (NinoNime HD dari BlurayUFR) menyusul di latar belakang — daftar server & pemutaran
             // sudah jalan, jadi lamanya pencarian BlurayUFR tidak lagi menunda buka episode.
             if (a.category == ContentCategory.DRAMA) loadExtraServers(a, n, eps[n], list.size)
@@ -520,7 +616,9 @@ object PlayerHost {
             val prefIdx = if (pref == null) -1 else (firstNew until streams.size).firstOrNull { streams[it].serverName == pref } ?: -1
             if (error != null || (prefIdx >= 0 && !playing && posMs == 0L)) {
                 error = null; tried = HashSet()
-                playInternal(if (prefIdx >= 0) prefIdx else firstNew, resume = true, saveServerPref = false)
+                val pick = saverPick(if (prefIdx >= 0) prefIdx else firstNew)
+                // timer tidur sudah berbunyi: halaman web memutar sendiri, jangan dibuka
+                if (sleepHold && streams[pick].isEmbed) error = "Pemutaran dihentikan timer tidur." else playInternal(pick, resume = true, saveServerPref = false)
             }
         }
     }
@@ -532,6 +630,7 @@ object PlayerHost {
     fun openLocal(list: List<LocalVideo>, idx: Int) {
         val v = list.getOrNull(idx) ?: return
         saveProgress()
+        sleepHold = false
         localList = list; localIdx = idx
         anime = Anime(id = LOCAL_ID, title = v.title, category = ContentCategory.ANIME, sourceId = "local")
         episode = idx + 1; total = list.size; epInfos = emptyMap()
@@ -567,6 +666,7 @@ object PlayerHost {
     fun play(i: Int, resume: Boolean = false) {
         sniffFallbackIdx = -1
         holdSpeedEnd(); scrubAbort()
+        sleepHold = false
         playInternal(i, resume = resume, saveServerPref = true)
     }
 
@@ -589,24 +689,27 @@ object PlayerHost {
             embedLoadJob = scope.launch { delay(EMBED_LOADING_MAX_MS); embedLoading = false }
             return
         }
-        loadMedia(s.url, s.headers, s.isHls, s.subtitles, keep, playWhenReady = true)
+        // hemat data: varian yang dipilih bisa berbeda dari URL bawaan stream, jadi URL varian itulah yang harus dimuat
+        val v = variant?.takeIf { it.url != s.url && saverActive() }
+        loadMedia(v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, v?.isHls ?: s.isHls, s.subtitles, keep, playWhenReady = true)
     }
 
     /**
      * Pindah ke varian resolusi lain dari stream yang sama (mis. 1080p → 720p). Posisi, status putar, dan trek subtitle
      * yang sedang aktif dibawa ke URL varian, lalu pemutar langsung seek ke posisi itu (tanpa mengubah server terpilih).
      */
-    fun playVariant(i: Int) {
+    fun playVariant(i: Int, manual: Boolean = true) {
         val s = stream ?: return
         val v = s.variants.getOrNull(i) ?: return
         if (isEmbed || isLocal || i == variantIndex) return
         val e = exo ?: return
         variantIndex = i
         quality = v.height
+        if (manual) sleepHold = false
         statusText = null
         pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label
         startTimeout(current)
-        loadMedia(v.url, v.headers.ifEmpty { s.headers }, v.isHls, subsForLoad(), e.currentPosition.coerceAtLeast(0), e.playWhenReady)
+        loadMedia(v.url, v.headers.ifEmpty { s.headers }, v.isHls, subsForLoad(), e.currentPosition.coerceAtLeast(0), e.playWhenReady, manual = manual)
     }
 
     /**
@@ -638,7 +741,7 @@ object PlayerHost {
     @OptIn(UnstableApi::class)
     private fun loadMedia(
         url: String, headers: Map<String, String>, isHls: Boolean, subsIn: List<VideoSubtitle>,
-        keep: Long, playWhenReady: Boolean,
+        keep: Long, playWhenReady: Boolean, manual: Boolean = false,
     ) {
         // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,
         // Referer/Origin tetap, token CDN Pentos ditempel/diperbarui interceptor sesi. Lihat [com.ninonime.app.data.source.MediaHttp].
@@ -646,12 +749,12 @@ object PlayerHost {
         // TolerantTextDataSource (hanya untuk URL subtitle itu), jadi subtitle 403/404 (mis. cdn.iamcdn.net) tidak menggagalkan video.
         val e = engine()
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
-        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true)
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true, saver = !manual)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
         e.setMediaSource(com.ninonime.app.data.source.MediaHttp.playerMediaSource(app, url, headers, isHls, subsIn))
         e.prepare()
         if (keep > 0) e.seekTo(keep)
-        e.playWhenReady = playWhenReady
+        e.playWhenReady = playWhenReady && !sleepHold
     }
 
     /**
@@ -826,13 +929,16 @@ object PlayerHost {
             }
         }
         val next = streams.indices.firstOrNull { it !in tried && it !in failed }
-        if (next != null) play(next, resume = false) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
+        // perpindahan otomatis tidak menghapus [sleepHold] (timer yang sudah berbunyi tidak boleh membuat video jalan lagi)
+        // halaman web memutar sendiri: jangan dibuka selagi timer tidur sudah berbunyi
+        if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = true) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
     }
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
     fun close() {
         holdSpeedEnd(); scrubAbort()
         saveProgress()
+        clearSleep(); sleepHold = false
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         exo?.stop(); exo?.clearMediaItems()
@@ -849,7 +955,7 @@ object PlayerHost {
     fun expand() { if (mode == Mode.MINI) { docked = 0; mode = Mode.FULL } }
 
     // ---------------------------------------------------------------- kendali
-    fun toggle() { val e = exo ?: return; if (e.isPlaying) e.pause() else { if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
+    fun toggle() { val e = exo ?: return; if (e.isPlaying) e.pause() else { sleepHold = false; if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
     fun pause() { exo?.pause() }
     fun seekBy(ms: Long) { val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
     fun seekTo(ms: Long) { exo?.seekTo(ms); posMs = ms }
@@ -1214,7 +1320,12 @@ object PlayerHost {
         saveProgress(finished = true)
         playing = false
         // lanjut otomatis setelah jeda singkat (masih bisa dibatalkan dengan memutar ulang / menutup)
-        if (autoNext && hasNext) scope.launch { delay(1500); if (exo?.playbackState == Player.STATE_ENDED && mode != Mode.HIDDEN) next() }
+        if (sleepAtEnd) {
+            sleepAtEnd = false; sleepHold = true
+            com.ninonime.app.ui.common.NnToast.show("Timer tidur: episode selesai")
+            return
+        }
+        if (autoNext && hasNext) scope.launch { delay(1500); if (!sleepHold && exo?.playbackState == Player.STATE_ENDED && mode != Mode.HIDDEN) next() }
     }
 
     /** Aplikasi ke latar tanpa PiP (atau jendela PiP ditutup): jeda & simpan posisi. */

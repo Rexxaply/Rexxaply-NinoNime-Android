@@ -1,5 +1,15 @@
 package com.ninonime.app.ui.komik
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import com.ninonime.app.ui.common.BANNER_COUNT
+import com.ninonime.app.ui.common.BannerItem
+import com.ninonime.app.ui.common.HomeBanner
+import com.ninonime.app.ui.common.StatusBarShade
+import com.ninonime.app.ui.common.edgeToEdge
+import com.ninonime.app.ui.common.homeBannerHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,7 +121,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     LaunchedEffect(src) {
         if (!KomikCache.topStale(src)) return@LaunchedEffect
         KomikCache.homeTopErr.remove(src)
-        runCatching { KomikApi.browse(src, sort = "popular", limit = 10).items.take(10) }
+        runCatching { KomikApi.browse(src, sort = "popular", limit = 15).items.take(15) }
             .onSuccess { KomikCache.putTop(src, it) }.onFailure { if (KomikCache.homeTop[src] == null) KomikCache.homeTopErr[src] = it.message.orEmpty() }
     }
     fun load() = st.more(KomikCache.scope) { p -> KomikApi.browse(src, sort = sort, page = p, limit = 15) }
@@ -119,9 +129,29 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
         if (KomikCache.stale(st) || (st.error != null && st.items.isEmpty())) st.reset()
         if (!st.warm) load()
     }
-    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout) {
+    // banner: peringkat 11-15 supaya tidak dobel dengan Top 10; sumber yang halamannya pendek memakai peringkat terbawah
+    val banner = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT).map { c ->
+        BannerItem(
+            key = "${c.src}|${c.id}", title = c.title,
+            info = listOfNotNull(c.type.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, c.score.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }, srcName(c.src)).joinToString(" · "),
+            art = { m -> KomikCover(c.cover, c.src, c.title, m) },
+            onOpen = { onOpen(c.src, c.id) }, onAction = { onOpen(c.src, c.id) },
+        )
+    }
+    val bannerH = homeBannerHeight()
+    val noBanner = banner.isEmpty() && (topErr != null || KomikCache.homeTop[src] != null)
+    val bannerPx = if (noBanner) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
+    val shade by remember(grid, bannerPx) { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > bannerPx } }
+    Box(Modifier.fillMaxSize()) {
+    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout, edge = true) {
         Column {
-            KomikHeader()
+            when {
+                banner.isNotEmpty() -> HomeBanner(banner, "Baca", Modifier.edgeToEdge(20.dp)) { KomikHeader() }
+                noBanner -> Box(Modifier.statusBarsPadding()) { KomikHeader() }
+                else -> Box(Modifier.edgeToEdge(20.dp).fillMaxWidth().height(bannerH).background(Nn.S1)) {
+                    Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { KomikHeader() }
+                }
+            }
             Text(
                 buildAnnotatedString { append(greeting()); val nm = Account.displayName; if (nm.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold)) { append(nm) } } },
                 style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 22.dp),
@@ -141,7 +171,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)
             }
             when {
-                top.isNotEmpty() -> KomikTop10(top) { onOpen(it.src, it.id) }
+                top.isNotEmpty() -> KomikTop10(top.take(10)) { onOpen(it.src, it.id) }
                 topErr != null -> Text(topErr.orEmpty(), color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 14.dp))
                 else -> { val b = shimmerBrush(); Row(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalArrangement = Arrangement.Center) { Box(Modifier.size(width = 200.dp, height = 285.dp).clip(RoundedCornerShape(22.dp)).background(b)) } }
             }
@@ -177,6 +207,8 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             }
             SourceSegmented(src, Modifier.padding(top = 12.dp, bottom = 14.dp)) { KomikHomeState.src = it }
         }
+    }
+    StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
     }
     com.ninonime.app.ui.screens.MatureGate()
 }

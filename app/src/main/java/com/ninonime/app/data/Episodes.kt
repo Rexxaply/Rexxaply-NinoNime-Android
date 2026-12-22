@@ -103,6 +103,8 @@ object HomeStore {
     /** Halaman carousel Hot 10 yang terakhir berhenti; -1 = belum ada (mulai dari #1). Hanya di memori: aplikasi dibuka ulang → #1. */
     @Volatile var hotPage: Int = -1
     @Volatile var hot: List<Anime>? = null
+    /** Isi banner rekomendasi Beranda, dipilih sekali per proses. */
+    @Volatile var banner: List<Anime>? = null
     /** Rak Tamat / Movie: isi & posisi geser terakhir (selama aplikasi hidup). */
     val shelf = java.util.concurrent.ConcurrentHashMap<String, List<Anime>>()
     val shelfPage = HashMap<String, Int>()

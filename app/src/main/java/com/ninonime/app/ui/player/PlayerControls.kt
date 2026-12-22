@@ -91,6 +91,8 @@ internal object PIcons {
         "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
         "audio" to listOf("M4 15v-3a8 8 0 0 1 16 0v3", "M4 14h3v6H4z", "M17 14h3v6h-3z"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
+        "flag" to listOf("M5 21V4", "M5 4h12l-2 4 2 4H5"),
+        "tune" to listOf("M4 7h9", "M17 7h3", "M15 5v4", "M4 17h3", "M11 17h9", "M9 15v4"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
         "mute" to listOf("M11 5L6 9H2v6h4l5 4z", "M16 9l6 6", "M22 9l-6 6"),
         "sun" to listOf("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"),
@@ -139,7 +141,7 @@ private fun releaseBrightness(act: android.app.Activity?) {
 }
 
 @Composable
-internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer, onCc: () -> Unit = {}, onAudio: () -> Unit = {}) {
+internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: () -> Unit = onServer, onCc: () -> Unit = {}, onAudio: () -> Unit = {}, onSettings: () -> Unit = {}) {
     val embed = PlayerHost.isEmbed
     val shown = PlayerHost.controlsShown
     fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
@@ -158,7 +160,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     }
 
     if (embed) {
-        TopRow(full, onServer, onRes, onCc, onAudio, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
+        TopRow(full, onServer, onRes, onCc, onAudio, onSettings, Modifier.background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         return
     }
     if (full && PlayerHost.locked) { LockedLayer(); return }
@@ -300,7 +302,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
                     .then(controlInsets(full)),
             ) {
-                TopRow(full, onServer, onRes, onCc, onAudio, Modifier.align(Alignment.TopCenter))
+                TopRow(full, onServer, onRes, onCc, onAudio, onSettings, Modifier.align(Alignment.TopCenter))
                 // memuat awal / "Memuat audio…" / "Menyiapkan stream…": tombol tengah disembunyikan, spinner tunggal milik overlay yang tampil
                 if (!PlayerHost.busyBlocking) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Seek5(false) { PlayerHost.seekBy(-5_000); poke++ }
@@ -444,7 +446,7 @@ private fun LockedLayer() {
 }
 
 @Composable
-private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, onAudio: () -> Unit, modifier: Modifier) {
+private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc: () -> Unit, onAudio: () -> Unit, onSettings: () -> Unit, modifier: Modifier) {
     val a = PlayerHost.anime
     Row(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -471,6 +473,10 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         }
         if (full && PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
+        // portrait: sisa waktu tidak muat bersama CC & Audio di layar 360dp; ikon emas sudah menandai timer aktif
+        if (full) SleepBadge(onSettings)
+        val sleeping by remember { derivedStateOf { (PlayerHost.sleepAtEnd && !PlayerHost.isEmbed) || PlayerHost.sleepLeftMs > 0 } }      // tidak menggambar ulang bilah tiap detik
+        CtlBtn(PIcons.get("tune"), "Pengaturan pemutar", tint = if (sleeping) Nn.Gold else Color.White, onClick = onSettings)
         if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
         CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()
@@ -537,7 +543,7 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
 
 /** Galat pemutaran di atas video: coba lagi / pilih server lain. */
 @Composable
-internal fun PlayerError(msg: String, onServer: () -> Unit) = Column(
+internal fun PlayerError(msg: String, onReport: () -> Unit, onServer: () -> Unit) = Column(
     Modifier.fillMaxSize().background(Color(0xCC000000)).padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
@@ -545,6 +551,7 @@ internal fun PlayerError(msg: String, onServer: () -> Unit) = Column(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(NnIcons.get("refresh"), "Coba lagi") { PlayerHost.retry() }
         if (PlayerHost.streams.indices.any { it !in PlayerHost.failed && it != PlayerHost.current }) Pill(PIcons.get("server"), "Server lain", onServer)
+        if (PlayerHost.canReport) Pill(PIcons.get("flag"), "Lapor", onReport)
     }
 }
 
@@ -554,20 +561,20 @@ internal fun PlayerError(msg: String, onServer: () -> Unit) = Column(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NnSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(
+internal fun NnSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(
     onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
 ) { Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) { content() } }
 
 @Composable
-private fun SheetTitle(t: String, sub: String) = Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+internal fun SheetTitle(t: String, sub: String) = Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
     Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
     Text(sub, fontSize = 12.5.sp, color = Nn.Mu)
 }
 
 @Composable
-private fun Option(label: String, sub: String?, on: Boolean, tag: String? = null, onClick: () -> Unit) {
+internal fun Option(label: String, sub: String?, on: Boolean, tag: String? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(if (on) Nn.Red.copy(alpha = .16f) else Nn.S1)
@@ -624,7 +631,7 @@ internal fun resLabel(): String {
 private fun switchServer(g: ServerGroup) {
     val st = PlayerHost.streams
     val cur = st.getOrNull(PlayerHost.current)?.quality
-    val target = g.indices.firstOrNull { st[it].quality == cur } ?: g.indices.first()
+    val target = g.indices.firstOrNull { st[it].quality == cur } ?: PlayerHost.preferredIndex(g.indices)
     PlayerHost.play(target)
 }
 

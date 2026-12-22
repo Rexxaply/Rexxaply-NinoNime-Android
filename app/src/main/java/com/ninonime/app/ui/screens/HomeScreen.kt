@@ -1,5 +1,13 @@
 package com.ninonime.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import com.ninonime.app.ui.common.StatusBarShade
+import com.ninonime.app.ui.common.edgeToEdge
+import com.ninonime.app.ui.common.homeBannerHeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,34 +95,48 @@ fun HomeScreen() {
     LaunchedEffect(st) { snapshotFlow { st.isScrollInProgress }.collect { com.ninonime.app.data.HomeStore.homeScrolling = it } }
     LaunchedEffect(Unit) { com.ninonime.app.data.WatchHistory.ensure() }
     LaunchedEffect(Unit) { prefetchShelves() }
-    // daftar lazy: hanya bagian yang dekat layar yang dibuat & digambar (lihat homeSections)
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(), state = st,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
-    ) {
-        item(key = "head", contentType = "head") {
-            Column {
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
-                }
-                Spacer(Modifier.height(22.dp))
-                Text(
-                    buildAnnotatedString {
-                        append(greeting(hour)); append(", ")
-                        withStyle(SpanStyle(color = Nn.Gold)) { append(Account.displayName) }
-                    },
-                    style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Spacer(Modifier.height(24.dp))
-            }
+    val banner = rememberBannerAnime()
+    val bannerH = homeBannerHeight()
+    // tanpa banner isi halaman langsung lewat di balik bilah status, jadi latarnya muncul begitu digulir
+    val bannerPx = if (banner?.isEmpty() == true) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
+    val shade by remember(bannerPx) { derivedStateOf { st.firstVisibleItemIndex > 0 || st.firstVisibleItemScrollOffset > bannerPx } }
+    val brand: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.logo), contentDescription = "NinoNime", modifier = Modifier.height(34.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { com.ninonime.app.ui.komik.SwitchModeButton(toRead = true); ChatButton(); NotifBell() }
         }
-        homeSections()
-        item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
+    }
+    // daftar lazy: hanya bagian yang dekat layar yang dibuat & digambar (lihat homeSections)
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
+            item(key = "head", contentType = "head") {
+                Column {
+                    when {
+                        banner == null -> Box(Modifier.edgeToEdge(20.dp).fillMaxWidth().height(bannerH).background(Nn.S1)) {
+                            Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { brand() }
+                        }
+                        banner.isEmpty() -> Box(Modifier.statusBarsPadding()) { brand() }
+                        else -> AnimeBanner(banner, Modifier.edgeToEdge(20.dp), brand)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        buildAnnotatedString {
+                            append(greeting(hour)); append(", ")
+                            withStyle(SpanStyle(color = Nn.Gold)) { append(Account.displayName) }
+                        },
+                        style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        ANIME_LINES[line], style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+            homeSections()
+            item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
+        }
+        StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
     }
     MatureGate()      // dialog 18+ selalu terpasang (di luar daftar lazy)
 }

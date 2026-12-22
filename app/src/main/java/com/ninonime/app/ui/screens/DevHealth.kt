@@ -73,6 +73,7 @@ internal fun DevHealth() {
             Text("Ini indikator beban, bukan egress. Angka egress asli ada di dasbor Supabase → Usage.", fontSize = 11.5.sp, color = Nn.Mu)
         }
     }
+    DevReports()
     DevHead("Berkas yatim di R2")
     DevCard {
         Text("Berkas yang tidak dipakai profil/stiker mana pun dan sudah lebih dari 3 hari. Periksa dulu, hapus hanya bila angkanya masuk akal.", fontSize = 12.sp, color = Nn.Mu)

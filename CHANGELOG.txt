@@ -1,3 +1,5 @@
-Perbaikan: Halaman manga dari Kiryuu dan sumber lain kini lebih andal dimuat
-Perbaikan: Pencarian lebih akurat, hanya menampilkan judul yang memuat semua kata yang dicari
-Perbaikan: Pilihan resolusi di pemutar lebih akurat dan video NinoNime VIP lebih cepat mulai
+Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
+Baru: Atur ukuran, warna, latar, dan posisi subtitle
+Baru: Mode hemat data saat memakai data seluler
+Baru: Tombol Lapor rusak untuk video yang bermasalah
+Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu

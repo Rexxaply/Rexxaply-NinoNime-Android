@@ -632,11 +632,13 @@ private fun infoLine(a: Anime): String {
 }
 
 /** Putar episode pertama (film: satu-satunya) langsung dari banner; daftar episode diambil sekali dari sumber. */
-private suspend fun playFirst(a: Anime) {
+internal suspend fun playFirst(a: Anime, resume: Boolean = false) {
     AnimeCache.put(a)
     runCatching { SourceRegistry.episodes(a) }
         .onSuccess { eps ->
-            val first = eps.minByOrNull { it.n }
+            // [resume]: sudah pernah ditonton → lanjut dari episode terakhir (sama dengan tombol di Info), bukan mulai lagi dari episode 1
+            val last = if (resume) com.ninonime.app.data.WatchHistory.entries.firstOrNull { it.animeId == a.id }?.episode else null
+            val first = eps.firstOrNull { it.n == last } ?: eps.minByOrNull { it.n }
             if (first == null) NnToast.show("Belum ada episode untuk judul ini.")
             else PlayerHost.open(a, first.n, eps.size, eps.associateBy { it.n })
         }
