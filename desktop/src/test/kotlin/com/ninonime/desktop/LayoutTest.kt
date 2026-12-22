@@ -3,6 +3,7 @@ package com.ninonime.desktop
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.layout.RowPages
+import com.ninonime.desktop.platform.fitWindow
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +29,10 @@ class LayoutTest {
             assertTrue(l.textW >= 180, "$m teks ${l.textW}")
             if (!m.compact) assertTrue(m.pad + l.textW <= l.spot(0).x, "$m teks menabrak sampul")
         }
+    }
+
+    @Test fun `jendela tidak melebihi layar`() {
+        assertEquals(1024 to 720, fitWindow(1360, 840, 1024, 720)); assertEquals(1360 to 840, fitWindow(1360, 840, 1920, 1032))
     }
 
     @Test fun `halaman terakhir tetap penuh`() {

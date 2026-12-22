@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.window.Window
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.handleKey
+import com.ninonime.desktop.platform.MIN_SIZE
 import com.ninonime.desktop.platform.WindowChrome
 import com.ninonime.desktop.platform.WindowMemory
 import com.ninonime.desktop.theme.Art
@@ -19,7 +20,7 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
     val state = WindowMemory.remember()
     Window(onCloseRequest = onClose, title = "NinoNime", state = state, icon = BitmapPainter(Art.icon), onPreviewKeyEvent = { nav.handleKey(it) }) {
         LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(420, 420)
+            window.minimumSize = Dimension(MIN_SIZE, MIN_SIZE)
             WindowChrome.dark(window)
         }
         DisposableEffect(Unit) { onDispose { WindowMemory.save(state) } }

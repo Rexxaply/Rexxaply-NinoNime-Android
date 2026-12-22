@@ -1,0 +1,17 @@
+# NinoNime PC penuh (Kotlin + Compose Desktop)
+
+Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa seksi dalam satu berkas.
+
+| Folder (`src/main/kotlin/com/ninonime/desktop`) | Isi |
+|---|---|
+| `Main.kt`, `MainWindow.kt`, `App.kt` | pembuka, jendela, urutan gerbang (masuk, keypass, nama asli, isi) |
+| `boot/` | menyalakan logika bersama |
+| `layout/` | semua ukuran tampilan dari lebar dan tinggi jendela; diuji di `LayoutTest` |
+| `shell/` | bilah atas, menu samping, menu bawah |
+| `ui/common/` | kartu, baris geser, tombol, sampul, parallax |
+| `ui/home/`, `ui/search/`, `ui/detail/`, `ui/account/`, `ui/auth/` | halaman; `*Screen` menyambung data, `*Content` menyusun seksi |
+| `images/`, `nav/`, `platform/`, `theme/` | gambar, navigasi, urusan Windows, warna dan huruf |
+
+- Sumber, akun, riwayat, dan favorit dikompilasi langsung dari `:app` lewat `bersama.txt`. Perubahan di HP ikut ke PC tanpa disalin.
+- `src/android-pc` berisi pengganti kecil kelas Android yang dipakai berkas bersama itu.
+- `./gradlew :desktop:run` menjalankan, `:desktop:test` menguji dan menggambar tiap layar ke `build/layar`.
