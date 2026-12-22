@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "title": "Judul · Episode 3",
+  "url": "https://cdn.example:8443/v/master.m3u8?t=abc",
+  "headers": {
+    "User-Agent": "UA HP",
+    "Referer": "https://situs.example/nonton",
+    "Origin": "https://situs.example",
+    "Cookie": "sesi=1; b=2",
+    "X-Rank": "5"
+  },
+  "start_ms": 65000,
+  "speed": 1.5,
+  "subtitles": [
+    { "url": "https://cdn.example/id.vtt", "label": "Indonesia", "lang": "id", "default": true }
+  ],
+  "sub_off": false
+}

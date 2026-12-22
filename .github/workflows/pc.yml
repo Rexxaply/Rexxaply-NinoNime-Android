@@ -1,0 +1,98 @@
+# Membangun NinoNime PC (penerima Cast untuk Windows, folder pc/).
+#   push ke dev  → pra-rilis "pc-dev"; push ke main → rilis "pc-terbaru". Berkas: NinoNime-PC-Setup.exe
+# mpv dipatok ke satu rilis + SHA-256. Ganti versi = ubah MPV_URL dan MPV_SHA256 bersamaan.
+name: Build PC
+on:
+  push:
+    branches: [dev, main]
+    paths: ["pc/**", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: pc-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run: { shell: pwsh, working-directory: pc }
+    env:
+      MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z
+      MPV_SHA256: f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf
+      VER: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+
+      - name: Ambil mpv
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest $env:MPV_URL -OutFile "$env:RUNNER_TEMP\mpv.7z"
+          $h = (Get-FileHash "$env:RUNNER_TEMP\mpv.7z" -Algorithm SHA256).Hash
+          if ($h -ne $env:MPV_SHA256) { throw "SHA-256 mpv tidak cocok: $h" }
+          7z x "$env:RUNNER_TEMP\mpv.7z" "-o$env:RUNNER_TEMP\mpv" -y | Out-Null
+          New-Item -ItemType Directory -Force dist\app\mpv | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\mpv\mpv.exe" dist\app\mpv\
+          Get-ChildItem "$env:RUNNER_TEMP\mpv" -Filter "*.dll" | Copy-Item -Destination dist\app\mpv\
+          Copy-Item LISENSI-MPV.txt dist\app\
+
+      # termasuk uji ujung ke ujung dengan mpv.exe yang sama dengan yang dirilis
+      - name: Uji
+        run: |
+          $env:NINO_MPV = (Resolve-Path dist\app\mpv\mpv.exe).Path
+          go vet -unsafeptr=false ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v -count=1 ./cast
+          exit $LASTEXITCODE
+
+      - name: Bangun
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$env:VER" -o dist\app\NinoNimePC.exe .
+          if ($LASTEXITCODE) { exit 1 }
+          go build -trimpath -ldflags "-s -w" -o dist\hp-tiruan.exe ./cmd/hp
+          if ($LASTEXITCODE) { exit 1 }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc "/DVer=$env:VER" pemasang.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash dist\NinoNime-PC-Setup.exe -Algorithm SHA256 | Format-List
+
+      # pasang sungguhan, pastikan aplikasinya menyala dan menjawab pencarian HP, lalu copot
+      - name: Coba pemasang
+        run: |
+          $ErrorActionPreference = "Stop"
+          Start-Process dist\NinoNime-PC-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\NinoNime PC"
+          Start-Process "$app\NinoNimePC.exe" -ArgumentList "-tray"
+          Start-Sleep 5
+          $out = dist\hp-tiruan.exe cari
+          Write-Host "jawaban: $out"
+          if (-not $out) { Get-Content "$env:APPDATA\NinoNime PC\log.txt"; throw "NinoNime PC tidak menjawab" }
+          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+          if (Get-Process NinoNimePC -ErrorAction SilentlyContinue) { throw "aplikasi masih berjalan setelah dicopot" }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ninonime-pc
+          path: |
+            pc/dist/NinoNime-PC-Setup.exe
+            pc/dist/hp-tiruan.exe
+
+      - name: Rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $dev = $env:GITHUB_REF_NAME -ne "main"
+          $tag = if ($dev) { "pc-dev" } else { "pc-terbaru" }
+          $title = if ($dev) { "NinoNime PC Dev v$env:VER" } else { "NinoNime PC v$env:VER" }
+          gh release delete $tag --yes --cleanup-tag 2>$null
+          $files = @("dist\NinoNime-PC-Setup.exe"); $flag = "--latest=false"
+          if ($dev) { $files += "dist\hp-tiruan.exe"; $flag = "--prerelease" }
+          gh release create $tag @files $flag --target $env:GITHUB_SHA --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
+          exit $LASTEXITCODE

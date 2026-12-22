@@ -16,3 +16,6 @@ captures/
 # berkas referensi & laporan audit lokal: jangan pernah ter-commit
 _refs/
 security-audit-report.md
+
+# hasil bangun NinoNime PC
+/pc/dist/
