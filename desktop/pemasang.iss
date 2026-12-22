@@ -96,18 +96,23 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNime.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
 end;
 
-// Versi awal memakai pemasang bawaan (MSI). Dicopot supaya NinoNime tidak terpasang ganda; akun dan pengaturannya tidak ikut terhapus.
+function MsiEnumRelatedProducts(Upgrade: String; Reserved, Index: LongWord; Product: String): Integer; external 'MsiEnumRelatedProductsW@msi.dll stdcall delayload';
+
+// Versi awal memakai pemasang bawaan (MSI, upgradeUuid di desktop/build.gradle.kts). Dicopot supaya NinoNime tidak terpasang ganda;
+// akun dan pengaturannya tidak ikut terhapus. Kodenya dikumpulkan dulu karena daftarnya berubah selama mencopot.
 procedure RemoveMsi;
-var Keys: TArrayOfString; I, R: Integer; Name, Pub: String;
+var Codes: array of String; Code: String; I, R: Integer;
 begin
-  if not RegGetSubkeyNames(HKCU, UNINST, Keys) then Exit;
-  for I := 0 to GetArrayLength(Keys) - 1 do
-    if (Length(Keys[I]) = 38) and (Copy(Keys[I], 1, 1) = '{') then
-      if RegQueryStringValue(HKCU, UNINST + '\' + Keys[I], 'DisplayName', Name) and RegQueryStringValue(HKCU, UNINST + '\' + Keys[I], 'Publisher', Pub) then
-        if (Name = 'NinoNime') and (Pub = 'NinoNime') then begin
-          Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Keys[I] + ' /qn /norestart', '', SW_HIDE, ewWaitUntilTerminated, R);
-          Log('Versi MSI dicopot: ' + IntToStr(R));
-        end;
+  SetLength(Code, 39);
+  while (GetArrayLength(Codes) < 8) and (MsiEnumRelatedProducts('{6E5FA97A-7947-4DF9-9335-8241920EDBC8}', 0, GetArrayLength(Codes), Code) = 0) do begin
+    I := GetArrayLength(Codes);
+    SetArrayLength(Codes, I + 1);
+    Codes[I] := Copy(Code, 1, 38);
+  end;
+  for I := 0 to GetArrayLength(Codes) - 1 do begin
+    Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Codes[I] + ' /qn /norestart', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Log('Versi MSI dicopot: ' + IntToStr(R));
+  end;
 end;
 
 procedure InitializeWizard;
