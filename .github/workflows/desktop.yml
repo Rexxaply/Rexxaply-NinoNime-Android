@@ -52,9 +52,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      - name: Bangun installer + folder portabel
+      - name: Bangun aplikasi
         shell: bash
-        run: ./gradlew :desktop:packageExe :desktop:createDistributable "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
+        run: ./gradlew :desktop:createDistributable :desktop:packageExe "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
 
       - name: Coba buka aplikasinya
         shell: pwsh
@@ -73,6 +73,58 @@ jobs:
           for ($i = 0; $i -lt $t.Length; $i += 4000) { "LAYAR|windows|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
           Get-Process NinoNime | Stop-Process -Force
 
+      - name: Bangun pemasang
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = (Resolve-Path "desktop/build/compose/binaries/main/app/NinoNime").Path
+          $mb = [math]::Ceiling((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB / 10 + 1) * 10
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Qp "/DNinoVer=2.1.${{ github.run_number }}" "/DNeedMB=$mb" "/DAppDir=$app" "/DOutDir=$PWD\dist" desktop\pemasang.iss
+          if ($LASTEXITCODE) { exit 1 }
+          "ukuran terpasang $mb MB, pemasang $([math]::Round((Get-Item dist\NinoNime-Setup.exe).Length / 1MB)) MB"
+
+      # versi awal (MSI) dipasang dulu, lalu pemasang baru dijalankan sungguhan: tekan Enter di tiap layar, potret, pastikan tidak terpasang ganda
+      - name: Coba pemasang
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $un = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+          function Listed { @(Get-ItemProperty $un -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "NinoNime*" } | ForEach-Object { "$($_.DisplayName) | $($_.PSChildName)" }) }
+          Start-Process (Get-ChildItem desktop/build/compose/binaries/main/exe/*.exe)[0].FullName -ArgumentList "/qn" -Wait
+          "sebelum: $(Listed)"
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+          $null = [W.U]::SetProcessDPIAware()
+          $log = "$PWD\dist\pemasang.log"
+          Start-Process dist\NinoNime-Setup.exe -ArgumentList "/LOG=`"$log`""
+          $h = [IntPtr]::Zero
+          foreach ($n in 1..60) { Start-Sleep 1; $p = Get-Process | Where-Object { $_.MainWindowTitle -eq "Pemasang NinoNime" } | Select-Object -First 1; if ($p) { $h = $p.MainWindowHandle; break } }
+          if ($h -eq [IntPtr]::Zero) { throw "jendela pemasang tidak muncul" }
+          function Snap($name) {
+            $r = New-Object int[] 4; $null = [W.U]::GetWindowRect($h, $r)
+            $b = New-Object Drawing.Bitmap ($r[2] - $r[0]), ($r[3] - $r[1]); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($r[0], $r[1], 0, 0, $b.Size)
+            $ms = New-Object IO.MemoryStream; $b.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); $t = [Convert]::ToBase64String($ms.ToArray())
+            for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host ("LAYAR|$name|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i))) }
+          }
+          function Enter { $null = [W.U]::PostMessage($h, 0x100, [IntPtr]13, [IntPtr]0); $null = [W.U]::PostMessage($h, 0x101, [IntPtr]13, [IntPtr]0) }
+          Start-Sleep 12; Snap "pasang-1"; Enter; Start-Sleep 2; Snap "pasang-2"; Enter; Start-Sleep 2; Snap "pasang-3"
+          $done = $false
+          foreach ($n in 1..120) { Start-Sleep 1; if (Select-String -Path $log -Pattern "Installation process succeeded" -Quiet) { $done = $true; break } }
+          Start-Sleep 4; Snap "pasang-4"
+          Select-String -Path $log -Pattern "Sampul termuat|MSI dicopot|Tampilan: " | ForEach-Object { $_.Line }
+          $exe = "$env:LOCALAPPDATA\Programs\NinoNime\NinoNime.exe"
+          if (-not $done -or -not (Test-Path $exe)) { Get-Content $log -Tail 40; throw "pemasang tidak selesai" }
+          "sesudah: $(Listed)"
+          if ((Listed).Count -ne 1) { throw "NinoNime terpasang ganda" }
+          Enter; Start-Sleep 20      # tombol "Buka NinoNime"
+          $run = Get-Process NinoNime -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+          if (-not $run) { throw "aplikasi tidak terbuka setelah dipasang" }
+          "terbuka dari $exe"
+          Start-Process (Join-Path (Split-Path $exe) "unins000.exe") -ArgumentList "/VERYSILENT" -Wait; Start-Sleep 5
+          if ((Test-Path $exe) -or (Get-Process NinoNime -ErrorAction SilentlyContinue)) { throw "tidak tercopot bersih" }
+
       - name: Zip portabel
         shell: pwsh
         run: Compress-Archive -Path "desktop/build/compose/binaries/main/app/NinoNime" -DestinationPath "NinoNime-portable-win.zip"
@@ -80,7 +132,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: NinoNime-installer-windows
-          path: desktop/build/compose/binaries/main/exe/*.exe
+          path: dist/NinoNime-Setup.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
