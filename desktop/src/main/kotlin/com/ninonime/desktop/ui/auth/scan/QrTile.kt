@@ -2,6 +2,7 @@ package com.ninonime.desktop.ui.auth.scan
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,8 @@ import com.ninonime.desktop.ui.common.Ic
 fun QrTile(state: ScanState, side: Float) {
     val code = (state as? ScanState.Ready)?.code ?: (state as? ScanState.Seen)?.code
     val dim by animateFloatAsState(if (state is ScanState.Ready) 1f else .06f, tween(260))
-    Box(Modifier.size(side.dp).clip(RoundedCornerShape(24.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+    val paper by animateColorAsState(if (state is ScanState.Stopped) Nn.S2 else Color.White, tween(260))
+    Box(Modifier.size(side.dp).clip(RoundedCornerShape(24.dp)).background(paper), contentAlignment = Alignment.Center) {
         Crossfade(code, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, tween(300)) { c ->
             if (c != null) Box(Modifier.fillMaxSize().padding((side * .085f).dp), contentAlignment = Alignment.Center) {
                 QrImage(PcLoginCode.qr(c), Modifier.fillMaxSize())
@@ -49,7 +51,7 @@ fun QrTile(state: ScanState, side: Float) {
             Column(Modifier.padding(18.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 when (state) {
                     is ScanState.Seen -> { Ic("check", size = 40.dp, tint = Color(0xFF12834E)); Note("Setujui di HP-mu") }
-                    is ScanState.Stopped -> Ic("tv", size = 40.dp, tint = Nn.Line)
+                    is ScanState.Stopped -> Ic("tv", size = 40.dp, tint = Nn.Mu)
                     else -> { CircularProgressIndicator(Modifier.size(30.dp), Nn.Red, 3.dp); if (state is ScanState.Opening) Note("Membuka akunmu") }
                 }
             }
