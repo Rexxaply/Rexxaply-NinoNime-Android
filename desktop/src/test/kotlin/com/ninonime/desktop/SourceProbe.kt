@@ -11,6 +11,8 @@ import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.desktop.images.NetFetch
+import com.ninonime.desktop.ui.auth.scan.PcSecret
+import com.ninonime.desktop.ui.auth.scan.ServerPcLogin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -24,6 +26,12 @@ class SourceProbe {
         Supa.init(c); AnimeApi.init(c); HomeStore.init(c); MetadataCache.init(c); AnimasuSource.init(c); SamehadakuSource.init(c); RemoteConfig.init(c)
         suspend fun probe(name: String, block: suspend () -> Any?) = println("SUMBER|$name|" + runCatching { withTimeout(30_000) { block() } }.getOrElse { "gagal: ${it::class.simpleName} ${it.message?.take(120)}" })
         probe("konfigurasi") { RemoteConfig.refresh(); "ok" }
+        // masuk lewat HP: kode dibuat, menunggu, dan sesinya tidak bisa diambil sebelum disetujui
+        probe("masuk lewat HP") {
+            val k = PcSecret(); val code = ServerPcLogin.start(k.hash)
+            val early = runCatching { ServerPcLogin.open(code, k.value) }.exceptionOrNull()?.message
+            "kode ${code.length} huruf, ${ServerPcLogin.state(code, k.value)}, rahasia salah: ${ServerPcLogin.state(code, PcSecret().value)}, sebelum disetujui: $early, sesi: ${Supa.session != null}"
+        }
         probe("hot") { SourceRegistry.hot().size }
         probe("musim ini") { SourceRegistry.season(1).items.size }
         probe("donghua") { SourceRegistry.donghuaLatest().size }
