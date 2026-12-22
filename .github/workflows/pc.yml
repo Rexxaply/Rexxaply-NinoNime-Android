@@ -42,7 +42,7 @@ jobs:
       # termasuk uji ujung ke ujung dengan mpv.exe yang sama dengan yang dirilis
       - name: Uji
         run: |
-          $env:NINO_MPV = (Resolve-Path dist\app\mpv\mpv.exe).Path
+          $env:NINO_MPV = (Resolve-Path dist\app\mpv\mpv.exe).Path; $env:NINO_NET = "1"
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE) { exit 1 }
           go test -v -count=1 ./cast

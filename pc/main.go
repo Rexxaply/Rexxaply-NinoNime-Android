@@ -80,7 +80,7 @@ func main() {
 		fatal(err.Error())
 	}
 	host, _ := os.Hostname()
-	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr}}
+	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, Log: func(s string) { log.Print(s) }}}
 
 	pair := func() {
 		code := store.NewCode()

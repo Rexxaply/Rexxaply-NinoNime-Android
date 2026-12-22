@@ -114,7 +114,18 @@ func newApp(t *testing.T, bin string) (*App, *Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := &App{Store: st, Name: "PC Uji", Player: &Player{Bin: bin, ProxyAddr: px.Addr, ExtraArgs: []string{"--vo=null", "--ao=null"}}}
+	var lm sync.Mutex
+	var logs []string
+	app := &App{Store: st, Name: "PC Uji", Player: &Player{Bin: bin, ProxyAddr: px.Addr, LogLevel: "v",
+		ExtraArgs: []string{"--vo=null", "--ao=null", "--tls-verify=no"}, // server uji bersertifikat buatan sendiri
+		Log:       func(s string) { lm.Lock(); logs = append(logs, s); lm.Unlock() }}}
+	t.Cleanup(func() {
+		if t.Failed() {
+			lm.Lock()
+			t.Log("log mpv:\n" + strings.Join(logs[max(0, len(logs)-150):], "\n"))
+			lm.Unlock()
+		}
+	})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +221,26 @@ func TestProxyRejectsLocal(t *testing.T) {
 	res, err := hc.Get(srv.URL)
 	if err != nil || res.StatusCode != http.StatusBadGateway {
 		t.Fatal(res, err)
+	}
+}
+
+// Server HTTPS sungguhan dengan pemeriksaan sertifikat dan DoH aktif, persis pemakaian nyata (hanya di CI: NINO_NET=1).
+func TestRealHTTPS(t *testing.T) {
+	bin := os.Getenv("NINO_MPV")
+	if bin == "" || os.Getenv("NINO_NET") == "" {
+		t.Skip("NINO_NET tidak diisi")
+	}
+	app, c := newApp(t, bin)
+	app.Player.ExtraArgs = []string{"--vo=null", "--ao=null"}
+	if err := c.Pair(app.Store.NewCode(), "HP"); err != nil {
+		t.Fatal(err)
+	}
+	p := Payload{V: 1, URL: "https://media.w3.org/2010/05/sintel/trailer.mp4", Headers: map[string]string{"User-Agent": tUA}}
+	if err := c.Call("POST", "/v1/play", p, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(t, c, "putar", func(s State) bool { return s.State == "error" || s.PosMs > 500 }); s.State == "error" {
+		t.Fatalf("%+v", s)
 	}
 }
 

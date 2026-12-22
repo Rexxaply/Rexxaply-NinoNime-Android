@@ -39,6 +39,8 @@ type Player struct {
 	Bin       string
 	ProxyAddr string
 	ExtraArgs []string // hanya untuk uji
+	LogLevel  string   // tingkat log mpv; kosong = warn
+	Log       func(string)
 	IdleQuit  time.Duration
 
 	op sync.Mutex // satu operasi putar/tutup pada satu waktu
@@ -57,7 +59,10 @@ type Player struct {
 	codeOn   bool
 }
 
-var httpErr = regexp.MustCompile(`(?i)HTTP error (\d{3})`)
+var (
+	httpErr  = regexp.MustCompile(`(?i)HTTP error (\d{3})`)
+	urlQuery = regexp.MustCompile(`(https?://[^\s?'"]+)\?[^\s'"]*`)
+)
 
 func (p *Player) args(pipe string) []string {
 	a := []string{
@@ -118,7 +123,11 @@ func (p *Player) ensure() (*ipc, error) {
 			return nil, err
 		}
 	}
-	_, _ = c.cmd("request_log_messages", "warn") // dari sini kode HTTP penolakan server terbaca
+	level := p.LogLevel
+	if level == "" {
+		level = "warn"
+	}
+	_, _ = c.cmd("request_log_messages", level) // dari sini kode HTTP penolakan server terbaca
 	return c, nil
 }
 
@@ -180,6 +189,10 @@ func (p *Player) event(m ipcMsg) {
 	case "property-change":
 		p.property(m)
 	case "log-message":
+		if p.Log != nil {
+			// token biasanya ada di query alamat: jangan ikut tercatat
+			p.Log(strings.TrimSpace(m.Prefix + ": " + urlQuery.ReplaceAllString(m.Text, "$1?…")))
+		}
 		if g := httpErr.FindStringSubmatch(m.Text); g != nil && p.st.State != "idle" {
 			p.st.HTTP, _ = strconv.Atoi(g[1])
 		}
