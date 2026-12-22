@@ -1,0 +1,52 @@
+package com.ninonime.desktop.boot
+
+import android.content.Context
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.Supa
+import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.data.WatchSync
+import com.ninonime.app.data.config.RemoteConfig
+import com.ninonime.app.data.source.MetadataCache
+import com.ninonime.app.data.source.animasu.AnimasuSource
+import com.ninonime.app.data.source.samehadaku.SamehadakuSource
+import com.ninonime.desktop.images.ImageDisk
+import com.ninonime.desktop.platform.Dirs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Menyalakan logika bersama saat aplikasi dibuka, dengan urutan yang sama seperti MainActivity di HP. */
+object Boot {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    lateinit var context: Context
+        private set
+
+    fun start() {
+        context = Context(Dirs.data, Dirs.cache)
+        Supa.init(context)
+        AnimeApi.init(context)
+        HomeStore.init(context)
+        MetadataCache.init(context)
+        AnimasuSource.init(context)
+        SamehadakuSource.init(context)
+        RemoteConfig.init(context)
+        Account.loadCached()
+        scope.launch { runCatching { RemoteConfig.refresh() } }
+        scope.launch { ImageDisk.trim() }
+        WatchHistory.ensure()
+    }
+
+    /** Dipanggil tiap sesi berganti: nilai tersimpan tampil dulu, lalu disegarkan dari server (sama dengan App() di HP). */
+    suspend fun onSession() {
+        if (Supa.session == null) { Account.clear(); return }
+        Account.loadCached()
+        WatchHistory.ensure()
+        WatchSync.onForeground(force = true)
+        Account.afterSignIn()
+    }
+
+    fun stop() = context.flush()
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emblem rank NinoNime v2 (Fantasy Winged Crest). Dikonversi dari ic_rank_adventure_core.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path
+        android:pathData="M24 7.5 L27.6 20.4 L40.5 24 L27.6 27.6 L24 40.5 L20.4 27.6 L7.5 24 L20.4 20.4 L24 7.5 Z" android:strokeColor="#FF78350F" android:strokeWidth="0.9" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="14" android:startY="10" android:endX="34" android:endY="38">
+                <item android:offset="0" android:color="#FFFEF08A"/>
+                <item android:offset="0.55" android:color="#FFF59E0B"/>
+                <item android:offset="1" android:color="#FFB45309"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M20.6,24a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0z" android:fillColor="#FFE0F2FE" android:strokeColor="#FF0284C7" android:strokeWidth="1.2"/>
+</vector>

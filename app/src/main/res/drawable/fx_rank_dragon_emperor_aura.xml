@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rank NinoNime v3 (fx_rank_dragon_emperor_aura.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="223dp" android:height="60dp"
+    android:viewportWidth="223" android:viewportHeight="60">
+    <path
+        android:pathData="M40.0,15.0 H181.0 L199.0,31.0 L181.0,47.0 H40.0 L22.0,31.0 Z" android:strokeColor="#FFA855F7" android:strokeAlpha="0.3" android:strokeWidth="6.8" android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M40.0,15.0 H181.0 L199.0,31.0 L181.0,47.0 H40.0 L22.0,31.0 Z" android:strokeColor="#FFFDE047" android:strokeAlpha="0.36" android:strokeWidth="3.6" android:strokeLineJoin="round"/>
+</vector>

@@ -49,6 +49,24 @@ object ChatPresence {
     private fun wsUrl() = BuildConfig.SUPABASE_URL.trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
         "/realtime/v1/websocket?apikey=${BuildConfig.SUPABASE_ANON_KEY}&vsn=1.0.0"
 
+    @Volatile private var live: Pair<WebSocket, AtomicInteger>? = null
+    @Volatile private var typing = false
+    @Volatile private var myName = ""
+    @Volatile private var myAvatar = ""
+
+    /** Id sesi aplikasi ini: yang mengetik di perangkat lain milik akun yang sama tetap terlihat, hanya diri sendiri yang disembunyikan. */
+    private val sid: String = UUID.randomUUID().toString().take(12)
+
+    private fun trackMsg(ref: Int) = PresenceBook.track(TOPIC, ref.toString(), java.time.Instant.now().toString(), typing, myName, myAvatar, sid)
+
+    /** Kabari pengguna lain bahwa kamu sedang/berhenti mengetik (hanya bila sudah masuk). Dikirim sebagai pembaruan presence (kecil). */
+    fun setTyping(on: Boolean, name: String = "", avatar: String = "") {
+        if (on && Supa.session == null) return
+        if (typing == on && (!on || (myName == name && myAvatar == avatar))) return
+        typing = on; if (on) { myName = name; myAvatar = avatar }
+        live?.let { (ws, ref) -> ws.send(trackMsg(ref.incrementAndGet())) }
+    }
+
     /** Tahan presence selama dipanggil; selesai hanya karena dibatalkan. */
     suspend fun session() {
         var backoff = 2_000L
@@ -56,11 +74,12 @@ object ChatPresence {
             while (true) {
                 val joined = runCatching { connectOnce() }.getOrDefault(false)
                 Chat.setOnlineLive(null)           // tidak tersambung: kembali ke angka RPC
+                Chat.updateTypers(emptyList())
                 backoff = if (joined) 2_000L else (backoff * 2).coerceAtMost(30_000L)
                 delay(backoff)
             }
         } finally {
-            Chat.setOnlineLive(null)
+            Chat.setOnlineLive(null); Chat.updateTypers(emptyList())
         }
     }
 
@@ -79,9 +98,9 @@ object ChatPresence {
                 when (val ev = book.handle(text)) {
                     PresenceBook.Ev.Joined -> {
                         joined.set(true)
-                        webSocket.send(PresenceBook.track(TOPIC, refN.incrementAndGet().toString(), java.time.Instant.now().toString()))
+                        webSocket.send(trackMsg(refN.incrementAndGet()))
                     }
-                    is PresenceBook.Ev.Count -> Chat.setOnlineLive(ev.n.coerceAtLeast(1))      // diri sendiri sudah pasti hadir
+                    is PresenceBook.Ev.Count -> { Chat.setOnlineLive(ev.n.coerceAtLeast(1)); Chat.updateTypers(book.typers(sid)) }      // diri sendiri sudah pasti hadir
                     is PresenceBook.Ev.Beat -> lastAck.set(ev.ref)
                     PresenceBook.Ev.Dead -> { webSocket.cancel(); closed.complete(Unit) }
                     PresenceBook.Ev.None -> {}
@@ -90,6 +109,7 @@ object ChatPresence {
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { closed.complete(Unit) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.complete(Unit) }
         })
+        live = ws to refN
         val beat = launch {
             while (isActive) {
                 delay(HEARTBEAT_MS)
@@ -103,7 +123,7 @@ object ChatPresence {
         try {
             closed.await()
         } finally {
-            beat.cancel()
+            beat.cancel(); live = null
             // keluar dengan rapi walau dibatalkan (layar ditutup / aplikasi ke latar): kabari server lalu tutup soket
             withContext(NonCancellable) {
                 if (joined.get()) {

@@ -1,8 +1,11 @@
 package com.ninonime.app.data.source.drama
 
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Konfigurasi terpusat kategori DRAMA (seri non-anime & film). Untuk memasang sumber nyata cukup mengubah file di folder ini:
@@ -28,7 +31,8 @@ object DramaConfig {
      */
     private val BACKUP_HOSTS = listOf("idlixian.com", "idlix.com")
     private const val BASE_CHECK_MS = 30 * 60 * 1000L
-    private val baseLock = Mutex()
+    private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val probing = AtomicBoolean(false)
     @Volatile private var baseCheckedAt = 0L
 
     @Volatile private var lastConfigured = DEFAULT_BASE_URL
@@ -49,26 +53,32 @@ object DramaConfig {
     private val pinnedByConfig: Boolean get() = com.ninonime.app.data.config.RemoteConfig.hasUrl("idlix_base_url")
 
     /**
-     * Perbarui [currentBase] dari redirect [BACKUP_HOSTS] (cache 30 menit). Selalu mengembalikan alamat yang dipakai.
-     * Bila domain dipaku Remote Config ([pinnedByConfig]), tidak ada probe sama sekali.
+     * Alamat yang dipakai SEKARANG. Pemeriksaan redirect [BACKUP_HOSTS] (cache 30 menit) berjalan di latar belakang dan tidak pernah
+     * menahan pemanggil: permintaan memakai [currentBase] yang ada, dan begitu probe selesai [currentBase] langsung ikut. Sebelumnya
+     * probe (maks. 5 detik) memblokir SEMUA permintaan pertama setelah aplikasi dibuka. Domain yang dipaku Remote Config tak diprobe.
      */
     suspend fun ensureBase(): String {
         if (BASE_URL.isBlank()) return BASE_URL
         currentBase    // sinkronkan dengan Remote Config lebih dulu
         if (pinnedByConfig) return currentBase
         if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
-        baseLock.withLock {
-            if (System.currentTimeMillis() - baseCheckedAt < BASE_CHECK_MS) return currentBase
+        if (probing.compareAndSet(false, true)) {
             baseCheckedAt = System.currentTimeMillis()
-            withTimeoutOrNull(5_000) {
-                for (host in BACKUP_HOSTS) {
-                    val target = redirectTarget(host) ?: continue
-                    current = target
-                    break
+            probeScope.launch {
+                try {
+                    withTimeoutOrNull(5_000) {
+                        for (host in BACKUP_HOSTS) {
+                            val target = redirectTarget(host) ?: continue
+                            current = target
+                            break
+                        }
+                    }
+                } finally {
+                    probing.set(false)
                 }
             }
-            return currentBase
         }
+        return currentBase
     }
 
     /**

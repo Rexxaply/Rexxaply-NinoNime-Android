@@ -14,12 +14,16 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,6 +93,16 @@ import com.ninonime.app.ui.nav.NavPos
 import com.ninonime.app.ui.nav.NavPrefs
 import com.ninonime.app.ui.nav.SideRail
 import com.ninonime.app.ui.nav.Tab
+import com.ninonime.app.data.AppMode
+import com.ninonime.app.data.komik.KomikConfig
+import com.ninonime.app.data.komik.KomikGate
+import com.ninonime.app.data.komik.KomikRoute
+import com.ninonime.app.ui.komik.KomikDetailScreen
+import com.ninonime.app.ui.komik.KomikHome
+import com.ninonime.app.ui.komik.KomikSearch
+import com.ninonime.app.ui.komik.KomikFavorit
+import com.ninonime.app.ui.komik.KomikUnduhScreen
+import com.ninonime.app.ui.komik.DownloadBanner
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.auth.AuthScreen
@@ -128,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
+        com.ninonime.app.data.NinokuuPopup.check(this)
     }
     /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
     private fun askPush() {
@@ -140,15 +155,20 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         // HP tetap tegak; tablet (lebar terkecil >= 600dp) boleh diputar miring
-        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        // (tablet diukur dari layar fisik, bukan jendela; lihat OrientationPolicy). Mode Baca dipasang lagi oleh efek di bawah.
+        com.ninonime.app.ui.common.OrientationPolicy.apply(this, readMode = false)
         Supa.init(applicationContext)
+        com.ninonime.app.data.ErrorLog.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
         coil.Coil.setImageLoader(
             coil.ImageLoader.Builder(applicationContext)
                 .okHttpClient(com.ninonime.app.data.source.SourceHttp.imageClient)      // DoH Cloudflare + Referer/User-Agent untuk sampul sumber eksternal
                 .respectCacheHeaders(false)
-                .components { add(com.ninonime.app.data.AnimWebpDecoder.Factory()) }      // stiker WebP animasi
+                .components {
+                    add(com.ninonime.app.data.komik.CbzCoilFetcher.Factory()) // halaman & sampul arsip CBZ/ZIP offline
+                    add(com.ninonime.app.data.AnimWebpDecoder.Factory())      // stiker WebP animasi
+                    if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory()) else add(coil.decode.GifDecoder.Factory())      // GIF animasi (banner)
+                }
                 .diskCache { coil.disk.DiskCache.Builder().directory(applicationContext.cacheDir.resolve("img")).maxSizeBytes(200L * 1024 * 1024).build() }
                 .memoryCache { coil.memory.MemoryCache.Builder(applicationContext).maxSizePercent(0.2).build() }
                 .build(),
@@ -160,12 +180,13 @@ class MainActivity : ComponentActivity() {
         com.ninonime.app.data.source.samehadaku.SamehadakuSource.init(applicationContext)
         // config jarak jauh: cache HP langsung dipakai, pembaruan dari server di latar belakang (tidak menahan Beranda)
         com.ninonime.app.data.config.RemoteConfig.init(applicationContext)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.ninonime.app.data.config.RemoteConfig.refresh() }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.ninonime.app.data.config.RemoteConfig.refresh(); runCatching { com.ninonime.app.data.komik.KomikSourceConfig.refresh() } }
         Account.loadCached()
         com.ninonime.app.data.MatureMode.load()
         com.ninonime.app.data.Push.init(applicationContext)
         com.ninonime.app.ui.player.PlayerHost.init(applicationContext)
         com.ninonime.app.data.download.Downloads.init(applicationContext)
+        com.ninonime.app.data.komik.KomikDownloads.init(applicationContext)
         com.ninonime.app.ui.player.Pip.attach(this)
         // isi aplikasi digambar sampai ke balik bilah status & navigasi; bilah sistem transparan dengan ikon terang
         enableEdgeToEdge(
@@ -178,6 +199,7 @@ class MainActivity : ComponentActivity() {
                 App(); com.ninonime.app.ui.common.UpdatePrompt()
                 val ready = com.ninonime.app.data.Updater.ready && com.ninonime.app.data.Updater.whatsNew == null
                 androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) askPush() }
+                androidx.compose.runtime.LaunchedEffect(ready, com.ninonime.app.data.Supa.session?.userId) { if (ready) com.ninonime.app.data.ErrorLog.flush() }
                 androidx.compose.runtime.LaunchedEffect(com.ninonime.app.data.Supa.session?.userId) { com.ninonime.app.data.MatureMode.syncAccess() }      // izin 18+ per akun; keluar akun → terkunci
             }
         }
@@ -202,8 +224,28 @@ class MainActivity : ComponentActivity() {
             val v = i?.getIntExtra("push_anime", 0) ?: 0      // bukan Int / hilang → 0 (tanpa API deprecated)
             if (v in 1..999_999_999) v else 0
         }.getOrDefault(0)
+        if (runCatching { i?.getStringExtra("push_kind") }.getOrNull() == "ninokuu") com.ninonime.app.data.PushOpen.notifs.value = true
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
         if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
+        // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)
+        val cb = i?.data?.takeIf { it.scheme == com.ninonime.app.BuildConfig.AUTH_SCHEME && it.host == "auth-callback" }
+        if (cb != null) {
+            i?.data = null
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val msg = runCatching { Account.handleAuthCallback(cb) }.getOrElse { "Gagal memproses tautan balik. Coba lagi." }
+                com.ninonime.app.ui.common.NnToast.show(msg)
+            }
+            return
+        }
+        // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>), selain itu diabaikan
+        val uid = runCatching {
+            val d = i?.data ?: return@runCatching null
+            val segs = d.pathSegments
+            val ok = (d.scheme == "https" && d.host == "ninokuu.site" && segs.size == 3 && segs[0] == "ninonime" && segs[1] == "u") ||
+                (d.scheme == "ninonime" && d.host == "u" && segs.size == 1)
+            (if (ok) segs.last().lowercase() else null)?.takeIf { com.ninonime.app.data.ShareLink.CODE.matches(it) }
+        }.getOrNull()
+        if (uid != null) { i?.data = null; com.ninonime.app.data.PushOpen.profile.value = uid }
     }
 }
 
@@ -229,23 +271,48 @@ fun App() {
         return
     }
     if (session == null) { AuthScreen(); return }
+    // Mode Tonton/Baca dimuat per akun (Mode Baca hanya aktif bila gerbang KomikConfig terbuka; selain itu selalu Tonton)
+    remember(session.userId) { AppMode.load() }
+    val readMode = AppMode.read
+    val homeTab = if (readMode) Tab.KHome else Tab.Home
+    // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
+    val orientCtx = LocalContext.current
+    LaunchedEffect(readMode) {
+        var c: android.content.Context? = orientCtx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        (c as? android.app.Activity)?.let { a ->
+            com.ninonime.app.ui.common.OrientationPolicy.apply(a, readMode)
+            if (readMode && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
+                com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
+        }
+    }
     // online realtime (Supabase Realtime Presence): selagi aplikasi terlihat dan sudah masuk akun, seperti Ninokuu; ke latar → untrack + soket ditutup
     val presenceOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(presenceOwner, session.userId) {
         presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.ChatPresence.session() }
     }
     val nav = rememberNavController()
+    val readScope = rememberCoroutineScope()
+    // "Lanjut baca": langsung berpindah seketika ke pembaca membawa metadata yang sudah ada (detail & halaman dimuat di dalam Reader)
+    val readComic = { s: String, i: String, ch: String, p: Int ->
+        val cid = com.ninonime.app.ui.komik.KomikResume.stage(s, i, ch, p)
+        nav.navigate("k-read/" + KomikRoute.enc(s, i) + "/" + KomikRoute.enc("ch", cid))
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
+    // rute tab komik (k-*) selalu berarti Mode Baca: bilah bawah mengikuti rute aktif, jadi isi & tab tidak pernah tidak sinkron
+    val routeRead = route?.startsWith("k-") == true
+    val barRead = readMode || (routeRead && KomikConfig.open)
+    val barTabs = if (barRead) Tab.READ else Tab.WATCH
     val inDetail = isInner(route)     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
     // tab lain → Beranda, Beranda → tekan sekali lagi untuk keluar.
     val ctx = LocalContext.current
     val armed = remember { mutableLongStateOf(0L) }
-    BackHandler(enabled = tab != null && tab != Tab.Home) { goTab(nav, Tab.Home) }
-    BackHandler(enabled = tab == Tab.Home) {
+    BackHandler(enabled = tab != null && tab != homeTab) { goTab(nav, homeTab) }
+    BackHandler(enabled = tab == homeTab) {
         val now = System.currentTimeMillis()
         if (now - armed.longValue < 2000) (ctx as? ComponentActivity)?.finish()
         else { armed.longValue = now; com.ninonime.app.ui.common.NnToast.show("Tekan kembali sekali lagi untuk keluar") }
@@ -279,7 +346,21 @@ fun App() {
 
     // halaman dalam (Panel developer & Info anime): bilah meluncur turun lalu naik lagi saat kembali — pegas teredam kritis (damping 1,0, response ±0,4 dtk, ala Apple),
     // bisa dibalik di tengah jalan tanpa patah
-    val barHide by animateFloatAsState(if (route == "admin" || route == "mature" || inDetail || com.ninonime.app.ui.screens.paneOpen(route) || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    val barHide by animateFloatAsState(if (route == "admin" || route == "mature" || route == "k-mature" || inDetail || com.ninonime.app.ui.screens.paneOpen(route) || (route == Tab.Akun.route && AkunStore.page != null)) 1f else 0f, spring(dampingRatio = 1f, stiffness = 250f), label = "barHide")
+    // mode berganti → ke Beranda mode itu (halaman dalam mode lama ikut ditutup; posisi tab tiap mode diingat)
+    var lastRead by remember { mutableStateOf(readMode) }
+    // tumpukan layar mode lama dibuang seluruhnya: Beranda mode baru jadi dasar tumpukan, jadi tombol kembali tidak pernah bisa menyeberang ke mode lain
+    LaunchedEffect(readMode) { if (readMode != lastRead) { lastRead = readMode; resetHome(nav, homeTab) } }
+    // mode tersimpan adalah satu-satunya penentu: tab mode lain yang muncul (sisa tumpukan/pemulihan state) dialihkan ke Beranda mode aktif,
+    // tidak pernah mengubah mode. Mode hanya berganti lewat tombol Beralih.
+    LaunchedEffect(route, readMode) {
+        if (AppMode.switchingTo != null || route == null) return@LaunchedEffect
+        val watchOnly = Tab.WATCH.any { it.route == route } && Tab.READ.none { it.route == route }
+        if (readMode && watchOnly) resetHome(nav, Tab.KHome)
+        else if (!readMode && routeRead && KomikConfig.open) resetHome(nav, Tab.Home)
+    }
+    // gerbang tertutup: rute komik tidak pernah boleh terbuka (mis. sisa rute dari tautan/pemulihan state) → Beranda Tonton
+    LaunchedEffect(route) { if (!KomikGate.routeAllowed(route, KomikConfig.open)) goTab(nav, Tab.Home) }
     var contentPos by remember { mutableStateOf(Offset.Zero) }      // letak isi di layar: latar kaca rel diambil relatif ke sini
     val backdrop = rememberGraphicsLayer()      // salinan isi layar untuk latar kaca bilah bawah
     // layar lebar: bilah pindah ke rel samping dan isi dibatasi lebarnya (di tengah) supaya kartu tidak melar
@@ -289,6 +370,15 @@ fun App() {
         // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
         if (!intro || introReady) {
             val pushId = com.ninonime.app.data.PushOpen.anime.intValue
+            val profId = com.ninonime.app.data.PushOpen.profile.value
+            LaunchedEffect(profId, session != null) {
+                if (profId.isNotEmpty() && session != null) {
+                    // tukar kode dulu, baru kosongkan: mengosongkan lebih dulu memulai ulang efek ini dan membatalkan penukaran yang sedang jalan
+                    val target = com.ninonime.app.data.ShareLink.resolve(profId)
+                    com.ninonime.app.data.PushOpen.profile.value = ""
+                    if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
+                }
+            }
             LaunchedEffect(pushId) { if (pushId != 0) { com.ninonime.app.data.PushOpen.anime.intValue = 0; nav.navigate("detail/$pushId/push?cat=ANIME&src=") } }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
@@ -310,25 +400,32 @@ fun App() {
             },
             LocalOpenTab provides { r: String ->
                 // halaman dalam: chat publik, daftar Diskusi ("discuss"), utas diskusi ("thread/<id>")
-                if (r == "chat" || r == "discuss" || r == "mature" || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
+                if (r == "chat" || r == "discuss" || r == "mature" || r == "leader" || r == "profile-edit" || r.startsWith("profile/") || r.startsWith("thread/")) { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate(r) }
                 else Tab.entries.firstOrNull { it.route == r }?.let { goTab(nav, it) }
             },
         ) {
         NavHost(
-            nav, startDestination = Tab.Home.route,
+            nav, startDestination = remember { if (AppMode.read) Tab.KHome.route else Tab.Home.route },
             modifier = Modifier.fillMaxSize().onGloballyPositioned { contentPos = it.positionInRoot() }.drawWithContent { backdrop.record { drawRect(Nn.Bg); this@drawWithContent.drawContent() }; drawLayer(backdrop) },
             enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
         ) {
             for (t in Tab.entries) composable(
                 t.route,
                 // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
-                enterTransition = { if (isTab(initialState.destination.route)) fadeIn(tween(TAB_IN, easing = LinearEasing)) else fadeIn() },
-                exitTransition = { when { isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> fadeOut(tween(TAB_OUT, easing = LinearEasing)); else -> fadeOut() } },
-                popEnterTransition = { when { isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> fadeIn(tween(TAB_IN, easing = LinearEasing)); else -> fadeIn() } },
-                popExitTransition = { if (isTab(targetState.destination.route)) fadeOut(tween(TAB_OUT, easing = LinearEasing)) else fadeOut() },
+                enterTransition = { if (isTab(initialState.destination.route)) tabMorphIn else fadeIn() },
+                exitTransition = { when { isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> ExitTransition.None; else -> fadeOut() } },
+                popEnterTransition = { when { isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> EnterTransition.None; else -> fadeIn() } },
+                popExitTransition = { if (isTab(targetState.destination.route)) tabMorphOut else fadeOut() },
             ) {
-                CompositionLocalProvider(LocalAnimScope provides this) { when {
-                    t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, Tab.Home) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
+                CompositionLocalProvider(LocalAnimScope provides this) { Box(Modifier.fillMaxSize().background(Nn.Bg)) { when {
+                    // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
+                    t.isRead -> if (KomikConfig.open) when (t) {
+                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) }, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
+                        Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                        else -> KomikFavorit({ s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, readComic)
+                    } else Box(Modifier.fillMaxSize())
+                    t == Tab.Akun && readMode -> com.ninonime.app.ui.komik.KomikMore(onKeypass = { goTab(nav, homeTab) }, onAdmin = { nav.navigate("admin") })
+                    t == Tab.Akun -> AkunScreen(onKeypass = { goTab(nav, homeTab) }, onAdmin = { nav.navigate("admin") })                                  // Akun selalu bisa dibuka (keluar, lihat keypass)
                     Account.access == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp)
                     }
@@ -342,13 +439,81 @@ fun App() {
                         Tab.Favorit -> FavoritScreen()
                         else -> PlaceholderScreen(t)
                     } }
-                } }
+                } } }
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
-                "chat",
+                "k-detail/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) CompositionLocalProvider(LocalAnimScope provides this) {
+                    KomikDetailScreen(
+                        ref.first, ref.second, onBack = { nav.popBackStack() },
+                        onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
+                        onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
+                        onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
+                        onRead = { ch -> nav.navigate("k-read/" + KomikRoute.enc(ref.first, ref.second) + "/" + KomikRoute.enc("ch", ch)) },
+                    )
+                }
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-chapters/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikChapterList(ref.first, ref.second, onBack = { nav.popBackStack() },
+                    onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
+                    onRead = { ch -> nav.navigate("k-read/" + KomikRoute.enc(ref.first, ref.second) + "/" + KomikRoute.enc("ch", ch)) })
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            // pembaca chapter: layar penuh, tanpa bilah bawah; masuk dengan memudar (bukan geser) supaya halaman tidak "terbang"
+            composable(
+                "k-read/{ref}/{ch}", arguments = listOf(navArgument("ref") { type = NavType.StringType }, navArgument("ch") { type = NavType.StringType }),
+                enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
+                popEnterTransition = { fadeIn(tween(FLY_FADE)) }, popExitTransition = { fadeOut(tween(200)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                val ch = KomikRoute.dec(e.arguments?.getString("ch").orEmpty())?.second
+                if (ref != null && ch != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikReaderScreen(ref.first, ref.second, ch, onBack = { nav.popBackStack() })
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-unduh/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) KomikUnduhScreen(ref.first, ref.second, onBack = { nav.popBackStack() })
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-mature",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) {
+                if (KomikConfig.open) com.ninonime.app.ui.komik.DoujinFolderScreen(
+                    onBack = { nav.popBackStack() },
+                    onRead = { slug, chId, page ->
+                        val staged = com.ninonime.app.ui.komik.KomikResume.stage(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug, chId, page)
+                        nav.navigate("k-read/" + KomikRoute.enc(com.ninonime.app.data.komik.DoujindesuSource.SOURCE_ID, slug) + "/" + KomikRoute.enc("ch", staged))
+                    },
+                )
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "chat",
+                // hanya bergerak saat masuk dari Beranda dan saat keluar ke Beranda; ketika profil/halaman lain dibuka di atasnya, chat diam
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { ChatScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "discuss",
@@ -367,6 +532,29 @@ fun App() {
                     TwoPane("mature") { com.ninonime.app.ui.screens.MatureFolderScreen(onBack = { nav.popBackStack() }) }
                 }
             }
+            composable(
+                "leader",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { com.ninonime.app.ui.screens.LeaderScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                "profile/{uid}", arguments = listOf(navArgument("uid") { type = NavType.StringType }),
+                // hanya panel profil yang bergerak (geser dari/ke kanan); halaman di bawahnya diam
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
+            ) { e ->
+                // "me" = profil sendiri; selain itu uid pengguna (profil publik). Membuka uid sendiri juga ditampilkan sebagai profil sendiri.
+                val id = e.arguments?.getString("uid")?.takeIf { it != "me" && it != com.ninonime.app.data.Supa.session?.userId }
+                com.ninonime.app.ui.screens.ProfileScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("profile-edit") })
+            }
+            composable(
+                "profile-edit",
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
+            ) { com.ninonime.app.ui.screens.EditProfileScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "thread/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
@@ -415,18 +603,30 @@ fun App() {
         if (side != null && barHide < 1f) SideRail(
             current = tab, onSelect = { goTab(nav, it) }, left = side == NavPos.LEFT,
             modifier = Modifier.align(if (side == NavPos.LEFT) Alignment.CenterStart else Alignment.CenterEnd),
-            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
+            collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide, tabs = barTabs,
         )
         // halaman dalam (Panel developer & Info anime) tanpa bilah bawah
         if (side == null && barHide < 1f) BottomBar(
             current = tab, onSelect = { goTab(nav, it) }, modifier = Modifier.align(Alignment.BottomCenter),
+            // gulir ke bawah → bilah mengecil jadi 1 tombol (Mode Tonton & Mode Baca)
             collapsed = navMin.value, onExpand = { navScroll.acc = 0f; navMin.value = false }, backdrop = backdrop, origin = contentPos, hide = barHide,
+            tabs = barTabs,
         )
         }
+        // kapsul unduhan komik (Mode Baca): mengikuti pindah layar, di atas bilah bawah atau di atas layar Detail/Unduh
+        if (AppMode.read && KomikConfig.open) DownloadBanner(top = barHide >= 0.5f)
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
         androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
+        com.ninonime.app.ui.common.ModeSplash()      // splash peralihan Tonton ↔ Baca (hanya bila gerbang Mode Baca terbuka)
+        if (AppMode.soon) com.ninonime.app.ui.common.NnAlert(
+            onDismissRequest = { AppMode.soon = false }, kicker = "Segera hadir",
+            title = { Text("Ninokuu di NinoNime") },
+            text = { Text("Mode Baca komik sedang disiapkan dan belum dibuka. Nantikan di pembaruan berikutnya.") },
+            confirmButton = { com.ninonime.app.ui.common.NnTextButton(onClick = { AppMode.soon = false }) { Text("Oke") } },
+        )
+        com.ninonime.app.ui.screens.ExpGainHost(barHidden = barHide >= 0.5f)      // pil "+EXP" seperti Ninokuu PWA
         com.ninonime.app.ui.common.NnToastHost()
         com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
         com.ninonime.app.ui.screens.TopUpWatchHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
@@ -436,9 +636,20 @@ fun App() {
 }
 
 /** Pindah tab tanpa menumpuk riwayat (seperti aplikasi Android pada umumnya); posisi tiap tab diingat. */
-private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
+/** Ganti mode: kosongkan seluruh tumpukan lalu buka Beranda [t] sebagai satu-satunya dasar. */
+private fun resetHome(nav: androidx.navigation.NavHostController, t: Tab) {
     nav.navigate(t.route) {
-        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        popUpTo(nav.graph.id) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
+    // dasar tumpukan = Beranda mode aktif (bukan start destination awal NavHost, yang bisa milik mode lain)
+    val home = if (AppMode.read) Tab.KHome.route else Tab.Home.route
+    val hasHome = runCatching { nav.getBackStackEntry(home) }.isSuccess
+    nav.navigate(t.route) {
+        if (hasHome) popUpTo(home) { saveState = true } else popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
@@ -448,9 +659,29 @@ private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
 // Seperti versi web: halaman berganti hampir seketika, yang bergerak hanya poster yang terbang (400 ms, lihat SharedCover.kt).
 private const val FLY_FADE = 140
 /** Pindah tab: layar baru memudar masuk 120 ms, layar lama memudar keluar 80 ms (cukup untuk tidak "kedip", tanpa menumpuk dua layar berat lama-lama). */
+/**
+ * Pindah tab = morph tanpa kedipan: layar yang berada di atas memudar/membesar halus (300 ms, kurva lembut), layar di bawahnya
+ * tetap utuh (opak) sampai tertutup sepenuhnya, jadi tidak pernah ada momen layar kosong/gelap di antara dua tab.
+ * Maju/pindah: layar baru memudar masuk di atas. Kembali (pop): layar lama memudar keluar di atas layar tujuan.
+ */
+private val tabEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val tabMorphIn: EnterTransition = fadeIn(tween(300, easing = tabEase)) + scaleIn(tween(340, easing = tabEase), initialScale = .985f)
+private val tabMorphOut: ExitTransition = fadeOut(tween(260, easing = tabEase)) + scaleOut(tween(300, easing = tabEase), targetScale = .985f)
 private const val TAB_IN = 120
 private const val TAB_OUT = 80
 private fun isTab(route: String?) = route != null && Tab.entries.any { it.route == route }
+
+/**
+ * Pindah tab Mode Baca (Ninokuu, gaya iOS): layar baru meluncur pendek dari arah tab tujuan (kanan bila tab di kanan) dengan pegas
+ * tanpa pantulan sambil memudar & sedikit membesar dari 98%; layar lama memudar cepat sambil bergeser sedikit ke arah berlawanan.
+ * Isi tab disimpan (KomikCache), jadi yang bergerak sudah berisi, bukan kerangka kosong.
+ */
+private fun readIdx(route: String?) = Tab.READ.indexOfFirst { it.route == route }
+private fun readDir(from: String?, to: String?): Int = if (readIdx(to) >= readIdx(from)) 1 else -1
+private fun readTabIn(from: String?, to: String?): EnterTransition =
+    // "fade through": layar lama lenyap dulu, baru layar baru memudar masuk dengan sedikit membesar dari 99%; tanpa geser samping & tanpa dua layar menumpuk (tidak bikin pusing)
+    fadeIn(tween(240, delayMillis = 110, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) + scaleIn(tween(300, delayMillis = 110, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), initialScale = .99f)
+private fun readTabOut(from: String?, to: String?): ExitTransition = fadeOut(tween(110, easing = LinearEasing))
 /**
  * Halaman kategori ("Lihat semua", genre): didorong dari kanan dan ditarik kembali ke kanan, halaman di bawahnya bergeser sedikit
  * & meredup lalu kembali — gerak yang terlihat jelas, bukan tiba-tiba hilang. Kurva keluar-lembut ala iOS.
@@ -459,9 +690,12 @@ private const val PAGE_MS = 440
 private val PageEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeOut(tween(PAGE_MS), targetAlpha = 0.35f)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
+/** Layar di bawah halaman yang meluncur di atasnya: tetap tampil (tanpa berubah) selama geser berlangsung, lalu dilepas. */
+private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
+private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("cat/") == true || route == "chat" ||
-    route == "discuss" || route?.startsWith("thread/") == true
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
+    route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 
 /** Layar tunggu saat server utama sedang tidak terjangkau tetapi kamu sudah masuk di sana. */

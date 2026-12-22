@@ -37,7 +37,11 @@ import kotlinx.coroutines.launch
  * Sama gayanya dengan [LvTabs] (pil mengerut di tengah jalan seperti Ninokuu); letak tiap chip diukur supaya pil mengikuti lebar chip tujuan. [plain] = tanpa latar tiap chip (untuk wadah yang sudah berlatar).
  */
 @Composable
-internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, plain: Boolean = false, onSel: (String) -> Unit) {
+internal fun MorphChips(items: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, plain: Boolean = false,
+    pill: Color = Nn.Red, activeFg: Color = Color.White, idleFg: Color = Nn.Mu, idleBg: Color = Nn.S1, border: Color = Nn.Line,
+    padH: androidx.compose.ui.unit.Dp = 14.dp, padV: androidx.compose.ui.unit.Dp = 7.dp, gap: androidx.compose.ui.unit.Dp = 8.dp, fontSize: androidx.compose.ui.unit.TextUnit = 12.5.sp,
+    onSel: (String) -> Unit,
+) {
     val pos = remember { mutableStateMapOf<String, Pair<Float, Float>>() }      // nilai chip -> (x, lebar) dalam Row; kunci usang dibuang saat daftar chip berubah
     val l = remember { Animatable(0f) }
     val r = remember { Animatable(0f) }
@@ -52,24 +56,29 @@ internal fun MorphChips(items: List<Pair<String, String>>, selected: String, mod
         launch { l.animateTo(x, spring(.8f, if (right) 520f else 300f)) }
         launch { r.animateTo(x + w, spring(.8f, if (right) 300f else 520f)) }
     }
+    // seberapa banyak chip [v] tertutup kapsul (0..1); sebelum kapsul pertama diletakkan, chip terpilih dianggap tertutup penuh
+    fun cover(x: Float, w: Float, v: String): Float =
+        if (r.value <= l.value) (if (v == selected) 1f else 0f) else ((minOf(r.value, x + w) - maxOf(l.value, x)) / w.coerceAtLeast(1f)).coerceIn(0f, 1f)
     Row(
         modifier.drawBehind {
             val line = 1.dp.toPx()
+            // kotak tiap chip memudar saat tertutup kapsul → tidak ada "kotak ganda" di dalam kapsul yang sedang lewat
             if (!plain) items.forEach { (v0, _) -> val (x, w) = pos[v0] ?: return@forEach
-                drawRoundRect(Nn.S1, Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
-                drawRoundRect(Nn.Line, Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
+                val a = 1f - cover(x, w, v0)
+                drawRoundRect(idleBg.copy(alpha = idleBg.alpha * a), Offset(x, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+                drawRoundRect(border.copy(alpha = border.alpha * a), Offset(x + line / 2, line / 2), Size(w - line, size.height - line), CornerRadius(size.height / 2), style = Stroke(line))
             }
-            if (r.value > l.value) drawRoundRect(Nn.Red, Offset(l.value, 0f), Size(r.value - l.value, size.height), CornerRadius(size.height / 2))
+            if (r.value > l.value) drawRoundRect(pill, Offset(l.value, 0f), Size(r.value - l.value, size.height), CornerRadius(size.height / 2))
         },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         items.forEach { (v, label) -> key(v) {
-            val fg by animateColorAsState(if (v == selected) Color.White else Nn.Mu, tween(160), label = "chipfg")
+            val fg = pos[v]?.let { (x, w) -> androidx.compose.ui.graphics.lerp(idleFg, activeFg, cover(x, w, v)) } ?: if (v == selected) activeFg else idleFg
             Text(
-                label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = fg,
+                label, fontSize = fontSize, fontWeight = FontWeight.SemiBold, color = fg,
                 modifier = Modifier.onGloballyPositioned { pos[v] = it.positionInParent().x to it.size.width.toFloat() }
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .clickable(remember { MutableInteractionSource() }, null) { onSel(v) }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    .clickable(remember { MutableInteractionSource() }, null) { onSel(v) }.padding(horizontal = padH, vertical = padV),
             )
         } }
     }

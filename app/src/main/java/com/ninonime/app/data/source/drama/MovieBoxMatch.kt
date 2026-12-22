@@ -24,6 +24,8 @@ internal object MovieBoxMatch {
     private val MARKS = Regex("""\p{Mn}+""")
     private val PUNCT = Regex("""[^\p{L}\p{N}]+""")
     private val YEAR_TAIL = Regex("""\s(?:19|20)\d{2}$""")
+    /** Akhiran penanda jenis dari API pencarian LK21 (`"Blind (2022) - Series"`), bukan bagian judul. */
+    private val SERIES_TAIL = Regex("""\s+series$""")
     private val SPACES = Regex("""\s+""")
     private val ARTICLES = setOf("the", "a", "an")
 
@@ -35,11 +37,14 @@ internal object MovieBoxMatch {
         "tagalog", "tamil", "telugu", "turkish", "italian", "bengali", "kurdish", "ukrainian", "polish",
     )
 
-    /** Bentuk baku judul: tanpa diakritik, tanda baca, tag `[Indonesian]`/`(2024)`, dan tahun di ujung. */
+    /**
+     * Bentuk baku judul: tanpa diakritik, tanda baca, tag `[Indonesian]`/`(2024)`, tahun di ujung, dan akhiran
+     * `- Series` (label jenis dari API pencarian LK21).
+     */
     fun norm(raw: String): String {
         val flat = Normalizer.normalize(raw, Normalizer.Form.NFD).lowercase(Locale.ROOT)
             .replace(MARKS, "").replace(APOSTROPHE, "").replace(BRACKETS, " ").replace(PUNCT, " ").trim()
-        return YEAR_TAIL.replace(flat, "").replace(SPACES, " ").trim()
+        return SERIES_TAIL.replace(YEAR_TAIL.replace(flat, "").replace(SPACES, " ").trim(), "").trim()
     }
 
     /** Kata bermakna (tanpa artikel) dari [raw]; himpunan kosong bila judul kosong. */

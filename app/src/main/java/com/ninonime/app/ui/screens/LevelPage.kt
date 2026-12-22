@@ -10,6 +10,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,7 +121,7 @@ internal fun LvTabs(items: List<String>, sel: Int, subs: List<String> = emptyLis
         Row(Modifier.fillMaxWidth()) {
             items.forEachIndexed { i, label ->
                 val on = sel == i
-                val fg by animateColorAsState(if (on) Color.White else Nn.Mu, tween(160), label = "lvtabfg")
+                val fg = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, (minOf(r.value, i + 1f) - maxOf(l.value, i.toFloat())).coerceIn(0f, 1f))
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(
                         remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
@@ -163,7 +168,7 @@ private fun Summary() {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RankPill(lv.rank, lv.color, Modifier.height(26.dp))
+                RankPill(lv.rank, lv.color, animate = true, lv = lv.lv, height = 40.dp)
                 Text("%,d EXP".format(ID, p?.exp ?: 0), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 Text(
                     when {
@@ -235,14 +240,37 @@ private fun Summary() {
         Way("flame", Orange, "7 hari beruntun", "+50 EXP", "Bonus tiap akhir minggu (Day 7, 14, 21, …)",
             (if (claimed) inWeek else inWeek - 1) / 7f, "${if (claimed) inWeek else inWeek - 1}/7 hari minggu ini")
         WayDiv()
-        Way("tv", Nn.Red, "Menonton anime", "+5 EXP", "Per 1 menit video benar-benar diputar",
-            (t?.watch ?: 0) / (t?.watchCap ?: 60).toFloat(), "${t?.watch ?: 0}/${t?.watchCap ?: 60} menit hari ini")
+        Way("tv", Nn.Red, "Menonton video", "+5 EXP", "Tiap 1 menit menonton · maks 90 menit/hari",
+            (t?.watch ?: 0) / (t?.watchCap ?: 90).toFloat(), "${t?.watch ?: 0}/${t?.watchCap ?: 90} menit hari ini")
         WayDiv()
-        Way("check", Ok, "Selesai 1 episode", "+10 EXP", "Sekali per episode · +5 koin",
-            (t?.episode ?: 0) / (t?.episodeCap ?: 20).toFloat(), "${t?.episode ?: 0}/${t?.episodeCap ?: 20} hari ini")
+        Way("check", Ok, "Selesai menonton", "+10–50 EXP", "Sekali per episode/film · bonus +5 sampai +25 koin sesuai durasi.",
+            (t?.episode ?: 0) / (t?.episodeCap ?: 200).toFloat(), "${t?.episode ?: 0}/${t?.episodeCap ?: 200} EXP · ${t?.coin ?: 0}/${t?.coinCap ?: 100} koin hari ini")
         WayDiv()
         Way("heart", Color(0xFFFF6B9A), "Like episode", "+3 EXP", "Sekali per episode",
             (t?.like ?: 0) / (t?.likeCap ?: 30).toFloat(), "${t?.like ?: 0}/${t?.likeCap ?: 30} hari ini")
+        WayDiv()
+        Text(
+            "BACAAN · NINOKUU",
+            style = MaterialTheme.typography.labelSmall,
+            color = Nn.Mu,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp),
+        )
+        val readNow = t?.read ?: 0; val readCap = t?.readCap ?: 100
+        Way("book", Color(0xFF6FC3F2), "Baca chapter sampai habis", "+5 EXP", "Sekali per chapter",
+            readNow / readCap.toFloat(), "$readNow/$readCap hari ini", done = readNow >= readCap)
+        WayDiv()
+        val likeComicNow = t?.likeComic ?: 0; val likeComicCap = t?.likeComicCap ?: 20
+        Way("heart", Color(0xFFFF6B9A), "Like seri komik", "+5 EXP", "Sekali per komik",
+            likeComicNow / likeComicCap.toFloat(), "$likeComicNow/$likeComicCap hari ini", done = likeComicNow >= likeComicCap)
+        WayDiv()
+        val likeChNow = t?.likeChapter ?: 0; val likeChCap = t?.likeChapterCap ?: 30
+        Way("heart", Color(0xFFFF8A65), "Like chapter", "+3 EXP", "Sekali per chapter",
+            likeChNow / likeChCap.toFloat(), "$likeChNow/$likeChCap hari ini", done = likeChNow >= likeChCap)
+        WayDiv()
+        val libNow = t?.library ?: 0; val libCap = t?.libraryCap ?: 20
+        Way("tag", Nn.Gold, "Simpan komik ke koleksi", "+3 EXP", "Sekali per komik",
+            libNow / libCap.toFloat(), "$libNow/$libCap hari ini", done = libNow >= libCap)
     }
     Text(
         "EXP & level satu akun dengan Ninokuu: membaca manga di Ninokuu juga menambah EXP di sini. Progres harian dihitung sejak 00.00 WIB; " +
@@ -349,31 +377,72 @@ private fun HistRow(e: Exp.Entry, time: String) {
 }
 
 // ------------------------------------------------------------------------------------------------ Tangga rank
+private fun fmt(n: Long) = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(n)
+
 @Composable
 private fun Ladder() {
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-        Level.ladder.forEachIndexed { i, st ->
-            val cur = lv.lv in st.from..st.to
-            if (i > 0) WayDiv()
-            FxWhenVisible { Row(
-                Modifier.fillMaxWidth().background(if (cur) st.color.copy(alpha = .12f) else Color.Transparent).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val fid = "rank:${i + 1}"
-                Box(Modifier.padding(frameMargin(fid, i, 44.dp)).size(52.dp).frameRing(fid, st.color, i).padding(4.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
-                        Text((p?.name?.takeIf { it.isNotBlank() } ?: Account.displayName).take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxWidth().height(44.dp)) }
+    val steps = Level.ladder
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ikon grafik batang kecil (NnIcons tidak punya "chart"; ui/theme tidak diubah)
+                Row(Modifier.size(18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                    for (h in listOf(8, 13, 18)) Box(Modifier.width(4.dp).height(h.dp).clip(RoundedCornerShape(1.dp)).background(Nn.Gold))
+                }
+                Text("Tangga level", style = MaterialTheme.typography.titleSmall)
+            }
+            Text("Total EXP yang dibutuhkan tiap level. Makin tinggi level, makin besar EXP yang diperlukan.", style = MaterialTheme.typography.bodySmall)
+        }
+        val state = rememberLazyListState()
+        LaunchedEffect(lv.lv) { state.scrollToItem((lv.lv - 2).coerceAtLeast(0)) }
+        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+            items(99, key = { it }) { idx ->
+                val n = idx + 1
+                val st = steps.last { n >= it.from }
+                val cur = n == lv.lv; val past = n < lv.lv
+                Column(
+                    Modifier.width(112.dp).clip(RoundedCornerShape(14.dp)).background(if (cur) st.color.copy(alpha = .14f) else Nn.S1)
+                        .border(if (cur) 2.dp else 1.dp, if (cur) st.color else Nn.Line, RoundedCornerShape(14.dp)).padding(12.dp).alpha(if (past) .55f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text("Lv. $n", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = if (cur) st.color else Nn.Tx)
+                    Text(st.name.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = st.color, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(st.color.copy(alpha = .16f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                    Text("${fmt(Level.total(n))} EXP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+                    Text(if (n < 99) "+${fmt(Level.need(n))} ke Lv. ${n + 1}" else "500.000+", fontSize = 11.sp, color = Nn.Mu, maxLines = 1)
+                }
+            }
+        }
+        SectionLabel("TANGGA RANK")
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
+            steps.forEachIndexed { i, st ->
+                val cur = lv.lv in st.from..st.to
+                val passed = lv.lv > st.to
+                if (i > 0) WayDiv()
+                FxWhenVisible { Row(
+                    Modifier.fillMaxWidth().background(if (cur) st.color.copy(alpha = .12f) else Color.Transparent).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val fid = "rank:${i + 1}"
+                    Box(Modifier.padding(frameMargin(fid, i, 44.dp)).size(52.dp).frameRing(fid, st.color, i).padding(4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
+                            Text((p?.name?.takeIf { it.isNotBlank() } ?: Account.displayName).take(1).uppercase().ifEmpty { "?" }, color = Nn.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                            p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxWidth().height(44.dp)) }
+                        }
                     }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RankPlate(st.name, i, Modifier.height(30.dp))
-                    Text("Level ${st.from}–${st.to}", style = MaterialTheme.typography.bodySmall)
-                }
-                if (cur) Text("Kamu", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = st.color)
-            } }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RankPlate(st.name, i, animate = cur, height = 44.dp)
+                        Text("Lv ${st.from}–${st.to} · mulai ${fmt(Level.total(st.from))} EXP", style = MaterialTheme.typography.bodySmall)
+                    }
+                    when {
+                        cur -> Text("Sekarang", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = st.color)
+                        passed -> Text("Terlewati", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Ok)
+                        else -> Text("${fmt((Level.total(st.from) - (p?.exp ?: 0)).coerceAtLeast(0))} EXP lagi", fontSize = 11.sp, color = Nn.Mu)
+                    }
+                } }
+            }
         }
     }
 }

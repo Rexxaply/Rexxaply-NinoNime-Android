@@ -1,6 +1,7 @@
 package com.ninonime.app.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.BuildConfig
@@ -31,6 +32,9 @@ data class ChatMsg(
     val sticker: String? = null, val tags: List<AnimeTag> = emptyList(), val photo: Photo? = null,
     val replyTo: Long? = null, val replyName: String? = null, val replyBody: String? = null, val replySticker: String? = null,
     val replyPhoto: String? = null,
+    val sChat: Int = -1, val sLabel: Int = -1, val frame: String = "rank",   // gaya chat pilihan pengirim (-1 = ikut rank)
+    /** id bingkai avatar kosmetik v2 yang dipasang pengirim (supabase/nn-chat-cosmetic-frame.sql); null = tidak ada → bingkai lama */
+    val cf: String? = null,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
 }
@@ -50,6 +54,11 @@ object Chat {
     var online by mutableIntStateOf(0)
         private set
     @Volatile private var presenceLive = false
+
+    /** Pengguna lain yang sedang mengetik di Chat Publik (dari presence realtime). */
+    var typers by mutableStateOf<List<PresenceBook.Typer>>(emptyList())
+        private set
+    fun updateTypers(l: List<PresenceBook.Typer>) { if (typers != l) typers = l }
 
     /** Angka dari Realtime Presence ([ChatPresence]); null = presence tidak tersambung → kembali memakai angka RPC (ping tiap menit). */
     fun setOnlineLive(n: Int?) { if (n == null) { presenceLive = false } else { presenceLive = true; if (online != n) online = n } }
@@ -75,6 +84,8 @@ object Chat {
         replyTo = o.lng("reply_to"), replyName = o.str("reply_name"), replyBody = o.str("reply_body"),
         replySticker = o.str("reply_sticker")?.takeIf { it.isNotBlank() },
         photo = photoOf(o), replyPhoto = o.str("reply_image")?.takeIf { it.isNotBlank() },
+        sChat = o.int("s_chat") ?: -1, sLabel = o.int("s_label") ?: -1, frame = o.str("frame")?.takeIf { it.isNotBlank() } ?: "rank",
+        cf = o.str("cf")?.takeIf { it.isNotBlank() },
     )
 
     private fun photoOf(o: JsonObject): Photo? =

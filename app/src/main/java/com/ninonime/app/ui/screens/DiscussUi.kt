@@ -261,7 +261,7 @@ fun DiscussListScreen(onBack: () -> Unit) {
                     state = state, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(list, key = { it.c.id }) { d -> DiscussCard(d, bodyLines = 4) { openD(d) } }
+                    items(list.size, key = { i -> "${list[i].c.id}_$i" }) { idx -> val d = list[idx]; DiscussCard(d, bodyLines = 4) { openD(d) } }
                     if (paging) item(key = "paging") {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -361,7 +361,8 @@ fun ThreadScreen(id: Long, onBack: () -> Unit) {
                     when {
                         r == null -> item(key = "rl") { Text("Memuat balasan…", style = MaterialTheme.typography.bodySmall) }
                         r.isEmpty() -> item(key = "re") { Text("Belum ada balasan. Jadilah yang pertama.", style = MaterialTheme.typography.bodySmall) }
-                        else -> items(r, key = { it.id }) { c ->
+                        else -> items(r.size, key = { i -> "${r[i].id}_$i" }) { idx ->
+                            val c = r[idx]
                             ReplyRow(
                                 c, replyingHere = target?.id == c.id,
                                 onReply = { target = c; focusTick++ }, onDelete = { delete(c) }, onPhoto = { viewing = c.photo?.url },

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -68,7 +69,7 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
                 liked = on; count = (count + if (on) 1 else -1).coerceAtLeast(0); busy = true
                 scope.launch {
                     runCatching { Exp.like(a, ep, on) }
-                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) com.ninonime.app.ui.common.NnToast.show("Like episode · +${it.gained} EXP") }
+                        .onSuccess { liked = it.liked; count = it.count; if (it.gained > 0) scope.launch { runCatching { com.ninonime.app.data.Account.refreshProfile() } } }      // pil "+EXP" muncul dari ExpGainHost
                         .onFailure { liked = !on; count = (count + if (on) -1 else 1).coerceAtLeast(0); com.ninonime.app.ui.common.NnToast.show(it.message ?: "Like gagal.") }
                     busy = false
                 }
@@ -76,8 +77,9 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Icon(NnIcons.get("heart", if (liked) 2.8f else 2f), if (liked) "Batal like" else "Like episode", tint = tint,
-            modifier = Modifier.size(17.dp).graphicsLayer { scaleX = pop; scaleY = pop })
+        com.ninonime.app.ui.common.ReactIcon(
+            com.ninonime.app.ui.common.ReactKind.HEART, liked, NnIcons.get("heart", if (liked) 2.8f else 2f), if (liked) "Batal like" else "Like episode", Nn.Red, Nn.Tx, 17.dp,
+        )
         Text(if (count > 0) "$count" else "Like", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
     }
 }
@@ -85,16 +87,7 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
 /** Tab di halaman pemutar: Episode / Komentar. */
 @Composable
 internal fun PlayerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(3.dp)) {
-        listOf("Episode (${PlayerHost.total})", "Komentar").forEachIndexed { i, t ->
-            val on = tab == i
-            val bg by animateColorAsState(if (on) Nn.Red else Color.Transparent, label = "ptab")
-            Text(
-                t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Nn.Mu, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(bg).clickable { onTab(i) }.padding(vertical = 8.dp),
-            )
-        }
-    }
+    Box(modifier) { com.ninonime.app.ui.screens.LvTabs(listOf("Episode (${PlayerHost.total})", "Komentar"), tab, onSel = onTab) }
 }
 
 /** Komentar di pemutar: ruang yang SAMA dengan Info anime, tetapi dikunci hanya ke episode yang sedang diputar (tanpa pindah ke anime / episode lain). */

@@ -61,8 +61,7 @@ class MovieBoxMatchTest {
         assertEquals("clean", MovieBoxMatch.pick(items, "KPop Demon Hunters", "", 2025, true)?.detailPath)
     }
 
-    @Test fun pick_menolakKandidatBedaTahunJauh() {
-        // "Resident Evil" (2026) tidak boleh diputar dengan berkas "Resident Evil" (2002) walau judulnya persis sama
+    @Test fun pick_menolakKandidatBedaTahunJauh() {        // "Resident Evil" (2026) tidak boleh diputar dengan berkas "Resident Evil" (2002) walau judulnya persis sama
         val items = listOf(MbCandidate("Resident Evil", "old", 2002, true, true))
         assertNull(MovieBoxMatch.pick(items, "Resident Evil", "", 2026, true))
         assertEquals(0, MovieBoxMatch.score(items[0], "Resident Evil", "", 2026, true))
@@ -99,5 +98,28 @@ class MovieBoxMatchTest {
 
     @Test fun episodeOf_tanpaSeasonPakaiSatuSatunya() {
         assertEquals(1 to 3, MovieBoxMatch.episodeOf(listOf(MbSeason(1, 8)), 0, 3, false))
+    }
+
+    // ---------------------------------------------------------------------------------- judul "Blind" (Drakor 2022)
+
+    @Test fun norm_membuangAkhiranSeriesDariApiPencarian() {
+        assertEquals("blind", MovieBoxMatch.norm("Blind (2022) - Series"))
+        assertEquals("blind", MovieBoxMatch.norm("Blind (2022)"))
+        assertEquals("blind war", MovieBoxMatch.norm("Blind War (2022)"))
+    }
+
+    @Test fun pick_menemukanBlindSeriesDariTumpukanJudulMirip() {
+        // Bentuk nyata hasil pencarian KissKH/LK21: banyak judul mirip, yang benar harus dipilih, bukan "Blind War".
+        val items = listOf(
+            MbCandidate("Blind War", "war", 2022, true, true),
+            MbCandidate("Love Is Blind: UK (2024) - Series", "love-uk", 2024, false, true),
+            MbCandidate("Blind (2022) - Series", "blind-2022", 2022, false, true),
+            MbCandidate("Blind Trust", "trust", 2021, true, true),
+        )
+        assertEquals("blind-2022", MovieBoxMatch.pick(items, "Blind", "", 2022, false)?.detailPath)
+        // yang dicari film pun tetap "Blind", bukan "Blind War"/"Blind Trust" (judul harus sama, bukan sekadar memuat kata)
+        assertEquals("blind-2022", MovieBoxMatch.pick(items, "Blind", "", 2022, true)?.detailPath)
+        assertEquals(0, MovieBoxMatch.score(items[0], "Blind", "", 2022, false))
+        assertNull(MovieBoxMatch.pick(listOf(MbCandidate("Blind War", "war", 2022, true, true)), "Blind", "", 2022, false))
     }
 }

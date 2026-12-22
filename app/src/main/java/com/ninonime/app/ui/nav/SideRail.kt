@@ -91,10 +91,10 @@ private val RAIL_W = 68.dp
 fun SideRail(
     current: Tab?, onSelect: (Tab) -> Unit, left: Boolean, modifier: Modifier = Modifier,
     collapsed: Boolean = false, onExpand: () -> Unit = {}, backdrop: GraphicsLayer? = null, origin: Offset = Offset.Zero,
-    hide: Float = 0f,
+    hide: Float = 0f, tabs: List<Tab> = Tab.WATCH,
 ) {
+    val readMode = tabs === Tab.READ
     val p by animateFloatAsState(if (collapsed) 1f else 0f, tween(500, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)), label = "railMin")
-    val tabs = Tab.entries
     val full = TAB_H * tabs.size + 12.dp
     Box(
         modifier
@@ -162,13 +162,13 @@ fun SideRail(
                         ) {
                             val c = if (on) Nn.RedT else Color(0xFFC2C9D6)
                             Icon(
-                                NnIcons.get(t.icon), contentDescription = null, tint = c,
+                                NnIcons.get(if (readMode && t == Tab.Akun) "dots" else t.icon), contentDescription = null, tint = c,
                                 modifier = Modifier.size(22.dp).graphicsLayer {
                                     if (on) { translationY = 8.dp.toPx() * p; val k = 1f + 0.08f * p; scaleX = k; scaleY = k }
                                 },
                             )
                             Text(
-                                t.label, color = c, fontFamily = Jakarta, fontSize = 10.5.sp,
+                                if (readMode && t == Tab.Akun) "Lainnya" else t.label, color = c, fontFamily = Jakarta, fontSize = 10.5.sp,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
                                 modifier = Modifier.padding(top = 3.dp).graphicsLayer { if (on) alpha = (1f - p * 4f).coerceAtLeast(0f) },
                             )

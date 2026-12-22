@@ -1,0 +1,21 @@
+package com.ninonime.desktop.nav
+
+import com.ninonime.app.data.Anime
+
+sealed interface Route {
+    data object Home : Route
+    data object Schedule : Route
+    data object Search : Route
+    data object Favorites : Route
+    data object Account : Route
+    data class Detail(val anime: Anime) : Route
+}
+
+/** Menu utama; urutan dan namanya sama dengan aplikasi HP. */
+enum class Tab(val route: Route, val icon: String, val label: String) {
+    HOME(Route.Home, "home", "Beranda"),
+    SCHEDULE(Route.Schedule, "cal", "Jadwal"),
+    SEARCH(Route.Search, "search", "Cari"),
+    FAVORITES(Route.Favorites, "heart", "Favorit"),
+    ACCOUNT(Route.Account, "user", "Akun"),
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rank NinoNime v3 (fx_rank_dragon_emperor_flame_up.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="223dp" android:height="60dp"
+    android:viewportWidth="223" android:viewportHeight="60">
+    <path
+        android:pathData="M44.0,17.0 Q56.0,6.8 70.0,5.2 Q66.0,12.5 76.0,13.5 Q92.0,6.2 106.0,4.8 Q100.0,12.6 147.0,13.5 Q163.0,6.2 179.0,5.2 Q175.0,13.2 191.0,18.5 L185.0,21.0 H44.0 Z" android:fillAlpha="0.92">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="44" android:startY="21" android:endX="44" android:endY="4.8">
+                <item android:offset="0" android:color="#FFE0242B"/>
+                <item android:offset="0.48" android:color="#FFA855F7"/>
+                <item android:offset="1" android:color="#FFFDE047"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

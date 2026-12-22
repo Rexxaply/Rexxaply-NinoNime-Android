@@ -1,0 +1,59 @@
+package com.ninonime.desktop.layar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.Density
+import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.layout.Metrics
+import com.ninonime.desktop.theme.NinoTheme
+import com.ninonime.desktop.theme.Nn
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
+import java.io.File
+import java.util.Base64
+
+/** Menggambar satu layar ke berkas PNG di build/layar, dan cuplikan kecilnya ke log CI. */
+class Screen(val name: String, private val w: Int, private val h: Int, private val density: Float = 1f, content: @Composable () -> Unit) : AutoCloseable {
+    private var time = 0L
+    private val scene = ImageComposeScene((w * density).toInt(), (h * density).toInt(), Density(density)) {
+        NinoTheme {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Nn.Bg)) {
+                CompositionLocalProvider(LocalMetrics provides Metrics.of(maxWidth.value, maxHeight.value)) { content() }
+            }
+        }
+    }
+
+    /** Memutar [frames] bingkai (60 per detik) sambil memberi waktu gambar dimuat. */
+    fun run(frames: Int = 90): Screen { repeat(frames) { scene.render(time).close(); time += 16_666_667; Thread.sleep(8) }; return this }
+    fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(60) }
+    fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(60) }
+
+    fun shoot(tag: String = ""): Screen {
+        val img = scene.render(time)
+        val id = if (tag.isEmpty()) name else "$name-$tag"
+        System.getProperty("ninonime.layar")?.let { File(it).apply { mkdirs() }.resolve("$id.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes) }
+        if (System.getenv("CI") != null) log(id, img)
+        img.close(); return this
+    }
+
+    private fun log(id: String, img: Image) {
+        val tw = minOf(1000, img.width); val th = img.height * tw / img.width
+        val jpg = Surface.makeRasterN32Premul(tw, th).use { s ->
+            s.canvas.drawImageRect(img, Rect.makeWH(img.width.toFloat(), img.height.toFloat()), Rect.makeWH(tw.toFloat(), th.toFloat()), SamplingMode.LINEAR, null, true)
+            s.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 55)!!.bytes
+        }
+        Base64.getEncoder().encodeToString(jpg).chunked(4000).forEach { println("LAYAR|$id|$it") }
+    }
+
+    override fun close() = scene.close()
+}

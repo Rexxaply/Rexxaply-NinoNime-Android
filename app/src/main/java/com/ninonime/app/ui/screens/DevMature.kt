@@ -18,7 +18,7 @@ import com.ninonime.app.ui.common.NnField
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-/** Panel developer › Akses Toggle 18+: aktifkan / cabut izin toggle 18+ sebuah akun lewat ID Account miliknya. */
+/** Panel developer › Akses Toggle 18+: aktifkan / cabut izin toggle 18+ sebuah akun lewat UID miliknya. */
 @Composable
 internal fun DevMature() {
     val scope = rememberCoroutineScope()
@@ -27,7 +27,7 @@ internal fun DevMature() {
     var result by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     fun run(on: Boolean) {
-        if (code.isBlank()) { result = "Isi ID Account dulu"; failed = true; return }
+        if (code.isBlank()) { result = "Isi UID dulu"; failed = true; return }
         if (busy) return
         scope.launch {
             busy = true
@@ -38,7 +38,7 @@ internal fun DevMature() {
     }
     DevHead("Akses Toggle 18+")
     DevCard {
-        NnField("ID Account", code, { code = it.trim().uppercase().take(20) }, placeholder = "TU-XXXXXXXX")
+        NnField("UID", code, { code = it.trim().uppercase().take(20) }, placeholder = "TU-XXXXXXXX")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DevBtn("Aktifkan", Nn.Gold) { run(true) }
             DevBtn("Nonaktifkan / Cabut", Nn.RedT) { run(false) }

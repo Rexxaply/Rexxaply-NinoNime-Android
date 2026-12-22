@@ -1,0 +1,3 @@
+NinoNime PC menyertakan mpv (https://mpv.io) sebagai program terpisah di folder "mpv".
+mpv dilisensikan GPLv2 atau lebih baru. Kode sumber: https://github.com/mpv-player/mpv
+Berkas biner berasal dari https://github.com/shinchiro/mpv-winbuild-cmake tanpa perubahan.

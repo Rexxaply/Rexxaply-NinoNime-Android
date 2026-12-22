@@ -23,8 +23,12 @@ import com.ninonime.app.data.source.fixUrl
 import com.ninonime.app.data.source.genreToSlug
 import com.ninonime.app.data.source.imgAttr
 import com.ninonime.app.data.source.stableId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -114,6 +118,17 @@ object BlurayUfrSource : VideoSource {
     private fun isSeriesHref(href: String, el: Element): Boolean =
         href.contains("/tv/", true) || href.contains("/eps/", true) || el.selectFirst(".gmr-numbeps") != null
 
+    /**
+     * Genre/tag dari kartu daftar bila ada: tautan kategori (`.gmr-movie-on`, `rel=tag`) dan kelas WordPress `category-*` / `genre-*`.
+     * Kosong bila tema tidak menyertakannya; dipakai menyaring anime dari rak Top Jepang/Korea ([DramaScore.hasAnimeGenre]).
+     */
+    private fun genresOf(el: Element): List<String> {
+        val links = el.select(".gmr-movie-on a, a[rel*=tag], a[href*='/genre/']").map { it.text().trim() }
+        val classes = el.classNames().filter { it.startsWith("category-") || it.startsWith("genre-") }
+            .map { it.substringAfter('-').replace('-', ' ') }.filter { it != "uncategorized" }
+        return (links + classes).filter { it.isNotBlank() }.distinct()
+    }
+
     private fun card(el: Element): Anime? {
         val link = el.selectFirst("h2.entry-title a, .content-thumbnail a, a[href]") ?: return null
         val href = fixUrl(base, link.attr("href")).ifBlank { return null }
@@ -130,9 +145,10 @@ object BlurayUfrSource : VideoSource {
         val score = el.selectFirst(".gmr-rating-item")?.text()?.trim()?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in 0.1..10.0 }
         val year = Regex("""\((\d{4})\)""").find(rawTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val series = isSeriesHref(href, el)
+        val genres = genresOf(el)
 
         return Anime(
-            id = idOf(path), title = title, cover = poster, score = score,
+            id = idOf(path), title = title, cover = poster, score = score, genres = genres,
             eps = if (series) null else 1, status = if (series) "Currently Airing" else "Finished Airing",
             airing = series, type = if (series) "Series" else "Movie", year = year,
             category = ContentCategory.DRAMA, sourceId = sourceId, sourceKey = path,
@@ -178,6 +194,39 @@ object BlurayUfrSource : VideoSource {
         return if (p <= 1) "$base/?s=$enc" else "$base/page/$p/?s=$enc"
     }
 
+    /** Judul animasi menurut arsip `/genre/animation` BlurayUFR (id kartu + judul ternormalisasi), untuk menyaring rak Top Jepang/Korea. */
+    private class AnimeSet(val ids: Set<Int>, val titles: Set<String>) {
+        fun has(a: Anime): Boolean = a.id in ids || MovieBoxMatch.norm(a.title).let { it.isNotEmpty() && it in titles }
+    }
+
+    private const val ANIME_PAGES = 3
+    private const val ANIME_WAIT_MS = 2_500L
+    private const val ANIME_TTL_MS = 30 * 60_000L
+    private val animeCache = GenreLogic.TtlLru<String, AnimeSet>(1, ANIME_TTL_MS)
+    private val animeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var animeJob: Deferred<AnimeSet>? = null
+
+    private suspend fun loadAnimeSet(): AnimeSet = coroutineScope {
+        val items = (1..ANIME_PAGES).map { p ->
+            async { runCatching { parseCatalog(doc(listUrl("/genre/animation", p))) }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
+        AnimeSet(items.map { it.id }.toSet(), items.mapNotNull { MovieBoxMatch.norm(it.title).takeIf { n -> n.isNotEmpty() } }.toSet())
+    }
+
+    /**
+     * Himpunan animasi dari cache 30 menit. Bila belum ada, satu pemuatan di latar belakang dipakai bersama (berjalan terus
+     * walau penunggu menyerah) dan pemanggil menunggu paling lama [ANIME_WAIT_MS]; null = belum siap, jangan menyaring.
+     */
+    private suspend fun animeSet(): AnimeSet? {
+        animeCache.get("animation")?.let { return it }
+        val job = synchronized(animeScope) {
+            animeJob?.takeIf { it.isActive } ?: animeScope.async {
+                loadAnimeSet().also { if (it.ids.isNotEmpty()) animeCache.put("animation", it) }
+            }.also { animeJob = it }
+        }
+        return withTimeoutOrNull(ANIME_WAIT_MS) { job.await() }?.takeIf { it.ids.isNotEmpty() }
+    }
+
     /**
      * Satu rak Hub Drama versi BlurayUFR. Filter jenis disamakan dengan aturan [DramaParse.section]: rak film hanya film,
      * rak series hanya series, Top Jepang/Korea hanya series dengan label negaranya. Galat jaringan dilempar ke pemanggil.
@@ -191,10 +240,18 @@ object BlurayUfrSource : VideoSource {
             DramaShelf.LATEST_SERIES -> "/tv" to null
             DramaShelf.LATEST_MOVIES -> "/" to null
         }
-        val doc = doc(listUrl(path, page))
+        val top = shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA
+        // himpunan judul animasi dimuat PARALEL dengan halaman daftar (maks. ANIME_WAIT_MS); bila belum siap, rak tampil tanpa saringan itu
+        val (doc, anime) = coroutineScope {
+            val a = if (top) async { animeSet() } else null
+            val d = doc(listUrl(path, page))
+            d to a?.await()
+        }
         var items = parseCatalog(doc)
         items = when (shelf) {
-            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items.filter { it.type != "Movie" }
+            DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> items
+                .filter { it.type != "Movie" && !DramaScore.hasAnimeGenre(it.genres) && anime?.has(it) != true }
+                .map { a -> a.copy(score = DramaScore.trusted(a.score, null)) }
                 .map { a -> country?.let { c -> a.copy(genres = (a.genres + c).distinct()) } ?: a }
             DramaShelf.BOX_MOVIES, DramaShelf.LATEST_MOVIES -> items.filter { it.type == "Movie" }
             DramaShelf.LATEST_SERIES -> items.filter { it.type != "Movie" }

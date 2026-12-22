@@ -185,6 +185,7 @@ object AnimeApi {
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("jikan_cache", Context.MODE_PRIVATE)
         ScheduleCache.init(ctx)
+        AnimeExtras.init(ctx)
         // buang cache lama (>2 hari)
         val p = sp ?: return
         val old = p.all.keys.filter { k -> (p.getString(k, null)?.substringBefore('|')?.toLongOrNull() ?: 0L) < System.currentTimeMillis() - 2 * 86_400_000L }
@@ -193,7 +194,7 @@ object AnimeApi {
 
     /** Ukuran cache data anime & jadwal di HP (karakter ≈ byte), dan pembersihnya. Gambar sampul dikelola terpisah. */
     fun cacheSize(): Long = (sp?.all?.values?.sumOf { (it as? String)?.length ?: 0 } ?: 0).toLong() + ScheduleCache.size()
-    fun clearCache() { mem.clear(); sp?.edit()?.clear()?.apply(); ScheduleCache.clear() }
+    fun clearCache() { mem.clear(); sp?.edit()?.clear()?.apply(); ScheduleCache.clear(); AnimeExtras.clear() }
 
     private fun cached(k: String, ttlMin: Int): Pair<JsonObject?, JsonObject?> {   // (segar, basi)
         val now = System.currentTimeMillis()
@@ -205,29 +206,59 @@ object AnimeApi {
         return (if (now - at < ttlMin * 60_000L) v else null) to v
     }
 
-    /** [force] = abaikan cache segar & jangan diam-diam memakai cache lama saat gagal (untuk Refresh: galat harus kelihatan). */
-    private suspend fun jget(path: String, ttlMin: Int = 30, force: Boolean = false): JsonObject {
+    /** Klien khusus tab Detail (karakter/staff/tema/relasi/gambar): murni untuk Jikan, TANPA header situs streaming, batas waktu lebih longgar. */
+    private val httpDetail = http.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+
+    /**
+     * [force] = abaikan cache segar & jangan diam-diam memakai cache lama saat gagal (untuk Refresh: galat harus kelihatan).
+     * [detail] = jalur tab Detail: pesan galat spesifik ("HTTP 429 (Rate limit)", "Network: …", "Parse error: …"), klien longgar, hormati Retry-After.
+     */
+    private suspend fun jget(path: String, ttlMin: Int = 30, force: Boolean = false, detail: Boolean = false): JsonObject {
         val k = "jk:$path"
         val (fresh, stale) = cached(k, ttlMin)
         if (fresh != null && !force) return fresh
+        val client = if (detail) httpDetail else http
+        val tries = if (detail) 5 else 4
         return gate.withLock {
-            for (i in 0 until 4) {
+            var lastCode = 0
+            for (i in 0 until tries) {
                 val wait = lastAt + 380 - System.currentTimeMillis(); if (wait > 0) delay(wait)
                 lastAt = System.currentTimeMillis()
+                var retryAfter = 0L
                 val res = try {
-                    withContext(Dispatchers.IO) { http.newCall(Request.Builder().url(JIKAN + path).build()).execute().use { it.code to it.body?.string().orEmpty() } }
-                } catch (e: IOException) { if (stale != null && !force) return@withLock stale; throw ApiError("Tidak ada koneksi internet.") }
+                    withContext(Dispatchers.IO) {
+                        val req = Request.Builder().url(JIKAN + path).header("Accept", "application/json").build()
+                        client.newCall(req).execute().use { r ->
+                            retryAfter = (r.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 6L) * 1000
+                            r.code to r.body?.string().orEmpty()
+                        }
+                    }
+                } catch (e: IOException) {
+                    if (stale != null && !force) return@withLock stale
+                    throw ApiError(if (detail) "Network: ${e.javaClass.simpleName}${e.message?.let { ": $it" }.orEmpty()}" else "Tidak ada koneksi internet.")
+                }
                 val (code, body) = res
-                if (code == 429 || code >= 500) { delay(900L * (i + 1)); continue }
-                if (code !in 200..299) throw ApiError(if (code == 404) "Anime tidak ditemukan." else "Gagal memuat data anime (HTTP $code).")
-                val v = Supa.json.parseToJsonElement(body) as JsonObject
+                lastCode = code
+                if (code == 429 || code >= 500) { delay(maxOf(900L * (i + 1), retryAfter)); continue }
+                if (code !in 200..299) throw ApiError(
+                    if (detail) "HTTP $code" + if (code == 404) " (Tidak ditemukan)" else ""
+                    else if (code == 404) "Anime tidak ditemukan." else "Gagal memuat data anime (HTTP $code).", code,
+                )
+                val v = if (detail) try { Supa.json.parseToJsonElement(body) as? JsonObject ?: throw ApiError("Parse error: respons bukan objek JSON") }
+                    catch (e: ApiError) { throw e } catch (e: Exception) { throw ApiError("Parse error: ${e.message?.take(120) ?: e.javaClass.simpleName}") }
+                else Supa.json.parseToJsonElement(body) as JsonObject
                 val now = System.currentTimeMillis(); mem[k] = now to v
                 if (body.length < 180_000) sp?.edit()?.putString(k, "$now|$body")?.apply()
                 return@withLock v
             }
-            stale?.takeIf { !force } ?: throw ApiError("Server data anime sedang sibuk. Coba lagi sebentar.")
+            stale?.takeIf { !force } ?: throw ApiError(
+                if (detail) "HTTP $lastCode " + (if (lastCode == 429) "(Rate limit)" else "(Server Jikan bermasalah)") else "Server data anime sedang sibuk. Coba lagi sebentar.", lastCode,
+            )
         }
     }
+
+    /** Akses mentah ke Jikan lewat antrean & cache yang sama (dipakai tab Detail). Galat berisi sebab spesifik. [force] = lewati cache. */
+    suspend fun raw(path: String, ttlMin: Int, force: Boolean = false): JsonObject = jget(path, ttlMin, force, detail = true)
 
     // ---------- pemetaan JSON Jikan → Anime (sama dengan mapA di web) ----------
     private fun JsonObject.o(k: String): JsonObject? = this[k] as? JsonObject

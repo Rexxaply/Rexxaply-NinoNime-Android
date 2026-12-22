@@ -1,36 +1,95 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
-// Aplikasi desktop NinoNime (Windows) — Compose Multiplatform Desktop, JVM 17.
-// Fase 1: hanya UI dengan data mock (lihat data/MockRepository.kt). Tidak memakai kode modul :app.
+// NinoNime untuk Windows: Kotlin + Compose Desktop. Logika sumber, akun, dan riwayat diambil langsung dari :app (lihat bersama.txt).
 plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.compose")
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin { jvmToolchain(17) }
 
+val pcVersion = providers.gradleProperty("pcVersion").getOrElse("2.1.0")
+val appRoot = rootProject.file("app/src/main/java/com/ninonime/app")
+val shared = file("bersama.txt").readLines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.toSet()
+
+// Alamat server dan kunci publik dibaca dari app/build.gradle.kts supaya hanya ditulis di satu tempat.
+val buildConfig by tasks.registering {
+    val src = rootProject.file("app/build.gradle.kts")
+    val out = layout.buildDirectory.dir("generated/buildconfig")
+    inputs.file(src); inputs.property("v", pcVersion); outputs.dir(out)
+    doLast {
+        val text = src.readText()
+        fun field(name: String) = Regex("""buildConfigField\("String", "$name", "\\"(.*?)\\""\)""").find(text)?.groupValues?.get(1) ?: error("$name tidak ditemukan di app/build.gradle.kts")
+        val strings = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY", "FALLBACK_URL", "FALLBACK_KEY", "SITE_URL").associateWith { field(it) } +
+            mapOf("VERSION_NAME" to pcVersion, "GOOGLE_WEB_CLIENT_ID" to "", "AUTH_SCHEME" to "ninonime-pc", "AUTH_REDIRECT" to "ninonime-pc://auth-callback")
+        out.get().file("com/ninonime/app/BuildConfig.kt").asFile.apply { parentFile.mkdirs() }.writeText(buildString {
+            appendLine("package com.ninonime.app\n\nobject BuildConfig {")
+            appendLine("    const val DEV = false\n    const val DEMO_DATA = false")
+            strings.forEach { (k, v) -> appendLine("    const val $k = \"$v\"") }
+            appendLine("}")
+        })
+    }
+}
+
+sourceSets.main {
+    kotlin {
+        srcDir("src/android-pc/kotlin")
+        srcDir(buildConfig)
+        srcDir(rootProject.file("app/src/main/java"))
+        // dari :app hanya berkas yang terdaftar di bersama.txt
+        exclude { e -> !e.isDirectory && e.file.startsWith(appRoot.parentFile) && e.file.relativeTo(appRoot).invariantSeparatorsPath !in shared }
+    }
+}
+
+tasks.processResources {
+    from(rootProject.file("pc/cast/tampilan/huruf")) { into("font") }
+    from(rootProject.file("app/src/main/res/drawable/logo.png"))
+    from(rootProject.file("pc/ikon.ico"))
+}
+
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.dnsoverhttps)
+    implementation(libs.jsoup)
+    implementation(libs.kotlinx.serialization.json)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
+    // yang di Android sudah bawaan sistem
+    implementation("org.json:json:20240303")
+    // warna bilah judul Windows dan penguncian sesi login ke akun Windows
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
+    testImplementation(kotlin("test-junit"))
+}
+
+tasks.test {
+    useJUnit()
+    testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    systemProperty("java.awt.headless", "true")
+    systemProperty("ninonime.layar", layout.buildDirectory.dir("layar").get().asFile.path)
 }
 
 compose.desktop {
     application {
         mainClass = "com.ninonime.desktop.MainKt"
+        jvmArgs("-Xmx768m", "-Dfile.encoding=UTF-8")
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
+            modules("java.naming", "java.logging", "java.management", "jdk.crypto.ec", "jdk.unsupported")
             packageName = "NinoNime"
-            packageVersion = "1.4.0"
+            packageVersion = pcVersion
             description = "NinoNime untuk Windows"
             vendor = "NinoNime"
             windows {
                 shortcut = true
                 menuGroup = "NinoNime"
+                iconFile.set(rootProject.file("pc/ikon.ico"))
                 // JANGAN diganti: UUID tetap supaya installer baru menimpa versi lama, bukan terpasang ganda.
                 upgradeUuid = "6e5fa97a-7947-4df9-9335-8241920edbc8"
                 dirChooser = true
+                perUserInstall = true
             }
         }
     }

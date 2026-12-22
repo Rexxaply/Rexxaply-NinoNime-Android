@@ -4,7 +4,7 @@
 
 export const MAX_CONTENT = 1900;
 export const MAX_NAME = 80;
-const ZWSP = "​";
+const ZWSP = "\u200B";
 
 export interface MirrorMsg {
   name?: string | null;
@@ -25,7 +25,7 @@ export interface DiscordPayload {
 }
 
 // eslint-disable-next-line no-control-regex
-const CTRL = /[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g;
+const CTRL = /[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** Netralkan markdown & mention: backslash-escape karakter markdown, sisipkan ZWSP setelah '@' dan '#'. */
 export function escapeText(s: string): string {
@@ -48,8 +48,12 @@ export function formatUsername(name: string | null | undefined, isBot: boolean):
   return prefix + clip(n, MAX_NAME - prefix.length);
 }
 
-/** URL avatar dari path bucket publik; null bila path mencurigakan. */
+/** Avatar GIF di R2 (Worker stiker): alamat penuh, hanya bentuk resmi ini yang diterima. */
+const R2_AVATAR = /^https:\/\/stiker\.ninokuu\.site\/a\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif$/;
+
+/** URL avatar dari path bucket publik (atau alamat GIF R2 resmi); null bila path mencurigakan. */
 export function avatarUrl(supabaseUrl: string, path: string | null | undefined): string | null {
+  if (path && R2_AVATAR.test(path)) return path;
   if (!path || path.length > 200 || path.includes("..") || !/^[A-Za-z0-9_\-./]+$/.test(path)) return null;
   const base = supabaseUrl.replace(/\/+$/, "");
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) return null;

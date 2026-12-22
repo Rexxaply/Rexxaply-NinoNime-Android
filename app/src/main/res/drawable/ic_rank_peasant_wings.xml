@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emblem rank NinoNime v2 (Fantasy Winged Crest). Dikonversi dari ic_rank_peasant_wings.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path
+        android:pathData="M15.5 22.5 C10 20 6 16.5 4.2 13.5 C6.5 19 9.2 22.8 14 25.5 C9.5 24.5 6.8 22 5.4 19.8 C7.4 25 11.2 29.2 16.8 31.2 L19 26.5 Z" android:strokeColor="#FF374151" android:strokeWidth="0.7" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="12" android:endX="44" android:endY="34">
+                <item android:offset="0" android:color="#FFE5E7EB"/>
+                <item android:offset="0.5" android:color="#FF9CA3AF"/>
+                <item android:offset="1" android:color="#FF6B7280"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M32.5 22.5 C38 20 42 16.5 43.8 13.5 C41.5 19 38.8 22.8 34 25.5 C38.5 24.5 41.2 22 42.6 19.8 C40.6 25 36.8 29.2 31.2 31.2 L29 26.5 Z" android:strokeColor="#FF374151" android:strokeWidth="0.7" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="12" android:endX="44" android:endY="34">
+                <item android:offset="0" android:color="#FFE5E7EB"/>
+                <item android:offset="0.5" android:color="#FF9CA3AF"/>
+                <item android:offset="1" android:color="#FF6B7280"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

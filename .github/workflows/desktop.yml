@@ -1,5 +1,5 @@
-# Membangun aplikasi desktop NinoNime untuk Windows (Compose Desktop). Hanya cabang `desktop`.
-# Hasil (tab Actions → run → Artifacts): installer .exe, installer .msi, dan zip portabel (langsung jalan tanpa pasang).
+# Menguji dan membangun aplikasi NinoNime PC penuh (Kotlin + Compose Desktop). Hanya cabang `desktop`; tidak membuat rilis.
+# Hasil (tab Actions → run → Artifacts): gambar tiap layar, installer .exe, dan zip portabel (langsung jalan tanpa pasang).
 name: Build Desktop
 on:
   push:
@@ -11,8 +11,32 @@ concurrency:
   group: desktop-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
+  uji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Pustaka gambar untuk merender layar
+        run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1
+      - name: Uji dan gambar tiap layar
+        run: ./gradlew :desktop:test --no-daemon
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: layar
+          path: desktop/build/layar/*.png
+          if-no-files-found: ignore
+
   build:
+    needs: uji
     runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -24,7 +48,16 @@ jobs:
 
       - name: Bangun installer + folder portabel
         shell: bash
-        run: ./gradlew :desktop:packageExe :desktop:packageMsi :desktop:createDistributable --no-daemon --stacktrace
+        run: ./gradlew :desktop:packageExe :desktop:createDistributable "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
+
+      - name: Coba buka aplikasinya
+        shell: pwsh
+        run: |
+          $p = Start-Process "desktop/build/compose/binaries/main/app/NinoNime/NinoNime.exe" -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "Aplikasi tertutup sendiri (kode $($p.ExitCode))" }
+          "Aplikasi berjalan, judul jendela: $((Get-Process NinoNime | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle)"
+          Get-Process NinoNime | Stop-Process -Force
 
       - name: Zip portabel
         shell: pwsh
@@ -33,9 +66,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: NinoNime-installer-windows
-          path: |
-            desktop/build/compose/binaries/main/exe/*.exe
-            desktop/build/compose/binaries/main/msi/*.msi
+          path: desktop/build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

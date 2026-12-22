@@ -33,16 +33,17 @@ import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.theme.Nn
 
 /**
- * Kostumisasi tampilan chat: bubble, nameplate, dan label rank dipilih terpisah. Tersedia: tema rank yang sudah terlewat, dan tema bingkai toko
+ * Kostumisasi tampilan chat: bubble dan label rank dipilih terpisah. Tersedia: tema rank yang sudah terlewat, dan tema bingkai toko
  * yang sudah dimiliki (membeli bingkai membuka temanya). "Otomatis" mengikuti rank saat ini.
  */
 @Composable
 internal fun StylePage() {
+    androidx.compose.runtime.LaunchedEffect(Unit) { Style.sync() }
     val pr = Account.profile
     val lv = Level.of(pr?.exp ?: 0, pr?.role.orEmpty())
     val tier = Frames.tierOf(lv.lv)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Pilihanmu tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka seiring naik rank; tema spesial terbuka dengan memiliki bingkainya di toko.", style = MaterialTheme.typography.bodySmall)
+        Text("Pilihanmu tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka seiring naik rank; tema spesial terbuka dengan memiliki bingkainya di toko. Label rank otomatis memakai bingkai bawaan rank-mu.", style = MaterialTheme.typography.bodySmall)
         Section("Bubble chat", "chat", tier, lv.rank, allowNone = false) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Column(Modifier.chatFrame(Style.chatOr(tier)).padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -51,23 +52,13 @@ internal fun StylePage() {
                 }
             }
         }
-        Section("Nameplate nama", "name", tier, lv.rank, allowNone = false) {
-            Box(Modifier.padding(start = 20.dp, top = 14.dp, bottom = 14.dp)) {
-                val idx = Style.nameOr(tier)
-                val has = Sov.supported && Sov.nameplateRes(idx) != 0
-                Text("Kamu", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.nameplate(idx).padding(horizontal = if (has) 10.dp else 0.dp, vertical = if (has) 3.dp else 0.dp))
-            }
-        }
-        Section("Label rank", "label", tier, lv.rank, allowNone = false) {
-            Box(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp)) { RankPlate(lv.rank, Style.labelOr(tier), Modifier.height(26.dp)) }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Section(title: String, kind: String, tier: Int, rank: String, allowNone: Boolean, preview: @Composable () -> Unit) {
-    val cur = when (kind) { "chat" -> Style.chat; "name" -> Style.name; else -> Style.label }
+    val cur = if (kind == "chat") Style.chat else Style.label
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(bottom = 14.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
         preview()
@@ -75,7 +66,6 @@ private fun Section(title: String, kind: String, tier: Int, rank: String, allowN
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), maxItemsInEachRow = 2, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Otomatis", cur < 0, Nn.Gold, Modifier.weight(1f)) { Style.set(kind, -1) }
             for (i in 0 until Sov.COUNT) {
-                if (kind == "name" && Sov.nameplateRes(i) == 0) continue
                 val open = if (i < 8) i <= tier else Wallet.owned.contains(Sov.shopId(i))
                 val name = if (i < 8) Level.ladder[i].name else Wallet.shop.firstOrNull { it.id == Sov.shopId(i) }?.name ?: Sov.shopId(i)
                 Chip(name, cur == i, Sov.theme[i].c2, Modifier.weight(1f), locked = !open) { if (open) Style.set(kind, i) }

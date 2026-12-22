@@ -84,10 +84,10 @@ internal fun ProfilSection() {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("user", "Nama tampilan", Account.nnName ?: "Belum diatur · tampil: ${Account.displayName}", "Ubah") { askDisplay = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("copy", "ID Account", topId ?: "Memuat…", "Salin") {
+        ProfRow("copy", "UID", topId ?: "Memuat…", "Salin") {
             topId?.let { id ->
                 (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("ID top up", id))
-                toast("ID Account disalin")
+                toast("UID disalin")
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
@@ -95,10 +95,10 @@ internal fun ProfilSection() {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("star", "Bingkai avatar", "Custom avatar · " + frameLabel(), "Atur") { AkunStore.page = "frame" }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        ProfRow("star", "Tampilan chat", "Custom chat · bubble · nameplate · label rank", "Atur") { AkunStore.page = "style" }
+        ProfRow("star", "Tampilan chat", "Custom chat · bubble · label rank", "Atur") { AkunStore.page = "style" }
     }
     Text(
-        "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat (bubble, nameplate, label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
+        "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat (bubble dan label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
     )
     if (askName) UsernameDialog(onDone = { askName = false })

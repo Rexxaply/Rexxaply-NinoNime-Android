@@ -69,6 +69,8 @@ import com.ninonime.app.data.Comment
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Notif
+import com.ninonime.app.data.NotifLogic
+import com.ninonime.app.data.NotifTap
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.SavedState
 import com.ninonime.app.data.Social
@@ -112,25 +114,26 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScop
 
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillBtn(
-            icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f),
+            icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f), fx = com.ninonime.app.ui.common.ReactKind.HEART,
         ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
         extra?.invoke(this)   // tombol tambahan sebaris (Drama: Unduh Batch)
         // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
         if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
-            icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f),
+            icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f), fx = com.ninonime.app.ui.common.ReactKind.BELL,
         ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu akan diberi tahu saat episode baru tayang" else "Notifikasi dimatikan" } }
     }
 }
 
 @Composable
-private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PillBtn(icon: String, label: String, on: Boolean, modifier: Modifier = Modifier, fx: com.ninonime.app.ui.common.ReactKind? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier.clip(shape).background(if (on) Nn.Red.copy(alpha = 0.16f) else Nn.S1)
             .border(1.dp, if (on) Nn.RedT.copy(alpha = 0.5f) else Nn.Line, shape).clickable(onClick = onClick).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(NnIcons.get(icon, 2f), null, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp))
+        if (fx != null) com.ninonime.app.ui.common.ReactIcon(fx, on, NnIcons.get(icon, 2f), null, Nn.RedT, Nn.Tx, 17.dp)
+        else Icon(NnIcons.get(icon, 2f), null, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 1)
     }
@@ -239,7 +242,8 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         val rooms = remember(totalEps, startRoom, roomCodes) { roomCodes?.let { c -> (listOf(0) + c).distinct() } ?: (0..maxOf(totalEps, startRoom)).toList() }
         // lockRoom: ruang dikunci ke satu episode (pemutar) → deretan "Anime / Eps N" disembunyikan
         if (!lockRoom) LazyRow(state = rememberLazyListState((rooms.indexOf(room) - 1).coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(rooms, key = { it }) { r ->
+            items(rooms.size, key = { i -> "${rooms[i]}_$i" }) { idx ->
+                val r = rooms[idx]
                 val on = r == room
                 val shape = RoundedCornerShape(12.dp)
                 val c = counts[r] ?: 0
@@ -336,9 +340,7 @@ internal fun Avatar(name: String, url: String = "", sz: Int = 34) {
 internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(c.name, fontSize = fs.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (c.verified) Box(Modifier.size((fs - 1).dp).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("check", 3.2f), "Terverifikasi", tint = Color.White, modifier = Modifier.size((fs - 5).dp))
-        }
+        if (c.verified) VerifiedBadge((fs + 1).dp)
     }
 }
 
@@ -346,10 +348,10 @@ internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifie
 @Composable
 private fun CommentItem(c: Comment, small: Boolean, replyingHere: Boolean, onReply: () -> Unit, onDelete: () -> Unit, onPhoto: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(c.name, c.avatar, if (small) 28 else 36)
+        Box(Modifier.openAuthor("comment", c.id)) { Avatar(c.name, c.avatar, if (small) 28 else 36) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false))
+                NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false).openAuthor("comment", c.id))
                 Text(ago(c.at), fontSize = 12.sp, color = Nn.Mu)
             }
             // @nama hanya saat membalas sebuah balasan (membalas komentar utama tidak perlu, seperti Instagram)
@@ -402,6 +404,8 @@ fun NotifBell(modifier: Modifier = Modifier) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(30_000) } }
     }
+    // ketukan pop-up notifikasi Ninokuu → buka kotak lonceng (aman: tidak membuka halaman anime)
+    LaunchedEffect(com.ninonime.app.data.PushOpen.notifs.value) { if (com.ninonime.app.data.PushOpen.notifs.value) { com.ninonime.app.data.PushOpen.notifs.value = false; open = true } }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
         Icon(NnIcons.get("bell", 2f), "Notifikasi", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -446,26 +450,39 @@ private fun NotifSheet(onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp),
                 )
                 else -> LazyColumn(Modifier.height((l.size.coerceAtMost(5) * 74).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(l, key = { it.id }) { n ->
+                    items(l.size, key = { i -> "${l[i].id}_$i" }) { idx ->
+                        val n = l[idx]
                         val shape = RoundedCornerShape(16.dp)
                         Row(
                             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
-                                .clickable(enabled = n.animeId != null || n.kind == "chat") {
-                                    when {
+                                .clickable {
+                                    // semua notifikasi yang diketuk ditandai terbaca (di server & di daftar); lalu aksi sesuai jenisnya
+                                    if (!n.read) { scope.launch { runCatching { Social.markAllRead() } }; list = list?.map { if (it.id == n.id) it.copy(read = true) else it } }
+                                    when (NotifLogic.tap(n)) {
                                         // sebutan/balasan di chat publik → buka chat tepat di pesan itu
-                                        n.kind == "chat" -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
-                                        n.animeId != null -> { onClose(); open(Anime(id = n.animeId, title = n.title, cover = n.cover), "rel") }
+                                        NotifTap.CHAT -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
+                                        NotifTap.ANIME -> { onClose(); open(Anime(id = n.animeId ?: 0, title = n.title, cover = n.cover), "rel") }
+                                        // konten Ninokuu (manga/chapter) tidak ada di NinoNime: jangan buka Info anime, cukup beri tahu
+                                        NotifTap.NINOKUU -> com.ninonime.app.ui.common.NnToast.show(NotifLogic.ninokuuHint(n, com.ninonime.app.data.komik.KomikConfig.open))
+                                        NotifTap.NONE -> Unit
                                     }
                                 }.padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (n.kind == "chat" || n.kind == "topup") Box(
+                            if (n.kind == "chat" || n.kind == "topup" || (n.fromNinokuu && n.cover.isEmpty())) Box(
                                 Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.Gold.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
+                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else if (n.fromNinokuu) "book" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
                             else CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(n.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (n.fromNinokuu) Text(
+                                        "Ninokuu", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1, softWrap = false,
+                                        modifier = Modifier.clip(CircleShape).background(Nn.Gold.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                    Text(n.title, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = if (n.read) FontWeight.Medium else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (!n.read) Box(Modifier.size(7.dp).clip(CircleShape).background(Nn.Red))
+                                }
                                 Text(n.body, fontSize = 12.sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(ago(n.at), fontSize = 11.sp, color = Nn.Mu.copy(alpha = 0.8f))
                             }

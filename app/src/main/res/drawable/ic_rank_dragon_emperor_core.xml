@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emblem rank NinoNime v2 (Fantasy Winged Crest). Dikonversi dari ic_rank_dragon_emperor_core.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path
+        android:pathData="M24 13.5 L31.2 23.8 L24 35.8 L16.8 23.8 L24 13.5 Z" android:strokeColor="#FFFEF08A" android:strokeWidth="1.1">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="24" android:startY="13" android:endX="24" android:endY="36">
+                <item android:offset="0" android:color="#FFF9A8D4"/>
+                <item android:offset="0.5" android:color="#FFA855F7"/>
+                <item android:offset="1" android:color="#FFE0242B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M24 17.8 L27.6 23.8 L24 30.2 L20.4 23.8 L24 17.8 Z" android:fillColor="#FFFFFBEB" android:fillAlpha="0.92"/>
+    <path
+        android:pathData="M24 3.2 L25.6 5.8 L24 8.2 L22.4 5.8 Z" android:fillColor="#FFFEF08A"/>
+</vector>

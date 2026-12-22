@@ -87,6 +87,7 @@ import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.komik.track
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -318,9 +319,14 @@ fun JadwalScreen() {
         }
     }
     val dayBar: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (d in ORDER) DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f), compact) { goDay(d) }
-            if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f), compact) { goDay(DITUNDA) }
+        val track = com.ninonime.app.ui.komik.rememberMorphTrack()
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            // kapsul merah meregang dari hari lama ke hari baru dengan pegas (sama dengan tab lain)
+            com.ninonime.app.ui.komik.MorphPill(track, if (sel == DITUNDA) ORDER.size else ORDER.indexOf(sel).coerceAtLeast(0), Nn.Red, 14.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ORDER.forEachIndexed { i, d -> DayChip(SHORT[d], dates[d]?.dayOfMonth ?: 0, on = d == sel, isToday = d == today, Modifier.weight(1f).track(track, i), compact, cover = track.cover(i)) { goDay(d) } }
+                if (hasDelayed) DayChip("Tunda", null, on = sel == DITUNDA, isToday = false, Modifier.weight(1f).track(track, ORDER.size), compact, cover = track.cover(ORDER.size)) { goDay(DITUNDA) }
+            }
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -469,29 +475,30 @@ fun JadwalScreen() {
 }
 
 @Composable
-private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
+private fun DayChip(label: String, date: Int?, on: Boolean, isToday: Boolean, modifier: Modifier, compact: Boolean = false, cover: Float = if (on) 1f else 0f, onClick: () -> Unit) {
+    val mu = androidx.compose.ui.graphics.lerp(Nn.Mu, Color.White, cover); val tx = androidx.compose.ui.graphics.lerp(Nn.Tx, Color.White, cover)
     val shape = RoundedCornerShape(14.dp)
-    val fg = if (on) Color.White else Nn.Tx
+    val fg = tx
     if (compact) {
         // layar lebar: satu baris "Sen 30" (+ titik emas kecil bila hari ini), tinggi ±34dp
         Row(
-            modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(vertical = 7.dp),
+            modifier.clip(shape).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick).padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = mu, maxLines = 1)
             if (date != null) Text(date.toString(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
             else Icon(NnIcons.get("pause", 2f), null, tint = fg, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-            if (isToday) Box(Modifier.padding(start = 4.dp).size(5.dp).clip(CircleShape).background(if (on) Color.White else Nn.Gold))
+            if (isToday) Box(Modifier.padding(start = 4.dp).size(5.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(Nn.Gold, Color.White, cover)))
         }
         return
     }
     Column(
-        modifier.clip(shape).background(if (on) Nn.Red else Color.Transparent).clickable(onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
+        modifier.clip(shape).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick).padding(top = 8.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu, maxLines = 1)
-        if (date != null) Text(date.toString(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = if (on) Color.White else Nn.Tx, maxLines = 1)
-        else Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) { Icon(NnIcons.get("pause", 2f), null, tint = if (on) Color.White else Nn.Tx, modifier = Modifier.size(17.dp)) }
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = mu, maxLines = 1)
+        if (date != null) Text(date.toString(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = tx, maxLines = 1)
+        else Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) { Icon(NnIcons.get("pause", 2f), null, tint = tx, modifier = Modifier.size(17.dp)) }
         // titik kecil di bawah tanggal = hari ini
         Box(Modifier.size(5.dp).clip(CircleShape).background(if (isToday) (if (on) Color.White else Nn.Gold) else Color.Transparent))
     }

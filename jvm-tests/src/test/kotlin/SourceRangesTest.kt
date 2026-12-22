@@ -8,9 +8,13 @@ class SourceRangesTest {
     private fun hit(id: Int) = SourceRanges.of(id)
 
     @Test fun malAndDemoHaveNoRange() {
-        assertNull(hit(1)); assertNull(hit(52991)); assertNull(hit(599_999_999))
+        assertNull(hit(1)); assertNull(hit(52991)); assertNull(hit(199_999_999))
     }
     @Test fun eachSourceRange() {
+        assertEquals(SourceRanges.Hit("kisskh", ContentCategory.DRAMA), hit(200_000_000))
+        assertEquals(SourceRanges.Hit("kisskh", ContentCategory.DRAMA), hit(399_999_999))
+        assertEquals(SourceRanges.Hit("vip", ContentCategory.DRAMA), hit(400_000_000))
+        assertEquals(SourceRanges.Hit("vip", ContentCategory.DRAMA), hit(599_999_999))
         assertEquals(SourceRanges.Hit("blurayufr", ContentCategory.DRAMA), hit(600_000_000))
         assertEquals(SourceRanges.Hit("blurayufr", ContentCategory.DRAMA), hit(799_999_999))
         assertEquals(SourceRanges.Hit("drama", ContentCategory.DRAMA), hit(800_000_000))
@@ -29,7 +33,7 @@ class SourceRangesTest {
     }
     @Test fun stableIdFormulaStaysInsideItsRange() {
         // stableId = offset + (crc % 200 juta): nilai terendah & tertinggi tetap di rentang sumbernya
-        for (off in listOf(SourceRanges.BLURAYUFR, SourceRanges.DRAMA, SourceRanges.KURONIME, SourceRanges.ANICHIN, SourceRanges.NEKOPOI, SourceRanges.ANIMASU, SourceRanges.SAMEHADAKU)) {
+        for (off in listOf(SourceRanges.KISSKH, SourceRanges.VIP, SourceRanges.BLURAYUFR, SourceRanges.DRAMA, SourceRanges.KURONIME, SourceRanges.ANICHIN, SourceRanges.NEKOPOI, SourceRanges.ANIMASU, SourceRanges.SAMEHADAKU)) {
             val lo = hit(off); val hi = hit(off + SourceRanges.SPAN - 1)
             assertEquals(lo, hi)
         }
@@ -49,7 +53,7 @@ class SourceRangesTest {
         assertEquals(false, SourceRanges.consistent(52991, ContentCategory.ANIME, "jikan"))              // id MAL tidak punya rentang
     }
     @Test fun startOfMatchesRanges() {
-        for (src in listOf("blurayufr", "drama", "kuronime", "anichin", "animasu", "samehadaku")) {
+        for (src in listOf("kisskh", "vip", "blurayufr", "drama", "kuronime", "anichin", "animasu", "samehadaku")) {
             val start = SourceRanges.startOf(src)!!
             assertEquals(src, SourceRanges.of(start)!!.sourceId)
         }

@@ -1,10 +1,7 @@
-Baru: sumber NinoNime HD untuk Drama & Film, dengan pilihan resolusi hingga 1080p dan subtitle
-Baru: server utama Drama & Film tampil lebih dulu, sementara NinoNime HD dimuat di latar belakang
-Baru: durasi maksimal Clip naik menjadi 90 detik, dengan pilihan cepat 90 dtk
-Baru: pilihan NinoNime VIP HD dan NinoNime VIP x265 untuk Anime
-Baru: pilihan NinoNime Lokalan sebagai cadangan untuk Anime
-Perbaikan: pemutaran Drama & Film lebih stabil melalui pemilihan host tercepat dan server cadangan
-Perbaikan: kegagalan memuat subtitle tidak lagi menghentikan video yang sedang diputar
-Perbaikan: pilihan pemutar Anime & Donghua lebih ringkas, dengan nama NinoNime 1 dan NinoNime 2
-Perbaikan: pilihan NinoNime VIP kini muncul juga pada judul yang ditulis singkat
-Perbaikan: judul yang sama tidak lagi tampil dua kali di hasil pencarian Anime
+Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
+Baru: Atur ukuran, warna, latar, dan posisi subtitle
+Baru: Mode hemat data saat memakai data seluler
+Baru: Tombol Lapor rusak untuk video yang bermasalah
+Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak parallax, di tablet berjajar seperti etalase
+Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
+Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser

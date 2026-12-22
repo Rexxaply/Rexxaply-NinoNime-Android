@@ -111,6 +111,7 @@ private val noRipple = MutableInteractionSource()
  */
 @Composable
 fun PlayerOverlay() {
+    CastRestore()
     val mode = PlayerHost.mode
     if (mode == PlayerHost.Mode.HIDDEN) return
     val a = PlayerHost.anime ?: return
@@ -133,6 +134,8 @@ fun PlayerOverlay() {
     var speedSheet by remember { mutableStateOf(false) }
     var ccSheet by remember { mutableStateOf(false) }
     var audioSheet by remember { mutableStateOf(false) }
+    var settingsSheet by remember { mutableStateOf(false) }
+    var reportFirst by remember { mutableStateOf(false) }      // dibuka dari layar galat: langsung ke halaman Lapor rusak
     // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
     LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
     LaunchedEffect(PlayerHost.audioOptions.size > 1) { if (PlayerHost.audioOptions.size <= 1) audioSheet = false }
@@ -214,15 +217,16 @@ fun PlayerOverlay() {
             Modifier.offset(x + ox, y + oy).size(w, h).shadow(14.dp * p * (1f - fs), vShape).clip(vShape).background(Color.Black),
         ) {
             VideoSurface()
+            if (PlayerHost.casting) CastBackdrop(a, mini)
             val err = PlayerHost.error
             when {
                 pip -> Unit
                 mini -> Box(Modifier.fillMaxSize().clickable(noRipple, null) { PlayerHost.expand() }.then(dragMod))
                 else -> {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
-                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true }, onAudio = { audioSheet = true })
+                        PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true }, onAudio = { audioSheet = true }, onSettings = { settingsSheet = true })
                     }
-                    if (err != null && p < 0.05f) PlayerError(err) { serverSheet = true }
+                    if (err != null && p < 0.05f) PlayerError(err, onReport = { settingsSheet = true; reportFirst = true }) { serverSheet = true }
                 }
             }
             // spinner selama memuat daftar server, dan selama halaman embed drama disiapkan (teks status menyertainya)
@@ -271,9 +275,11 @@ fun PlayerOverlay() {
         PlayerHost.webCustom?.let { v -> AndroidView(factory = { v }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
         }
     }
+    if (CastHost.sheet) CastSheet { CastHost.sheet = false }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
+    if (settingsSheet) PlayerSettingsSheet(reportFirst) { settingsSheet = false; reportFirst = false }
     // video berganti / trek hilang selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
     if (ccSheet && PlayerHost.subtitleTracks.isNotEmpty()) SubtitleSheet { ccSheet = false }
     // pilihan audio hilang (server/episode berganti) selagi sheet terbuka: tutup, jangan tampilkan daftar kosong
@@ -296,20 +302,13 @@ private fun VideoSurface() {
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
-                keepScreenOn = true
-                // subtitle tanam: putih tebal + garis tepi hitam tanpa latar (terbaca di adegan terang maupun gelap); ukuran font bawaan berkas
-                // (ASS/SSA bisa sangat besar) diabaikan supaya ukurannya seragam
-                subtitleView?.apply {
-                    setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)))
-                    setApplyEmbeddedFontSizes(false)
-                    setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.1f)
-                    setBottomPaddingFraction(0.06f)
-                }
             }
         },
         update = { v ->
             PlayerHost.current; v.player = PlayerHost.player()
+            v.keepScreenOn = !PlayerHost.sleepHold && !PlayerHost.casting      // setelah timer tidur berbunyi, layar boleh mati sendiri
+            val style = PlayerHost.subStyle
+            v.subtitleView?.let { if (it.tag != style) { it.applyStyle(style); it.tag = style } }
             // kendali bawah (seekbar + tombol) menutupi tepi bawah video saat tampil: subtitle diangkat setinggi bilah itu, lalu turun lagi saat kendali hilang
             val lift = if (PlayerHost.controlsShown && PlayerHost.mode == PlayerHost.Mode.FULL && !PlayerHost.inPip) (68 * v.resources.displayMetrics.density).toInt() else 0
             v.subtitleView?.let { if (it.paddingBottom != lift) it.setPadding(0, 0, 0, lift) }
@@ -317,6 +316,20 @@ private fun VideoSurface() {
         onRelease = { v -> v.player = null },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+/**
+ * Subtitle tanam: tebal + garis tepi hitam (terbaca di adegan terang maupun gelap), ukuran/warna/latar/posisi sesuai pilihan
+ * pengguna. Ukuran font bawaan berkas (ASS/SSA bisa sangat besar) diabaikan supaya ukurannya seragam.
+ */
+@OptIn(UnstableApi::class)
+private fun SubtitleView.applyStyle(s: SubStyle) {
+    setStyle(CaptionStyleCompat(s.textArgb, s.backgroundArgb, android.graphics.Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)))
+    setApplyEmbeddedStyles(!s.overridesEmbedded)
+    setApplyEmbeddedFontSizes(false)
+    setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * s.scale)
+    setBottomPaddingFraction(s.bottomFraction)
 }
 
 /** Bilah di bawah mini-player: judul, putar/jeda, tutup. Ketuk judul = buka lagi halaman pemutar. */
@@ -364,9 +377,8 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
                     else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { s ->
-                        // resolusi mengikuti varian yang SEDANG dimuat (ganti 1080p/480p di lembar Resolusi ikut berubah)
-                        val q = (PlayerHost.variant?.quality?.takeIf { it.isNotBlank() } ?: s.quality).ifBlank { "Auto" }
-                        " · ${serverDisplayName(s.serverName)} · $q"
+                        // resolusi mengikuti varian yang SEDANG dimuat atau resolusi asli yang terdeteksi ExoPlayer
+                        " · ${serverDisplayName(s.serverName)} · ${PlayerHost.qualityText()}"
                     } ?: ""),
                     fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(top = 2.dp),
                 )
@@ -386,6 +398,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1f)) { serverSheet = true }
             Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
         }
+        if (!PlayerHost.isLocal) CastCard(Modifier.padding(top = 10.dp))
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
                 .clickable { PlayerHost.setAuto(!PlayerHost.autoNext) }.padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -431,7 +444,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                     GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(shown, key = { it }) { n -> EpCell(a, n, Modifier) }
+                    items(shown.size, key = { i -> "${shown[i]}_$i" }) { idx -> val n = shown[idx]; EpCell(a, n, Modifier) }
                 }
             }
         }
@@ -534,8 +547,7 @@ private fun FullscreenEffect(act: Activity?) {
         if (act == null) return@DisposableEffect onDispose { }
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         fun restore() {
-            act.requestedOrientation = if (act.resources.configuration.smallestScreenWidthDp >= 600) ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-            else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            com.ninonime.app.ui.common.OrientationPolicy.apply(act, readMode = false)
             ctl.show(WindowInsetsCompat.Type.systemBars())
         }
         if (fs) {

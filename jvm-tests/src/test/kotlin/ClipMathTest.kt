@@ -14,6 +14,12 @@ class ClipMathTest {
         assertEquals(Kind.DASH, ClipMath.kindOf("https://a.b/x/manifest.mpd", false))
         assertEquals(Kind.OTHER, ClipMath.kindOf("https://a.b/x/ep1.mp4?t=1", false))
         assertEquals(Kind.OTHER, ClipMath.kindOf("https://cdn.x/v/z1/abc/config-3.json?t=tok", false))
+        // KissKH memberi MP4 R2 bertanda tangan; HANYA tanda `.m3u8` yang boleh membuatnya dianggap HLS (bug DK: dulu selalu true)
+        assertEquals(
+            Kind.OTHER,
+            ClipMath.kindOf("https://1aa.eu.r2.cloudflarestorage.com/hls03/6061/Blind.2021.Ep16.mp4?X-Amz-Expires=604800", false),
+        )
+        assertEquals(Kind.HLS, ClipMath.kindOf("https://1aa.eu.r2.cloudflarestorage.com/hls03/6061/master.m3u8", true))
     }
 
     @Test fun localUrls() {

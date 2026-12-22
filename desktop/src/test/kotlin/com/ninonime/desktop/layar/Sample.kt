@@ -1,0 +1,52 @@
+package com.ninonime.desktop.layar
+
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.WatchEntry
+import com.ninonime.desktop.images.ImageFetch
+import com.ninonime.desktop.ui.home.HomeData
+import com.ninonime.desktop.ui.home.Shelf
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.GradientStyle
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Point
+import org.jetbrains.skia.Shader
+import org.jetbrains.skia.Surface
+
+/** Data dan sampul karangan untuk melihat tampilan tanpa internet dan tanpa akun. */
+object Sample {
+    private val titles = listOf(
+        "Penjaga Menara Senja", "Akademi Langit Ketujuh dan Murid yang Tidak Pernah Pulang", "Kota Hujan", "Rubah Kecil di Stasiun Terakhir", "Pedang Tanpa Nama",
+        "Laut di Atas Awan", "Resep Rahasia Kedai Malam", "Tujuh Hari Bersama Naga", "Garis Finis", "Surat untuk Musim Dingin",
+    )
+    private const val STORY = "Setiap senja, lonceng menara tua berbunyi sendiri. Raka, penjaga termuda, menemukan bahwa bunyi itu memanggil orang-orang yang pernah dilupakan kota. " +
+        "Untuk menghentikannya, ia harus memilih siapa yang boleh diingat kembali, sebelum lonceng ketujuh berbunyi dan seluruh kota ikut hilang."
+
+    fun anime(i: Int, from: Int = 0) = Anime(
+        from + i + 1, titles[(i * 7 + from) % titles.size], cover = "https://contoh/${from + i}.png", score = 7.2 + i % 5 * .4, eps = 12, type = if (i % 6 == 5) "Movie" else "TV",
+        status = "Finished Airing", year = 2026, genres = listOf("Fantasi", "Misteri"), synopsis = STORY, sourceId = "contoh",
+    )
+    private fun list(from: Int, n: Int = 18) = List(n) { anime(it, from) }
+
+    val home = HomeData(list(0, 6), list(100, 10), list(200), Shelf.entries.associateWith { list(300 + it.ordinal * 100) })
+    val history = List(5) { WatchEntry(it + 1, titles[it], "https://contoh/$it.png", ContentCategory.ANIME, "contoh", it + 3, 400_000L + it * 150_000, 1_400_000, 0) }
+    val episodes = List(12) { EpInfo(it + 1, if (it % 3 == 0) "Lonceng yang Berbunyi Sendiri" else "", "", false) }
+    val drama = anime(3, 700).copy(category = ContentCategory.DRAMA, type = "Series")
+    val dramaEpisodes = (1..3).flatMap { s -> List(8) { EpInfo(s * 1000 + it + 1, "", "", false, season = s, no = it + 1) } }
+    val related = list(800)
+
+    /** Sampul bergaris tepi: kalau ada yang terpotong, garisnya hilang dan langsung kelihatan. Tiap kelima bentuknya melebar. */
+    val images = ImageFetch { url ->
+        val n = url.substringAfterLast('/').substringBefore('.').toIntOrNull() ?: return@ImageFetch null
+        val w = if (n % 5 == 4) 640 else 460; val h = if (n % 5 == 4) 480 else 650
+        val hue = (n * 47 % 360).toFloat()
+        val (a, b) = java.awt.Color.HSBtoRGB(hue / 360, .62f, .85f) to java.awt.Color.HSBtoRGB((hue + 50) % 360 / 360, .75f, .28f)
+        Surface.makeRasterN32Premul(w, h).use { s ->
+            s.canvas.drawPaint(Paint().apply { shader = Shader.makeLinearGradient(Point(0f, 0f), Point(w * .6f, h.toFloat()), intArrayOf(a, b), null, GradientStyle.DEFAULT) })
+            s.canvas.drawCircle(w * .62f, h * .38f, w * .2f, Paint().apply { color = 0x66FFFFFF })
+            s.canvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(6f, 6f, w - 6f, h - 6f), Paint().apply { color = -1; mode = org.jetbrains.skia.PaintMode.STROKE; strokeWidth = 5f })
+            s.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        }
+    }
+}

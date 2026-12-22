@@ -97,7 +97,7 @@ internal fun RecapPage(onBack: () -> Unit) {
 }
 
 @Composable
-private fun RecapButton(text: String, icon: String, filled: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun RecapButton(text: String, icon: String, filled: Boolean, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.clip(CircleShape).then(if (filled) Modifier.background(Nn.Red) else Modifier.background(Nn.S1).border(1.dp, Nn.Line, CircleShape))
             .clickable(enabled = !busy, onClick = onClick).padding(vertical = 15.dp),

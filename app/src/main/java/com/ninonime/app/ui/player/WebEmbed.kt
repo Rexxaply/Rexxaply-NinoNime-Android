@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.drama.DramaBackupLog
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.drama.DramaConfig
@@ -48,6 +49,8 @@ internal object EmbedGuard {
         "rumble.com", "rmbl.ws", "odysee.com", "lbryplayer.xyz", "streamruby.net", "rubystm.com",
         "vidhide.com", "vidhidepre.com", "morencius.com", "minochinos.com", "bingezove.com",
         "playmogo.com", "nunadrama.sbs",
+        "videonode.de", "abyssplayer.com", "abysscdn.com", "abyss.to", "playhydrax.com", "hydrax.net", "short.icu", "iamcdn.net",
+        "playcdn.de", "mfw09.org", "sssrr.org",
     )
 
     private val AD_HOSTS = listOf(
@@ -59,6 +62,9 @@ internal object EmbedGuard {
         "galaksion.com", "tsyndicate.com", "tsyndicate.net", "bidgear.com", "bidvertiser.com", "yllix.com", "evadav.com",
         "monetag.com", "richads.com", "rollerads.com", "aclib.net", "acscdn.com", "onmarshtompor.com", "alwingulla.com",
         "whos.amung.us", "dtscout.com", "rtmark.net", "cdn4ads.com", "twinrdsyn.com",
+        // tujuan lapisan "THIS PLAYER CONTAINS ADS" & popunder pada pemutar p2p/hydrax/abyss
+        "yellowishgather.com", "adtng.com", "realsrv.com", "magsrv.com", "exosrv.com", "exdynsrv.com",
+        "wpadmngr.com", "dolohen.com", "popunder.net", "clkmon.com", "adspyglass.com",
     )
 
     private val AD_PATH_RE = Regex(
@@ -170,12 +176,15 @@ internal object EmbedGuard {
         val scheme = target.scheme?.lowercase(Locale.ROOT)
         if (scheme != "http" && scheme != "https") return false
         if (isAdRequest(target)) return false
-        return base(target.host) == base(origin.host)
+        if (base(target.host) == base(origin.host)) return true
+        // Izinkan pengalihan antar host pemutar resmi (mis. short.icu → abyssplayer.com / playhydrax.com), tetap blokir popunder asing.
+        return isPlayerCdn(origin.host) && isPlayerCdn(target.host)
     }
 
     const val COSMETIC_AND_SCROLL_JS = """
         (function() {
             try {
+                try { window.open = function() { return null; }; } catch (e) {}
                 if (!window.__nnHook) {
                     window.__nnHook = true;
                     var nn = function(u) { try { if (u && typeof NN !== 'undefined') NN.hit(String(u)); } catch (e) {} };
@@ -241,6 +250,12 @@ internal object EmbedGuard {
                         '.hero-player-frame iframe, .hero-player-frame video, .hero-player-frame canvas,',
                         '.hero-player-frame #embed_holder, .hero-player-frame #pembed {',
                         'position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }',
+                        '.embed-container, .embed-container iframe, #video-iframe, #vstr {',
+                        'position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;',
+                        'max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important;',
+                        'border: 0 !important; z-index: 3 !important; background: #000 !important; overflow: hidden !important; }',
+                        // lapisan iklan "THIS PLAYER CONTAINS ADS" menutup seluruh pemutar sampai diklik; klik hanya menghapus kelasnya
+                        'a#uyeouyeo, .message-box, #adContainer, #skipAds { display: none !important; visibility: hidden !important; }',
                         '.turnstile-widget, .turnstile-probe, .turnstile-widget__host, .cf-turnstile, [id*="turnstile"], [class*="turnstile"] {',
                         'position: relative !important; z-index: 100000 !important;',
                         'display: block !important; visibility: visible !important; width: 320px !important; min-height: 80px !important;',
@@ -363,15 +378,35 @@ private fun pageCookie(url: String): String? =
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
-    val origin = remember(s.url) { Uri.parse(s.url) }
     val ua = s.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA
     val extra = remember(s) { s.headers.filterKeys { !it.equals("User-Agent", true) } }
     val activeStreamUrl = remember { AtomicReference(s.url) }
-    val activeOrigin = remember { AtomicReference(origin) }
+    val activeOrigin = remember { AtomicReference(Uri.parse(s.url)) }
     val activeUa = remember { AtomicReference(ua) }
     val activeReferer = remember { AtomicReference(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value) }
     val promotedUrl = remember { AtomicReference<String?>(null) }
-    val pageFailed = remember(s.url) { AtomicBoolean(false) }
+    // Satu penanda per WebView (bukan per URL): WebView dipakai ulang saat pengguna berpindah server, jadi penanda harus
+    // direset bersama URL-nya — kalau tidak, galat halaman lama menutupi halaman baru dan semua callback berikutnya mati.
+    val pageFailed = remember { AtomicBoolean(false) }
+    // Host yang sudah tercatat diblokir (sekali per host) supaya log tidak dibanjiri permintaan iklan berulang.
+    val blockedHosts = remember { HashSet<String>() }
+
+    /** Catat host yang ditahan [EmbedGuard] ke logcat `NinoBackup` (sekali per host, per WebView). */
+    fun logBlocked(url: String?, why: String) {
+        val host = runCatching { Uri.parse(url.orEmpty()).host }.getOrNull() ?: return
+        if (!blockedHosts.add(host)) return
+        DramaBackupLog.step("web", activeStreamUrl.get(), "blokir $host ($why)")
+    }
+
+    /** Semua keadaan mengikuti stream yang BENAR-BENAR tampil (dipakai juga saat WebView dipakai ulang untuk server lain). */
+    fun adopt(stream: VideoStream) {
+        val changed = activeStreamUrl.get() != stream.url
+        activeStreamUrl.set(stream.url)
+        activeOrigin.set(Uri.parse(stream.url))
+        activeUa.set(stream.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: SourceHttp.UA)
+        activeReferer.set(stream.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value)
+        if (changed) { promotedUrl.set(null); pageFailed.set(false) }
+    }
 
     /**
      * Satu jalur promosi ke ExoPlayer: hanya berlaku untuk halaman yang masih tampil, dan URL yang sama tidak dipromosikan
@@ -467,9 +502,7 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
         w.loadUrl(url, extra)
     }
 
-    activeOrigin.set(origin)
-    activeUa.set(ua)
-    activeReferer.set(s.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value)
+    adopt(s)
 
     AndroidView(
         modifier = modifier,
@@ -496,9 +529,15 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     // true = diblokir. Bingkai utama: hanya domain dasar embed. Iframe di dalamnya: boleh http/https CDN pemutar, iklan/skema lain diblokir.
                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                         val curOrigin = activeOrigin.get()
-                        if (req.isForMainFrame) return !EmbedGuard.allowNav(curOrigin, req.url)
+                        if (req.isForMainFrame) {
+                            val ok = EmbedGuard.allowNav(curOrigin, req.url)
+                            if (!ok) logBlocked(req.url.toString(), "navigasi bingkai utama")
+                            return !ok
+                        }
                         val sc = req.url.scheme?.lowercase(Locale.ROOT)
-                        return (sc != "http" && sc != "https") || EmbedGuard.isAdRequest(req.url)
+                        val blocked = (sc != "http" && sc != "https") || EmbedGuard.isAdRequest(req.url)
+                        if (blocked) logBlocked(req.url.toString(), "bingkai ${sc ?: "?"}")
+                        return blocked
                     }
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -508,27 +547,34 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         super.onPageFinished(view, url)
+                        val cur = activeStreamUrl.get()
+                        if (url != cur) return          // halaman lama yang telat selesai tidak boleh menandai server baru
                         view.evaluateJavascript(EmbedGuard.COSMETIC_AND_SCROLL_JS, null)
-                        if (!pageFailed.get()) PlayerHost.embedLoaded(s.url)      // halaman terbuka tanpa galat → server ini boleh jadi bawaan
+                        if (!pageFailed.get()) PlayerHost.embedLoaded(cur)      // halaman terbuka tanpa galat → server ini boleh jadi bawaan
                     }
 
                     // halaman utama embed gagal (HTTP 4xx/5xx atau galat jaringan) → pindah otomatis ke server berikutnya, bukan layar hitam bergaris 404
                     override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, errorResponse: WebResourceResponse) {
                         super.onReceivedHttpError(view, req, errorResponse)
-                        if (req.isForMainFrame && errorResponse.statusCode >= 400 && pageFailed.compareAndSet(false, true)) {
-                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka (HTTP ${errorResponse.statusCode}).")
+                        val cur = activeStreamUrl.get()
+                        if (req.isForMainFrame && req.url.toString() == cur && errorResponse.statusCode >= 400 && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(cur, "Server ini tidak bisa dibuka (HTTP ${errorResponse.statusCode}).")
                         }
                     }
 
                     override fun onReceivedError(view: WebView, req: WebResourceRequest, error: android.webkit.WebResourceError) {
                         super.onReceivedError(view, req, error)
-                        if (req.isForMainFrame && pageFailed.compareAndSet(false, true)) {
-                            PlayerHost.embedFailed(s.url, "Server ini tidak bisa dibuka.")
+                        val cur = activeStreamUrl.get()
+                        // `cur` dibandingkan, bukan URL closure: permintaan halaman lama yang dibatalkan (ERROR_UNKNOWN) sering
+                        // dilaporkan sebagai galat bingkai utama dan dulu langsung membuang server yang baru dipilih.
+                        if (req.isForMainFrame && req.url.toString() == cur && pageFailed.compareAndSet(false, true)) {
+                            PlayerHost.embedFailed(cur, "Server ini tidak bisa dibuka (kode ${error.errorCode}).")
                         }
                     }
 
                     override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                         if (EmbedGuard.isAdRequest(req.url)) {
+                            logBlocked(req.url?.toString(), "iklan")
                             return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                         }
                         val reqUrl = req.url?.toString().orEmpty()
@@ -589,17 +635,15 @@ internal fun WebEmbed(s: VideoStream, modifier: Modifier = Modifier) {
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?) = false
                 }
                 tag = s.url
-                activeStreamUrl.set(s.url)
-                promotedUrl.set(null)
+                adopt(s)
                 openPage(this, s.url)
             }
         },
         update = { w ->
             if (w.tag != s.url) {
                 w.tag = s.url
-                activeStreamUrl.set(s.url)
-                promotedUrl.set(null)
-                w.settings.userAgentString = ua
+                adopt(s)
+                w.settings.userAgentString = activeUa.get()
                 openPage(w, s.url)
             }
         },

@@ -236,8 +236,8 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 }
             }
             if (CatPrefs.grid) {
-                val rows = shown.chunked(cols)
-                itemsIndexed(rows, key = { _, r -> "g" + r.first().id }) { i, row ->
+                val rows = shown.distinctBy { it.id }.chunked(cols)
+                itemsIndexed(rows, key = { idx, r -> "g${r.first().id}_$idx" }) { i, row ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -248,14 +248,14 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                 }
             } else if (cols >= 5) {
                 // layar lebar: kartu detail dua per baris, bukan satu kartu melebar
-                val rows = shown.chunked(2)
-                itemsIndexed(rows, key = { _, r -> "d" + r.first().id }) { i, row ->
+                val rows = shown.distinctBy { it.id }.chunked(2)
+                itemsIndexed(rows, key = { idx, r -> "d${r.first().id}_$idx" }) { i, row ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { a -> CatCard(a, Modifier.weight(1f), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") } }
                         repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-            } else itemsIndexed(shown, key = { _, a -> a.id }) { i, a ->
+            } else itemsIndexed(shown.distinctBy { it.id }, key = { _, a -> a.id }) { i, a ->
                 CatCard(a, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).slideInRight(260 + min(i, 8) * 70, intro && i < 9), showCat = kind == "end" || kind == "movie") { fresh = false; open(a, "cat") }
             }
             item(key = "foot") {
@@ -389,25 +389,14 @@ private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply:
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             if (!DramaShelf.isDramaKind(kind)) {      // Drama punya halaman sendiri dan tidak pernah bercampur dengan Anime/Donghua
                 FilterLabel("Jenis konten")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (defCat.isEmpty()) PickChip("Semua", cat == "") { cat = "" }          // Movie & Tamat: campuran Anime + Donghua
-                    PickChip("Anime", cat == "anime") { cat = "anime" }
-                    PickChip("Donghua", cat == "donghua") { cat = "donghua" }
-                }
+                PickRow((if (defCat.isEmpty()) listOf("" to "Semua") else emptyList()) + listOf("anime" to "Anime", "donghua" to "Donghua"), cat) { cat = it }   // Movie & Tamat: campuran Anime + Donghua
             }
             FilterLabel("Status")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed").forEach { (k, l) -> PickChip(l, status == k) { status = k } }
-            }
+            PickRow(listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed"), status) { status = it }
             FilterLabel("Skor minimal")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(0, 6, 7, 8, 9).forEach { v -> PickChip(if (v == 0) "Semua" else "$v+", score == v) { score = v } }
-            }
+            PickRow(listOf(0, 6, 7, 8, 9).map { "$it" to (if (it == 0) "Semua" else "$it+") }, "$score") { score = it.toInt() }
             FilterLabel("Tahun rilis")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PickChip("Semua", year == 0) { year = 0 }
-                for (y in thisYear downTo thisYear - 15) PickChip("$y", year == y) { year = y }
-            }
+            PickRow(listOf("0" to "Semua") + (thisYear downTo thisYear - 15).map { "$it" to "$it" }, "$year", scroll = true) { year = it.toInt() }
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(PickRed)
@@ -423,6 +412,14 @@ private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply:
 
 @Composable
 private fun FilterLabel(t: String) = Text(t, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+
+@Composable
+private fun PickRow(items: List<Pair<String, String>>, cur: String, scroll: Boolean = false, onPick: (String) -> Unit) {
+    // pil merah berpindah dengan pegas (sama dengan LvTabs), bukan loncat
+    Box(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
+        MorphChips(items, cur, pill = PickRed, idleBg = Color(0xFF2A2E3D), border = Color.Transparent, idleFg = Color.White, padH = 18.dp, padV = 11.dp, gap = 10.dp, fontSize = 14.sp, onSel = onPick)
+    }
+}
 
 @Composable
 private fun PickChip(t: String, on: Boolean, onClick: () -> Unit) = Text(

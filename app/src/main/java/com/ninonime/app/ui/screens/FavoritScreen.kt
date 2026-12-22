@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -104,6 +105,7 @@ private fun matches(s: SavedItem, f: Int): Boolean {
 fun FavoritScreen() {
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val sc = rememberCoroutineScope()
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var titleH by remember { mutableStateOf(0) }       // px: judul "Favorit" (ikut tergulir)
@@ -113,6 +115,15 @@ fun FavoritScreen() {
         androidx.compose.runtime.derivedStateOf {
             if (FavStore.tab == 0) { if (grid.firstVisibleItemIndex > 0) 100_000 else grid.firstVisibleItemScrollOffset }
             else { if (list.firstVisibleItemIndex > 0) 100_000 else list.firstVisibleItemScrollOffset }
+        }
+    }
+    val showTop by remember(grid, list) {
+        androidx.compose.runtime.derivedStateOf {
+            when (FavStore.tab) {
+                0 -> grid.firstVisibleItemIndex > 2
+                1 -> list.firstVisibleItemIndex > 2
+                else -> false
+            }
         }
     }
     val collapse = offset.coerceIn(0, titleH)
@@ -138,6 +149,11 @@ fun FavoritScreen() {
                 else if (FavStore.tab == 1) HistorySearch(FavStore.qR, "Cari di riwayat") { FavStore.qR = it }
             }
         }
+        com.ninonime.app.ui.common.ScrollTopButton(
+            visible = showTop,
+            onClick = { sc.launch { if (FavStore.tab == 0) grid.animateScrollToItem(0) else list.animateScrollToItem(0) } },
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 98.dp),
+        )
     }
 }
 
@@ -268,7 +284,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
                 item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
-                gridItems(l, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
+                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
             }
             section("ongoing", "Ongoing", ongoing)
             section("tamat", "Tamat", tamat)

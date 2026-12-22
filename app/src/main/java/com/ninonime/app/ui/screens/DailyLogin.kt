@@ -107,13 +107,14 @@ private fun LoginPopup(onClose: () -> Unit) {
     val week = (day - 1) / 7 + 1
     val first = (week - 1) * 7 + 1
     val gained = if (c != null && !c.already) c.gained + c.bonus else 0
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 520
     var enter by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { enter = true }
     val pop by animateFloatAsState(if (enter) 1f else .86f, spring(dampingRatio = .6f, stiffness = Spring.StiffnessMediumLow), label = "pop")
 
     Box(
         Modifier.fillMaxSize().background(Color(0xB803050A)).clickable(remember { MutableInteractionSource() }, null) { if (!busy) onClose() }
-            .statusBarsPadding().navigationBarsPadding().padding(20.dp),
+            .statusBarsPadding().navigationBarsPadding().padding(if (compact) 8.dp else 20.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -122,8 +123,8 @@ private fun LoginPopup(onClose: () -> Unit) {
                 .background(Brush.linearGradient(listOf(Color(0xFF2A2420), Color(0xFF1A1C26), Color(0xFF2B1620))))
                 .border(1.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(30.dp))
                 .clickable(remember { MutableInteractionSource() }, null) { }
-                .verticalScroll(rememberScrollState()).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .verticalScroll(rememberScrollState()).padding(if (compact) 14.dp else 22.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
         ) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(

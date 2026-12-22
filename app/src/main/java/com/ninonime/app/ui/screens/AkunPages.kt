@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -85,7 +88,7 @@ private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ()
 @Composable
 internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(NnIcons.get("back", 2.2f), "Kembali", tint = Nn.Tx, modifier = Modifier.size(22.dp))
@@ -112,9 +115,7 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
         "restore" -> PageFrameFixed("Pulihkan data", back) { RestorePage() }
         "akun" -> PageFrame("Akun", back) { AkunInfoPage(onKeypass) }
         "pass" -> PageFrame("Ganti password", back) { PassPage(onDone = back) }
-        "frame" -> PageFrame("Bingkai avatar", { AkunStore.page = "akun" }) { FramePage() }
-        "store" -> PageFrame("Store", { AkunStore.page = "akun" }) { StorePage() }
-        "style" -> PageFrame("Tampilan chat", { AkunStore.page = "akun" }) { StylePage() }
+        "store" -> PageFrame("Store", back) { StorePage() }
         "about" -> PageFrame("Tentang aplikasi", back) { AboutPage() }
         "privacy" -> PageFrame("Kebijakan privasi", back) { DocPage(PRIVACY_INTRO, PRIVACY) }
         "terms" -> PageFrame("Ketentuan pengguna", back) { DocPage(TERMS_INTRO, TERMS) }
@@ -126,32 +127,23 @@ internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
 // Bagian bersama
 // ---------------------------------------------------------------------------------------------------
 
-/** Foto profil Ninokuu (atau inisial) dalam lingkaran berbingkai warna rank, dengan angka level di pojok. */
+/** Foto profil sendiri, polos & minimalis: komponen avatar yang sama dengan profil/peringkat (bingkai kosmetik terpasang), tanpa lencana level. */
 @Composable
 internal fun LevelAvatar(p: Profile?, color: Color, lv: Int, size: Dp, fallback: String) {
-    val tier = Frames.tierOf(lv); val fr = com.ninonime.app.data.Wallet.frame
-    // lencana level digambar di luar bingkai (setelah bingkai) supaya angkanya tidak tertutup api/sayap bingkai
-    Box(Modifier.padding(frameMargin(fr, tier, size)).size(size + 6.dp)) {
-        Box(Modifier.fillMaxSize().frameRing(fr, color, tier)) {
-            Box(
-                Modifier.size(size).align(Alignment.Center).clip(CircleShape).background(Nn.S2),
-                contentAlignment = Alignment.Center,
-            ) {
-                val ini = (p?.name?.takeIf { it.isNotBlank() } ?: fallback).take(1).uppercase().ifEmpty { "?" }
-                Text(ini, color = Nn.Gold, fontSize = (size.value * .4f).sp, fontWeight = FontWeight.ExtraBold)
-                p?.avatar?.let { com.ninonime.app.ui.common.AvatarImage(it, Modifier.fillMaxSize()) }
-            }
-        }
-        Text(
-            "$lv", fontSize = (size.value * .2f).coerceAtLeast(10f).sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B1018),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).clip(CircleShape).background(color).border(1.5.dp, Nn.S1, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
-        )
-    }
+    val uid = com.ninonime.app.data.Supa.session?.userId.orEmpty()
+    val peeked = remember(uid) { if (uid.isEmpty()) null else com.ninonime.app.data.Cosmetics.peek(uid) }
+    var eq by remember(uid) { mutableStateOf(peeked) }
+    var ready by remember(uid) { mutableStateOf(uid.isEmpty() || peeked != null) }
+    LaunchedEffect(uid) { if (uid.isNotEmpty()) { eq = com.ninonime.app.data.Cosmetics.equippedOf(uid); ready = true } }
+    val name = p?.name?.takeIf { it.isNotBlank() } ?: fallback
+    CosmeticAvatar(name, p?.avatar.orEmpty(), com.ninonime.app.data.Wallet.frame, p?.exp ?: 0L, p?.role.orEmpty(), eq?.frame, size, hold = !ready)
 }
 
 @Composable
-internal fun RankPill(rank: String, color: Color, modifier: Modifier = Modifier) =
-    RankPlate(rank, com.ninonime.app.data.Style.labelOr(com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0)), modifier)
+internal fun RankPill(rank: String, color: Color, modifier: Modifier = Modifier, own: Boolean = true, animate: Boolean = false, lv: Int? = null, height: androidx.compose.ui.unit.Dp = 40.dp, emblem: Boolean = true) {
+    val ti = com.ninonime.app.data.Level.ladder.indexOfFirst { it.name == rank }.coerceAtLeast(0)
+    RankPlate(rank, if (own) com.ninonime.app.data.Style.labelOr(ti) else ti, modifier, animate, sub = lv?.let { "Lv. ${fmtExp(it.toLong())}" }, height = height, emblem = emblem)
+}
 
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
@@ -183,13 +175,14 @@ private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.L
 // ---------------------------------------------------------------------------------------------------
 @Composable
 private fun AkunInfoPage(onKeypass: () -> Unit) {
-    ProfilSection()
     Text("MASUK & KEAMANAN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     Group {
-        InfoRow("mail", "Email", Supa.session?.email.orEmpty())
+        InfoRow("mail", "Email", Supa.session?.email.orEmpty().let { if (Account.onlyGoogle && it.isNotEmpty()) "$it (via Google)" else it })
         Divider()
         InfoRow("lock", "Ganti password", "") { AkunStore.page = "pass" }
     }
+    Spacer(Modifier.height(14.dp))
+    GoogleLinkCard()
     KeypassSection(onKeypass)
     Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     MatureToggleRow()
@@ -232,11 +225,16 @@ private fun PassPage(onDone: () -> Unit) {
 // Tentang, privasi, ketentuan
 // ---------------------------------------------------------------------------------------------------
 @Composable
-private fun AboutPage() {
+internal fun AboutPage() {
+    val komikSources = com.ninonime.app.data.komik.KOMIK_SOURCES.filter { it.ready }.joinToString(", ") { it.name }
     Card(Modifier.padding(top = 4.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.foundation.Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(48.dp))
-            Text("Jadwal tayang dan info anime, satu akun dengan Ninokuu Manga.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                androidx.compose.foundation.Image(painterResource(R.drawable.logo), "NinoNime", Modifier.height(38.dp))
+                Box(Modifier.width(1.dp).height(26.dp).background(Nn.Line))
+                androidx.compose.foundation.Image(painterResource(R.drawable.nk_wordmark), "Ninokuu", Modifier.height(30.dp))
+            }
+            Text("Nonton anime, donghua, drama, dan film, serta baca manga, manhwa, dan manhua dalam satu aplikasi.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in listOf("Versi ${BuildConfig.VERSION_NAME}", "Android")) Text(
                     t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
@@ -249,22 +247,23 @@ private fun AboutPage() {
     UpdateBlock()
     Spacer(Modifier.height(12.dp))
     Group {
-        InfoRow("tv", "Data anime", "MyAnimeList lewat Jikan · jam tayang dalam WIB")
+        InfoRow("layers", "Sumber Ninokuu", komikSources)
         Divider()
-        InfoRow("cloud", "Akun", "Supabase · satu akun dengan Ninokuu")
+        InfoRow("tv", "NinoNime", "Menonton anime, donghua, drama, dan film, lengkap dengan info & jadwal tayang dalam WIB")
+        Divider()
+        InfoRow("cloud", "Sinkronisasi", "Supabase · koleksi, riwayat, pengaturan, dan progres akun")
     }
     Spacer(Modifier.height(12.dp))
     Card {
         Text("Penting diketahui", style = MaterialTheme.typography.titleSmall)
-        Text("NinoNime tidak menyimpan atau mengunggah video. Tombol tonton hanya membuka layanan resmi. Hak cipta tiap karya milik pemiliknya.", style = MaterialTheme.typography.bodySmall)
+        Text("NinoNime & Ninokuu tidak menyimpan atau mengunggah video maupun komik. Aplikasi hanya menampilkan informasi dan konten dari layanan pihak ketiga. Hak cipta tiap karya tetap milik kreator, penulis, studio, dan penerbit resminya. Dukung karya favoritmu lewat rilis resmi bila tersedia.", style = MaterialTheme.typography.bodySmall)
     }
-    Text("Dibuat dengan ♥ oleh Rexxaply\n© 2026 NinoNime", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+    Text("Dibuat dengan ♡ oleh Rexxa\n© 2026 NinoNime & Ninokuu", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
 }
 
-/** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol ke halaman unduhan). */
+/** Periksa pembaruan + kartu "Pembaruan tersedia" (versi, catatan, tombol memasang). */
 @Composable
 private fun UpdateBlock() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val u = Updater.latest
@@ -276,15 +275,13 @@ private fun UpdateBlock() {
             }
             Text("Versi ${u.version} · kamu memakai ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
             for (n in u.notes.take(5)) Text("•  $n", style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
-            NnButton("Perbarui sekarang", {
-                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }, Modifier.fillMaxWidth())
-            Text("Unduh lalu pasang menimpa aplikasi ini. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
+            NnButton("Perbarui sekarang", { com.ninonime.app.data.AppUpdate.start(u) }, Modifier.fillMaxWidth())
+            Text("Dipasang langsung dari aplikasi. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(12.dp))
     }
     Group {
-        InfoRow("refresh", if (busy) "Memeriksa…" else "Periksa pembaruan", "Versi ${BuildConfig.VERSION_NAME}") {
+        InfoRow("refresh", if (busy) "Memeriksa…" else "Cek pembaruan", "Kamu memakai ${BuildConfig.VERSION_NAME} · ketuk untuk memeriksa") {
             if (!busy) { busy = true; scope.launch { val m = Updater.check(manual = true); busy = false; if (m != null) com.ninonime.app.ui.common.NnToast.show(m) } }
         }
     }

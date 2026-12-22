@@ -1,0 +1,65 @@
+package com.ninonime.desktop.ui.common
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.theme.Nn
+
+/** Bitmap untuk [url] pada lebar [width] dp. Saat ukurannya berganti, gambar lama tetap tampil sampai yang baru siap. */
+@Composable
+fun rememberImage(url: String, width: Float): State<ImageBitmap?> {
+    val px = (width * LocalDensity.current.density).toInt()
+    val state = remember(url) { mutableStateOf(ImageStore.cached(url, px)) }
+    LaunchedEffect(url, px) { if (url.isNotEmpty()) ImageStore.load(url, px)?.let { state.value = it } }
+    return state
+}
+
+@Composable
+fun rememberSoft(url: String): State<ImageBitmap?> {
+    val state = remember(url) { mutableStateOf(ImageStore.cachedSoft(url)) }
+    LaunchedEffect(url) { if (url.isNotEmpty() && state.value == null) state.value = ImageStore.soft(url) }
+    return state
+}
+
+/**
+ * Sampul yang selalu tampil utuh. Gambar yang perbandingannya beda dari tempatnya tidak dipotong:
+ * sisanya diisi versi buram gambar itu sendiri.
+ */
+@Composable
+fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifier) {
+    val img by rememberImage(url, width)
+    val shown by animateFloatAsState(if (img != null) 1f else 0f, tween(260))
+    Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
+        val b = img
+        if (b == null) Ic("image", size = 26.dp, tint = Nn.Line)
+        else Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
+            SoftBackdrop(url, Modifier.fillMaxSize())
+            Image(b, desc, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
+        }
+    }
+}
+
+/** Versi buram dari sampul, memenuhi tempatnya (latar banner dan sela di tepi sampul). */
+@Composable
+fun SoftBackdrop(url: String, modifier: Modifier = Modifier) {
+    val soft by rememberSoft(url)
+    soft?.let { Image(it, null, modifier, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
+}

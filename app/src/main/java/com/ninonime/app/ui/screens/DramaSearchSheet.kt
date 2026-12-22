@@ -97,7 +97,7 @@ fun DramaSearchSheet(popular: List<Anime>, onDismiss: () -> Unit, onOpen: (Anime
                     term.length < 2 -> {
                         item(key = "pop_h") { Text("Pencarian Populer", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp)) }
                         if (popular.isEmpty()) item(key = "pop_e") { Text("Belum ada yang populer.", fontSize = 13.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
-                        items(popular.size, key = { "pop_${popular[it].id}" }) { i -> ResultRow(popular[i], rank = i + 1) { onOpen(popular[i]) } }
+                        items(popular.size, key = { i -> "pop_${popular[i].id}_$i" }) { i -> ResultRow(popular[i], rank = i + 1) { onOpen(popular[i]) } }
                     }
                     results == null -> item(key = "wait") {
                         Box(Modifier.fillMaxWidth().padding(top = 36.dp), contentAlignment = Alignment.Center) {
@@ -107,7 +107,7 @@ fun DramaSearchSheet(popular: List<Anime>, onDismiss: () -> Unit, onOpen: (Anime
                     }
                     else -> {
                         if (results.isEmpty()) item(key = "none") { Text("Tidak ada drama atau film untuk \"$term\".", fontSize = 13.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) }
-                        items(results, key = { "r_${it.id}" }) { a -> ResultRow(a, rank = null) { onOpen(a) } }
+                        items(results.size, key = { i -> "r_${results[i].id}_$i" }) { idx -> val a = results[idx]; ResultRow(a, rank = null) { onOpen(a) } }
                         item(key = "all") {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S2)

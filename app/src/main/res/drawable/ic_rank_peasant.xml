@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emblem rank NinoNime v2 (Fantasy Winged Crest). Dikonversi dari ic_rank_peasant.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path
+        android:pathData="M15.5 22.5 C10 20 6 16.5 4.2 13.5 C6.5 19 9.2 22.8 14 25.5 C9.5 24.5 6.8 22 5.4 19.8 C7.4 25 11.2 29.2 16.8 31.2 L19 26.5 Z" android:strokeColor="#FF374151" android:strokeWidth="0.7" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="12" android:endX="44" android:endY="34">
+                <item android:offset="0" android:color="#FFE5E7EB"/>
+                <item android:offset="0.5" android:color="#FF9CA3AF"/>
+                <item android:offset="1" android:color="#FF6B7280"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M32.5 22.5 C38 20 42 16.5 43.8 13.5 C41.5 19 38.8 22.8 34 25.5 C38.5 24.5 41.2 22 42.6 19.8 C40.6 25 36.8 29.2 31.2 31.2 L29 26.5 Z" android:strokeColor="#FF374151" android:strokeWidth="0.7" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="12" android:endX="44" android:endY="34">
+                <item android:offset="0" android:color="#FFE5E7EB"/>
+                <item android:offset="0.5" android:color="#FF9CA3AF"/>
+                <item android:offset="1" android:color="#FF6B7280"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M24 11 L35 16.5 V26.5 C35 32.8 30.2 37.6 24 40 C17.8 37.6 13 32.8 13 26.5 V16.5 L24 11 Z" android:strokeColor="#FFE5E7EB" android:strokeWidth="1.4">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="16" android:startY="12" android:endX="32" android:endY="38">
+                <item android:offset="0" android:color="#FFD6B59C"/>
+                <item android:offset="0.55" android:color="#FF8C6A52"/>
+                <item android:offset="1" android:color="#FF4A372B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M24 14 L32.2 18.2 V26.2 C32.2 31 28.6 34.8 24 36.8 C19.4 34.8 15.8 31 15.8 26.2 V18.2 L24 14 Z" android:fillColor="#FF2A221E"/>
+    <path
+        android:pathData="M24 32.5 V22.5" android:strokeColor="#FFD6D3D1" android:strokeWidth="2" android:strokeLineCap="round"/>
+    <path
+        android:pathData="M24 25.5 C24 20.5 19.5 17.8 16.8 18.5 C16.8 22.8 19.8 25.8 24 25.5 Z" android:fillColor="#FFE7E5E4"/>
+    <path
+        android:pathData="M24 23.5 C24 19 28.5 16.5 31.2 17.2 C31.2 21.4 28.2 24.2 24 23.5 Z" android:fillColor="#FFA8A29E"/>
+</vector>

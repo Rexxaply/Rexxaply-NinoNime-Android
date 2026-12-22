@@ -30,12 +30,6 @@ data class SavedItem(
     val anime get() = withStoredSource(AnimeCache.get(id), Anime(id = id, title = title, cover = cover, category = category, sourceId = sourceId, sourceKey = sourceKey))
 }
 
-/** [kind] "chat" = sebutan/balasan di chat publik ([refId] = id pesannya); kosong = episode baru / balasan komentar. */
-data class Notif(
-    val id: Long, val title: String, val body: String, val animeId: Int?, val episode: Int?, val cover: String, val read: Boolean, val at: Long?,
-    val kind: String = "", val refId: Long? = null,
-)
-
 /** Komentar anime/episode. [replyTo] = id pesan yang dibalas (+ nama & isi singkatnya). */
 data class Comment(
     val id: Long, val body: String, val name: String, val at: Long?, val mine: Boolean,
@@ -151,12 +145,7 @@ object Social {
     suspend fun notifs(): List<Notif> {
         val o = Supa.rpc("nn_notifs").obj()
         unread = o?.int("unread") ?: 0
-        return rows(o?.get("items")).map {
-            Notif(
-                it.lng("id") ?: 0L, it.str("title").orEmpty(), it.str("body").orEmpty(), it.int("anime_id"), it.int("episode"),
-                it.str("cover").orEmpty(), it.bool("read"), it.str("created_at")?.let(::isoMs), it.str("kind").orEmpty(), it.lng("ref_id"),
-            )
-        }
+        return rows(o?.get("items")).mapNotNull { runCatching { NotifLogic.parse(it) }.getOrNull() }
     }
 
     /**

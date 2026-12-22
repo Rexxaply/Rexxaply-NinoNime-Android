@@ -14,9 +14,12 @@ import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.drama.BlurayUfrSource
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.data.source.drama.DramaSource
+import com.ninonime.app.data.source.drama.KissKhSource
+import com.ninonime.app.data.source.drama.VipDramaSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
+import com.ninonime.app.ui.player.ServerPolicy
 
 /**
  * Pintu tunggal semua layar ke data katalog & stream. Menambah penyedia baru = buat kelas [VideoSource] baru di folder ini lalu
@@ -30,6 +33,7 @@ object SourceRegistry {
     // yang hasilnya digabung ke facade DramaSource, tetapi Detail/Pemutar item-nya tetap lewat sourceId "blurayufr".
     private val sources: List<VideoSource> = listOf(
         SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource, BlurayUfrSource,
+        KissKhSource, VipDramaSource,
     )
 
     /** 18+ hanya bila sakelarnya menyala; DRAMA hanya bila [DramaSource.visible] (build DEV atau sumber nyata terpasang). */
@@ -41,6 +45,10 @@ object SourceRegistry {
 
     /** Sumber utama satu kategori (null untuk 18+ saat sakelar mati). */
     fun forCategory(cat: ContentCategory): VideoSource? = sources.firstOrNull { it.category == cat }?.takeIf(::allowed)
+
+    /** Sumber komik 18+ Ninokuu ([DoujindesuSource], isAdult = true): selalu null selama sakelar 18+ mati. */
+    fun komikMature(): com.ninonime.app.data.komik.DoujindesuSource? =
+        com.ninonime.app.data.komik.DoujindesuSource.takeIf { MatureMode.show && it.isAdult }
 
     /** Sumber dengan id / alias [id] (null bila tidak ada atau 18+ saat sakelar mati). */
     fun byId(id: String): VideoSource? = if (id.isEmpty()) null
@@ -141,14 +149,29 @@ object SourceRegistry {
         if (b.kind == "season" && b.sort == "new" && b.status.isEmpty() && b.minScore == 0 && b.year == 0) season(page) else anime.browse(b, page)
 
     // ---------------------------------------------------------------- Pencarian & Jadwal
+    /**
+     * Saringan AND di aplikasi untuk semua hasil pencarian Tontonan (lihat [SearchFilter]): judul, judul alternatif, slug.
+     * Halaman yang tersaring habis → `next = false` supaya layar langsung menampilkan "Tidak ditemukan".
+     */
+    private fun strict(q: String, r: AnimePage): AnimePage {
+        if (q.isBlank()) return r
+        val f = SearchFilter.filter(q, r.items, { it.title }, { listOf(it.alt, SearchFilter.slugText(it.sourceKey)) })
+        return AnimePage(f, r.next && f.isNotEmpty())
+    }
+
     /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
-    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
+    suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage = strict(q, searchInRaw(cat, q, type, page))
+
+    private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMerged(page <= 1, { anime.searchPage(q, type, page) }, { animeComplement.searchPage(q, type, 1) })
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
     suspend fun searchFiltered(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
+        strict(q, searchFilteredRaw(cat, q, type, status, sort, page))
+
+    private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
             animeMerged(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, { animeComplement.searchPage(q, type, 1) })
@@ -158,7 +181,7 @@ object SourceRegistry {
     suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && genres.isEmpty()) searchFiltered(cat, q, type, status, sort, page)
-        else forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false)
+        else strict(q, forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false))
 
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
     suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()
@@ -235,13 +258,28 @@ object SourceRegistry {
     private const val STREAM_GRACE_MS = 4000L
 
     /**
-     * Server susulan untuk episode [n] judul [a] (Drama: NinoNime HD dari BlurayUFR), dimuat pemutar SETELAH server utama tampil
-     * lalu disisipkan ke daftar "Pilih Server". Kosong untuk kategori lain atau item yang memang berasal dari BlurayUFR.
+     * Server susulan untuk episode [n] judul [a] (Drama: NinoNime HD dari BlurayUFR, NinoNime VIP, NinoNime DK), dimuat pemutar
+     * SETELAH server utama tampil lalu disisipkan ke daftar "Pilih Server". Untuk judul berlabel Korea (Drakor) server NinoNime DK
+     * didahulukan. Kosong untuk kategori lain atau item tanpa padanan di sumber cadangan.
      */
     suspend fun extraStreams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> {
         if (a.category != ContentCategory.DRAMA) return emptyList()
-        if (sourceFor(a.id, a.category, a.sourceId) !== DramaSource) return emptyList()
-        return DramaSource.backupStreams(episodeKey(a, n, info))
+        val s = sourceFor(a.id, a.category, a.sourceId)
+        val key = episodeKey(a, n, info)
+        val backups = when (s) {
+            is DramaSource -> DramaSource.backupStreams(key)          // BlurayUFR + VIP + DK
+            is VipDramaSource -> KissKhSource.backupStreams(key)      // judul dari VIP: hanya DK yang dicari
+            is KissKhSource -> VipDramaSource.backupStreams(key)      // judul dari DK: hanya VIP yang dicari
+            else -> emptyList()
+        }
+        // Drakor: DK lebih dulu, lalu VIP; lainnya biarkan urutan sumber.
+        return if (ServerPolicy.isDrakor(a.genres)) backups.sortedBy {
+            when {
+                it.serverName.startsWith("NinoNime DK") -> 0
+                it.serverName.startsWith("NinoNime VIP") -> 1
+                else -> 2
+            }
+        } else backups
     }
     /** id judul Samehadaku → kunci judulnya di Kuronime ("" = dicari dan tidak ada); hanya hasil pencarian yang sukses disimpan. */
     private val kuroKeys = java.util.concurrent.ConcurrentHashMap<Int, String>()

@@ -314,7 +314,7 @@ fun CariScreen() {
                 ListFoot(true, more, moreFailed) { loadMore() }
             }
             l.isEmpty() -> Text(
-                if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else "Tidak ada ${cat.label()} untuk \"$applied\"" + if (type.isNotEmpty()) " ($type)." else ".",
+                if (applied.isEmpty()) if (genres.isEmpty()) "Belum ada ${cat.label()} untuk jenis ini." else "Belum ada ${cat.label()} dengan genre ${com.ninonime.app.data.source.GenreLogic.chipLabel(genres, genreNames)}." else SEARCH_EMPTY,
                 color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
             )
             else -> if (SearchStore.grid) LazyVerticalGrid(
@@ -325,14 +325,14 @@ fun CariScreen() {
                 if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
                 val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
-                gridItems(shown, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
+                gridItems(shown.distinctBy { it.id }, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
                 item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             } else LazyColumn(
                 state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items(hydrated ?: l.orEmpty(), key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
                 item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
             }
         }
@@ -477,3 +477,5 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
     }
 }
 
+/** Pesan kosong pencarian (sama untuk Tontonan & Komik): hasil yang tidak memuat semua kata kueri sudah dibuang. */
+internal const val SEARCH_EMPTY = "Tidak ditemukan — Coba kata lain, atau pilih sumber lain di atas."

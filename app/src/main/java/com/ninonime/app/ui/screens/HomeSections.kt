@@ -121,6 +121,8 @@ import com.ninonime.app.ui.common.sharedCover
 import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -144,6 +146,25 @@ private fun SecTitle(t: String, sub: String? = null) {
 @Composable
 private fun Skeleton(h: Int) = Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
+/**
+ * Skeleton rak Beranda (Anime, Donghua, Drama & Film, Tamat, Movie): 3 kartu selebar kartu asli ([GridItem], 112 dp),
+ * poster ber-[CARD_RATIO] + satu baris judul. Tinggi baris judul memakai Text transparan berukuran sama dengan judul asli,
+ * jadi tinggi totalnya identik dengan rak yang sudah terisi dan tidak ada layout shift.
+ */
+@Composable
+private fun ShelfSkeleton() {
+    Row(Modifier.fullBleed(20.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(3) {
+            Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S1))
+                Box(Modifier.width(84.dp).clip(RoundedCornerShape(4.dp)).background(Nn.S1)) {
+                    Text("A", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Transparent, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 /** Melebar sampai tepi layar walau induknya punya padding horizontal [pad]. */
 private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
     val extra = (pad * 2).roundToPx()
@@ -163,6 +184,7 @@ fun LazyListScope.homeSections() {
     item(key = "last", contentType = "last") {
         if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
+    item(key = "leader", contentType = "leader") { Column { TopLeaderSection(); SectionDivider() } }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
     item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }
@@ -187,13 +209,17 @@ fun LazyListScope.homeSections() {
  * Muat isi rak di belakang layar (satu per satu, setelah bagian atas tampil) supaya saat digulir ke bawah isinya sudah siap,
  * tanpa membuat & menggambar raknya lebih awal.
  */
-suspend fun prefetchShelves() {
-    delay(1200)
-    for (kind in listOf("anime", "donghua", "end", "movie") + if (com.ninonime.app.data.source.drama.DramaSource.visible) listOf("drama") else emptyList()) {
-        if (HomeStore.shelf[kind] != null) continue
-        runCatching { com.ninonime.app.data.source.SourceRegistry.shelf(kind) }.onSuccess { if (HomeStore.shelf[kind] == null) HomeStore.shelf[kind] = it }
-    }
+suspend fun prefetchShelves() = kotlinx.coroutines.coroutineScope {
+    // semua rak paralel & langsung (tanpa jeda); rak yang masih salinan lokal disegarkan juga. Satu pemuatan per rak ([ShelfLoader]).
+    val kinds = listOf("drama", "anime", "donghua", "end", "movie").filter { it != "drama" || com.ninonime.app.data.source.drama.DramaSource.visible }
+    kinds.filter { HomeStore.shelf[it] == null || it in HomeStore.stale }.map { k ->
+        async { com.ninonime.app.data.ShelfLoader.refresh(k); shelfTick.value++ }
+    }.awaitAll()
+    Unit
 }
+
+/** Naik tiap kali satu rak Beranda selesai disegarkan di belakang layar, supaya [ShelfSection] yang sudah tampil memakai isi barunya. */
+private val shelfTick = mutableStateOf(0)
 
 /** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
 @Composable
@@ -418,7 +444,7 @@ private fun Modifier.offset27(): Modifier = this.then(Modifier.layout { m, c ->
 
 /** Mahkota emas (digambar ulang dari SVG .t10-crown di web, kotak 64×52). */
 @Composable
-private fun Crown(modifier: Modifier = Modifier) {
+internal fun Crown(modifier: Modifier = Modifier) {
     val body = remember { PathParser().parsePathString("M6 40 2 12l16 12L32 4l14 20 16-12-4 28Z").toPath() }
     Canvas(modifier.size(width = 44.dp, height = 36.dp)) {
         val k = size.width / 64f
@@ -645,7 +671,7 @@ internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, f
                 label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp).graphicsLayer { alpha = decor.value },
             ) else if (top != null) {
-                val t = "Eps ${top.n}"
+                val t = com.ninonime.app.data.EpCode.eps(a.category, top.n)
                 Row(
                     Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = decor.value }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Top,
@@ -693,7 +719,7 @@ private fun EpRowView(a: Anime, r: EpRow, tamat: Boolean) {
     ) {
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                "Episode ${r.n}", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                com.ninonime.app.data.EpCode.label(a.category, r.n), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                 color = if (EpState.watched(a.id, r.n)) PinkWatched else Nn.Tx,
             )
             if (r.isNew) Tag("NEW", NewFg, NewBg, 7f, Modifier.padding(top = 2.dp))
@@ -712,10 +738,14 @@ private fun ShelfSection(kind: String) {
     var failed by remember { mutableStateOf(false) }
     var kick by remember { mutableStateOf(0) }
     LaunchedEffect(kick) {
-        if (items == null) runCatching {
-            com.ninonime.app.data.source.SourceRegistry.shelf(if (kind == "movie" || kind == "end" || kind == "anime" || kind == "drama") kind else "donghua")
-        }.onSuccess { items = it; HomeStore.shelf[kind] = it }.onFailure { failed = true }
+        if (items == null) {
+            com.ninonime.app.data.ShelfLoader.refresh(if (kind == "movie" || kind == "end" || kind == "anime" || kind == "drama") kind else "donghua")
+            val got = HomeStore.shelf[kind]
+            if (got != null) items = got else failed = true
+        }
     }
+    val tick = shelfTick.value
+    LaunchedEffect(tick) { HomeStore.shelf[kind]?.let { if (it !== items) items = it } }
     val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; "drama" -> "Drama & Film"; else -> "Donghua" }
     val sub = when (kind) {
         "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"
@@ -739,7 +769,7 @@ private fun ShelfSection(kind: String) {
     LaunchedEffect(l?.size) { l?.let { MetadataCache.enrichInBackground(it) } }
     when {
         failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
-        l == null -> Skeleton(300)
+        l == null -> ShelfSkeleton()
         l.isEmpty() -> Text(if (kind == "drama") "Belum ada drama atau film." else "Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
@@ -752,7 +782,7 @@ private fun ShelfSection(kind: String) {
                 state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(shown, key = { it.id }) { a ->
+                items(shown.distinctBy { it.id }, key = { it.id }) { a ->
                     GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null, showCat = kind == "end" || kind == "movie")
                 }
             }
@@ -880,7 +910,7 @@ private fun LastWatchedSection() {
         }
     }
     LazyRow(modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(l, key = { it.animeId }) { e ->
+        items(l.distinctBy { it.animeId }, key = { it.animeId }) { e ->
             Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(
                     Modifier.fillMaxWidth().sharedCover(coverKey(e.animeId, "last"), 14.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))

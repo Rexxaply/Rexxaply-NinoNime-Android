@@ -19,16 +19,64 @@ fun hidesWebServers(category: ContentCategory?): Boolean = category == ContentCa
 /**
  * Indeks stream yang tampil di lembar Server. [web] = status embed tiap stream. Server WEB tetap ada di daftar stream sebagai
  * cadangan otomatis; ia baru ditampilkan bila tak ada satu pun Direct yang hidup, atau sedang diputar.
+ *
+ * [paired] = indeks WEB yang punya pasangan Direct (Direct membawa `pairUrl` = URL-nya). WEB **tanpa** pasangan adalah
+ * satu-satunya jalan ke server itu, jadi ia tetap ditampilkan walau sudah pernah gagal — cukup ditandai di lembar — daripada
+ * hilang diam-diam setelah sekali galat (mis. "NinoNime VIP Web" yang hanya memberi iframe).
  */
-fun listedServers(web: List<Boolean>, category: ContentCategory?, current: Int, failed: Set<Int>, hiddenWeb: Set<Int>): List<Int> {
-    val alive = web.indices.filter { it !in failed && (it !in hiddenWeb || it == current) }
+fun listedServers(
+    web: List<Boolean>, category: ContentCategory?, current: Int, failed: Set<Int>, hiddenWeb: Set<Int>,
+    paired: Set<Int> = emptySet(),
+): List<Int> {
+    val loneFailed = failed.filter { web.getOrNull(it) == true && it !in paired }.toSet()
+    val alive = web.indices.filter { (it !in failed || it in loneFailed) && (it !in hiddenWeb || it == current) }
     if (!hidesWebServers(category) || alive.none { !web[it] }) return alive
     return alive.filter { !web[it] || it == current }
 }
 
-/** Server awal episode: pilihan tersimpan [pref], kecuali ia WEB yang disembunyikan padahal ada Direct; selain itu yang pertama. */
-fun startServer(names: List<String>, web: List<Boolean>, category: ContentCategory?, pref: String?): Int {
+/**
+ * Prioritas server bawaan per kategori (murni). Kunci tabel: `"drama"` | `"drama:drakor"` | `"anime"` | … ; nilai = awalan nama server
+ * (tidak peka huruf, dicocokkan ke nama asli DAN nama tampil) dari yang paling diutamakan. Kategori Drakor memakai `"drama:drakor"`
+ * dulu, lalu jatuh ke `"drama"`. Tabel kosong (bawaan) = perilaku lama: server pertama. Prioritas hanya memilih server AWAL; pengguna tetap
+ * bebas pindah ke server mana pun di lembar Server, dan pilihan terakhir yang sah milik pengguna tetap menang.
+ */
+object ServerPolicy {
+    /** Isi di sini bila sudah ada server yang ingin diutamakan, mis. `"drama:drakor" to listOf("NinoNime DK", "NinoNime 2")`. */
+    val RULES: Map<String, List<String>> = mapOf(
+        "drama:drakor" to listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"),
+        "drama" to listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"),
+    )
+
+    /** Judul berlabel Korea (genre "Korea" / "K-Drama" / "Drakor" / "Drama Korea"), dipakai membedakan katalog Drakor dari Drama lain. */
+    fun isDrakor(genres: List<String>): Boolean =
+        genres.any { g -> val t = g.trim().lowercase(); t == "korea" || t == "k-drama" || t == "kdrama" || t == "drakor" || t == "drama korea" }
+
+    /** Daftar awalan server untuk [category] (+ [genres]); kosong bila tidak ada aturan. */
+    fun rules(category: ContentCategory?, genres: List<String>, table: Map<String, List<String>> = RULES): List<String> {
+        val base = category?.name?.lowercase() ?: return emptyList()
+        if (category == ContentCategory.DRAMA && isDrakor(genres)) table["$base:drakor"]?.let { return it }
+        return table[base].orEmpty()
+    }
+
+    /** Indeks server Direct pertama yang cocok dengan aturan paling awal; null bila tak ada yang cocok. Server WEB dipilih hanya bila tak ada Direct yang cocok. */
+    fun pick(names: List<String>, web: List<Boolean>, rules: List<String>): Int? {
+        for (r in rules) {
+            val key = r.trim().lowercase()
+            if (key.isEmpty()) continue
+            val hits = names.indices.filter { names[it].lowercase().startsWith(key) || serverDisplayName(names[it]).lowercase().startsWith(key) }
+            hits.firstOrNull { !web[it] }?.let { return it }
+            hits.firstOrNull()?.let { if (web.none { w -> !w }) return it }
+        }
+        return null
+    }
+}
+
+/**
+ * Server awal episode: pilihan tersimpan [pref], kecuali ia WEB yang disembunyikan padahal ada Direct; bila tidak ada pilihan sah,
+ * server pertama yang cocok dengan [rules] ([ServerPolicy]); selain itu yang pertama.
+ */
+fun startServer(names: List<String>, web: List<Boolean>, category: ContentCategory?, pref: String?, rules: List<String> = emptyList()): Int {
     val i = names.indexOf(pref)
-    if (i < 0 || (hidesWebServers(category) && web[i] && web.any { !it })) return 0
+    if (i < 0 || (hidesWebServers(category) && web[i] && web.any { !it })) return ServerPolicy.pick(names, web, rules) ?: 0
     return i
 }

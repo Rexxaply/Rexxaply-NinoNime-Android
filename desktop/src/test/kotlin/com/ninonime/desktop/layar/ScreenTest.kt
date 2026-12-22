@@ -1,0 +1,60 @@
+package com.ninonime.desktop.layar
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ninonime.app.data.Supa
+import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Navigator
+import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.shell.ShellFrame
+import com.ninonime.desktop.ui.auth.LoginForm
+import com.ninonime.desktop.ui.common.GhostButton
+import com.ninonime.desktop.ui.detail.DetailContent
+import com.ninonime.desktop.ui.detail.DetailData
+import com.ninonime.desktop.ui.home.HomeContent
+import com.ninonime.desktop.ui.search.SearchContent
+import com.ninonime.desktop.ui.search.SearchKey
+import com.ninonime.desktop.ui.search.SearchResult
+import com.ninonime.app.data.ContentCategory
+import org.junit.Before
+import java.nio.file.Files
+import kotlin.test.Test
+
+/** Tiap halaman digambar di beberapa ukuran jendela; gagal bila ada halaman yang tidak bisa disusun. */
+class ScreenTest {
+    @Before fun siap() { ImageStore.fetch = Sample.images; val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d)) }
+
+    private fun screen(name: String, w: Int, h: Int, density: Float = 1f, tab: Tab? = Tab.HOME, body: @Composable () -> Unit) =
+        Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav, body) } }.run()
+
+    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {})
+    @Composable private fun info(drama: Boolean = false) = DetailContent(
+        if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
+        {}, {}, {},
+    ) { GhostButton("Simpan", icon = "heart") {} }
+
+    @Test fun beranda() {
+        screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(1300f, 200f).shoot("kursor"); it.scroll(3f).shoot("gulir"); it.scroll(30f).shoot("bawah") }
+        screen("beranda-420", 420, 760) { home() }.use { it.shoot(); it.scroll(12f).shoot("gulir") }
+        screen("beranda-800", 800, 600) { home() }.use { it.shoot() }
+        screen("beranda-2560", 2560, 1440) { home() }.use { it.shoot() }
+        screen("beranda-skala150", 1280, 720, 1.5f) { home() }.use { it.shoot() }
+    }
+
+    @Test fun info() {
+        screen("info-1440", 1440, 900) { info() }.use { it.shoot(); it.scroll(6f).shoot("gulir") }
+        screen("info-420", 420, 760) { info() }.use { it.shoot() }
+        screen("info-drama-1100", 1100, 800) { info(true) }.use { it.scroll(4f).shoot() }
+    }
+
+    @Test fun cari() {
+        fun hasil() = SearchResult(SearchKey(ContentCategory.ANIME, "", "")).apply { items = Sample.related }
+        val all = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
+        screen("cari-1440", 1440, 900, tab = Tab.SEARCH) { SearchContent(hasil(), all) {} }.use { it.shoot() }
+        screen("cari-420", 420, 760, tab = Tab.SEARCH) { SearchContent(hasil(), all) {} }.use { it.shoot() }
+    }
+
+    @Test fun masuk() { screen("masuk-1100", 1100, 760, tab = null) { LoginForm("", {}, {}, {}) }.use { it.shoot() } }
+}

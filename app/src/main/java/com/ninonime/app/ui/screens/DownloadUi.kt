@@ -2,6 +2,7 @@ package com.ninonime.app.ui.screens
 
 import androidx.compose.ui.draw.alpha
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -67,6 +68,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.download.CustomCovers
 import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.download.LocalFolder
 import com.ninonime.app.data.download.LocalFolders
@@ -112,26 +114,34 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
     val pop by animateFloatAsState(if (st == DlState.DONE) 1f else .6f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium), label = "dlpop")
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var picks by remember { mutableStateOf<List<VideoStream>?>(null) }
+    var picks by remember { mutableStateOf<List<VideoStream>?>(null) }      // null + sheet terbuka = sedang memuat
+    var sheet by remember { mutableStateOf(false) }
+    var pickErr by remember { mutableStateOf<String?>(null) }
     var askDelete by remember { mutableStateOf(false) }
 
     fun start(s: VideoStream) {
         val ok = Downloads.enqueue(a, n, info?.key.orEmpty(), s)
         NnToast.show(if (ok) "${com.ninonime.app.data.EpCode.eps(a.category, n)} (${s.quality}) masuk antrean unduhan" else "Episode ini sudah diunduh atau ada di antrean")
     }
+    fun onList(list: List<VideoStream>) {
+        when {
+            list.isEmpty() -> pickErr = "Episode ini belum mendukung unduhan langsung (hanya tersedia server WEB/HLS)."
+            list.size == 1 -> { sheet = false; start(list[0]) }      // hanya satu resolusi yang benar-benar ada: langsung unduh yang itu
+            else -> picks = list
+        }
+    }
     fun begin() {
-        if (busy) return
+        if (busy || sheet) return
         if (a.category == ContentCategory.MATURE && !MatureMode.show) return
+        sheet = true; picks = null; pickErr = null
+        // daftar stream sudah ada di memori (episode ini sedang dibuka di pemutar) → pakai langsung tanpa memuat ulang
+        val mem = PlayerHost.takeIf { it.anime?.id == a.id && it.episode == n }?.streams?.let { Downloads.candidatesOf(it) }.orEmpty()
+        if (mem.isNotEmpty()) { onList(mem); return }
         busy = true
         scope.launch {
             val l = runCatching { Downloads.candidates(a, n, info) }
             busy = false
-            val list = l.getOrNull().orEmpty()
-            when {
-                list.isEmpty() -> NnToast.show(if (l.isFailure) "Gagal memuat server. Coba lagi." else "Tidak ada server Direct untuk diunduh (hanya server WEB)")
-                list.size == 1 -> start(list[0])
-                else -> picks = list
-            }
+            if (l.isFailure) pickErr = "Gagal memuat server. Coba lagi." else onList(l.getOrNull().orEmpty())
         }
     }
 
@@ -171,7 +181,16 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
         }
     }
 
-    picks?.let { l -> ResolutionPicker(a, n, l, onPick = { picks = null; start(it) }, onDismiss = { picks = null }) }
+    if (sheet) ResolutionPicker(
+        a, n, picks, pickErr,
+        suggested = picks?.let { Downloads.suggest(it, com.ninonime.app.data.Supa.prefs().getString("dl_res", "").orEmpty()) },
+        onPick = { s ->
+            // ingat resolusi pilihan sebagai awal di unduhan berikutnya; stream yang dikirim ke antrean persis yang diketuk
+            com.ninonime.app.data.Supa.prefs().edit().putString("dl_res", s.quality).apply()
+            sheet = false; picks = null; start(s)
+        },
+        onDismiss = { sheet = false; picks = null; pickErr = null },
+    )
     if (askDelete) NnAlert(
         onDismissRequest = { askDelete = false }, danger = true,
         title = { Text("Hapus unduhan?") },
@@ -184,7 +203,7 @@ fun EpDownloadButton(a: Anime, n: Int, info: EpInfo?, modifier: Modifier = Modif
 /** Pilih resolusi (dengan nama server) dari stream Direct yang bisa diunduh. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: (VideoStream) -> Unit, onDismiss: () -> Unit) {
+private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>?, error: String?, suggested: VideoStream?, onPick: (VideoStream) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -192,6 +211,13 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text(if (a.category == com.ninonime.app.data.ContentCategory.DRAMA) "Unduh ${com.ninonime.app.data.EpCode.label(a.category, n)}" else "Unduh episode $n", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             Text("${a.title} · pilih resolusi", fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
+            if (list == null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (error == null) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Nn.RedT, strokeWidth = 2.dp)
+                    Text(error ?: "Mengambil daftar resolusi…", fontSize = 13.5.sp, color = if (error == null) Nn.Soft else Nn.Mu)
+                }
+                return@Column
+            }
             LazyColumn(Modifier.fillMaxWidth().height((list.size * 64 + 8).coerceAtMost(420).dp)) {
                 items(list) { s ->
                     val shape = RoundedCornerShape(14.dp)
@@ -203,6 +229,8 @@ private fun ResolutionPicker(a: Anime, n: Int, list: List<VideoStream>, onPick: 
                             Text(s.quality.ifBlank { "Direct" }, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
                             Text(com.ninonime.app.ui.player.serverDisplayName(s.serverName.replace(Regex("""\s+#\d+$"""), "")), fontSize = 12.sp, color = Nn.Mu)
                         }
+                        if (s === suggested) Text("Disarankan", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Ok,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Ok.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         Text("Direct", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Nn.Gold.copy(alpha = .14f)).padding(horizontal = 6.dp, vertical = 2.dp))
                         Icon(PIcons.get("download", 2.2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
@@ -330,6 +358,7 @@ private fun RoundAct(icon: androidx.compose.ui.graphics.vector.ImageVector, desc
         Icon(icon, desc, tint = tint, modifier = Modifier.size(17.dp))
     }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     val jobs = Downloads.jobs.toList()
@@ -339,17 +368,44 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
     var askItem by remember { mutableStateOf<Downloads.Item?>(null) }
     var askAnime by remember { mutableStateOf<List<Downloads.Item>?>(null) }
     var askAll by remember { mutableStateOf(false) }
+    var coverTarget by remember { mutableStateOf<Downloads.Item?>(null) }
 
-    // Folder Lokal (SAF): pilih folder Penyimpanan Internal / SD Card; izin baca disimpan permanen, tanpa MANAGE_EXTERNAL_STORAGE
+    // Folder Lokal (read-only SAF) & sampul kustom privat di filesDir
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    CustomCovers.ensure(ctx)
     LocalFolders.ensure(ctx)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null && !LocalFolders.add(uri)) NnToast.show("Folder ini tidak bisa diakses. Coba pilih folder lain.")
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = coverTarget
+        if (uri != null && target != null) {
+            scope.launch {
+                val ok = CustomCovers.setFromUri(ctx, CustomCovers.videoKey(target.animeId), uri)
+                coverTarget = null
+                NnToast.show(if (ok) "Sampul berhasil diperbarui" else "Gagal memuat gambar sampul")
+            }
+        }
     }
     LaunchedEffect(LocalFolders.folders.size) { LocalFolders.folders.toList().forEach { LocalFolders.load(it.uri) } }
     var askUnlink by remember { mutableStateOf<LocalFolder?>(null) }
 
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "storage_private") {
+            val card = RoundedCornerShape(16.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp).clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(NnIcons.get("lock", 2f), null, tint = Nn.Gold, modifier = Modifier.size(19.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Penyimpanan internal aplikasi", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text("Unduhan video tersimpan aman di dalam aplikasi dan tidak muncul di folder file HP.", color = Nn.Mu, fontSize = 11.5.sp)
+                }
+            }
+        }
         item(key = "lfh") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Folder Lokal", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -386,7 +442,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     if (d.rel.isNotEmpty()) item(key = "ld" + f.uri + "|" + d.rel) {
                         Text(d.rel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                     }
-                    items(d.videos.size, key = { "lv" + d.videos[it].uri }) { i ->
+                    items(d.videos.size, key = { i -> "lv${d.videos[i].uri}_$i" }) { i ->
                         val v = d.videos[i]
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S2).clickable { PlayerHost.openLocal(d.videos, i) }.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -422,10 +478,12 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     }
                 }
             }
-            items(jobs, key = { "j" + it.id }) { j ->
+            items(jobs.size, key = { i -> "j${jobs[i].id}_$i" }) { idx ->
+                val j = jobs[idx]
                 val shape = RoundedCornerShape(16.dp)
+                val jobCover = CustomCovers.coverOf(CustomCovers.videoKey(j.animeId), j.cover)
                 Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(j.cover, j.title, Modifier.fillMaxSize()) }
+                    Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(jobCover, j.title, Modifier.fillMaxSize()) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(com.ninonime.app.data.EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(j.server)}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -454,7 +512,70 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                     Text(mbText(all.sumOf { it.bytes }), fontSize = 13.sp, color = Nn.Mu)
                 }
             }
-            items(groups, key = { "g" + it.first().animeId }) { l -> SavedGroup(l, onDeleteEp = { askItem = it }, onDeleteAll = { askAnime = l }) }
+            items(groups.size, key = { i -> "g${groups[i].first().animeId}_$i" }) { idx ->
+                val l = groups[idx]
+                SavedGroup(
+                    l,
+                    onEditCover = { coverTarget = l.first() },
+                    onDeleteEp = { askItem = it },
+                    onDeleteAll = { askAnime = l },
+                )
+            }
+        }
+    }
+
+    coverTarget?.let { target ->
+        val cKey = CustomCovers.videoKey(target.animeId)
+        val hasCustom = CustomCovers.hasCustom(cKey)
+        val previewUrl = CustomCovers.coverOf(cKey, target.cover)
+        ModalBottomSheet(
+            onDismissRequest = { coverTarget = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF1A1D29),
+            scrimColor = Color(0x9E03050A),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.width(58.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
+                        CoverImage(previewUrl, target.title, Modifier.fillMaxSize())
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Atur sampul", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(target.title, color = Nn.Soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        Text(
+                            if (hasCustom) "Memakai sampul kustom dari galeri" else "Memakai sampul bawaan",
+                            color = Nn.Mu,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Red)
+                        .clickable { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(NnIcons.get("image", 2f), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text("  Pilih gambar dari galeri", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                if (hasCustom) {
+                    Row(
+                        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S2).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
+                            .clickable {
+                                CustomCovers.reset(ctx, cKey)
+                                coverTarget = null
+                                NnToast.show("Dikembalikan ke sampul bawaan")
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(NnIcons.get("restore", 2f), null, tint = Nn.Gold, modifier = Modifier.size(17.dp))
+                        Text("  Reset ke sampul bawaan", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 
@@ -492,14 +613,23 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
 
 /** Satu anime: sampul + judul + daftar episode tersimpan (ketuk = putar offline). */
 @Composable
-private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> Unit, onDeleteAll: () -> Unit) {
+private fun SavedGroup(
+    l: List<Downloads.Item>,
+    onEditCover: () -> Unit,
+    onDeleteEp: (Downloads.Item) -> Unit,
+    onDeleteAll: () -> Unit,
+) {
     val shape = RoundedCornerShape(16.dp)
     val first = l.first()
+    val shownCover = CustomCovers.coverOf(CustomCovers.videoKey(first.animeId), first.cover)
     // ketuk judul: daftar episode disembunyikan; ketuk lagi: ditampilkan (diingat per anime)
     var hidden by androidx.compose.runtime.saveable.rememberSaveable(first.animeId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp)) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { hidden = !hidden }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(54.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) { CoverImage(first.cover, first.title, Modifier.fillMaxSize()) }
+            Box(Modifier.width(54.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClick = onEditCover)) {
+                CoverImage(shownCover, first.title, Modifier.fillMaxSize())
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(first.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${l.size} episode · ${mbText(l.sumOf { it.bytes })}", fontSize = 12.sp, color = Nn.Mu)
@@ -508,6 +638,7 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
                 NnIcons.get("down", 2.2f), if (hidden) "Tampilkan episode" else "Sembunyikan episode", tint = Nn.Mu,
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (hidden) 0f else 180f },
             )
+            RoundAct(NnIcons.get("image", 2f), "Atur sampul", Nn.Soft, onEditCover)
             RoundAct(NnIcons.get("trash", 2f), "Hapus semua episode", Nn.RedT, onDeleteAll)
         }
         androidx.compose.animation.AnimatedVisibility(
@@ -522,6 +653,25 @@ private fun SavedGroup(l: List<Downloads.Item>, onDeleteEp: (Downloads.Item) -> 
                 Column(Modifier.weight(1f)) {
                     Text(com.ninonime.app.data.EpCode.label(e.category, e.episode), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
                     Text("${e.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(e.server)} · ${mbText(e.bytes)}", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (Downloads.needsSubs(e)) {
+                    val busy = Downloads.subKey(e) in Downloads.subBusy
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).border(1.dp, Nn.Line, RoundedCornerShape(50))
+                            .clickable(enabled = !busy) {
+                                scope.launch {
+                                    NnToast.show(when (val r = Downloads.fetchSubtitles(e)) {
+                                        is Downloads.SubResult.Ok -> "Subtitle berhasil diunduh"
+                                        Downloads.SubResult.NoSub -> "Episode ini tidak memiliki subtitle eksternal"
+                                        is Downloads.SubResult.Fail -> r.msg.ifEmpty { return@launch }
+                                    })
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Nn.RedT, strokeWidth = 1.5.dp)
+                        Text(if (busy) "Mengunduh…" else "Unduh Sub", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (busy) Nn.Mu else Nn.Soft)
+                    }
                 }
                 Icon(NnIcons.get("trash", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDeleteEp(e) }.padding(7.dp))
             }

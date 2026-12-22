@@ -75,6 +75,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.R
 import com.ninonime.app.data.Account
@@ -125,10 +131,12 @@ fun AuthScreen() {
     LaunchedEffect(natF) { if (natF > 0f) { if (hF.value == 0f) hF.snapTo(natF) else hF.animateTo(natF, spring(1f, 247f)) } }
     LaunchedEffect(natB) { if (natB > 0f) { if (hB.value == 0f) hB.snapTo(natB) else hB.animateTo(natB, spring(1f, 247f)) } }
 
+    var showTerms by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+    AuthBackdrop()
     Column(
         Modifier
             .fillMaxSize()
-            .background(Nn.Bg)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -187,8 +195,21 @@ fun AuthScreen() {
                 modifier = Modifier.graphicsLayer { translationY = -62f * density.density * kbT }.padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { forgot = true }.padding(8.dp),
             )
         }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(72.dp))      // ruang untuk teks persetujuan di dasar layar
     }
+    // persetujuan di paling bawah layar; memudar saat keyboard terbuka supaya tidak menutupi form
+    Text(
+        buildAnnotatedString {
+            append("Dengan melanjutkan, kamu menyetujui ")
+            withLink(LinkAnnotation.Clickable("terms", TextLinkStyles(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.SemiBold))) { showTerms = true }) { append("Ketentuan Layanan") }
+            append(" & ")
+            withLink(LinkAnnotation.Clickable("privacy", TextLinkStyles(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.SemiBold))) { showTerms = true }) { append("Kebijakan Privasi") }
+        },
+        style = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center, color = Nn.Mu),
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 28.dp).padding(bottom = 14.dp).graphicsLayer { alpha = 1f - kbT },
+    )
+    }
+    if (showTerms) TermsDialog { showTerms = false }
 }
 
 /** Satu sisi kartu. Tingginya mengikuti wadah (berpegas), isinya diukur apa adanya lalu dilaporkan lewat [onNatural]. */
@@ -205,8 +226,8 @@ private fun AuthFace(visible: Boolean, flipped: Boolean, onNatural: (Float) -> U
                 awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
             })
             .clip(shape)
-            .background(Nn.S1)
-            .border(1.dp, Color.White.copy(alpha = .06f), shape),
+            .background(Nn.S1.copy(alpha = .80f))          // kartu kaca gelap translusen: kolase poster samar di baliknya
+            .border(1.dp, Color.White.copy(alpha = .10f), shape),
     ) {
         Box(
             Modifier
@@ -231,6 +252,18 @@ private fun LoginPane(email: String, onEmail: (String) -> Unit, onRegister: () -
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val ctx = LocalContext.current
+    var gBusy by remember { mutableStateOf(false) }
+    val google = {
+        if (!busy && !gBusy) {
+            err = null; gBusy = true; focus.clearFocus()
+            scope.launch {
+                try { Account.signInWithGoogle(ctx) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: ApiError) { err = e.message } catch (e: Exception) { err = "Gagal masuk dengan Google. Coba lagi." }
+                gBusy = false
+            }
+        }
+    }
     val submit = {
         err = when {
             email.isBlank() -> "Isi username atau email."
@@ -257,8 +290,12 @@ private fun LoginPane(email: String, onEmail: (String) -> Unit, onRegister: () -
             actions = KeyboardActions(onDone = { submit() }))
         ErrText(err)
         Spacer(Modifier.height(18.dp))
-        NnButton("Masuk", { submit() }, busy = busy)
-        Spacer(Modifier.height(10.dp))
+        NnButton("Masuk", { submit() }, busy = busy, enabled = !gBusy)
+        Spacer(Modifier.height(16.dp))
+        OrDivider("Atau masuk dengan")
+        Spacer(Modifier.height(16.dp))
+        GoogleButton("Masuk dengan Google", { google() }, busy = gBusy, enabled = !busy)
+        Spacer(Modifier.height(14.dp))
         NnButton("Tidak memiliki akun? Daftar", onRegister, primary = false)
     }
 }

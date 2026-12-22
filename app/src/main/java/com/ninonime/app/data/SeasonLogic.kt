@@ -40,6 +40,24 @@ object EpCode {
     fun eps(categoryName: String, n: Int): String =
         if (categoryName == DRAMA && season(n) > 0) "S${season(n)} · E${no(n)}" else "Eps ${short(categoryName, n)}"
 
+    /** Label bentuk "Ep …" untuk bilah sempit: non-DRAMA → "Ep 5"; DRAMA bersesi → "S2 · E5"; DRAMA tanpa season → "Ep 5". */
+    fun ep(categoryName: String, n: Int): String =
+        if (categoryName == DRAMA && season(n) > 0) "S${season(n)} · E${no(n)}" else "Ep ${short(categoryName, n)}"
+
+    /** Penanda untuk nama berkas (tanpa spasi/titik tengah): DRAMA bersesi → "S2E05"; selain itu "Eps5"/"Eps05" ala [prefix]. */
+    fun fileTag(categoryName: String, n: Int): String =
+        if (categoryName == DRAMA && season(n) > 0) "S${season(n)}E${no(n).toString().padStart(2, '0')}" else "Eps${short(categoryName, n)}"
+
+    /**
+     * Label ketika KATEGORI belum diketahui (komentar profil tanpa data judul): kode ≥ 1000 dibaca sebagai kode season+episode ("S1 · E1"),
+     * sisanya "Episode N". Bila kategori diketahui, pakai [label] — Anime panjang (mis. 1180) tidak boleh diurai sebagai season.
+     */
+    fun labelAuto(categoryName: String?, n: Int): String = when {
+        !categoryName.isNullOrBlank() -> label(categoryName, n)
+        n >= 1000 -> "S${season(n)} · E${no(n)}"
+        else -> "Episode $n"
+    }
+
     /** Isi sel kotak episode: nomor dalam season untuk DRAMA (season sudah ditunjukkan chip), nomor biasa untuk lainnya. */
     fun cell(categoryName: String, n: Int): String = (if (categoryName == DRAMA) no(n) else n).toString()
 
@@ -47,6 +65,7 @@ object EpCode {
     fun label(category: ContentCategory, n: Int): String = label(category.name, n)
     fun short(category: ContentCategory, n: Int): String = short(category.name, n)
     fun eps(category: ContentCategory, n: Int): String = eps(category.name, n)
+    fun ep(category: ContentCategory, n: Int): String = ep(category.name, n)
     fun cell(category: ContentCategory, n: Int): String = cell(category.name, n)
 }
 

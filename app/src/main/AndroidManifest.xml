@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- cast ke PC: HP tetap menjawab PC (episode berikutnya) saat layarnya mati -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- pembaruan langsung dari aplikasi (AppUpdate): memasang APK NinoNime sendiri; Android 12+ tanpa layar konfirmasi -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -22,11 +30,20 @@
         <!-- unduhan episode (foreground service, progres di notifikasi) -->
         <service android:name=".data.download.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
 
+        <!-- remote NinoNime PC di notifikasi & layar kunci selama video diputar di PC -->
+        <service android:name=".ui.player.CastService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".ui.player.CastReceiver" android:exported="false" />
+
+        <!-- hasil pemasangan pembaruan, dan tanda aplikasi baru saja diganti versinya -->
+        <receiver android:name=".data.UpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+
         <!-- notifikasi push dari server (FCM) -->
         <service android:name=".data.PushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
-        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="nn_default" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="nn_notif_hi" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
 
@@ -44,6 +61,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- tautan bagikan profil: https://ninokuu.site/ninonime/u/<uid> (App Link) dan ninonime://u/<uid> (tombol di halaman web) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ninokuu.site" android:pathPrefix="/ninonime/u/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ninonime" android:host="u" />
+            </intent-filter>
+            <!-- balik dari OAuth (tautan Google) di Custom Tab: ninonime://auth-callback (release) atau ninonime-dev://auth-callback (dev), skema dari build.gradle.kts -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${authScheme}" android:host="auth-callback" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -52,5 +89,10 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- PreviewActivity ikut terbawa dari ui-tooling (debugImplementation); APK yang dibagikan adalah varian debug,
+             jadi dibuang dari manifest supaya tidak bisa dibuka aplikasi lain (audit keamanan 2026-12). -->
+        <activity
+            android:name="androidx.compose.ui.tooling.PreviewActivity"
+            tools:node="remove" />
     </application>
 </manifest>

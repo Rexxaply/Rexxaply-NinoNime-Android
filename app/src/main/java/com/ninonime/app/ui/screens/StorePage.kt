@@ -39,7 +39,7 @@ import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
 /**
- * Store: semua item berbayar di satu tempat. Satu bingkai toko membuka satu paket: bingkai avatar + tema bubble chat, nameplate, dan label rank
+ * Store: semua item berbayar di satu tempat. Satu bingkai toko membuka satu paket: bingkai avatar + tema bubble chat dan label rank
  * dengan nama yang sama (dipilih di Tampilan chat). Dibeli dengan koin, atau khusus pendukung Trakteer.
  */
 @Composable
@@ -57,49 +57,61 @@ internal fun StorePage() {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("${Wallet.coins} koin", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold)
-            Text("Satu item = bingkai avatar + bubble chat + nameplate + label rank bertema sama.", style = MaterialTheme.typography.bodySmall)
+            Text("Beli bundle, dekorasi profil, dan bingkai dengan koin.", style = MaterialTheme.typography.bodySmall)
         }
         DevBtn(if (Wallet.dailyReady) "Ambil bonus" else "Sudah diambil", if (Wallet.dailyReady) Nn.Gold else Nn.Mu) { if (Wallet.dailyReady) act("daily") { Wallet.daily() } }
     }
     TopUpCard()
-    Row(Modifier.padding(top = 12.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Semua", "Koin", "Trakteer", "Dimiliki").forEachIndexed { i, t ->
-            Text(
-                t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (filter == i) androidx.compose.ui.graphics.Color.White else Nn.Soft,
-                modifier = Modifier.clip(CircleShape).background(if (filter == i) Nn.Red else Nn.S2).clickable { filter = i }.padding(horizontal = 14.dp, vertical = 7.dp),
-            )
+    CosmeticStore(classic = {
+        Text("Bingkai avatar + bubble chat + label rank bertema sama.", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(start = 4.dp))
+        Row(Modifier.padding(top = 12.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Semua", "Koin", "Trakteer", "Dimiliki").forEachIndexed { i, t ->
+                Text(
+                    t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (filter == i) androidx.compose.ui.graphics.Color.White else Nn.Soft,
+                    modifier = Modifier.clip(CircleShape).background(if (filter == i) Nn.Red else Nn.S2).clickable { filter = i }.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
         }
-    }
-    val items = Wallet.shop.filter {
-        when (filter) { 1 -> !it.premium; 2 -> it.premium; 3 -> it.id in Wallet.owned; else -> true }
-    }
-    if (Wallet.shop.isEmpty()) Text("Memuat store…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
-    else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEach { f -> FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } } }
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text("Cara dapat koin", style = MaterialTheme.typography.titleSmall)
-        for ((a, b) in listOf(
-            "Bonus harian" to "+30 · hari ke-7 beruntun +50 lagi",
-            "Selesai 1 episode" to "+5 · maks 75 per hari",
-            "Chat publik" to "+1 · maks 10 per hari",
-            "Komentar" to "+3 · maks 30 per hari",
-        )) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(a, style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
-            Text(b, style = MaterialTheme.typography.bodySmall, color = Nn.Gold)
+        val items = Wallet.shop.filter {
+            when (filter) { 1 -> !it.premium; 2 -> it.premium; 3 -> it.id in Wallet.owned; else -> true }
         }
-        Text("Login dan nonton rutin 2 minggu ≈ 700 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
-    }
-    Text(
-        if (Wallet.premiumUntil.isNotEmpty()) "Bingkai Trakteer aktif sampai ${Wallet.premiumUntil}, lalu terkunci dan kembali ke bingkai rank."
-        else "Item bertanda Trakteer tidak dijual dengan koin. Sekali top up minimal Rp20.000 membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+        if (Wallet.shop.isEmpty()) Text("Memuat store…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
+        else if (items.isEmpty()) Text("Tidak ada item di kategori ini.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
+        // tablet (lebar ≥ 600dp): 2 kolom kartu
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cols = if (maxWidth >= 600.dp) 2 else 1
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (row in items.chunked(cols)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (f in row) Box(Modifier.weight(1f)) {
+                        FxWhenVisible { StoreCard(f, lv.color, lv.lv, lv.rank, busyId == f.id) { act(f.id) { if (f.id in Wallet.owned) Wallet.use(f.id) else Wallet.buy(f.id) } } }
+                    }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Cara dapat koin", style = MaterialTheme.typography.titleSmall)
+            for ((a, b) in listOf(
+                "Bonus harian" to "+30 · hari ke-7 beruntun +50",
+                "Selesai menonton" to "+5 sampai +25 sesuai durasi · maks 100/hari",
+                "Chat publik" to "+1 · maks 10/hari",
+                "Komentar" to "+3 · maks 30/hari",
+            )) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(a, style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
+                Text(b, style = MaterialTheme.typography.bodySmall, color = Nn.Gold)
+            }
+            Text("Login dan nonton rutin 2 minggu ≈ 800 koin.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text(
+            if (Wallet.premiumUntil.isNotEmpty()) "Bingkai Trakteer aktif sampai ${Wallet.premiumUntil}, lalu terkunci dan kembali ke bingkai rank."
+            else "Item bertanda Trakteer tidak dijual dengan koin. Sekali top up minimal Rp20.000 membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+    })
 }
 
-/** Satu paket di Store: pratinjau bingkai avatar, bubble chat, nameplate, dan label rank dengan tema yang sama. */
+/** Satu paket di Store: pratinjau bingkai avatar, bubble chat, dan label rank dengan tema yang sama. */
 @Composable
 private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.compose.ui.graphics.Color, lv: Int, rank: String, busy: Boolean, onClick: () -> Unit) {
     val owned = f.id in Wallet.owned
@@ -130,17 +142,12 @@ private fun StoreCard(f: com.ninonime.app.data.ShopFrame, rankColor: androidx.co
                 price != null -> DevBtn("Beli · $price", if (Wallet.coins >= price) Nn.Gold else Nn.Mu, onClick)
             }
         }
-        // pratinjau tema yang sama untuk bubble chat, nameplate, dan label rank
+        // pratinjau tema yang sama untuk bubble chat dan label rank
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Column(Modifier.chatFrame(idx).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Halo semuanya!", fontSize = 13.sp, color = Nn.Tx)
                 Text("12.00", fontSize = 9.sp, color = Nn.Mu, modifier = Modifier.align(Alignment.End))
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            val has = Sov.supported && Sov.nameplateRes(idx) != 0
-            Text("Kamu", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.nameplate(idx).padding(horizontal = if (has) 10.dp else 0.dp, vertical = if (has) 3.dp else 0.dp))
-            RankPlate(rank, idx, Modifier.weight(1f, fill = false).height(24.dp))
         }
     }
 }

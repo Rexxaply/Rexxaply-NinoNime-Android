@@ -47,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,6 +99,8 @@ import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.AnimeExtras
+import com.ninonime.app.data.RelatedAnime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
 import com.ninonime.app.data.EpInfo
@@ -248,6 +252,39 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         .let { all -> if (q.isEmpty()) all else all.filter { n -> if (q.all { it.isDigit() }) numOf(n) == q.trimStart('0') else epMap[n]?.title.orEmpty().lowercase().contains(q) } }
                 }
                 var synOpen by remember(id) { mutableStateOf(false) }
+                // Tab EPISODE / KARAKTER & STAFF / SOUNDTRACK: hanya untuk Anime & Donghua (Drama bukan dari MAL; 18+ tidak boleh memanggil layanan luar)
+                val tabsOn = cur.category == ContentCategory.ANIME || cur.category == ContentCategory.DONGHUA
+                var tab by rememberSaveable(id) { mutableStateOf(DetailTab.EPISODE) }
+                val extras = remember(id) { DetailExtras() }
+                val tabScope = rememberCoroutineScope()
+                // data tab lain dimuat saat tabnya dibuka (lazy), jadi tab EPISODE tetap instan
+                LaunchedEffect(tab, tabsOn, cur.id) {
+                    if (!tabsOn) return@LaunchedEffect
+                    when (tab) {
+                        DetailTab.CAST -> extras.loadCast(cur); DetailTab.OST -> extras.loadThemes(cur)
+                        DetailTab.SEASON -> extras.loadRelations(cur); DetailTab.COVER -> extras.loadPictures(cur); DetailTab.EPISODE -> Unit
+                    }
+                }
+                // lagu OP/ED berhenti saat tab SOUNDTRACK ditinggalkan / halaman ditutup, dan dijeda saat aplikasi ke latar belakang
+                DisposableEffect(tab) { onDispose { if (tab == DetailTab.OST) com.ninonime.app.ui.player.ThemeAudio.stop() } }
+                val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(lifeOwner) {
+                    val ob = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) com.ninonime.app.ui.player.ThemeAudio.pause() }
+                    lifeOwner.lifecycle.addObserver(ob)
+                    onDispose { lifeOwner.lifecycle.removeObserver(ob) }
+                }
+                val onEpisodes = !tabsOn || tab == DetailTab.EPISODE
+                // ketuk kartu relasi → langsung buka Info anime itu (dicari diam-diam di sumber yang sama; spinner di kartu selama mencari)
+                var openingId by remember(id) { mutableIntStateOf(0) }
+                val goOpen = { r: RelatedAnime ->
+                    openingId = r.id
+                    tabScope.launch {
+                        val target = try { AnimeExtras.resolveRelated(cur, r) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                        openingId = 0
+                        if (target != null) open(target, "rel") else com.ninonime.app.ui.common.NnToast.show("Anime ini belum tersedia di aplikasi.")
+                    }
+                    Unit
+                }
                 LazyColumn(
                     state = list, modifier = Modifier.fillMaxSize().imePadding(),      // menyusut saat keyboard muncul (kolom balas tetap terlihat)
                     contentPadding = PaddingValues(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -282,7 +319,8 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
-                    if (!single) item(key = "eph") {
+                    if (tabsOn) item(key = "tabs") { DetailTabBar(tab, { tab = it }, Modifier.padding(horizontal = SIDE)) }
+                    if (!single && onEpisodes) item(key = "eph") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 buildAnnotatedString {
@@ -297,26 +335,30 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             }
                         }
                     }
-                    if (!single && !SeasonLogic.isFlat(groups)) item(key = "seasons") {
+                    if (!single && onEpisodes && !SeasonLogic.isFlat(groups)) item(key = "seasons") {
                         com.ninonime.app.ui.common.SeasonChips(groups, season, { season = it }, Modifier.padding(horizontal = SIDE))
                     }
-                    if (!single && epSearch && total > 0) item(key = "esearch") {
+                    if (!single && onEpisodes && epSearch && total > 0) item(key = "esearch") {
                         com.ninonime.app.ui.common.NnField(
                             "", epQ, { if (it.length <= 40) epQ = it }, Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 2.dp),
                             placeholder = "Cari episode: nomor atau judul",
                         )
                     }
+                    if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }
+                    if (tabsOn && tab == DetailTab.OST) soundtrackItems(extras, cur.cover, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.OST) } }
+                    if (tabsOn && tab == DetailTab.SEASON) seasonItems(extras, openingId, SIDE, goOpen) { tabScope.launch { extras.refresh(cur, DetailTab.SEASON) } }
+                    if (tabsOn && tab == DetailTab.COVER) coverItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.COVER) } }
                     when {
-                        single -> Unit
+                        single || !onEpisodes -> Unit
                         total > 0 && nums.isEmpty() -> item(key = "enone") { Text("Episode \"${epQ.trim()}\" tidak ditemukan.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
-                        grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { _, r -> "g${r.first()}" }) { ri, row ->
+                        grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { ri, r -> "g${r.first()}_$ri" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                        else -> itemsIndexed(nums, key = { _, n -> "e$n" }) { i, n ->
+                        else -> itemsIndexed(nums, key = { idx, n -> "e${n}_$idx" }) { i, n ->
                             EpRowItem(cur, n, epMap[n], thumbs[n] ?: cur.cover, airOf(n), ageOf(n), last = tamat && n == lastCode, modifier = Modifier.anIn(min(i, 16) * 35, intro, 400).padding(horizontal = SIDE), batch = batch, picked = n in sel, skip = skipOf(n)) {
                                 if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap)
                             }
@@ -618,7 +660,7 @@ private fun RelatedSection(items: List<Anime>?, onOpen: (Anime) -> Unit) {
         if (items == null) Row(Modifier.padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(3) { Box(Modifier.width(112.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S1)) }
         } else LazyRow(contentPadding = PaddingValues(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(items, key = { it.id }) { r ->
+            items(items.distinctBy { it.id }, key = { it.id }) { r ->
                 Column(Modifier.width(112.dp).clickable { onOpen(r) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.fillMaxWidth().sharedCover(coverKey(r.id, "rel")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
                         CoverImage(r.cover, r.title, Modifier.fillMaxSize())

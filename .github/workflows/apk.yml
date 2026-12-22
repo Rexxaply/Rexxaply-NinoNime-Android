@@ -11,7 +11,7 @@ name: Build APK
 on:
   push:
     branches: [dev, main]
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**", "admin/**", "site/**", "pc/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -74,6 +74,8 @@ jobs:
           FCM_KEY_MAIN: ${{ vars.FCM_API_KEY_MAIN || secrets.FCM_API_KEY_MAIN }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          # Client ID OAuth tipe Web (masuk dengan Google); dibaca build.gradle.kts → BuildConfig.GOOGLE_WEB_CLIENT_ID (kosong = masuk Google mati)
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           SIGN_ARGS=""
           if [ -n "$SIGN_FILE" ]; then
@@ -109,11 +111,27 @@ jobs:
           MSG="$(git log -1 --pretty=%s)"
           NOTE="v$VER: $MSG"
           # info pembaruan untuk aplikasi: diambil lewat tautan unduhan biasa (tidak kena batas permintaan API GitHub)
-          jq -n --arg v "$VER" --arg n "$MSG" '{version:$v, notes:[$n]}' > update.json
+          # sha256 & size: aplikasi mengunduh dan memasang APK-nya sendiri, dan hanya menerima berkas yang cocok
+          SHA="$(sha256sum "$OUT" | cut -d' ' -f1)"; SIZE="$(stat -c%s "$OUT")"
+          jq -n --arg v "$VER" --arg n "$MSG" --arg s "$SHA" --argjson z "$SIZE" '{version:$v, notes:[$n], sha256:$s, size:$z}' > update.json
           # rilis main: catatan per baris dari CHANGELOG.txt (satu catatan per baris, maks 10 yang tampil di aplikasi)
           if [ "$TAG" = "apk-terbaru" ] && [ -s CHANGELOG.txt ]; then
-            jq -R -s --arg v "$VER" '{version:$v, notes:(split("\n") | map(gsub("\r";"") | select(length > 0)))}' CHANGELOG.txt > update.json
+            jq -R -s --arg v "$VER" --arg s "$SHA" --argjson z "$SIZE" '{version:$v, notes:(split("\n") | map(gsub("\r";"") | select(length > 0))), sha256:$s, size:$z}' CHANGELOG.txt > update.json
             NOTE="$(printf 'v%s\n\n' "$VER"; sed 's/\r$//; /^[[:space:]]*$/d; s/^/- /' CHANGELOG.txt)"
           fi
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
           gh release create "$TAG" "$OUT" update.json $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+
+      # Push pembaruan ke semua perangkat lewat FCM topic (hanya rilis main). Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
+      - name: Push pembaruan (FCM)
+        if: ${{ env.TAG == 'apk-terbaru' }}
+        continue-on-error: true
+        env:
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          FCM_TOPIC: ninonime_updates
+        run: |
+          if [ -z "$FCM_SERVICE_ACCOUNT_JSON" ]; then echo "::warning::Secret FCM_SERVICE_ACCOUNT_JSON belum diisi, push pembaruan dilewati."; exit 0; fi
+          export NOTIFY_VERSION="$VER"
+          export NOTIFY_SUFFIX="Klik untuk update"
+          export NOTIFY_BODY="$(sed 's/\r$//; /^[[:space:]]*$/d' CHANGELOG.txt 2>/dev/null | head -2 | tr '\n' ' ')"
+          node tools/fcm-notify.mjs

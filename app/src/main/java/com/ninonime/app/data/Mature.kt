@@ -58,6 +58,16 @@ object MatureMode {
         applyAccess(ok)
     }
 
+    /** Kode sekali pakai (MV-XXXXXXXXXX, berlaku 15 menit) untuk aktivasi 18+ lewat Rexxa Bot.
+     *  Menggantikan ID Account TU- yang permanen (siapa pun yang tahu TU- bisa mengaktifkan akun orang lain). */
+    suspend fun botCode(): Result<String> = runCatching {
+        val r = Supa.rpc("nn_request_mature_code") as? JsonObject ?: error("Kode belum bisa dibuat. Coba lagi.")
+        if ((r["ok"] as? JsonPrimitive)?.contentOrNull != "true") {
+            error((r["error"] as? JsonPrimitive)?.contentOrNull ?: "Kode belum bisa dibuat. Coba lagi.")
+        }
+        (r["code"] as? JsonPrimitive)?.contentOrNull ?: error("Kode belum bisa dibuat. Coba lagi.")
+    }
+
     /** Aksi yang menunggu konfirmasi usia; dialog tampil selama ini tidak null (lihat MatureGate di UI). */
     var pending by mutableStateOf<(() -> Unit)?>(null)
         private set
@@ -66,13 +76,13 @@ object MatureMode {
     fun load() {
         show = Supa.prefs().getBoolean(KEY, false); confirmed = false; pending = null
         loadAccessCached()                                    // tanpa izin → show dipaksa false
-        if (!show) MetadataCache.clearMature()                // metadata 18+ tidak tersisa di RAM saat sakelar mati
+        if (!show) { MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache(); com.ninonime.app.ui.komik.DoujinSessionState.reset(); com.ninonime.app.ui.screens.MatureSession.reset() }                // metadata 18+ tidak tersisa di RAM saat sakelar mati
     }
 
     fun set(on: Boolean) {
         if (on && !unlocked) return                           // terkunci: hanya developer yang bisa membuka
         show = on
-        if (!on) { confirmed = false; pending = null; MetadataCache.clearMature() }
+        if (!on) { confirmed = false; pending = null; MetadataCache.clearMature(); com.ninonime.app.data.komik.DoujindesuSource.clearMemoryCache(); com.ninonime.app.ui.komik.DoujinSessionState.reset(); com.ninonime.app.ui.screens.MatureSession.reset() }
         Supa.prefs().edit().putBoolean(KEY, on).commit()      // tulis seketika, supaya tidak hilang bila aplikasi dimatikan paksa
     }
 

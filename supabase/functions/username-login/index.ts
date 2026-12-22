@@ -1,7 +1,7 @@
 // Edge Function: login memakai USERNAME (Batch 3 · H-1).
 // Username → email dipetakan DI SERVER, lalu langsung masuk ke Supabase Auth. Alamat email TIDAK dikirim ke klien
 // sebelum password terbukti benar (jawaban sukses memuat email pemilik akun sendiri, sama seperti login email biasa).
-// Percobaan dibatasi lewat SQL nn_login_allowed / nn_login_record (supabase/nn-login-guard.sql).
+// Percobaan dibatasi lewat SQL nn_login_begin / nn_login_finish (supabase/nn-audit-2026-12.sql; cadangan: nn-login-guard.sql).
 //
 // Deploy:  supabase functions deploy username-login --no-verify-jwt
 //          (--no-verify-jwt: pemanggil belum punya token login; keamanan ada di password + pembatas percobaan)
@@ -31,11 +31,38 @@ async function sha256Hex(s: string) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** IP klien dari header proxy Supabase/Cloudflare; yang dicatat hanya hash-nya. */
+/** IP klien; yang dicatat hanya hash-nya.
+ *  Urutan: cf-connecting-ip (diisi ulang Cloudflare di tepi, klien tidak bisa memalsukan) → x-real-ip (proxy) →
+ *  entri TERAKHIR x-forwarded-for (yang ditambahkan proxy terdekat; entri pertama bisa ditulis klien sendiri).
+ *  Batas per username tidak bergantung IP, jadi IP palsu tidak bisa membuka tebakan password tanpa batas. */
 function clientIp(req: Request): string {
   const h = req.headers;
-  const raw = h.get("cf-connecting-ip") ?? (h.get("x-forwarded-for") ?? "").split(",")[0] ?? h.get("x-real-ip") ?? "";
-  return raw.trim() || "unknown";
+  const ok = (v: string | null) => {
+    const t = (v ?? "").trim();
+    return /^[0-9a-fA-F:.]{2,45}$/.test(t) ? t : "";
+  };
+  const xff = (h.get("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  return ok(h.get("cf-connecting-ip")) || ok(h.get("x-real-ip")) || ok(xff[xff.length - 1] ?? null) || "unknown";
+}
+
+const BUSY = { error: "server", error_description: "Layanan login sedang bermasalah. Coba lagi." };
+
+/** Reservasi percobaan atomik (nn_login_begin). Bila SQL baru belum dijalankan, kembali ke cara lama. */
+async function gate(ip: string, username: string): Promise<{ allowed: boolean; retry_after: number; attempt: number | null } | null> {
+  const b = await sb.rpc("nn_login_begin", { p_ip: ip, p_name: username });
+  if (!b.error) {
+    const d = b.data as { allowed?: boolean; retry_after?: number; attempt?: number } | null;
+    return { allowed: !!d?.allowed, retry_after: Number(d?.retry_after ?? 60), attempt: d?.attempt ?? null };
+  }
+  const old = await sb.rpc("nn_login_allowed", { p_ip: ip, p_name: username });
+  if (old.error) return null;
+  const d = old.data as { allowed?: boolean; retry_after?: number } | null;
+  return { allowed: !!d?.allowed, retry_after: Number(d?.retry_after ?? 60), attempt: null };
+}
+
+async function finish(attempt: number | null, ip: string, username: string, ok: boolean) {
+  if (attempt != null) await sb.rpc("nn_login_finish", { p_attempt: attempt, p_ok: ok });
+  else await sb.rpc("nn_login_record", { p_ip: ip, p_name: username, p_ok: ok });
 }
 
 /** Masuk ke GoTrue dengan email + password. */
@@ -64,11 +91,10 @@ Deno.serve(async (req) => {
 
   const ip = await sha256Hex(`${PEPPER}|${clientIp(req)}`);
 
-  // 1) pembatas percobaan
-  const gate = await sb.rpc("nn_login_allowed", { p_ip: ip, p_name: username });
-  if (gate.error) return json({ error: "server", error_description: "Layanan login sedang bermasalah. Coba lagi." }, 503);
-  const g = gate.data as { allowed?: boolean; retry_after?: number } | null;
-  if (!g?.allowed) {
+  // 1) pembatas percobaan (percobaan ini langsung dicatat sebagai "gagal" sampai terbukti benar)
+  const g = await gate(ip, username);
+  if (!g) return json(BUSY, 503);
+  if (!g.allowed) {
     const wait = Math.max(1, Number(g?.retry_after ?? 60));
     const menit = Math.ceil(wait / 60);
     return json(
@@ -79,14 +105,14 @@ Deno.serve(async (req) => {
 
   // 2) username → email (hanya di server)
   const m = await sb.rpc("nn_login_email", { p_username: username });
-  if (m.error) return json({ error: "server", error_description: "Layanan login sedang bermasalah. Coba lagi." }, 503);
+  if (m.error) return json(BUSY, 503);
   const email = String((m.data as { email?: string | null } | null)?.email ?? "");
 
   // 3) username tak ada: tetap panggil GoTrue dengan email palsu supaya waktu jawab mirip (tidak membocorkan keberadaan akun)
   const res = await gotrue(email || "tidak-ada@invalid.invalid", password);
   const ok = !!email && res.status === 200 && typeof res.body.access_token === "string";
 
-  await sb.rpc("nn_login_record", { p_ip: ip, p_name: username, p_ok: ok });
+  await finish(g.attempt, ip, username, ok);
 
   if (ok) return json(res.body, 200);
   // "email belum dikonfirmasi" hanya muncul bila password BENAR → aman diteruskan agar pengguna tahu harus cek kotak masuk

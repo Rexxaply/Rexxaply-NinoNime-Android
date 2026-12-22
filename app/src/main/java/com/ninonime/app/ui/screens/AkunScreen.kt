@@ -65,13 +65,18 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
     val scope = rememberCoroutineScope()
     var askOut by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
+    val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { com.ninonime.app.data.Wallet.refresh() } }
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Akun", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 22.dp, bottom = 18.dp))
-        ProfileCard { AkunStore.page = "level" }
+        ProfileCard { openTab("profile/me") }
+        LaunchedEffect(Unit) { runCatching { com.ninonime.app.data.ShopNews.refresh() } }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("user", Nn.Gold, "Akun", "Username · Store · bingkai avatar · tampilan chat · email · password") { AkunStore.page = "akun" }
+            KpRow("user", Nn.Gold, "Akun", "Email · password · keypass · konten 18+") { AkunStore.page = "akun" }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+            KpRow("star", Nn.Gold, "Store", "Bundle · dekorasi profil · bingkai · ${com.ninonime.app.data.Wallet.coins} koin", tag = if (com.ninonime.app.data.ShopNews.hasNew) "NEW" else null) { AkunStore.page = "store" }
         }
         if (Account.isAdmin) {
             Section("Developer")
@@ -156,7 +161,7 @@ private fun Section(t: String) {
 
 
 @Composable
-private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, badge: Boolean = false, onClick: () -> Unit) {
+private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger: Boolean = false, badge: Boolean = false, tag: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -166,6 +171,8 @@ private fun KpRow(icon: String, tint: Color, title: String, sub: String, danger:
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (danger) Nn.RedT else Nn.Tx)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = if (badge) Nn.RedT else Color.Unspecified)
         }
+        if (tag != null) Text(tag, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
+            modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         if (badge) Text("BARU", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = .6.sp,
             modifier = Modifier.clip(CircleShape).background(Nn.Red).padding(horizontal = 8.dp, vertical = 3.dp))
         if (!danger) Icon(NnIcons.get("chev", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
@@ -181,7 +188,7 @@ private fun SqBtn(icon: String, tint: Color, onClick: () -> Unit) {
 
 /**
  * Sakelar "Tampilkan Konten 18+": menyala → Folder 18+ di Beranda & 18+ di New Update; mati → semua jejak 18+ hilang.
- * Terkunci (disabled, mati) sampai developer memberi izin lewat Panel developer memakai ID Account akun ini.
+ * Terkunci (disabled, mati) sampai developer memberi izin lewat Panel developer memakai UID akun ini.
  */
 @Composable
 internal fun MatureToggleRow() {
@@ -195,14 +202,15 @@ internal fun MatureToggleRow() {
     LaunchedEffect(loggedIn) { com.ninonime.app.data.MatureMode.syncAccess() }
 
     fun contact() {
-        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya ID Account kamu tersedia"); return }
+        if (!loggedIn) { com.ninonime.app.ui.common.NnToast.show("Masuk dulu supaya kode verifikasi bisa dibuat"); return }
         if (busy) return
         scope.launch {
             busy = true
-            val code = runCatching { com.ninonime.app.data.Wallet.topupCode() }.getOrNull()
+            // kode sekali pakai (15 menit), bukan ID Account permanen
+            val res = com.ninonime.app.data.MatureMode.botCode()
             busy = false
-            if (code == null) { com.ninonime.app.ui.common.NnToast.show("ID Account belum bisa dimuat. Coba lagi."); return@launch }
-            val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nID Code : ```$code```\n\n> ⚠️ Langsung kirim, jangan di hapus", "UTF-8").replace("+", "%20")
+            val code = res.getOrElse { e -> com.ninonime.app.ui.common.NnToast.show(e.message ?: "Kode belum bisa dibuat. Coba lagi."); return@launch }
+            val text = java.net.URLEncoder.encode("Verifikasi toggle 18+\nKode : ```$code```\n\n> ⚠️ Langsung kirim dalam 15 menit, jangan di hapus", "UTF-8").replace("+", "%20")
             val ok = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/6285190814446?text=$text"))) }.isSuccess
             if (!ok) com.ninonime.app.ui.common.NnToast.show("WhatsApp atau browser tidak tersedia. Kirim pesan ke bot di 6285190814446.")
         }
@@ -230,7 +238,7 @@ internal fun MatureToggleRow() {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Hubungi developer untuk mengaktifkan toggle ini", style = MaterialTheme.typography.bodySmall)
-                    if (!loggedIn) Text("Masuk dulu agar ID Account kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+                    if (!loggedIn) Text("Masuk dulu agar UID kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
                 }
                 NnTextButton(onClick = { contact() }, enabled = !busy) { Text("Hubungi") }
             }

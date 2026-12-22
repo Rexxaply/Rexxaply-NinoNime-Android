@@ -1,53 +1,43 @@
 package com.ninonime.desktop
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import com.ninonime.desktop.nav.AppState
-import com.ninonime.desktop.nav.Route
-import com.ninonime.desktop.theme.DesktopTheme
-import com.ninonime.desktop.theme.NinoColors
-import com.ninonime.desktop.ui.account.AccountScreen
-import com.ninonime.desktop.ui.browse.BrowseScreen
-import com.ninonime.desktop.ui.browse.ScheduleScreen
-import com.ninonime.desktop.ui.detail.DetailScreen
-import com.ninonime.desktop.ui.home.HomeScreen
-import com.ninonime.desktop.ui.search.SearchScreen
-import com.ninonime.desktop.ui.shell.Sidebar
-import com.ninonime.desktop.ui.shell.TopBar
+import com.ninonime.app.data.Account
+import com.ninonime.app.data.Supa
+import com.ninonime.desktop.boot.Boot
+import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.layout.Metrics
+import com.ninonime.desktop.nav.Navigator
+import com.ninonime.desktop.shell.AppShell
+import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.auth.AuthScreen
+import com.ninonime.desktop.ui.auth.CheckingScreen
+import com.ninonime.desktop.ui.auth.KeypassScreen
+import com.ninonime.desktop.ui.auth.RealNameScreen
+import com.ninonime.desktop.ui.common.ToastHost
 
+/** Urutan gerbangnya sama dengan HP: masuk → keypass → nama asli → isi aplikasi. */
 @Composable
-fun App(state: AppState) {
-    val focus = LocalFocusManager.current
-    SideEffect { state.clearFocus = { focus.clearFocus() } }
-    DesktopTheme {
-        Row(Modifier.fillMaxSize().background(NinoColors.Bg)) {
-            Sidebar(state)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                TopBar(state)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Crossfade(state.current, animationSpec = tween(160)) { route ->
-                        when (route) {
-                            Route.Home -> HomeScreen(state)
-                            is Route.Browse -> BrowseScreen(state, route.category)
-                            Route.Schedule -> ScheduleScreen(state)
-                            Route.Search -> SearchScreen(state)
-                            Route.Account -> AccountScreen()
-                            is Route.Detail -> DetailScreen(state, route.id)
-                        }
-                    }
-                }
+fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(Nn.Bg)) {
+    val metrics = remember(maxWidth, maxHeight) { Metrics.of(maxWidth.value, maxHeight.value) }
+    LaunchedEffect(Supa.session?.userId) { Boot.onSession() }
+    CompositionLocalProvider(LocalMetrics provides metrics) {
+        Box(Modifier.fillMaxSize()) {
+            when {
+                Supa.session == null -> AuthScreen()
+                Account.access == null -> CheckingScreen()
+                Account.access == false -> KeypassScreen()
+                Account.needName -> RealNameScreen()
+                else -> AppShell(nav)
             }
+            ToastHost()
         }
     }
 }

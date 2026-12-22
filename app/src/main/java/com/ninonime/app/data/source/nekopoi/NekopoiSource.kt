@@ -4,6 +4,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MatureGuard
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
@@ -90,6 +91,7 @@ object NekopoiSource : VideoSource {
             .map { it.trim().trim(',', '|', '/', '•', '-') }
             .filter { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in GENERIC_GENRES }
             .distinct()
+            .let(MatureGuard::filterGenres)      // tag sensitif disembunyikan; judulnya tetap ada
     }
 
     /** Baris "Genre" pada daftar meta seri (agar studio/tanggal tidak ikut terbaca sebagai genre). */

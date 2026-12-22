@@ -1,8 +1,29 @@
 package com.ninonime.app.data
 
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.ninonime.app.BuildConfig
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -52,7 +73,7 @@ object Account {
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
     }
-    fun clear() { access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { identityList = null; com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code
@@ -198,4 +219,147 @@ object Account {
         runCatching { Wallet.refresh() }
     }
     suspend fun signOut() { Supa.signOut(); clear() }
+
+    // ================= Masuk dengan Google & tautan akun =================
+    // Aturan: Client Secret TIDAK ada di APK (hanya Client ID Web, bukan rahasia); ID token, access token, dan nonce tidak pernah dicatat ke log.
+
+    /** Naik tiap tautan Google berubah (ditautkan / diputus) → kartu Akun Google menyegarkan diri. */
+    var googleTick by mutableIntStateOf(0)
+        private set
+    /** Client ID Web terisi di build ini (secret GOOGLE_WEB_CLIENT_ID). Kosong → tombol Google menampilkan pesan ramah. */
+    val googleReady: Boolean get() = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+
+    private val rng = SecureRandom()
+    private fun randomBytes(n: Int) = ByteArray(n).also { rng.nextBytes(it) }
+    private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
+    private fun hexLower(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    private fun b64url(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+
+    /**
+     * Masuk / daftar lewat Google (Credential Manager). rawNonce acak → SHA-256 heks huruf kecil dikirim ke Google;
+     * idToken + rawNonce ditukar ke Supabase. Pengguna Google baru otomatis dibuatkan username unik. Gerbang keypass tetap berlaku.
+     * Dibatalkan pengguna → ApiError ramah (bukan crash).
+     */
+    suspend fun signInWithGoogle(activityCtx: Context) {
+        val cid = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        if (cid.isEmpty()) throw ApiError("Masuk dengan Google belum aktif di versi ini. Pakai username/email dulu ya.")
+        val rawNonce = hexLower(randomBytes(32))
+        val option = GetGoogleIdOption.Builder()
+            .setServerClientId(cid)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .setNonce(hexLower(sha256(rawNonce.toByteArray(Charsets.UTF_8))))
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val result = try {
+            CredentialManager.create(activityCtx).getCredential(activityCtx, request)
+        } catch (e: GetCredentialCancellationException) {
+            throw ApiError("Masuk dengan Google dibatalkan.")
+        } catch (e: NoCredentialException) {
+            throw ApiError("Tidak ada akun Google di HP ini. Tambahkan akun Google di Pengaturan HP, lalu coba lagi.")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            throw ApiError("Layanan Google di HP ini belum siap. Perbarui Google Play Services, lalu coba lagi.")
+        } catch (e: GetCredentialException) {
+            throw ApiError("Gagal membuka Google. Coba lagi sebentar lagi.")
+        }
+        val cred = result.credential
+        val idToken = try {
+            if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                GoogleIdTokenCredential.createFrom(cred.data).idToken
+            else null
+        } catch (e: GoogleIdTokenParsingException) { null }
+        if (idToken.isNullOrEmpty()) throw ApiError("Jawaban Google tidak dikenali. Coba lagi.")
+        try {
+            Supa.signInWithIdToken("google", idToken, rawNonce)
+        } catch (e: ApiError) {
+            if (e.status == 0) throw e                      // tak ada koneksi: pesan jaringan apa adanya
+            throw ApiError("Google menolak masuk. Coba lagi, atau pakai username/email.", e.status)
+        }
+        // layar masuk segera hilang saat sesi terisi (cakupan pemanggil dibatalkan) → lanjutan dijalankan di cakupan milik Account
+        appScope.launch { runCatching { afterSignIn() }; runCatching { ensureUsername() } }
+    }
+    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    private val usernameLock = Mutex()
+    /** Pengguna Google baru belum punya username: buat otomatis dari bagian depan email (unik), lewat RPC reservasi yang sama dengan pendaftaran biasa. */
+    private suspend fun ensureUsername() = usernameLock.withLock {
+        claimUsername()
+        if (username != null) return@withLock
+        val em = Supa.session?.email.orEmpty()
+        if (em.isBlank()) return@withLock
+        var base = cleanUsername(em.substringBefore('@')).dropWhile { it !in 'a'..'z' }.take(15)
+        if (base.length < 3) base = "nino"
+        for (i in 0 until 6) {
+            val cand = if (i == 0) base else base + (1000 + rng.nextInt(9000))
+            if (!USER_RE.matches(cand)) continue
+            try {
+                if (!usernameFree(cand).first) continue
+                reserveUsername(cand, em)
+                claimUsername()
+                if (username != null) return@withLock
+            } catch (e: ApiError) { if (e.status == 0 && e.message?.contains("internet") == true) return@withLock }
+        }
+    }
+
+    /** Identitas masuk yang tertaut ke akun ini (untuk kartu Akun Google). */
+    suspend fun identities(): List<Supa.Identity> = Supa.identities().also { identityList = it }
+
+    /** Hasil terakhir [identities] (null = belum dimuat); dipakai baris Email di halaman Akun untuk menandai akun yang hanya masuk lewat Google. */
+    var identityList by mutableStateOf<List<Supa.Identity>?>(null); private set
+    /** True bila SEMUA cara masuk akun ini hanyalah Google (tanpa password/email). */
+    val onlyGoogle: Boolean get() = identityList?.let { l -> l.isNotEmpty() && l.all { it.provider == "google" } } == true
+
+    /** Buka Chrome Custom Tab untuk MENAUTKAN Google ke akun yang sedang masuk (Manual Linking + PKCE). Hasilnya diterima [handleAuthCallback]. */
+    suspend fun startGoogleLink(ctx: Context) {
+        if (Supa.session == null) throw ApiError("Masuk dulu.")
+        val verifier = b64url(randomBytes(48))
+        val challenge = b64url(sha256(verifier.toByteArray(Charsets.US_ASCII)))
+        val url = Supa.linkAuthorizeUrl("google", BuildConfig.AUTH_REDIRECT, challenge)
+        Supa.prefs().edit().putString(GL_VERIFIER, verifier).putLong(GL_AT, System.currentTimeMillis()).apply()
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(ctx, Uri.parse(url))
+    }
+    private const val GL_VERIFIER = "gl_pkce_verifier"
+    private const val GL_AT = "gl_pkce_at"
+
+    /**
+     * Tautan balik dari Custom Tab ([BuildConfig.AUTH_REDIRECT]?code=… atau ?error=…). Hanya diproses bila ada permintaan tautan yang menunggu
+     * (verifier PKCE tersimpan ≤ 15 menit, sekali pakai). Mengembalikan pesan untuk ditampilkan.
+     */
+    suspend fun handleAuthCallback(uri: Uri): String {
+        val p = Supa.prefs()
+        val verifier = p.getString(GL_VERIFIER, null)
+        val at = p.getLong(GL_AT, 0L)
+        p.edit().remove(GL_VERIFIER).remove(GL_AT).apply()
+        if (verifier.isNullOrEmpty() || System.currentTimeMillis() - at > 15 * 60_000L || Supa.session == null)
+            return "Permintaan tautan sudah kedaluwarsa. Coba tautkan lagi dari halaman Akun."
+        // Supabase menaruh galat di query atau fragmen; kode PKCE di query
+        fun param(k: String) = uri.getQueryParameter(k) ?: runCatching { Uri.parse("x://x?" + uri.fragment.orEmpty()).getQueryParameter(k) }.getOrNull()
+        val errCode = param("error_code"); val errDesc = param("error_description").orEmpty()
+        if (errCode != null || param("error") != null) {
+            return if (errCode == "identity_already_exists" || errDesc.contains("already", ignoreCase = true))
+                "Akun Google itu sudah terhubung ke akun NinoNime lain. Pakai akun Google yang berbeda."
+            else "Penautan Google dibatalkan atau gagal. Coba lagi."
+        }
+        val code = param("code") ?: return "Tautan balik tidak valid. Coba lagi."
+        return try {
+            Supa.exchangePkce(code, verifier)
+            googleTick++
+            "Akun Google berhasil ditautkan."
+        } catch (e: ApiError) {
+            if (e.status == 0) e.message.orEmpty()
+            else if (e.message.orEmpty().contains("already", ignoreCase = true) || e.message.orEmpty().contains("sudah", ignoreCase = true))
+                "Akun Google itu sudah terhubung ke akun NinoNime lain. Pakai akun Google yang berbeda."
+            else "Gagal menautkan Google. Coba lagi."
+        }
+    }
+
+    /** Putuskan satu identitas (id dari [identities]). Server menolak bila itu satu-satunya cara masuk; UI juga menonaktifkan tombolnya. */
+    suspend fun unlinkIdentity(identityId: String) {
+        try { Supa.unlinkIdentity(identityId) }
+        catch (e: ApiError) {
+            if (e.status == 0) throw e
+            throw ApiError("Tidak bisa memutus tautan. Pastikan masih ada cara masuk lain (password).", e.status)
+        }
+        googleTick++
+    }
 }

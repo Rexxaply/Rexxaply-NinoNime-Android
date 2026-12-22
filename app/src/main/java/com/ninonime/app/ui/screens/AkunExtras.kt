@@ -76,14 +76,14 @@ fun ProfileCard(onOpen: () -> Unit) {
                     "developer" -> Badge("DEV", Nn.Gold)
                     "moderator" -> Badge("MOD", Color(0xFF6FC3F2))
                 }
-                if (p?.verified == true) Icon(NnIcons.get("check", 2.8f), "Terverifikasi", tint = Color(0xFF0B1018), modifier = Modifier.size(15.dp).clip(CircleShape).background(Color(0xFF5DD39E)).padding(2.dp))
+                if (p?.verified == true) VerifiedBadge(17.dp)
             }
             Text(
                 listOfNotNull(Account.username?.let { "@$it" }, com.ninonime.app.data.Supa.session?.email).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, maxLines = 1,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RankPill(lv.rank, lv.color, Modifier.weight(1f, fill = false))
+                RankPill(lv.rank, lv.color, Modifier.weight(1f, fill = false), animate = true, lv = lv.lv)
                 Text("Lv ${lv.lv}", style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
             }
             if (prog != null) Text("${prog.second - prog.first} EXP lagi", style = MaterialTheme.typography.bodySmall, maxLines = 1)

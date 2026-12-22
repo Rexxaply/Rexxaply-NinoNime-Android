@@ -92,22 +92,32 @@ object SourceHttp {
     }
 
     /**
-     * Klien untuk Coil: DNS DoH yang sama dengan [client]. Untuk gambar dari situs eksternal (sampul dari sumber) menambahkan
-     * User-Agent dan Referer `https://<host>/` bila belum ada, karena banyak situs menolak gambar tanpa Referer.
+     * Klien untuk Coil: DNS DoH yang sama dengan [client], dengan dispatcher lega (64 total / 12 per host),
+     * retry otomatis saat sambungan putus, dan timeout realistis (15 dtk connect / 25 dtk read) agar gambar komik cepat & tahan latensi.
+     * Untuk gambar dari situs eksternal menambahkan User-Agent dan Referer `https://<host>/` bila belum ada.
      */
     val imageClient: OkHttpClient by lazy {
-        client.newBuilder().addInterceptor { chain ->
-            val req = chain.request()
-            if (isOwn(req.url.host)) chain.proceed(req)
-            else {
-                val b = req.newBuilder()
-                if (req.header("User-Agent") == null) b.header("User-Agent", UA)
-                if (req.header("Referer") == null) {
-                    b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
+        client.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 })
+            .addInterceptor { chain ->
+                val req0 = chain.request()
+                // penanda "tanpa Referer" (pembaca komik): dibuang, dan Referer bawaan tidak ditambahkan
+                val noRef = req0.header(com.ninonime.app.data.komik.KomikImg.NO_REF_HEADER) != null
+                val req = if (noRef) req0.newBuilder().removeHeader(com.ninonime.app.data.komik.KomikImg.NO_REF_HEADER).removeHeader("Referer").build() else req0
+                if (isOwn(req.url.host)) chain.proceed(req)
+                else {
+                    val b = req.newBuilder()
+                    if (req.header("User-Agent") == null) b.header("User-Agent", UA)
+                    if (!noRef && req.header("Referer") == null) {
+                        b.header("Referer", wpCdnReferer(req.url) ?: "${req.url.scheme}://${req.url.host}/")
+                    }
+                    chain.proceed(b.build())
                 }
-                chain.proceed(b.build())
             }
-        }.build()
+            .build()
     }
 
     /** Batas isi respons teks (HTML/JSON) yang mau dibaca: server yang mengirim file biner besar tidak membuat aplikasi kehabisan memori. */
@@ -140,6 +150,43 @@ object SourceHttp {
     private fun Response.okText(): String {
         if (!isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP $code", code)
         return textCapped()
+    }
+
+    /** Hasil uji koneksi satu domain: URL tujuan akhir, kode HTTP, dan potongan awal isi HTML. */
+    data class ProbeResponse(val finalUrl: String, val code: Int, val body: String)
+
+    /**
+     * GET terkontrol mengikuti maksimal [maxRedirects] hop redirect untuk uji domain panel developer.
+     * Membaca maksimal 128 KB isi teks agar cepat dan aman dari respons besar.
+     */
+    suspend fun probe(url: String, maxRedirects: Int = 5): ProbeResponse {
+        var cur = url
+        var hops = 0
+        while (true) {
+            val req = Request.Builder().url(cur).header("User-Agent", UA).build()
+            val step = await(noRedirect.newCall(req)) { r ->
+                if (r.code in setOf(301, 302, 303, 307, 308)) {
+                    val loc = r.header("Location")?.trim().orEmpty()
+                    if (loc.isNotEmpty()) {
+                        val next = cur.toHttpUrl().resolve(loc)?.toString() ?: loc
+                        Triple(next, r.code, null as String?)
+                    } else Triple(cur, r.code, "")
+                } else {
+                    val snippet = r.body?.let { b ->
+                        val src = b.source()
+                        src.request(131_072L)
+                        val take = minOf(src.buffer.size, 131_072L)
+                        val cs = b.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                        src.buffer.clone().readString(take, cs).removePrefix("\uFEFF")
+                    }.orEmpty()
+                    Triple(cur, r.code, snippet)
+                }
+            }
+            if (step.third != null) return ProbeResponse(step.first, step.second, step.third!!)
+            hops++
+            if (hops > maxRedirects) throw IOException("Terlalu banyak redirect (>$maxRedirects)")
+            cur = step.first
+        }
     }
 
     /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. Bisa dibatalkan (lihat [await]). */

@@ -20,7 +20,7 @@ internal class Th(c1: Long, c2: Long, c3: Long, dark: Long, glow: Long) {
 
 /**
  * Bingkai "Sovereign": semua gambar adalah WebP animasi transparan di res/raw (dibuat lewat tools/sovereign), berjalan penuh di HP, nol egress.
- * Avatar: kanvas 256, lubang foto r=60. Bubble chat: 3 lapis (frame 9-slice, orn tetap, fx diisi menutup). Label & nameplate: 3-slice.
+ * Avatar: kanvas 256, lubang foto r=60. Bubble chat: 3 lapis (frame 9-slice, orn tetap, fx diisi menutup). Label rank: 3-slice.
  * Semua digambar dengan batas drawable tetap (0,0,w,h) lalu diatur lewat matriks kanvas, supaya satu instance aman dipakai berkali-kali.
  * Hanya Android 9+ (ImageDecoder); di bawahnya aplikasi memakai cincin polos.
  */
@@ -86,15 +86,6 @@ internal object Sov {
         R.raw.sov_cx_s13, R.raw.sov_cx_s14, R.raw.sov_cx_s15, R.raw.sov_cx_s16,
         R.raw.sov_cx_s17, R.raw.sov_cx_s18, R.raw.sov_cx_s19, R.raw.sov_cx_s20,
     )
-    private val NAMEPLATE = intArrayOf(
-        0, 0, 0, R.raw.sov_np_r4,
-        R.raw.sov_np_r5, R.raw.sov_np_r6, R.raw.sov_np_r7, R.raw.sov_np_r8,
-        R.raw.sov_np_s01, R.raw.sov_np_s02, R.raw.sov_np_s03, R.raw.sov_np_s04,
-        R.raw.sov_np_s05, R.raw.sov_np_s06, R.raw.sov_np_s07, R.raw.sov_np_s08,
-        R.raw.sov_np_s09, R.raw.sov_np_s10, R.raw.sov_np_s11, R.raw.sov_np_s12,
-        R.raw.sov_np_s13, R.raw.sov_np_s14, R.raw.sov_np_s15, R.raw.sov_np_s16,
-        R.raw.sov_np_s17, R.raw.sov_np_s18, R.raw.sov_np_s19, R.raw.sov_np_s20,
-    )
     val theme = listOf(
         Th(0xFF5C4033, 0xFF8B6548, 0xFFD4A373, 0xFF1C1410, 0xFFFBBF24),
         Th(0xFF1E3A5F, 0xFF38BDF8, 0xFFE0F2FE, 0xFF0B1524, 0xFF06B6D4),
@@ -142,7 +133,6 @@ internal object Sov {
     fun chatFrameRes(tier: Int) = CHAT_FRAME[tier.coerceIn(0, COUNT - 1)]
     fun chatOrnRes(tier: Int) = CHAT_ORN[tier.coerceIn(0, COUNT - 1)]
     fun chatFxRes(tier: Int) = CHAT_FX[tier.coerceIn(0, COUNT - 1)]
-    fun nameplateRes(tier: Int) = NAMEPLATE[tier.coerceIn(0, COUNT - 1)]
 
     private val cache = HashMap<Int, Drawable?>()
     /** [w]x[h] = ukuran piksel asli gambar; dipakai sebagai batas tetap supaya tidak terpengaruh kerapatan layar. */

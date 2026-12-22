@@ -35,11 +35,39 @@ class ServerNamesTest {
         assertEquals(listOf(0, 1, 3), listedServers(web, ContentCategory.ANIME, 3, emptySet(), emptySet()))
     }
 
+    // WEB tanpa pasangan Direct = satu-satunya jalan ke server itu: tetap tampil walau pernah gagal (cukup ditandai di lembar).
+    @Test fun webTanpaPasanganTetapTampilWalauGagal() {
+        assertEquals(listOf(0, 1), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, setOf(1), emptySet()))
+        assertEquals(listOf(1), listedServers(listOf(false, true), ContentCategory.ANIME, 0, setOf(0, 1), emptySet()))
+    }
+
+    // WEB yang punya pasangan Direct tetap disembunyikan setelah gagal: Direct pasangannya sudah mewakilinya.
+    @Test fun webBerpasanganDisembunyikanSetelahGagal() {
+        assertEquals(listOf(0), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, setOf(1), emptySet(), setOf(1)))
+        assertEquals(listOf(0), listedServers(listOf(false, true), ContentCategory.DRAMA, 0, emptySet(), setOf(1), setOf(1)))
+    }
+
     @Test fun savedWebChoiceIgnoredWhenDirectExists() {
         val names = listOf("Filedon", "PixelDrain", "Mega", "Filedon Web")
         assertEquals(1, startServer(names, web, ContentCategory.ANIME, "PixelDrain"))
         assertEquals(0, startServer(names, web, ContentCategory.ANIME, "Mega"))
         assertEquals(2, startServer(names, web, ContentCategory.DRAMA, "Mega"))
         assertEquals(0, startServer(names, web, ContentCategory.ANIME, null))
+    }
+
+    @Test fun priorityRules() {
+        val names = listOf("A", "B", "C", "B Web")
+        val w = listOf(false, false, false, true)
+        val table = mapOf("drama" to listOf("C"), "drama:drakor" to listOf("b", "c"))
+        assertEquals(emptyList(), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, emptyList(), emptyMap()))
+        assertEquals(listOf("C"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Action"), table))
+        assertEquals(listOf("b", "c"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea"), table))
+        assertEquals(1, startServer(names, w, ContentCategory.DRAMA, null, listOf("b", "c")))        // aturan menentukan server awal
+        assertEquals(2, startServer(names, w, ContentCategory.DRAMA, "C", listOf("b")))              // pilihan sah pengguna tetap menang
+        assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null, listOf("zzz")))           // tak cocok → server pertama
+        assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null))                          // tanpa aturan = perilaku lama
+        // tabel bawaan: Drakor mengutamakan DK lalu VIP; Drama umum mengutamakan NinoNime 1
+        assertEquals(listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea")))
+        assertEquals(listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Action")))
     }
 }

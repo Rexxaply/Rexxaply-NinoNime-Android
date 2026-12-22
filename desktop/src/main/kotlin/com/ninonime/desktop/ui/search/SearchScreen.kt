@@ -1,33 +1,26 @@
 package com.ninonime.desktop.ui.search
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.ninonime.desktop.data.LocalRepository
-import com.ninonime.desktop.nav.AppState
-import com.ninonime.desktop.theme.NinoColors
-import com.ninonime.desktop.ui.browse.PosterGrid
-import com.ninonime.desktop.ui.common.EmptyView
-import com.ninonime.desktop.ui.common.LoadView
-import com.ninonime.desktop.ui.common.SectionTitle
-import com.ninonime.desktop.ui.common.rememberLoad
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.source.drama.DramaSource
+import com.ninonime.desktop.nav.LocalNavigator
 import kotlinx.coroutines.delay
 
-/** Pencarian memakai kolom cari di top bar (state.query). Debounce 250 ms supaya tidak memanggil repository tiap ketukan. */
+/** Kata kunci dipakai setelah berhenti mengetik; ganti kategori atau jenis langsung berlaku. Kosong = daftar terpopuler. */
 @Composable
-fun SearchScreen(state: AppState) {
-    val repo = LocalRepository.current
-    val q = state.query.trim()
-    val load by rememberLoad(q) { delay(250); repo.search(q) }
-    Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 8.dp)) {
-        SectionTitle(if (q.isEmpty()) "Pencarian" else "Hasil untuk \"$q\"", Modifier.padding(bottom = 12.dp))
-        if (q.isEmpty()) EmptyView("Ketik judul di kolom atas", "Tekan Ctrl+K dari mana saja untuk mulai mencari.")
-        else LoadView(load, "Tidak ada hasil", "Coba kata kunci atau genre lain.") { PosterGrid(it) { t -> state.open(t.id) } }
-    }
+fun SearchScreen() {
+    val nav = LocalNavigator.current
+    var applied by remember { mutableStateOf(SearchQuery.text.trim()) }
+    LaunchedEffect(SearchQuery.text) { if (SearchQuery.text.trim() != applied) { delay(400); applied = SearchQuery.text.trim() } }
+    val key = SearchKey(SearchQuery.category, applied, SearchQuery.type)
+    val result = remember(key) { SearchModel.of(key) }
+    LaunchedEffect(result) { if (result.items == null) result.next() }
+    SearchContent(
+        result, categories = listOfNotNull(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA.takeIf { DramaSource.visible }), onOpen = nav::open,
+    )
 }

@@ -13,7 +13,13 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /** Info APK terbaru dari rilis GitHub (repo publik): tag apk-dev untuk NinoNime Dev, apk-terbaru untuk NinoNime. */
-data class UpdateInfo(val version: String, val kind: String, val notes: List<String>, val url: String)
+data class UpdateInfo(
+    val version: String, val kind: String, val notes: List<String>,
+    /** Halaman unduhan untuk browser (cadangan). */
+    val url: String,
+    /** Berkas APK untuk dipasang langsung dari aplikasi ([AppUpdate]); [sha256] kosong = rilis lama, hanya bisa lewat [url]. */
+    val apk: String = "", val sha256: String = "", val size: Long = 0,
+)
 
 object Updater {
     private const val REPO = "Rexxaply/Rexxaply-NinoNime-Android"
@@ -77,15 +83,16 @@ object Updater {
 
     /** Info rilis terbaru. Utama: update.json di rilis (tautan unduhan, tanpa batas API); cadangan: API GitHub. */
     private fun fetch(): UpdateInfo? {
-        // Versi utama: "Perbarui" membuka halaman rapi ninokuu.site/ninonime/update (unduhan APK tetap dari GitHub, seperti Ninokuu).
-        // Versi dev: langsung ke berkas APK dev di GitHub.
-        val apk = if (BuildConfig.DEV) "https://github.com/$REPO/releases/download/$tag/$file" else "https://ninokuu.site/ninonime/update/"
+        // "Perbarui" memasang langsung dari aplikasi (AppUpdate). Cadangannya lewat browser: versi utama membuka halaman rapi
+        // ninokuu.site/ninonime/update, versi dev langsung ke berkas APK dev di GitHub.
+        val apk = "https://github.com/$REPO/releases/download/$tag/$file"
+        val page = if (BuildConfig.DEV) apk else "https://ninokuu.site/ninonime/update/"
         runCatching {
             val o = JSONObject(get("https://github.com/$REPO/releases/download/$tag/update.json") ?: return@runCatching)
             val ver = o.optString("version").takeIf { it.isNotEmpty() } ?: return@runCatching
             val arr = o.optJSONArray("notes")
             val notes = (0 until (arr?.length() ?: 0)).map { arr!!.getString(it).trim() }.filter { it.isNotEmpty() }.take(10)
-            return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, apk)
+            return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, page, apk, UpdateFile.validSha(o.optString("sha256")), o.optLong("size"))
         }
         val o = JSONObject(get("https://api.github.com/repos/$REPO/releases/tags/$tag") ?: return null)
         val ver = Regex("""v(\d+(?:\.\d+)+(?:-[A-Za-z]+)?)""").find(o.optString("name"))?.groupValues?.get(1) ?: return null
@@ -93,7 +100,7 @@ object Updater {
         val notes = o.optString("body").lines().map {
             it.trim().replace(Regex("""^(Dev )?v[\d.]+(-dev)?( dari cabang dev)?:\s*""", RegexOption.IGNORE_CASE), "").replace(Regex("""^[-•*]\s*"""), "")
         }.filter { it.isNotEmpty() && !it.startsWith("Co-Authored-By", true) && !it.startsWith("Claude-Session", true) }.take(10)
-        return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, apk)
+        return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, page)
     }
 
     /**
@@ -111,6 +118,14 @@ object Updater {
         if (later == info.version) return null
         offer = info
         return null
+    }
+
+    /** Berkas yang ditawarkan sudah digantikan rilis yang lebih baru: tawarkan yang baru. null = tidak ada yang lebih baru. */
+    internal suspend fun refetch(): UpdateInfo? {
+        val i = runCatching { withContext(Dispatchers.IO) { fetch() } }.getOrNull()?.takeIf { newer(it.version, BuildConfig.VERSION_NAME) } ?: return null
+        latest = i
+        if (offer != null) offer = i
+        return i
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
