@@ -88,7 +88,7 @@ private val JAV = Section("jav", "JAV", "Film dewasa Jepang")
 /** Genre pilihan (nama; sumber mengubahnya menjadi slug) dan warna kartunya. */
 private val GENRES = listOf(
     "Action" to Color(0xFFE5484D), "Romance" to Color(0xFFE0468A), "Harem" to Color(0xFFA352E8), "Vanilla" to Color(0xFFE0A21B),
-    "Milf" to Color(0xFFB3243F), "Big Oppai" to Color(0xFF3B82F6), "Yuri" to Color(0xFF12A594), "Schoolgirl" to Color(0xFFF97316),
+    "Milf" to Color(0xFFB3243F), "Big Oppai" to Color(0xFF3B82F6), "Yuri" to Color(0xFF12A594),
 )
 
 private suspend fun loadCatalogue(key: String, page: Int): AnimePage = when {
