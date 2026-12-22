@@ -192,7 +192,7 @@ func (p *Player) event(m ipcMsg) {
 	case "property-change":
 		p.property(m)
 	case "log-message":
-		if p.Log != nil {
+		if p.Log != nil && !strings.Contains(m.Text, "cookies") {
 			// token biasanya ada di query alamat: jangan ikut tercatat
 			p.Log(strings.TrimSpace(m.Prefix + ": " + urlQuery.ReplaceAllString(m.Text, "$1?…")))
 		}

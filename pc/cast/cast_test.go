@@ -34,7 +34,7 @@ func TestSplitHeaders(t *testing.T) {
 	if h.cookies != "a=1; path=/; domain=cdn.example\nb=2; path=/; domain=cdn.example\n" {
 		t.Fatalf("cookie %q", h.cookies)
 	}
-	if ck := cookiesFor("https://cdn.example:8443/v", "a=1"); ck != "a=1; path=/; domain=cdn.example:8443\n" {
+	if ck := cookiesFor("https://cdn.example:8443/v", "a=1"); ck != "a=1; path=/; domain=cdn.example\na=1; path=/; domain=cdn.example:8443\n" {
 		t.Fatalf("cookie port %q", ck)
 	}
 	all := strings.Join(h.fields, "|")

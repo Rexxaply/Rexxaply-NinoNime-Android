@@ -123,10 +123,17 @@ func cookiesFor(rawURL, cookie string) string {
 	if err != nil {
 		return ""
 	}
+	// ffmpeg baru membandingkan nama host saja, ffmpeg lama host:port persis seperti di URL; yang tidak cocok diabaikannya
+	hosts := []string{u.Hostname()}
+	if u.Host != u.Hostname() {
+		hosts = append(hosts, u.Host)
+	}
 	var b strings.Builder
 	for _, part := range strings.Split(cookie, ";") {
 		if part = strings.TrimSpace(part); part != "" && strings.Contains(part, "=") {
-			fmt.Fprintf(&b, "%s; path=/; domain=%s\n", part, u.Host) // ffmpeg membandingkan dengan host:port persis seperti di URL
+			for _, h := range hosts {
+				fmt.Fprintf(&b, "%s; path=/; domain=%s\n", part, h)
+			}
 		}
 	}
 	return b.String()
