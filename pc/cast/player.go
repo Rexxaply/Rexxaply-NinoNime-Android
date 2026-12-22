@@ -123,6 +123,9 @@ func (p *Player) ensure() (*ipc, error) {
 			return nil, err
 		}
 	}
+	// mpv 0.42+ memakai libcurl yang mengabaikan stream-lavf-o (cookie terikat host). Kembali ke HTTP ffmpeg; mpv lama tidak
+	// mengenal opsi ini, jadi galatnya diabaikan (kalau gagal di mpv baru, uji cookie yang menangkapnya).
+	_, _ = c.cmd("set_property", "curl-enabled", false)
 	level := p.LogLevel
 	if level == "" {
 		level = "warn"

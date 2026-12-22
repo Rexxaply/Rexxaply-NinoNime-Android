@@ -235,13 +235,16 @@ func TestRealHTTPS(t *testing.T) {
 	if err := c.Pair(app.Store.NewCode(), "HP"); err != nil {
 		t.Fatal(err)
 	}
-	p := Payload{V: 1, URL: "https://media.w3.org/2010/05/sintel/trailer.mp4", Headers: map[string]string{"User-Agent": tUA}}
-	if err := c.Call("POST", "/v1/play", p, nil); err != nil {
-		t.Fatal(err)
+	var s State
+	for _, u := range []string{"https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"} {
+		if err := c.Call("POST", "/v1/play", Payload{V: 1, URL: u, Headers: map[string]string{"User-Agent": tUA}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if s = wait(t, c, "putar", func(s State) bool { return s.State == "error" || s.PosMs > 500 }); s.State != "error" {
+			return
+		}
 	}
-	if s := wait(t, c, "putar", func(s State) bool { return s.State == "error" || s.PosMs > 500 }); s.State == "error" {
-		t.Fatalf("%+v", s)
-	}
+	t.Fatalf("%+v", s)
 }
 
 // ---- uji ujung ke ujung dengan mpv sungguhan (NINO_MPV atau mpv di PATH)
