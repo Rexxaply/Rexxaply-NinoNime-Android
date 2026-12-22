@@ -6,6 +6,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import com.ninonime.app.ui.common.BANNER_COUNT
 import com.ninonime.app.ui.common.BannerItem
+import com.ninonime.app.ui.common.GreetingLine
 import com.ninonime.app.ui.common.HomeBanner
 import com.ninonime.app.ui.common.StatusBarShade
 import com.ninonime.app.ui.common.edgeToEdge
@@ -50,12 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
@@ -142,24 +140,21 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     val noBanner = banner.isEmpty() && (topErr != null || KomikCache.homeTop[src] != null)
     val bannerPx = if (noBanner) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
     val shade by remember(grid, bannerPx) { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > bannerPx } }
+    val brand: @Composable () -> Unit = { Column { KomikHeader(); GreetingLine(greeting(), Account.displayName) } }
     Box(Modifier.fillMaxSize()) {
     KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout, edge = true) {
         Column {
             when {
-                banner.isNotEmpty() -> HomeBanner(banner, "Baca", Modifier.edgeToEdge(20.dp)) { KomikHeader() }
-                noBanner -> Box(Modifier.statusBarsPadding()) { KomikHeader() }
+                banner.isNotEmpty() -> HomeBanner(banner, "Baca", Modifier.edgeToEdge(20.dp)) { brand() }
+                noBanner -> Box(Modifier.statusBarsPadding()) { brand() }
                 else -> Box(Modifier.edgeToEdge(20.dp).fillMaxWidth().height(bannerH).background(Nn.S1)) {
-                    Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { KomikHeader() }
+                    Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { brand() }
                 }
             }
-            Text(
-                buildAnnotatedString { append(greeting()); val nm = Account.displayName; if (nm.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold)) { append(nm) } } },
-                style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 22.dp),
-            )
             AnimatedContent(KomikHomeState.quote, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "quote") { qi ->
                 Text(
-                    "“${QUOTES[qi]}”", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
-                    modifier = Modifier.padding(top = 6.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KomikHomeState.quote = (qi + 1) % QUOTES.size },
+                    "“${QUOTES[qi]}”", style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
+                    modifier = Modifier.padding(top = 10.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KomikHomeState.quote = (qi + 1) % QUOTES.size },
                 )
             }
             Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }

@@ -35,11 +35,16 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,7 +109,8 @@ fun HomeBanner(items: List<BannerItem>, action: String, modifier: Modifier = Mod
                             .fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)),
                     )
                 } else item.art(Modifier.fillMaxSize())
-                Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 1f to Color.Transparent)))
+                // menggelapkan bilah status, logo, dan baris salam supaya terbaca di sampul terang
+                Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.verticalGradient(0f to Color(0xB3000000), 0.6f to Color(0x8C000000), 1f to Color.Transparent)))
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
                         .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0xB30B1018), 0.9f to Nn.Bg, 1f to Nn.Bg)),
@@ -138,6 +144,14 @@ fun HomeBanner(items: List<BannerItem>, action: String, modifier: Modifier = Mod
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp)) { top() }
     }
 }
+
+/** Salam satu baris di bawah logo Beranda: "Selamat Siang, Nama". */
+@Composable
+fun GreetingLine(greeting: String, name: String) = Text(
+    buildAnnotatedString { append(greeting); if (name.isNotEmpty()) { append(", "); withStyle(SpanStyle(color = Nn.Gold, fontWeight = FontWeight.Bold)) { append(name) } } },
+    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    style = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 8f)), modifier = Modifier.padding(top = 8.dp),
+)
 
 /** Latar bilah status: muncul setelah banner tergulir, supaya jam & baterai tetap terbaca. */
 @Composable
