@@ -106,7 +106,10 @@ jobs:
             Start-Sleep 1
             Copy-Item dist\lama.exe "$app\NinoNimePC.exe" -Force
             if ($mode -eq "pemasang") { Set-Content "$app\mpv\versi.txt" "lama" }
-            $p = Start-Process "$app\NinoNimePC.exe" -ArgumentList "-perbarui" -PassThru -Wait
+            $p = Start-Process "$app\NinoNimePC.exe" -ArgumentList "-perbarui" -PassThru
+            # bukan -Wait: itu ikut menunggu versi baru yang dijalankannya, padahal ia terus menyala
+            $null = $p.Handle
+            if (-not $p.WaitForExit(120000)) { throw "update lewat $mode tidak selesai" }
             $ok = $false
             foreach ($n in 1..30) {
               Start-Sleep 2
