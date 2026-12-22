@@ -33,10 +33,15 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
         }
     }
 
-    /** Memutar [frames] bingkai (60 per detik) sambil memberi waktu gambar dimuat. */
-    fun run(frames: Int = 90): Screen { repeat(frames) { scene.render(time).close(); time += 16_666_667; Thread.sleep(8) }; return this }
-    fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(60) }
-    fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(60) }
+    /** Memutar [frames] bingkai berjarak 100 ms (cukup untuk menyelesaikan animasi) sambil memberi waktu gambar dimuat. */
+    fun run(frames: Int = 16): Screen {
+        val start = System.nanoTime()
+        repeat(frames) { scene.render(time).close(); time += 100_000_000; Thread.sleep(30) }
+        println("$name: $frames bingkai dalam ${(System.nanoTime() - start) / 1_000_000} ms")
+        return this
+    }
+    fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(12) }
+    fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(12) }
 
     fun shoot(tag: String = ""): Screen {
         val img = scene.render(time)

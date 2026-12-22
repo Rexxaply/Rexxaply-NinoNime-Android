@@ -25,6 +25,7 @@ jobs:
       - name: Pustaka gambar untuk merender layar
         run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1
       - name: Uji dan gambar tiap layar
+        timeout-minutes: 12
         run: ./gradlew :desktop:test --no-daemon
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

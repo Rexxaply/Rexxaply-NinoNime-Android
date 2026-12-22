@@ -65,6 +65,7 @@ dependencies {
 }
 
 tasks.test {
+    timeout.set(java.time.Duration.ofMinutes(6))
     useJUnit()
     testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     systemProperty("java.awt.headless", "true")
