@@ -1,0 +1,3 @@
+Baru: NinoNime PC bisa memperbarui dirinya sendiri
+Baru: Kode pemasangan berganti otomatis dengan hitung mundur
+Perbaikan: HP lebih mudah terhubung ke PC di jaringan rumah

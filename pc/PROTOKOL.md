@@ -33,3 +33,8 @@ HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Se
 ## Belum didukung
 - Drama lewat CDN Pentos: tokennya harus ditempel dan diperbarui di tiap segmen (lihat `StreamSessions.kt`).
 - Halaman WEB/embed.
+
+## Pembaruan otomatis
+Tiap rilis (`pc-dev` / `pc-terbaru`) membawa `update.json`, `NinoNimePC.exe.gz`, dan pemasang penuh. Aplikasi mengecek 10 detik setelah dibuka
+dan tiap 2 jam, tidak saat video diputar atau kode tampil. mpv sama → hanya aplikasinya diganti; mpv berbeda → pemasang penuh.
+Berkas dicocokkan dengan SHA-256 dan dicoba dijalankan dulu; gagal = versi lama tetap dipakai. Catatan untuk pengguna: `pc/CHANGELOG.txt`.

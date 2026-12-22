@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -11,11 +12,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"time"
 
 	"ninonime-pc/cast"
+	"ninonime-pc/update"
 )
-
-var version = "dev"
 
 func findMPV() string {
 	name := "mpv"
@@ -42,7 +43,14 @@ func main() {
 	tray := flag.Bool("tray", false, "mulai diam-diam di dekat jam (dipakai saat Windows menyala)")
 	dir := flag.String("data", "", "folder data")
 	mpvBin := flag.String("mpv", "", "lokasi mpv")
+	showVersion := flag.Bool("versi", false, "tulis nomor versi lalu keluar")
+	updateNow := flag.Bool("perbarui", false, "pasang versi terbaru tanpa bertanya lalu keluar")
+	updated := flag.Bool("diperbarui", false, "dijalankan otomatis setelah update")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 
 	if *dir == "" {
 		base, err := os.UserConfigDir()
@@ -59,6 +67,22 @@ func main() {
 		log.SetOutput(f)
 		defer f.Close()
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		fatal(err.Error())
+	}
+	up := &updates{u: update.New(updateBase, version, exe, filepath.Join(*dir, "update"))}
+	if *updateNow {
+		i, err := up.u.Check(context.Background())
+		if err == nil && i != nil {
+			err = up.u.Install(context.Background(), i)
+		}
+		log.Print("perbarui: ", i != nil, " ", err)
+		if err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	bin := *mpvBin
 	if bin == "" {
 		bin = findMPV()
@@ -67,6 +91,10 @@ func main() {
 		fatal("Berkas mpv tidak ditemukan. Pasang ulang NinoNime PC.")
 	}
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(cast.HTTPSPort))
+	for i := 0; err != nil && *updated && i < 60; i++ { // versi lama mungkin belum selesai menutup diri
+		time.Sleep(250 * time.Millisecond)
+		ln, err = net.Listen("tcp", ":"+strconv.Itoa(cast.HTTPSPort))
+	}
 	if err != nil {
 		fatal("NinoNime PC sudah berjalan. Lihat ikonnya di dekat jam.")
 	}
@@ -91,10 +119,16 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- app.Serve(ctx, ln, udp) }()
-	if store.PhoneCount() == 0 && !*tray {
+	if store.PhoneCount() == 0 && !*tray && !*updated {
 		go pair()
 	}
-	runUI(ui{pair: pair, stop: func() { app.Player.Stop() }, forget: func() error { return store.Forget("") }, phones: store.PhoneCount})
+	up.busy, up.quit = app.Player.Busy, quitUI
+	go up.auto()
+	hello := ""
+	if *updated {
+		hello = "Sudah diperbarui ke versi " + version
+	}
+	runUI(ui{pair: pair, stop: func() { app.Player.Stop() }, forget: func() error { return store.Forget("") }, phones: store.PhoneCount, update: up.manual, hello: hello})
 	cancel()
 	<-done
 	app.Player.Stop()
@@ -105,4 +139,6 @@ type ui struct {
 	pair, stop func()
 	forget     func() error
 	phones     func() int
+	update     func()
+	hello      string // pemberitahuan kecil saat ikon muncul
 }

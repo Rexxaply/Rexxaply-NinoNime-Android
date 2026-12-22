@@ -500,3 +500,10 @@ func (p *Player) hideCode(c *ipc) {
 		_, _ = c.cmd("osd-overlay", 7, "none", "")
 	}
 }
+
+// Busy = video terbuka (termasuk dijeda) atau layar kode sedang tampil.
+func (p *Player) Busy() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.loaded || p.codeOn || p.st.State == "loading"
+}

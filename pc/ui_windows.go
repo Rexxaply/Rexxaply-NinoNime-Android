@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -31,12 +32,14 @@ var (
 	pSetForeground   = user32.NewProc("SetForegroundWindow")
 	pLoadIcon        = user32.NewProc("LoadIconW")
 	pRegisterMsg     = user32.NewProc("RegisterWindowMessageW")
+	pPostMessage     = user32.NewProc("PostMessageW")
 	pNotifyIcon      = shell32.NewProc("Shell_NotifyIconW")
 	pGetModule       = kernel.NewProc("GetModuleHandleW")
 )
 
 const (
 	wmDestroy  = 0x0002
+	wmClose    = 0x0010
 	wmEndSess  = 0x0016
 	wmTray     = 0x8001
 	wmLeftUp   = 0x0202
@@ -93,6 +96,10 @@ func box(text string, flags uintptr) uintptr {
 func notify(s string) { box(s, mbInfo) }
 func fatal(s string)  { notify(s); os.Exit(1) }
 
+var mainWnd, appIcon atomic.Uintptr
+
+func quitUI() { pPostMessage.Call(mainWnd.Load(), wmClose, 0, 0) }
+
 func runUI(u ui) {
 	runtime.LockOSThread()
 	inst, _, _ := pGetModule.Call(0)
@@ -114,6 +121,7 @@ func runUI(u ui) {
 		item(1, "Pasangkan HP…", 0)
 		item(2, "Hentikan pemutaran", 0)
 		item(3, "Lupakan semua HP", 0)
+		item(5, "Cek update", 0)
 		item(0, "", 0x800)
 		item(4, "Keluar", 0)
 		var pt point
@@ -134,6 +142,8 @@ func runUI(u ui) {
 					}
 				}
 			}()
+		case 5:
+			go u.update()
 		case 4:
 			pPostQuit.Call(0)
 		}
@@ -165,6 +175,16 @@ func runUI(u ui) {
 	nid.size = uint32(unsafe.Sizeof(nid))
 	copy(nid.tip[:], syscall.StringToUTF16("NinoNime PC"))
 	add()
+	mainWnd.Store(uintptr(hwnd))
+	appIcon.Store(uintptr(icon))
+	if u.hello != "" {
+		tip := nid
+		tip.flags = 0x10 // balon
+		copy(tip.info[:255], syscall.StringToUTF16(u.hello))
+		copy(tip.infoTitle[:63], syscall.StringToUTF16("NinoNime PC"))
+		tip.infoFlags = 1
+		pNotifyIcon.Call(1, uintptr(unsafe.Pointer(&tip)))
+	}
 	var m message
 	for {
 		r, _, _ := pGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)

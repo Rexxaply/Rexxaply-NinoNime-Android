@@ -38,6 +38,8 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\mpv\mpv.exe" dist\app\mpv\
           Get-ChildItem "$env:RUNNER_TEMP\mpv" -Filter "*.dll" | Copy-Item -Destination dist\app\mpv\
           Copy-Item LISENSI-MPV.txt dist\app\
+          # dibaca saat update: mpv sama = cukup unduh aplikasinya
+          Set-Content dist\app\mpv\versi.txt $env:MPV_SHA256
 
       # termasuk uji ujung ke ujung dengan mpv.exe yang sama dengan yang dirilis
       - name: Uji
@@ -45,14 +47,17 @@ jobs:
           $env:NINO_MPV = (Resolve-Path dist\app\mpv\mpv.exe).Path; $env:NINO_NET = "1"
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE) { exit 1 }
-          go test -v -count=1 ./cast
+          go test -v -count=1 ./cast ./update
           exit $LASTEXITCODE
 
       - name: Bangun
         run: |
           $ErrorActionPreference = "Stop"
           $env:CGO_ENABLED = "0"
-          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$env:VER" -o dist\app\NinoNimePC.exe .
+          $tag = if ($env:GITHUB_REF_NAME -eq "main") { "pc-terbaru" } else { "pc-dev" }
+          "TAG=$tag" >> $env:GITHUB_ENV
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/"
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$env:VER -X main.updateBase=$base" -o dist\app\NinoNimePC.exe .
           if ($LASTEXITCODE) { exit 1 }
           go build -trimpath -ldflags "-s -w" -o dist\hp-tiruan.exe ./cmd/hp
           if ($LASTEXITCODE) { exit 1 }
@@ -60,7 +65,15 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
           & $iscc "/DNinoVer=$env:VER" pemasang.iss
           if ($LASTEXITCODE) { exit 1 }
-          Get-FileHash dist\NinoNime-PC-Setup.exe -Algorithm SHA256 | Format-List
+          7z a -tgzip -mx9 dist\NinoNimePC.exe.gz .\dist\app\NinoNimePC.exe | Out-Null
+          if ($LASTEXITCODE) { exit 1 }
+          function Info($f) { @{ size = (Get-Item $f).Length; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() } }
+          @{
+            version = $env:VER; engine = $env:MPV_SHA256
+            notes   = @(Get-Content CHANGELOG.txt -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 10)
+            app     = Info "dist\NinoNimePC.exe.gz"; setup = Info "dist\NinoNime-PC-Setup.exe"
+          } | ConvertTo-Json -Depth 4 | Set-Content dist\update.json -Encoding utf8NoBOM
+          Get-Content dist\update.json
 
       # pasang sungguhan, pastikan aplikasinya menyala dan menjawab pencarian HP, lalu copot
       - name: Coba pemasang
@@ -80,6 +93,33 @@ jobs:
           $code = curl.exe -sk -o NUL -w "%{http_code}" "https://${ip}:47821/v1/status"
           Write-Host "https $ip : $code"
           if ($code -ne "401") { throw "server HTTPS tidak menjawab" }
+
+          # versi lama memperbarui dirinya sendiri dari server tiruan: ganti aplikasinya saja, lalu lewat pemasang penuh (mpv berbeda)
+          $srv = Start-Process python -ArgumentList "-m","http.server","8123","--bind","127.0.0.1","--directory","dist" -PassThru -WindowStyle Hidden
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1 -X main.updateBase=http://127.0.0.1:8123/" -o dist\lama.exe .
+          if ($LASTEXITCODE) { exit 1 }
+          $want = (Get-FileHash dist\app\NinoNimePC.exe).Hash
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          $auto = (Get-ItemProperty $run)."NinoNime PC"
+          foreach ($mode in "aplikasi", "pemasang") {
+            Get-Process NinoNimePC -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 1
+            Copy-Item dist\lama.exe "$app\NinoNimePC.exe" -Force
+            if ($mode -eq "pemasang") { Set-Content "$app\mpv\versi.txt" "lama" }
+            $p = Start-Process "$app\NinoNimePC.exe" -ArgumentList "-perbarui" -PassThru -Wait
+            $ok = $false
+            foreach ($n in 1..30) {
+              Start-Sleep 2
+              $same = (Get-FileHash "$app\NinoNimePC.exe" -ErrorAction SilentlyContinue).Hash -eq $want
+              if ($same -and (dist\hp-tiruan.exe cari)) { $ok = $true; break }
+            }
+            Write-Host "update lewat ${mode}: kode $($p.ExitCode), berhasil $ok"
+            if (-not $ok) { Get-Content "$env:APPDATA\NinoNime PC\log.txt"; throw "update lewat $mode gagal" }
+          }
+          if ((Get-Content "$app\mpv\versi.txt").Trim() -ne $env:MPV_SHA256) { throw "mpv tidak ikut diperbarui" }
+          if ((Get-ItemProperty $run)."NinoNime PC" -ne $auto) { throw "pilihan jalan otomatis berubah" }
+          Stop-Process $srv -Force
+
           Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
           if (Get-Process NinoNimePC -ErrorAction SilentlyContinue) { throw "aplikasi masih berjalan setelah dicopot" }
 
@@ -88,6 +128,8 @@ jobs:
           name: ninonime-pc
           path: |
             pc/dist/NinoNime-PC-Setup.exe
+            pc/dist/NinoNimePC.exe.gz
+            pc/dist/update.json
             pc/dist/hp-tiruan.exe
 
       - name: Rilis
@@ -96,10 +138,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $dev = $env:GITHUB_REF_NAME -ne "main"
-          $tag = if ($dev) { "pc-dev" } else { "pc-terbaru" }
+          $tag = $env:TAG
           $title = if ($dev) { "NinoNime PC Dev v$env:VER" } else { "NinoNime PC v$env:VER" }
           gh release delete $tag --yes --cleanup-tag 2>$null
-          $files = @("dist\NinoNime-PC-Setup.exe"); $flag = "--latest=false"
+          $files = @("dist\NinoNime-PC-Setup.exe", "dist\NinoNimePC.exe.gz", "dist\update.json"); $flag = "--latest=false"
           if ($dev) { $files += "dist\hp-tiruan.exe"; $flag = "--prerelease" }
           gh release create $tag @files $flag --target $env:GITHUB_SHA --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
           exit $LASTEXITCODE

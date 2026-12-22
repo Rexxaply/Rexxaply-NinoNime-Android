@@ -40,17 +40,29 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\NinoNimePC.exe"; Description: "Buka NinoNime PC"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NinoNimePC.exe"; Parameters: "-diperbarui"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\NinoNime PC"
+Type: files; Name: "{app}\NinoNimePC.exe.*"
 
 [Code]
-procedure StopApp;
-var R: Integer;
+// dijalankan oleh aplikasi sendiri saat update (pc/update/update.go)
+function IsUpdate: Boolean;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/im NinoNimePC.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
-  Sleep(1500);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /t /im NinoNimePC.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+procedure StopApp;
+var R, I: Integer;
+begin
+  // minta tutup baik-baik dulu (mpv ikut ditutupnya). Tanpa /t: saat update, pemasang ini sendiri anak dari aplikasinya
+  for I := 1 to 16 do begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/im NinoNimePC.exe', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then Exit;
+    Sleep(500);
+  end;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNimePC.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im mpv.exe /fi "WINDOWTITLE eq NinoNime PC*"', '', SW_HIDE, ewWaitUntilTerminated, R);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
