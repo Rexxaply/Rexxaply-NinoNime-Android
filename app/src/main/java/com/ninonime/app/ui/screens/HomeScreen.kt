@@ -34,6 +34,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.R
 import com.ninonime.app.data.Account
+import com.ninonime.app.ui.quotes.ANIME_QUOTES
+import com.ninonime.app.ui.quotes.AnimeQuoteState
+import com.ninonime.app.ui.quotes.QuoteLine
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -46,7 +49,7 @@ fun greeting(hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) = whe
     else -> "Selamat Malam"
 }
 
-/** Beranda: banner rekomendasi (logo & salam menempel di atasnya), lalu bagian-bagian [homeSections]. */
+/** Beranda: banner rekomendasi (logo & salam menempel di atasnya), kutipan, lalu bagian-bagian [homeSections]. */
 @Composable
 fun HomeScreen() {
     var hour by rememberSaveable { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
@@ -88,6 +91,7 @@ fun HomeScreen() {
                         banner.isEmpty() -> Box(Modifier.statusBarsPadding()) { brand() }
                         else -> AnimeBanner(banner, Modifier.edgeToEdge(20.dp), brand)
                     }
+                    QuoteLine(ANIME_QUOTES, AnimeQuoteState.index, Modifier.padding(top = 16.dp)) { AnimeQuoteState.index = it }
                 }
             }
             homeSections()

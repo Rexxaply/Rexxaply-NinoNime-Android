@@ -11,14 +11,9 @@ import com.ninonime.app.ui.common.HomeBanner
 import com.ninonime.app.ui.common.StatusBarShade
 import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.common.homeBannerHeight
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.ninonime.app.ui.common.NnMenu
@@ -51,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikItem
+import com.ninonime.app.ui.quotes.QuoteLine
 import com.ninonime.app.ui.screens.greeting
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -128,7 +123,7 @@ object KomikHomeState {
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
-/** Beranda Mode Baca (susunan Ninokuu): logo, sapaan + kutipan, Lanjut baca, Top 10 populer, Jelajah kategori, Update terbaru. */
+/** Beranda Mode Baca (susunan Ninokuu): logo + sapaan, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, Jelajah kategori, Update terbaru. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
@@ -177,17 +172,13 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                     Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { brand() }
                 }
             }
-            AnimatedContent(KomikHomeState.quote, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "quote") { qi ->
-                Text(
-                    "“${QUOTES[qi]}”", style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic), color = Nn.Mu,
-                    modifier = Modifier.padding(top = 10.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { KomikHomeState.quote = (qi + 1) % QUOTES.size },
-                )
-            }
-            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
+            QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it }
             last?.let { l ->
                 Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
                 ResumeCard(l) { KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
             }
+            // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
+            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)
             }
