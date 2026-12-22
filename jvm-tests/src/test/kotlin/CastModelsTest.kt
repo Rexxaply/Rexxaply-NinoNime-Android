@@ -68,11 +68,11 @@ class CastModelsTest {
     }
 
     @Test fun `kendali dari PC baru terbaca, PC lama dikenali`() {
-        val s = CastState.parse(Json.parseToJsonElement("""{"state":"playing","cast_id":3,"volume":40,"muted":true,"fullscreen":false,"locked":true,
+        val s = CastState.parse(Json.parseToJsonElement("""{"state":"playing","cast_id":3,"volume":40,"muted":true,"fullscreen":false,"locked":true,"ask":8,"pinned":false,
             "subs":[{"id":1,"label":"Indonesia","selected":true},{"id":0,"label":"rusak"}],"audios":[{"id":2,"label":"Jepang","selected":true}]}""") as JsonObject)
         assertEquals(listOf(CastTrack(1, "Indonesia", true)), s.subs)
         assertEquals("Jepang", s.audios.single().label)
-        assertEquals(listOf<Boolean?>(true, false, true), listOf(s.muted, s.full, s.locked))
+        assertEquals(listOf<Any?>(true, false, true, 8, false), listOf(s.muted, s.full, s.locked, s.ask, s.pinned))
         assertEquals(null, CastState.parse(Json.parseToJsonElement("""{"state":"playing"}""") as JsonObject).full)
     }
 }

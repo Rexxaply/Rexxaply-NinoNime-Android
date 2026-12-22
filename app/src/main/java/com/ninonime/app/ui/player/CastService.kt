@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -54,6 +55,10 @@ class CastService : Service() {
     private var last: List<Any?> = emptyList()
     private var lastPos = 0L
     private var lastAt = 0L
+    private var wokeAt = -60_000L
+    private val wake by lazy {
+        (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NinoNime:cast").apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,7 +70,7 @@ class CastService : Service() {
             var off = 0
             while (true) {
                 delay(500)
-                if (PlayerHost.casting) { off = 0; refresh() } else if (++off >= 3) break
+                if (PlayerHost.casting) { off = 0; refresh(); awake() } else if (++off >= 3) break
             }
             stopForeground(STOP_FOREGROUND_REMOVE)
             popupCancel(this@CastService)
@@ -74,7 +79,18 @@ class CastService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { scope.cancel(); session?.release(); session = null; super.onDestroy() }
+    override fun onDestroy() { scope.cancel(); runCatching { wake.release() }; session?.release(); session = null; super.onDestroy() }
+
+    /**
+     * PC tidak bisa mencari episode sendiri, jadi HP harus tetap bangun saat layarnya mati: untuk lanjut otomatis dan tombol episode berikutnya
+     * di PC. Diperpanjang tiap menit selama video berjalan; dijeda lama = dilepas sendiri.
+     */
+    private fun awake() {
+        val now = SystemClock.elapsedRealtime()
+        if (!PlayerHost.playing && !PlayerHost.loading || now - wokeAt < 60_000) return
+        wokeAt = now
+        runCatching { wake.acquire(AWAKE_MS) }
+    }
 
     private fun open(): MediaSession = MediaSession(this, "NinoNime PC").apply {
         setCallback(object : MediaSession.Callback() {
@@ -170,6 +186,7 @@ class CastService : Service() {
     companion object {
         private const val CHANNEL = "nn_cast"
         private const val CHANNEL_POPUP = "nn_cast_hi"
+        private const val AWAKE_MS = 10 * 60_000L
         private const val ID = 7_301
         private const val ID_POPUP = 7_302
         /** Pop-up menutup sendiri; kontrol medianya tetap ada di bilah notifikasi. */
@@ -193,7 +210,7 @@ class CastService : Service() {
 
         /** PC yang sudah dipasangkan baru saja ditemukan menyala. */
         fun announce(ctx: Context, pc: CastPc) {
-            val open = PlayerHost.castBlock() == null
+            val open = PlayerHost.castBlock() == null || PlayerHost.castAlt() >= 0
             popup(
                 ctx, "Terhubung ke ${pc.name}",
                 when {

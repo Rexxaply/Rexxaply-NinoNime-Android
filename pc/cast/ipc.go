@@ -30,6 +30,7 @@ type ipcMsg struct {
 	EntryID   int64           `json:"playlist_entry_id"`
 	Prefix    string          `json:"prefix"`
 	Text      string          `json:"text"`
+	Args      []string        `json:"args"` // client-message dari skrip tampilan
 }
 
 var errIPC = errors.New("pemutar tidak menjawab")

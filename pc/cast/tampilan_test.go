@@ -2,10 +2,12 @@ package cast
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -139,4 +141,81 @@ func TestTheme(t *testing.T) {
 	})
 	from("fullscreen", 0)
 	is("jendela dari HP", open)
+
+	// sematan: di atas aplikasi lain hanya selama dalam jendela, bertahan saat dikunci dan ganti video
+	top := func(what string, full, on bool) {
+		t.Helper()
+		is(what, map[string]bool{"ontop": on, "fullscreen": full})
+	}
+	top("belum disematkan", false, false)
+	var sw, su float64
+	get("osd-width", &sw)
+	get("user-data/ninonime/skala", &su)
+	tap(sw-(40+52)*su, 38*su)
+	top("disematkan", false, true)
+	from("fullscreen", 1)
+	top("layar penuh", true, false)
+	from("fullscreen", 0)
+	from("lock", 1)
+	play("seg3.ts")
+	top("terkunci dan ganti video", false, true)
+	wait(t, c, "tersemat di status", func(s State) bool { return s.Pinned && s.Locked })
+	from("lock", 0)
+	from("pin", 0)
+	top("dilepas dari HP", false, false)
+
+	// episode dipilih di PC lalu diminta ke HP; tanpa jawaban boleh dipilih lagi, dan video baru menghapus permintaannya
+	p.AskWait = 1500 * time.Millisecond
+	list := Episodes{CastID: p.Status().CastID, Now: 7}
+	for i := 1; i <= 1200; i++ {
+		list.Items = append(list.Items, Episode{Code: i, Label: strconv.Itoa(i)})
+	}
+	if c.Call("POST", "/v1/episodes", Episodes{CastID: 1, Items: list.Items}, nil) == nil {
+		t.Error("daftar milik video lain diterima")
+	}
+	if err := c.Call("POST", "/v1/episodes", list, nil); err != nil {
+		t.Fatal(err)
+	}
+	var w, h, u float64
+	get("osd-width", &w)
+	get("osd-height", &h)
+	get("user-data/ninonime/skala", &u)
+	ask := func(code int) func(State) bool { return func(s State) bool { return s.Ask == code } }
+	// tanpa subtitle dan audio lain; dari kanan ke kiri: layar penuh, kecepatan, berikutnya, daftar episode
+	next, menu, y := w-190*u, w-260*u, h-34*u
+	tap(next, y)
+	wait(t, c, "berikutnya lewat tombol", ask(8))
+	wait(t, c, "tidak dijawab", ask(0))
+	do("keypress", "N")
+	wait(t, c, "berikutnya lewat papan ketik", ask(8))
+	wait(t, c, "tidak dijawab lagi", ask(0))
+	tap(menu, y)
+	tap(menu, h-(100+30)*u) // baris paling bawah di daftar
+	s := wait(t, c, "dipilih dari daftar", func(s State) bool { return s.Ask > 8 })
+	t.Log("episode dari daftar: ", s.Ask)
+	wait(t, c, "daftar tidak dijawab", ask(0))
+	// drama: tab season dulu, lalu nomor episodenya
+	drama := Episodes{CastID: list.CastID, Now: 1002}
+	for _, season := range []int{1, 2} {
+		for no := 1; no <= 7; no++ {
+			drama.Items = append(drama.Items, Episode{season*1000 + no, fmt.Sprintf("S%d · E%d", season, no), season, no})
+		}
+	}
+	if err := c.Call("POST", "/v1/episodes", drama, nil); err != nil {
+		t.Fatal(err)
+	}
+	do("keypress", "N")
+	wait(t, c, "berikutnya di season yang sama", ask(1003))
+	wait(t, c, "tidak dijawab", ask(0))
+	tap(w-272*u, y)
+	tap(w-322*u, h-176*u) // tab Season 2
+	tap(w-441*u, h-130*u) // kotak nomor 1
+	wait(t, c, "episode 1 di season 2", ask(2001))
+	play("seg2.ts")
+	wait(t, c, "sudah diganti", func(s State) bool { return s.Ask == 0 && s.State == "playing" })
+	do("keypress", "N")
+	time.Sleep(300 * time.Millisecond)
+	if s := p.Status(); s.Ask != 0 {
+		t.Error("daftar video lama masih dipakai: ", s.Ask)
+	}
 }

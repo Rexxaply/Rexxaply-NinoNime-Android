@@ -1,3 +1,2 @@
-Baru: Tampilan pemutar bertema NinoNime, lengkap dengan pilihan subtitle, audio, dan kecepatan
-Baru: Layar penuh, kunci jendela, subtitle, audio, dan suara bisa diatur dari HP
-Perbaikan: Sebagian video yang tidak bisa diputar lewat Cast sekarang bisa
+Baru: Daftar episode per season dan tombol episode berikutnya di pemutar
+Baru: Tombol sematan, jendela video selalu di atas aplikasi lain

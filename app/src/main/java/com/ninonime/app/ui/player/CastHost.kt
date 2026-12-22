@@ -12,6 +12,7 @@ import com.ninonime.app.data.cast.CastError
 import com.ninonime.app.data.cast.CastErrors
 import com.ninonime.app.data.cast.CastFound
 import com.ninonime.app.data.cast.CastLink
+import com.ninonime.app.data.cast.CastPayload
 import com.ninonime.app.data.cast.CastPc
 import com.ninonime.app.data.cast.CastSession
 import com.ninonime.app.data.cast.CastState
@@ -75,6 +76,7 @@ object CastHost {
     internal val attached: Boolean get() = pc != null && castId >= 0
     private var gen = 0
     private var quietUntil = 0L
+    private var listed: List<Any?>? = null
 
     fun init(ctx: Context) {
         if (link != null) return
@@ -127,7 +129,7 @@ object CastHost {
     /** Tombol Cast: PC terakhir yang menyala langsung dipakai; selain itu lembar pilih PC dibuka. */
     fun start() {
         if (busy != null || pc != null) return
-        PlayerHost.castBlock()?.let { NnToast.show(it); return }
+        if (PlayerHost.castAlt() < 0) PlayerHost.castBlock()?.let { NnToast.show(it); return }
         val last = ready ?: CastStore.last() ?: run { sheet = true; return }
         connect(last)
     }
@@ -210,7 +212,7 @@ object CastHost {
         return try {
             val p = l.pair(f, code, "${Build.MANUFACTURER} ${Build.MODEL}")
             CastStore.save(p)
-            val why = PlayerHost.castBlock()
+            val why = if (PlayerHost.castAlt() >= 0) null else PlayerHost.castBlock()
             if (why == null) use(p) else { sheet = false; NnToast.show(why) }
             null
         } catch (e: CancellationException) { throw e } catch (e: CastError) { e.message.orEmpty().replaceFirstChar { it.uppercase() } + "." } catch (e: Exception) { CastErrors.text(e, "${f.host}:${f.port}") }
@@ -268,8 +270,22 @@ object CastHost {
                 val quiet = SystemClock.elapsedRealtime() < quietUntil
                 if (!quiet) { volume = s.volume; remote = s }
                 PlayerHost.castState(s, quiet)
+                if (castId != id || !PlayerHost.casting) continue
+                if (s.ask != 0) { PlayerHost.castOpen(s.ask); continue }      // setelah ini castId = -1 sampai episode barunya terkirim
+                sendEpisodes(p, l, id)
             }
         }
+    }
+
+    /** Daftar episode untuk menu di PC; dikirim ulang hanya bila berubah (daftar drama datang belakangan). PC versi lama menolaknya: diabaikan. */
+    private suspend fun sendEpisodes(p: CastPc, l: CastLink, id: Long) {
+        val a = PlayerHost.anime ?: return
+        val now = PlayerHost.episode
+        val codes = PlayerHost.codes
+        val key = listOf(id, now, codes.size, codes.firstOrNull(), codes.lastOrNull())
+        if (key == listed) return
+        listed = key
+        try { l.episodes(p, CastPayload.episodes(id, now, codes, a.category.name)) } catch (e: CancellationException) { throw e } catch (e: CastError) { /* video baru saja diganti */ } catch (e: Exception) { listed = null }
     }
 
     internal fun send(action: String, value: Double = 0.0) {
@@ -286,6 +302,7 @@ object CastHost {
     fun chooseAudio(id: Long) { remote = remote?.let { r -> r.copy(audios = r.audios.map { it.copy(selected = it.id == id) }) }; send("audio", id.toDouble()) }
     fun chooseMute(on: Boolean) { remote = remote?.copy(muted = on); send("mute", if (on) 1.0 else 0.0) }
     fun chooseFull(on: Boolean) { remote = remote?.let { it.copy(full = on, locked = it.locked && !on) }; send("fullscreen", if (on) 1.0 else 0.0) }
+    fun choosePin(on: Boolean) { remote = remote?.copy(pinned = on); send("pin", if (on) 1.0 else 0.0) }
     fun chooseLock(on: Boolean) { remote = remote?.let { it.copy(locked = on, full = it.full == true && !on) }; send("lock", if (on) 1.0 else 0.0) }
     /** Hanya tampilan selagi penggeser digeser; dikirim lewat [chooseVolume] saat dilepas. */
     fun previewVolume(v: Int) { quietUntil = SystemClock.elapsedRealtime() + 1_300; volume = v.coerceIn(0, 100) }

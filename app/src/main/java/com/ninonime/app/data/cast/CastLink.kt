@@ -151,6 +151,7 @@ class CastLink(private val ctx: Context) {
     suspend fun status(pc: CastPc): CastState = CastState.parse(call(pc, "GET", "/v1/status"))
     suspend fun play(pc: CastPc, payload: JsonObject): Long = (call(pc, "POST", "/v1/play", payload)["cast_id"] as? JsonPrimitive)?.longOrNull ?: 0L
     suspend fun control(pc: CastPc, action: String, value: Double = 0.0) { call(pc, "POST", "/v1/control", buildJsonObject { put("action", action); put("value", value) }) }
+    suspend fun episodes(pc: CastPc, body: JsonObject) { call(pc, "POST", "/v1/episodes", body) }
     suspend fun forget(pc: CastPc) { call(pc, "DELETE", "/v1/pair") }
 
     /** Pastikan PC menyala; alamatnya dicari ulang bila berubah (DHCP). null = tidak ditemukan. */

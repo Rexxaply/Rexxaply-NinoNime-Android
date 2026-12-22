@@ -27,16 +27,20 @@ HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Se
 - `hls: true` = alamatnya HLS walau tidak berakhiran `.m3u8`. Tidak ada = PC menebak dari alamat dan isinya.
 
 **GET /v1/status** → `state` (idle, loading, playing, paused, buffering, ended, error, closed), `pos_ms`, `dur_ms`, `volume`, `speed`,
-`subs`, `audios`, `muted`, `fullscreen`, `locked`, `error`, `http` (kode penolakan server video, mis. 403). `closed` = jendela ditutup dari PC, lanjutkan di HP dari `pos_ms`.
+`subs`, `audios`, `muted`, `fullscreen`, `locked`, `pinned`, `ask`, `error`, `http` (kode penolakan server video, mis. 403). `closed` = jendela ditutup dari PC, lanjutkan di HP dari `pos_ms`.
 `cast_id` unik per pemutaran, juga setelah aplikasi PC dibuka ulang: HP menyimpannya dan menyambung lagi (tanpa mengirim ulang) bila masih sama.
 
-**POST /v1/control** `{"action","value"}`: pause, resume, seek (ms), volume (0-100), mute, speed, sub (id; 0 = mati), audio (id), fullscreen, lock
+**POST /v1/episodes** `{"cast_id","now","items":[{"code","label","season","no"}]}` = daftar episode untuk tombol berikutnya dan menu episode di PC (maks. 3000).
+`season` dan `no` hanya untuk drama bersesi: menunya dibagi per season. Dikirim setelah `/v1/play` dan tiap kali daftarnya berubah. Episode dipilih di PC → `ask` di status berisi `code`-nya; HP mengirim `/v1/play` baru.
+
+**POST /v1/control** `{"action","value"}`: pause, resume, seek (ms), volume (0-100), mute, speed, sub (id; 0 = mati), audio (id), fullscreen, lock, pin
 (1 = ya, 0 = tidak), stop (membalas status terakhir). `fullscreen` membuka kunci jendela dulu, `lock` keluar dari layar penuh dulu.
 
 ## Tampilan pemutar (`cast/tampilan/`)
 Skrip mpv + huruf Plus Jakarta Sans (OFL) yang ikut di dalam .exe, ditulis ke folder data tiap pemutar dibuka; gagal ditulis = tampilan bawaan mpv.
 `ikon.lua` dibuat oleh `alat/ikon.py` dari ikon dan logo aplikasi HP. Kunci jendela (gembok kanan atas, hanya di mode jendela) = tanpa bilah judul
-dan kontrol, layar penuh dibatalkan; bertahan saat ganti episode, lepas saat pemutar ditutup. Properti mpv: `user-data/ninonime/terkunci`.
+dan kontrol, layar penuh dibatalkan; bertahan saat ganti episode, lepas saat pemutar ditutup. Properti mpv: `user-data/ninonime/terkunci`. Sematan (`pin`) = selalu di atas aplikasi lain selama
+dalam jendela.
 
 ## Belum didukung
 - Drama lewat CDN Pentos: tokennya harus ditempel dan diperbarui di tiap segmen (lihat `StreamSessions.kt`).

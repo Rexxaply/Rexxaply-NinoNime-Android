@@ -57,18 +57,19 @@ data class CastPc(val id: String, val name: String, val host: String, val port: 
 /** Trek subtitle / audio video yang sedang diputar di PC. */
 data class CastTrack(val id: Long, val label: String, val selected: Boolean)
 
-/** Keadaan pemutaran di PC. [full] null = NinoNime PC versi lama yang belum bisa diperintah soal layar, audio, dan suara. */
+/** Keadaan pemutaran di PC. [ask] = kode episode yang dipilih di PC (0 = tidak ada).
+ * [full] / [pinned] null = NinoNime PC versi lama yang belum mengenal perintah itu. */
 data class CastState(
     val state: String, val castId: Long, val posMs: Long, val durMs: Long, val volume: Int, val error: String, val http: Int,
     val subs: List<CastTrack> = emptyList(), val audios: List<CastTrack> = emptyList(),
-    val muted: Boolean = false, val full: Boolean? = null, val locked: Boolean = false,
+    val muted: Boolean = false, val full: Boolean? = null, val locked: Boolean = false, val ask: Int = 0, val pinned: Boolean? = null,
 ) {
     /** Video masih ada di layar PC. */
     val live: Boolean get() = state == "playing" || state == "paused" || state == "buffering" || state == "loading"
 
     companion object {
         fun parse(o: JsonObject) = CastState(o.s("state"), o.l("cast_id"), o.l("pos_ms"), o.l("dur_ms"), o.l("volume").toInt().coerceIn(0, 100), o.s("error"), o.l("http").toInt(),
-            tracks(o, "subs"), tracks(o, "audios"), o.b("muted") == true, o.b("fullscreen"), o.b("locked") == true)
+            tracks(o, "subs"), tracks(o, "audios"), o.b("muted") == true, o.b("fullscreen"), o.b("locked") == true, o.l("ask").toInt(), o.b("pinned"))
 
         private fun tracks(o: JsonObject, k: String): List<CastTrack> = (o[k] as? JsonArray).orEmpty().take(60).mapNotNull { e ->
             val t = e as? JsonObject ?: return@mapNotNull null

@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- cast ke PC: HP tetap menjawab PC (episode berikutnya) saat layarnya mati -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- pembaruan langsung dari aplikasi (AppUpdate): memasang APK NinoNime sendiri; Android 12+ tanpa layar konfirmasi -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

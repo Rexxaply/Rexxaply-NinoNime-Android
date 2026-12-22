@@ -1,5 +1,6 @@
 package com.ninonime.app.data.cast
 
+import com.ninonime.app.data.EpCode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -16,6 +17,7 @@ data class CastSubtitle(val url: String, val label: String, val lang: String, va
  * yang sama, banyak server Direct membalas 403.
  */
 object CastPayload {
+    private const val MAX_EPISODES = 3_000
     private val NAMES = listOf("User-Agent", "Referer", "Origin", "Cookie")
     /** Diatur sendiri oleh pemutar per permintaan. */
     private val SKIP = setOf(
@@ -36,6 +38,20 @@ object CastPayload {
         }
         if ("User-Agent" !in out) out["User-Agent"] = defaultUa
         return out
+    }
+
+    /** Daftar episode untuk menu di PC: kode milik HP + label pendeknya. */
+    fun episodes(castId: Long, now: Int, codes: List<Int>, category: String): JsonObject = buildJsonObject {
+        put("cast_id", castId); put("now", now)
+        putJsonArray("items") {
+            codes.takeLast(MAX_EPISODES).forEach { c ->
+                addJsonObject {
+                    put("code", c); put("label", EpCode.short(category, c))
+                    // hanya Drama yang kodenya memuat season (anime panjang bisa bernomor 1000 ke atas)
+                    if (category == EpCode.DRAMA && EpCode.season(c) > 0) { put("season", EpCode.season(c)); put("no", EpCode.no(c)) }
+                }
+            }
+        }
     }
 
     fun build(

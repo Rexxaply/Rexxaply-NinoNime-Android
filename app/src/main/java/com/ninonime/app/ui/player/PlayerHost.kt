@@ -251,9 +251,22 @@ object PlayerHost {
         else -> null
     }
 
+    private fun castable(i: Int): Boolean = streams.getOrNull(i)?.let {
+        i !in failed && !it.isEmbed && it.url.startsWith("http", true) && !com.ninonime.app.data.source.drama.StreamSessions.has(it.url)
+    } == true
+    /** Server lain yang bisa di-cast saat server sekarang tidak bisa (WEB / bertoken); -1 = tidak ada, atau servernya memang tidak perlu diganti. */
+    internal fun castAlt(): Int = if (loading || stream == null || isLocal || castBlock() == null) -1 else streams.indices.firstOrNull(::castable) ?: -1
+
     /** Pindahkan video yang sedang diputar ke PC yang sudah terhubung. */
     internal fun castStart(): Boolean {
         val s = stream ?: return false
+        castAlt().takeIf { it >= 0 }?.let { i ->
+            com.ninonime.app.ui.common.NnToast.show("Server ini tidak bisa di-cast. Memakai ${serverDisplayName(streams[i].serverName)}.")
+            val pos = nowPos().takeIf { it > 0 } ?: posMs
+            posMs = pos; saveProgress(); endEmbedLoading(); castTake()
+            playInternal(i, resume = false, saveServerPref = false)
+            return casting
+        }
         castBlock()?.let { com.ninonime.app.ui.common.NnToast.show(it); return false }
         val v = variant
         val pos = nowPos().takeIf { it > 0 } ?: posMs
@@ -1241,6 +1254,14 @@ object PlayerHost {
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = if (isLocal) localIdx < localList.lastIndex else nextCode != null
     val hasPrev get() = isLocal && localIdx > 0
+    /** Episode dipilih di PC: dibuka seperti biasa, tapi pemutar kecil di HP tidak ikut membesar. */
+    internal fun castOpen(code: Int) {
+        val a = anime ?: return
+        if (isLocal || code == episode || code !in codes) return
+        val mini = mode == Mode.MINI
+        open(a, code)
+        if (mini) minimize()
+    }
     fun next() { if (isLocal) { if (hasNext) openLocal(localList, localIdx + 1); return }; val a = anime ?: return; nextCode?.let { open(a, it) } }
     fun prev() { if (hasPrev) openLocal(localList, localIdx - 1) }
 

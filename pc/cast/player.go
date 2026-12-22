@@ -30,6 +30,8 @@ type State struct {
 	Muted  bool    `json:"muted"`
 	Full   bool    `json:"fullscreen"`
 	Locked bool    `json:"locked"` // kunci jendela, lihat tampilan/pemutar.lua
+	Pinned bool    `json:"pinned"` // jendela selalu di atas aplikasi lain
+	Ask    int     `json:"ask"`    // kode episode yang dipilih di PC, 0 = tidak ada; HP yang mencari dan mengirim videonya
 	Error  string  `json:"error,omitempty"`
 	HTTP   int     `json:"http,omitempty"` // kode balasan server video, mis. 403
 }
@@ -48,6 +50,7 @@ type Player struct {
 	LogLevel  string   // tingkat log mpv; kosong = warn
 	Log       func(string)
 	IdleQuit  time.Duration
+	AskWait   time.Duration          // hanya untuk uji
 	CacheDir  string                 // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
 	ScriptDir string                 // tampilan NinoNime ditulis ke sini tiap pemutar dibuka; kosong = tampilan bawaan mpv
 	Warm      func(string)           // dipanggil dengan alamat video sebelum pemutar siap
@@ -68,6 +71,7 @@ type Player struct {
 	opened   time.Duration // lama membuka berkas, untuk catatan mulai lambat
 	paused   bool
 	cacheing bool
+	eps      []Episode
 	pend     *Payload // subtitle dipasang setelah video terbuka
 	idle     *time.Timer
 	codeOn   bool
@@ -77,7 +81,10 @@ type Player struct {
 
 const (
 	slowStart = 4 * time.Second
+	askWait   = 30 * time.Second // HP mencari server episodenya dulu; sumber yang lambat butuh belasan detik
 	lockProp  = "user-data/ninonime/terkunci"
+	pinProp   = "user-data/ninonime/disematkan"
+	epProp    = "user-data/ninonime/episode"
 )
 
 var (
@@ -142,7 +149,7 @@ func (p *Player) ensure() (*ipc, error) {
 	p.mu.Lock()
 	p.c, p.proc, p.gone = c, cmd, gone
 	p.mu.Unlock()
-	for i, name := range []string{"time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "track-list", "mute", "fullscreen", lockProp} {
+	for i, name := range []string{"time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "track-list", "mute", "fullscreen", lockProp, pinProp} {
 		if _, err := c.cmd("observe_property", i+1, name); err != nil {
 			p.quit()
 			return nil, err
@@ -173,18 +180,20 @@ func (p *Player) Play(v Payload) (int64, error) {
 	}
 	h := v.splitHeaders()
 	p.mu.Lock()
-	p.entry, p.loaded, p.started, p.begin, p.paused, p.cacheing, p.pend = -1, false, false, begin, false, false, &v
+	p.entry, p.loaded, p.started, p.begin, p.paused, p.cacheing, p.pend, p.eps = -1, false, false, begin, false, false, &v, nil
 	castID := p.st.CastID + 1
 	if castID == 1 {
 		castID = time.Now().Unix() // tetap unik setelah aplikasi dibuka ulang: HP memakainya untuk mengenali sesi yang disimpannya
 	}
-	p.st = State{State: "loading", CastID: castID, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}, Audios: []Track{}, Muted: p.st.Muted, Full: p.st.Full, Locked: p.st.Locked}
+	p.st = State{State: "loading", CastID: castID, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}, Audios: []Track{}, Muted: p.st.Muted, Full: p.st.Full, Locked: p.st.Locked, Pinned: p.st.Pinned}
 	p.mu.Unlock()
 	p.hideCode(c)
 	go p.showLoading(c, castID, v.Title)
 	if !p.noNudge {
 		go p.quietCursor(c, castID)
 	}
+	_, _ = c.cmd("set_property", epProp, map[string]any{"now": 0, "items": []Episode{}}) // daftar barunya menyusul dari HP
+	_, _ = c.cmd("script-message", "pesan", "", "0")                                     // "Menyiapkan episode …" sudah selesai
 	log.Printf("putar: pemutar siap dalam %s", time.Since(begin).Round(time.Millisecond))
 
 	avopts := map[string]string{}
@@ -232,6 +241,18 @@ func (p *Player) event(m ipcMsg) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch m.Event {
+	case "client-message":
+		if len(m.Args) != 2 || m.Args[0] != "ninonime-episode" || p.st.Ask != 0 {
+			return
+		}
+		code, _ := strconv.Atoi(m.Args[1])
+		for _, e := range p.eps {
+			if e.Code == code {
+				p.st.Ask = code
+				go p.awaitEpisode(p.c, p.st.CastID, e)
+				return
+			}
+		}
 	case "property-change":
 		p.property(m)
 	case "log-message":
@@ -317,6 +338,8 @@ func (p *Player) property(m ipcMsg) {
 		p.st.Full = b
 	case lockProp:
 		p.st.Locked = b
+	case pinProp:
+		p.st.Pinned = b
 	case "track-list":
 		var l []struct {
 			ID       int64
@@ -363,6 +386,48 @@ func (p *Player) refresh() {
 	}
 }
 
+// awaitEpisode: HP mengganti videonya sendiri setelah membaca permintaan ini. Tidak menjawab = pemakai diberi tahu dan boleh memilih lagi.
+func (p *Player) awaitEpisode(c *ipc, castID int64, e Episode) {
+	wait := p.AskWait
+	if wait == 0 {
+		wait = askWait
+	}
+	name := e.Label
+	if _, err := strconv.Atoi(name); err == nil {
+		name = "episode " + name
+	}
+	p.say(c, "Menyiapkan "+name+"…", int(wait/time.Millisecond))
+	time.Sleep(wait)
+	p.mu.Lock()
+	quiet := p.c == c && p.st.CastID == castID && p.st.Ask == e.Code
+	if quiet {
+		p.st.Ask = 0
+	}
+	p.mu.Unlock()
+	if quiet {
+		p.say(c, "Belum ada jawaban dari HP. Coba buka NinoNime di HP.", 5000)
+	}
+}
+
+// SetEpisodes mengisi daftar episode di pemutar. Milik video yang sudah diganti = ditolak.
+func (p *Player) SetEpisodes(e Episodes) error {
+	items := e.Items
+	if items == nil {
+		items = []Episode{}
+	}
+	p.mu.Lock()
+	c, same := p.c, p.st.CastID == e.CastID
+	if same {
+		p.eps = items
+	}
+	p.mu.Unlock()
+	if c == nil || !same {
+		return errors.New("videonya sudah diganti")
+	}
+	_, err := c.cmd("set_property", epProp, map[string]any{"now": e.Now, "items": items})
+	return err
+}
+
 // toFront: jendela dipaksa paling depan hanya sampai gambar pertama. Fokusnya diambil dulu; tanpa itu menu yang masih terbuka di
 // aplikasi lain muncul lagi di atas video begitu paksaannya dilepas.
 func (p *Player) toFront(c *ipc) {
@@ -374,7 +439,11 @@ func (p *Player) toFront(c *ipc) {
 			}
 		}
 	}
-	_, _ = c.cmd("set_property", "ontop", false)
+	if p.themed.Load() {
+		_, _ = c.cmd("script-message", "tampil") // tetap di atas bila disematkan
+	} else {
+		_, _ = c.cmd("set_property", "ontop", false)
+	}
 }
 
 // quietCursor: mpv baru menyembunyikan kursor setelah mouse bergerak di atas jendelanya. Saat Cast jendelanya muncul di bawah kursor
@@ -439,7 +508,7 @@ func (p *Player) afterLoad(c *ipc, v Payload) {
 	}
 }
 
-// Control: pause · resume · seek (ms) · volume (0-100) · mute · speed · sub (id, 0 = mati) · audio (id) · fullscreen · lock (1 = ya, 0 = tidak)
+// Control: pause · resume · seek (ms) · volume (0-100) · mute · speed · sub (id, 0 = mati) · audio (id) · fullscreen · lock · pin (1 = ya, 0 = tidak)
 func (p *Player) Control(action string, val float64) error {
 	p.mu.Lock()
 	c, loaded := p.c, p.loaded
@@ -473,11 +542,11 @@ func (p *Player) Control(action string, val float64) error {
 		} else {
 			_, err = c.cmd("set_property", "fullscreen", val > 0)
 		}
-	case "lock":
+	case "lock", "pin":
 		if !p.themed.Load() {
-			return errors.New("kunci jendela tidak tersedia")
+			return errors.New("tidak tersedia di tampilan bawaan mpv")
 		}
-		_, err = c.cmd("script-message", "kunci", yes(val > 0))
+		_, err = c.cmd("script-message", map[string]string{"lock": "kunci", "pin": "semat"}[action], yes(val > 0))
 	default:
 		return errors.New("perintah tidak dikenal")
 	}

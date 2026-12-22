@@ -137,6 +137,7 @@ private fun CastRemote() {
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RemoteChip(PIcons.get(if (full) "unfull" else "full"), if (full) "Jendela" else "Layar penuh", false) { CastHost.chooseFull(!full) }
         RemoteChip(NnIcons.get("lock", 2.2f), if (r.locked) "Buka kunci" else "Kunci jendela", r.locked) { CastHost.chooseLock(!r.locked) }
+        r.pinned?.let { on -> RemoteChip(PIcons.get("pin"), if (on) "Lepas sematan" else "Selalu di atas", on) { CastHost.choosePin(!on) } }
         if (r.subs.isNotEmpty()) RemoteChip(PIcons.get("cc"), "Subtitle", r.subs.any { it.selected }) { pick = "sub" }
         if (r.audios.size > 1) RemoteChip(PIcons.get("audio"), "Audio", false) { pick = "audio" }
     }

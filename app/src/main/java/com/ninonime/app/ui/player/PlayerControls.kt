@@ -92,6 +92,7 @@ internal object PIcons {
         "audio" to listOf("M4 15v-3a8 8 0 0 1 16 0v3", "M4 14h3v6H4z", "M17 14h3v6h-3z"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
         "cast" to listOf("M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6", "M3 12a7 7 0 0 1 7 7", "M3 16a3 3 0 0 1 3 3", "M3 19.4v.1"),
+        "pin" to listOf("M9 4h6l-1 6 3.5 3v2h-11v-2L10 10z", "M12 15v6"),
         "flag" to listOf("M5 21V4", "M5 4h12l-2 4 2 4H5"),
         "tune" to listOf("M4 7h9", "M17 7h3", "M15 5v4", "M4 17h3", "M11 17h9", "M9 15v4"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),

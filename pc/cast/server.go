@@ -86,6 +86,21 @@ func (a *App) Handler() http.Handler {
 		}
 		reply(w, 200, map[string]int64{"cast_id": id})
 	}))
+	m.HandleFunc("POST /v1/episodes", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		var e Episodes
+		if !read(w, r, &e) {
+			return
+		}
+		if err := e.Validate(); err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := a.Player.SetEpisodes(e); err != nil {
+			fail(w, http.StatusConflict, err.Error())
+			return
+		}
+		reply(w, 200, map[string]bool{"ok": true})
+	}))
 	m.HandleFunc("GET /v1/status", a.auth(func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.Player.Status()) }))
 	m.HandleFunc("POST /v1/control", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

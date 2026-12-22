@@ -31,6 +31,35 @@ type Payload struct {
 	HLS       bool              `json:"hls"`
 }
 
+// Episodes = daftar episode judul yang sedang diputar, dikirim HP setelah videonya. Dipilih di PC → HP yang mencari dan mengirim videonya.
+type Episodes struct {
+	CastID int64     `json:"cast_id"`
+	Now    int       `json:"now"`
+	Items  []Episode `json:"items"`
+}
+
+type Episode struct {
+	Code   int    `json:"code"`             // kode milik HP, dikembalikan apa adanya lewat "ask"
+	Label  string `json:"label"`            // "8" atau "S2 · E1"
+	Season int    `json:"season,omitempty"` // 0 = tanpa season
+	No     int    `json:"no,omitempty"`     // nomor di dalam season
+}
+
+const maxEpisodes = 3000
+
+func (e *Episodes) Validate() error {
+	if len(e.Items) > maxEpisodes {
+		return errors.New("daftar episode terlalu panjang")
+	}
+	for i := range e.Items {
+		if e.Items[i].Code <= 0 || e.Items[i].Season < 0 || e.Items[i].No < 0 {
+			return errors.New("kode episode tidak sah")
+		}
+		e.Items[i].Label = cleanText(e.Items[i].Label, 20)
+	}
+	return nil
+}
+
 const (
 	maxHeaders   = 40
 	maxHeaderLen = 8 << 10

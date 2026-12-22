@@ -21,6 +21,12 @@ class CastPayloadTest {
         assertFalse(h.getValue("Referer").any { it < ' ' })
     }
 
+    @Test fun `daftar episode memakai label pendek`() {
+        assertEquals("""{"cast_id":9,"now":2,"items":[{"code":1,"label":"1"},{"code":2,"label":"2"}]}""", CastPayload.episodes(9, 2, listOf(1, 2), "ANIME").toString())
+        assertEquals("""{"cast_id":9,"now":2001,"items":[{"code":2001,"label":"S2 · E1","season":2,"no":1}]}""", CastPayload.episodes(9, 2001, listOf(2001), "DRAMA").toString())
+        assertEquals("""{"cast_id":9,"now":1100,"items":[{"code":1100,"label":"1100"}]}""", CastPayload.episodes(9, 1100, listOf(1100), "ANIME").toString())
+    }
+
     /** Berkas yang sama dibaca uji Go (pc/cast): payload HP dan PC tidak boleh berbeda bentuk. */
     @Test fun `bentuk payload sama dengan contoh milik PC`() {
         val got = CastPayload.build(

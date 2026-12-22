@@ -4,6 +4,8 @@
 -- Kunci jendela: gembok di kanan atas, hanya saat videonya dalam jendela. Terkunci = tinggal gambar video: tanpa bilah judul dan kontrol,
 -- dan tidak bisa masuk layar penuh sampai kuncinya dibuka. Jendelanya tetap bisa digeser, dan tetap terkunci saat ganti episode.
 
+-- Sematan: jendela selalu di atas aplikasi lain, juga saat terkunci; di layar penuh tidak berpengaruh. Bertahan saat ganti episode.
+
 local HIDE = 2.5      -- detik diam sebelum kontrol hilang
 local MOVE = 3        -- geseran lebih kecil diabaikan: kursor memang digeser satu titik saat Cast mulai (quietCursor)
 local STEP = 5        -- detik mundur/maju, sama dengan di HP
@@ -20,6 +22,7 @@ local bw, bh, u, W, H = 0, 0, 1, 0, 0       -- ukuran jendela (piksel), skala, d
 local mx, my, ax, ay = -1, -1, nil, nil     -- mouse (piksel); ax, ay = tempatnya saat kontrol terakhir hilang
 local show, fade, hovered = false, 0, false -- kontrol diminta tampil · kepekatannya sekarang 0..1
 local locked, drag, menu, press = false, nil, nil, nil
+local pinned = false
 local zones, out = {}, {}
 local toast, pulse                          -- pesan kecil di atas · kedipan putar/jeda di tengah
 local peek = 0                              -- bilah waktu saja (maju/mundur dari papan ketik atau HP) sampai waktu ini
@@ -124,9 +127,42 @@ local function fullscreen(on)
     mp.set_property_bool("fullscreen", on)
 end
 
+-- Daftar episode dari HP. PC hanya meminta; HP yang mencari dan mengirim videonya (lihat awaitEpisode di player.go).
+local function episodes()
+    local e = V["user-data/ninonime/episode"]
+    return e and e.items or {}, e and e.now or 0
+end
+local function following()
+    local items, now = episodes()
+    for i, e in ipairs(items) do if e.code == now then return items[i + 1] end end
+end
+local function ask(e) if e and has() then mp.commandv("script-message", "ninonime-episode", string.format("%d", e.code)) end end
+for i, key in ipairs({ "N", ">", "NEXT" }) do mp.add_key_binding(key, "lanjut" .. i, function() ask(following()) end) end
+
 local function choose(kind)
     if menu and menu.kind == kind then menu = nil; return end
     local l = { kind = kind, items = {}, top = 0 }
+    if kind == "episode" then
+        local items, now = episodes()
+        l.grid, l.cols, l.seasons = true, 7, {}
+        local seen = {}
+        for _, e in ipairs(items) do
+            local s = e.season or 0
+            if not seen[s] then seen[s] = true; l.seasons[#l.seasons + 1] = s end
+            if e.code == now then l.now = s end
+        end
+        -- satu season sekaligus; dibuka di season yang sedang diputar
+        l.pick = function(season)
+            l.season, l.items, l.top, l.at = season, {}, 0, nil
+            for _, e in ipairs(items) do if (e.season or 0) == season then
+                l.items[#l.items + 1] = { label = season > 0 and tostring(e.no) or e.label, on = e.code == now, fn = function() if e.code ~= now then ask(e) end end }
+                if e.code == now then l.at = #l.items end
+            end end
+        end
+        l.pick(l.now or l.seasons[1])
+        menu = l
+        return
+    end
     local function item(label, on, fn) l.items[#l.items + 1] = { label = label, on = on, fn = fn } end
     if kind == "cc" then
         l.title = "Subtitle"
@@ -183,15 +219,22 @@ local function corner(o)
         button("tutup", "x", cx, cy, size, o, function() mp.command("quit") end)
         return
     end
-    local hot = zone("kunci", cx - size / 2, cy - size / 2, size, size, function() mp.commandv("script-message-to", mp.get_script_name(), "kunci") end)
-    rect(cx - size / 2, cy - size / 2, size, size, hot and LINE or BG, (hot and .92 or .62) * o, 13)
-    icon(locked and "lock" or "unlock", cx, cy, 23, locked and GOLD or WHITE, o)
-    if hot and W > 420 then text(locked and "Buka kunci" or "Kunci jendela", cx - size / 2 - 12, cy, 15, WHITE, o, 6, true, "\\bord" .. string.format("%.1f", 1.4 * u) .. "\\3c&H" .. bgr(BG) .. "&\\3a&H" .. alpha(.8 * o) .. "&") end
+    local tip
+    local function tile(id, ic, on, label)
+        local hot = zone(id, cx - size / 2, cy - size / 2, size, size, function() mp.commandv("script-message-to", mp.get_script_name(), id) end)
+        rect(cx - size / 2, cy - size / 2, size, size, hot and LINE or BG, (hot and .92 or .62) * o, 13)
+        icon(ic, cx, cy, 23, on and GOLD or WHITE, o)
+        if hot then tip = label end
+        cx = cx - size - 8
+    end
+    tile("kunci", locked and "lock" or "unlock", locked, locked and "Buka kunci" or "Kunci jendela")
+    if not locked then tile("semat", "pin", pinned, pinned and "Lepas sematan" or "Selalu di atas") end
+    if tip and W > 420 then text(tip, cx + size / 2 - 4, cy, 15, WHITE, o, 6, true, "\\bord" .. string.format("%.1f", 1.4 * u) .. "\\3c&H" .. bgr(BG) .. "&\\3a&H" .. alpha(.8 * o) .. "&") end
 end
 
 local function header(o)
     if not has() then return end      -- layar tunggu sudah menulis judulnya di tengah
-    local x, room = 28, W - 28 - 90
+    local x, room = 28, W - 28 - (V["fullscreen"] and 90 or 142)
     if W > 560 then
         for _, p in ipairs(A.logo) do shape(p[2], p[1], o, x, 21, .4) end
         x, room = x + 54, room - 54
@@ -296,11 +339,68 @@ local function footer(o)
         icon("speed", x + 20, y, 18, WHITE, o)
         text(s, x + 34, y, 14, WHITE, o, 4, true)
         if menu and menu.kind == "speed" then menu.x = x + w / 2 end
+        local nxt = following()
+        if nxt then
+            local label = W > 760 and (tonumber(nxt.label) and "Ep " .. nxt.label or nxt.label) or nil
+            w = label and width(label, 14) + 54 or 44
+            x = x - w - 10
+            hot = zone("lanjut", x, y - 16, w, 32, function() ask(nxt) end)
+            rect(x, y - 16, w, 32, hot and RED or WHITE, (hot and .95 or .18) * o, 16)
+            icon("next", x + 22, y, 18, WHITE, o)
+            if label then text(clean(label), x + 37, y, 14, WHITE, o, 4, true) end
+        end
+        if #episodes() > 1 then x = x + 17; pick("episode", "list", menu and menu.kind == "episode") end
+    end
+end
+
+-- kotak-kotak nomor episode; daftar panjang digulir roda mouse atau lewat bilah di kanannya
+local function grid(o)
+    local cols, gap, row, w = menu.cols, 6, 40, 420
+    local total = math.ceil(#menu.items / cols)
+    local tabs = #menu.seasons > 1 and menu.seasons or {}
+    local across = #tabs <= 4 and 4 or 7                  -- "Season 2" selama muat, selebihnya "S12"
+    local head = math.ceil(#tabs / across) * 38
+    local rows = min(total, max(floor((H - 200 - head) / row), 2), 8)
+    if menu.at then menu.top, menu.at = math.ceil(menu.at / cols) - math.ceil(rows / 2), nil end     -- dibuka di episode yang sedang diputar
+    menu.top = clamp(menu.top, 0, total - rows)
+    local h = rows * row + 56 + head
+    local x, y = clamp(menu.x - w / 2, 16, W - w - 16), H - 100 - h
+    local bar = total > rows and 14 or 0
+    local cell = (w - 32 - bar - gap * (cols - 1)) / cols
+    zone("menu", x, y, w, h, function() end)
+    rect(x - 1, y - 1, w + 2, h + 2, LINE, o, 19)
+    rect(x, y, w, h, S1, .98 * o, 18)
+    text(menu.season > 0 and #tabs == 0 and "Season " .. menu.season or "Episode", x + 18, y + 24, 14, TX, o, 4, true)
+    text(#menu.items .. " episode", x + w - 18, y + 24, 12.5, MU, o, 6, false)
+    local tab = (w - 32 - 6 * (across - 1)) / across
+    for i, s in ipairs(tabs) do
+        local tx, ty = x + 16 + ((i - 1) % across) * (tab + 6), y + 42 + floor((i - 1) / across) * 38
+        local on = s == menu.season
+        local hot = zone("menuseason" .. i, tx, ty, tab, 32, function() menu.pick(s) end)
+        rect(tx, ty, tab, 32, on and GOLD or WHITE, (on and .2 or hot and .16 or .05) * o, 16)
+        text(s == 0 and "Lainnya" or (across == 4 and "Season " or "S") .. s, tx + tab / 2, ty + 16, 13, on and GOLD or TX, o, 5, on)
+    end
+    y = y + head
+    for i = menu.top * cols + 1, min(#menu.items, (menu.top + rows) * cols) do
+        local it, n = menu.items[i], i - 1 - menu.top * cols
+        local cx, cy = x + 16 + (n % cols) * (cell + gap), y + 44 + floor(n / cols) * row
+        local hot = zone("menu" .. i, cx, cy, cell, row - gap, function() it.fn(); menu = nil end)
+        rect(cx, cy, cell, row - gap, it.on and RED or WHITE, (it.on and 1 or hot and .2 or .07) * o, 10)
+        text(clean(it.label), cx + cell / 2, cy + (row - gap) / 2, 14, it.on and WHITE or TX, o, 5, it.on or hot)
+    end
+    if bar > 0 then
+        local ty, th = y + 44, rows * row - gap
+        local size = max(th * rows / total, 26)
+        local hot = zone("menubilah", x + w - 26, ty, 24, th, nil, {
+            slide = function() if menu then menu.top = floor(clamp((my / u - ty - size / 2) / (th - size), 0, 1) * (total - rows) + .5) end end })
+        rect(x + w - 16, ty, 5, th, WHITE, .07 * o, 2.5)
+        rect(x + w - 16, ty + (th - size) * menu.top / (total - rows), 5, size, WHITE, (hot and .6 or .32) * o, 2.5)
     end
 end
 
 local function panel(o)
     if not menu or not menu.x then return end
+    if menu.grid then return grid(o) end
     local row, w = 38, 230
     local rows = min(#menu.items, max(floor((H - 200) / row), 2))
     menu.top = clamp(menu.top, 0, #menu.items - rows)
@@ -460,6 +560,15 @@ end)
 
 -- ------------------------------------------------------------------ kunci jendela
 
+local function pin(on)
+    pinned = on
+    mp.set_property_bool("ontop", on and not mp.get_property_bool("fullscreen"))
+    mp.set_property_bool("user-data/ninonime/disematkan", on)
+    wake()
+end
+mp.register_script_message("semat", function(v) pin(v == "ya" or v ~= "tidak" and not pinned) end)
+mp.register_script_message("tampil", function() pin(pinned) end)     -- gambar pertama tampil: paksaan paling depan saat dibuka dilepas
+
 local BLOCK = { "f", "MBTN_LEFT_DBL" }   -- layar penuh dicoba saat terkunci: gemboknya muncul supaya jelas kenapa tidak terjadi apa-apa
 local function lock(on)
     if on == locked then return end
@@ -495,7 +604,7 @@ local function watch(prop, kind, fn)
     end)
 end
 for prop, kind in pairs({ ["duration"] = "number", ["demuxer-cache-time"] = "number", ["seekable"] = "bool", ["seeking"] = "bool", ["paused-for-cache"] = "bool",
-    ["media-title"] = "string", ["track-list"] = "native", ["sub-visibility"] = "bool", ["display-hidpi-scale"] = "number", ["osd-dimensions"] = "native" }) do watch(prop, kind) end
+    ["media-title"] = "string", ["user-data/ninonime/episode"] = "native", ["track-list"] = "native", ["sub-visibility"] = "bool", ["display-hidpi-scale"] = "number", ["osd-dimensions"] = "native" }) do watch(prop, kind) end
 watch("time-pos", "number")
 watch("volume", "number", function(v) if not (press and press.id == "volume") then say(floor(v + .5) .. "%", v <= 0 and "mute" or "vol", clamp(v / 100, 0, 1)) end end)
 watch("mute", "bool", function(v) say(v and "Suara mati" or "Suara menyala", v and "mute" or "vol") end)
@@ -511,6 +620,7 @@ end)
 mp.observe_property("fullscreen", "bool", function(_, on)
     V["fullscreen"] = on
     if on and locked then mp.set_property_bool("fullscreen", false); poke() end
+    if pinned then mp.set_property_bool("ontop", not on) end
     menu = nil
     wake()
 end)
