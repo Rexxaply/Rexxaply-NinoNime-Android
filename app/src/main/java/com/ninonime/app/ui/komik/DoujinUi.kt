@@ -329,8 +329,7 @@ internal fun DoujinGridCard(
  * dengan kapsul sorotan morph pegas serasi dengan `SourceSegmented` base Ninokuu.
  */
 @Composable
-internal fun DoujinTabBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val tabs = listOf("Beranda", "Favorit", "Pencarian", "Categories")
+internal fun DoujinTabBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, tabs: List<String> = listOf("Beranda", "Favorit", "Pencarian", "Categories")) {
     val shape = RoundedCornerShape(14.dp)
     val track = rememberMorphTrack()
     Box(

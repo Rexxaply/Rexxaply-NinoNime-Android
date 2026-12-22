@@ -66,6 +66,8 @@ internal fun AnimeBanner(raw: List<Anime>, modifier: Modifier = Modifier, top: @
                 onAction = {
                     if (!opening) { opening = true; scope.launch { try { playFirst(a, resume = true) } finally { opening = false } } }
                 },
+                chips = listOfNotNull(if (a.airing) "Sedang tayang" else null, a.eps?.takeIf { it > 0 }?.let { "$it episode" }, a.year?.takeIf { it > 0 }?.toString()),
+                detail = true,
             )
         },
         "Tonton", modifier, top,

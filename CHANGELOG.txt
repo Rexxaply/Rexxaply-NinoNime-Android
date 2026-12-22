@@ -2,6 +2,6 @@ Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
 Baru: Atur ukuran, warna, latar, dan posisi subtitle
 Baru: Mode hemat data saat memakai data seluler
 Baru: Tombol Lapor rusak untuk video yang bermasalah
-Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu
+Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak parallax, di tablet berjajar seperti etalase
 Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
 Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser

@@ -4,6 +4,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MatureGuard
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
@@ -160,6 +161,9 @@ object NekopoiSource : VideoSource {
 
     // ---------------------------------------------------------------- katalog
 
+    /** Lihat [MatureGuard]: berlaku untuk semua daftar, pencarian, dan halaman Info dari sumber ini. */
+    private fun Anime.barred() = MatureGuard.blocked(MatureGuard.AnimeText(title, alt, genres, synopsis)) || MatureGuard.blocked(sourceKey)
+
     private suspend fun fetchLatest(page: Int): Pair<List<Anime>, Document> {
         val p = page.coerceAtLeast(1)
         // Halaman 1 = beranda (tanpa /page/1/ yang di-redirect 301).
@@ -208,7 +212,7 @@ object NekopoiSource : VideoSource {
         }
 
         val out = dated.sortedByDescending { it.first }.map { it.second } + undated
-        return out.distinctBy { it.id } to doc
+        return out.distinctBy { it.id }.filterNot { it.barred() } to doc
     }
 
     override suspend fun getLatest(page: Int): List<Anime> = fetchLatest(page).first
@@ -218,7 +222,7 @@ object NekopoiSource : VideoSource {
 
     override suspend fun latestPage(page: Int): AnimePage {
         val (items, doc) = fetchLatest(page)
-        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
+        return AnimePage(items, hasNextPage(doc))
     }
 
     override suspend fun getHot(): List<Anime> {
@@ -228,7 +232,7 @@ object NekopoiSource : VideoSource {
             val coverRaw = IMG_SRC_RE.find(raw)?.groupValues?.getOrNull(1).orEmpty()
             val title = a.text().trim()
             makeAnime(a.attr("href"), title, fixUrl(MAIN_URL, coverRaw), "Hentai", "Finished Airing", true, null)
-        }.distinctBy { it.id }.take(10)
+        }.distinctBy { it.id }.filterNot { it.barred() }.take(10)
         return recommended.ifEmpty { getLatest(1).take(10) }
     }
 
@@ -264,7 +268,7 @@ object NekopoiSource : VideoSource {
     /** Seperti [getByGenre], tetapi sekaligus membawa penanda halaman berikutnya untuk tombol "Muat lagi". */
     suspend fun genrePageInfo(genre: String, page: Int): AnimePage {
         val slug = genreToSlug(genre)
-        if (slug.isEmpty()) return AnimePage(emptyList(), false)
+        if (slug.isEmpty() || MatureGuard.blocked(genre)) return AnimePage(emptyList(), false)
         val p = page.coerceAtLeast(1)
         val url = if (p <= 1) "$MAIN_URL/genres/$slug/" else "$MAIN_URL/genres/$slug/page/$p/"
         return archivePage(url)
@@ -274,12 +278,12 @@ object NekopoiSource : VideoSource {
     private suspend fun archivePage(url: String, map: (List<Anime>) -> List<Anime> = { it }): AnimePage {
         val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull() ?: return AnimePage(emptyList(), false)
         val items = map(parseSearchItems(doc))
-        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
+        return AnimePage(items, hasNextPage(doc))      // satu halaman bisa habis disaring; halaman berikutnya tetap ada
     }
 
     override suspend fun search(query: String, page: Int): List<Anime> {
         val q = query.trim()
-        if (q.isEmpty()) return emptyList()
+        if (q.isEmpty() || MatureGuard.blocked(q)) return emptyList()
         val encoded = URLEncoder.encode(q, "UTF-8")
         val p = page.coerceAtLeast(1)
         val doc = runCatching { SourceHttp.doc("$MAIN_URL/search/$encoded/page/$p/", HEADERS) }.getOrNull()
@@ -298,7 +302,7 @@ object NekopoiSource : VideoSource {
         val genres = parseGenres(a.selectFirst(".nk-search-genres"))
         val synopsis = a.selectFirst(".nk-search-desc")?.text()?.trim().orEmpty()
         makeAnime(href, title, cover, type, "Currently Airing", true, episodeNumber(title), genres, synopsis)
-    }.distinctBy { it.id }
+    }.distinctBy { it.id }.filterNot { it.barred() }
 
     /** 18+ tidak pernah masuk Jadwal. */
     override suspend fun getSchedule(): Map<DayOfWeek, List<ScheduleItem>> = emptyMap()
@@ -483,6 +487,7 @@ object NekopoiSource : VideoSource {
         ordered.forEach { (ep, thumb) -> if (thumb.isNotEmpty() && ep.n !in thumbs) thumbs[ep.n] = thumb }
 
         val detail = buildDetail(seriesDoc, seriesPath, episodes)
+        if (detail.anime.barred()) throw com.ninonime.app.data.ApiError("Judul ini tidak tersedia.")
         val cached = CachedDetail(now, detail, thumbs)
         detailCache[reqPath] = cached
         if (seriesPath != reqPath) detailCache[seriesPath] = cached
@@ -675,6 +680,7 @@ object NekopoiSource : VideoSource {
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
+        if (MatureGuard.blocked(episodeKey)) throw com.ninonime.app.data.ApiError("Judul ini tidak tersedia.")
         if (legacyDemo(episodeKey) != null) return DemoStreams.list
         val pageUrl = fixUrl(MAIN_URL, episodeKey)
         val doc = runCatching { SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/")) }.getOrNull()
