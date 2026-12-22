@@ -53,7 +53,7 @@ object Pip {
             action(a, 3, android.R.drawable.ic_media_ff, "Maju 5 detik"),
         ))
         // Android 12+: masuk PiP otomatis saat ke layar utama selagi video diputar
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(PlayerHost.clipSrc == null && PlayerHost.mode != PlayerHost.Mode.HIDDEN && (PlayerHost.playing || PlayerHost.isEmbed)).setSeamlessResizeEnabled(true)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(!PlayerHost.casting && PlayerHost.clipSrc == null && PlayerHost.mode != PlayerHost.Mode.HIDDEN && (PlayerHost.playing || PlayerHost.isEmbed)).setSeamlessResizeEnabled(true)
         return b.build()
     }
 
@@ -67,7 +67,7 @@ object Pip {
     /** Masuk PiP sekarang (tombol di pemutar). false bila tidak didukung / ditolak sistem. */
     fun enter(): Boolean {
         val a = act?.get() ?: return false
-        if (!supported || PlayerHost.mode == PlayerHost.Mode.HIDDEN || PlayerHost.clipSrc != null) return false
+        if (!supported || PlayerHost.mode == PlayerHost.Mode.HIDDEN || PlayerHost.clipSrc != null || PlayerHost.casting) return false
         return runCatching { a.enterPictureInPictureMode(params(a)!!) }.getOrDefault(false)
     }
 

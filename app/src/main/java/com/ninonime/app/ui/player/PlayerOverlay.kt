@@ -216,6 +216,7 @@ fun PlayerOverlay() {
             Modifier.offset(x + ox, y + oy).size(w, h).shadow(14.dp * p * (1f - fs), vShape).clip(vShape).background(Color.Black),
         ) {
             VideoSurface()
+            if (PlayerHost.casting) CastBackdrop(a, mini)
             val err = PlayerHost.error
             when {
                 pip -> Unit
@@ -273,6 +274,7 @@ fun PlayerOverlay() {
         PlayerHost.webCustom?.let { v -> AndroidView(factory = { v }, modifier = Modifier.fillMaxSize().background(Color.Black)) }
         }
     }
+    if (CastHost.sheet) CastSheet { CastHost.sheet = false }
     if (serverSheet) ServerSheet { serverSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
@@ -303,7 +305,7 @@ private fun VideoSurface() {
         },
         update = { v ->
             PlayerHost.current; v.player = PlayerHost.player()
-            v.keepScreenOn = !PlayerHost.sleepHold      // setelah timer tidur berbunyi, layar boleh mati sendiri
+            v.keepScreenOn = !PlayerHost.sleepHold && !PlayerHost.casting      // setelah timer tidur berbunyi, layar boleh mati sendiri
             val style = PlayerHost.subStyle
             v.subtitleView?.let { if (it.tag != style) { it.applyStyle(style); it.tag = style } }
             // kendali bawah (seekbar + tombol) menutupi tepi bawah video saat tampil: subtitle diangkat setinggi bilah itu, lalu turun lagi saat kendali hilang
@@ -395,6 +397,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1f)) { serverSheet = true }
             Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
         }
+        if (!PlayerHost.isLocal) CastCard(Modifier.padding(top = 10.dp))
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
                 .clickable { PlayerHost.setAuto(!PlayerHost.autoNext) }.padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),

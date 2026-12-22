@@ -1,0 +1,189 @@
+package com.ninonime.app.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.cast.CastFound
+import com.ninonime.app.data.cast.CastPc
+import com.ninonime.app.data.cast.CastStore
+import com.ninonime.app.ui.common.CoverImage
+import com.ninonime.app.ui.theme.Nn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** Di bawah video: tombol "Cast ke PC", dan selama cast menjadi remote (nama PC, volume, berhenti). */
+@Composable
+internal fun CastCard(modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    val pc = CastHost.pc
+    val busy = CastHost.busy
+    if (pc == null) {
+        Row(
+            modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(enabled = busy == null) { CastHost.start() }
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(PIcons.get("cast"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Cast ke PC", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+                Text(busy ?: "Putar video ini di layar PC", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Red, strokeWidth = 2.dp)
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Gold.copy(alpha = .45f), shape).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(PIcons.get("cast"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Diputar di PC", fontSize = 11.5.sp, color = Nn.Mu)
+                Text(pc.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                "Berhenti", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Nn.Red).clickable { PlayerHost.castEnd(play = true) }.padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(PIcons.get(if (CastHost.volume == 0) "mute" else "vol"), "Volume PC", tint = Nn.Soft, modifier = Modifier.size(18.dp))
+            Slider(
+                CastHost.volume.toFloat(), { CastHost.previewVolume(it.roundToInt()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f),
+                onValueChangeFinished = { CastHost.chooseVolume(CastHost.volume) },
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Nn.Red, inactiveTrackColor = Nn.S2),
+            )
+            Text("${CastHost.volume}", fontSize = 12.sp, color = Nn.Mu)
+        }
+    }
+}
+
+/** Pengganti gambar video di HP selama diputar di PC. Kendali pemutar tetap digambar di atasnya. */
+@Composable
+internal fun CastBackdrop(a: Anime, mini: Boolean) {
+    Box(Modifier.fillMaxSize().background(Nn.Bg)) {
+        CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .78f)))
+        Row(
+            Modifier.align(if (mini) Alignment.Center else Alignment.TopCenter).padding(top = if (mini) 0.dp else 50.dp, start = 12.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(PIcons.get("cast"), null, tint = Nn.Gold, modifier = Modifier.size(15.dp))
+            Text(CastHost.pc?.name ?: "PC", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Lembar pilih PC: yang sudah dipasangkan tinggal diketuk, yang baru meminta kode dari layar PC. */
+@Composable
+internal fun CastSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
+    var found by remember { mutableStateOf<List<CastFound>>(emptyList()) }
+    var known by remember { mutableStateOf(CastStore.all()) }
+    var target by remember { mutableStateOf<CastFound?>(null) }
+    LaunchedEffect(target == null) {
+        while (target == null) { found = CastHost.discover(); known = CastStore.all(); delay(1_500) }
+    }
+    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).imePadding()) {
+        val t = target
+        if (t != null) CodePage(t) { target = null } else {
+            SheetTitle("Cast ke PC", CastHost.busy ?: "HP dan PC harus di WiFi yang sama")
+            found.forEach { f ->
+                val pc = known.firstOrNull { it.id == f.id }
+                Option(f.name, if (pc != null) "Sudah terhubung, ketuk untuk memutar" else "Ketuk untuk memasangkan", false) {
+                    if (pc != null) CastHost.connect(pc.copy(host = f.host, port = f.port, name = f.name)) else target = f
+                }
+            }
+            if (found.isEmpty()) Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Red, strokeWidth = 2.dp)
+                Text("Mencari PC… Pastikan NinoNime PC sudah terbuka di Windows dan diizinkan di firewall.", fontSize = 12.5.sp, color = Nn.Mu)
+            }
+            if (known.isNotEmpty()) Saved(known) { CastHost.forget(it); known = CastStore.all() }
+        }
+    }
+}
+
+@Composable
+private fun Saved(l: List<CastPc>, onForget: (CastPc) -> Unit) {
+    Text("Tersimpan di HP ini", color = Nn.Mu, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+    l.forEach { pc ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(pc.name, color = Nn.Tx, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("Lupakan", color = Nn.RedT, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onForget(pc) }.padding(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun CodePage(f: CastFound, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(250); runCatching { focus.requestFocus() } }
+    Text(
+        "Kembali", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy, onClick = onBack).padding(vertical = 6.dp),
+    )
+    SheetTitle("Masukkan kode", "Kode 6 angka tampil di layar ${f.name}. Belum tampil? Klik ikon NinoNime di dekat jam, lalu Pasangkan HP.")
+    val shape = RoundedCornerShape(14.dp)
+    BasicTextField(
+        code,
+        { v ->
+            if (busy) return@BasicTextField
+            code = v.filter { it in '0'..'9' }.take(6); err = null
+            if (code.length == 6) {
+                busy = true
+                scope.launch { try { err = CastHost.pair(f, code); if (err != null) code = "" } finally { busy = false } }
+            }
+        },
+        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), cursorBrush = SolidColor(Nn.Red),
+        textStyle = TextStyle(color = Nn.Tx, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 8.sp, textAlign = TextAlign.Center),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).clip(shape).background(Nn.S1).border(1.dp, if (err != null) Nn.RedT else Nn.Line, shape).padding(vertical = 14.dp),
+    )
+    Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Nn.Red, strokeWidth = 2.dp)
+        Text(err ?: if (busy) "Memasangkan…" else "Cukup sekali. Berikutnya tinggal ketuk Cast ke PC.", fontSize = 12.5.sp, color = if (err != null) Nn.RedT else Nn.Mu)
+    }
+}

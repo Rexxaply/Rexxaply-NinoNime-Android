@@ -91,6 +91,7 @@ internal object PIcons {
         "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
         "audio" to listOf("M4 15v-3a8 8 0 0 1 16 0v3", "M4 14h3v6H4z", "M17 14h3v6h-3z"),
         "download" to listOf("M12 4v11", "m7 11 5 5 5-5", "M5 20h14"),
+        "cast" to listOf("M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6", "M3 12a7 7 0 0 1 7 7", "M3 16a3 3 0 0 1 3 3", "M3 19.4v.1"),
         "flag" to listOf("M5 21V4", "M5 4h12l-2 4 2 4H5"),
         "tune" to listOf("M4 7h9", "M17 7h3", "M15 5v4", "M4 17h3", "M11 17h9", "M9 15v4"),
         "vol" to listOf("M11 5L6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 5.5a9 9 0 0 1 0 13"),
@@ -147,7 +148,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     fun setShown(v: Boolean) { PlayerHost.controlsShown = v }
     LaunchedEffect(Unit) { PlayerHost.controlsShown = true }
     var poke by remember { mutableIntStateOf(0) }
-    LaunchedEffect(shown, poke, PlayerHost.playing) { if (shown && PlayerHost.playing) { delay(3500); setShown(false) } }
+    LaunchedEffect(shown, poke, PlayerHost.playing, PlayerHost.casting) { if (shown && PlayerHost.playing && !PlayerHost.casting) { delay(3500); setShown(false) } }
     val full = PlayerHost.fullscreen
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val act = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
@@ -459,12 +460,12 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             if (PlayerHost.isLocal) a.title else "${a.title} · ${com.ninonime.app.data.EpCode.ep(a.category, PlayerHost.episode)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         ) else Spacer(Modifier.weight(1f))
-        if (!PlayerHost.isEmbed) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
+        if (!PlayerHost.isEmbed && !PlayerHost.casting) CtlBtn(PIcons.get(if (PlayerHost.muted) "mute" else "vol"), if (PlayerHost.muted) "Aktifkan suara" else "Senyapkan") { PlayerHost.mute(!PlayerHost.muted) }
         // CC hanya muncul bila ExoPlayer melaporkan trek subtitle tanam; MP4 hardsub (0 trek) dan halaman embed tidak menampilkannya
         if (!PlayerHost.isEmbed && PlayerHost.subtitleTracks.isNotEmpty())
             CtlBtn(PIcons.get("cc"), if (PlayerHost.subtitle >= 0) "Subtitle (aktif)" else "Subtitle (mati)", tint = if (PlayerHost.subtitle >= 0) Nn.Gold else Color.White, onClick = onCc)
         // Audio hanya muncul bila ada lebih dari satu pilihan (trek tanam ExoPlayer dan/atau varian audio dari sumber)
-        if (!PlayerHost.isEmbed && PlayerHost.audioOptions.size > 1)
+        if (!PlayerHost.isEmbed && !PlayerHost.casting && PlayerHost.audioOptions.size > 1)
             CtlBtn(PIcons.get("audio"), "Audio", onClick = onAudio)
         // Server, Resolusi, dan Clip hanya di layar penuh: mode halaman (portrait) sudah punya ketiganya di panel tepat di bawah video.
         // Folder Lokal: Server/Resolusi online tidak relevan
@@ -472,13 +473,15 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
             CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         }
+        if (full && !PlayerHost.isLocal && !PlayerHost.isEmbed) CtlBtn(PIcons.get("cast"), "Cast ke PC") { CastHost.start() }
         if (full && PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         // portrait: sisa waktu tidak muat bersama CC & Audio di layar 360dp; ikon emas sudah menandai timer aktif
         if (full) SleepBadge(onSettings)
         val sleeping by remember { derivedStateOf { (PlayerHost.sleepAtEnd && !PlayerHost.isEmbed) || PlayerHost.sleepLeftMs > 0 } }      // tidak menggambar ulang bilah tiap detik
         CtlBtn(PIcons.get("tune"), "Pengaturan pemutar", tint = if (sleeping) Nn.Gold else Color.White, onClick = onSettings)
-        if (Pip.supported) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
-        CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
+        // video ada di PC: tidak ada PiP / layar penuh di HP
+        if (Pip.supported && !PlayerHost.casting) CtlBtn(PIcons.get("pip"), "Gambar dalam gambar") { Pip.enter() }
+        if (!PlayerHost.casting) CtlBtn(PIcons.get(if (full) "unfull" else "full"), if (full) "Keluar layar penuh" else "Layar penuh") {
             if (full) PlayerHost.webCustomHide?.invoke()
             PlayerHost.fullscreen = !full
         }

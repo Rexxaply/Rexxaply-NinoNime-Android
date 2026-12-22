@@ -1,0 +1,175 @@
+package com.ninonime.app.ui.player
+
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ninonime.app.data.cast.CastError
+import com.ninonime.app.data.cast.CastFound
+import com.ninonime.app.data.cast.CastLink
+import com.ninonime.app.data.cast.CastPc
+import com.ninonime.app.data.cast.CastStore
+import com.ninonime.app.ui.common.NnToast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * Cast ke PC: memilih PC, mengirim video, dan membaca keadaannya tiap detik. Keadaan pemutar tetap milik [PlayerHost]
+ * (posisi, putar/jeda, episode), jadi kendali yang sama menjadi remote. Semua fungsi dipanggil di utas utama.
+ */
+object CastHost {
+    /** PC yang sedang dipakai; null = tidak sedang cast. */
+    var pc by mutableStateOf<CastPc?>(null); private set
+    /** Keterangan selagi menghubungi PC (null = tidak sedang menghubungi). */
+    var busy by mutableStateOf<String?>(null); private set
+    var volume by mutableIntStateOf(100); private set
+    /** Lembar pilih / pasangkan PC. */
+    var sheet by mutableStateOf(false)
+
+    private const val POLL_MS = 1_000L
+    /** Gagal membaca keadaan berturut-turut: cari alamat baru, lalu menyerah. Dihitung kali (bukan detik) karena HP bisa membekukan aplikasi. */
+    private const val FAIL_SEARCH = 3
+    private const val FAIL_GIVE_UP = 10
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val order = Mutex()
+    private var link: CastLink? = null
+    private var job: Job? = null
+    private var poll: Job? = null
+    /** Id pemutaran milik HP ini di PC; -1 = belum ada (video sedang dikirim / episode sedang dicari), keadaan PC diabaikan. */
+    private var castId = -1L
+    private var gen = 0
+    private var quietUntil = 0L
+
+    fun init(ctx: Context) { if (link == null) link = CastLink(ctx.applicationContext) }
+
+    /** Tombol Cast: PC terakhir yang menyala langsung dipakai; selain itu lembar pilih PC dibuka. */
+    fun start() {
+        if (busy != null || pc != null) return
+        PlayerHost.castBlock()?.let { NnToast.show(it); return }
+        val last = CastStore.last() ?: run { sheet = true; return }
+        connect(last)
+    }
+
+    fun connect(target: CastPc) {
+        val l = link ?: return
+        if (busy != null) return
+        busy = "Menghubungi ${target.name}…"
+        job = scope.launch {
+            try {
+                val now = l.reach(target)
+                if (now == null) { sheet = true; NnToast.show("${target.name} tidak ditemukan.") } else use(now)
+            } catch (e: CancellationException) { throw e } catch (e: CastError) {
+                if (e.unpaired) CastStore.remove(target.id)
+                sheet = true
+                NnToast.show(if (e.unpaired) "PC meminta dipasangkan ulang." else e.message.orEmpty())
+            } catch (e: Exception) { NnToast.show("Tidak bisa terhubung ke PC.") } finally { busy = null }
+        }
+    }
+
+    private fun use(p: CastPc) {
+        CastStore.save(p)
+        sheet = false
+        pc = p
+        if (!PlayerHost.castStart()) pc = null
+    }
+
+    suspend fun discover(): List<CastFound> = link?.discover().orEmpty()
+
+    /** null = berhasil (langsung mulai cast), selain itu pesan galat untuk ditampilkan. */
+    suspend fun pair(f: CastFound, code: String): String? {
+        val l = link ?: return "Pemutar belum siap."
+        return try {
+            val p = l.pair(f, code, "${Build.MANUFACTURER} ${Build.MODEL}")
+            CastStore.save(p)
+            val why = PlayerHost.castBlock()
+            if (why == null) use(p) else { sheet = false; NnToast.show(why) }
+            null
+        } catch (e: CancellationException) { throw e } catch (e: CastError) { e.message.orEmpty().replaceFirstChar { it.uppercase() } + "." } catch (e: Exception) { "PC tidak menjawab. Pastikan satu WiFi." }
+    }
+
+    fun forget(p: CastPc) {
+        CastStore.remove(p.id)
+        scope.launch { runCatching { link?.forget(p) } }      // PC mati: cukup dilupakan di HP
+    }
+
+    /** Episode/server sedang dicari: keadaan video lama di PC tidak boleh menimpa yang baru. */
+    internal fun hold() { gen++; castId = -1 }
+
+    internal fun play(payload: JsonObject) {
+        val p = pc ?: return; val l = link ?: return
+        hold()
+        val g = gen
+        scope.launch {
+            try {
+                val id = order.withLock { if (g != gen) return@launch; l.play(p, payload) }
+                if (g != gen) return@launch
+                castId = id
+                startPoll()
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                if (g != gen) return@launch
+                NnToast.show(if (e is CastError) e.message.orEmpty() else "Sambungan ke PC terputus.")
+                PlayerHost.castEnd(play = false)
+            }
+        }
+    }
+
+    private fun startPoll() {
+        if (poll?.isActive == true) return
+        poll = scope.launch {
+            var fails = 0
+            while (isActive) {
+                delay(POLL_MS)
+                val p = pc ?: return@launch; val l = link ?: return@launch
+                val id = castId
+                if (id < 0) { fails = 0; continue }
+                val s = try { l.status(p) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    if (pc !== p || castId != id) continue
+                    fails++
+                    if (e is CastError && e.unpaired || fails >= FAIL_GIVE_UP) { NnToast.show("Sambungan ke PC terputus."); PlayerHost.castEnd(play = false); return@launch }
+                    if (fails == FAIL_SEARCH) runCatching { l.reach(p) }.getOrNull()?.takeIf { it != p && pc === p }?.let { pc = it; CastStore.save(it) }
+                    continue
+                }
+                fails = 0
+                if (castId != id || pc !== p) continue
+                if (s.castId != id) { NnToast.show("PC sedang dipakai perangkat lain."); PlayerHost.castEnd(play = false, stopPc = false); return@launch }
+                // sesaat setelah perintah, posisi & volume lama dari PC tidak boleh menarik balik tampilan
+                val quiet = SystemClock.elapsedRealtime() < quietUntil
+                if (!quiet) volume = s.volume
+                PlayerHost.castState(s, quiet)
+            }
+        }
+    }
+
+    internal fun send(action: String, value: Double = 0.0) {
+        val p = pc ?: return; val l = link ?: return
+        if (castId < 0) return
+        quietUntil = SystemClock.elapsedRealtime() + 1_300
+        scope.launch {
+            try { order.withLock { l.control(p, action, value) } } catch (e: CancellationException) { throw e } catch (e: CastError) { /* video baru saja selesai */ } catch (e: Exception) { NnToast.show("Perintah tidak sampai ke PC.") }
+        }
+    }
+
+    fun chooseVolume(v: Int) { volume = v.coerceIn(0, 100); send("volume", volume.toDouble()) }
+    /** Hanya tampilan selagi penggeser digeser; dikirim lewat [chooseVolume] saat dilepas. */
+    fun previewVolume(v: Int) { quietUntil = SystemClock.elapsedRealtime() + 1_300; volume = v.coerceIn(0, 100) }
+
+    /** Lepas PC; [stopPc] = pemutaran di PC ikut dihentikan. */
+    internal fun release(stopPc: Boolean) {
+        val p = pc; val l = link
+        hold(); poll?.cancel(); poll = null; pc = null
+        if (stopPc && p != null && l != null) scope.launch { runCatching { order.withLock { l.control(p, "stop") } } }
+    }
+}

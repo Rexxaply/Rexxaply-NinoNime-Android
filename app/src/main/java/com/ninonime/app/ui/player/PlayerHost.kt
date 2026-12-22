@@ -225,8 +225,116 @@ object PlayerHost {
         if (mode == Mode.HIDDEN) return
         holdSpeedEnd(); scrubAbort()
         // halaman web punya pemutar sendiri dan stream yang masih dimuat akan jalan begitu siap: satu-satunya cara pasti berhenti = tutup
-        if (loading || isEmbed) close() else { sleepHold = true; exo?.pause(); saveProgress() }
+        if (loading || isEmbed) close() else { sleepHold = true; if (casting) { CastHost.send("pause"); playing = false } else exo?.pause(); saveProgress() }
         com.ninonime.app.ui.common.NnToast.show("Timer tidur: pemutaran dihentikan")
+    }
+
+    // ---- Cast ke PC: ExoPlayer diam, sedangkan posisi & kendali di bawah ini diteruskan ke [CastHost]
+    var casting by mutableStateOf(false); private set
+    /** Server yang sudah ditolak PC pada video ini (di HP server itu belum tentu mati, jadi tidak masuk [failed]). */
+    private val castTried = HashSet<Int>()
+    /** Subtitle terpisah yang aktif di HP saat cast dimulai. */
+    private var castSubUrl: String? = null
+    /** Video di PC sudah selesai; putar/geser = kirim ulang. */
+    private var castDone = false
+    private fun nowPos(): Long = if (casting) posMs else exo?.currentPosition ?: 0L
+
+    /** Alasan video ini tidak bisa di-cast, null = bisa. */
+    fun castBlock(url: String? = variant?.url ?: stream?.url): String? = when {
+        loading || stream == null -> "Tunggu video siap dulu."
+        isEmbed -> "Server WEB belum bisa di-cast. Pilih server lain."
+        isLocal || url?.startsWith("http", true) != true -> "Video di HP belum bisa di-cast."
+        com.ninonime.app.data.source.drama.StreamSessions.has(url) -> "Server ini belum bisa di-cast. Pilih server lain."
+        else -> null
+    }
+
+    /** Pindahkan video yang sedang diputar ke PC yang sudah terhubung. */
+    internal fun castStart(): Boolean {
+        val s = stream ?: return false
+        castBlock()?.let { com.ninonime.app.ui.common.NnToast.show(it); return false }
+        holdSpeedEnd(); scrubAbort(); timeoutJob?.cancel()
+        val v = variant
+        val pos = nowPos().takeIf { it > 0 } ?: posMs
+        castSubUrl = activeSideSubtitle()?.url
+        posMs = pos
+        saveProgress()
+        casting = true; sleepHold = false; castTried.clear()
+        exo?.stop(); exo?.clearMediaItems()
+        resetSubtitles(); qualities = emptyList()
+        fullscreen = false; controlsShown = true
+        Pip.update()
+        loadMedia(v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, v?.isHls ?: s.isHls, s.subtitles, pos, playWhenReady = true)
+        return casting
+    }
+
+    /** Header yang dikirim = header yang dipakai ExoPlayer untuk URL yang sama (lihat MediaHttp), supaya server tidak membalas 403 ke PC. */
+    private fun castLoad(url: String, headers: Map<String, String>, keep: Long) {
+        val a = anime ?: return
+        timeoutJob?.cancel()
+        castDone = false; error = null; playing = false; buffering = false; posMs = keep
+        statusText = "Mengirim ke PC…"
+        val subs = stream?.subtitles.orEmpty()
+        val pick = subs.indexOfFirst { it.url == castSubUrl }.takeIf { it >= 0 }
+            ?: if (subs.isEmpty()) -1 else SubtitleLogic.pickDefault(subs.mapIndexed { i, x -> SubOpt(x.label, -1, i, x.language) })
+        CastHost.play(com.ninonime.app.data.cast.CastPayload.build(
+            // judul 18+ tidak ditampilkan di layar PC
+            title = if (a.category == ContentCategory.MATURE) "NinoNime" else "${a.title} · ${com.ninonime.app.data.EpCode.label(a.category, episode)}",
+            url = url, headers = headers, defaultUa = SourceHttp.UA, startMs = keep, speed = speed,
+            subtitles = subs.mapIndexed { i, x -> com.ninonime.app.data.cast.CastSubtitle(x.url, x.label, x.language, i == pick) }, subOff = subOff,
+        ))
+    }
+
+    /** Keadaan terbaru dari PC. [quiet] = baru saja ada perintah dari HP: posisi & putar/jeda di layar dipertahankan dulu. */
+    internal fun castState(s: com.ninonime.app.data.cast.CastState, quiet: Boolean) {
+        if (!casting) return
+        when (s.state) {
+            "playing", "paused", "buffering" -> {
+                castDone = false; statusText = null; error = null
+                if (s.durMs > 0) durMs = s.durMs
+                if (!quiet) { if (seekPreview == null) posMs = s.posMs; playing = s.state != "paused" }
+                bufMs = posMs; buffering = s.state == "buffering"
+                commitServerPref(); loadSkipTimes()
+            }
+            "ended" -> if (!castDone) {
+                castDone = true; statusText = null; buffering = false
+                if (durMs > 0) posMs = durMs
+                onEnded()
+            }
+            "error" -> castFailed(s.error.ifBlank { "Video gagal diputar di PC." })
+            "closed", "idle" -> { if (s.posMs > 0) posMs = s.posMs; com.ninonime.app.ui.common.NnToast.show("Pemutaran di PC dihentikan."); castEnd(play = false, stopPc = false) }
+        }
+    }
+
+    /** Server ditolak PC: coba server Direct lain; habis → lanjut di HP. */
+    private fun castFailed(msg: String) {
+        CastHost.hold()
+        pendingPref = null
+        castTried += current
+        val next = streams.indices.firstOrNull { it !in castTried && it !in failed && !streams[it].isEmbed && !com.ninonime.app.data.source.drama.StreamSessions.has(streams[it].url) }
+        if (next != null && !sleepHold) {
+            com.ninonime.app.ui.common.NnToast.show("$msg Mencoba server lain…")
+            playInternal(next, resume = false, saveServerPref = false)
+        } else { com.ninonime.app.ui.common.NnToast.show("$msg Kembali ke HP."); castEnd(play = false) }
+    }
+
+    /** Selesai cast: video dimuat lagi di HP dari posisi terakhir di PC. */
+    fun castEnd(play: Boolean, stopPc: Boolean = true) {
+        if (!casting) return
+        saveProgress()
+        val pos = if (castDone) 0L else posMs
+        castOff(stopPc)
+        val s = stream ?: return
+        if (loading || s.isEmbed) return      // episode berikutnya sedang dicari: ia akan diputar di HP
+        val v = variant
+        error = null
+        startTimeout(current)
+        loadMedia(v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, v?.isHls ?: s.isHls, subsForLoad(), pos, play)
+    }
+    private fun castOff(stopPc: Boolean) {
+        casting = false; castDone = false; castSubUrl = null; castTried.clear()
+        statusText = null; playing = false; buffering = false
+        CastHost.release(stopPc)
+        Pip.update()
     }
 
     // ---- Lapor rusak
@@ -249,7 +357,7 @@ object PlayerHost {
     var dataSaver by mutableStateOf(false); private set
     /** Hemat data menyala DAN jaringan sekarang data seluler / berbayar (WiFi tidak terpengaruh). */
     private fun saverActive(): Boolean {
-        if (!dataSaver || isLocal) return false
+        if (!dataSaver || isLocal || casting) return false      // cast: yang mengunduh video adalah PC
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
         val wifi = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
         return !wifi && cm.isActiveNetworkMetered
@@ -270,7 +378,7 @@ object PlayerHost {
         dataSaver = on
         Supa.prefs().edit().putBoolean("player_data_saver", on).apply()
         val e = exo ?: return
-        if (isEmbed || isLocal || mode == Mode.HIDDEN) return
+        if (isEmbed || isLocal || casting || mode == Mode.HIDDEN) return
         // resolusi adaptif (Otomatis) langsung mengikuti; kunci manual dibiarkan
         if (quality == 0) e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().cap(auto = true).build()
         if (!saverActive() || loading) return
@@ -287,7 +395,7 @@ object PlayerHost {
     var holdBoost by mutableStateOf(false); private set
     fun holdSpeedStart(): Boolean {
         val e = exo ?: return false
-        if (isEmbed || durMs <= 0 || holdBoost) return false
+        if (isEmbed || casting || durMs <= 0 || holdBoost) return false
         holdBoost = true; e.setPlaybackSpeed(SeekGesture.HOLD_SPEED); return true
     }
 
@@ -303,6 +411,7 @@ object PlayerHost {
     fun scrubStart(): Boolean {
         val e = exo ?: return false
         if (isEmbed || durMs <= 0 || seekPreview != null) return false
+        if (casting) { seekPreview = posMs; return true }      // di PC hanya seek akhir yang dikirim
         scrubWasPlaying = e.playWhenReady
         e.pause(); e.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
         scrubSeekAt = 0L; scrubSeekMs = -1L
@@ -312,6 +421,7 @@ object PlayerHost {
     fun scrubTo(ms: Long) {
         if (seekPreview == null) return
         seekPreview = ms
+        if (casting) return
         val now = android.os.SystemClock.uptimeMillis()
         if (SeekGesture.shouldScrubSeek(now, scrubSeekAt, ms, scrubSeekMs)) { exo?.seekTo(ms); scrubSeekAt = now; scrubSeekMs = ms }
     }
@@ -320,6 +430,7 @@ object PlayerHost {
     fun scrubEnd(commit: Boolean) {
         val t = seekPreview ?: return
         seekPreview = null
+        if (casting) { if (commit) seekTo(t); return }
         val e = exo ?: return
         e.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
         if (commit) { e.seekTo(t); posMs = t }
@@ -366,7 +477,7 @@ object PlayerHost {
     var clipStartMs by mutableLongStateOf(0L); private set
     var clipEndMs by mutableLongStateOf(0L); private set
     val canClip: Boolean get() {
-        if (isLocal) return false
+        if (isLocal || casting) return false
         val s = stream ?: return false
         val v = variant
         val kind = com.ninonime.app.data.clip.ClipMath.kindOf(v?.url ?: s.url, v?.isHls ?: s.isHls)
@@ -422,6 +533,7 @@ object PlayerHost {
         subStyle = SubStyle.decode(p.getString("player_sub_style", null))
         dataSaver = p.getBoolean("player_data_saver", false)
         WatchExp.start(app)
+        CastHost.init(app)
     }
 
     /**
@@ -547,6 +659,8 @@ object PlayerHost {
         promoteTries = 0
         statusText = null
         sleepHold = false
+        if (casting) CastHost.hold()      // video lama masih jalan di PC sampai server episode ini siap
+        castTried.clear(); castSubUrl = null
         holdSpeedEnd(); scrubAbort()
         posMs = 0; bufMs = 0; durMs = 0; resetSkip()
         // posisi lanjut diambil SEBELUM dicatat ulang (catatan baru tidak boleh menghapus panjang episode yang tersimpan) dan SEBELUM
@@ -666,7 +780,7 @@ object PlayerHost {
     fun play(i: Int, resume: Boolean = false) {
         sniffFallbackIdx = -1
         holdSpeedEnd(); scrubAbort()
-        sleepHold = false
+        sleepHold = false; castTried.clear()
         playInternal(i, resume = resume, saveServerPref = true)
     }
 
@@ -675,13 +789,14 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         if (i in failed) failed = failed - i      // dipilih ulang dari lembar: server yang pernah gagal boleh dicoba lagi
-        val keep = if (resume) resumeMs else exo?.currentPosition ?: 0L
+        val keep = if (resume) resumeMs else nowPos()
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; detectedHeight = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
         variantIndex = startVariant(s)      // default = URL stream itu sendiri (mis. Abyss 720p), bukan selalu yang tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
         if (s.isEmbed) {
+            if (casting) { castOff(stopPc = true); com.ninonime.app.ui.common.NnToast.show("Server WEB tidak bisa di-cast, diputar di HP.") }
             exo?.stop(); exo?.clearMediaItems(); playing = false
             if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
             embedLoading = true
@@ -709,7 +824,7 @@ object PlayerHost {
         statusText = null
         pendingSubLabel = subtitleTracks.getOrNull(subtitle)?.label
         startTimeout(current)
-        loadMedia(v.url, v.headers.ifEmpty { s.headers }, v.isHls, subsForLoad(), e.currentPosition.coerceAtLeast(0), e.playWhenReady, manual = manual)
+        loadMedia(v.url, v.headers.ifEmpty { s.headers }, v.isHls, subsForLoad(), nowPos().coerceAtLeast(0), e.playWhenReady, manual = manual)
     }
 
     /**
@@ -743,6 +858,11 @@ object PlayerHost {
         url: String, headers: Map<String, String>, isHls: Boolean, subsIn: List<VideoSubtitle>,
         keep: Long, playWhenReady: Boolean, manual: Boolean = false,
     ) {
+        if (casting) {
+            val why = castBlock(url)
+            if (why == null) { castLoad(url, headers, keep); return }
+            castOff(stopPc = true); com.ninonime.app.ui.common.NnToast.show(why)      // diputar di HP seperti biasa
+        }
         // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,
         // Referer/Origin tetap, token CDN Pentos ditempel/diperbarui interceptor sesi. Lihat [com.ninonime.app.data.source.MediaHttp].
         // Subtitle sideload memakai DataSource ber-header yang sama; galat muatnya ditelan menjadi trek kosong oleh
@@ -938,6 +1058,7 @@ object PlayerHost {
     fun close() {
         holdSpeedEnd(); scrubAbort()
         saveProgress()
+        if (casting) castOff(stopPc = true)
         clearSleep(); sleepHold = false
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
@@ -955,10 +1076,18 @@ object PlayerHost {
     fun expand() { if (mode == Mode.MINI) { docked = 0; mode = Mode.FULL } }
 
     // ---------------------------------------------------------------- kendali
-    fun toggle() { val e = exo ?: return; if (e.isPlaying) e.pause() else { sleepHold = false; if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
-    fun pause() { exo?.pause() }
-    fun seekBy(ms: Long) { val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
-    fun seekTo(ms: Long) { exo?.seekTo(ms); posMs = ms }
+    fun toggle() {
+        if (casting) {
+            when { castDone -> { posMs = 0; castAgain() }; playing -> pause(); else -> { sleepHold = false; CastHost.send("resume"); playing = true } }
+            return
+        }
+        toggleLocal()
+    }
+    private fun castAgain() { sleepHold = false; playInternal(current, resume = false, saveServerPref = false) }
+    private fun toggleLocal() { val e = exo ?: return; if (e.isPlaying) e.pause() else { sleepHold = false; if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
+    fun pause() { if (casting) { CastHost.send("pause"); playing = false } else exo?.pause() }
+    fun seekBy(ms: Long) { if (casting) { seekTo((posMs + ms).coerceIn(0L, durMs.takeIf { it > 0 } ?: Long.MAX_VALUE)); return }; val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
+    fun seekTo(ms: Long) { posMs = ms; if (!casting) exo?.seekTo(ms) else if (castDone) castAgain() else CastHost.send("seek", ms.toDouble()) }
     // ---------------------------------------------------------------- Lewati Intro / Ending
     private fun resetSkip() { skipJob?.cancel(); skipKey = null; skipTimes = null; skipLoading = false; introUsed = false }
 
@@ -1004,7 +1133,7 @@ object PlayerHost {
         if (ed != null && target != null) { seekTo(target); return }
         if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0))
     }
-    fun setSpeedTo(s: Float) { speed = s; exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
+    fun setSpeedTo(s: Float) { speed = s; if (casting) CastHost.send("speed", s.toDouble()) else exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = if (isLocal) localIdx < localList.lastIndex else nextCode != null
     val hasPrev get() = isLocal && localIdx > 0
@@ -1296,6 +1425,7 @@ object PlayerHost {
     private fun saveProgress(finished: Boolean = false) {
         val a = anime ?: return
         val e = exo
+        if (casting) { if (durMs > 0) WatchHistory.record(a, episode, posMs, durMs, finished); return }
         if (isEmbed || e == null || e.duration <= 0) return
         if (isLocal) {      // lokal: hanya posisi lanjut di HP (per URI); selesai = hapus; tanpa riwayat Supabase
             localList.getOrNull(localIdx)?.let { LocalFolders.saveResume(it.uri, if (finished) 0 else e.currentPosition, e.duration) }
@@ -1309,7 +1439,7 @@ object PlayerHost {
         tickJob = scope.launch {
             var n = 0
             while (isActive) {
-                exo?.let { e -> posMs = e.currentPosition.coerceAtLeast(0); bufMs = e.bufferedPosition.coerceAtLeast(0); if (e.duration > 0) durMs = e.duration }
+                if (!casting) exo?.let { e -> posMs = e.currentPosition.coerceAtLeast(0); bufMs = e.bufferedPosition.coerceAtLeast(0); if (e.duration > 0) durMs = e.duration }
                 if (++n % 10 == 0 && playing) saveProgress()      // tiap ±5 detik selagi diputar
                 delay(500)
             }
@@ -1325,7 +1455,7 @@ object PlayerHost {
             com.ninonime.app.ui.common.NnToast.show("Timer tidur: episode selesai")
             return
         }
-        if (autoNext && hasNext) scope.launch { delay(1500); if (!sleepHold && exo?.playbackState == Player.STATE_ENDED && mode != Mode.HIDDEN) next() }
+        if (autoNext && hasNext) scope.launch { delay(1500); if (!sleepHold && (if (casting) castDone else exo?.playbackState == Player.STATE_ENDED) && mode != Mode.HIDDEN) next() }
     }
 
     /** Aplikasi ke latar tanpa PiP (atau jendela PiP ditutup): jeda & simpan posisi. */
