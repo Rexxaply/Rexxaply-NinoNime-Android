@@ -1,11 +1,11 @@
-; Pemasang NinoNime PC (Inno Setup). Dibangun oleh .github/workflows/pc.yml: iscc /DVer=1.2.3 pemasang.iss
-#ifndef Ver
-  #define Ver "0.0.0"
+; Pemasang NinoNime PC (Inno Setup). Dibangun oleh .github/workflows/pc.yml: iscc /DNinoVer=1.2.3 pemasang.iss
+#ifndef NinoVer
+  #define NinoVer "0.0.0"
 #endif
 [Setup]
 AppId={{6C1B0D2E-6E0B-4C62-9C0F-7D9B3B1C5A21}
 AppName=NinoNime PC
-AppVersion={#Ver}
+AppVersion={#NinoVer}
 AppPublisher=NinoNime
 DefaultDirName={localappdata}\Programs\NinoNime PC
 DisableProgramGroupPage=yes
