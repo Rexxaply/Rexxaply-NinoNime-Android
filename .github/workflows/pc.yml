@@ -98,6 +98,7 @@ jobs:
           $srv = Start-Process python -ArgumentList "-m","http.server","8123","--bind","127.0.0.1","--directory","dist" -PassThru -WindowStyle Hidden
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.0.1 -X main.updateBase=http://127.0.0.1:8123/" -o dist\lama.exe .
           if ($LASTEXITCODE) { exit 1 }
+          foreach ($n in 1..60) { if ((curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8123/update.json) -eq "200") { break }; Start-Sleep 1 }
           $want = (Get-FileHash dist\app\NinoNimePC.exe).Hash
           $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
           $auto = (Get-ItemProperty $run)."NinoNime PC"
