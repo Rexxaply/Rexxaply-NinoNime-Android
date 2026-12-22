@@ -30,7 +30,7 @@ class ScreenTest {
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav, body) } }.run()
 
     @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {})
-    @Composable private fun info(drama: Boolean = false) = DetailContent(
+    @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
         if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
         {}, {}, {},
     ) { GhostButton("Simpan", icon = "heart") {} }
@@ -44,9 +44,9 @@ class ScreenTest {
     }
 
     @Test fun info() {
-        screen("info-1440", 1440, 900) { info() }.use { it.shoot(); it.scroll(6f).shoot("gulir") }
-        screen("info-420", 420, 760) { info() }.use { it.shoot() }
-        screen("info-drama-1100", 1100, 800) { info(true) }.use { it.scroll(4f).shoot() }
+        screen("info-1440", 1440, 900) { infoPage() }.use { it.shoot(); it.scroll(6f).shoot("gulir") }
+        screen("info-420", 420, 760) { infoPage() }.use { it.shoot() }
+        screen("info-drama-1100", 1100, 800) { infoPage(true) }.use { it.scroll(4f).shoot() }
     }
 
     @Test fun cari() {
