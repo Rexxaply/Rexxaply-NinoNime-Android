@@ -15,3 +15,5 @@ func pipeName(id string) string { return filepath.Join(os.TempDir(), "ninonime-m
 func dialPipe(name string) (io.ReadWriteCloser, error) { return net.Dial("unix", name) }
 
 func hideConsole(*exec.Cmd) {}
+
+func focusWindow(uintptr) {}

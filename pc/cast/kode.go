@@ -69,7 +69,7 @@ func codeScreen(w float64, code, pcName string, age, ttl time.Duration, live boo
 		digits, hint = "6B7280", "Terlalu banyak percobaan. Tunggu kode berikutnya."
 	}
 	secs := int(math.Ceil(left.Seconds()))
-	name := strings.NewReplacer("\\", "", "{", "", "}", "").Replace(cleanText(pcName, 60))
+	name := assText(cleanText(pcName, 60))
 	cx, cy := w/2, 480.0
 	return strings.Join([]string{
 		label(cx, 190, 40, "FFFFFF", 1, true, "NinoNime PC"),
@@ -92,21 +92,7 @@ func label(x, y, size float64, rgb string, opacity float64, bold bool, text stri
 	return fmt.Sprintf(`{\an5\pos(%.1f,%.1f)\fs%.0f\b%d\bord0\shad0\1c%s\alpha&H%02X&}%s`, x, y, size, b, assColor(rgb), int(math.Round(255*(1-opacity))), text)
 }
 
-// ring: busur setebal thick yang tersisa sebanyak part (0..1), menyusut searah jarum jam dari atas.
+// ring: sisa waktu sebanyak part (0..1), menyusut searah jarum jam dari atas.
 func ring(cx, cy, r, thick, part float64, rgb string) string {
-	part = min(max(part, 0), 1)
-	n := max(int(math.Ceil(part*90)), 1)
-	from := 2 * math.Pi * (1 - part)
-	at := func(i int, r float64) string {
-		t := from + (2*math.Pi-from)*float64(i)/float64(n) - math.Pi/2
-		return fmt.Sprintf("%d %d", int(math.Round((cx+r*math.Cos(t))*8)), int(math.Round((cy+r*math.Sin(t))*8))) // \p4 = koordinat 1/8
-	}
-	pts := make([]string, 0, 2*n+2)
-	for i := 0; i <= n; i++ {
-		pts = append(pts, at(i, r))
-	}
-	for i := n; i >= 0; i-- {
-		pts = append(pts, at(i, r-thick))
-	}
-	return fmt.Sprintf(`{\an7\pos(0,0)\bord0\shad0\1c%s\p4}m %s l %s{\p0}`, assColor(rgb), pts[0], strings.Join(pts[1:], " "))
+	return arc(cx, cy, r, thick, 1-part, part, rgb)
 }

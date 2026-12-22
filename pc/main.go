@@ -107,7 +107,7 @@ func main() {
 		fatal(err.Error())
 	}
 	host, _ := os.Hostname()
-	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, Log: func(s string) { log.Print(s) }}}
+	app := &cast.App{Store: store, Name: host, Player: &cast.Player{Bin: bin, ProxyAddr: proxy.Addr, CacheDir: filepath.Join(*dir, "shader"), Warm: proxy.Warm, Log: func(s string) { log.Print(s) }}}
 
 	pair := func() {
 		if err := app.OpenPairing(); err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ type NetProxy struct {
 	mu           sync.Mutex
 	cache        map[string]dnsEntry
 	doh          *http.Client
+	servers      []string
 }
 
 type dnsEntry struct {
@@ -36,7 +38,8 @@ func StartNetProxy(allowPrivate bool) (*NetProxy, error) {
 		return nil, err
 	}
 	p := &NetProxy{Addr: ln.Addr().String(), allowPrivate: allowPrivate, ln: ln, cache: map[string]dnsEntry{},
-		doh: &http.Client{Timeout: 5 * time.Second}}
+		doh:     &http.Client{Timeout: 5 * time.Second},
+		servers: []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/resolve", "https://9.9.9.9:5053/dns-query"}}
 	p.tr = &http.Transport{DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) { return p.dial(ctx, addr) },
 		DisableCompression: true, ResponseHeaderTimeout: 30 * time.Second, MaxIdleConnsPerHost: 8, IdleConnTimeout: 60 * time.Second}
 	go (&http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second}).Serve(ln)
@@ -138,19 +141,56 @@ func (p *NetProxy) lookup(ctx context.Context, host string) ([]string, error) {
 		return e.ips, nil
 	}
 	if host != "localhost" {
-		for _, base := range []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"} {
-			if ips, ttl, err := p.dohQuery(ctx, base, host); err == nil && len(ips) > 0 {
-				p.mu.Lock()
-				if len(p.cache) > 500 {
-					p.cache = map[string]dnsEntry{}
-				}
-				p.cache[host] = dnsEntry{ips, time.Now().Add(ttl)}
-				p.mu.Unlock()
-				return ips, nil
+		start := time.Now()
+		if ips, ttl := p.race(ctx, host); len(ips) > 0 {
+			p.mu.Lock()
+			if len(p.cache) > 500 {
+				p.cache = map[string]dnsEntry{}
 			}
+			p.cache[host] = dnsEntry{ips, time.Now().Add(ttl)}
+			p.mu.Unlock()
+			if d := time.Since(start); d > time.Second {
+				log.Printf("dns %s: %s", host, d.Round(time.Millisecond))
+			}
+			return ips, nil
 		}
+		log.Printf("dns %s: DoH tidak menjawab, memakai DNS Windows", host)
 	}
 	return net.DefaultResolver.LookupHost(ctx, host) // DoH tak terjangkau: DNS bawaan Windows
+}
+
+// race bertanya ke semua server DoH sekaligus dan memakai jawaban pertama: salah satunya sering diblokir provider, dan menunggunya
+// satu per satu membuat video terlambat berdetik-detik.
+func (p *NetProxy) race(ctx context.Context, host string) ([]string, time.Duration) {
+	type answer struct {
+		ips []string
+		ttl time.Duration
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	ch := make(chan answer, len(p.servers))
+	for _, base := range p.servers {
+		go func() {
+			ips, ttl, err := p.dohQuery(ctx, base, host)
+			if err != nil {
+				ips = nil
+			}
+			ch <- answer{ips, ttl}
+		}()
+	}
+	for range p.servers {
+		if a := <-ch; len(a.ips) > 0 {
+			return a.ips, a.ttl
+		}
+	}
+	return nil, 0
+}
+
+// Warm menerjemahkan alamat lebih awal, selagi pemutar masih dibuka.
+func (p *NetProxy) Warm(rawURL string) {
+	if u, err := url.Parse(rawURL); err == nil && u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil {
+		go func() { _, _ = p.lookup(context.Background(), strings.ToLower(u.Hostname())) }()
+	}
 }
 
 func (p *NetProxy) dohQuery(ctx context.Context, base, host string) ([]string, time.Duration, error) {

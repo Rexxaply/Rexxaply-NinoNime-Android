@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -42,6 +43,8 @@ type Player struct {
 	LogLevel  string   // tingkat log mpv; kosong = warn
 	Log       func(string)
 	IdleQuit  time.Duration
+	CacheDir  string       // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
+	Warm      func(string) // dipanggil dengan alamat video sebelum pemutar siap
 
 	op   sync.Mutex // satu operasi putar/tutup pada satu waktu
 	draw sync.Mutex // layar kode
@@ -53,6 +56,8 @@ type Player struct {
 	st       State
 	entry    int64 // id entri mpv yang sedang aktif; kejadian milik entri lama diabaikan
 	loaded   bool
+	started  bool // gambar pertama sudah tampil
+	begin    time.Time
 	paused   bool
 	cacheing bool
 	pend     *Payload // subtitle dipasang setelah video terbuka
@@ -75,6 +80,9 @@ func (p *Player) args(pipe string) []string {
 	}
 	if p.ProxyAddr != "" {
 		a = append(a, "--http-proxy=http://"+p.ProxyAddr)
+	}
+	if p.CacheDir != "" {
+		a = append(a, "--gpu-shader-cache-dir="+p.CacheDir)
 	}
 	return append(a, p.ExtraArgs...)
 }
@@ -139,16 +147,23 @@ func (p *Player) ensure() (*ipc, error) {
 func (p *Player) Play(v Payload) (int64, error) {
 	p.op.Lock()
 	defer p.op.Unlock()
+	begin := time.Now()
+	if p.Warm != nil {
+		p.Warm(v.URL)
+	}
 	c, err := p.ensure()
 	if err != nil {
 		return 0, err
 	}
 	h := v.splitHeaders()
 	p.mu.Lock()
-	p.entry, p.loaded, p.paused, p.cacheing, p.pend = -1, false, false, false, &v
+	p.entry, p.loaded, p.started, p.begin, p.paused, p.cacheing, p.pend = -1, false, false, begin, false, false, &v
 	p.st = State{State: "loading", CastID: p.st.CastID + 1, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}}
 	castID := p.st.CastID
 	p.mu.Unlock()
+	p.hideCode(c)
+	go p.showLoading(c, castID, v.Title)
+	log.Printf("putar: pemutar siap dalam %s", time.Since(begin).Round(time.Millisecond))
 
 	avopts := map[string]string{}
 	if h.cookies != "" {
@@ -175,7 +190,6 @@ func (p *Player) Play(v Payload) (int64, error) {
 		p.fail("Pemutar PC tidak siap.")
 		return 0, err
 	}
-	p.hideCode(c)
 	return castID, nil
 }
 
@@ -203,12 +217,18 @@ func (p *Player) event(m ipcMsg) {
 	case "start-file":
 		p.entry = m.EntryID
 	case "file-loaded":
-		p.loaded = true
-		p.st.State = "playing"
+		p.loaded = true // HP tetap melihat "loading" sampai gambar pertama tampil
 		p.st.HTTP, p.st.Error = 0, ""
 		if v := p.pend; v != nil {
 			p.pend = nil
 			go p.afterLoad(p.c, *v)
+		}
+	case "playback-restart":
+		if p.loaded && !p.started {
+			p.started = true
+			log.Printf("putar: gambar pertama setelah %s", time.Since(p.begin).Round(time.Millisecond))
+			p.refresh()
+			go p.toFront(p.c)
 		}
 	case "end-file":
 		// "stop"/"redirect" = diganti atau ditutup sengaja; entri lama yang baru selesai tidak boleh menimpa video baru
@@ -284,21 +304,34 @@ func (p *Player) property(m ipcMsg) {
 			p.st.Subs = append(p.st.Subs, Track{t.ID, name, t.Selected})
 		}
 	}
-	if p.loaded {
-		switch {
-		case p.paused:
-			p.st.State = "paused"
-		case p.cacheing:
-			p.st.State = "buffering"
-		default:
-			p.st.State = "playing"
-		}
+	p.refresh()
+}
+
+func (p *Player) refresh() {
+	switch {
+	case !p.loaded || !p.started:
+	case p.paused:
+		p.st.State = "paused"
+	case p.cacheing:
+		p.st.State = "buffering"
+	default:
+		p.st.State = "playing"
 	}
 }
 
-func (p *Player) afterLoad(c *ipc, v Payload) {
-	// jendela muncul paling depan saat dibuka, setelah itu boleh ditimpa jendela lain
+// toFront: jendela dipaksa paling depan hanya sampai gambar pertama. Fokusnya diambil dulu; tanpa itu menu yang masih terbuka di
+// aplikasi lain muncul lagi di atas video begitu paksaannya dilepas.
+func (p *Player) toFront(c *ipc) {
+	if raw, err := c.cmd("get_property", "window-id"); err == nil {
+		var id int64
+		if json.Unmarshal(raw, &id) == nil && id != 0 {
+			focusWindow(uintptr(id))
+		}
+	}
 	_, _ = c.cmd("set_property", "ontop", false)
+}
+
+func (p *Player) afterLoad(c *ipc, v Payload) {
 	picked := false
 	for _, s := range v.Subtitles {
 		flag := "auto"
@@ -452,13 +485,18 @@ func (p *Player) DrawCode(screen func(w float64) string) bool {
 	if c == nil || !on {
 		return false
 	}
-	w := 1280.0
-	var a float64
-	if raw, err := c.cmd("get_property", "osd-dimensions/aspect"); err == nil && json.Unmarshal(raw, &a) == nil && a > 0.3 && a < 5 {
-		w = float64(int(720 * a))
-	}
+	w := p.width(c)
 	_, err := c.cmd("osd-overlay", 7, "ass-events", screen(w), int(w), 720)
 	return err == nil
+}
+
+// width = lebar kanvas overlay untuk tinggi 720, mengikuti bentuk layar.
+func (p *Player) width(c *ipc) float64 {
+	var a float64
+	if raw, err := c.cmd("get_property", "osd-dimensions/aspect"); err == nil && json.Unmarshal(raw, &a) == nil && a > 0.3 && a < 5 {
+		return float64(int(720 * a))
+	}
+	return 1280
 }
 
 // HideCode dipanggil saat HP berhasil dipasangkan atau kodenya habis; jendela ditutup bila tidak sedang memutar.

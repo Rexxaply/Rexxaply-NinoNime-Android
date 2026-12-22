@@ -90,6 +90,14 @@ func TestDoH(t *testing.T) {
 		_, _ = w.Write([]byte(`{"Status":0,"Answer":[{"name":"cdn.example","type":5,"TTL":30,"data":"x.example."},{"name":"x.example","type":1,"TTL":120,"data":"203.0.113.9"}]}`))
 	}))
 	defer srv.Close()
+	// satu server mati & satu lambat tidak boleh menahan jawaban
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(1500 * time.Millisecond) }))
+	defer slow.Close()
+	start := time.Now()
+	np := &NetProxy{doh: srv.Client(), servers: []string{"http://127.0.0.1:1", slow.URL, srv.URL}}
+	if ips, _ := np.race(context.Background(), "cdn.example"); len(ips) != 1 || time.Since(start) > time.Second {
+		t.Fatal(ips, time.Since(start))
+	}
 	ips, ttl, err := (&NetProxy{doh: srv.Client()}).dohQuery(context.Background(), srv.URL, "cdn.example")
 	if err != nil || len(ips) != 1 || ips[0] != "203.0.113.9" || ttl != 2*time.Minute {
 		t.Fatal(ips, ttl, err)

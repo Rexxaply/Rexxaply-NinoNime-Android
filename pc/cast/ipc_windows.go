@@ -93,3 +93,17 @@ func hideConsole(c *exec.Cmd) {
 }
 
 func ptr(p *uint16) uintptr { return uintptr(unsafe.Pointer(p)) }
+
+var (
+	user32        = syscall.NewLazyDLL("user32.dll")
+	setForeground = user32.NewProc("SetForegroundWindow")
+	keybdEvent    = user32.NewProc("keybd_event")
+)
+
+// focusWindow: Windows hanya mengizinkan pindah fokus dari program yang baru menerima masukan, jadi tombol Alt "ditekan" sebentar.
+func focusWindow(hwnd uintptr) {
+	const alt, up = 0x12, 0x2
+	keybdEvent.Call(alt, 0, 0, 0)
+	setForeground.Call(hwnd)
+	keybdEvent.Call(alt, 0, up, 0)
+}
