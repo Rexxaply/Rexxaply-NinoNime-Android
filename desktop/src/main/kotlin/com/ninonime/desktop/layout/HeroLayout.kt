@@ -12,7 +12,7 @@ data class CoverSpot(val x: Float, val scale: Float, val visible: Boolean)
 data class HeroLayout(val m: Metrics, val total: Int) {
     private val side = !m.compact
     val height = if (side) min(m.body * .74f, m.content * .5f).coerceIn(300f, 980f) else (m.body * .78f).coerceIn(400f, 620f)
-    val coverH = if (side) height * .76f else min(height * .52f, m.content * .9f)
+    val coverH = if (side) height * .76f else min(height - 226f, m.content * .95f)      // 226 = tempat judul dua baris, keterangan, dan tombol
     val coverW = coverH * 2 / 3
     val top = if (side) height * .1f else 14f
     private val gap = (m.content * .018f).coerceIn(12f, 40f)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -66,7 +66,7 @@ private fun DetailText(d: DetailData, eps: EpisodeList, onPlay: (Int) -> Unit, o
     val align = if (m.compact) TextAlign.Center else TextAlign.Start
     val side = if (m.compact) Alignment.CenterHorizontally else Alignment.Start
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = side) {
-        Text(a.title, fontSize = m.detailTitle.sp, lineHeight = (m.detailTitle * 1.12f).sp, letterSpacing = (-.3).sp, fontWeight = FontWeight.Bold, textAlign = align, maxLines = 4, overflow = TextOverflow.Ellipsis, style = TextStyle(lineBreak = LineBreak.Heading))
+        Text(a.title, fontSize = m.detailTitle.sp, lineHeight = (m.detailTitle * 1.12f).sp, letterSpacing = (-.3).sp, fontWeight = FontWeight.Bold, textAlign = align, maxLines = 4, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
         MetaLine(a, m.small)
         if (d.error != null) LinkText("${d.error} Coba lagi", icon = "refresh", onClick = onRetry)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, side), verticalArrangement = Arrangement.spacedBy(10.dp)) {

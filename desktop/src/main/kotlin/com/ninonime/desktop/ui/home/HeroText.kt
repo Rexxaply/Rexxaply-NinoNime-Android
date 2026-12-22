@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -45,7 +45,7 @@ fun BoxScope.HeroText(a: Anime, layout: HeroLayout, pointer: PointerParallax, sc
     ) {
         val align = if (side) TextAlign.Start else TextAlign.Center
         Text(a.title, fontSize = layout.title.sp, lineHeight = (layout.title * 1.1f).sp, letterSpacing = (-.4).sp, fontWeight = FontWeight.Bold, textAlign = align,
-            maxLines = if (side) 3 else 2, overflow = TextOverflow.Ellipsis, style = TextStyle(lineBreak = LineBreak.Heading))
+            maxLines = if (side) 3 else 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
         MetaLine(a, m.small)
         if (layout.showSynopsis && a.synopsis.isNotBlank()) Text(a.synopsis, Modifier.widthIn(max = 760.dp), fontSize = m.text.sp, lineHeight = (m.text * 1.6f).sp, color = Nn.Soft, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

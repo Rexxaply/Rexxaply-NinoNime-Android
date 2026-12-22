@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 // NinoNime untuk Windows: Kotlin + Compose Desktop. Logika sumber, akun, dan riwayat diambil langsung dari :app (lihat bersama.txt).
@@ -65,7 +66,7 @@ dependencies {
 }
 
 tasks.test {
-    timeout.set(java.time.Duration.ofMinutes(6))
+    timeout = Duration.ofMinutes(6)
     useJUnit()
     testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     systemProperty("java.awt.headless", "true")

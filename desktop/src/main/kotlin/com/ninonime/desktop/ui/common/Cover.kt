@@ -14,10 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.images.ImageStore
@@ -40,8 +42,8 @@ fun rememberSoft(url: String): State<ImageBitmap?> {
 }
 
 /**
- * Sampul yang selalu tampil utuh. Gambar yang perbandingannya beda dari tempatnya tidak dipotong:
- * sisanya diisi versi buram gambar itu sendiri.
+ * Sampul yang selalu tampil utuh. Gambar yang perbandingannya beda dari tempatnya tidak dipotong: sisanya diisi versi buram
+ * gambar itu sendiri. Beda tipis (sampul MyAnimeList 0,71 di kartu 0,67) dipaskan saja supaya tidak ada garis di tepinya.
  */
 @Composable
 fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifier) {
@@ -52,8 +54,16 @@ fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifie
         if (b == null) Ic("image", size = 26.dp, tint = Nn.Line)
         else Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
             SoftBackdrop(url, Modifier.fillMaxSize())
-            Image(b, desc, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
+            Image(b, desc, Modifier.fillMaxSize(), contentScale = NearFit, filterQuality = FilterQuality.Medium)
         }
+    }
+}
+
+private object NearFit : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        val x = dstSize.width / srcSize.width; val y = dstSize.height / srcSize.height
+        val fit = minOf(x, y)
+        return if (maxOf(x, y) / fit <= 1.08f) ScaleFactor(x, y) else ScaleFactor(fit, fit)
     }
 }
 
