@@ -42,32 +42,43 @@ func TestCursorHides(t *testing.T) {
 	}
 	at := [2]int32{300, 300}
 	setCursorPos.Call(300, 300)
+	user32.NewProc("mouse_event").Call(1, 3, 0, 0, 0) // kursor baru digambar Windows setelah mouse pernah bergerak
 	time.Sleep(300 * time.Millisecond)
-	now, drawn := cursorState() // komputer tanpa mouse (mesin CI) tidak menggambar kursor sama sekali
+	now, drawn := cursorState()
 	t.Log("kursor digambar di layar ini: ", drawn, now)
 	hwnd := play(true)
-	// mpv sendiri yang ditanya: apakah geseran satu titik sampai kepadanya
-	for _, x := range []int{301, 300} {
-		setCursorPos.Call(uintptr(x), 300)
-		var pos struct {
-			X, Y  int
-			Hover bool
-		}
-		for i := 0; i < 40 && pos.X != x; i++ {
-			time.Sleep(25 * time.Millisecond)
-			raw, err := app.Player.c.cmd("get_property", "mouse-pos")
-			if err != nil || json.Unmarshal(raw, &pos) != nil {
-				t.Fatal("mouse-pos: ", err)
+	_, left := cursorOver(hwnd)
+	t.Log("tanpa geseran, kursor tertinggal: ", left)
+	if !inFront(hwnd) {
+		t.Error("video tidak di depan")
+	}
+	// mpv sendiri yang ditanya apakah mouse sampai kepadanya; sekali lagi setelah cadangan Alt (mode menu harus batal)
+	reach := func(how string) {
+		t.Helper()
+		for _, x := range []int{301, 300} {
+			setCursorPos.Call(uintptr(x), 300)
+			var pos struct {
+				X, Y  int
+				Hover bool
+			}
+			for i := 0; i < 40 && pos.X != x; i++ {
+				time.Sleep(25 * time.Millisecond)
+				raw, err := app.Player.c.cmd("get_property", "mouse-pos")
+				if err != nil || json.Unmarshal(raw, &pos) != nil {
+					t.Fatal("mouse-pos: ", err)
+				}
+			}
+			t.Logf("mouse menurut mpv: %+v", pos)
+			if pos.X != x || !pos.Hover {
+				t.Error("mouse tidak sampai ke mpv: ", how)
 			}
 		}
-		t.Logf("mouse menurut mpv: %+v", pos)
-		if pos.X != x || !pos.Hover {
-			t.Error("geseran tidak sampai ke mpv")
-		}
 	}
+	reach("biasa")
+	altFocus(hwnd)
+	time.Sleep(200 * time.Millisecond)
+	reach("sesudah Alt")
 	time.Sleep(1700 * time.Millisecond)
-	_, over := cursorOver(hwnd)
-	t.Log("tanpa perbaikan, kursor tertinggal: ", over)
 	nudgeCursor(at)
 	shown := false
 	for i := 0; i < 8 && !shown; i++ {

@@ -98,6 +98,9 @@ func ptr(p *uint16) uintptr { return uintptr(unsafe.Pointer(p)) }
 var (
 	user32        = syscall.NewLazyDLL("user32.dll")
 	setForeground = user32.NewProc("SetForegroundWindow")
+	getForeground = user32.NewProc("GetForegroundWindow")
+	sendInput     = user32.NewProc("SendInput")
+	postMessage   = user32.NewProc("PostMessageW")
 	keybdEvent    = user32.NewProc("keybd_event")
 	getCursorInfo = user32.NewProc("GetCursorInfo")
 	getCursorPos  = user32.NewProc("GetCursorPos")
@@ -106,12 +109,33 @@ var (
 	getAncestor   = user32.NewProc("GetAncestor")
 )
 
-// focusWindow: Windows hanya mengizinkan pindah fokus dari program yang baru menerima masukan, jadi tombol Alt "ditekan" sebentar.
-func focusWindow(hwnd uintptr) {
-	const alt, up = 0x12, 0x2
+// focusWindow: Windows hanya mengizinkan pindah fokus dari program yang baru menerima masukan, jadi dikirim masukan mouse kosong dulu.
+func focusWindow(hwnd uintptr) bool {
+	var empty [40]byte // INPUT jenis mouse tanpa gerak dan tanpa tombol
+	sendInput.Call(1, uintptr(unsafe.Pointer(&empty)), unsafe.Sizeof(empty))
+	setForeground.Call(hwnd)
+	if inFront(hwnd) {
+		return true
+	}
+	altFocus(hwnd)
+	return inFront(hwnd)
+}
+
+func inFront(hwnd uintptr) bool {
+	time.Sleep(50 * time.Millisecond)
+	now, _, _ := getForeground.Call()
+	return now == hwnd
+}
+
+// altFocus: cadangan dengan tombol Alt. Alt juga membuka mode menu, dan selama itu jendela mengabaikan mouse (kursor tidak bisa
+// disembunyikan), jadi mode itu langsung dibatalkan.
+func altFocus(hwnd uintptr) {
+	const alt, up, wmCancelMode = 0x12, 0x2, 0x1F
 	keybdEvent.Call(alt, 0, 0, 0)
 	setForeground.Call(hwnd)
 	keybdEvent.Call(alt, 0, up, 0)
+	time.Sleep(100 * time.Millisecond)
+	postMessage.Call(hwnd, wmCancelMode, 0, 0)
 }
 
 // cursorState: letak kursor, dan apakah ia sedang digambar di layar.

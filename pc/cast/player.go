@@ -341,7 +341,9 @@ func (p *Player) toFront(c *ipc) {
 	if raw, err := c.cmd("get_property", "window-id"); err == nil {
 		var id int64
 		if json.Unmarshal(raw, &id) == nil && id != 0 {
-			focusWindow(uintptr(id))
+			if !focusWindow(uintptr(id)) {
+				log.Print("putar: Windows menolak memindahkan fokus ke video")
+			}
 		}
 	}
 	_, _ = c.cmd("set_property", "ontop", false)
