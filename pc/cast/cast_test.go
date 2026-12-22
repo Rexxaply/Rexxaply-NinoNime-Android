@@ -430,6 +430,20 @@ func TestCastEndToEnd(t *testing.T) {
 		t.Fatalf("header lama terbawa: %v", l.Header)
 	}
 
+	// HLS yang alamatnya tidak berakhiran .m3u8 tetap satu video utuh, dan subtitlenya tetap termuat
+	_ = os.WriteFile(filepath.Join(dir, "daftar.txt"), []byte(pl+"#EXT-X-ENDLIST\n"), 0o600)
+	o := p
+	o.URL, o.HLS = base+"/daftar.txt", true
+	if err := c.Call("POST", "/v1/play", o, nil); err != nil {
+		t.Fatal(err)
+	}
+	s = wait(t, c, "hls tanpa .m3u8", func(s State) bool {
+		return s.State == "error" || s.State == "ended" || s.State == "playing" && s.PosMs > 6500 && len(s.Subs) > 0
+	})
+	if s.State != "playing" || s.DurMs < 15000 || !s.Subs[0].Selected {
+		t.Fatalf("hls tanpa .m3u8: %+v", s)
+	}
+
 	// playlist jahat tidak boleh membuka berkas di PC
 	secret := filepath.Join(dir, "seg0.jpg")
 	_ = os.WriteFile(filepath.Join(dir, "jahat.m3u8"), []byte("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nfile://"+filepath.ToSlash(secret)+"\n#EXT-X-ENDLIST\n"), 0o600)

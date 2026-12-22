@@ -41,11 +41,25 @@ object CastHost {
     var volume by mutableIntStateOf(100); private set
     /** Lembar pilih / pasangkan PC. */
     var sheet by mutableStateOf(false)
+    /** PC yang sudah dipasangkan dan sedang menyala di WiFi ini, ditemukan sendiri selagi aplikasi tampil (lihat [visible]). */
+    var ready by mutableStateOf<CastPc?>(null); private set
+    /** Keadaan terakhir dari PC: trek subtitle/audio, layar penuh, kunci jendela. */
+    var remote by mutableStateOf<CastState?>(null); private set
+    /** Video yang dibuka langsung diputar di PC yang menyala. */
+    var auto by mutableStateOf(false); private set
+    /** Pemakai baru saja melepas PC: jangan ditarik lagi sampai ia sendiri menekan Cast atau PC-nya dinyalakan ulang. */
+    private var autoOff = false
+    /** PC yang kehadirannya sudah diberitahukan lewat pop-up; kosong lagi setelah PC itu mati. */
+    private var told: String? = null
+    /** Aplikasi sedang tampil di layar. */
+    internal var onScreen = false; private set
 
     private const val POLL_MS = 1_000L
     /** Gagal membaca keadaan berturut-turut: cari alamat baru, lalu menyerah. Dihitung kali (bukan detik) karena HP bisa membekukan aplikasi. */
     private const val FAIL_SEARCH = 3
     private const val FAIL_GIVE_UP = 10
+    /** Jeda mencari PC selagi aplikasi tampil; PC dianggap mati setelah dua kali tidak menjawab. */
+    private const val WATCH_MS = 15_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val order = Mutex()
@@ -53,6 +67,8 @@ object CastHost {
     private var job: Job? = null
     private var poll: Job? = null
     private var restoring: Job? = null
+    private var watch: Job? = null
+    private var app: Context? = null
     /** Id pemutaran milik HP ini di PC; -1 = belum ada (video sedang dikirim / episode sedang dicari), keadaan PC diabaikan. */
     private var castId = -1L
     /** Video episode ini sudah diterima PC (bukan sedang dikirim atau dicari). */
@@ -60,13 +76,59 @@ object CastHost {
     private var gen = 0
     private var quietUntil = 0L
 
-    fun init(ctx: Context) { if (link == null) link = CastLink(ctx.applicationContext) }
+    fun init(ctx: Context) {
+        if (link != null) return
+        app = ctx.applicationContext; link = CastLink(ctx.applicationContext); auto = Supa.prefs().getBoolean("cast_auto", false)
+    }
+
+    fun chooseAuto(on: Boolean) { auto = on; Supa.prefs().edit().putBoolean("cast_auto", on).apply() }
+
+    /** Aplikasi tampil / disembunyikan: selagi tampil, PC yang sudah dipasangkan dicari sendiri dan pemakai diberi tahu sekali saat ketemu. */
+    fun visible(on: Boolean) {
+        onScreen = on
+        if (!on) { watch?.cancel(); watch = null; return }
+        if (watch?.isActive == true) return
+        watch = scope.launch {
+            var miss = 0
+            while (isActive) {
+                val l = link
+                val known = CastStore.all()
+                if (l != null && pc == null && busy == null && known.isNotEmpty()) {
+                    val last = CastStore.last()?.id
+                    val now = l.discover().mapNotNull { f -> known.firstOrNull { it.id == f.id }?.copy(host = f.host, port = f.port, name = f.name) }
+                        .let { p -> p.firstOrNull { it.id == last } ?: p.firstOrNull() }
+                    if (now != null) {
+                        miss = 0
+                        ready = now
+                        // sesi yang masih diputar di PC disambung [restore]; pop-up "terhubung" hanya kalau memang belum memutar apa-apa
+                        if (told != now.id && pc == null && busy == null && restoring?.isActive != true) { told = now.id; app?.let { CastService.announce(it, now) } }
+                    } else if (++miss >= 2) { ready = null; told = null; autoOff = false }
+                }
+                delay(WATCH_MS)
+            }
+        }
+    }
+
+    /** Dipanggil pemutar tepat sebelum memuat video: true = PC siap dan mode otomatis menyala, jadi video ini langsung dikirim ke sana. */
+    internal fun autoTake(): Boolean {
+        val p = ready ?: return false
+        if (!auto || autoOff || !onScreen || pc != null || busy != null || PlayerHost.castBlock() != null) return false
+        CastStore.save(p)
+        pc = p
+        started()
+        return true
+    }
+
+    /** PC mulai dipakai: kontrol di notifikasi dan layar kunci dinyalakan. */
+    private fun started() { told = pc?.id; app?.let { CastService.start(it) } }
+    /** Cast dihentikan pemakai, dari PC, atau gagal: mode otomatis tidak menarik video berikutnya ke PC lagi. */
+    internal fun pauseAuto() { autoOff = true }
 
     /** Tombol Cast: PC terakhir yang menyala langsung dipakai; selain itu lembar pilih PC dibuka. */
     fun start() {
         if (busy != null || pc != null) return
         PlayerHost.castBlock()?.let { NnToast.show(it); return }
-        val last = CastStore.last() ?: run { sheet = true; return }
+        val last = ready ?: CastStore.last() ?: run { sheet = true; return }
         connect(last)
     }
 
@@ -92,17 +154,17 @@ object CastHost {
         // episode ini masih diputar di PC (aplikasi sempat ditutup / WiFi sempat putus): sambung saja, jangan diulang
         val old = CastStore.session()?.takeIf { it.pcId == p.id && it.uid == uid() }
         val s = old?.let { try { link?.status(p) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
-        sheet = false
-        pc = p
-        if (old != null && s != null && s.live && old.same(s) && PlayerHost.castAdopt(old, s)) { attach(s); return }
-        if (!PlayerHost.castStart()) pc = null
+        sheet = false; autoOff = false
+        pc = p; ready = p
+        if (old != null && s != null && s.live && old.same(s) && PlayerHost.castAdopt(old, s)) { attach(s); started(); return }
+        if (PlayerHost.castStart()) started() else pc = null
     }
 
     private fun uid() = Supa.session?.userId.orEmpty()
 
     private fun attach(s: CastState) {
         hold()
-        castId = s.castId; volume = s.volume
+        castId = s.castId; volume = s.volume; remote = s
         PlayerHost.castState(s, quiet = false)
         startPoll()
     }
@@ -130,8 +192,8 @@ object CastHost {
                     if (!PlayerHost.castCanResume(old)) return@launch
                     pc = p
                     if (!PlayerHost.castResume(old, s)) { pc = null; CastStore.saveSession(null); return@launch }
-                    attach(s)
-                    NnToast.show("Tersambung lagi ke ${p.name}.")
+                    ready = p
+                    attach(s); started()
                     return@launch
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     if (e is CastError && e.unpaired) { CastStore.saveSession(null); return@launch }
@@ -204,7 +266,7 @@ object CastHost {
                 if (s.castId != id) { NnToast.show("PC sedang dipakai perangkat lain."); PlayerHost.castEnd(play = false, stopPc = false); return@launch }
                 // sesaat setelah perintah, posisi & volume lama dari PC tidak boleh menarik balik tampilan
                 val quiet = SystemClock.elapsedRealtime() < quietUntil
-                if (!quiet) volume = s.volume
+                if (!quiet) { volume = s.volume; remote = s }
                 PlayerHost.castState(s, quiet)
             }
         }
@@ -220,6 +282,11 @@ object CastHost {
     }
 
     fun chooseVolume(v: Int) { volume = v.coerceIn(0, 100); send("volume", volume.toDouble()) }
+    fun chooseSub(id: Long) { remote = remote?.let { r -> r.copy(subs = r.subs.map { it.copy(selected = it.id == id) }) }; send("sub", id.toDouble()) }
+    fun chooseAudio(id: Long) { remote = remote?.let { r -> r.copy(audios = r.audios.map { it.copy(selected = it.id == id) }) }; send("audio", id.toDouble()) }
+    fun chooseMute(on: Boolean) { remote = remote?.copy(muted = on); send("mute", if (on) 1.0 else 0.0) }
+    fun chooseFull(on: Boolean) { remote = remote?.let { it.copy(full = on, locked = it.locked && !on) }; send("fullscreen", if (on) 1.0 else 0.0) }
+    fun chooseLock(on: Boolean) { remote = remote?.let { it.copy(locked = on, full = it.full == true && !on) }; send("lock", if (on) 1.0 else 0.0) }
     /** Hanya tampilan selagi penggeser digeser; dikirim lewat [chooseVolume] saat dilepas. */
     fun previewVolume(v: Int) { quietUntil = SystemClock.elapsedRealtime() + 1_300; volume = v.coerceIn(0, 100) }
 
@@ -227,7 +294,7 @@ object CastHost {
     internal fun release(stopPc: Boolean, keep: Boolean = false) {
         val p = pc; val l = link
         if (!keep) CastStore.saveSession(null)
-        hold(); poll?.cancel(); poll = null; pc = null
+        hold(); poll?.cancel(); poll = null; pc = null; remote = null
         if (stopPc && p != null && l != null) scope.launch { runCatching { order.withLock { l.control(p, "stop") } } }
     }
 }

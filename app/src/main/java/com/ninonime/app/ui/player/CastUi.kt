@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +25,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,6 +62,7 @@ import com.ninonime.app.data.cast.CastPc
 import com.ninonime.app.data.cast.CastStore
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -75,7 +82,7 @@ internal fun CastCard(modifier: Modifier = Modifier) {
             Icon(PIcons.get("cast"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text("Cast ke PC", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text(busy ?: "Putar video ini di layar PC", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(busy ?: CastHost.ready?.let { "${it.name} siap, ketuk untuk memutar di sana" } ?: "Putar video ini di layar PC", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Red, strokeWidth = 2.dp)
         }
@@ -94,7 +101,11 @@ internal fun CastCard(modifier: Modifier = Modifier) {
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(PIcons.get(if (CastHost.volume == 0) "mute" else "vol"), "Volume PC", tint = Nn.Soft, modifier = Modifier.size(18.dp))
+            val muted = CastHost.remote?.muted == true
+            Icon(
+                PIcons.get(if (muted || CastHost.volume == 0) "mute" else "vol"), if (muted) "Nyalakan suara PC" else "Senyapkan PC", tint = if (muted) Nn.RedT else Nn.Soft,
+                modifier = Modifier.clip(CircleShape).clickable(enabled = CastHost.remote?.full != null) { CastHost.chooseMute(!muted) }.padding(6.dp).size(18.dp),
+            )
             Slider(
                 CastHost.volume.toFloat(), { CastHost.previewVolume(it.roundToInt()) }, valueRange = 0f..100f, modifier = Modifier.weight(1f),
                 onValueChangeFinished = { CastHost.chooseVolume(CastHost.volume) },
@@ -102,7 +113,52 @@ internal fun CastCard(modifier: Modifier = Modifier) {
             )
             Text("${CastHost.volume}", fontSize = 12.sp, color = Nn.Mu)
         }
+        CastRemote()
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Selalu putar di PC", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+                Text("Video yang dibuka langsung tampil di PC yang menyala", fontSize = 11.5.sp, color = Nn.Mu)
+            }
+            Switch(
+                CastHost.auto, { CastHost.chooseAuto(it) },
+                colors = SwitchDefaults.colors(checkedTrackColor = Nn.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Nn.S2, uncheckedThumbColor = Nn.Mu, uncheckedBorderColor = Nn.Line),
+            )
+        }
     }
+}
+
+/** Kendali layar PC: layar penuh, kunci jendela, subtitle, audio. Tidak tampil untuk NinoNime PC versi lama. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CastRemote() {
+    val r = CastHost.remote ?: return
+    val full = r.full ?: return
+    var pick by remember { mutableStateOf<String?>(null) }
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RemoteChip(PIcons.get(if (full) "unfull" else "full"), if (full) "Jendela" else "Layar penuh", false) { CastHost.chooseFull(!full) }
+        RemoteChip(NnIcons.get("lock", 2.2f), if (r.locked) "Buka kunci" else "Kunci jendela", r.locked) { CastHost.chooseLock(!r.locked) }
+        if (r.subs.isNotEmpty()) RemoteChip(PIcons.get("cc"), "Subtitle", r.subs.any { it.selected }) { pick = "sub" }
+        if (r.audios.size > 1) RemoteChip(PIcons.get("audio"), "Audio", false) { pick = "audio" }
+    }
+    val p = pick ?: return
+    NnSheet({ pick = null }) {
+        SheetTitle(if (p == "sub") "Subtitle" else "Audio", "Berlaku untuk video di PC")
+        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            if (p == "sub") Option("Mati", null, r.subs.none { it.selected }) { CastHost.chooseSub(0); pick = null }
+            (if (p == "sub") r.subs else r.audios).forEach { t ->
+                Option(t.label, null, t.selected) { if (p == "sub") CastHost.chooseSub(t.id) else CastHost.chooseAudio(t.id); pick = null }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteChip(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) = Row(
+    Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 9.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+) {
+    Icon(icon, null, tint = if (on) Nn.Gold else Nn.Soft, modifier = Modifier.size(16.dp))
+    Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (on) Nn.Gold else Nn.Tx, maxLines = 1)
 }
 
 /** Pengganti gambar video di HP selama diputar di PC. Kendali pemutar tetap digambar di atasnya. */
@@ -200,7 +256,7 @@ internal fun CastRestore() {
     val owner = LocalLifecycleOwner.current
     val uid = Supa.session?.userId
     DisposableEffect(owner, uid, AppMode.read) {
-        val ob = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) CastHost.restore() }
+        val ob = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) { CastHost.restore(); CastHost.visible(true) } else if (e == Lifecycle.Event.ON_STOP) CastHost.visible(false) }
         owner.lifecycle.addObserver(ob)      // dipanggil langsung juga bila aplikasi sudah tampil
         onDispose { owner.lifecycle.removeObserver(ob) }
     }

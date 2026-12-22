@@ -28,6 +28,7 @@ type Payload struct {
 	Speed     float64           `json:"speed"`
 	Subtitles []Subtitle        `json:"subtitles"`
 	SubOff    bool              `json:"sub_off"`
+	HLS       bool              `json:"hls"`
 }
 
 const (

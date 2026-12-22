@@ -276,7 +276,7 @@ object PlayerHost {
     }
 
     /** Header yang dikirim = header yang dipakai ExoPlayer untuk URL yang sama (lihat MediaHttp), supaya server tidak membalas 403 ke PC. */
-    private fun castLoad(url: String, headers: Map<String, String>, keep: Long) {
+    private fun castLoad(url: String, headers: Map<String, String>, isHls: Boolean, keep: Long) {
         val a = anime ?: return
         timeoutJob?.cancel()
         castDone = false; error = null; playing = false; buffering = false; posMs = keep
@@ -289,6 +289,7 @@ object PlayerHost {
             title = if (a.category == ContentCategory.MATURE) "NinoNime" else "${a.title} · ${com.ninonime.app.data.EpCode.label(a.category, episode)}",
             url = url, headers = headers, defaultUa = SourceHttp.UA, startMs = keep, speed = speed,
             subtitles = subs.mapIndexed { i, x -> com.ninonime.app.data.cast.CastSubtitle(x.url, x.label, x.language, i == pick) }, subOff = subOff,
+            hls = com.ninonime.app.data.clip.ClipMath.kindOf(url, isHls) == com.ninonime.app.data.clip.ClipMath.Kind.HLS,
         ), castSession(a))
     }
 
@@ -403,6 +404,7 @@ object PlayerHost {
         if (!casting) return
         saveProgress()
         val pos = if (castDone) 0L else posMs
+        CastHost.pauseAuto()
         castOff(stopPc, keep)
         val s = stream ?: run {
             // baru disambung lagi dan daftar servernya belum ada; saat [loading] episode berikutnya memang sedang dicari
@@ -907,6 +909,7 @@ object PlayerHost {
         }
         // hemat data: varian yang dipilih bisa berbeda dari URL bawaan stream, jadi URL varian itulah yang harus dimuat
         val v = variant?.takeIf { it.url != s.url && saverActive() }
+        if (!casting && CastHost.autoTake()) castTake()      // PC menyala & mode otomatis: langsung ke PC
         loadMedia(v?.url ?: s.url, v?.headers?.ifEmpty { s.headers } ?: s.headers, v?.isHls ?: s.isHls, s.subtitles, keep, playWhenReady = true)
     }
 
@@ -961,7 +964,7 @@ object PlayerHost {
     ) {
         if (casting) {
             val why = castBlock(url)
-            if (why == null) { castLoad(url, headers, keep); return }
+            if (why == null) { castLoad(url, headers, isHls, keep); return }
             castOff(stopPc = true); com.ninonime.app.ui.common.NnToast.show(why)      // diputar di HP seperti biasa
         }
         // Jaringan media lewat satu jalur bersama (juga dipakai Clip): Cookie hanya ke host yang SAMA dengan URL media ini,

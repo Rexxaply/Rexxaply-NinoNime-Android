@@ -2,19 +2,17 @@ package cast
 
 import (
 	"crypto/rand"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,6 +26,10 @@ type State struct {
 	Volume int     `json:"volume"`
 	Speed  float64 `json:"speed"`
 	Subs   []Track `json:"subs"`
+	Audios []Track `json:"audios"`
+	Muted  bool    `json:"muted"`
+	Full   bool    `json:"fullscreen"`
+	Locked bool    `json:"locked"` // kunci jendela, lihat tampilan/pemutar.lua
 	Error  string  `json:"error,omitempty"`
 	HTTP   int     `json:"http,omitempty"` // kode balasan server video, mis. 403
 }
@@ -47,7 +49,7 @@ type Player struct {
 	Log       func(string)
 	IdleQuit  time.Duration
 	CacheDir  string                 // shader kartu grafis disimpan di sini supaya mpv tidak menyusunnya ulang tiap dibuka
-	ScriptDir string                 // kunci.lua ditulis ke sini tiap pemutar dibuka; kosong = tanpa tombol kunci
+	ScriptDir string                 // tampilan NinoNime ditulis ke sini tiap pemutar dibuka; kosong = tampilan bawaan mpv
 	Warm      func(string)           // dipanggil dengan alamat video sebelum pemutar siap
 	Trace     func(time.Time) string // ringkasan sambungan sejak waktu itu, dicatat kalau videonya lama mulai
 
@@ -69,13 +71,14 @@ type Player struct {
 	pend     *Payload // subtitle dipasang setelah video terbuka
 	idle     *time.Timer
 	codeOn   bool
-	noNudge  bool // hanya untuk uji
+	noNudge  bool        // hanya untuk uji
+	themed   atomic.Bool // tampilan NinoNime terpasang di mpv yang sedang berjalan
 }
 
-const slowStart = 4 * time.Second
-
-//go:embed kunci.lua
-var lockScript []byte
+const (
+	slowStart = 4 * time.Second
+	lockProp  = "user-data/ninonime/terkunci"
+)
 
 var (
 	httpErr  = regexp.MustCompile(`(?i)HTTP error (\d{3})`)
@@ -85,7 +88,7 @@ var (
 func (p *Player) args(pipe string) []string {
 	a := []string{
 		"--no-config", "--idle=yes", "--force-window=yes", "--fullscreen", "--ontop", "--keep-open=no", "--title=NinoNime PC",
-		"--input-ipc-server=" + pipe, "--ytdl=no", "--load-scripts=no", "--script-opts=osc-idlescreen=no,osc-minmousemove=2", "--no-terminal", "--save-position-on-quit=no",
+		"--input-ipc-server=" + pipe, "--ytdl=no", "--load-scripts=no", "--no-terminal", "--save-position-on-quit=no",
 		"--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=150MiB", "--network-timeout=30", "--sub-auto=no", "--audio-file-auto=no",
 		// CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol
 		"--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy]",
@@ -96,27 +99,8 @@ func (p *Player) args(pipe string) []string {
 	if p.CacheDir != "" {
 		a = append(a, "--gpu-shader-cache-dir="+p.CacheDir)
 	}
-	if s := p.script(); s != "" {
-		a = append(a, "--script="+s)
-	}
+	a = append(a, p.look()...)
 	return append(a, p.ExtraArgs...)
-}
-
-// script menulis ulang kunci.lua supaya selalu sama dengan versi aplikasi. Gagal = video tetap diputar, hanya tanpa tombol kunci.
-func (p *Player) script() string {
-	if p.ScriptDir == "" {
-		return ""
-	}
-	path := filepath.Join(p.ScriptDir, "kunci.lua")
-	err := os.MkdirAll(p.ScriptDir, 0o700)
-	if err == nil {
-		err = os.WriteFile(path, lockScript, 0o600)
-	}
-	if err != nil {
-		log.Print("tombol kunci tidak terpasang: ", err)
-		return ""
-	}
-	return path
 }
 
 func (p *Player) ensure() (*ipc, error) {
@@ -158,7 +142,7 @@ func (p *Player) ensure() (*ipc, error) {
 	p.mu.Lock()
 	p.c, p.proc, p.gone = c, cmd, gone
 	p.mu.Unlock()
-	for i, name := range []string{"time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "track-list"} {
+	for i, name := range []string{"time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "track-list", "mute", "fullscreen", lockProp} {
 		if _, err := c.cmd("observe_property", i+1, name); err != nil {
 			p.quit()
 			return nil, err
@@ -194,7 +178,7 @@ func (p *Player) Play(v Payload) (int64, error) {
 	if castID == 1 {
 		castID = time.Now().Unix() // tetap unik setelah aplikasi dibuka ulang: HP memakainya untuk mengenali sesi yang disimpannya
 	}
-	p.st = State{State: "loading", CastID: castID, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}}
+	p.st = State{State: "loading", CastID: castID, Title: v.Title, PosMs: v.StartMs, Volume: p.st.Volume, Speed: v.Speed, Subs: []Track{}, Audios: []Track{}, Muted: p.st.Muted, Full: p.st.Full, Locked: p.st.Locked}
 	p.mu.Unlock()
 	p.hideCode(c)
 	go p.showLoading(c, castID, v.Title)
@@ -224,7 +208,13 @@ func (p *Player) Play(v Payload) (int64, error) {
 			return 0, fmt.Errorf("%s: %w", kv.k, err)
 		}
 	}
-	if _, err := c.cmd("loadfile", v.URL, "replace"); err != nil {
+	load := map[string]any{"name": "loadfile", "url": v.URL, "flags": "replace"}
+	if v.HLS {
+		// alamat HLS tanpa akhiran .m3u8 dikira daftar putar biasa: tiap potongannya diputar sebagai satu video. Hanya berlaku untuk
+		// video ini; mpv mengembalikannya sendiri sesudahnya
+		load["options"] = map[string]string{"demuxer-lavf-format": "hls"}
+	}
+	if _, err := c.send(load); err != nil {
 		p.fail("Pemutar PC tidak siap.")
 		return 0, err
 	}
@@ -285,7 +275,7 @@ func (p *Player) event(m ipcMsg) {
 				p.st.Error = fmt.Sprintf("Server video menolak PC (HTTP %d).", p.st.HTTP)
 			}
 			c, text := p.c, p.st.Error
-			go func() { _, _ = c.cmd("show-text", text, 8000) }()
+			go p.say(c, text, 8000)
 		} else {
 			p.st.State = "ended"
 			p.st.PosMs = p.st.DurMs
@@ -321,6 +311,12 @@ func (p *Player) property(m ipcMsg) {
 		p.paused = b
 	case "paused-for-cache":
 		p.cacheing = b
+	case "mute":
+		p.st.Muted = b
+	case "fullscreen":
+		p.st.Full = b
+	case lockProp:
+		p.st.Locked = b
 	case "track-list":
 		var l []struct {
 			ID       int64
@@ -332,9 +328,14 @@ func (p *Player) property(m ipcMsg) {
 		if json.Unmarshal(m.Data, &l) != nil {
 			return
 		}
-		p.st.Subs = []Track{}
+		p.st.Subs, p.st.Audios = []Track{}, []Track{}
 		for _, t := range l {
-			if t.Type != "sub" {
+			list, word := &p.st.Subs, "Subtitle "
+			switch t.Type {
+			case "sub":
+			case "audio":
+				list, word = &p.st.Audios, "Audio "
+			default:
 				continue
 			}
 			name := t.Title
@@ -342,9 +343,9 @@ func (p *Player) property(m ipcMsg) {
 				name = t.Lang
 			}
 			if name == "" {
-				name = "Subtitle " + strconv.FormatInt(t.ID, 10)
+				name = word + strconv.FormatInt(t.ID, 10)
 			}
-			p.st.Subs = append(p.st.Subs, Track{t.ID, name, t.Selected})
+			*list = append(*list, Track{t.ID, name, t.Selected})
 		}
 	}
 	p.refresh()
@@ -409,6 +410,21 @@ func (p *Player) quietCursor(c *ipc, castID int64) {
 	}
 }
 
+// subFormat memilih menurut akhiran alamat, selain itu WebVTT: sama dengan pemutar di HP (MediaHttp.kt).
+func subFormat(raw string) string {
+	path := strings.ToLower(raw)
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	switch {
+	case strings.HasSuffix(path, ".srt"):
+		return "srt"
+	case strings.HasSuffix(path, ".ass"), strings.HasSuffix(path, ".ssa"):
+		return "ass"
+	}
+	return "webvtt"
+}
+
 func (p *Player) afterLoad(c *ipc, v Payload) {
 	picked := false
 	for _, s := range v.Subtitles {
@@ -416,11 +432,14 @@ func (p *Player) afterLoad(c *ipc, v Payload) {
 		if s.Default && !picked {
 			flag, picked = "select", true
 		}
+		if v.HLS {
+			_, _ = c.cmd("set_property", "demuxer-lavf-format", subFormat(s.URL)) // tanpa ini subtitlenya ikut dibaca sebagai HLS
+		}
 		_, _ = c.cmd("sub-add", s.URL, flag, s.Label, s.Lang) // subtitle yang gagal dimuat tidak menghentikan video
 	}
 }
 
-// Control: pause · resume · seek (ms) · volume (0-100) · speed · sub (id, 0 = mati)
+// Control: pause · resume · seek (ms) · volume (0-100) · mute · speed · sub (id, 0 = mati) · audio (id) · fullscreen · lock (1 = ya, 0 = tidak)
 func (p *Player) Control(action string, val float64) error {
 	p.mu.Lock()
 	c, loaded := p.c, p.loaded
@@ -444,10 +463,32 @@ func (p *Player) Control(action string, val float64) error {
 		} else if _, err = c.cmd("set_property", "sid", int64(val)); err == nil {
 			_, err = c.cmd("set_property", "sub-visibility", true)
 		}
+	case "audio":
+		_, err = c.cmd("set_property", "aid", int64(max(val, 1)))
+	case "mute":
+		_, err = c.cmd("set_property", "mute", val > 0)
+	case "fullscreen":
+		if p.themed.Load() {
+			_, err = c.cmd("script-message", "penuh", yes(val > 0)) // skripnya membuka kunci jendela dulu
+		} else {
+			_, err = c.cmd("set_property", "fullscreen", val > 0)
+		}
+	case "lock":
+		if !p.themed.Load() {
+			return errors.New("kunci jendela tidak tersedia")
+		}
+		_, err = c.cmd("script-message", "kunci", yes(val > 0))
 	default:
 		return errors.New("perintah tidak dikenal")
 	}
 	return err
+}
+
+func yes(on bool) string {
+	if on {
+		return "ya"
+	}
+	return "tidak"
 }
 
 func (p *Player) Status() State {
@@ -459,6 +500,9 @@ func (p *Player) Status() State {
 	}
 	if s.Subs == nil {
 		s.Subs = []Track{}
+	}
+	if s.Audios == nil {
+		s.Audios = []Track{}
 	}
 	return s
 }
@@ -475,6 +519,9 @@ func (p *Player) Stop() State {
 	p.quit()
 	if last.Subs == nil {
 		last.Subs = []Track{}
+	}
+	if last.Audios == nil {
+		last.Audios = []Track{}
 	}
 	return last
 }
@@ -589,7 +636,7 @@ func (p *Player) HideCode(msg string) {
 	}
 	p.hideCode(c)
 	if msg != "" {
-		_, _ = c.cmd("show-text", msg, 3000)
+		p.say(c, msg, 3000)
 	}
 	if !busy {
 		time.AfterFunc(3*time.Second, func() {

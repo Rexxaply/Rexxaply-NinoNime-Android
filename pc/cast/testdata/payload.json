@@ -14,5 +14,6 @@
   "subtitles": [
     { "url": "https://cdn.example/id.vtt", "label": "Indonesia", "lang": "id", "default": true }
   ],
-  "sub_off": false
+  "sub_off": false,
+  "hls": true
 }

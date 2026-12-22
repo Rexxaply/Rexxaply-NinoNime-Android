@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- pembaruan langsung dari aplikasi (AppUpdate): memasang APK NinoNime sendiri; Android 12+ tanpa layar konfirmasi -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -26,6 +27,10 @@
 
         <!-- unduhan episode (foreground service, progres di notifikasi) -->
         <service android:name=".data.download.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <!-- remote NinoNime PC di notifikasi & layar kunci selama video diputar di PC -->
+        <service android:name=".ui.player.CastService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".ui.player.CastReceiver" android:exported="false" />
 
         <!-- hasil pemasangan pembaruan, dan tanda aplikasi baru saja diganti versinya -->
         <receiver android:name=".data.UpdateReceiver" android:exported="false">

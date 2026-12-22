@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -18,6 +19,7 @@ import javax.crypto.spec.SecretKeySpec
 /* Bagian murni dari Cast ke PC (tanpa API Android, diuji jvm-tests). Protokol: pc/PROTOKOL.md. */
 
 private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+private fun JsonObject.b(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
 private fun JsonObject.l(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
 
 /** PC yang menjawab pencarian di WiFi. [id] = awal sidik jari sertifikatnya. */
@@ -52,13 +54,26 @@ data class CastPc(val id: String, val name: String, val host: String, val port: 
     }
 }
 
-/** Keadaan pemutaran di PC. */
-data class CastState(val state: String, val castId: Long, val posMs: Long, val durMs: Long, val volume: Int, val error: String, val http: Int) {
+/** Trek subtitle / audio video yang sedang diputar di PC. */
+data class CastTrack(val id: Long, val label: String, val selected: Boolean)
+
+/** Keadaan pemutaran di PC. [full] null = NinoNime PC versi lama yang belum bisa diperintah soal layar, audio, dan suara. */
+data class CastState(
+    val state: String, val castId: Long, val posMs: Long, val durMs: Long, val volume: Int, val error: String, val http: Int,
+    val subs: List<CastTrack> = emptyList(), val audios: List<CastTrack> = emptyList(),
+    val muted: Boolean = false, val full: Boolean? = null, val locked: Boolean = false,
+) {
     /** Video masih ada di layar PC. */
     val live: Boolean get() = state == "playing" || state == "paused" || state == "buffering" || state == "loading"
 
     companion object {
-        fun parse(o: JsonObject) = CastState(o.s("state"), o.l("cast_id"), o.l("pos_ms"), o.l("dur_ms"), o.l("volume").toInt().coerceIn(0, 100), o.s("error"), o.l("http").toInt())
+        fun parse(o: JsonObject) = CastState(o.s("state"), o.l("cast_id"), o.l("pos_ms"), o.l("dur_ms"), o.l("volume").toInt().coerceIn(0, 100), o.s("error"), o.l("http").toInt(),
+            tracks(o, "subs"), tracks(o, "audios"), o.b("muted") == true, o.b("fullscreen"), o.b("locked") == true)
+
+        private fun tracks(o: JsonObject, k: String): List<CastTrack> = (o[k] as? JsonArray).orEmpty().take(60).mapNotNull { e ->
+            val t = e as? JsonObject ?: return@mapNotNull null
+            CastTrack(t.l("id"), CastFound.cleanName(t.s("label")), t.b("selected") == true).takeIf { it.id > 0 }
+        }
     }
 }
 

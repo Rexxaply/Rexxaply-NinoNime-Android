@@ -1,1 +1,3 @@
-Baru: Tombol kunci jendela, tampilan tinggal videonya saja dan tidak mudah masuk layar penuh
+Baru: Tampilan pemutar bertema NinoNime, lengkap dengan pilihan subtitle, audio, dan kecepatan
+Baru: Layar penuh, kunci jendela, subtitle, audio, dan suara bisa diatur dari HP
+Perbaikan: Sebagian video yang tidak bisa diputar lewat Cast sekarang bisa

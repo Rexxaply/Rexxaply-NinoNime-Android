@@ -26,7 +26,7 @@ class CastPayloadTest {
         val got = CastPayload.build(
             "Judul · Episode 3", "https://cdn.example:8443/v/master.m3u8?t=abc",
             mapOf("Referer" to "https://situs.example/nonton", "Origin" to "https://situs.example", "Cookie" to "sesi=1; b=2", "X-Rank" to "5"),
-            "UA HP", 65_000, 1.5f, listOf(CastSubtitle("https://cdn.example/id.vtt", "Indonesia", "id", true)),
+            "UA HP", 65_000, 1.5f, listOf(CastSubtitle("https://cdn.example/id.vtt", "Indonesia", "id", true)), hls = true,
         )
         val file = listOf("../pc/cast/testdata/payload.json", "pc/cast/testdata/payload.json").map(::File).first { it.exists() }
         assertEquals(Json.parseToJsonElement(file.readText()), Json.parseToJsonElement(got.toString()))

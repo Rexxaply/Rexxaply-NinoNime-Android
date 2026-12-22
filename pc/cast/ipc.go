@@ -68,7 +68,10 @@ func newIPC(rw io.ReadWriteCloser, onEvent func(ipcMsg)) *ipc {
 	return c
 }
 
-func (c *ipc) cmd(args ...any) (json.RawMessage, error) {
+func (c *ipc) cmd(args ...any) (json.RawMessage, error) { return c.send(args) }
+
+// send menerima daftar argumen, atau map bernama ("name": perintahnya) untuk perintah yang urutan argumennya beda antarversi mpv.
+func (c *ipc) send(command any) (json.RawMessage, error) {
 	ch := make(chan ipcMsg, 1)
 	c.mu.Lock()
 	if c.dead {
@@ -79,7 +82,7 @@ func (c *ipc) cmd(args ...any) (json.RawMessage, error) {
 	id := c.next
 	c.waiting[id] = ch
 	c.mu.Unlock()
-	raw, err := json.Marshal(map[string]any{"command": args, "request_id": id})
+	raw, err := json.Marshal(map[string]any{"command": command, "request_id": id})
 	if err != nil {
 		return nil, err
 	}

@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Tombol kunci diuji dengan klik sungguhan di mpv: terkunci = tanpa bilah judul dan layar penuh dibatalkan, juga setelah ganti video.
-func TestWindowLock(t *testing.T) {
+// Tampilan NinoNime diuji di mpv sungguhan: tombol tengah menjeda video, dan tombol kunci diuji dengan klik sungguhan di mpv: terkunci = tanpa bilah judul dan layar penuh dibatalkan, juga setelah ganti video.
+func TestTheme(t *testing.T) {
 	bin := os.Getenv("NINO_MPV")
 	if bin == "" || runtime.GOOS != "windows" && os.Getenv("DISPLAY") == "" {
 		t.Skip("butuh NINO_MPV dan layar")
@@ -70,30 +70,42 @@ func TestWindowLock(t *testing.T) {
 	const flag = "user-data/ninonime/terkunci"
 	open := map[string]bool{"border": true, "fullscreen": false, flag: false}
 	locked := map[string]bool{"border": false, "fullscreen": false, "window-maximized": false, flag: true}
-	// click mengeklik pojok kanan atas, tempat gemboknya
-	click := func() {
+	// tap mengeklik satu titik setelah kontrolnya sempat muncul
+	tap := func(x, y float64) {
 		t.Helper()
-		var w, h, scale float64 = 0, 0, 1
-		get("osd-width", &w)
-		get("osd-height", &h)
-		get("display-hidpi-scale", &scale)
-		s := min(44*scale, w/4, h/4)
-		do("mouse", int(w/2), int(h/2))
+		do("mouse", int(x)-60, int(y)+60)
 		time.Sleep(150 * time.Millisecond)
-		do("mouse", int(w-0.8*s), int(0.8*s))
+		do("mouse", int(x), int(y))
 		time.Sleep(150 * time.Millisecond)
 		do("keydown", "MBTN_LEFT") // keypress tidak terbaca sebagai tekan lalu lepas
 		time.Sleep(60 * time.Millisecond)
 		do("keyup", "MBTN_LEFT")
 		time.Sleep(400 * time.Millisecond) // jangan terbaca klik ganda oleh klik berikutnya
 	}
+	press := func(fx, fy float64) {
+		t.Helper()
+		var w, h float64
+		get("osd-width", &w)
+		get("osd-height", &h)
+		tap(w*fx, h*fy)
+	}
+	click := func() { // gembok di pojok kanan atas
+		t.Helper()
+		var w, u float64
+		get("osd-width", &w)
+		get("user-data/ninonime/skala", &u)
+		tap(w-40*u, 38*u)
+	}
 
 	play("seg0.ts")
-	click() // layar penuh: tombolnya tidak ada
-	is("klik di layar penuh", map[string]bool{"fullscreen": true, "border": true, flag: false})
+	is("mulai", map[string]bool{"fullscreen": true, "border": true, flag: false})
 	do("set_property", "fullscreen", false)
 	is("jendela", open)
 	time.Sleep(500 * time.Millisecond)
+	for _, paused := range []bool{true, false} {
+		press(0.5, 0.5)
+		is("tombol tengah", map[string]bool{"pause": paused, "fullscreen": false})
+	}
 	click()
 	is("dikunci", locked)
 	do("keypress", "f")
@@ -108,4 +120,23 @@ func TestWindowLock(t *testing.T) {
 	is("dibuka", open)
 	do("keypress", "f")
 	is("layar penuh lagi setelah dibuka", map[string]bool{"fullscreen": true, flag: false})
+
+	// semua itu juga bisa dari HP, dan keadaannya terbaca di HP
+	from := func(action string, v float64) {
+		t.Helper()
+		if err := c.Call("POST", "/v1/control", map[string]any{"action": action, "value": v}, nil); err != nil {
+			t.Fatal(action, err)
+		}
+	}
+	from("lock", 1)
+	is("dikunci dari HP", locked)
+	wait(t, c, "terkunci di status", func(s State) bool { return s.Locked && !s.Full })
+	from("fullscreen", 1)
+	is("layar penuh dari HP", map[string]bool{"border": true, "fullscreen": true, flag: false})
+	from("mute", 1)
+	wait(t, c, "status", func(s State) bool {
+		return !s.Locked && s.Full && s.Muted && len(s.Audios) == 1 && s.Audios[0].Selected
+	})
+	from("fullscreen", 0)
+	is("jendela dari HP", open)
 }
