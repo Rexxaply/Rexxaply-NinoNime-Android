@@ -36,7 +36,13 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
     /** Memutar [frames] bingkai berjarak 100 ms (cukup untuk menyelesaikan animasi) sambil memberi waktu gambar dimuat. */
     fun run(frames: Int = 16): Screen {
         val start = System.nanoTime()
+        val me = Thread.currentThread()
+        val guard = kotlin.concurrent.timer(daemon = true, initialDelay = 25_000, period = 400) {      // halaman yang menyusun diri tanpa henti ketahuan letaknya
+            println("$name macet di:\n" + me.stackTrace.take(90).joinToString("\n") { "    $it" })
+            if (System.nanoTime() - start > 27_000_000_000) Runtime.getRuntime().halt(3)
+        }
         repeat(frames) { scene.render(time).close(); time += 100_000_000; Thread.sleep(30) }
+        guard.cancel()
         println("$name: $frames bingkai dalam ${(System.nanoTime() - start) / 1_000_000} ms")
         return this
     }
