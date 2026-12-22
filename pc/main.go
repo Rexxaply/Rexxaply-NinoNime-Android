@@ -137,7 +137,7 @@ func main() {
 	if *updated {
 		hello = "Sudah diperbarui ke versi " + version
 	}
-	runUI(ui{pair: pair, stop: func() { app.Player.Stop() }, forget: func() error { return store.Forget("") }, phones: store.PhoneCount, update: up.manual, hello: hello})
+	runUI(ui{pair: pair, stop: func() { app.Player.Stop() }, forget: func() error { return store.Forget("") }, phones: store.PhoneCount, update: up.manual, updateText: up.menuText, hello: hello})
 	cancel()
 	<-done
 	app.Player.Stop()
@@ -149,5 +149,6 @@ type ui struct {
 	forget     func() error
 	phones     func() int
 	update     func()
+	updateText func() string
 	hello      string // pemberitahuan kecil saat ikon muncul
 }

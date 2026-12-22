@@ -20,6 +20,7 @@ const (
 	tdForeground  = 0x10000
 	tdSizeToText  = 0x1000000
 
+	tdnCreated  = 0
 	tdnTimer    = 4
 	tdmClick    = 0x400 + 102
 	tdmProgress = 0x400 + 106
@@ -36,13 +37,37 @@ type taskButton struct {
 // Hanya satu dialog yang tampil pada satu waktu (updates.open), jadi cukup satu callback untuk selamanya.
 var (
 	onTimer      func(hwnd uintptr)
+	atCorner     bool // muncul sendiri: di pojok kanan bawah, tidak merebut papan ketik
 	taskCallback = syscall.NewCallback(func(hwnd, msg, wp, lp, data uintptr) uintptr {
-		if msg == tdnTimer && onTimer != nil {
+		switch {
+		case msg == tdnCreated:
+			raise(hwnd, atCorner)
+		case msg == tdnTimer && onTimer != nil:
 			onTimer(hwnd)
 		}
 		return 0
 	})
 )
+
+type winRect struct{ left, top, right, bottom int32 }
+
+// raise menaruh dialog di atas semua jendela lain: aplikasi yang berjalan di latar tidak selalu boleh maju ke depan, jadi tanpa ini dialognya
+// bisa tertutup. corner = pojok kanan bawah, di atas bilah tugas.
+func raise(hwnd uintptr, corner bool) {
+	const noSize, noMove, noActivate, workArea, gap = 0x1, 0x2, 0x10, 0x30, 16
+	flags := uintptr(noSize | noMove | noActivate)
+	var x, y int32
+	var win, area winRect
+	if corner {
+		a, _, _ := pGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&win)))
+		b, _, _ := pSystemParams.Call(workArea, 0, uintptr(unsafe.Pointer(&area)), 0)
+		if a != 0 && b != 0 {
+			flags = noSize | noActivate
+			x, y = max(area.left, area.right-(win.right-win.left)-gap), max(area.top, area.bottom-(win.bottom-win.top)-gap)
+		}
+	}
+	pSetWindowPos.Call(hwnd, ^uintptr(0), uintptr(x), uintptr(y), 0, 0, flags) // -1 = selalu di atas
+}
 
 // taskDialog menyusun TASKDIALOGCONFIG (dipadatkan 1 byte, jadi tidak bisa memakai struct Go). ok=false bila tidak tersedia.
 func taskDialog(title, text string, flags uint32, buttons []taskButton) (id int32, ok bool) {
@@ -61,7 +86,12 @@ func taskDialog(title, text string, flags uint32, buttons []taskButton) (id int3
 	}
 	c := make([]byte, 160)
 	le.PutUint32(c[0:], 160)
-	flags |= tdSizeToText | tdForeground
+	flags |= tdSizeToText
+	if atCorner {
+		le.PutUint32(c[72:], idLater) // Enter yang sedang diketik di aplikasi lain tidak boleh berarti "Update sekarang"
+	} else {
+		flags |= tdForeground
+	}
 	if icon := appIcon.Load(); icon != 0 {
 		flags |= tdUseIcon
 		le.PutUint64(c[36:], uint64(icon))
@@ -79,7 +109,9 @@ func taskDialog(title, text string, flags uint32, buttons []taskButton) (id int3
 	return id, r == 0
 }
 
-func askUpdate(cur, next string, notes []string, playing bool) bool {
+func askUpdate(cur, next string, notes []string, playing, corner bool) bool {
+	atCorner = corner
+	defer func() { atCorner = false }()
 	title := "Update tersedia: NinoNime PC " + next
 	text := "Versi yang terpasang: " + cur
 	if len(notes) > 0 {

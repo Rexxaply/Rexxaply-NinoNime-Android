@@ -16,7 +16,7 @@ func runUI(ui) {
 }
 func quitUI() { stopUI <- os.Interrupt }
 
-func askUpdate(_, next string, _ []string, _ bool) bool {
+func askUpdate(_, next string, _ []string, _, _ bool) bool {
 	notify("Update " + next + " tersedia (jalankan dengan -perbarui)")
 	return false
 }

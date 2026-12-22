@@ -33,6 +33,9 @@ var (
 	pLoadIcon        = user32.NewProc("LoadIconW")
 	pRegisterMsg     = user32.NewProc("RegisterWindowMessageW")
 	pPostMessage     = user32.NewProc("PostMessageW")
+	pSetWindowPos    = user32.NewProc("SetWindowPos")
+	pGetWindowRect   = user32.NewProc("GetWindowRect")
+	pSystemParams    = user32.NewProc("SystemParametersInfoW")
 	pNotifyIcon      = shell32.NewProc("Shell_NotifyIconW")
 	pGetModule       = kernel.NewProc("GetModuleHandleW")
 )
@@ -121,7 +124,7 @@ func runUI(u ui) {
 		item(1, "Pasangkan HP…", 0)
 		item(2, "Hentikan pemutaran", 0)
 		item(3, "Lupakan semua HP", 0)
-		item(5, "Cek update", 0)
+		item(5, u.updateText(), 0)
 		item(0, "", 0x800)
 		item(4, "Keluar", 0)
 		var pt point

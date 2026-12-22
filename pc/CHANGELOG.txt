@@ -1,2 +1,1 @@
-Baru: Daftar episode per season dan tombol episode berikutnya di pemutar
-Baru: Tombol sematan, jendela video selalu di atas aplikasi lain
+Baru: Pop-up update muncul sendiri di pojok layar saat ada versi baru

@@ -47,7 +47,7 @@ jobs:
           $env:NINO_MPV = (Resolve-Path dist\app\mpv\mpv.exe).Path; $env:NINO_NET = "1"
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE) { exit 1 }
-          go test -v -count=1 ./cast ./update
+          go test -v -count=1 ./...
           exit $LASTEXITCODE
 
       - name: Bangun
