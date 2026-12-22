@@ -37,7 +37,7 @@ import com.ninonime.desktop.ui.common.Ic
 @Composable
 fun QrTile(state: ScanState, side: Float) {
     val code = (state as? ScanState.Ready)?.code ?: (state as? ScanState.Seen)?.code
-    val dim by animateFloatAsState(if (state is ScanState.Ready) 1f else .12f, tween(260))
+    val dim by animateFloatAsState(if (state is ScanState.Ready) 1f else .06f, tween(260))
     Box(Modifier.size(side.dp).clip(RoundedCornerShape(24.dp)).background(Color.White), contentAlignment = Alignment.Center) {
         Crossfade(code, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, tween(300)) { c ->
             if (c != null) Box(Modifier.fillMaxSize().padding((side * .085f).dp), contentAlignment = Alignment.Center) {

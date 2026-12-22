@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -37,8 +36,8 @@ private val CardShape = RoundedCornerShape(28.dp)
 fun AuthCard(width: Float, content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     Box(Modifier.heightIn(min = LocalMetrics.current.height.dp).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.width(width.dp).shadow(40.dp, CardShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(Brush.verticalGradient(listOf(Color(0xF2182131), Color(0xF50E1520))), CardShape)
+            Modifier.width(width.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xF5182131), Color(0xF80E1520))), CardShape)
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .18f), Color.White.copy(alpha = .05f))), CardShape),
         ) { content() }
     }

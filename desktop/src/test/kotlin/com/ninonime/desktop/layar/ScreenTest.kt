@@ -68,7 +68,7 @@ class ScreenTest {
     @Test fun masuk() {
         masuk("masuk-1360", 1360, 840).use { it.shoot(); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
         masuk("masuk-1024", 1024, 700, ScanState.Seen("ABCD2345")).use { it.shoot() }
-        masuk("masuk-420", 420, 760).use { it.shoot(); it.click(300f, 165f).shoot("hp"); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
+        masuk("masuk-420", 420, 760).use { it.shoot(); it.click(295f, 259f).shoot("hp"); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
         masuk("masuk-2560", 2560, 1440, ScanState.Stopped("Kode sudah lewat waktu", "Buat kode baru kalau HP-mu sudah siap.")).use { it.shoot() }
         screen("keypass-1000", 1000, 700, tab = null) { AuthScene(List(30) { "https://contoh/$it.png" }) { KeypassScreen() } }.use { it.shoot() }
     }
