@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
-import com.ninonime.app.data.MatureGuard
 import com.ninonime.app.data.MatureLib
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.episodeSummary
@@ -89,7 +88,7 @@ private val JAV = Section("jav", "JAV", "Film dewasa Jepang")
 /** Genre pilihan (nama; sumber mengubahnya menjadi slug) dan warna kartunya. */
 private val GENRES = listOf(
     "Action" to Color(0xFFE5484D), "Romance" to Color(0xFFE0468A), "Harem" to Color(0xFFA352E8), "Vanilla" to Color(0xFFE0A21B),
-    "Milf" to Color(0xFFB3243F), "Big Oppai" to Color(0xFF3B82F6), "Yuri" to Color(0xFF12A594),
+    "Milf" to Color(0xFFB3243F), "Big Oppai" to Color(0xFF3B82F6), "Yuri" to Color(0xFF12A594), "Schoolgirl" to Color(0xFFF97316),
 )
 
 private suspend fun loadCatalogue(key: String, page: Int): AnimePage = when {
@@ -184,8 +183,8 @@ private fun show(s: Section) { MatureSession.list = MatureList(s.key, s.title, s
 @Composable
 private fun cols() = gridCols().let { if (it >= 5) it + 1 else it }
 
-/** Judul favorit / riwayat yang tersimpan; yang sekarang dilarang [MatureGuard] tidak ikut tampil. */
-private fun lookup(id: Int): Anime? = (MatureMode.byId(id) ?: MetadataCache.get(id))?.takeUnless { MatureGuard.blocked(MatureGuard.AnimeText(it.title, it.alt, it.genres, it.synopsis)) }
+/** Judul favorit / riwayat yang tersimpan. */
+private fun lookup(id: Int): Anime? = MatureMode.byId(id) ?: MetadataCache.get(id)
 
 // ------------------------------------------------------------------------------------------------ Beranda
 
