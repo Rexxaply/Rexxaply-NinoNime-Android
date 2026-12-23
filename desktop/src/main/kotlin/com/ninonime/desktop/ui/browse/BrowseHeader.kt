@@ -45,13 +45,14 @@ import kotlin.math.abs
 
 /** Kepala halaman berwarna khas jenisnya, dengan kipas sampul yang mekar saat datanya datang dan ikut bergerak dengan kursor. */
 @Composable
-fun BrowseHeader(look: Look, items: List<Anime>) {
+fun BrowseHeader(look: Look, items: List<Anime>, ornament: String = "series") {
     val m = LocalMetrics.current
     val h = if (m.compact) 210f else (m.content * .2f).coerceIn(220f, 380f)
     val pointer = rememberPointerParallax()
-    Box(Modifier.fillMaxWidth().height(h.dp).clipToBounds().trackPointer(pointer).background(Brush.linearGradient(listOf(look.accent.copy(alpha = .42f), look.accent.copy(alpha = .10f), Color.Transparent)))) {
+    Box(Modifier.fillMaxWidth().height(h.dp).clipToBounds().trackPointer(pointer).background(Brush.linearGradient(listOf(look.accent.copy(alpha = .30f), look.accent.copy(alpha = .10f), Color.Transparent)))) {
+        HeaderOrnament(ornament, look.accent, pointer, Modifier.fillMaxSize())
         if (!m.compact) Fan(items, h, pointer)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.62f to Color.Transparent, 1f to Nn.Bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Nn.Bg)))
         if (LocalNavigator.current.stack.size > 1) BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = m.pad.dp).padding(bottom = 18.dp).fillMaxWidth(if (m.compact) 1f else .52f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val size = (m.h2 * 1.75f).coerceAtMost(58f)
@@ -76,7 +77,7 @@ private fun BoxScope.Fan(items: List<Anime>, h: Float, pointer: PointerParallax)
                     val p = pointer.now; val near = 1f - i * .12f
                     translationX = (spread * coverW * .5f).dp.toPx() + 14.dp.toPx() * p.x * near
                     translationY = (abs(spread) * coverH * .045f).dp.toPx() + 8.dp.toPx() * p.y * near
-                    rotationZ = spread * 7f; shadowElevation = 18.dp.toPx(); shape = RoundedCornerShape(16.dp)
+                    rotationZ = spread * 7f; shadowElevation = 8.dp.toPx(); shape = RoundedCornerShape(16.dp)
                 }.clip(RoundedCornerShape(16.dp))) { Cover(a.cover, null, coverW, Modifier.fillMaxSize()) }
             }
         }

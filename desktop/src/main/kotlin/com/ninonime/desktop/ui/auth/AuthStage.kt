@@ -22,15 +22,15 @@ import com.ninonime.desktop.ui.common.trackPointer
 val LocalAuthLayout = staticCompositionLocalOf { AuthLayout(1100f, 760f) }
 
 /** Yang harus dilewati sebelum masuk. */
-enum class Gate { SIGN_IN, CHECKING, KEYPASS, NAME }
+enum class Gate { RECONNECT, SIGN_IN, CHECKING, KEYPASS, NAME }
 
 /** Panggung semua layar sebelum masuk: dinding sampul terus bergerak di belakang sementara kartunya berganti. */
 @Composable
-fun AuthStage(gate: Gate) {
+fun AuthStage(gate: Gate, onLogin: () -> Unit = {}) {
     LaunchedEffect(Unit) { AuthCovers.load() }
     AuthScene(AuthCovers.urls) {
         AnimatedContent(gate, transitionSpec = { (fadeIn(tween(320, 80)) + slideInVertically(tween(420)) { it / 24 }) togetherWith fadeOut(tween(140)) }) {
-            when (it) { Gate.SIGN_IN -> AuthScreen(); Gate.CHECKING -> CheckingScreen(); Gate.KEYPASS -> KeypassScreen(); Gate.NAME -> RealNameScreen() }
+            when (it) { Gate.RECONNECT -> ReconnectScreen(onLogin); Gate.SIGN_IN -> AuthScreen(); Gate.CHECKING -> CheckingScreen(); Gate.KEYPASS -> KeypassScreen(); Gate.NAME -> RealNameScreen() }
         }
     }
 }

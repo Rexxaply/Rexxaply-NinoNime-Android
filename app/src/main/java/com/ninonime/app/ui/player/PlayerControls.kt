@@ -474,7 +474,7 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
             CtlBtn(PIcons.get("server"), "Server", onClick = onServer)
             CtlBtn(PIcons.get("res"), "Resolusi", onClick = onRes)
         }
-        if (full && !PlayerHost.isLocal && !PlayerHost.isEmbed) CtlBtn(PIcons.get("cast"), "Cast ke PC") { CastHost.start() }
+        if (full && !PlayerHost.isLocal && !PlayerHost.isEmbed) CtlBtn(PIcons.get("cast"), "Putar di PC") { CastHost.start() }
         if (full && PlayerHost.canClip) CtlBtn(PIcons.get("clip"), "Clip") { PlayerHost.openClip() }
         // portrait: sisa waktu tidak muat bersama CC & Audio di layar 360dp; ikon emas sudah menandai timer aktif
         if (full) SleepBadge(onSettings)

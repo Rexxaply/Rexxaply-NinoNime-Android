@@ -22,6 +22,7 @@ import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.player.StreamSource
 import com.ninonime.desktop.theme.NinoTheme
 import com.ninonime.desktop.ui.player.PlayerScreen
+import java.awt.Toolkit
 import org.junit.Assume.assumeTrue
 import java.awt.Rectangle
 import java.awt.Robot
@@ -57,7 +58,7 @@ class WindowTest {
             ui {
                 w = ComposeWindow().apply {
                     setBounds(20, 10, 980, 640); title = "Uji pemutar"
-                    setContent(onPreviewKeyEvent = nav::handleKey) { NinoTheme { BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalMetrics provides Metrics.of(maxWidth.value, maxHeight.value)) { PlayerScreen() } } } }
+                    setContent(onPreviewKeyEvent = nav::handleKey) { NinoTheme { BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalMetrics provides Metrics.of(maxWidth.value, maxHeight.value)) { if (!Player.floating) PlayerScreen() } } } }
                     isVisible = true; toFront()
                 }
                 Player.watch(Sample.anime(0, 900_000).copy(type = "TV", eps = 12), 3)
@@ -70,12 +71,18 @@ class WindowTest {
                 assertTrue(moving(at.x + 200, at.y + 220), "gambarnya tidak bergerak atau tidak terlihat")
                 val videoW = (w.contentPane.width - (w.contentPane.width * .25f).coerceIn(300f, 460f)).toInt()
                 val before = Player.panel
-                // tombol panel di pojok kanan atas video (lihat corner() di pemutar.lua: 40,38 satuan desain, skala minimal .72)
-                click(at.x + videoW - 29, at.y + 27); waitFor("panel ditutup lewat tombol di video", 5) { Player.panel != before }
+                // tombol panel di pojok kanan atas video (lihat header() di resources/mpv/pemutar/kontrol.lua: 46,48 satuan desain, skala minimal .74)
+                click(at.x + videoW - 34, at.y + 35); waitFor("panel ditutup lewat tombol di video", 5) { Player.panel != before }
                 Thread.sleep(900); shoot("putar-2", w)
                 robot.mouseMove(at.x + 300, at.y + 300); press(KeyEvent.VK_F); waitFor("tombol F sesudah mengeklik video", 5) { WindowControl.full }
                 press(KeyEvent.VK_F); waitFor("F lagi", 5) { !WindowControl.full }
                 val pos = Player.posMs; press(KeyEvent.VK_L); waitFor("maju lewat papan ketik", 5) { Player.posMs > pos + 8_000 }
+                // jendela melayang: mpv pindah ke jendelanya sendiri lalu kembali, dari posisi yang sama
+                val away = Player.posMs; press(KeyEvent.VK_W); waitFor("jendela melayang tampil", 30) { Player.floating && Player.phase is Phase.Playing && Player.posMs > away - 3_000 }
+                val screen = Toolkit.getDefaultToolkit().screenSize; Thread.sleep(1_200); shoot("melayang", Rectangle(screen))
+                assertTrue(moving(screen.width - 160, screen.height - 190), "video melayangnya tidak terlihat di sudut kanan bawah")
+                ui { Player.toggleFloat() }; waitFor("kembali ke dalam aplikasi", 30) { !Player.floating && Player.phase is Phase.Playing }
+                ui { w.toFront(); w.requestFocus() }; robot.mouseMove(at.x + 300, at.y + 300); Thread.sleep(600); shoot("putar-3", w)
                 press(KeyEvent.VK_ESCAPE); waitFor("Esc menutup pemutar", 5) { !Player.open }
                 Thread.sleep(1_500); press(KeyEvent.VK_F1); waitFor("papan ketik kembali ke aplikasi", 5) { nav.help }
                 waitFor("mpv tertutup", 10) { ProcessHandle.allProcesses().noneMatch { p -> p.info().command().orElse("").let { it == System.getenv("NINO_MPV") } } }
@@ -93,8 +100,9 @@ class WindowTest {
     /** Gradasi di video uji berputar pelan: titik yang sama harus berubah warna, dan tidak hitam. */
     private fun moving(x: Int, y: Int): Boolean { val a = robot.getPixelColor(x, y); for (i in 1..40) { Thread.sleep(500); val b = robot.getPixelColor(x, y); if (b.red + b.green + b.blue > 60 && a != b) return true }; return false }
 
-    private fun shoot(name: String, w: ComposeWindow) {
-        val img = robot.createScreenCapture(Rectangle(w.locationOnScreen, w.size))
+    private fun shoot(name: String, w: ComposeWindow) = shoot(name, Rectangle(w.locationOnScreen, w.size))
+    private fun shoot(name: String, area: Rectangle) {
+        val img = robot.createScreenCapture(area)
         val rgb = BufferedImage(img.width, img.height, BufferedImage.TYPE_INT_RGB).apply { graphics.drawImage(img, 0, 0, null) }
         val out = ByteArrayOutputStream(); ImageIO.write(rgb, "jpg", out)
         Base64.getEncoder().encodeToString(out.toByteArray()).chunked(4000).forEach { println("LAYAR|$name|$it") }

@@ -1,21 +1,28 @@
 package com.ninonime.desktop.ui.account
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,20 +30,45 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Supa
+import com.ninonime.desktop.account.Looks
+import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.hovered
+import com.ninonime.desktop.ui.common.press
 
+/** Kartu di puncak halaman Akun: avatar berbingkai, nama, label rank, dan sisa EXP. */
 @Composable
-fun ProfileCard() = Row(Modifier.fillMaxWidth().background(Nn.S1, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+fun ProfileCard(onOpen: () -> Unit) {
+    val m = LocalMetrics.current
+    val src = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(if (src.hovered()) Nn.S2 else Nn.S1)
     val p = Account.profile
-    val name = Account.displayName
-    Box(Modifier.size(64.dp).clip(CircleShape).background(Nn.S2), contentAlignment = Alignment.Center) {
-        val url = p?.avatar?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty()
-        if (url.isEmpty()) Text(name.take(1).uppercase(), fontSize = 24.sp, fontWeight = FontWeight.Bold) else Cover(url, null, 64f, Modifier.fillMaxSize())
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Account.username?.takeIf { it.isNotBlank() }?.let { Text("@$it", fontSize = 13.5.sp, color = Nn.Mu) }
-        if (p != null) { val lv = Level.of(p.exp, p.role.orEmpty()); Text("Level ${lv.lv}, ${lv.rank}", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = lv.color) }
+    val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
+    val left = Level.progress(p?.exp ?: 0, p?.role.orEmpty())
+    val shape = RoundedCornerShape(24.dp)
+    Box(Modifier.fillMaxWidth().press(src, shape, onClick = onOpen).background(bg)) {
+        Looks.equipped.nameplate?.let { Plate(it, Modifier.matchParentSize()) }
+        Row(Modifier.padding(if (m.compact) 14.dp else 22.dp), Arrangement.spacedBy(if (m.compact) 12.dp else 22.dp), Alignment.CenterVertically) {
+            Avatar(if (m.compact) 64f else 92f)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(Account.displayName, Modifier.weight(1f, fill = false), fontSize = (m.h2 * 1.05f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    when (p?.role) { "developer" -> RoleTag("DEV", Nn.Gold); "moderator" -> RoleTag("MOD", Color(0xFF6FC3F2)) }
+                }
+                Text(listOfNotNull(Account.username?.takeIf { it.isNotBlank() }?.let { "@$it" }, Supa.session?.email?.takeIf { !m.compact }).joinToString("   "), fontSize = 13.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p != null) RankLabel(lv, if (m.compact) 38f else 46f)
+                Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))) {
+                    Box(Modifier.fillMaxWidth(left?.let { (it.first.toFloat() / it.second).coerceIn(.02f, 1f) } ?: 1f).fillMaxHeight().background(lv.color))
+                }
+                Text(left?.let { "${number(it.second - it.first)} EXP lagi ke level ${lv.lv + 1}" } ?: "Level tertinggi", fontSize = 12.5.sp, color = Nn.Mu)
+            }
+            if (!m.compact) Ic("chev", size = 18.dp, tint = Nn.Mu)
+        }
     }
 }
+
+@Composable
+private fun RoleTag(text: String, color: Color) = Text(text, Modifier.border(1.dp, color.copy(alpha = .6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), fontSize = 10.5.sp, letterSpacing = .6.sp, fontWeight = FontWeight.Bold, color = color)
+
+internal fun number(n: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(n)

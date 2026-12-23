@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -40,7 +41,14 @@ class CastError(message: String, val unpaired: Boolean = false) : Exception(mess
 
 /** PC yang sudah dipasangkan, disimpan di HP ini (tidak ikut akun). */
 object CastStore {
-    fun all(): List<CastPc> = CastPc.parseList(Supa.prefs().getString("cast_pcs", null))
+    /** Yang dikenal lewat akun lain tidak ikut. */
+    fun all(): List<CastPc> = CastPc.parseList(Supa.prefs().getString("cast_pcs", null)).filter { it.account.isEmpty() || it.account == Supa.session?.userId }
+    /** Komputer milik akun ini yang belum dikenal; [found] = yang sedang menyala di WiFi. null = server belum punya fungsinya atau tidak terjangkau. */
+    suspend fun fromAccount(found: List<CastFound>): CastPc? {
+        val uid = Supa.session?.userId ?: return null
+        val l = try { Supa.rpc("nn_pc_list") as? JsonArray } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } ?: return null
+        return CastPc.fromAccount(l, uid).firstNotNullOfOrNull { p -> found.firstOrNull { it.id == p.id }?.let { p.copy(host = it.host, port = it.port, name = it.name) } }?.also(::save)
+    }
     fun last(): CastPc? { val l = all(); val id = Supa.prefs().getString("cast_last", null); return l.firstOrNull { it.id == id } ?: l.firstOrNull() }
     fun save(pc: CastPc) = Supa.prefs().edit().putString("cast_pcs", CastPc.toJson(all().filter { it.id != pc.id } + pc)).putString("cast_last", pc.id).apply()
     fun session(): CastSession? = CastSession.parse(Supa.prefs().getString("cast_session", null))
@@ -158,7 +166,7 @@ class CastLink(private val ctx: Context) {
     suspend fun reach(pc: CastPc): CastPc? {
         try { status(pc); return pc } catch (e: IOException) { /* alamat lama mati: cari lagi */ }
         val f = discover().firstOrNull { it.id == pc.id } ?: return null
-        val now = pc.copy(host = f.host, port = f.port, name = f.name)
+        val now = pc.copy(host = f.host, port = f.port, name = f.name, desktop = f.desktop)
         status(now)      // PC menjawab pencarian tapi sambungannya gagal: galatnya disampaikan, bukan "tidak ditemukan"
         return now
     }
@@ -174,7 +182,7 @@ class CastLink(private val ctx: Context) {
         if (!fp.startsWith(f.id)) throw CastError("PC ini tidak bisa dipastikan, coba cari ulang")
         val nonce = CastProof.hex(ByteArray(16).also { SecureRandom().nextBytes(it) })
         val key = CastProof.key(code, fp, nonce)
-        val tmp = CastPc(f.id, f.name, f.host, f.port, fp, "")
+        val tmp = CastPc(f.id, f.name, f.host, f.port, fp, "", f.desktop)
         val o = call(tmp, "POST", "/v1/pair", buildJsonObject { put("name", phone); put("nonce", nonce); put("proof", CastProof.proof(key, "hp")) })
         val token = (o["token"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val proof = (o["proof"] as? JsonPrimitive)?.contentOrNull.orEmpty()

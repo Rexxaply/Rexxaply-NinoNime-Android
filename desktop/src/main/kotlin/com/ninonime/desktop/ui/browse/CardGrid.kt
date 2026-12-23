@@ -18,13 +18,13 @@ import com.ninonime.desktop.ui.common.PosterCard
 import com.ninonime.desktop.ui.home.ScreenCard
 import com.ninonime.desktop.ui.home.StackCard
 import com.ninonime.desktop.ui.home.TicketCard
-import com.ninonime.desktop.ui.home.UpdateTile
+import com.ninonime.desktop.ui.home.UpdateCard
 
 /** Kartu halaman "Lihat semua" sama bentuknya dengan rak Beranda asalnya, jadi halamannya langsung dikenali. */
 enum class CardGrid {
     POSTER, TILE, STACK, TICKET, SCREEN;
 
-    fun fit(m: Metrics): Fit = when (this) { TILE -> m.tiles; TICKET -> m.tickets; SCREEN -> m.screens; else -> m.posters }
+    fun fit(m: Metrics): Fit = when (this) { TILE -> m.updates; TICKET -> m.tickets; SCREEN -> m.screens; else -> m.posters }
 
     @Composable
     fun Row(items: List<Anime>, fit: Fit, accent: Color, onOpen: (Anime) -> Unit) {
@@ -34,7 +34,7 @@ enum class CardGrid {
                 Box(Modifier.weight(1f)) {
                     when (this@CardGrid) {
                         POSTER -> PosterCard(a, fit.width) { onOpen(a) }
-                        TILE -> UpdateTile(a, accent) { onOpen(a) }
+                        TILE -> UpdateCard(a, accent) { onOpen(a) }
                         STACK -> StackCard(a, fit.width, accent) { onOpen(a) }
                         TICKET -> TicketCard(a, fit.width, accent) { onOpen(a) }
                         SCREEN -> ScreenCard(a, fit.width, accent) { onOpen(a) }

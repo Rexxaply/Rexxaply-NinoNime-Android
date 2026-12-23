@@ -61,6 +61,9 @@ object CastHost {
     private const val FAIL_GIVE_UP = 10
     /** Jeda mencari PC selagi aplikasi tampil; PC dianggap mati setelah dua kali tidak menjawab. */
     private const val WATCH_MS = 15_000L
+    /** NinoNime Desktop yang sudah dikenal ditanyai langsung, supaya perpindahan dari PC terasa seketika. */
+    private const val NEAR_MS = 3_000L
+    private const val ACCOUNT_MS = 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val order = Mutex()
@@ -77,6 +80,13 @@ object CastHost {
     private var gen = 0
     private var quietUntil = 0L
     private var listed: List<Any?>? = null
+    /** PC mengenal judulnya sendiri (NinoNime Desktop): episode berikutnya dan server diurus di sana, HP hanya mengikuti. */
+    internal val native: Boolean get() = remote?.watch != null
+    /** Video ini dikirim dari HP ini. Yang mulai diputar di PC tidak ikut berhenti saat remotenya ditutup di HP. */
+    internal var mine = false; private set
+    /** Pemutaran di PC yang remotenya sudah ditutup pemakai: jangan dimunculkan lagi. */
+    private var ignored = 0L
+    private var askedAccount = 0L
 
     fun init(ctx: Context) {
         if (link != null) return
@@ -86,6 +96,9 @@ object CastHost {
     fun chooseAuto(on: Boolean) { auto = on; Supa.prefs().edit().putBoolean("cast_auto", on).apply() }
 
     /** Aplikasi tampil / disembunyikan: selagi tampil, PC yang sudah dipasangkan dicari sendiri dan pemakai diberi tahu sekali saat ketemu. */
+    /**
+     * Selain itu, tontonan yang sedang berjalan di NinoNime Desktop muncul di sini sebagai remote, dan diambil alih begitu "Lanjutkan di HP" ditekan di sana.
+     */
     fun visible(on: Boolean) {
         onScreen = on
         if (!on) { watch?.cancel(); watch = null; return }
@@ -95,9 +108,18 @@ object CastHost {
             while (isActive) {
                 val l = link
                 val known = CastStore.all()
-                if (l != null && pc == null && busy == null && known.isNotEmpty()) {
+                val near = ready
+                if (l != null && near?.desktop == true && pc == null && busy == null && restoring?.isActive != true) {
+                    val s = try { l.status(near) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is CastError && e.unpaired) { CastStore.remove(near.id); askedAccount = 0 }; null }
+                    if (s != null) { miss = 0; follow(near, s); delay(NEAR_MS); continue }
+                }
+                val account = Supa.session != null && SystemClock.elapsedRealtime() - askedAccount > ACCOUNT_MS
+                if (l != null && pc == null && busy == null && (known.isNotEmpty() || account)) {
+                    val seen = l.discover()
+                    // NinoNime Desktop dengan akun yang sama: tersambung sendiri, tanpa kode
+                    if (account && seen.any { f -> f.desktop && known.none { it.id == f.id } }) { askedAccount = SystemClock.elapsedRealtime(); CastStore.fromAccount(seen)?.let { p -> ready = p; told = p.id; app?.let { CastService.announce(it, p) }; continue } }
                     val last = CastStore.last()?.id
-                    val now = l.discover().mapNotNull { f -> known.firstOrNull { it.id == f.id }?.copy(host = f.host, port = f.port, name = f.name) }
+                    val now = seen.mapNotNull { f -> known.firstOrNull { it.id == f.id }?.copy(host = f.host, port = f.port, name = f.name, desktop = f.desktop) }
                         .let { p -> p.firstOrNull { it.id == last } ?: p.firstOrNull() }
                     if (now != null) {
                         miss = 0
@@ -106,10 +128,26 @@ object CastHost {
                         if (told != now.id && pc == null && busy == null && restoring?.isActive != true) { told = now.id; app?.let { CastService.announce(it, now) } }
                     } else if (++miss >= 2) { ready = null; told = null; autoOff = false }
                 }
-                delay(WATCH_MS)
+                delay(if (ready?.desktop == true) 1_000 else WATCH_MS)
             }
         }
     }
+
+    /** PC sedang memutar sesuatu yang tidak dikirim dari sini: jadikan pemutar kecil di HP sebagai remotenya, atau ambil alih bila diminta dari PC. */
+    private fun follow(p: CastPc, s: CastState) {
+        val w = s.watch ?: return
+        if (!s.live || s.castId == ignored && !s.handoff) return
+        val c = w.session(p.id, s.castId, uid(), System.currentTimeMillis())
+        if (s.handoff && PlayerHost.mode != PlayerHost.Mode.HIDDEN) PlayerHost.close()
+        if (!PlayerHost.castCanResume(c)) return
+        pc = p; mine = false
+        if (!PlayerHost.castResume(c, s)) { pc = null; return }
+        attach(s)
+        if (s.handoff) take() else app?.let { CastService.start(it, quiet = true) }
+    }
+
+    /** "Lanjutkan di HP" ditekan di PC: videonya pindah ke sini dari menit yang sama. */
+    private fun take() { PlayerHost.castEnd(play = true); PlayerHost.expand(); NnToast.show("Melanjutkan dari PC") }
 
     /** Dipanggil pemutar tepat sebelum memuat video: true = PC siap dan mode otomatis menyala, jadi video ini langsung dikirim ke sana. */
     internal fun autoTake(): Boolean {
@@ -129,8 +167,9 @@ object CastHost {
     /** Tombol Cast: PC terakhir yang menyala langsung dipakai; selain itu lembar pilih PC dibuka. */
     fun start() {
         if (busy != null || pc != null) return
-        if (PlayerHost.castAlt() < 0) PlayerHost.castBlock()?.let { NnToast.show(it); return }
-        val last = ready ?: CastStore.last() ?: run { sheet = true; return }
+        val last = ready ?: CastStore.last()
+        PlayerHost.castWhy(last?.desktop == true)?.let { NnToast.show(it); return }
+        if (last == null) { sheet = true; return }
         connect(last)
     }
 
@@ -158,7 +197,7 @@ object CastHost {
         val s = old?.let { try { link?.status(p) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
         sheet = false; autoOff = false
         pc = p; ready = p
-        if (old != null && s != null && s.live && old.same(s) && PlayerHost.castAdopt(old, s)) { attach(s); started(); return }
+        if (old != null && s != null && s.live && old.same(s) && PlayerHost.castAdopt(old, s)) { mine = true; attach(s); started(); return }
         if (PlayerHost.castStart()) started() else pc = null
     }
 
@@ -195,6 +234,7 @@ object CastHost {
                     pc = p
                     if (!PlayerHost.castResume(old, s)) { pc = null; CastStore.saveSession(null); return@launch }
                     ready = p
+                    mine = true
                     attach(s); started()
                     return@launch
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -212,7 +252,7 @@ object CastHost {
         return try {
             val p = l.pair(f, code, "${Build.MANUFACTURER} ${Build.MODEL}")
             CastStore.save(p)
-            val why = if (PlayerHost.castAlt() >= 0) null else PlayerHost.castBlock()
+            val why = PlayerHost.castWhy(p.desktop)
             if (why == null) use(p) else { sheet = false; NnToast.show(why) }
             null
         } catch (e: CancellationException) { throw e } catch (e: CastError) { e.message.orEmpty().replaceFirstChar { it.uppercase() } + "." } catch (e: Exception) { CastErrors.text(e, "${f.host}:${f.port}") }
@@ -228,7 +268,7 @@ object CastHost {
 
     internal fun play(payload: JsonObject, session: CastSession) {
         val p = pc ?: return; val l = link ?: return
-        hold()
+        hold(); mine = true
         val g = gen
         scope.launch {
             try {
@@ -265,14 +305,24 @@ object CastHost {
                 }
                 fails = 0
                 if (castId != id || pc !== p) continue
+                // episode berganti di PC, atau judul lain dibuka di sana: remotenya ikut
+                val w = s.watch
+                if (s.castId != id && w != null && (s.live || s.state == "ended")) {
+                    val c = w.session(p.id, s.castId, uid(), System.currentTimeMillis())
+                    if (!PlayerHost.castFollow(c, s)) { PlayerHost.castEnd(play = false, stopPc = false); return@launch }
+                    if (w.animeId != CastStore.session()?.animeId) mine = false
+                    castId = s.castId; volume = s.volume; remote = s; CastStore.saveSession(c)
+                    continue
+                }
                 if (s.castId != id) { NnToast.show("PC sedang dipakai perangkat lain."); PlayerHost.castEnd(play = false, stopPc = false); return@launch }
                 // sesaat setelah perintah, posisi & volume lama dari PC tidak boleh menarik balik tampilan
                 val quiet = SystemClock.elapsedRealtime() < quietUntil
                 if (!quiet) { volume = s.volume; remote = s }
+                if (s.handoff) { take(); return@launch }
                 PlayerHost.castState(s, quiet)
                 if (castId != id || !PlayerHost.casting) continue
                 if (s.ask != 0) { PlayerHost.castOpen(s.ask); continue }      // setelah ini castId = -1 sampai episode barunya terkirim
-                sendEpisodes(p, l, id)
+                if (!native) sendEpisodes(p, l, id)
             }
         }
     }
@@ -297,6 +347,8 @@ object CastHost {
         }
     }
 
+    /** Episode lain di judul yang sama: NinoNime Desktop yang membukanya. */
+    internal fun openEpisode(code: Int) { quietUntil = SystemClock.elapsedRealtime() + 1_300; send("episode", code.toDouble()) }
     fun chooseVolume(v: Int) { volume = v.coerceIn(0, 100); send("volume", volume.toDouble()) }
     fun chooseSub(id: Long) { remote = remote?.let { r -> r.copy(subs = r.subs.map { it.copy(selected = it.id == id) }) }; send("sub", id.toDouble()) }
     fun chooseAudio(id: Long) { remote = remote?.let { r -> r.copy(audios = r.audios.map { it.copy(selected = it.id == id) }) }; send("audio", id.toDouble()) }
@@ -310,6 +362,7 @@ object CastHost {
     /** Lepas PC; [stopPc] = pemutaran di PC ikut dihentikan, [keep] = sesinya disimpan untuk disambung lagi. */
     internal fun release(stopPc: Boolean, keep: Boolean = false) {
         val p = pc; val l = link
+        ignored = castId.takeIf { it > 0 } ?: ignored
         if (!keep) CastStore.saveSession(null)
         hold(); poll?.cancel(); poll = null; pc = null; remote = null
         if (stopPc && p != null && l != null) scope.launch { runCatching { order.withLock { l.control(p, "stop") } } }

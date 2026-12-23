@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     override fun onStart() {
         super.onStart(); com.ninonime.app.data.Updater.onForeground(); com.ninonime.app.data.WatchSync.onForeground()
+        com.ninonime.app.data.SettingsSync.onForeground(); com.ninonime.app.data.komik.KomikLibrary.expire()
         com.ninonime.app.data.NinokuuPopup.check(this)
     }
     /** Android 13+: izin notifikasi diminta sekali bila push aktif & sudah masuk akun. Dipanggil setelah splash selesai (bukan saat splash). */
@@ -213,7 +214,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) com.ninonime.app.ui.player.PlayerHost.onBackground()
     }
     // onStop saat PiP aktif = jendela PiP ditutup (X) atau layar mati; masuk PiP / kembali dari PiP tidak pernah menghentikan aktivitas
-    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow() }
+    override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
@@ -290,6 +291,12 @@ fun App() {
     val presenceOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(presenceOwner, session.userId) {
         presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.ChatPresence.session() }
+    }
+    // pengaturan sama di semua perangkat akun ini: diambil saat masuk, perubahan dikirim selagi aplikasi terlihat
+    LaunchedEffect(presenceOwner, session.userId) {
+        com.ninonime.app.data.SettingsSync.onApplied = { com.ninonime.app.ui.player.PlayerHost.reloadPrefs(); com.ninonime.app.ui.komik.KomikSettings.reload(); com.ninonime.app.data.komik.KomikLibrary.readPrefs(true) }
+        com.ninonime.app.data.SettingsSync.sync()
+        presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.SettingsSync.watch() }
     }
     val nav = rememberNavController()
     val readScope = rememberCoroutineScope()

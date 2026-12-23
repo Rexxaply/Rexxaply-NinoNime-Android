@@ -27,13 +27,14 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.EpCode
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
-import com.ninonime.desktop.ui.common.Pill
+import com.ninonime.desktop.ui.common.SlideTabs
 
-/** Judul yang ditonton, lalu daftar episode atau server. Film langsung menampilkan servernya. */
+/** Judul yang ditonton, lalu tab episode, server, dan resolusi. Film tidak punya tab episode. */
 @Composable
 fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
     var picked by rememberSaveable { mutableIntStateOf(0) }
-    val tab = if (v.eps.single) 1 else picked
+    val tabs = if (v.eps.single) listOf("Server", "Resolusi") else listOf("Episode", "Server", "Resolusi")
+    val at = picked.coerceIn(0, tabs.lastIndex)
     Column(modifier.background(Nn.Bg).padding(top = 16.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(54.dp, 81.dp).clip(RoundedCornerShape(10.dp))) { Cover(v.anime.cover, null, 54f, Modifier.fillMaxSize()) }
@@ -42,10 +43,7 @@ fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
                 if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            if (!v.eps.single) Pill("Episode", tab == 0, Nn.Gold) { picked = 0 }
-            Pill(if (v.streams.size > 1) "Server (${v.streams.size})" else "Server", tab == 1, Nn.Gold) { picked = 1 }
-        }
-        Crossfade(tab, Modifier.fillMaxWidth().weight(1f)) { if (it == 0) EpisodeRows(v, on) else ServerRows(v, on) }
+        SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { picked = it }
+        Crossfade(tabs[at], Modifier.fillMaxWidth().weight(1f)) { when (it) { "Episode" -> EpisodeRows(v, on); "Server" -> ServerRows(v, on); else -> QualityRows(v, on) } }
     }
 }

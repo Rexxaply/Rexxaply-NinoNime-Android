@@ -81,7 +81,7 @@ private fun DetailText(d: DetailData, eps: EpisodeList, onPlay: (Int) -> Unit, o
 
 /** Sinopsis empat baris; "Selengkapnya" hanya muncul bila memang terpotong. */
 @Composable
-private fun Synopsis(text: String) {
+internal fun Synopsis(text: String) {
     val m = LocalMetrics.current
     var open by remember(text) { mutableStateOf(false) }
     var long by remember(text) { mutableStateOf(false) }

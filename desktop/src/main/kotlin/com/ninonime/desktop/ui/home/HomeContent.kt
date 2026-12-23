@@ -54,7 +54,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
             }
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
             item("terbaru") {
-                if (data.latest == null) RowSkeleton("Update Terbaru", m.tiles, 2.9f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
+                if (data.latest == null) RowSkeleton("Update Terbaru", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }
             item("quote") { QuoteLine() }
             item("hot") { if (data.hot == null) RowSkeleton(HOT_TITLE, m.ranks, 1.04f) else if (data.hot.isNotEmpty()) HotRow(data.hot, onOpen) { onAll("hot") } }

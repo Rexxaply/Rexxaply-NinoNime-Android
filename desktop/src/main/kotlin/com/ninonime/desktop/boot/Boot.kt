@@ -5,15 +5,21 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.HomeStore
 import com.ninonime.app.data.ScheduleCache
+import com.ninonime.app.data.SettingsSync
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.config.RemoteConfig
+import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
+import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.images.ImageDisk
+import com.ninonime.desktop.komik.Comics
+import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.Dirs
+import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.update.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +43,8 @@ object Boot {
         SamehadakuSource.init(context)
         RemoteConfig.init(context)
         Account.loadCached()
+        SettingsSync.onApplied = { Player.loadPrefs(); Reader.loadPrefs(); KomikLibrary.readPrefs(true); Comics.loadSource() }
+        scope.launch { SettingsSync.watch() }
         scope.launch { runCatching { RemoteConfig.refresh() } }
         scope.launch { ImageDisk.trim() }
         WatchHistory.ensure()
@@ -45,11 +53,13 @@ object Boot {
 
     /** Dipanggil tiap sesi berganti: nilai tersimpan tampil dulu, lalu disegarkan dari server (sama dengan App() di HP). */
     suspend fun onSession() {
-        if (Supa.session == null) { Account.clear(); return }
+        if (Supa.session == null) { Account.clear(); Looks.start(); return }
         Account.loadCached()
         WatchHistory.ensure()
         WatchSync.onForeground(force = true)
         Account.afterSignIn()
+        Looks.start()
+        SettingsSync.sync(force = true)
     }
 
     fun stop() = context.flush()

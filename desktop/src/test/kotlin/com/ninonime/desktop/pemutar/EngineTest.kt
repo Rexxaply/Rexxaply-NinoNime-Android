@@ -5,6 +5,7 @@ import com.ninonime.desktop.player.mpv.MediaHeaders
 import com.ninonime.desktop.player.mpv.MediaSub
 import com.ninonime.desktop.player.mpv.MpvEngine
 import com.ninonime.desktop.player.mpv.MpvEvent
+import com.ninonime.desktop.player.mpv.MpvPlace
 import com.ninonime.desktop.player.mpv.subFormat
 import com.ninonime.desktop.player.mpv.webUrl
 import com.ninonime.desktop.player.net.DnsProxy
@@ -27,7 +28,7 @@ class EngineTest {
         fun next() = events.poll(30, TimeUnit.SECONDS)
         VideoServer().use { s -> DnsProxy(allowLocal = true) { InetAddress.getAllByName("127.0.0.1").toList() }.use { proxy ->
             val host = s.base.replace("127.0.0.1", "video.uji")      // hanya dikenal oleh proxy
-            MpvEngine(File(bin), 0, Files.createTempDirectory("nn").toFile(), proxy.address, 80, listOf("--vo=null", "--ao=null")) { if (it !is MpvEvent.Prop && (it as? MpvEvent.Message)?.args?.getOrNull(1) != "kursor") events += it }.use { e ->
+            MpvEngine(File(bin), MpvPlace.Inside(0), Files.createTempDirectory("nn").toFile(), proxy.address, 80, listOf("--vo=null", "--ao=null")) { if (it !is MpvEvent.Prop && (it as? MpvEvent.Message)?.args?.getOrNull(1) != "kursor") events += it }.use { e ->
                 e.load(Media("$host/contoh.mp4", mapOf("User-Agent" to "UA Uji", "Referer" to "https://situs/", "X-Uji" to "ya", "Host" to "salah"), "Judul · Episode 1", subs = listOf(MediaSub("$host/sub.srt", "Indonesia", "id", true)), startMs = 120_000), 1.25f, false)
                 assertEquals(MpvEvent.Opened, next()); assertEquals(MpvEvent.Picture, next())
                 val h = s.seen.first { it.first == "/contoh.mp4" }.second

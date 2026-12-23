@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Phase
 import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.player.ServerGroup
+import com.ninonime.desktop.player.ServerQuality
 
 /** Halaman menonton; menutupi seluruh aplikasi selama [Player] terbuka. */
 @Composable
@@ -14,18 +16,18 @@ fun PlayerScreen() {
     LaunchedEffect(eps) { Player.pushEpisodes() }
     PlayerContent(
         PlayerView(
-            model.anime, eps, model.thumbs, Player.episode, Player.phase, Player.streams, Player.hidden, Player.server, Player.variant, Player.failed,
-            if (Player.durMs > 0) Player.posMs.toFloat() / Player.durMs else 0f, Player.autoNext, Player.nextEpisode,
+            model.anime, eps, model.thumbs, Player.episode, Player.phase, Player.groups, Player.group, Player.quality, Player.hidden,
+            { if (Player.durMs > 0) Player.posMs.toFloat() / Player.durMs else 0f }, Player.autoNext, Player.nextEpisode,
         ),
-        Player.panel && !WindowControl.full, PlayerActions,
+        Player.panel && Player.guest == null && !WindowControl.full, PlayerActions,
     ) { modifier -> VideoSurface(modifier, Player.cursor, PlayerMouse, Player::attach) }
 }
 
 private val PlayerActions = object : PlayerEvents {
     override fun back() { Player.back() }
     override fun episode(n: Int) = Player.openEpisode(n)
-    override fun server(i: Int) = Player.openServer(i)
-    override fun variant(i: Int) = Player.openVariant(i)
+    override fun server(g: ServerGroup) = Player.openGroup(g)
+    override fun quality(q: ServerQuality) = Player.openQuality(q)
     override fun auto(on: Boolean) = Player.chooseAuto(on)
     override fun retry() = Player.retry()
     override fun replay() = Player.replay()

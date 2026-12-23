@@ -1,17 +1,37 @@
 package com.ninonime.desktop
 
 import android.content.Context
+import com.ninonime.app.data.AirState
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.EpRow
+import com.ninonime.app.data.EpSummary
+import com.ninonime.app.data.SavedItem
+import com.ninonime.app.data.komik.KomikHistItem
+import com.ninonime.app.data.komik.KomikLatest
+import com.ninonime.app.data.komik.KomikLibItem
+import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoVariant
+import com.ninonime.desktop.komik.ComicTab
+import com.ninonime.desktop.komik.Comics
+import com.ninonime.desktop.komik.ShelfLogic
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.player.ServerGroups
+import com.ninonime.desktop.player.ServerQuality
 import com.ninonime.desktop.ui.auth.AuthForm
 import com.ninonime.desktop.ui.browse.BrowseKey
 import com.ninonime.desktop.ui.detail.EpisodeList
+import com.ninonime.desktop.ui.favorites.Collection
+import com.ninonime.desktop.ui.favorites.SavedFilter
+import com.ninonime.desktop.ui.favorites.SavedRow
+import com.ninonime.desktop.ui.favorites.SavedSort
 import com.ninonime.desktop.ui.home.HomeModel
 import com.ninonime.desktop.ui.home.marathon
+import com.ninonime.desktop.ui.komik.chapterName
+import com.ninonime.desktop.ui.komik.scoreOf
 import com.ninonime.desktop.ui.schedule.countdown
 import java.nio.file.Files
 import kotlin.test.Test
@@ -50,6 +70,27 @@ class LogicTest {
         assertEquals(4, n.stack.size); n.back(); n.back(); assertEquals(Route.Browse("drama"), n.current); n.back(); assertEquals(Route.Home, n.current); assertFalse(n.canBack)
     }
 
+    @Test fun `ninokuu dan ninonime mengingat halamannya masing-masing`() {
+        val n = Navigator()
+        n.open(Tab.SCHEDULE); n.open(a(3)); n.swap(); assertTrue(n.inComics); assertEquals(Route.Comics, n.current)
+        n.comic("komiku", "x"); n.comic("komiku", "x"); assertEquals(3, n.stack.size)
+        n.swap(); assertFalse(n.inComics); assertEquals(3, (n.current as Route.Detail).anime.id)
+        n.swap(); assertEquals(Route.Comic("komiku", "x"), n.current)
+        repeat(30) { n.comic("komiku", "$it") }; assertTrue(n.inComics); assertTrue(n.stack.size <= 12)
+        n.search(); assertEquals(Route.Comics, n.current); assertEquals(ComicTab.FIND, Comics.tab); Comics.tab = ComicTab.HOME
+        n.back(); assertEquals(Route.Home, n.current)
+    }
+    @Test fun `chapter baru di koleksi komik`() {
+        assertEquals(3, ShelfLogic.unread("15", "12")); assertEquals(1, ShelfLogic.unread("12.5", "12")); assertEquals(0, ShelfLogic.unread("10", "12")); assertEquals(0, ShelfLogic.unread("Tamat", "12")); assertEquals(0, ShelfLogic.unread("3", null))
+        fun k(id: String, title: String, shelf: String, at: String) = KomikLibItem("komiku", id, title, "", false, shelf, at)
+        val lib = listOf(k("1", "Bulan", "Favoritku", "2026-01-01"), k("2", "Awan", "", "2026-03-01"), k("3", "Cakra", "Favoritku", "2026-02-01"))
+        val latest = mapOf("komiku|1" to KomikLatest("20", "2026-12-01", "manga"), "komiku|3" to KomikLatest("5", "2026-12-20", "manhwa"))
+        val hist = listOf(KomikHistItem("komiku", "1", "Bulan", "", "18", 3, "2026-12-02"))
+        fun ids(shelf: String?, sort: String, q: String = "") = ShelfLogic.rows(lib, hist, latest, shelf, sort, q).joinToString("") { it.item.id }
+        assertEquals("312", ids(null, "update")); assertEquals("231", ids(null, "added")); assertEquals("213", ids(null, "az")); assertEquals("31", ids("Favoritku", "update")); assertEquals("2", ids(null, "az", "aw"))
+        assertEquals(2, ShelfLogic.rows(lib, hist, latest, null, "az", "bulan").single().unread); assertEquals(listOf("Favoritku"), ShelfLogic.shelves(lib))
+        assertEquals("8,3", scoreOf("83")); assertEquals("7,8", scoreOf("7.8")); assertEquals("", scoreOf("0")); assertEquals("Chapter 12", chapterName("12")); assertEquals("Prolog", chapterName("Prolog"))
+    }
     @Test fun `saringan lihat semua`() {
         assertEquals("genre", BrowseKey("anime", genre = "Fantasy").request().kind); assertEquals(10, BrowseKey("anime", genre = "Fantasy").request().genre)
         assertEquals("pop", BrowseKey("hot").request().sort); assertEquals("donghua", BrowseKey("movie", cat = "donghua").request().cat)
@@ -82,5 +123,32 @@ class LogicTest {
         Context(dir, dir).apply { getSharedPreferences("uji", 0).edit().putString("a", "é\n1").putLong("b", 7).putBoolean("c", true).apply(); flush() }
         val p = Context(dir, dir).getSharedPreferences("uji", 0)
         assertEquals("é\n1", p.getString("a", null)); assertEquals(7, p.getLong("b", 0)); assertTrue(p.getBoolean("c", false))
+    }
+
+    @Test fun `berkas pengaturan yang rusak dipulihkan dari cadangannya`() {
+        val dir = Files.createTempDirectory("nn").toFile()
+        val c = Context(dir, dir); val e = c.getSharedPreferences("uji", 0)
+        e.edit().putString("session", "lama").apply(); e.edit().putString("session", "baru").apply()
+        val f = dir.walk().first { it.isFile && it.name.startsWith("uji") && !it.name.endsWith(".bak") }
+        assertEquals("baru", Context(dir, dir).getSharedPreferences("uji", 0).getString("session", null))      // langsung tertulis, tanpa menunggu flush
+        f.writeText("rusak"); assertEquals("lama", Context(dir, dir).getSharedPreferences("uji", 0).getString("session", null))
+    }
+
+    @Test fun `server digabung dan resolusinya dipisah`() {
+        val list = listOf(VideoStream("NinoNime 1", "1080p", "https://a/1"), VideoStream("NinoNime 1", "720p", "https://a/2"), VideoStream("NinoNime 1 #2", "480p", "https://a/3"), VideoStream("Blogger", "360p", "https://a/4"), VideoStream("Lain", "720p", "https://a/5", variants = listOf(VideoVariant("480p", 480, "https://a/6"), VideoVariant("720p", 720, "https://a/5"))))
+        val g = ServerGroups.of(list, setOf(3))
+        assertEquals(listOf("NinoNime 1", "Blogger", "Lain"), g.map { it.name }); assertEquals("1080p, 720p, 480p", g[0].summary); assertEquals(listOf(false, true, false), g.map { it.failed })
+        val now = ServerGroups.playing(g[0], 1, -1); assertEquals("720p", now?.label); assertEquals(g[0], ServerGroups.current(g, 2))
+        assertEquals(ServerQuality("720p", 720, 4, 1), ServerGroups.pick(g[2], now)); assertEquals("360p", ServerGroups.pick(g[1], now).label)
+        assertEquals("480p", ServerGroups.pick(g[2], g[0].qualities.last()).label)
+    }
+
+    @Test fun `koleksi dibagi menurut keadaan tayangnya`() {
+        fun row(id: Int, title: String, air: AirState?, ageH: Long?, score: Double) = SavedRow(SavedItem(id, title, "", false, id.toLong()), a(id).copy(title = title, score = score), EpSummary(listOf(EpRow(3, ageH)), false), air)
+        val rows = listOf(row(1, "Cakra", AirState.ONGOING, 90, 7.0), row(2, "Bara", AirState.TAMAT, null, 9.0), row(3, "Angin", AirState.DITUNDA, 5, 8.0), row(4, "Dian", null, null, 6.0))
+        val all = Collection.groups(rows, SavedFilter.ALL, SavedSort.NEW, "")
+        assertEquals(listOf("Ongoing", "Tamat", "Lainnya"), all.map { it.title }); assertEquals(listOf(3, 1), all[0].rows.map { it.saved.id })
+        assertEquals(listOf(1), Collection.groups(rows, SavedFilter.ONGOING, SavedSort.TITLE, "cak").single().rows.map { it.saved.id })
+        assertTrue(rows[2].isNew); assertFalse(rows[0].isNew)
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.Library
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.notifyAllowed
 import com.ninonime.desktop.boot.Boot
@@ -25,7 +26,7 @@ fun SaveButton(a: Anime) {
         busy = true
         Boot.scope.launch {
             runCatching { if (on) Social.unsave(a.id) else Social.save(a, notifyAllowed(a.category)) }
-                .onSuccess { saved = it.saved; Toasts.show(if (it.saved) "Disimpan ke Favorit" else "Dihapus dari Favorit") }
+                .onSuccess { saved = it.saved; if (!it.saved) Library.remove(a.id); Toasts.show(if (it.saved) "Disimpan ke Favorit" else "Dihapus dari Favorit") }
                 .onFailure { Toasts.show("Belum tersimpan. Periksa koneksi internetmu.") }
             busy = false
         }

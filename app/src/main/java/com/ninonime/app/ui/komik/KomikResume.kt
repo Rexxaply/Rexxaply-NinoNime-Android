@@ -74,7 +74,8 @@ object KomikResume {
         val byLabel = if (chapterLabel.isNotEmpty()) chs.firstOrNull { it.ch == chapterLabel } else null
         val local = KomikReader.lastChapterId(src, id)?.takeIf { l -> chs.isEmpty() || chs.any { it.id == l } }
         val cid = byLabel?.id ?: local ?: chs.lastOrNull()?.id ?: return null
-        // posisi halaman dari riwayat akun (mis. dibaca di perangkat lain) bila di HP ini belum tercatat
+        // halaman terakhir di akun didahulukan (mis. diteruskan di PC); selain itu yang dibawa kartunya bila di HP ini belum tercatat
+        chs.firstOrNull { it.id == cid }?.let { KomikReader.adopt(src, id, it) }
         if (byLabel != null && page > 1 && KomikReader.readPos(src, id, cid) <= 1) KomikReader.savePos(src, id, cid, page, Int.MAX_VALUE)
         return cid
     }

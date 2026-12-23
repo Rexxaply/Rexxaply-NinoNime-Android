@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.PLAYER_SHORTCUTS
+import com.ninonime.desktop.nav.READER_SHORTCUTS
 import com.ninonime.desktop.nav.SHORTCUTS
 import com.ninonime.desktop.nav.Shortcut
 import com.ninonime.desktop.theme.Nn
@@ -58,9 +59,11 @@ fun ShortcutSheet() {
                 SHORTCUTS.chunked(if (LocalMetrics.current.compact) 1 else 2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) { row.forEach { Line(it, Modifier.weight(1f)) } }
                 }
-                Text("Saat menonton", Modifier.padding(top = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                PLAYER_SHORTCUTS.chunked(if (LocalMetrics.current.compact) 1 else 2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) { row.forEach { Line(it, Modifier.weight(1f)) } }
+                for ((title, keys) in listOf("Saat menonton" to PLAYER_SHORTCUTS, "Saat membaca komik" to READER_SHORTCUTS)) {
+                    Text(title, Modifier.padding(top = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    keys.chunked(if (LocalMetrics.current.compact) 1 else 2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) { row.forEach { Line(it, Modifier.weight(1f)) } }
+                    }
                 }
                 Text("Baris sampul bisa digenggam lalu digeser dengan tetikus.", fontSize = 13.sp, color = Nn.Mu)
             }

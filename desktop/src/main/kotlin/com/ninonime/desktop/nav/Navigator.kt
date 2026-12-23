@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.desktop.komik.ComicTab
+import com.ninonime.desktop.komik.Comics
 
 /** Tumpukan halaman. Menu utama selalu di dasar; Info ditumpuk di atasnya. */
 class Navigator {
@@ -27,13 +29,26 @@ class Navigator {
         if ((current as? Route.Detail)?.anime?.id != a.id) push(Route.Detail(a))
     }
 
+    /** Halaman lain yang ditumpuk di atas halaman sekarang (pengaturan). */
+    fun go(r: Route) { if (current != r) push(r) }
     /** "Lihat semua" ditumpuk di atas halaman sekarang. */
     fun browse(kind: String, q: String = "") { Route.Browse(kind, q).let { if (current != it) push(it) } }
 
     /** Pintasan di menu: langsung dari Beranda, supaya Kembali selalu ke sana. */
     fun shortcut(kind: String) { stack = listOf(Route.Home, Route.Browse(kind)) }
 
-    private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) listOf(it.first()) + it.takeLast(MAX - 1) else it } }
+    val inComics: Boolean get() = stack.any { it == Route.Comics }
+    private var watching = listOf<Route>(Route.Home)
+    private var reading = listOf<Route>(Route.Home, Route.Comics)
+
+    /** Pindah antara NinoNime dan Ninokuu; masing-masing kembali ke halaman yang terakhir dibuka. */
+    fun swap() { if (inComics) { reading = stack; stack = watching } else { watching = stack; stack = reading } }
+    fun comics(tab: ComicTab) { if (!inComics) watching = stack; Comics.tab = tab; stack = listOf(Route.Home, Route.Comics) }
+    fun comic(src: String, id: String, title: String = "", cover: String = "") {
+        val now = current
+        if (!(now is Route.Comic && now.src == src && now.id == id)) push(Route.Comic(src, id, title, cover))
+    }
+    private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) it.take(2) + it.takeLast(MAX - 2) else it } }
 
     /** true bila ada yang ditutup. */
     fun back(): Boolean {
@@ -45,7 +60,7 @@ class Navigator {
     /** Daftar pintasan papan ketik sedang dibuka. */
     var help by mutableStateOf(false)
 
-    fun search() { if (current != Route.Search) open(Tab.SEARCH); searchFocus++ }
+    fun search() { if (inComics) comics(ComicTab.FIND) else if (current != Route.Search) open(Tab.SEARCH); searchFocus++ }
 
     private companion object { const val MAX = 12 }
 }

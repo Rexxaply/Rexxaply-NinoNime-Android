@@ -10,6 +10,7 @@ import com.ninonime.desktop.platform.Browser
 import com.ninonime.desktop.platform.Dirs
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.ui.common.Toasts
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +33,8 @@ object Updates {
     internal const val REMIND = 4 * 3_600_000L         // setelah "Nanti"
 
     private val updater by lazy { Updater(BuildConfig.UPDATE_BASE, BuildConfig.VERSION_NAME, File(Dirs.cache, "pembaruan"), Supa.http) }
+    /** Diisi Main: menutup aplikasi seperti menekan X. */
+    var quit: () -> Unit = {}
     val available get() = BuildConfig.UPDATE_BASE.isNotEmpty()
 
     /** Versi baru yang sudah diketahui, tetap diingat setelah "Nanti" (untuk halaman Akun). */
@@ -89,7 +92,8 @@ object Updates {
                 step = UpdateStep.Installing
                 Boot.context.flush()
                 val p = Installer.start(setup)
-                runInterruptible { p.waitFor() }        // bila berhasil, aplikasi ini sudah ditutup pemasangnya sebelum sampai ke bawah
+                // pemasangnya sudah berjalan: aplikasi ini menutup diri sendiri dengan rapi, dan pemasangnya menunggu sampai benar-benar tertutup
+                if (!runInterruptible { p.waitFor(1_500, TimeUnit.MILLISECONDS) }) { quit(); runInterruptible { p.waitFor() } }
                 UpdateStep.Failed("Pemasangnya berhenti sebelum selesai. Coba sekali lagi.")
             } catch (e: CancellationException) { throw e
             } catch (e: Updater.Mismatch) { UpdateStep.Failed("Berkas unduhannya tidak utuh, jadi tidak dipasang. Coba lagi sebentar lagi.")

@@ -3,7 +3,6 @@ package com.ninonime.desktop.shell
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +74,8 @@ fun SideNav(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Brand({ open }) { nav.open(Tab.HOME) }
-        NavList(nav.tab.takeIf { nav.stack.first() == it.route && nav.stack.none { r -> r is Route.Browse } }, { open }) { nav.open(it) }
+        NavList(nav.tab.takeIf { nav.stack.first() == it.route && !nav.inComics && nav.stack.none { r -> r is Route.Browse } }, if (m.sideFloats) side else 14f, { open }) { nav.open(it) }
+        ComicDoor { open }
         QuickList { open }
     }
 }

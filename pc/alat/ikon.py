@@ -23,7 +23,6 @@ ICONS = {  # sama dengan PIcons / NnIcons di aplikasi HP, kanvas 24
     "pin": ["M9 4h6l-1 6 3.5 3v2h-11v-2L10 10z", "M12 15v6"],
     "list": ["M9 6h11", "M9 12h11", "M9 18h11", "M4 6h.01", "M4 12h.01", "M4 18h.01"],
     "next": ["M6 5l9 7-9 7z", "M18 5v14"],
-    "back": ["M15 5l-7 7 7 7"],
     "x": ["M6 6l12 12", "M18 6 6 18"], "check": ["M5 12l4 4 10-10"],
 }
 FILLED = {"play"}

@@ -4,10 +4,15 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.desktop.images.ImageStore
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.player.ServerGroup
+import com.ninonime.desktop.player.ServerGroups
+import com.ninonime.desktop.player.ServerQuality
+import com.ninonime.desktop.shell.PageRoom
 import com.ninonime.desktop.shell.ShellFrame
 import com.ninonime.desktop.ui.auth.AuthScene
 import com.ninonime.desktop.ui.auth.KeypassScreen
@@ -18,6 +23,8 @@ import com.ninonime.desktop.ui.auth.scan.ScanState
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.detail.DetailContent
 import com.ninonime.desktop.ui.detail.DetailData
+import com.ninonime.desktop.ui.favorites.FavoritesView
+import com.ninonime.desktop.ui.favorites.SavedRow
 import com.ninonime.desktop.ui.home.HomeContent
 import com.ninonime.desktop.ui.search.SearchContent
 import com.ninonime.desktop.ui.search.SearchKey
@@ -63,7 +70,7 @@ class ScreenTest {
     @Before fun siap() { ImageStore.fetch = Sample.images; val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d)) }
 
     private fun screen(name: String, w: Int, h: Int, density: Float = 1f, tab: Tab? = Tab.HOME, body: @Composable () -> Unit) =
-        Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav, body) } }.run()
+        Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav) { PageRoom(nav.current, body) } } }.run()
 
     @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {})
     @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
@@ -91,10 +98,11 @@ class ScreenTest {
         fun daftar(items: List<Anime>) = BrowseList { AnimePage(emptyList(), false) }.apply { this.items = items }
         fun buka(name: String, w: Int, h: Int, kind: String) = screen(name, w, h, tab = null) {
             val nav = LocalNavigator.current; remember { nav.browse(kind) }
-            ShellFrame(nav) { if (kind == "drama") DramaContent(Sample.dramaPage, {}, {}, { _, _ -> }) {} else BrowseContent(BrowseKey(kind), remember { daftar(Sample.related) }, {}, {}, {}) {} }
+            ShellFrame(nav) { PageRoom(nav.current) { if (kind == "drama") DramaContent(Sample.dramaPage, {}, {}, { _, _ -> }) {} else BrowseContent(BrowseKey(kind), remember { daftar(Sample.related) }, {}, {}, {}) {} } }
         }
         buka("semua-drama", 1440, 900, "drama").use { it.shoot(); it.scroll(9f).shoot("gulir"); for (i in 1..3) it.scroll(18f).shoot("$i") }
-        for (k in listOf("movie", "end", "anime", "season")) buka("semua-$k", 1300, 860, k).use { it.shoot() }
+        buka("semua-drama-900", 900, 700, "drama").use { it.shoot() }; buka("semua-drama-420", 420, 760, "drama").use { it.shoot() }
+        for (k in listOf("movie", "end", "anime", "season", "donghua", "hot", DramaShelf.LATEST_SERIES.kind)) buka("semua-$k", 1300, 860, k).use { it.shoot() }
         buka("semua-movie-420", 420, 760, "movie").use { it.shoot() }
     }
 
@@ -102,8 +110,9 @@ class ScreenTest {
         val now = System.currentTimeMillis()
         fun jadwal(name: String, w: Int, h: Int) = screen(name, w, h, tab = Tab.SCHEDULE) { ScheduleContent(ScheduleData(3, "all", Sample.week(now), now, false), {}, {}, {}) {} }
         jadwal("jadwal-1440", 1440, 900).use { it.shoot() }; jadwal("jadwal-420", 420, 760).use { it.shoot() }
-        screen("favorit-1440", 1440, 900, tab = Tab.FAVORITES) { FavoritesContent(Sample.saved, false, "", {}, {}, {}) {} }.use { it.shoot() }
-        screen("favorit-kosong", 1100, 760, tab = Tab.FAVORITES) { FavoritesContent(emptyList(), false, "", {}, {}, {}) {} }.use { it.shoot() }
+        fun favorit(name: String, w: Int, h: Int, tab: Int, rows: List<SavedRow> = Sample.saved) = screen(name, w, h, tab = Tab.FAVORITES) { remember { FavoritesView.tab = tab }; FavoritesContent(rows, false, Sample.history, {}, {}, {}, {}) {} }
+        favorit("favorit-1440", 1440, 900, 0).use { it.shoot(); it.scroll(9f).shoot("gulir") }; favorit("favorit-420", 420, 760, 0).use { it.shoot() }; favorit("favorit-kosong", 1100, 760, 0, emptyList()).use { it.shoot() }
+        favorit("riwayat-1440", 1440, 900, 1).use { it.shoot() }; favorit("riwayat-420", 420, 760, 1).use { it.shoot() }
         screen("pintasan", 1300, 800) { val nav = LocalNavigator.current; remember { nav.help = true }; home() }.use { it.shoot() }
     }
 
@@ -141,16 +150,18 @@ class ScreenTest {
     }
 
     @Test fun menonton() {
-        val servers = listOf(VideoStream("PixelDrain", "720p", "https://a/1", variants = listOf(VideoVariant("1080p", 1080, "https://a/0"), VideoVariant("720p", 720, "https://a/1"), VideoVariant("480p", 480, "https://a/2"))), VideoStream("Filedon", "480p", "https://a/3"), VideoStream("NinoNime VIP", "1080p", "https://a/4"))
+        val streams = listOf(VideoStream("PixelDrain", "720p", "https://a/1", variants = listOf(VideoVariant("1080p", 1080, "https://a/0"), VideoVariant("720p", 720, "https://a/1"), VideoVariant("480p", 480, "https://a/2")))) +
+            listOf(1080, 720, 480, 360).mapIndexed { i, q -> VideoStream(if (i == 0) "Filedon" else "Filedon #${i + 1}", "${q}p", "https://b/$q") } + VideoStream("Blogger", "360p", "https://a/4")
+        val servers = ServerGroups.of(streams, setOf(5)); assertEquals(3, servers.size)
         fun lihat(name: String, w: Int, h: Int, phase: Phase, drama: Boolean = false, panel: Boolean = true) = screen(name, w, h, tab = null) {
             val a = if (drama) Sample.drama else Sample.anime(0); val eps = EpisodeList(a, if (drama) Sample.dramaEpisodes else Sample.episodes)
-            PlayerContent(PlayerView(a, eps, if (drama) emptyMap() else mapOf(4 to "https://contoh/4.png", 5 to "https://contoh/14.png", 6 to "https://contoh/24.png"), if (drama) 2003 else 5, phase, servers, 2, 0, 1, setOf(1), .4f, true, if (drama) 2004 else 6), panel, Diam) { m -> Box(m.background(Color(0xFF223355))) }
+            PlayerContent(PlayerView(a, eps, if (drama) emptyMap() else mapOf(4 to "https://contoh/4.png", 5 to "https://contoh/14.png", 6 to "https://contoh/24.png"), if (drama) 2003 else 5, phase, servers, servers[1], servers[1].qualities[1], 2, { .4f }, true, if (drama) 2004 else 6), panel, Diam) { m -> Box(m.background(Color(0xFF223355))) }
         }
-        lihat("tonton-siap-1280", 1280, 760, Phase.Preparing("Menyiapkan NinoNime 2…")).use { it.shoot(); it.click(1110f, 128f).shoot("server") }
+        lihat("tonton-siap-1280", 1280, 760, Phase.Preparing("Menyiapkan NinoNime 2…")).use { it.shoot(); it.click(1110f, 135f).shoot("server"); it.click(1210f, 135f).shoot("resolusi") }
         lihat("tonton-putar-1600", 1600, 900, Phase.Playing).use { it.shoot() }
         lihat("tonton-drama-1100", 1100, 700, Phase.Failed("Semua server episode ini gagal diputar. Coba lagi, atau pilih server lain."), drama = true).use { it.shoot() }
         lihat("tonton-selesai-420", 420, 760, Phase.Finished).use { it.shoot() }
     }
 
-    private object Diam : PlayerEvents { override fun back() {}; override fun episode(n: Int) {}; override fun server(i: Int) {}; override fun variant(i: Int) {}; override fun auto(on: Boolean) {}; override fun retry() {}; override fun replay() {} }
+    private object Diam : PlayerEvents { override fun back() {}; override fun episode(n: Int) {}; override fun server(g: ServerGroup) {}; override fun quality(q: ServerQuality) {}; override fun auto(on: Boolean) {}; override fun retry() {}; override fun replay() {} }
 }

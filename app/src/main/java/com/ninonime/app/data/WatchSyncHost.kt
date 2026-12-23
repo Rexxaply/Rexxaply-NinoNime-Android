@@ -20,12 +20,12 @@ import kotlinx.serialization.json.put
 /**
  * Penghubung sinkron riwayat tontonan ke aplikasi: satu mesin ([SyncEngine]) per akun, antrean disimpan di SharedPreferences.
  * Hemat egress: perubahan dikumpulkan dan dikirim paling cepat tiap 45 detik (+ saat aplikasi ke latar belakang / episode selesai),
- * pull hanya saat aplikasi dibuka (maks sekali per 3 menit), tanpa polling. 18+ & Folder Lokal tidak pernah ikut.
+ * pull hanya saat aplikasi dibuka (maks sekali per 20 detik, hanya baris yang berubah), tanpa polling. 18+ & Folder Lokal tidak pernah ikut.
  * Bila SQL (supabase/nn-resume.sql) belum dijalankan, panggilan gagal diam-diam lalu dijeda 1 jam; riwayat lokal tetap normal.
  */
 object WatchSync {
     private const val FLUSH_DELAY_MS = 45_000L
-    private const val PULL_EVERY_MS = 180_000L
+    private const val PULL_EVERY_MS = 20_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var engine: SyncEngine? = null
     private var forUser: String? = null
@@ -53,9 +53,10 @@ object WatchSync {
     }
 
     /** Aplikasi ke latar belakang atau episode selesai: kirim sekarang. */
+    suspend fun flushWait() { eng()?.flush() }
     fun flushNow() { val e = eng() ?: return; scope.launch { e.flush() } }
 
-    /** Aplikasi dibuka / masuk akun: ambil perubahan perangkat lain lalu kirim antrean. [force] melewati batas 3 menit. */
+    /** Aplikasi dibuka / masuk akun: ambil perubahan perangkat lain lalu kirim antrean. [force] melewati batas itu. */
     fun onForeground(force: Boolean = false) {
         val e = eng() ?: return
         val t = System.currentTimeMillis()

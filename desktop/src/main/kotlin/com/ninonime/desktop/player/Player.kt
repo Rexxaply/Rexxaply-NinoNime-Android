@@ -14,14 +14,20 @@ import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.app.ui.player.serverDisplayName
+import com.ninonime.desktop.link.Link
+import com.ninonime.desktop.link.LinkEpisodes
+import com.ninonime.desktop.link.LinkPayload
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.mpv.MpvEngine
 import com.ninonime.desktop.player.mpv.MpvEvent
+import com.ninonime.desktop.player.mpv.MpvPlace
 import com.ninonime.desktop.player.net.DnsProxy
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.detail.DetailModel
 import com.ninonime.desktop.ui.detail.EpisodeList
+import java.awt.GraphicsEnvironment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,12 +37,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.serialization.json.put
 
 sealed interface Phase {
     data object Idle : Phase
@@ -70,13 +82,29 @@ object Player {
     var posMs by mutableLongStateOf(0L); private set
     var durMs by mutableLongStateOf(0L); private set
     var autoNext by mutableStateOf(true); private set
+    var subs by mutableStateOf(SubStyle()); private set
     var panel by mutableStateOf(true); private set
+    /** Videonya di jendela kecil sendiri; aplikasinya bisa dipakai menjelajah. */
+    var floating by mutableStateOf(false); private set
     /** false = kontrol di video sudah hilang, kursornya ikut disembunyikan. */
     var cursor by mutableStateOf(true); private set
 
     val open get() = model != null
+    /** Video kiriman HP yang judulnya tidak dikenal di sini; null = tontonan biasa. */
+    var guest by mutableStateOf<Guest?>(null); private set
+    /** Nomor pemutaran, unik juga setelah aplikasi dibuka ulang: HP memakainya untuk mengenali video yang sama. */
+    var castId = 0L; private set
+    private var paused = false
+    private var buffering = false
+    private var muted = false
+    private var tracks: JsonElement? = null
+    private var last: JsonObject? = null        // keadaan terakhir setelah ditutup, supaya HP tahu harus lanjut dari mana
     val episodes: EpisodeList? by derivedStateOf { model?.let { EpisodeList(it.anime, it.episodes.orEmpty()) } }
     val nextEpisode: Int? get() = episodes?.all?.let { l -> l.getOrNull(l.indexOf(episode).takeIf { it >= 0 }?.plus(1) ?: -1) }
+
+    val groups: List<ServerGroup> by derivedStateOf { ServerGroups.of(streams, failed) }
+    val group: ServerGroup? by derivedStateOf { ServerGroups.current(groups, server) }
+    val quality: ServerQuality? by derivedStateOf { group?.let { ServerGroups.playing(it, server, variant) } }
 
     private var window = CompletableDeferred<Long>()
     private var engine: MpvEngine? = null
@@ -93,47 +121,60 @@ object Player {
     private var volume = 100
     private var subOff = false
     private var savedAt = 0L
+    private var floatWidth = 0
 
     private fun prefs() = Supa.prefs()
 
     // ---------------------------------------------------------------- buka dan tutup
 
     /** [n] null = lanjutkan episode terakhir, atau mulai dari yang pertama. */
-    fun watch(a: Anime, n: Int? = null) {
-        if (a.category == ContentCategory.MATURE) return
+    fun watch(a: Anime, n: Int? = null) { if (a.category != ContentCategory.MATURE) open(DetailModel.of(a).also { it.load() }, n) }
+
+    private fun open(m: DetailModel, n: Int?, at: Long? = null, sent: VideoStream? = null, from: Guest? = null) {
         save()
+        Link.cancelHandoff()
         prefs().let { p ->
-            speed = p.getFloat("player_speed", 1f); autoNext = p.getBoolean("player_autonext", true); subOff = p.getBoolean("player_sub_off", false)
+            loadPrefs(); speed = p.getFloat("player_speed", 1f); subOff = p.getBoolean("player_sub_off", false)
             volume = p.getInt("pc_volume", 100).coerceIn(5, 100); panel = p.getBoolean("pc_panel", true)
         }
-        model = DetailModel.of(a).also { it.load() }
-        begin(n)
+        model = m; guest = from
+        begin(n, at, sent)
     }
 
     fun openEpisode(n: Int) { if (open && (n != episode || phase !is Phase.Playing)) { save(); begin(n) } }
 
-    private fun begin(n: Int?) {
+    /** [at] = mulai dari menit ini; [sent] = server yang sedang dipakai HP, langsung diputar sementara server lain dicari. */
+    private fun begin(n: Int?, at: Long? = null, sent: VideoStream? = null) {
         val m = model ?: return
         listOf(job, guard, after).forEach { it?.cancel() }
         talk { stop() }
-        streams = emptyList(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip("")
-        episode = n ?: 0
-        phase = Phase.Preparing("Mencari video…")
+        streams = emptyList(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip(""); talk { set("user-data/ninonime/babak", emptyList<Any>()) }
+        episode = n ?: 0; castId = maxOf(castId + 1, System.currentTimeMillis()); paused = false; buffering = false; tracks = null
+        stage(Phase.Preparing("Mencari video…"))
+        if (floating) scope.launch { runCatching { engine() } }      // jendelanya langsung muncul, tidak menunggu alamat videonya
+        if (guest != null) { sent?.let { streams = listOf(it); play(0, at ?: 0) }; return }
         job = scope.launch {
-            val ep = n ?: startEpisode(m) ?: run { phase = Phase.Failed("Belum ada episode yang bisa ditonton."); return@launch }
+            val ep = n ?: startEpisode(m) ?: run { stage(Phase.Failed("Belum ada episode yang bisa ditonton.")); return@launch }
             episode = ep
+            // dibuka dari HP: daftar episode drama belum tentu ada di sini, padahal sumbernya membutuhkannya
+            if (sent == null && at != null && m.anime.category == ContentCategory.DRAMA) for (i in 0 until 40) { if (m.episodes != null || m.error != null) break; delay(200) }
             val a = m.anime; val info = m.episodes?.firstOrNull { it.n == ep }
-            val start = resumeAt(a.id, ep)
+            val start = at ?: resumeAt(a.id, ep)
             WatchHistory.record(a, ep, start, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == ep }?.durMs ?: 0)
+            if (sent != null) { streams = listOf(sent); play(0, start) }
             val all = try { withContext(Dispatchers.IO) { source.streams(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
-            streams = all.filter(Servers::playable); hidden = all.size - streams.size
-            if (streams.isNotEmpty()) play(Servers.first(streams, a, prefs().getString("player_server", null)), start)
+            val mine = all.filter(Servers::playable)
+            hidden = all.size - mine.size
+            streams = listOfNotNull(sent) + mine.filter { it.url != sent?.url }
+            if (sent != null) { pushChoices(); if (phase is Phase.Failed && mine.isNotEmpty()) play(1.coerceAtMost(streams.lastIndex), start) }
+            else if (streams.isNotEmpty()) play(Servers.first(streams, a, prefs().getString("player_server", null)), start)
             val more = try { withContext(Dispatchers.IO) { source.more(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val known = streams.mapTo(HashSet()) { it.url }; val from = streams.size
             val extra = more.filter { it.url !in known }
             streams = streams + extra.filter(Servers::playable); hidden += extra.count { !Servers.playable(it) }
+            pushChoices()
             if (streams.size > from && (phase is Phase.Failed || server < 0)) play(from, start)
-            if (streams.isEmpty()) phase = Phase.Failed(if (hidden > 0) "Episode ini hanya punya server WEB, yang baru bisa diputar di aplikasi HP." else "Belum ada server untuk episode ini. Coba lagi sebentar lagi.")
+            if (streams.isEmpty()) stage(Phase.Failed(if (hidden > 0) "Episode ini hanya punya server WEB, yang baru bisa diputar di aplikasi HP." else "Belum ada server untuk episode ini. Coba lagi sebentar lagi."))
         }
     }
 
@@ -153,11 +194,11 @@ object Player {
 
     fun close() {
         if (!open) return
-        save(); WatchSync.flushNow()
+        save(); WatchSync.flushNow(); last = report(false, "closed"); Link.cancelHandoff()
         listOf(job, guard, after).forEach { it?.cancel() }
         prefs().edit().putInt("pc_volume", volume).apply()
-        model = null; phase = Phase.Idle; streams = emptyList(); server = -1
-        WindowControl.full = false; WindowControl.pinned = false
+        model = null; guest = null; phase = Phase.Idle; streams = emptyList(); server = -1
+        WindowControl.full = false; WindowControl.pinned = false; floating = false
         drop(); window = CompletableDeferred()
     }
 
@@ -165,6 +206,7 @@ object Player {
     fun shutdown() { save(); engine?.close(); engine = null }
 
     private fun drop() {
+        if (floatWidth > 0) { prefs().edit().putInt("pc_float_w", floatWidth).apply(); floatWidth = 0 }
         val e = engine; val p = proxy
         engine = null; proxy = null; turn++
         scope.launch(worker) { e?.close(); p?.close() }
@@ -180,7 +222,14 @@ object Player {
         play(i, here())
     }
 
-    fun openVariant(i: Int) { if (i != variant && streams.getOrNull(server)?.variants?.getOrNull(i) != null) { val at = here(); variant = i; load(at) } }
+    fun openGroup(g: ServerGroup) { if (g != group || phase !is Phase.Playing) openQuality(ServerGroups.pick(g, quality)) }
+
+    /** Resolusi di server yang sama, atau server lain sekaligus; posisinya dibawa. */
+    fun openQuality(q: ServerQuality) {
+        if (q == quality && phase is Phase.Playing) return
+        if (q.stream != server || q.stream in failed) { val s = streams.getOrNull(q.stream) ?: return; tried = HashSet(); failed = failed - q.stream; chosen = s.serverName; play(q.stream, here(), q.variant); return }
+        val at = here(); variant = q.variant; load(at)
+    }
 
     fun retry() { if (streams.isEmpty() || server < 0) begin(episode.takeIf { it > 0 }) else { tried = HashSet(); failed = emptySet(); play(server, here()) } }
 
@@ -188,31 +237,35 @@ object Player {
 
     private fun here() = if (posMs > 0) posMs else resumeAt(model?.anime?.id ?: 0, episode)
 
-    private fun play(i: Int, from: Long) { server = i; tried.add(i); variant = Servers.firstVariant(streams[i]); load(from) }
+    private fun play(i: Int, from: Long, pick: Int = -1) { server = i; tried.add(i); variant = if (pick >= 0) pick else Servers.firstVariant(streams[i]); load(from) }
 
     private fun load(from: Long) {
         val m = model ?: return; val s = streams.getOrNull(server) ?: return; val ep = episode; val i = server
         listOf(guard, after).forEach { it?.cancel() }
-        phase = Phase.Preparing("Menyiapkan ${serverDisplayName(s.serverName)}…")
+        stage(Phase.Preparing("Menyiapkan ${PlayerNotes.source(group, quality).ifEmpty { serverDisplayName(s.serverName) }}…"))
+        pushChoices()
         durMs = 0; savedAt = 0
-        val media = Servers.media(s, variant, if (episodes?.single == true) m.anime.title else "${m.anime.title} · ${EpCode.label(m.anime.category, ep)}", from)
+        val media = Servers.media(s, variant, if (guest != null) guest!!.payload.title else if (episodes?.single == true) m.anime.title else "${m.anime.title} · ${EpCode.label(m.anime.category, ep)}", from)
         guard = scope.launch {
             try {
                 val e = engine()
                 withContext(worker) { e.load(media, speed, subOff) }
                 delay(ANSWER_MS)
                 if (server == i) failover("tidak merespons")
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { phase = Phase.Failed(if (PlayerFiles.mpv == null) "Berkas pemutarnya tidak ditemukan. Pasang ulang NinoNime." else "Pemutarnya tidak bisa dibuka. Coba lagi.") }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { floating = false; stage(Phase.Failed(if (PlayerFiles.mpv == null) "Berkas pemutarnya tidak ditemukan. Pasang ulang NinoNime." else "Pemutarnya tidak bisa dibuka. Coba lagi.")) }
         }
     }
 
     private fun failover(why: String) {
         failed = failed + server
         val next = Servers.next(streams.size, server, tried)
-        if (next == null) { talk { stop() }; phase = Phase.Failed("Semua server episode ini $why. Coba lagi, atau pilih server lain."); return }
-        Toasts.show("${serverDisplayName(streams[server].serverName)} $why, pindah ke ${serverDisplayName(streams[next].serverName)}")
+        if (next == null) { talk { stop() }; stage(Phase.Failed("Semua server episode ini $why. Coba lagi, atau pilih server lain.")); return }
+        Toasts.show("${nameOf(server)} $why, pindah ke ${nameOf(next)}")
         play(next, here())
     }
+
+    /** "NinoNime 1 720p": resolusinya ikut disebut karena bisa pindah di dalam server yang sama. */
+    private fun nameOf(i: Int) = streams[i].let { s -> listOfNotNull(ServerGroups.current(groups, i)?.name ?: serverDisplayName(s.serverName), s.quality.takeIf { it.any(Char::isDigit) }).joinToString(" ") }
 
     // ---------------------------------------------------------------- mpv
 
@@ -221,17 +274,41 @@ object Player {
         if (window.isCompleted) { val again = open && phase !is Phase.Idle && server >= 0; val at = here(); drop(); window = CompletableDeferred(handle); if (again) load(at) } else window.complete(handle)
     }
 
-    private suspend fun engine(): MpvEngine {
-        engine?.let { return it }
-        val handle = window.await(); val vol = volume; val id = turn
-        val e = withContext(worker) {
+    private val opening = Mutex()
+    /** Satu mpv saja walau diminta dari dua tempat sekaligus (jendela melayang dibuka sebelum alamat videonya ada). */
+    private suspend fun engine(): MpvEngine = engine ?: opening.withLock { engine ?: create() }
+
+    private suspend fun create(): MpvEngine {
+        val place = if (floating) floatingPlace() else MpvPlace.Inside(window.await())
+        val vol = volume; val id = turn
+        val (e, net) = withContext(worker) {
             val bin = PlayerFiles.mpv ?: error("mpv tidak ada")
-            val net = DnsProxy { SourceHttp.client.dns.lookup(it) }.also { proxy = it }
-            MpvEngine(bin, handle, PlayerFiles.work, net.address, vol, extraArgs) { if (id == turn) event(id, it) }
+            val net = DnsProxy { SourceHttp.client.dns.lookup(it) }
+            try { MpvEngine(bin, place, PlayerFiles.work, net.address, vol, extraArgs) { if (id == turn) event(id, it) } to net } catch (x: Exception) { net.close(); throw x }
         }
-        engine = e
-        pushWindow(); pushEpisodes()
+        if (id != turn) { scope.launch(worker) { e.close(); net.close() }; throw CancellationException("tempatnya sudah berganti") }
+        engine = e; proxy = net
+        val s = skipText; talk { set("user-data/ninonime/lewati", s) }
+        pushWindow(); pushEpisodes(); pushChoices(); pushStage(); pushPhone(); pushSubs()
         return e
+    }
+
+    private fun floatingPlace(): MpvPlace.Floating {
+        val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val k = screen.defaultTransform.scaleX; val wide = (screen.bounds.width * k).toInt(); val least = (320 * k).toInt()
+        return MpvPlace.Floating(prefs().getInt("pc_float_w", (wide * .27).toInt()).coerceIn(least, maxOf(least, wide * 3 / 4)), prefs().getBoolean("pc_float_pin", true), (22 * k).toInt())
+    }
+
+    /** Memindahkan video ke jendela melayang, atau kembali ke dalam aplikasi, dari posisi yang sama. mpv-nya dibuka ulang di tempat barunya. */
+    fun toggleFloat() {
+        if (!open) return
+        val at = here(); val again = server >= 0 && phase !is Phase.Failed
+        save()
+        WindowControl.full = false
+        guard?.cancel(); drop(); window = CompletableDeferred()
+        floating = !floating; locked = false; floatPinned = prefs().getBoolean("pc_float_pin", true)
+        if (again) load(at) else if (floating) scope.launch { runCatching { engine() } }
+        if (!floating) WindowControl.show()
     }
 
     /** Mengirim perintah tanpa menunggu; diabaikan bila mpv belum atau tidak lagi berjalan. */
@@ -256,7 +333,7 @@ object Player {
             MpvEvent.Ended -> ended()
             is MpvEvent.Failed -> failover(if (e.http > 0) "menolak videonya" else "gagal diputar")
             is MpvEvent.Message -> message(e.args)
-            MpvEvent.Gone -> { drop(); phase = Phase.Failed("Pemutarnya tertutup. Coba lagi.") }
+            MpvEvent.Gone -> { drop(); if (floating) { floating = false; window = CompletableDeferred() }; phase = Phase.Failed("Pemutarnya tertutup. Coba lagi.") }
         }
     }
 
@@ -266,15 +343,19 @@ object Player {
         pushEpisodes()
         val a = model?.anime ?: return
         val s = SkipButton(a, episode).also { skip = it }
-        scope.launch { s.load(durMs) }
+        scope.launch { s.load(durMs); if (skip === s) talk { set("user-data/ninonime/babak", PlayerNotes.chapters(s.times)) } }
     }
 
     private fun property(e: MpvEvent.Prop) {
+        if (e.name == "track-list") { tracks = e.value; return }
         val v = e.value.jsonPrimitive
         when (e.name) {
             "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs, durMs, episodes?.single == true).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
             "duration" -> v.doubleOrNull?.let { durMs = (it * 1000).toLong() }
-            "pause" -> if (v.booleanOrNull == true && phase is Phase.Playing) save()
+            "pause" -> { paused = v.booleanOrNull == true; if (paused && phase is Phase.Playing) save() }
+            "paused-for-cache" -> buffering = v.booleanOrNull == true
+            "mute" -> muted = v.booleanOrNull == true
+            "osd-width" -> if (floating) v.doubleOrNull?.toInt()?.takeIf { it > 100 }?.let { floatWidth = it }
             "volume" -> v.doubleOrNull?.let { volume = it.toInt() }
             "speed" -> if (phase is Phase.Playing) v.doubleOrNull?.toFloat()?.let { if (it != speed) { speed = it; prefs().edit().putFloat("player_speed", it).apply() } }
         }
@@ -282,17 +363,25 @@ object Player {
 
     private fun ended() {
         save(finished = true)
-        phase = Phase.Finished
+        stage(Phase.Finished)
         val next = nextEpisode ?: return
         if (autoNext) after = scope.launch { delay(1_500); openEpisode(next) }
     }
 
     private fun message(args: List<String>) {
+        if (args.firstOrNull() == "ninonime-episode" && guest != null) { guest?.ask = args.getOrNull(1)?.toIntOrNull() ?: 0; return }      // HP yang mencari episodenya
         if (args.firstOrNull() == "ninonime-episode") { args.getOrNull(1)?.toIntOrNull()?.takeIf { it in episodes?.all.orEmpty() }?.let(::openEpisode); return }
         if (args.firstOrNull() != "ninonime-app") return
         when (args.getOrNull(1)) {
             "penuh" -> toggleFull()
             "keluar", "kembali" -> back()
+            "layang" -> toggleFloat()
+            "hp" -> Link.handoff()
+            "tutup" -> close()
+            "terkunci" -> locked = args.getOrNull(2) == "ya"
+            "sematlayang" -> { floatPinned = args.getOrNull(2) == "ya"; prefs().edit().putBoolean("pc_float_pin", floatPinned).apply() }
+            "server" -> args.getOrNull(2)?.toIntOrNull()?.let { groups.getOrNull(it - 1) }?.let(::openGroup)
+            "resolusi" -> args.getOrNull(2)?.toIntOrNull()?.let { n -> group?.qualities?.filter { it.label.isNotEmpty() }?.getOrNull(n - 1) }?.let(::openQuality)
             "semat" -> { WindowControl.pinned = !WindowControl.pinned; pushWindow() }
             "panel" -> togglePanel()
             "lewati" -> skipNow()
@@ -307,8 +396,16 @@ object Player {
     fun back(): Boolean { if (WindowControl.full) toggleFull() else close(); return true }
     fun toggleFull() { WindowControl.full = !WindowControl.full; pushWindow() }
     fun togglePanel() { panel = !panel; prefs().edit().putBoolean("pc_panel", panel).apply(); pushWindow() }
+    /** Pilihan yang datang dari akun langsung berlaku; kecepatan video yang sedang diputar tidak diubah di tengah jalan. */
+    fun loadPrefs() {
+        autoNext = prefs().getBoolean("player_autonext", true)
+        val s = SubStyle.decode(prefs().getString("player_sub_style", null)); if (s != subs) { subs = s; pushSubs() }
+    }
+    fun chooseSubs(s: SubStyle) { subs = s; prefs().edit().putString("player_sub_style", s.encode()).apply(); pushSubs() }
+    /** Ukuran, warna, latar, dan letak subtitle dengan pilihan yang sama seperti di HP. */
+    private fun pushSubs() { val props = PlayerNotes.subtitles(subs); talk { props.forEach { (k, v) -> tryRun("set_property", k, v) } } }
     fun chooseAuto(on: Boolean) { autoNext = on; prefs().edit().putBoolean("player_autonext", on).apply() }
-    /** Tombol papan ketik diteruskan apa adanya; artinya ditentukan di pemutar.lua. */
+    /** Tombol papan ketik diteruskan apa adanya; artinya ditentukan di resources/mpv/pemutar/masukan.lua. */
     fun key(name: String) = talk { tryRun("keypress", name) }
 
     @Volatile private var spot = 0 to 0
@@ -326,22 +423,88 @@ object Player {
 
     private fun setSkip(text: String) { if (text != skipText) { skipText = text; talk { set("user-data/ninonime/lewati", text) } } }
 
+    /** Pesan kecil di atas video; pesan aplikasi biasa tertutup permukaannya. */
+    internal fun tell(text: String) = talk { run("script-message", "pesan", text) }
+    /** Tombol "Lanjutkan di HP" hanya ada bila ada HP yang terhubung; "tunggu" = sedang menunggu diambil. */
+    internal fun pushPhone() { val v: Any = if (guest != null || Link.known.isEmpty()) false else if (Link.handing) "tunggu" else "ada"; talk { set("user-data/ninonime/hp", v) } }
     private fun pushWindow() { val f = WindowControl.full; val p = WindowControl.pinned; val s = panel; talk { set("user-data/ninonime/penuh", f); set("user-data/ninonime/disematkan", p); set("user-data/ninonime/panel", s) } }
 
     /** Daftar episode untuk tombol berikutnya dan menu di dalam video. */
     internal fun pushEpisodes() {
-        val a = model?.anime ?: return; val l = episodes ?: return; val now = episode
-        val items = if (l.single) emptyList() else l.all.takeLast(3_000).map { c ->
-            buildMap<String, Any> { put("code", c); put("label", EpCode.short(a.category, c)); if (a.category == ContentCategory.DRAMA && EpCode.season(c) > 0) { put("season", EpCode.season(c)); put("no", EpCode.no(c)) } }
-        }
-        talk { set("user-data/ninonime/episode", mapOf("now" to now, "items" to items)) }
+        val a = model?.anime ?: return; val l = episodes ?: return; val now = episode; val g = guest?.let { it.episodes?.let(PlayerNotes::episodes) ?: emptyMap() }
+        talk { set("user-data/ninonime/episode", g ?: PlayerNotes.episodes(a, l, now)) }
     }
+
+    private fun pushChoices() {
+        val all = groups; val g = group; val q = quality
+        talk { set("user-data/ninonime/server", PlayerNotes.servers(all, g)); set("user-data/ninonime/resolusi", PlayerNotes.qualities(g, q)); set("user-data/ninonime/sumber", PlayerNotes.source(g, q)) }
+    }
+
+    /** Berganti keadaan sambil memberi tahu jendela melayang, yang tidak bisa menampilkan halaman tunggu milik aplikasi. */
+    private fun stage(p: Phase) { phase = p; pushStage() }
+    private fun pushStage() { if (floating) { val t = PlayerNotes.waiting(model?.anime?.title.orEmpty(), phase); talk { set("user-data/ninonime/tunggu", t) } } }
 
     private fun save(finished: Boolean = false) {
         val a = model?.anime ?: return
-        if (durMs <= 0 || episode <= 0 || !finished && phase !is Phase.Playing) return
+        if (guest != null || durMs <= 0 || episode <= 0 || !finished && phase !is Phase.Playing) return
         savedAt = posMs
         WatchHistory.record(a, episode, if (finished) durMs else posMs, durMs, finished)
+    }
+
+    // ---------------------------------------------------------------- kendali dari HP
+
+    /** Video dari HP: tontonan yang dikenal dibuka seperti biasa di sini, selebihnya diputar apa adanya. Mengembalikan [castId]. */
+    fun receive(p: LinkPayload, full: Boolean): Long {
+        val w = p.watch; val s = PlayerRemote.stream(p)
+        val busy = open
+        prefs().edit().putFloat("player_speed", p.speed).putBoolean("player_sub_off", p.subOff).apply()
+        if (w != null) open(DetailModel.of(PlayerRemote.anime(w)).also { it.load() }, w.episode, p.startMs, s)
+        else Guest(p).let { g -> open(DetailModel(Anime(id = 0, title = p.title)), 1, p.startMs, s, g) }
+        PlayerRemote.reveal(full && !busy, floating)
+        return castId
+    }
+
+    fun guestEpisodes(e: LinkEpisodes) { val g = guest ?: return; check(e.castId == castId) { "videonya sudah berganti" }; g.episodes = e; pushEpisodes() }
+
+    /** Keadaan untuk HP, lihat GET /v1/status di pc/PROTOKOL.md. */
+    fun report(handoff: Boolean, state: String? = null): JsonObject {
+        val a = model?.anime ?: return last ?: buildJsonObject { put("state", "idle"); put("cast_id", 0) }
+        val p = phase
+        return buildJsonObject {
+            put("state", state ?: PlayerRemote.state(p, paused, buffering, after?.isActive == true)); put("cast_id", castId); put("title", a.title)
+            put("pos_ms", if (posMs > 0) posMs else here()); put("dur_ms", durMs); put("volume", volume); put("speed", speed); put("muted", muted)
+            put("fullscreen", WindowControl.full); put("locked", locked); put("pinned", if (floating) floatPinned else WindowControl.pinned); put("floating", floating); put("app", "desktop")
+            with(PlayerRemote) { putTracks(tracks, !subOff) }
+            if (p is Phase.Failed) put("error", p.why)
+            guest?.let { put("ask", it.ask) } ?: PlayerRemote.watch(a, episode, episodes?.all?.size ?: 0, group, quality)?.let { put("watch", it.json()) }
+            if (handoff) put("handoff", true)
+        }
+    }
+
+    private var locked = false
+    private var floatPinned = true
+
+    /** Perintah dari HP. Yang tidak bisa dikerjakan ditolak dengan alasannya. */
+    fun remote(action: String, value: Double) {
+        if (action == "stop") { close(); return }
+        check(open) { "tidak ada video" }
+        val yes = value > 0
+        when (action) {
+            "pause", "resume" -> { paused = action == "pause"; if (phase is Phase.Finished) { if (!paused) replay() } else talk { set("pause", action == "pause") } }
+            "seek" -> { val to = value.toLong().coerceIn(0, maxOf(0, durMs)); if (phase is Phase.Finished) { posMs = to; play(server.coerceAtLeast(0), to) } else { posMs = to; talk { tryRun("seek", to / 1000.0, "absolute+exact") } } }
+            "volume" -> { volume = value.toInt().coerceIn(0, 100); talk { set("volume", volume) } }
+            "mute" -> talk { set("mute", yes) }
+            "speed" -> { val s = value.toFloat().coerceIn(.25f, 4f); speed = s; prefs().edit().putFloat("player_speed", s).apply(); talk { set("speed", s) } }
+            "sub" -> { subOff = !yes; talk { if (yes) { set("sid", value.toLong()); set("sub-visibility", true) } else set("sub-visibility", false) } }
+            "audio" -> talk { set("aid", value.toLong()) }
+            "fullscreen" -> { if (floating && yes) toggleFloat(); if (WindowControl.full != yes) toggleFull() }
+            "pin" -> if (floating) { floatPinned = yes; talk { run("script-message", "semat", if (yes) "ya" else "tidak") } } else { WindowControl.pinned = yes; pushWindow() }
+            "lock" -> { check(floating || !yes) { "Kunci hanya untuk jendela melayang" }; locked = yes; talk { run("script-message", "kunci", if (yes) "ya" else "tidak") } }
+            "float" -> if (floating != yes) toggleFloat()
+            "next" -> nextEpisode?.let(::openEpisode)
+            "episode" -> value.toInt().takeIf { it in episodes?.all.orEmpty() }?.let(::openEpisode)
+            else -> error("perintah tidak dikenal")
+        }
     }
 
     private const val ANSWER_MS = 20_000L

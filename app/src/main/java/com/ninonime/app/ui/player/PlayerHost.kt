@@ -251,6 +251,11 @@ object PlayerHost {
         else -> null
     }
 
+    /** NinoNime Desktop bisa mencari servernya sendiri, jadi server WEB dan bertoken pun boleh dipindahkan ke sana. */
+    private val castNative: Boolean get() = !loading && stream != null && !isLocal && anime?.category != ContentCategory.MATURE
+    /** Alasan video ini tidak bisa dipindahkan ke PC itu; null = bisa. */
+    internal fun castWhy(desktop: Boolean): String? = if (castAlt() >= 0 || desktop && castNative) null else castBlock()
+
     private fun castable(i: Int): Boolean = streams.getOrNull(i)?.let {
         i !in failed && !it.isEmbed && it.url.startsWith("http", true) && !com.ninonime.app.data.source.drama.StreamSessions.has(it.url)
     } == true
@@ -260,6 +265,12 @@ object PlayerHost {
     /** Pindahkan video yang sedang diputar ke PC yang sudah terhubung. */
     internal fun castStart(): Boolean {
         val s = stream ?: return false
+        if (CastHost.pc?.desktop == true && castNative && castBlock() != null) {
+            val pos = nowPos().takeIf { it > 0 } ?: posMs
+            posMs = pos; saveProgress(); endEmbedLoading(); castTake()
+            castLoad("", emptyMap(), isHls = false, keep = pos)
+            return casting
+        }
         castAlt().takeIf { it >= 0 }?.let { i ->
             com.ninonime.app.ui.common.NnToast.show("Server ini tidak bisa di-cast. Memakai ${serverDisplayName(streams[i].serverName)}.")
             val pos = nowPos().takeIf { it > 0 } ?: posMs
@@ -303,6 +314,9 @@ object PlayerHost {
             url = url, headers = headers, defaultUa = SourceHttp.UA, startMs = keep, speed = speed,
             subtitles = subs.mapIndexed { i, x -> com.ninonime.app.data.cast.CastSubtitle(x.url, x.label, x.language, i == pick) }, subOff = subOff,
             hls = com.ninonime.app.data.clip.ClipMath.kindOf(url, isHls) == com.ninonime.app.data.clip.ClipMath.Kind.HLS,
+            watch = castSession(a).takeIf { it.title.isNotEmpty() }?.let { c ->
+                com.ninonime.app.data.cast.CastWatch(c.animeId, c.title, c.cover, c.category, c.sourceId, c.sourceKey, c.episode, c.total, if (url.isEmpty()) "" else serverDisplayName(c.server), if (url.isEmpty()) "" else c.quality)
+            },
         ), castSession(a))
     }
 
@@ -339,15 +353,26 @@ object PlayerHost {
             c.category != ContentCategory.MATURE.name && (c.category != ContentCategory.DRAMA.name || !com.ninonime.app.data.source.drama.DramaConfig.teaser)
 
     /** Aplikasi dibuka lagi dan videonya masih diputar di PC: pemutar kecil kembali sebagai remote. */
-    internal fun castResume(c: CastSession, s: CastState): Boolean {
+    internal fun castResume(c: CastSession, s: CastState): Boolean = castShow(c, s, Mode.MINI)
+
+    /** PC pindah episode atau judul: layar remote ikut berganti tanpa mengubah ukurannya. */
+    internal fun castFollow(c: CastSession, s: CastState): Boolean {
+        if (!casting) return false
+        saveProgress()
+        return castShow(c, s, if (mode == Mode.HIDDEN) Mode.MINI else mode)
+    }
+
+    private fun castShow(c: CastSession, s: CastState, show: Mode): Boolean {
+        val full = fullscreen; val dock = docked
         val a = castEntry(c, s)?.anime ?: return false
         ThemeAudio.stop()
         localList = emptyList(); localIdx = -1
-        anime = a; episode = c.episode; total = maxOf(c.total, if (a.category == ContentCategory.DRAMA) 0 else c.episode); epInfos = emptyMap()
+        val same = anime?.id == a.id
+        anime = a; episode = c.episode; total = maxOf(c.total, if (a.category == ContentCategory.DRAMA) 0 else c.episode); if (!same) epInfos = emptyMap()
         clearMedia()
         castTried.clear(); castSubUrl = null; sleepHold = false; loading = false
         resetSkip()
-        casting = true; docked = 0; fullscreen = false; controlsShown = true; mode = Mode.MINI
+        casting = true; docked = if (show == Mode.MINI) 0 else dock; fullscreen = full && show != Mode.MINI; controlsShown = true; mode = show
         castFrom(s)
         Pip.update()
         resumeMs = s.posMs
@@ -393,7 +418,8 @@ object PlayerHost {
             "ended" -> if (!castDone) {
                 castDone = true; statusText = null; buffering = false
                 if (durMs > 0) posMs = durMs
-                onEnded()
+                // NinoNime Desktop melanjutkan episodenya sendiri
+                if (CastHost.native) { saveProgress(finished = true); playing = false } else onEnded()
             }
             "error" -> castFailed(s.error.ifBlank { "Video gagal diputar di PC." })
             "closed", "idle" -> { if (s.posMs > 0) posMs = s.posMs; com.ninonime.app.ui.common.NnToast.show("Pemutaran di PC dihentikan."); castEnd(play = false, stopPc = false) }
@@ -624,15 +650,19 @@ object PlayerHost {
     }
     fun player(): ExoPlayer? = exo
 
+    /** Dibaca saat aplikasi dibuka dan saat pengaturan dari akun datang. Kecepatan dan subtitle video yang sedang diputar tidak diubah di tengah jalan. */
+    fun reloadPrefs() {
+        val p = Supa.prefs()
+        if (exo == null && !casting) { speed = p.getFloat("player_speed", 1f); subOff = p.getBoolean("player_sub_off", false) }
+        autoNext = p.getBoolean("player_autonext", true)
+        subStyle = SubStyle.decode(p.getString("player_sub_style", null))
+        dataSaver = p.getBoolean("player_data_saver", false)
+    }
+
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
-        val p = Supa.prefs()
-        speed = p.getFloat("player_speed", 1f)
-        autoNext = p.getBoolean("player_autonext", true)
-        subOff = p.getBoolean("player_sub_off", false)
-        subStyle = SubStyle.decode(p.getString("player_sub_style", null))
-        dataSaver = p.getBoolean("player_data_saver", false)
+        reloadPrefs()
         WatchExp.start(app)
         CastHost.init(app)
     }
@@ -747,6 +777,12 @@ object PlayerHost {
         if (casting && !castDone && CastHost.attached && anime?.id == a.id && episode == n) {
             if (eps.isNotEmpty()) epInfos = eps
             this.total = maxOf(this.total, total); docked = 0; mode = Mode.FULL
+            return
+        }
+        if (casting && CastHost.native && CastHost.attached && anime?.id == a.id) {
+            if (eps.isNotEmpty()) epInfos = eps
+            saveProgress(); mode = Mode.FULL; docked = 0; statusText = "Membuka episode di PC…"; castDone = false
+            CastHost.openEpisode(n)
             return
         }
         saveProgress()
@@ -912,6 +948,8 @@ object PlayerHost {
         if (saveServerPref) pendingPref = s.serverName
         if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
         if (s.isEmbed) {
+            // NinoNime Desktop membuka judulnya dengan server miliknya sendiri
+            if (casting && CastHost.pc?.desktop == true && anime?.category != ContentCategory.MATURE) { castLoad("", emptyMap(), isHls = false, keep = keep); return }
             if (casting) { castOff(stopPc = true); com.ninonime.app.ui.common.NnToast.show("Server WEB tidak bisa di-cast, diputar di HP.") }
             exo?.stop(); exo?.clearMediaItems(); playing = false
             if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
@@ -1172,10 +1210,11 @@ object PlayerHost {
     }
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 
-    fun close() {
+    /** [stopPc] = video di PC ikut dihentikan; bawaannya hanya untuk video yang dikirim dari HP ini. */
+    fun close(stopPc: Boolean = CastHost.mine) {
         holdSpeedEnd(); scrubAbort()
         saveProgress()
-        if (casting) castOff(stopPc = true)
+        if (casting) castOff(stopPc)
         clearSleep(); sleepHold = false
         loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()

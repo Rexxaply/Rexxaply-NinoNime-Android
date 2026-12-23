@@ -28,6 +28,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.desktop.komik.ComicTab
+import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.Tab
@@ -45,6 +47,12 @@ fun SearchField(modifier: Modifier = Modifier, placeholder: String) {
     val focus = remember { FocusRequester() }
     val focused by src.collectIsFocusedAsState()
     LaunchedEffect(nav.searchFocus) { if (nav.searchFocus > 0) runCatching { focus.requestFocus() } }
+    // di Ninokuu kolom yang sama mencari komik
+    val text = if (nav.inComics) Comics.query.q else SearchQuery.text
+    val type: (String) -> Unit = { t ->
+        if (nav.inComics) { Comics.query = Comics.query.copy(q = t.take(60)); if (nav.current != Route.Comics || Comics.tab != ComicTab.FIND) nav.comics(ComicTab.FIND) }
+        else { SearchQuery.text = t.take(60); if (nav.current != Route.Search) nav.open(Tab.SEARCH) }
+    }
     val shape = RoundedCornerShape(20.dp)
     Row(
         modifier.fillMaxWidth().height(40.dp).background(Nn.S1, shape).border(if (focused) 2.dp else 1.dp, if (focused) Nn.Gold else Nn.Line, shape).padding(start = 14.dp, end = 4.dp),
@@ -52,14 +60,14 @@ fun SearchField(modifier: Modifier = Modifier, placeholder: String) {
     ) {
         Ic("search", size = 17.dp, tint = Nn.Mu)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (SearchQuery.text.isEmpty()) Text(placeholder, color = Nn.Mu, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (text.isEmpty()) Text(placeholder, color = Nn.Mu, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
-                SearchQuery.text, { SearchQuery.text = it.take(60); if (nav.current != Route.Search) nav.open(Tab.SEARCH) },
-                Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Cari anime, drama, atau film" },
+                text, type,
+                Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = placeholder },
                 singleLine = true, interactionSource = src, cursorBrush = SolidColor(Nn.Gold), textStyle = TextStyle(fontFamily = Jakarta, fontSize = 13.5.sp, color = Nn.Tx),
             )
         }
-        if (SearchQuery.text.isNotEmpty()) IconBtn("x", "Hapus pencarian", tint = Nn.Mu, size = 32.dp) { SearchQuery.text = "" }
+        if (text.isNotEmpty()) IconBtn("x", "Hapus pencarian", tint = Nn.Mu, size = 32.dp) { if (nav.inComics) Comics.query = Comics.query.copy(q = "") else SearchQuery.text = "" }
         else if (!focused) Row(Modifier.padding(end = 8.dp), Arrangement.spacedBy(4.dp)) { KeyCap("Ctrl", small = true); KeyCap("K", small = true) }
     }
 }

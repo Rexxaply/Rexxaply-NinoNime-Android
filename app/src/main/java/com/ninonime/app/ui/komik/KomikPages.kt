@@ -89,6 +89,11 @@ object KomikSettings {
     val screen = s("screen", if (sp.getBoolean("nk_read_full", false)) "full" else "std")
     val autoNext = s("autonext", sp.getInt("nk_read_an", 0).let { if (it == 0) "off" else it.toString() })
     val saver = b("saver", false)
+    /** Nilai baru datang dari akun ([com.ninonime.app.data.SettingsSync]). */
+    fun reload() {
+        for ((k, st) in listOf("mode" to readMode, "avatar" to avatarFx, "autoscroll" to autoScroll, "screen" to screen, "autonext" to autoNext)) st.value = sp.getString("nk_set_$k", null) ?: st.value
+        for ((k, st) in listOf("autohide" to autoHide, "longshare" to longShare, "saver" to saver)) st.value = sp.getBoolean("nk_set_$k", st.value)
+    }
     fun set(k: String, st: androidx.compose.runtime.MutableState<String>, v: String) { st.value = v; sp.edit().putString("nk_set_$k", v).apply() }
     fun set(k: String, st: androidx.compose.runtime.MutableState<Boolean>, v: Boolean) { st.value = v; sp.edit().putBoolean("nk_set_$k", v).apply() }
 }

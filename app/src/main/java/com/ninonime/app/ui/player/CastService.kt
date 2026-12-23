@@ -200,9 +200,10 @@ class CastService : Service() {
         internal const val PLAY_ON_PC = "com.ninonime.cast.PLAY_ON_PC"
 
         /** Video mulai diputar di PC. */
-        fun start(ctx: Context) {
+        fun start(ctx: Context, quiet: Boolean = false) {
             // ditolak sistem bila aplikasi tidak sedang tampil: cast tetap jalan, hanya tanpa kontrol di notifikasi
             runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, CastService::class.java)) }
+            if (quiet) return      // PC memutar sendiri: cukup kontrol di notifikasi, tanpa pop-up
             val a = PlayerHost.anime
             val text = if (a == null || a.category == ContentCategory.MATURE) "Kendalikan dari notifikasi ini" else "${a.title} · ${EpCode.label(a.category, PlayerHost.episode)}"
             popup(ctx, "Diputar di ${CastHost.pc?.name ?: "PC"}", text, listOf(Triple(R.drawable.ic_cast_pause, "Jeda / Putar", TOGGLE), Triple(R.drawable.ic_cast_stop, "Berhenti", STOP)))
@@ -216,7 +217,7 @@ class CastService : Service() {
                 when {
                     open -> "Putar video yang sedang dibuka di PC?"
                     CastHost.auto -> "Video yang kamu buka langsung diputar di PC"
-                    else -> "Buka video, lalu ketuk Cast ke PC"
+                    else -> "Buka video, lalu ketuk Putar di PC"
                 },
                 if (open) listOf(Triple(R.drawable.ic_cast_pc, "Putar di PC", PLAY_ON_PC)) else emptyList(),
             )
@@ -231,7 +232,7 @@ class CastService : Service() {
                 FORWARD -> PlayerHost.seekBy(5_000)
                 NEXT -> PlayerHost.next()
                 // aplikasi tidak tampil: tutup saja, jangan memuat videonya lagi di HP
-                STOP -> if (CastHost.onScreen) PlayerHost.castEnd(play = false) else PlayerHost.close()
+                STOP -> if (CastHost.onScreen) PlayerHost.castEnd(play = false) else PlayerHost.close(stopPc = true)
             }
         }
 

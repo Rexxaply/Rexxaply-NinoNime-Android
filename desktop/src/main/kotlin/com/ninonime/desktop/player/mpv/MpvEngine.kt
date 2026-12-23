@@ -28,10 +28,10 @@ sealed interface MpvEvent {
 }
 
 /**
- * Satu proses mpv yang menggambar di dalam jendela [window] (HWND), dipakai untuk banyak video berturut-turut.
+ * Satu proses mpv yang menggambar di [place], dipakai untuk banyak video berturut-turut.
  * Semua fungsinya menunggu jawaban mpv: panggil dari utas latar.
  */
-class MpvEngine(bin: File, window: Long, work: File, proxy: String?, volume: Int, extra: List<String> = emptyList(), private val on: (MpvEvent) -> Unit) : Closeable {
+class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: Int, extra: List<String> = emptyList(), private val on: (MpvEvent) -> Unit) : Closeable {
     private val path = Wires.path(UUID.randomUUID().toString())
     private val proc: Process
     private val link: MpvLink
@@ -49,13 +49,13 @@ class MpvEngine(bin: File, window: Long, work: File, proxy: String?, volume: Int
             add(bin.path)
             addAll(listOf(
                 "--no-config", "--idle=yes", "--force-window=yes", "--keep-open=no", "--title=NinoNime", "--input-ipc-server=$path", "--ytdl=no", "--load-scripts=no", "--no-terminal",
-                "--save-position-on-quit=no", "--osc=no", "--osd-level=0", "--osd-bar=no", "--input-default-bindings=no", "--window-dragging=no", "--cursor-autohide=2000",
+                "--save-position-on-quit=no", "--osc=no", "--osd-level=0", "--osd-bar=no", "--input-default-bindings=no", "--cursor-autohide=2000",
                 "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=150MiB", "--network-timeout=30", "--sub-auto=no", "--audio-file-auto=no", "--slang=id,ind,in,en", "--sub-font=Plus Jakarta Sans", "--sub-font-size=46", "--volume=$volume",
                 // CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol
                 "--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy]",
                 "--gpu-shader-cache-dir=${File(work, "shader").apply { mkdirs() }.path}",
             ))
-            if (window != 0L) add("--wid=$window")
+            addAll(place.args)
             if (proxy != null) add("--http-proxy=http://$proxy")
             addAll(MpvSkin.install(File(work, "tampilan")))
             addAll(extra)
@@ -65,6 +65,7 @@ class MpvEngine(bin: File, window: Long, work: File, proxy: String?, volume: Int
         link = try { MpvLink(path, WATCHED, { proc.isAlive }, ::event) { if (!closed) on(MpvEvent.Gone) } } catch (e: Exception) { closed = true; proc.destroyForcibly(); throw e }
         // mpv 0.42+ memakai libcurl yang mengabaikan stream-lavf-o (cookie terikat host); mpv lama tidak mengenal opsi ini
         runCatching { link.cmd("set_property", "curl-enabled", false) }
+        if (place is MpvPlace.Floating) runCatching { link.cmd("set_property", "window-corners", "round") }      // Windows 11, mpv 0.38+
     }
 
     fun load(m: Media, speed: Float, subOff: Boolean) {
@@ -124,7 +125,7 @@ class MpvEngine(bin: File, window: Long, work: File, proxy: String?, volume: Int
     }
 
     companion object {
-        private val WATCHED = listOf("time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "eof-reached")
+        private val WATCHED = listOf("time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "eof-reached", "osd-width", "mute", "track-list")
         private val HTTP_ERROR = Regex("HTTP error (\\d{3})", RegexOption.IGNORE_CASE)
         private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull
     }

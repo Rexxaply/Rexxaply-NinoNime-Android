@@ -25,6 +25,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Look
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.Ornaments
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.Notice
 
@@ -42,7 +43,7 @@ fun BrowseContent(key: BrowseKey, list: BrowseList, onSort: (String) -> Unit, on
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
-            item("kepala") { BrowseHeader(look, list.items.orEmpty().take(6)) }
+            item("kepala") { BrowseHeader(look, list.items.orEmpty().take(6), Ornaments.of(key.kind)) }
             if (BrowseRules.filtered(key.kind)) item("saring") { BrowseFilters(key, look.accent, onSort, onGenre, onCat) }
             when {
                 list.items == null && list.failed -> item("galat") { Notice("${look.title} belum bisa dimuat", "Sumbernya tidak menjawab. Coba lagi sebentar lagi.", icon = "refresh", action = "Coba lagi") { list.next() } }

@@ -8,7 +8,8 @@ import com.ninonime.app.data.SkipTimes
 
 /** Tombol "Lewati Intro" dan "Lewati Ending" untuk satu episode; aturannya sama dengan HP. */
 internal class SkipButton(private val a: Anime, private val episode: Int) {
-    private var times: SkipTimes? = null
+    var times: SkipTimes? = null
+        private set
     private var loading = false
     private var used = false
 

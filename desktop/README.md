@@ -11,13 +11,21 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `ui/common/` | kartu, baris geser, tombol, sampul, parallax |
 | `ui/home/`, `ui/browse/`, `ui/drama/`, `ui/schedule/`, `ui/favorites/`, `ui/search/`, `ui/detail/`, `ui/account/`, `ui/auth/` | halaman; `*Screen` menyambung data, `*Content` menyusun seksi |
 | `theme/Look.kt` | nama, ikon, dan warna tiap jenis daftar; dipakai Beranda, menu Pintasan, dan "Lihat semua" |
-| `player/`, `ui/player/` | menonton: `Player` mengatur episode, server, dan riwayat; `mpv/` berbicara dengan mpv; `net/` menerjemahkan nama host. Kontrol di atas video digambar oleh `pc/cast/tampilan/pemutar.lua` (mode tertanam), sama dengan penerima Cast |
+| `player/`, `ui/player/` | menonton: `Player` mengatur episode, server, dan riwayat; `mpv/` berbicara dengan mpv; `net/` menerjemahkan nama host. `Player.floating` memindahkan mpv ke jendela kecilnya sendiri |
+| `resources/mpv/pemutar/*.lua` | kontrol di atas video, satu berkas per bagian (daftarnya di `main.lua`); ikonnya dibuat `desktop/alat/ikon.py`. Penerima Cast punya tampilannya sendiri di `pc/cast/tampilan` |
 | `resources/glyph/*.svg` | ikon dua warna buatan sendiri; path berkelas `main` dan `accent`, warnanya diatur saat dipakai |
+| `resources/ornament/*.svg` | hiasan kepala "Lihat semua", satu per jenis (`theme/Ornaments.kt`) |
+| `komik/`, `ui/komik/`, `ui/reader/` | Ninokuu: data dan koleksi (`Comics`), pembaca (`Reader`), halaman, dan tampilan pembaca. Dibuka dari menu samping, Ctrl+B, atau `--ninokuu` |
+| `account/`, `ui/account/` | dekorasi (`Looks`), profil, cadangan, dan semua halaman pengaturan (`Route.Settings`) |
+| `boot/Fresh.kt` | riwayat, koleksi, dan pengaturan disamakan dengan HP saat jendela dipakai lagi, ditinggalkan, dan ditutup. Aturan pengaturannya di `data/SettingsSync.kt` milik `:app` |
+| `link/`, `ui/link/` | HP di WiFi yang sama: server HTTPS, pemasangan, dan perpindahan tontonan. Bentuk pesannya di `pc/PROTOKOL.md` |
+| `shell/TrayIcon.kt`, `platform/Startup.kt` | tetap berjalan di dekat jam, dan nyala bersama Windows (`--diam`) |
 | `update/`, `ui/update/` | pembaruan otomatis: cek, unduh, pasang, dan pop-up-nya. Yang tertulis di pop-up diambil dari `CHANGELOG.txt` |
 | `nav/Keys.kt` | tombol papan ketik; daftar yang tampil di F1 (`SHORTCUTS`) ada di berkas yang sama |
 | `images/`, `nav/`, `platform/`, `theme/` | gambar, navigasi, urusan Windows, warna dan huruf |
 
 - Sumber, akun, riwayat, dan favorit dikompilasi langsung dari `:app` lewat `bersama.txt`. Perubahan di HP ikut ke PC tanpa disalin.
+- Gambar rank (`bg_/fx_/ic_rank_*.xml`) dan bingkai klasik (`sov_av_*.webp`) diambil dari `app/src/main/res` saat dibangun; `images/Motion.kt` memutar WebP bergerak.
 - `src/android-pc` berisi pengganti kecil kelas Android yang dipakai berkas bersama itu.
 - `./gradlew :desktop:run` menjalankan, `:desktop:test` menguji dan menggambar tiap layar ke `build/layar`.
 - Pemasang: `pemasang.iss` (Inno Setup) memakai tampilan bersama `pc/pemasang/tampilan.iss`. `packageMsi` bawaan Compose hanya dipakai CI untuk menguji perpindahan dari versi awal.

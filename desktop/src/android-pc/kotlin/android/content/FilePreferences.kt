@@ -11,8 +11,10 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Preferensi dalam satu berkas (terkunci ke akun Windows lewat [Secret], karena berisi sesi login). Ditulis di belakang layar, digabung per 150 md. */
+/** Preferensi dalam satu berkas (terkunci ke akun Windows lewat [Secret], karena berisi sesi login). Ditulis di belakang layar, digabung per 150 md;
+ * sesi login langsung ditulis, karena kunci lamanya tidak berlaku lagi begitu diperbarui. Berkas sebelumnya disimpan sebagai cadangan. */
 internal class FilePreferences(private val file: File) : SharedPreferences {
+    private val backup = File(file.path + ".bak")
     private val lock = Any()
     private val map = HashMap<String, Any>().apply { putAll(read()) }
     private var dirty = false
@@ -20,6 +22,7 @@ internal class FilePreferences(private val file: File) : SharedPreferences {
     override val all: Map<String, *> get() = synchronized(lock) { HashMap(map) }
     override fun contains(key: String) = synchronized(lock) { key in map }
     override fun getString(key: String, defValue: String?) = synchronized(lock) { map[key] as? String } ?: defValue
+    override fun getStringSet(key: String, defValues: Set<String>?) = getString(key, null)?.let { t -> t.split(SPLIT).filter { it.isNotEmpty() }.toSet() } ?: defValues
     override fun getBoolean(key: String, defValue: Boolean) = synchronized(lock) { map[key] as? Boolean } ?: defValue
     override fun getInt(key: String, defValue: Int) = synchronized(lock) { map[key] as? Number }?.toInt() ?: defValue
     override fun getLong(key: String, defValue: Long) = synchronized(lock) { map[key] as? Number }?.toLong() ?: defValue
@@ -28,16 +31,18 @@ internal class FilePreferences(private val file: File) : SharedPreferences {
 
     private inner class Edit : SharedPreferences.Editor {
         private val ops = ArrayList<(HashMap<String, Any>) -> Unit>()
-        private fun op(f: (HashMap<String, Any>) -> Unit) = apply { ops += f }
-        override fun putString(key: String, value: String?) = op { if (value == null) it.remove(key) else it[key] = value }
+        private var urgent = false
+        private fun op(key: String = "", f: (HashMap<String, Any>) -> Unit) = apply { ops += f; if (key.startsWith("session")) urgent = true }
+        override fun putString(key: String, value: String?) = op(key) { if (value == null) it.remove(key) else it[key] = value }
+        override fun putStringSet(key: String, values: Set<String>?) = putString(key, values?.joinToString(SPLIT))
         override fun putBoolean(key: String, value: Boolean) = op { it[key] = value }
         override fun putInt(key: String, value: Int) = op { it[key] = value.toLong() }
         override fun putLong(key: String, value: Long) = op { it[key] = value }
         override fun putFloat(key: String, value: Float) = op { it[key] = value.toDouble() }
-        override fun remove(key: String) = op { it.remove(key) }
+        override fun remove(key: String) = op(key) { it.remove(key) }
         override fun clear() = op { it.clear() }
         private fun put() = synchronized(lock) { ops.forEach { it(map) }; ops.clear(); dirty = true }
-        override fun apply() { put(); writer.schedule({ flush() }, 150, TimeUnit.MILLISECONDS) }
+        override fun apply() { put(); if (urgent) flush() else later(150) }
         override fun commit(): Boolean { put(); return flush() }
     }
 
@@ -47,14 +52,19 @@ internal class FilePreferences(private val file: File) : SharedPreferences {
             file.parentFile.mkdirs()
             val tmp = File(file.path + ".tmp")
             tmp.writeBytes(Secret.protect(text.toByteArray()))
+            if (file.isFile) Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure { synchronized(lock) { dirty = true } }.isSuccess
+        }.onFailure { synchronized(lock) { dirty = true }; later(600) }.isSuccess      // antivirus sesekali menahan berkasnya: dicoba lagi
     }
 
-    private fun read(): Map<String, Any> = runCatching {
-        if (!file.isFile) return emptyMap()
-        (Json.parseToJsonElement(String(Secret.open(file.readBytes()))) as JsonObject).mapNotNull { (k, v) -> decode(v as? JsonPrimitive)?.let { k to it } }.toMap()
-    }.getOrDefault(emptyMap())
+    private fun later(ms: Long) { writer.schedule({ flush() }, ms, TimeUnit.MILLISECONDS) }
+
+    private fun read(): Map<String, Any> = parse(file) ?: parse(backup) ?: emptyMap()
+
+    private fun parse(f: File): Map<String, Any>? = runCatching {
+        if (!f.isFile) return null
+        (Json.parseToJsonElement(String(Secret.open(f.readBytes()))) as JsonObject).mapNotNull { (k, v) -> decode(v as? JsonPrimitive)?.let { k to it } }.toMap()
+    }.getOrNull()
 
     private fun encode(v: Any): JsonPrimitive = when (v) { is Boolean -> JsonPrimitive(v); is Number -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) }
     private fun decode(p: JsonPrimitive?): Any? {
@@ -63,6 +73,7 @@ internal class FilePreferences(private val file: File) : SharedPreferences {
     }
 
     companion object {
+        private const val SPLIT = "\u0001"
         private val writer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "prefs").apply { isDaemon = true } }
     }
 }

@@ -50,9 +50,12 @@ Type: filesandordirs; Name: "{app}\runtime"; Check: HasOld
 
 [Files]
 Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\desktop\ninokuu.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\NinoNime"; Filename: "{app}\NinoNime.exe"
+; pintu langsung ke Ninokuu (baca komik) di dalam aplikasi yang sama
+Name: "{autoprograms}\Ninokuu"; Filename: "{app}\NinoNime.exe"; Parameters: "--ninokuu"; IconFilename: "{app}\ninokuu.ico"
 Name: "{autodesktop}\NinoNime"; Filename: "{app}\NinoNime.exe"; Check: WantIcon
 
 [Run]
@@ -60,6 +63,10 @@ Filename: "{app}\NinoNime.exe"; Description: "Buka NinoNime"; Flags: nowait post
 Filename: "{app}\NinoNime.exe"; Flags: nowait; Check: IsUpdate
 
 #include "..\pc\pemasang\tampilan.iss"
+
+[Registry]
+; dinyalakan dari dalam aplikasi (Hubungkan HP); di sini hanya dibersihkan saat dicopot
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "NinoNime"; Flags: uninsdeletevalue dontcreatekey
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\NinoNime"
@@ -69,6 +76,7 @@ Type: filesandordirs; Name: "{localappdata}\NinoNime Cache"
 const UNINST = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
 
 var MovedFrom: String;
+    Finished: Boolean;
 
 function HasOld: Boolean;
 begin
@@ -92,20 +100,48 @@ begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
-procedure StopApp;
-var R, I: Integer;
+// Program yang sedang berjalan tidak bisa dibuka untuk ditulis.
+function InUse(Path: String): Boolean;
+var F: TFileStream;
 begin
+  Result := False;
+  if not FileExists(Path) then Exit;
   try
-  // minta tutup baik-baik dulu supaya ukuran jendela dan riwayatnya sempat tersimpan
-  for I := 1 to 10 do begin
-    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/im NinoNime.exe', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then Exit;
-    Sleep(500);
+    F := TFileStream.Create(Path, fmOpenReadWrite);
+    F.Free;
+  except
+    Result := True;
   end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNime.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
-  finally
-    // pemutar videonya biasanya sudah ditutup aplikasinya; kalau tertinggal, berkasnya terkunci dan tidak bisa diganti
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNimeVideo.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+end;
+
+// Meminta [Name] tutup sampai [Tries] kali, lalu memastikannya dari berkasnya sendiri: jawaban taskkill tidak bisa dipegang, karena proses
+// peluncurnya tidak punya jendela dan selalu dianggap gagal walau aplikasinya sedang menutup diri.
+function Gone(Name, How, Sub: String; Tries: Integer): Boolean;
+var R, I: Integer; Here, There: String;
+begin
+  Result := False;
+  Here := ExpandConstant('{app}\') + Sub + Name;
+  There := AddBackslash(OldDir) + Sub + Name;
+  for I := 1 to Tries do begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), How + '/im ' + Name, '', SW_HIDE, ewWaitUntilTerminated, R) then R := 128;
+    if FileExists(Here) or FileExists(There) then Result := not InUse(Here) and not InUse(There) else Result := R = 128;
+    if Result then Exit;
+    Sleep(400);
   end;
+  Log(Name + ' masih berjalan');
+end;
+
+// Berkas program baru boleh disentuh setelah aplikasinya benar-benar tertutup; kalau tidak, isinya terhapus separuh dan tidak bisa dibuka.
+function StopApp: Boolean;
+var R: Integer;
+begin
+  // versi yang bisa tinggal di dekat jam diminta keluar lewat pesannya sendiri, karena menutup jendelanya saja tidak mematikannya
+  if FileExists(ExpandConstant('{userappdata}\NinoNime\jalan.txt')) and FileExists(AddBackslash(OldDir) + 'NinoNime.exe') then
+    Exec(AddBackslash(OldDir) + 'NinoNime.exe', '--keluar', '', SW_HIDE, ewWaitUntilTerminated, R);
+  // minta tutup baik-baik dulu supaya sesi, ukuran jendela, dan riwayatnya sempat tersimpan
+  Result := Gone('NinoNime.exe', '', '', 30) or Gone('NinoNime.exe', '/f ', '', 15);
+  // pemutar videonya biasanya sudah ditutup aplikasinya; kalau tertinggal, berkasnya terkunci dan tidak bisa diganti
+  if Result then Result := Gone('NinoNimeVideo.exe', '/f ', 'app\resources\mpv\', 12);
 end;
 
 function MsiEnumRelatedProducts(Upgrade: String; Reserved, Index: LongWord; Product: String): Integer; external 'MsiEnumRelatedProductsW@msi.dll stdcall delayload';
@@ -135,8 +171,12 @@ begin
 end;
 
 procedure DeinitializeSetup;
+var R: Integer;
 begin
   StopUi;
+  // pembaruan otomatis yang batal tidak boleh meninggalkan pengguna tanpa aplikasi: yang lama dibuka lagi
+  if IsUpdate and not Finished and (OldDir <> '') and FileExists(AddBackslash(OldDir) + 'NinoNime.exe') then
+    Exec(AddBackslash(OldDir) + 'NinoNime.exe', '', '', SW_SHOWNORMAL, ewNoWait, R);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -169,14 +209,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   MovedFrom := RemoveBackslash(OldDir);
   if CompareText(MovedFrom, RemoveBackslash(ExpandConstant('{app}'))) = 0 then MovedFrom := '';
-  StopApp;
-  RemoveMsi;
   Result := '';
+  if StopApp then RemoveMsi else Result := 'NinoNime masih berjalan. Tutup dulu aplikasinya, lalu coba lagi.';
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step <> ssPostInstall then Exit;
+  Finished := True;
   CleanOld;
   if Gui and not WantStart then DeleteFile(ExpandConstant('{autodesktop}\NinoNime.lnk'));
 end;

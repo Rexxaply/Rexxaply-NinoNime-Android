@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +83,7 @@ private fun EpisodeRow(v: PlayerView, n: Int, onClick: () -> Unit) {
             if (thumb.isNotEmpty()) Cover(thumb, null, 100f, Modifier.fillMaxSize())
             else { SoftBackdrop(v.anime.cover, Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f))); Text(EpCode.cell(v.anime.category, n), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
             PlayMark(src.hovered() && !on, 30f)
-            if (on) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .25f))) { Box(Modifier.fillMaxWidth(v.progress.coerceIn(0f, 1f)).fillMaxHeight().background(Nn.Red)) }
+            if (on) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .25f))) { Box(Modifier.fillMaxSize().drawBehind { drawRect(Nn.Red, size = size.copy(width = size.width * v.progress().coerceIn(0f, 1f))) }) }
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title ?: label, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)

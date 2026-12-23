@@ -36,10 +36,27 @@ val buildConfig by tasks.registering {
     }
 }
 
+// Gambar rank milik HP (bingkai label, emblem, dan efeknya) dipakai apa adanya; R dibuat dari nama berkasnya.
+val rankArt = rootProject.file("app/src/main/res/drawable")
+fun isRankArt(name: String) = Regex("(bg|fx|ic)_rank_\\w+\\.xml").matches(name)
+val rankIds by tasks.registering {
+    val out = layout.buildDirectory.dir("generated/rank")
+    val names = rankArt.list().orEmpty().filter(::isRankArt).map { it.removeSuffix(".xml") }.sorted()
+    inputs.property("n", names); outputs.dir(out)
+    doLast {
+        out.get().file("com/ninonime/app/R.kt").asFile.apply { parentFile.mkdirs() }.writeText(buildString {
+            appendLine("package com.ninonime.app\n\nobject R {\n    object drawable {")
+            names.forEachIndexed { i, n -> appendLine("        const val $n = ${i + 1}") }
+            appendLine("    }\n    val names = listOf(\"\", ${names.joinToString { "\"$it\"" }})\n}")
+        })
+    }
+}
+
 sourceSets.main {
     kotlin {
         srcDir("src/android-pc/kotlin")
         srcDir(buildConfig)
+        srcDir(rankIds)
         srcDir(rootProject.file("app/src/main/java"))
         // dari :app hanya berkas yang terdaftar di bersama.txt
         exclude { e -> !e.isDirectory && e.file.startsWith(appRoot.parentFile) && e.file.relativeTo(appRoot).invariantSeparatorsPath !in shared }
@@ -49,9 +66,11 @@ sourceSets.main {
 tasks.processResources {
     from(rootProject.file("pc/cast/tampilan/huruf")) { into("font") }
     from(rootProject.file("app/src/main/res/drawable/logo.png"))
+    from(rootProject.file("app/src/main/res/drawable-nodpi")) { include("nk_logo.png", "nk_wordmark.png") }
     from(rootProject.file("pc/ikon.ico"))
-    // tampilan pemutar, sama dengan penerima Cast
-    from(rootProject.file("pc/cast/tampilan")) { include("*.lua"); into("mpv") }
+    from(rankArt) { into("rank"); include { isRankArt(it.name) } }
+    // bingkai avatar klasik: WebP bergerak yang sama dengan di HP
+    from(rootProject.file("app/src/main/res/raw")) { into("bingkai"); include("sov_av_*.webp") }
 }
 
 dependencies {
@@ -72,7 +91,7 @@ dependencies {
 }
 
 tasks.test {
-    timeout = Duration.ofMinutes(6)
+    timeout = Duration.ofMinutes(10)
     useJUnit()
     testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     systemProperty("java.awt.headless", if (project.hasProperty("layar")) "false" else "true")      // -Playar: jendela sungguhan (WindowTest)
@@ -82,10 +101,10 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "com.ninonime.desktop.MainKt"
-        jvmArgs("-Xmx768m", "-Dfile.encoding=UTF-8")
+        jvmArgs("-Xms160m", "-Xmx768m", "-XX:MaxGCPauseMillis=20", "-XX:+UseStringDeduplication", "-Dfile.encoding=UTF-8")
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-            modules("java.naming", "java.logging", "java.management", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.naming", "java.logging", "java.management", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported")
             packageName = "NinoNime"
             packageVersion = pcVersion
             description = "NinoNime untuk Windows"

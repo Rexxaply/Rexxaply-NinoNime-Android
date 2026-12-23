@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -42,12 +41,13 @@ import com.ninonime.desktop.ui.common.press
 fun BottomNav() {
     val m = LocalMetrics.current
     val nav = LocalNavigator.current
+    val lit by animateFloatAsState(if (nav.inComics) 0f else 1f)
     val at by animateFloatAsState(nav.tab.ordinal.toFloat(), spring(dampingRatio = .7f, stiffness = 320f))
     Row(Modifier.fillMaxWidth().height(m.bottomNav.dp).background(Color(0xFF0F1622)).drawBehind {
         val cell = size.width / Tab.entries.size; val w = 58.dp.toPx(); val h = 42.dp.toPx()
         val x = cell * at + (cell - w) / 2; val y = (size.height - h) / 2
-        drawRoundRect(Brush.linearGradient(listOf(Color(0xFFF0383F), Color(0xFFB3161D)), Offset(x, y), Offset(x + w, y + h)), Offset(x, y), Size(w, h), CornerRadius(16.dp.toPx()))
-    }) { Tab.entries.forEach { t -> Item(t, nav.tab == t) { nav.open(t) } } }
+        drawRoundRect(Nn.Red, Offset(x, y), Size(w, h), CornerRadius(16.dp.toPx()), alpha = lit)
+    }) { Tab.entries.forEach { t -> Item(t, nav.tab == t && !nav.inComics) { nav.open(t) } } }
 }
 
 @Composable

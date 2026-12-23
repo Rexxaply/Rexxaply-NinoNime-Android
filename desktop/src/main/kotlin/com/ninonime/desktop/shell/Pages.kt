@@ -21,11 +21,15 @@ import androidx.compose.ui.Modifier
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.ui.account.AccountScreen
+import com.ninonime.desktop.ui.account.SettingScreen
 import com.ninonime.desktop.ui.browse.BrowseScreen
 import com.ninonime.desktop.ui.detail.DetailScreen
 import com.ninonime.desktop.ui.drama.DramaScreen
 import com.ninonime.desktop.ui.favorites.FavoritesScreen
 import com.ninonime.desktop.ui.home.HomeScreen
+import com.ninonime.desktop.ui.komik.ComicScreen
+import com.ninonime.desktop.ui.komik.ComicsScreen
+import com.ninonime.desktop.ui.link.PhoneScreen
 import com.ninonime.desktop.ui.schedule.ScheduleScreen
 import com.ninonime.desktop.ui.search.SearchScreen
 
@@ -52,17 +56,23 @@ fun Pages(nav: Navigator) {
         }
     }) { (route, _) ->
         holder.SaveableStateProvider(route.key()) {
-            when (route) {
-                Route.Home -> HomeScreen()
-                Route.Search -> SearchScreen()
-                Route.Account -> AccountScreen()
-                Route.Schedule -> ScheduleScreen()
-                Route.Favorites -> FavoritesScreen()
-                is Route.Detail -> DetailScreen(route.anime)
-                is Route.Browse -> if (route.kind == "drama") DramaScreen() else BrowseScreen(route)
+            PageRoom(route) {
+                when (route) {
+                    Route.Home -> HomeScreen()
+                    Route.Search -> SearchScreen()
+                    Route.Account -> AccountScreen()
+                    Route.Phone -> PhoneScreen()
+                    is Route.Settings -> SettingScreen(route.page)
+                    Route.Schedule -> ScheduleScreen()
+                    Route.Favorites -> FavoritesScreen()
+                    Route.Comics -> ComicsScreen()
+                    is Route.Comic -> ComicScreen(route)
+                    is Route.Detail -> DetailScreen(route.anime)
+                    is Route.Browse -> if (route.kind == "drama") DramaScreen() else BrowseScreen(route)
+                }
             }
         }
     }
 }
 
-private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; else -> toString() }
+private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }

@@ -53,7 +53,7 @@ private fun HeroCover(a: Anime, d: Int, total: Int, layout: HeroLayout, pointer:
         translationY = layout.top.dp.toPx() + 9.dp.toPx() * near * p.y + (scrolled() * .12f * near).dp.toPx()
         cameraDistance = 22f * density
         rotationY = 6f * p.x + (pull() / size.width.coerceAtLeast(1f) * 10f).coerceIn(-14f, 14f); rotationX = -4f * p.y
-        shadowElevation = 26.dp.toPx(); this.shape = shape
+        shadowElevation = (if (d == 0) 14.dp else 6.dp).toPx(); this.shape = shape
     }.press(src, shape, spot.visible, onClick = onClick)) {
         Cover(a.cover, if (d == 0) "Info ${a.title}" else "Tampilkan ${a.title}", layout.coverW, Modifier.fillMaxSize())
     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,18 +54,23 @@ fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifie
         val b = img
         if (b == null) Ic("image", size = 26.dp, tint = Nn.Line)
         else Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown }) {
-            SoftBackdrop(url, Modifier.fillMaxSize())
+            // latar buram hanya digambar bila gambarnya memang menyisakan ruang
+            BoxWithConstraints(Modifier.fillMaxSize()) { if (!NearFit.fills(b.width, b.height, constraints.maxWidth, constraints.maxHeight)) SoftBackdrop(url, Modifier.fillMaxSize()) }
             Image(b, desc, Modifier.fillMaxSize(), contentScale = NearFit, filterQuality = FilterQuality.Medium)
         }
     }
 }
 
 internal object NearFit : ContentScale {
+    fun fills(w: Int, h: Int, toW: Int, toH: Int): Boolean { val x = toW.toFloat() / w; val y = toH.toFloat() / h; return maxOf(x, y) / minOf(x, y) <= SLACK }
+
     override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
         val x = dstSize.width / srcSize.width; val y = dstSize.height / srcSize.height
         val fit = minOf(x, y)
-        return if (maxOf(x, y) / fit <= 1.08f) ScaleFactor(x, y) else ScaleFactor(fit, fit)
+        return if (maxOf(x, y) / fit <= SLACK) ScaleFactor(x, y) else ScaleFactor(fit, fit)
     }
+
+    private const val SLACK = 1.08f
 }
 
 /** Versi buram dari sampul, memenuhi tempatnya (latar banner dan sela di tepi sampul). */

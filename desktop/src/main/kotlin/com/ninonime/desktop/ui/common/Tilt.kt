@@ -2,6 +2,10 @@ package com.ninonime.desktop.ui.common
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +25,15 @@ import androidx.compose.ui.unit.dp
 
 /** Sampul miring halus mengikuti kursor, dengan kilau di titik yang disorot (seperti poster di Apple TV). */
 fun Modifier.tilt(shape: Shape, strength: Float = 6f) = composed {
+    // kartu yang belum pernah disorot tidak memasang animasi apa pun: di satu halaman bisa ada seratus kartu
+    val src = remember { MutableInteractionSource() }
+    val over by src.collectIsHoveredAsState()
+    var used by remember { mutableStateOf(false) }
+    if (over && !used) SideEffect { used = true }
+    hoverable(src).then(if (used || over) Modifier.leaning(shape, strength) else Modifier.clip(shape))
+}
+
+private fun Modifier.leaning(shape: Shape, strength: Float) = composed {
     var at by remember { mutableStateOf<Offset?>(null) }      // -1..1 dari tengah kartu
     val soft = spring<Float>(stiffness = 260f)
     val x by animateFloatAsState(at?.x ?: 0f, soft)

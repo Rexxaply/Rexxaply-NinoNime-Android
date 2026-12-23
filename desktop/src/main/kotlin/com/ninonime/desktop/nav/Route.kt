@@ -8,10 +8,22 @@ sealed interface Route {
     data object Search : Route
     data object Favorites : Route
     data object Account : Route
+    /** Hubungkan HP. */
+    data object Phone : Route
+    data class Settings(val page: SettingPage) : Route
+    /** Ninokuu; bagian yang dibuka diingat di [com.ninonime.desktop.komik.Comics.tab]. */
+    data object Comics : Route
+    data class Comic(val src: String, val id: String, val title: String = "", val cover: String = "") : Route
     data class Detail(val anime: Anime) : Route
     /** Halaman "Lihat semua"; [kind] = jenis daftar di SourceRegistry.browse, [q] = nama genre atau kode negara. */
     data class Browse(val kind: String, val q: String = "") : Route
+
+    /** Gambar halamannya sampai ke balik bilah atas. */
+    val behindBar: Boolean get() = this is Browse && kind == "drama"
 }
+
+/** Halaman di bawah Akun. */
+enum class SettingPage { PROFILE, LOOKS, SECURITY, LEVEL, DISPLAY, DATA, ABOUT, PRIVACY, TERMS }
 
 /** Menu utama; urutan dan namanya sama dengan aplikasi HP. */
 enum class Tab(val route: Route, val icon: String, val label: String) {

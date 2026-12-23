@@ -31,7 +31,7 @@ fun TopBar() {
     Row(Modifier.fillMaxWidth().height(m.topBar.dp).padding(horizontal = m.pad.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         if (m.compact) {
             Image(Art.logo, "NinoNime, ke Beranda", Modifier.height(30.dp).press(home, RoundedCornerShape(8.dp)) { nav.open(Tab.HOME) })
-            IconBtn("search", "Cari") { nav.search() }
-        } else Box(Modifier.fillMaxWidth(), Alignment.Center) { SearchField(Modifier.widthIn(max = (m.width * .36f).coerceIn(260f, 640f).dp), "Cari anime, drama, atau film") }
+            Row(verticalAlignment = Alignment.CenterVertically) { ComicDoorSmall(); IconBtn("search", "Cari") { nav.search() } }
+        } else Box(Modifier.fillMaxWidth(), Alignment.Center) { SearchField(Modifier.widthIn(max = (m.width * .36f).coerceIn(260f, 640f).dp), if (nav.inComics) "Cari manga, manhwa, atau manhua" else "Cari anime, drama, atau film") }
     }
 }

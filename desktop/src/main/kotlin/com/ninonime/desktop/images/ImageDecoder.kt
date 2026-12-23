@@ -2,6 +2,8 @@ package com.ninonime.desktop.images
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlin.math.max
+import kotlin.math.roundToInt
 import org.jetbrains.skia.FilterMipmap
 import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.FilterTileMode
@@ -11,8 +13,6 @@ import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** Berkas gambar → bitmap seukuran tempatnya. Gambar yang jauh lebih besar dari kartunya dikecilkan dulu: hemat memori dan lebih halus. */
 object ImageDecoder {

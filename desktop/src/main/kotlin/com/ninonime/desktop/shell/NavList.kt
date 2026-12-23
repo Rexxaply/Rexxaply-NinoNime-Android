@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -44,17 +43,22 @@ import com.ninonime.desktop.ui.common.press
 private const val ITEM = 48f
 private const val GAP = 6f
 
-/** Menu utama. Satu penanda merah meluncur ke menu yang dibuka, seperti ditarik pegas. [open] 0 = hanya ikon, 1 = dengan tulisan. */
+/**
+ * Menu utama. Menu yang dibuka ditandai pita merah polos yang keluar dari tepi jendela. Ujung depannya bergerak lebih cepat daripada ujung
+ * belakangnya, jadi pitanya memanjang selama berpindah. [open] 0 = hanya ikon, 1 = dengan tulisan; [edge] = jarak menu ke tepi jendela (dp).
+ */
 @Composable
-fun NavList(current: Tab?, open: () -> Float, onPick: (Tab) -> Unit) {
-    val at by animateFloatAsState((current?.ordinal ?: 0).toFloat(), spring(dampingRatio = .72f, stiffness = 320f))
+fun NavList(current: Tab?, edge: Float, open: () -> Float, onPick: (Tab) -> Unit) {
+    val goal = (current?.ordinal ?: 0).toFloat()
+    val quick by animateFloatAsState(goal, spring(dampingRatio = .8f, stiffness = 620f))
+    val slow by animateFloatAsState(goal, spring(dampingRatio = .86f, stiffness = 190f))
     val lit by animateFloatAsState(if (current != null) 1f else 0f)
     Column(
         Modifier.fillMaxWidth().drawBehind {
-            val y = at * (ITEM + GAP).dp.toPx(); val h = ITEM.dp.toPx(); val r = 16.dp.toPx()
-            // cahaya di belakang penanda, lalu penandanya
-            drawRoundRect(Brush.radialGradient(listOf(Nn.Red.copy(alpha = .34f * lit), Color.Transparent), Offset(h * .5f, y + h / 2), size.width * .8f), Offset(-10.dp.toPx(), y - 14.dp.toPx()), Size(size.width + 20.dp.toPx(), h + 28.dp.toPx()), CornerRadius(r * 2))
-            drawRoundRect(Brush.linearGradient(listOf(Color(0xFFF0383F), Color(0xFFB3161D)), Offset(0f, y), Offset(size.width, y + h)), Offset(0f, y), Size(size.width, h), CornerRadius(r), alpha = lit)
+            val step = (ITEM + GAP).dp.toPx(); val x = -edge.dp.toPx(); val r = 15.dp.toPx()
+            val top = minOf(quick, slow) * step + 2.dp.toPx(); val bottom = maxOf(quick, slow) * step + (ITEM - 2).dp.toPx()
+            // ujung kirinya di luar jendela, jadi hanya sisi kanannya yang terlihat membulat
+            drawRoundRect(Nn.Red, Offset(x - r, top), Size(size.width - x + r, bottom - top), CornerRadius(r), alpha = lit)
         },
         verticalArrangement = Arrangement.spacedBy(GAP.dp),
     ) { Tab.entries.forEach { t -> NavItem(t, t == current, open) { onPick(t) } } }

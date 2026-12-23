@@ -8,8 +8,12 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import com.ninonime.desktop.boot.Fresh
+import com.ninonime.desktop.komik.ReadMode
+import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.update.Updates
@@ -28,6 +32,7 @@ val SHORTCUTS = listOf(
     Shortcut(listOf("Ctrl", "3"), "Cari"),
     Shortcut(listOf("Ctrl", "4"), "Favorit"),
     Shortcut(listOf("Ctrl", "5"), "Akun"),
+    Shortcut(listOf("Ctrl", "B"), "Ninokuu, atau kembali ke NinoNime"),
     Shortcut(listOf("Esc"), "Kembali"),
     Shortcut(listOf("Alt", "←"), "Halaman sebelumnya"),
     Shortcut(listOf("F11"), "Layar penuh"),
@@ -41,22 +46,57 @@ val PLAYER_SHORTCUTS = listOf(
     Shortcut(listOf("Spasi"), "Putar atau jeda"), Shortcut(listOf("F"), "Layar penuh"),
     Shortcut(listOf("←", "→"), "Mundur atau maju 5 detik"), Shortcut(listOf("↑", "↓"), "Volume"),
     Shortcut(listOf("N"), "Episode berikutnya"), Shortcut(listOf("S"), "Lewati intro"),
-    Shortcut(listOf("C"), "Subtitle"), Shortcut(listOf("M"), "Matikan suara"),
+    Shortcut(listOf("W"), "Jendela melayang"), Shortcut(listOf("C"), "Subtitle"), Shortcut(listOf("M"), "Matikan suara"),
+)
+
+/** Hanya selama membaca komik. */
+val READER_SHORTCUTS = listOf(
+    Shortcut(listOf("Spasi"), "Maju satu layar"), Shortcut(listOf("←", "→"), "Halaman sebelah"),
+    Shortcut(listOf("N"), "Chapter berikutnya"), Shortcut(listOf("P"), "Chapter sebelumnya"),
+    Shortcut(listOf("M"), "Ganti cara baca"), Shortcut(listOf("C"), "Daftar chapter"),
+    Shortcut(listOf("+", "−"), "Lebar halaman"), Shortcut(listOf("F"), "Layar penuh"),
 )
 
 fun Navigator.handleKey(e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
+    Fresh.touch()
     if (e.key == Key.Tab) InputKind.keyboard = true
     if (Updates.shown) { if (e.key == Key.Escape) Updates.postpone(); return e.key == Key.Escape }
-    if (Player.open) return playerKey(e)
+    if (Player.open && !Player.floating) return playerKey(e)
+    if (Reader.open) return readerKey(e)
     if (e.key == Key.F1 || e.isCtrlPressed && e.key == Key.Slash) { help = !help; return true }
     if (e.key == Key.F11) { WindowControl.full = !WindowControl.full; return true }
     if (help) { if (e.key == Key.Escape) help = false; return e.key == Key.Escape }
     if (e.isCtrlPressed) {
         val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five).indexOf(e.key)
-        return when { e.key == Key.K -> { search(); true }; n >= 0 -> { open(Tab.entries[n]); true }; else -> false }
+        return when { e.key == Key.K -> { search(); true }; e.key == Key.B -> { swap(); true }; n >= 0 -> { open(Tab.entries[n]); true }; else -> false }
     }
     return if (e.key == Key.Escape || e.isAltPressed && e.key == Key.DirectionLeft) back() else false
+}
+
+/** Selama membaca: arah panah mengikuti arah bacanya. */
+private fun readerKey(e: KeyEvent): Boolean {
+    // saat daftar chapter terbuka, huruf dan angka masuk ke kolom carinya
+    if (e.isCtrlPressed || Reader.chapters && e.key != Key.Escape) return false
+    when (e.key) {
+        Key.Escape -> Reader.back()
+        Key.Spacebar -> Reader.turn(!e.isShiftPressed)
+        Key.PageDown, Key.DirectionDown -> Reader.turn(true)
+        Key.PageUp, Key.DirectionUp -> Reader.turn(false)
+        Key.DirectionRight -> Reader.turn(!Reader.rtl || Reader.mode == ReadMode.SCROLL)
+        Key.DirectionLeft -> if (e.isAltPressed) Reader.back() else Reader.turn(Reader.rtl && Reader.mode != ReadMode.SCROLL)
+        Key.MoveHome -> Reader.turnTo(1)
+        Key.MoveEnd -> Reader.turnTo(Reader.pages?.size ?: 1)
+        Key.N -> Reader.next?.let { Reader.go(it.id, 1) }
+        Key.P -> Reader.previous?.let { Reader.go(it.id, 1) }
+        Key.M -> Reader.chooseMode(ReadMode.entries[(Reader.mode.ordinal + 1) % ReadMode.entries.size])
+        Key.C -> Reader.chapters = !Reader.chapters
+        Key.Equals, Key.NumPadAdd -> Reader.chooseWidth(Reader.width + .05f)
+        Key.Minus, Key.NumPadSubtract -> Reader.chooseWidth(Reader.width - .05f)
+        Key.F, Key.F11 -> WindowControl.full = !WindowControl.full
+        else -> return false
+    }
+    return true
 }
 
 private val PLAYER_KEYS = mapOf(
@@ -68,6 +108,7 @@ private val PLAYER_KEYS = mapOf(
 private fun playerKey(e: KeyEvent): Boolean {
     when {
         e.key == Key.F || e.key == Key.F11 -> Player.toggleFull()
+        e.key == Key.W && !e.isCtrlPressed -> Player.toggleFloat()
         e.key == Key.Escape || e.isAltPressed && e.key == Key.DirectionLeft -> Player.back()
         else -> Player.key(PLAYER_KEYS[e.key]?.takeIf { !e.isCtrlPressed && !e.isAltPressed } ?: return false)
     }

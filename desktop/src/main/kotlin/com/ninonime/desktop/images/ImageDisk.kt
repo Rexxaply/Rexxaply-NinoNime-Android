@@ -20,6 +20,8 @@ object ImageDisk {
         }
     }
 
+    fun size(): Long = dir.listFiles().orEmpty().sumOf { it.length() }
+    fun clear() { dir.listFiles().orEmpty().forEach { it.delete() } }
     fun drop(url: String) { runCatching { file(url).delete() } }
 
     /** Yang paling lama tidak dipakai dibuang bila melewati batas. */

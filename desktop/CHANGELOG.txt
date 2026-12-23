@@ -1,4 +1,8 @@
-Baru: Menonton langsung di PC, lengkap dengan pilihan episode, server, resolusi, dan subtitle
-Baru: Tontonan tersambung dengan HP, jadi bisa dilanjutkan dari menit terakhir
-Baru: Tombol lewati intro, lanjut otomatis, layar penuh, dan selalu di atas
-Baru: Ikon baru di menu dan judul seksi
+Baru: Ninokuu ada di dalam NinoNime PC, riwayat dan halaman terakhirnya sama dengan di HP. Buka dengan Ctrl+B
+Baru: Hubungkan HP di WiFi yang sama, lalu pindahkan tontonan antara HP dan PC dengan satu tombol
+Baru: NinoNime bisa tetap berjalan di dekat jam, siap menerima video dari HP
+Baru: Semua pengaturan dari HP, termasuk label rank, avatar klasik, dan dekorasi, tersinkron lewat akunmu
+Baru: Video bisa melayang di jendela kecil sendiri, lengkap dengan kunci dan selalu di atas
+Baru: Tampilan pemutar, Drama & Film, dan Favorit yang baru, serta server dan resolusi yang terpisah
+Perbaikan: Pembaruan menunggu NinoNime benar-benar tertutup, dan akunmu tetap masuk sesudahnya
+Perbaikan: Aplikasi lebih ringan saat digulir dan saat banner berjalan

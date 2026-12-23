@@ -1,0 +1,81 @@
+package com.ninonime.desktop.layar
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import com.ninonime.app.data.Supa
+import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.komik.ComicQuery
+import com.ninonime.desktop.komik.ComicTab
+import com.ninonime.desktop.komik.Comics
+import com.ninonime.desktop.komik.PageStore
+import com.ninonime.desktop.komik.ReadMode
+import com.ninonime.desktop.komik.Reader
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Navigator
+import com.ninonime.desktop.shell.PageRoom
+import com.ninonime.desktop.shell.ShellFrame
+import com.ninonime.desktop.ui.common.GhostButton
+import com.ninonime.desktop.ui.komik.ComicContent
+import com.ninonime.desktop.ui.komik.ComicPage
+import com.ninonime.desktop.ui.komik.FindResults
+import com.ninonime.desktop.ui.komik.HomeRows
+import com.ninonime.desktop.ui.komik.PastList
+import com.ninonime.desktop.ui.komik.ShelfGrid
+import com.ninonime.desktop.ui.reader.ReaderScreen
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Before
+
+/** Layar Ninokuu di beberapa ukuran jendela. */
+class ComicTest {
+    @Before fun siap() {
+        ImageStore.fetch = Sample.images; PageStore.fetch = ComicSample::page
+        val d = Files.createTempDirectory("nk").toFile(); Supa.init(android.content.Context(d, d))
+    }
+
+    private fun screen(name: String, w: Int, h: Int, tab: ComicTab, body: @Composable () -> Unit) = Screen(name, w, h) {
+        val nav = remember { Navigator().apply { comics(tab) } }
+        CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicPage { body() } } } }
+    }.run()
+
+    @Composable private fun home() = HomeRows(ComicSample.hist, remember { ComicSample.list() }, remember { ComicSample.list(ComicSample.items.shuffled(kotlin.random.Random(3))) },
+        remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}) {}
+
+    @Test fun beranda() {
+        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir") }
+        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot() }
+        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot() }
+    }
+
+    @Test fun jelajahKoleksiRiwayat() {
+        for (w in listOf(1440, 420)) {
+            screen("komik-cari-$w", w, 860, ComicTab.FIND) { FindResults(ComicQuery("komiku", type = "manga", genres = listOf("isekai")), remember { ComicSample.list() }, ComicSample.filters) {} }.use { it.shoot() }
+            screen("komik-koleksi-$w", w, 860, ComicTab.SHELF) { ShelfGrid(ComicSample.lib, ComicSample.hist, ComicSample.latest, true, null, {}) {} }.use { it.shoot() }
+            screen("komik-riwayat-$w", w, 860, ComicTab.PAST) { PastList(ComicSample.hist, true, null, {}, {}) {} }.use { it.shoot() }
+        }
+    }
+
+    private fun info() = Comics.info("komiku", "k0").apply { detail = ComicSample.detail; title = ComicSample.detail.title; cover = ComicSample.detail.cover; similar = ComicSample.items.drop(4) }
+
+    @Test fun halamanKomik() {
+        for (w in listOf(1440, 420)) Screen("komik-info-$w", w, 860) {
+            val nav = remember { Navigator().apply { swap(); comic("komiku", "k0") } }
+            CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicContent(remember { info() }, {}, {}) { GhostButton("Simpan", icon = "heart") {} } } } }
+        }.run().use { it.shoot(); it.scroll(6f).shoot("gulir") }
+    }
+
+    @Test fun membaca() {
+        fun baca(name: String, w: Int, h: Int, mode: ReadMode) {
+            Reader.info = info(); Reader.chapterId = "c40"; Reader.pages = List(9) { "https://contoh/${name.length * 100 + it}.jpg" }; Reader.mode = mode; Reader.bars = true
+            Screen(name, w, h) { CompositionLocalProvider(LocalNavigator provides Navigator()) { ReaderScreen() } }.run().use {
+                it.shoot(); if (mode == ReadMode.SCROLL) { it.scroll(30f).shoot("gulir"); assertTrue(Reader.page >= 1) } else { val p = Reader.page; Reader.turn(true); it.scroll(0f).shoot("balik"); assertEquals(p + if (mode == ReadMode.SPREAD) 2 else 1, Reader.page) }
+                Reader.chapters = true; it.scroll(0f).shoot("daftar"); Reader.chapters = false
+            }
+            Reader.close()
+        }
+        baca("baca-gulir-1440", 1440, 900, ReadMode.SCROLL); baca("baca-halaman-1280", 1280, 800, ReadMode.PAGE); baca("baca-dua-1600", 1600, 900, ReadMode.SPREAD); baca("baca-gulir-420", 420, 760, ReadMode.SCROLL)
+    }
+}

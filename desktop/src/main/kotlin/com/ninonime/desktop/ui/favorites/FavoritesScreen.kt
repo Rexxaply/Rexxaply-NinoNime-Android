@@ -2,19 +2,22 @@ package com.ninonime.desktop.ui.favorites
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import com.ninonime.app.data.Library
+import com.ninonime.app.data.WatchHistory
 import com.ninonime.desktop.boot.Boot
+import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.player.Player
 import kotlinx.coroutines.launch
 
 @Composable
 fun FavoritesScreen() {
     val nav = LocalNavigator.current
-    var filter by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { FavoritesModel.load() }
-    FavoritesContent(FavoritesModel.items, FavoritesModel.failed, filter, { filter = it }, nav::open, { nav.open(Tab.HOME) }) { Boot.scope.launch { FavoritesModel.load() } }
+    LaunchedEffect(Fresh.tick) { WatchHistory.ensure(); FavoritesModel.load() }
+    LaunchedEffect(Library.shown?.map { it.id }) { if (Library.shown != null) FavoritesModel.fill() }
+    FavoritesContent(
+        FavoritesModel.rows, Library.failed, WatchHistory.shown,
+        onOpen = nav::open, onPlay = { Player.watch(it) }, onForget = { WatchHistory.remove(it) }, onExplore = { nav.open(Tab.HOME) }, onRetry = { Boot.scope.launch { FavoritesModel.load() } },
+    )
 }

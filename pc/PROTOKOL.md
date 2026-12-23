@@ -36,6 +36,17 @@ HP menyimpan SHA-256 sertifikat saat memasangkan dan menolak sertifikat lain. Se
 **POST /v1/control** `{"action","value"}`: pause, resume, seek (ms), volume (0-100), mute, speed, sub (id; 0 = mati), audio (id), fullscreen, lock, pin
 (1 = ya, 0 = tidak), stop (membalas status terakhir). `fullscreen` membuka kunci jendela dulu, `lock` keluar dari layar penuh dulu.
 
+## Tambahan NinoNime Desktop (`desktop/src/main/kotlin/com/ninonime/desktop/link/`)
+Port, sertifikat, pemasangan, dan perintahnya sama, jadi HP lama tetap bisa memakainya sebagai layar. Kolom di bawah diabaikan penerima Cast.
+- Balasan penemuan memuat `"app":"desktop"`.
+- `/v1/play` menerima `watch` `{"id","title","cover","category","source","key","episode","total","server","quality"}`: Desktop membuka judulnya sendiri (episode, server, dan
+  riwayat ikut di PC). `url` boleh kosong bila `watch` ada, mis. server WEB. Kategori `MATURE` ditolak.
+- `/v1/status` memuat `watch` yang sama untuk video yang sedang diputar di PC, `floating`, dan `handoff` (`true` = "Lanjutkan di HP" ditekan di PC, berlaku 120 detik): HP membuka episode itu
+  di `pos_ms` lalu mengirim `stop`.
+- `/v1/control` menambah `float` (1/0), `next`, dan `episode` (nomor episode).
+- HP dan Desktop dengan akun yang sama tersambung tanpa kode: Desktop menaruh alamat LAN, sidik jari, dan kuncinya di akun (`nn_pc_put`, dicabut `nn_pc_drop`; SQL:
+  `supabase/nn-pc-hubung.sql`). Tanpa SQL itu pemasangan dengan kode tetap berjalan.
+
 ## Tampilan pemutar (`cast/tampilan/`)
 Skrip mpv + huruf Plus Jakarta Sans (OFL) yang ikut di dalam .exe, ditulis ke folder data tiap pemutar dibuka; gagal ditulis = tampilan bawaan mpv.
 `ikon.lua` dibuat oleh `alat/ikon.py` dari ikon dan logo aplikasi HP. Kunci jendela (gembok kanan atas, hanya di mode jendela) = tanpa bilah judul

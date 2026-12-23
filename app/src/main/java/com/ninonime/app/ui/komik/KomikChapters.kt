@@ -97,9 +97,10 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
     val ordered = if (newest) chapters else chapters.asReversed()
     val shown = if (key.isEmpty()) ordered else ordered.filter { it.ch == key || it.ch.startsWith("$key.") || (key.length > 1 && it.ch.contains(key)) || it.title.contains(key, true) }
     // tanda baca: hanya chapter yang dibuka (bukan semua di bawahnya); bookmark = terakhir dibaca di akun (sinkron dengan Ninokuu)
-    var lastCh by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(src, id) { lastCh = runCatching { KomikReadMarks.lastChapter(src, id) }.getOrNull() }
+    LaunchedEffect(src, id, chapters.size) { KomikReadMarks.sync(src, id, chapters) }
     val readIds = KomikReadMarks.ids(src, id)
+    val histCh = com.ninonime.app.data.komik.KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter
+    val lastCh = remember(chapters, histCh, KomikReadMarks.version) { com.ninonime.app.data.komik.KomikReader.last(src, id, chapters)?.id }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var limit by remember(key, newest) { mutableIntStateOf(60) }      // tampil bertahap 60 per gulir agar ratusan chapter tetap ringan
@@ -142,7 +143,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                     }
                     items(visible.size, key = { i -> "${visible[i].id}_$i" }) { idx ->
                         val c = visible[idx]
-                        KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) }
+                        KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
                     }
                     if (shown.size > limit) item(key = "more") { LaunchedEffect(limit) { limit += 60 }; Box(Modifier.fillMaxWidth().height(1.dp)) }
                     if (shown.isEmpty()) item { KomikMessage("Chapter $key tidak ditemukan.") }

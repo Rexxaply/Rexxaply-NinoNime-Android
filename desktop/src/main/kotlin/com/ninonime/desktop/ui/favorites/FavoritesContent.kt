@@ -1,60 +1,73 @@
 package com.ninonime.desktop.ui.favorites
 
-import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.ContentCategory
-import com.ninonime.app.data.SavedItem
+import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.theme.Look
-import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.browse.BrowseHeader
-import com.ninonime.desktop.ui.browse.CardGrid
-import com.ninonime.desktop.ui.common.Notice
-import com.ninonime.desktop.ui.common.Pill
+import com.ninonime.desktop.ui.common.Ask
+import com.ninonime.desktop.ui.common.SlideTabs
 
-private val kinds = listOf("" to "Semua", ContentCategory.ANIME.name to "Anime", ContentCategory.DONGHUA.name to "Donghua", ContentCategory.DRAMA.name to "Drama & Film")
-
-@OptIn(ExperimentalLayoutApi::class)
+/** Favorit, tersusun seperti di HP: tab Koleksi dan Riwayat, pencarian di masing-masing, lalu isinya. (Unduhan hanya ada di HP.) */
 @Composable
-fun FavoritesContent(items: List<SavedItem>?, failed: Boolean, filter: String, onFilter: (String) -> Unit, onOpen: (Anime) -> Unit, onExplore: () -> Unit, onRetry: () -> Unit) {
+fun FavoritesContent(
+    rows: List<SavedRow>?, failed: Boolean, history: List<WatchEntry>,
+    onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onForget: (Set<Int>) -> Unit, onExplore: () -> Unit, onRetry: () -> Unit,
+) {
     val m = LocalMetrics.current
-    val state = rememberLazyListState()
-    val shown = items.orEmpty().filter { it.category != ContentCategory.MATURE && (filter.isEmpty() || it.category.name == filter) }
-    val rows = shown.map { it.anime }.distinctBy { it.id }.chunked(m.posters.count)
-    val look = Look("Favorit", if (items.isNullOrEmpty()) "Judul yang kamu simpan muncul di HP dan PC." else "${items.size} judul tersimpan, sama dengan di HP.", "favorite", Nn.RedT)
+    val v = FavoritesView
+    var ask by remember { mutableStateOf<Set<Int>?>(null) }
+    val tabs: @Composable (Modifier) -> Unit = { SlideTabs(listOf("Koleksi", "Riwayat"), v.tab, it) { t -> v.tab = t } }
+    val find: @Composable (Modifier) -> Unit = {
+        if (v.tab == 0) FindField(v.findSaved, "Cari di koleksi", it) { t -> v.findSaved = t } else FindField(v.findHistory, "Cari di riwayat", it) { t -> v.findHistory = t }
+    }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
-            item("kepala") { BrowseHeader(look, shown.take(5).map { it.anime }) }
-            if (!items.isNullOrEmpty()) item("saring") {
-                FlowRow(Modifier.padding(horizontal = m.pad.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { kinds.forEach { (v, label) -> Pill(label, filter == v, look.accent) { onFilter(v) } } }
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 10.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
+                val title = (m.h2 * 1.5f).coerceAtMost(46f)
+                if (m.width < 900) { Text("Favorit", fontSize = title.sp, fontWeight = FontWeight.Bold); tabs(Modifier.fillMaxWidth()); find(Modifier.fillMaxWidth()) }
+                else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
+                    Text("Favorit", fontSize = title.sp, fontWeight = FontWeight.Bold)
+                    tabs(Modifier.width((m.content * .24f).coerceIn(260f, 420f).dp))
+                    Box(Modifier.weight(1f), Alignment.CenterEnd) { find(Modifier.width((m.content * .26f).coerceIn(240f, 460f).dp)) }
+                }
             }
-            when {
-                items == null && failed -> item("galat") { Notice("Favorit belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
-                items == null -> item("tunggu") { Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) } }
-                items.isEmpty() -> item("kosong") { Notice("Belum ada favorit", "Tekan Simpan di halaman Info, dan judulnya langsung ada di sini.", icon = "favorite", action = "Cari tontonan", onAction = onExplore) }
-                rows.isEmpty() -> item("saringan") { Notice("Tidak ada di jenis ini", "Pilih Semua untuk melihat favoritmu yang lain.", icon = "favorite") }
-                else -> items(rows.size, { "baris-$it" }) { CardGrid.POSTER.Row(rows[it], m.posters, look.accent, onOpen) }
+            AnimatedContent(v.tab, Modifier.fillMaxWidth().weight(1f), transitionSpec = {
+                val way = if (targetState > initialState) 1 else -1
+                (fadeIn(tween(260, 60)) + slideInHorizontally(tween(340)) { way * it / 14 }) togetherWith (fadeOut(tween(130)) + slideOutHorizontally(tween(240)) { -way * it / 20 })
+            }) { t ->
+                if (t == 0) CollectionPane(rows, failed, onOpen, onExplore, onRetry) else HistoryPane(history, onOpen, onPlay, { ask = it }, onExplore)
             }
         }
-        VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
+        ask?.let { ids ->
+            Ask(
+                if (ids.size == 1) "Hapus dari riwayat?" else "Bersihkan semua riwayat?",
+                "Posisi terakhir dan tanda episode yang sudah ditonton ikut hilang, juga di HP yang memakai akun ini.", "Hapus", { ask = null },
+            ) { ask = null; onForget(ids) }
+        }
     }
 }
