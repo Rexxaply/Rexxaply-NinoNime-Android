@@ -31,6 +31,7 @@ import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.SettingPage
 import com.ninonime.desktop.nav.Tab
@@ -53,24 +54,25 @@ fun AccountScreen() {
     var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Looks.start(); runCatching { Account.refreshProfile() }; runCatching { Profiles.load() } }
     Box(Modifier.fillMaxSize()) {
-        AccountContent({ nav.go(Route.Settings(it)) }, { nav.go(Route.Phone) }, { FavoritesView.tab = 1; nav.open(Tab.FAVORITES) }, { nav.comics(ComicTab.PAST) }, { nav.help = true }) { ask = true }
+        AccountContent({ nav.go(Route.Settings(it)) }, { nav.go(Route.Phone) }, { FavoritesView.tab = 1; nav.open(Tab.FAVORITES) }, { nav.comics(ComicTab.PAST) }, { nav.help = true }, { nav.profile = Navigator.ME }, { nav.go(Route.Leaders) }) { ask = true }
         if (ask) Ask("Keluar dari akun?", "Kamu perlu masuk lagi untuk menonton di PC ini.", "Keluar", { ask = false }) { ask = false; Boot.scope.launch { Account.signOut() } }
     }
 }
 
 @Composable
-internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, onWatched: () -> Unit, onRead: () -> Unit, onKeys: () -> Unit, onOut: () -> Unit) = SettingsPage("Akun", width = 860) {
+internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, onWatched: () -> Unit, onRead: () -> Unit, onKeys: () -> Unit, onProfile: () -> Unit, onLeaders: () -> Unit, onOut: () -> Unit) = SettingsPage("Akun", width = 860) {
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
-    ProfileCard { onPage(SettingPage.PROFILE) }
+    ProfileCard(onProfile)
     SettingGroup("Akun") {
-        SettingRow("user", "Profil", "Foto, banner, bio, dan warna kartu", onClick = { onPage(SettingPage.PROFILE) })
+        SettingRow("user", "Edit Profile", "Foto, banner, bio, dan warna kartu", onClick = { onPage(SettingPage.PROFILE) })
         SettingRow("sparkle", "Dekorasi", "Avatar baru dan klasik, nameplate, efek profil. ${number(Wallet.coins.toLong())} koin", onClick = { onPage(SettingPage.LOOKS) }) { NewMark(ShopNews.hasNew) }
         SettingRow("lock", "Masuk dan keamanan", "Email, password, dan keypass", onClick = { onPage(SettingPage.SECURITY) })
         SettingRow("phone", "Hubungkan HP", "Pindahkan tontonan antara HP dan PC dengan satu tombol", onClick = onPhone)
     }
     SettingGroup("Tontonan dan bacaan") {
         SettingRow("star", "Level dan rank", "${lv.rank}, level ${lv.lv}", onClick = { onPage(SettingPage.LEVEL) }) { NewMark(Exp.daily?.claimed == false, "KLAIM") }
+        SettingRow("trophy", "Top Leaderboard", "Peringkat EXP semua pengguna", onClick = onLeaders)
         SettingRow("clock", "Riwayat tonton", "${WatchHistory.shown.size} judul", onClick = onWatched)
         SettingRow("read", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
     }

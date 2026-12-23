@@ -1,8 +1,8 @@
+Baru: Jendela profil dua panel, warnanya otomatis mengikuti banner kamu. Buka dari kartu di halaman Akun
+Baru: Top Leaderboard lengkap dengan nameplate, di Beranda, Ninokuu, dan halamannya sendiri. Klik namanya untuk membuka profilnya
 Baru: Tampilan benar-benar penuh, bilah judul Windows di atas sudah hilang. Geser jendelanya dari bagian atas, klik dua kali untuk maximize
-Baru: Halaman profil baru dengan banner, bio, dan warna kartu. Kartunya ikut berubah selagi kamu mengetik
 Baru: Pencarian tidak lagi menempel di atas. Tekan Ctrl+K atau ikon kaca pembesar
 Baru: Mode baca fokus untuk komik, isinya hanya halamannya. Bisa dikunci dan selalu di atas (tombol W saat membaca)
 Baru: Koleksi komik menampilkan chapter terbaru dan terakhir dibaca, dan bisa diurutkan dari yang terakhir dibaca
-Perbaikan: Sampul Komiku tampil tegak, diambil dari halaman info komiknya
-Perbaikan: Pencarian hanya menampilkan judul yang memuat semua kata yang ditulis, dan mencari chapter 1 hanya menampilkan chapter 1
-Perbaikan: Update tidak lagi gagal "tidak utuh" bila versi yang lebih baru keburu terbit
+Perbaikan: Sampul Komiku tampil tegak, dan pencarian hanya menampilkan judul serta chapter yang benar-benar cocok
+Perbaikan: Update tidak lagi gagal "tidak utuh" bila versi yang lebih baru keburu terbit, dan aplikasi tidak lagi berhenti sesaat setelah dibuka

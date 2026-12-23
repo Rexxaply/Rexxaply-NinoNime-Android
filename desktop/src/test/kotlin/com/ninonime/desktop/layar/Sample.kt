@@ -1,5 +1,11 @@
 package com.ninonime.desktop.layar
 
+import com.ninonime.desktop.account.Person
+import com.ninonime.app.data.LeaderEntry
+import com.ninonime.app.data.LeaderBoard
+import com.ninonime.app.data.Equipped
+import com.ninonime.app.data.Cosmetics
+import com.ninonime.app.data.CosmeticItem
 import com.ninonime.app.data.AirState
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
@@ -52,6 +58,14 @@ object Sample {
         val done = it >= 10
         SavedRow(s, s.anime.copy(score = 7.0 + it % 9 * .2), EpSummary(listOf(EpRow(it + 2, if (it < 3) 4L else 90L)), done), if (it == 21) null else if (done) AirState.TAMAT else AirState.ONGOING)
     }
+
+    // ---- papan peringkat
+    private val names = listOf("Rara", "Bayu Senja", "Nadhif", "Kirana Putri Maharani Lestari", "dito", "Sasa", "Awan", "Mbul", "Tegar", "Lintang")
+    private fun plate(i: Int) = CosmeticItem("plat$i", "plat$i", "Uji $i", Cosmetics.NAMEPLATE, "epic", "shop", "uji/plat$i.webp", "uji/plat$i.webp", null, 1f, 100, null, false, false)
+    val board = LeaderBoard(List(10) { LeaderEntry(it + 1, "u$it", names[it], names[it].lowercase().take(9).replace(' ', '.'), "https://contoh/${it + 40}.png", it == 0, "user", "rank", 209_284L / (it + 1), 900_000L / (it * it + 1)) },
+        LeaderEntry(27, "saya", "Rexxa", "rexxa", "", false, "user", "rank", 1_250, 4_800))
+    val worn = mapOf("u0" to 1, "u1" to 2, "u3" to 3, "u4" to 1, "u6" to 2, "saya" to 3).mapValues { Equipped(nameplate = plate(it.value)) }
+    val people = board.items.map { Person.of(it, worn[it.uid]) }
 
     /** Sampul bergaris tepi: kalau ada yang terpotong, garisnya hilang dan langsung kelihatan. Tiap kelima bentuknya melebar. */
     val images = ImageFetch { url ->

@@ -57,10 +57,13 @@ class Navigator {
         return true
     }
 
+    /** Pemilik jendela profil yang sedang dibuka; null = tertutup, [ME] = akun ini. */
+    var profile by mutableStateOf<String?>(null)
+
     /** Daftar pintasan papan ketik sedang dibuka. */
     var help by mutableStateOf(false)
 
     fun search() { if (inComics) comics(ComicTab.FIND) else if (current != Route.Search) open(Tab.SEARCH); searchFocus++ }
 
-    private companion object { const val MAX = 12 }
+    companion object { private const val MAX = 12; const val ME = "" }
 }

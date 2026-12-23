@@ -69,7 +69,9 @@ fun Navigator.handleKey(e: KeyEvent): Boolean {
     if (e.key == Key.F1 || e.isCtrlPressed && e.key == Key.Slash) { help = !help; return true }
     if (e.key == Key.F11) { WindowControl.full = !WindowControl.full; return true }
     if (help) { if (e.key == Key.Escape) help = false; return e.key == Key.Escape }
+    if (profile != null && e.key == Key.Escape) { profile = null; return true }
     if (e.isCtrlPressed) {
+        profile = null
         val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five).indexOf(e.key)
         return when { e.key == Key.K -> { search(); true }; e.key == Key.B -> { swap(); true }; n >= 0 -> { open(Tab.entries[n]); true }; else -> false }
     }

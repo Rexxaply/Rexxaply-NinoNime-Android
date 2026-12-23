@@ -54,6 +54,7 @@ import com.ninonime.desktop.ui.common.SettingsPage
 import com.ninonime.desktop.ui.common.TextArea
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.common.ToggleRow
+import com.ninonime.desktop.ui.profile.ProfileSheet
 import kotlinx.coroutines.launch
 
 /** Yang sedang diketik di halaman Profil; belum berlaku sebelum disimpan. */
@@ -105,7 +106,7 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         Row(Modifier.widthIn(max = 1180.dp).fillMaxSize()) {
             Box(Modifier.weight(1f)) {
-                SettingsPage("Profil", "Begini profilmu dilihat orang lain di chat, komentar, dan papan peringkat.", 700) {
+                SettingsPage("Edit Profile", "Begini profilmu dilihat orang lain di chat, komentar, dan papan peringkat.", 700) {
                     if (!side) ProfileSheet(name, d.username, shown, Modifier.widthIn(max = 420.dp))
                     Photos(info, busy, run)
                     Block {
@@ -114,8 +115,9 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
                         TextArea("Tentang saya", d.bio, Profiles.BIO_MAX, "Ceritakan sedikit tentang kamu", info != null) { onChange(d.copy(bio = it)) }
                     }
                     Block {
-                        ColorLine("Warna kartu", d.primary) { onChange(d.copy(primary = it)) }
-                        ColorLine("Warna garis", d.accent) { onChange(d.copy(accent = it)) }
+                        Text("Auto mengikuti warna banner atau fotomu.", fontSize = 13.sp, color = Nn.Mu)
+                        ColorLine("Primary", d.primary) { onChange(d.copy(primary = it)) }
+                        ColorLine("Accent", d.accent) { onChange(d.copy(accent = it)) }
                     }
                     SettingGroup { ToggleRow("clock", "Tampilkan riwayat tontonan", "Tontonan terakhirmu terlihat di profil.", d.history, info != null) { onChange(d.copy(history = it)) } }
                     if (changed) Box(Modifier.padding(top = 60.dp))

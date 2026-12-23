@@ -11,7 +11,6 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.Wallet
 import com.ninonime.desktop.account.LastWatch
 import com.ninonime.desktop.account.Looks
-import com.ninonime.desktop.account.ProfileColors
 import com.ninonime.desktop.account.ProfileInfo
 import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.images.ImageStore
@@ -32,7 +31,6 @@ import com.ninonime.desktop.ui.account.ProfileContent
 import com.ninonime.desktop.ui.account.ProfileDraft
 import com.ninonime.desktop.ui.account.ProfilePage
 import com.ninonime.desktop.ui.account.SecurityPage
-import com.ninonime.desktop.ui.account.since
 import com.ninonime.desktop.ui.link.PhoneContent
 import com.ninonime.desktop.ui.link.PhoneEvents
 import com.ninonime.desktop.ui.link.PhoneView
@@ -40,6 +38,22 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.junit.Before
+import com.ninonime.desktop.account.Person
+import com.ninonime.desktop.account.ProfileFeed
+import com.ninonime.desktop.account.Liked
+import com.ninonime.desktop.ui.profile.ProfileView
+import com.ninonime.desktop.ui.profile.since
+import com.ninonime.app.data.komik.KomikHistItem
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.add
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /** Akun, semua halaman pengaturannya, dan Hubungkan HP. */
 class AccountTest {
@@ -59,7 +73,7 @@ class AccountTest {
     }.run()
 
     @Test fun akun() {
-        for (w in listOf(1440, 420)) page("akun-$w", w, 900) { AccountContent({}, {}, {}, {}, {}) {} }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
+        for (w in listOf(1440, 420)) page("akun-$w", w, 900) { AccountContent({}, {}, {}, {}, {}, {}, {}) {} }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
         page("akun-profil", 1300, 900, Route.Settings(SettingPage.PROFILE)) { ProfilePage() }.use { it.shoot() }
         val info = ProfileInfo("Suka anime balap dan manhwa. Tidak menerima spoiler.", "https://contoh/5005.png", "#6366F1", "#F2B33D", true, true, "2025-08-17", 12, LastWatch("Penjaga Menara Senja", "https://contoh/3.png", 7))
         val saved = ProfileDraft("Rexxa", "rexxa", info.bio, info.primary, info.accent, true)
@@ -76,9 +90,20 @@ class AccountTest {
         assertEquals("17 Agustus 2025", since("2025-08-17T01:02:03Z")); assertEquals(null, since(""))
         val a = ProfileDraft("a", "u", "", null, null, true); val typed = a.copy(name = "baru")
         assertEquals(ProfileDraft("baru", "u", "bio", "#E0242B", null, true), typed.follow(a, a.copy(bio = "bio", primary = "#E0242B")))
-        assertEquals(null, ProfileColors.of(null, null)); assertEquals(null, ProfileColors.of("merah", null))
+        val feed = ProfileFeed.likes(buildJsonObject { put("ok", true); put("liked_list", buildJsonArray { add(buildJsonObject { put("anime_id", 7); put("title", "Kota Hujan"); put("eps", 3) }) }) })
+        val seen = ProfileFeed.watches(buildJsonArray { for (k in listOf("DONGHUA", "MATURE")) add(buildJsonObject { put("anime_id", 9); put("title", "Kota Hujan"); put("category", k); put("episode", 4); put("pos_ms", 50); put("dur_ms", 100) }) })
+        assertEquals(listOf("Kota Hujan" to 4), seen.map { it.title to it.episode }); assertEquals(.5f, seen[0].progress)
+        assertEquals(listOf(Liked(7, "Kota Hujan", "", 3)), feed)
         val b = org.jetbrains.skia.Surface.makeRasterN32Premul(2400, 2400).use { it.makeImageSnapshot().encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes }
         org.jetbrains.skia.Image.makeFromEncoded(Profiles.wide(b)).use { assertEquals(960 to 540, it.width to it.height) }
+    }
+    /** Warna otomatis dari banner, warna pilihan yang terang, bawaan, dan jendela sempit. */
+    @Test fun jendelaProfil() {
+        val base = ProfileInfo("Suka anime balap dan manhwa. Tidak menerima spoiler.", "https://contoh/5004.png", null, null, true, true, "2025-08-17", 12)
+        val read = List(4) { KomikHistItem("komiku", "k$it", listOf("Pedang Tanpa Nama", "Kota Hujan", "Garis Finis", "Laut di Atas Awan")[it], "https://contoh/${it + 20}.png", "${it + 8}", 1, "") }
+        for ((tag, w, p) in listOf(Triple("auto", 1300, base), Triple("terang", 1300, base.copy(banner = "https://contoh/5001.png", primary = "#FFD6E7", accent = "#A78BFA")), Triple("bawaan", 1000, base.copy(banner = "", bio = "")), Triple("sempit", 420, base)))
+            Screen("jendela-profil-$tag", w, 900) { val nav = remember { Navigator() }; CompositionLocalProvider(LocalNavigator provides nav) { Box(Modifier.fillMaxSize().padding(if (w < 640) 10.dp else 28.dp), Alignment.Center) { ProfileView(if (tag == "terang") Sample.people[0] else Person.me(), p, remember { ProfileFeed() }, Sample.history, read, nav) } } }
+                .use { it.run(24).shoot(); if (tag == "auto") it.click(765f, 116f).run(20).shoot("bacaan") }
     }
     @Test fun hubungkanHp() {
         val diam = object : PhoneEvents { override fun enable(on: Boolean) {}; override fun full(on: Boolean) {}; override fun quiet(on: Boolean) {}; override fun startup(on: Boolean) {}; override fun forget(p: LinkPhone) {} }

@@ -29,6 +29,7 @@ import com.ninonime.desktop.ui.favorites.FavoritesScreen
 import com.ninonime.desktop.ui.home.HomeScreen
 import com.ninonime.desktop.ui.komik.ComicScreen
 import com.ninonime.desktop.ui.komik.ComicsScreen
+import com.ninonime.desktop.ui.leader.LeaderScreen
 import com.ninonime.desktop.ui.link.PhoneScreen
 import com.ninonime.desktop.ui.schedule.ScheduleScreen
 import com.ninonime.desktop.ui.search.SearchScreen
@@ -62,6 +63,7 @@ fun Pages(nav: Navigator) {
                     Route.Search -> SearchScreen()
                     Route.Account -> AccountScreen()
                     Route.Phone -> PhoneScreen()
+                    Route.Leaders -> LeaderScreen()
                     is Route.Settings -> SettingScreen(route.page)
                     Route.Schedule -> ScheduleScreen()
                     Route.Favorites -> FavoritesScreen()
@@ -75,4 +77,4 @@ fun Pages(nav: Navigator) {
     }
 }
 
-private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }
+private fun Route.key(): String = when (this) { is Route.Detail -> "tumpuk-${anime.id}"; is Route.Browse -> "tumpuk-$kind-$q"; Route.Phone -> "tumpuk-hp"; Route.Leaders -> "tumpuk-peringkat"; is Route.Settings -> "tumpuk-atur-$page"; is Route.Comic -> "tumpuk-komik-$src-$id"; else -> toString() }

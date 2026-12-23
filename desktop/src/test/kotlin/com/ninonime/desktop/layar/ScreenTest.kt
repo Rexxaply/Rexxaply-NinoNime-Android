@@ -3,6 +3,10 @@ package com.ninonime.desktop.layar
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.ninonime.desktop.ui.leader.LeaderContent
+import com.ninonime.desktop.ui.leader.LeaderCard
+import com.ninonime.desktop.nav.Route
+import com.ninonime.app.data.LeaderPeriod
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.desktop.images.ImageStore
@@ -72,7 +76,7 @@ class ScreenTest {
     private fun screen(name: String, w: Int, h: Int, density: Float = 1f, tab: Tab? = Tab.HOME, body: @Composable () -> Unit) =
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav) { PageRoom(nav.current, body) } } }.run()
 
-    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {})
+    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {}) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} }
     @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
         if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
         {}, {}, {},
@@ -104,6 +108,14 @@ class ScreenTest {
         buka("semua-drama-900", 900, 700, "drama").use { it.shoot() }; buka("semua-drama-420", 420, 760, "drama").use { it.shoot() }
         for (k in listOf("movie", "end", "anime", "season", "donghua", "hot", DramaShelf.LATEST_SERIES.kind)) buka("semua-$k", 1300, 860, k).use { it.shoot() }
         buka("semua-movie-420", 420, 760, "movie").use { it.shoot() }
+    }
+
+    @Test fun peringkat() {
+        for (w in listOf(1440, 420)) screen("peringkat-$w", w, 900, tab = null) {
+            val nav = LocalNavigator.current; remember { nav.go(Route.Leaders) }
+            ShellFrame(nav) { PageRoom(nav.current) { LeaderContent(Sample.board, Sample.worn, LeaderPeriod.All, {}) {} } }
+        }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
+        for (w in listOf(1440, 420)) Screen("peringkat-kartu-$w", w, if (w > 640) 380 else 640) { CompositionLocalProvider(LocalNavigator provides Navigator()) { LeaderCard(Sample.board, Sample.worn, 1, {}, {}) {} } }.run(24).use { it.shoot() }
     }
 
     @Test fun jadwalDanFavorit() {

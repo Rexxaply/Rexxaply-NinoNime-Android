@@ -37,7 +37,7 @@ import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
-/** Pilihan warna: bawaan, sepuluh warna siap pakai, atau kode sendiri. null = bawaan. */
+/** Pilihan warna: auto (mengikuti banner atau foto), sepuluh warna siap pakai, atau kode sendiri. null = auto. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ColorLine(label: String, now: String?, onPick: (String?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -59,7 +59,7 @@ private fun Dot(hex: String?, on: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val grow by animateFloatAsState(if (on) 1.12f else if (src.hovered()) 1.07f else 1f, spring(dampingRatio = .45f, stiffness = 500f))
     Box(Modifier.height(50.dp), Alignment.Center) { Box(
-        Modifier.size(36.dp).graphicsLayer { scaleX = grow; scaleY = grow }.semantics { contentDescription = hex ?: "Warna bawaan"; selected = on }.press(src, CircleShape, onClick = onClick)
+        Modifier.size(36.dp).graphicsLayer { scaleX = grow; scaleY = grow }.semantics { contentDescription = hex ?: "Auto"; selected = on }.press(src, CircleShape, onClick = onClick)
             .background(hex?.let(ProfileColors::parse) ?: Nn.S2).border(if (on) 3.dp else 1.dp, if (on) Color.White else Color.White.copy(alpha = .16f), CircleShape), Alignment.Center,
-    ) { if (hex == null) Ic("ban", size = 16.dp, tint = Nn.Mu) } }
+    ) { if (hex == null) Text("Auto", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Nn.Soft) } }
 }

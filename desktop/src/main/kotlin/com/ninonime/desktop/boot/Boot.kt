@@ -4,6 +4,7 @@ import android.content.Context
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.Leader
 import com.ninonime.app.data.ScheduleCache
 import com.ninonime.app.data.SettingsSync
 import com.ninonime.app.data.Supa
@@ -44,6 +45,7 @@ object Boot {
         SamehadakuSource.init(context)
         RemoteConfig.init(context)
         Account.loadCached()
+        States.ready()                                 // sebelum pekerjaan latar pertama
         SettingsSync.onApplied = { Player.loadPrefs(); Reader.loadPrefs(); KomikLibrary.readPrefs(true); Comics.loadSource() }
         scope.launch { SettingsSync.watch() }
         scope.launch { runCatching { RemoteConfig.refresh() } }
@@ -55,7 +57,7 @@ object Boot {
 
     /** Dipanggil tiap sesi berganti: nilai tersimpan tampil dulu, lalu disegarkan dari server (sama dengan App() di HP). */
     suspend fun onSession() {
-        if (Supa.session == null) { Account.clear(); Looks.start(); return }
+        if (Supa.session == null) { Account.clear(); Leader.clear(); Looks.start(); return }
         Account.loadCached()
         WatchHistory.ensure()
         WatchSync.onForeground(force = true)

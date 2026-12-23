@@ -30,10 +30,11 @@ import com.ninonime.desktop.shell.BarShade
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.rememberTint
+import com.ninonime.desktop.ui.leader.LeaderSection
 
 /** Susunan Beranda; tiap seksi ada di berkasnya sendiri. */
 @Composable
-fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onAll: (String) -> Unit, onRetry: () -> Unit) {
+fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onAll: (String) -> Unit, onRetry: () -> Unit, leaders: @Composable () -> Unit = { LeaderSection() }) {
     val m = LocalMetrics.current
     if (data.empty) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -54,6 +55,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
                 when { data.hero == null -> HeroSkeleton(); data.hero.isNotEmpty() -> HeroBanner(data.hero, scrolled, onPlay, onOpen) { shown = it.cover } }
             }
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
+            item("peringkat") { leaders() }
             item("terbaru") {
                 if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }

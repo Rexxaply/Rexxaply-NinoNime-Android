@@ -21,6 +21,7 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.ui.player.FloatBar
+import com.ninonime.desktop.ui.profile.ProfileWindow
 
 /** Kerangka: menu (samping atau bawah menurut lebar jendela), pencarian, dan halaman yang sedang dibuka. */
 @Composable
@@ -38,6 +39,7 @@ internal fun ShellFrame(nav: Navigator, page: @Composable () -> Unit) {
         // di atas halaman, karena melebar menutupinya saat didekati
         if (!m.compact) SideNav(Modifier.align(Alignment.CenterStart))
         FloatBar(Modifier.align(Alignment.BottomStart).padding(start = (m.sideNav + m.pad).dp, bottom = (m.bottomNav + 18).dp))
+        ProfileWindow()
         ShortcutSheet()
     }
 }

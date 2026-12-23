@@ -3,7 +3,6 @@ package com.ninonime.desktop.account
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.ProfileThemeMath
@@ -38,20 +37,10 @@ data class ProfileInfo(
     val verified: Boolean = false, val joined: String = "", val streak: Int? = null, val last: LastWatch? = null,
 )
 
-/** Warna kartu profil dari dua warna pilihan, dihitung dengan aturan yang sama seperti di HP supaya tulisannya selalu terbaca. */
-class ProfileColors private constructor(val top: Color, val bottom: Color, val accent: Color) {
-    val brush get() = Brush.verticalGradient(listOf(top, bottom))
-    companion object {
-        val PRESETS = listOf("#E0242B", "#F2B33D", "#FF8A3D", "#34D399", "#06B6D4", "#38BDF8", "#6366F1", "#A78BFA", "#EC4899", "#94A3B8")
-        private fun color(rgb: Int) = Color(0xFF000000.toInt() or rgb)
-        fun parse(hex: String): Color? = ProfileThemeMath.parse(hex)?.let(::color)
-        fun of(primary: String?, accent: String?): ProfileColors? {
-            val p = ProfileThemeMath.parse(primary); val a = ProfileThemeMath.parse(accent)
-            if (p == null && a == null) return null
-            val main = p ?: 0x7E1D22; val tint = ProfileThemeMath.visibleOnDark(a ?: 0xF2B33D)
-            return ProfileColors(color(ProfileThemeMath.surface(main, .70)), color(ProfileThemeMath.surface(ProfileThemeMath.mix(main, tint, .45), .55)), color(tint))
-        }
-    }
+/** Pilihan warna siap pakai di Edit Profile; hitungan kartunya ada di ProfilePalette. */
+object ProfileColors {
+    val PRESETS = listOf("#E0242B", "#F2B33D", "#FF8A3D", "#34D399", "#06B6D4", "#38BDF8", "#6366F1", "#A78BFA", "#EC4899", "#94A3B8")
+    fun parse(hex: String): Color? = ProfileThemeMath.parse(hex)?.let { Color(0xFF000000.toInt() or it) }
 }
 
 /** Halaman profil milik akun ini; tabel dan aturannya sama dengan Edit Profil di HP. */
@@ -65,9 +54,15 @@ object Profiles {
     suspend fun load() {
         val uid = Supa.session?.userId ?: return
         if (user != uid) { me = null; user = uid }
-        val o = call("nn_public_profile", "Profil belum bisa dimuat.") {}
+        me = read(fetch(null))
+    }
+
+    /** Profil publik [uid]; null = milik sendiri. */
+    internal suspend fun fetch(uid: String?): JsonObject = call("nn_public_profile", "Profil belum bisa dimuat.") { if (uid != null) put("p_user", uid) }
+
+    internal fun read(o: JsonObject): ProfileInfo {
         val last = (o["last"] as? JsonObject)?.let { LastWatch(it.str("title").orEmpty(), it.str("cover").orEmpty(), (it["episode"] as? JsonPrimitive)?.intOrNull ?: 0) }
-        me = ProfileInfo(
+        return ProfileInfo(
             o.str("bio").orEmpty(), o.str("banner")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(), o.str("primary_color"), o.str("accent_color"),
             (o["history_public"] as? JsonPrimitive)?.content != "false", o.bool("verified"), o.str("joined").orEmpty().take(10), (o["streak"] as? JsonPrimitive)?.intOrNull, last?.takeIf { it.title.isNotBlank() },
         )

@@ -30,6 +30,7 @@ import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.MainButton
+import com.ninonime.desktop.ui.profile.ProfileBanner
 
 /** Kartu profil dengan dekorasi yang sedang dicoba, dan satu tombol: pakai, beli, atau lepas. */
 @Composable

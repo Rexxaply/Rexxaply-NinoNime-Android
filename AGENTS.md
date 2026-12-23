@@ -125,7 +125,13 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 
 ### Tema profil kustom (primary & accent)
 - SQL `supabase/nn-profile-theme.sql`: kolom `nn_profiles.profile_primary_color/profile_accent_color` (#RRGGBB, CHECK), RPC `nn_profile_theme_set` (milik sendiri; NULL = bawaan), dibaca lewat `nn_public_profile`.
-- Aplikasi: `ui/screens/ProfileTheme.kt` (halaman Edit Profil → Tema profil + pratinjau) dan render di `ProfilePage.kt`. Hitungan kontras/scrim murni di `data/ProfileThemeMath.kt` (uji: `ProfileThemeMathTest`). Skema `nameplate` kosmetik v2 dipakai nanti sebagai latar kartu statistik.
+- Aplikasi: pemilih warna `ui/screens/ProfileTheme.kt`, pratinjau `ui/screens/profile/PreviewCard.kt`. Hitungan kontras dasar di `data/ProfileThemeMath.kt`. Skema `nameplate` kosmetik v2 dipakai nanti sebagai latar kartu statistik.
+
+### Halaman profil & warna otomatis
+- `data/ProfilePalette.kt` (murni, dipakai HP dan PC, uji `ProfilePaletteTest`): warna pilihan pemilik atau warna banner → kulit kartu lewat OKLCH; kontras teks dijamin. Kosong = otomatis dari video banner → gambar banner → foto; tidak ada kolom baru di server.
+- HP `ui/screens/profile/`: `PhoneProfile` (3 tab), `WideProfile` (≥700dp, dua panel), `ProfileParts`/`ProfileHeader`/`ProfileLists`. Komponen lama (statistik, musik) mengikuti `LocalProfileSkin`; di luar profil nilainya `ProfileSkin.Plain`.
+- PC `desktop/.../ui/profile/`: `ProfileWindow` (dari kartu di halaman Akun) dan `ProfileSheet` (pratinjau Edit Profile).
+- PC Top Leaderboard: `ui/leader/` (`Podium` + `ChampionLabel`: balok polos, nameplate di label bawah foto dan tidak digelapkan; bentuknya disamakan dengan HP `ui/screens/leader/`; `LeaderCard` di Beranda NinoNime & Ninokuu, `LeaderScreen` = `Route.Leaders`), data `data/Leader.kt` milik HP. Latar nameplate `images/PlateTone.kt` meniru `NameplateBg` HP. Profil siapa pun dibuka lewat `nav.profile = uid` (`Navigator.ME` = akun ini).
 
 ### Kosmetik v2 di Edit Profil (avatar_frame · profile_effect · nameplate)
 - Data: `data/Cosmetics.kt` (katalog aktif, kepemilikan, slot terpasang; embed REST publik), pasang/lepas lewat RPC `nn_cosmetic_equip` (`supabase/nn-cosmetics-equip.sql`, jalankan setelah nn-cosmetics-v2.sql).

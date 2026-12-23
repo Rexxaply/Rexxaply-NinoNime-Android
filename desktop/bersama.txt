@@ -11,6 +11,7 @@ data/ContentCategory.kt
 data/Cosmetics.kt
 data/Episodes.kt
 data/Exp.kt
+data/Leader.kt
 data/Level.kt
 data/Library.kt
 data/LibraryDisk.kt
@@ -21,7 +22,9 @@ data/PcLoginCode.kt
 data/Preload.kt
 data/PresenceBook.kt
 data/Profil.kt
+data/ProfilePalette.kt
 data/ProfileThemeMath.kt
+data/ShareLink.kt
 data/RealName.kt
 data/RecapSync.kt
 data/Schedule.kt

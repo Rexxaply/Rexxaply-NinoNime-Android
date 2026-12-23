@@ -35,6 +35,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
+import com.ninonime.desktop.ui.leader.Teal
 
 /** Pintasan ke halaman "Lihat semua" yang paling sering dipakai, masing-masing dengan warnanya sendiri. */
 @Composable
@@ -49,6 +50,7 @@ fun QuickList(open: () -> Float) {
             val look = Look.of(kind)
             QuickItem(look.title, look.icon, look.accent, (nav.current as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
         }
+        QuickItem("Top Leaderboard", "leader", Teal, nav.current == Route.Leaders, open) { nav.go(Route.Leaders) }
         QuickItem("Shortcut", "keyboard", Nn.Gold, false, open) { nav.help = true }
     }
 }

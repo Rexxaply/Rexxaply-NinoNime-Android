@@ -35,6 +35,7 @@ import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.SectionTitle
+import com.ninonime.desktop.ui.leader.LeaderSection
 
 /** Beranda Ninokuu: lanjutan bacaan, rak terpopuler, lalu yang baru diperbarui menurut jenisnya. */
 @Composable
@@ -63,6 +64,7 @@ internal fun HomeRows(
                     DragRow("Lanjut baca", reading, m.reads, { it.src + it.id }) { h, _ -> ReadingCard(h, Modifier.fillMaxWidth(), { onOpenRead(h) }, { onRead(h) }) }
                 }
             }
+            item("peringkat") { LeaderSection() }
             val error = fresh.error
             if (fresh.items == null && error != null && popular.items == null) item("galat") { Notice("${Comics.sourceName(Comics.query.src)} belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain di kanan atas.", icon = "refresh", action = "Coba lagi") { popular.next(); fresh.next(); kinds.forEach { it.third.next() } } }
             popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Paling banyak dibaca", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(14), onOpen) } }
