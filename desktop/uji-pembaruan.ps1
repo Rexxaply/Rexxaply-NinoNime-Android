@@ -31,6 +31,10 @@ function RedButton {
   $img = Shot $null; $xs = @(); $ys = @()
   for ($y = 0; $y -lt $img.Height; $y += 4) { for ($x = 0; $x -lt $img.Width; $x += 4) { $c = $img.GetPixel($x, $y); if ([Math]::Abs($c.R - 0xE0) -le 6 -and [Math]::Abs($c.G - 0x24) -le 8 -and [Math]::Abs($c.B - 0x2A) -le 8) { $xs += $x; $ys += $y } } }
   if ($xs.Count -lt 60) { return $null }
+  # tombol "Masuk" di halaman masuk sama merahnya tetapi jauh lebih lebar: pop-upnya belum muncul
+  $mid = [int](($ys | Measure-Object -Average).Average / 4) * 4
+  $row = @(for ($i = 0; $i -lt $xs.Count; $i++) { if ($ys[$i] -eq $mid) { $xs[$i] } }) | Measure-Object -Minimum -Maximum
+  if ($row.Maximum - $row.Minimum -gt 300) { return $null }
   , @([int](($xs | Measure-Object -Average).Average), [int](($ys | Measure-Object -Average).Average))
 }
 
@@ -39,7 +43,7 @@ $at = $null
 foreach ($n in 1..40) { Start-Sleep 2; if ($n -ge 6) { $at = RedButton; if ($at) { break } } }
 $null = Shot "pembaruan-1"
 if (-not $at) { throw "pop-up pembaruan tidak muncul" }
-Start-Sleep 2; $at = RedButton
+Start-Sleep 2; $now = RedButton; if ($now) { $at = $now }
 "tombol Perbarui di $($at -join ', ')"
 $null = [M.U]::SetCursorPos($at[0], $at[1]); Start-Sleep 1
 [M.U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [M.U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
