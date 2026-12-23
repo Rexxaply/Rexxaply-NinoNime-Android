@@ -19,7 +19,9 @@ data class Metrics(val width: Float, val height: Float) {
     val mode = when { width < 640 -> WindowMode.COMPACT; width < 1040 -> WindowMode.SMALL; width < 1680 -> WindowMode.MEDIUM; else -> WindowMode.WIDE }
     val compact get() = mode == WindowMode.COMPACT
     val topBar = 56f
-    val sideNav = when (mode) { WindowMode.COMPACT -> 0f; WindowMode.SMALL -> 68f; WindowMode.MEDIUM -> 92f; WindowMode.WIDE -> 224f }
+    val sideNav = when (mode) { WindowMode.COMPACT -> 0f; WindowMode.SMALL -> 72f; WindowMode.MEDIUM -> 80f; WindowMode.WIDE -> SIDE_FULL }
+    /** Menu samping hanya ikon; melebar menutupi halaman saat didekati kursor. */
+    val sideFloats = mode == WindowMode.SMALL || mode == WindowMode.MEDIUM
     val bottomNav = if (mode == WindowMode.COMPACT) 60f else 0f
 
     /** Lebar dan tinggi tempat isi halaman. */
@@ -45,12 +47,21 @@ data class Metrics(val width: Float, val height: Float) {
     }
     val posters = fit(poster, 3)
     val wides = fit(poster * 1.95f, 2)
+    /** Baris ringkas "Update Terbaru", kartu peringkat, layar lebar 16:9, dan tiket film. */
+    val tiles = fit(poster * 2f, 1)
+    val ranks = fit(poster * 1.5f, 2)
+    val screens = fit(poster * 2.15f, 1)
+    val tickets = fit(poster * 2.5f, 1)
     val episodes = fit(poster * 1.5f, 2).let { if (it.count > 6) Fit(6, (content - 2 * pad - gap * 5) / 6) else it }
 
     val detailPoster = if (compact) (content * .46f).coerceIn(140f, 210f) else min(content * .19f, body * .48f).coerceIn(150f, 420f)
     val detailTitle = if (compact) 25f else (content * .032f).coerceIn(26f, 72f)
 
-    companion object { fun of(width: Float, height: Float) = Metrics(width, height) }
+    companion object {
+        /** Lebar menu samping yang terbuka penuh. */
+        const val SIDE_FULL = 236f
+        fun of(width: Float, height: Float) = Metrics(width, height)
+    }
 }
 
 val LocalMetrics = staticCompositionLocalOf { Metrics.of(1440f, 900f) }

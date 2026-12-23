@@ -8,6 +8,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import com.ninonime.desktop.layout.LocalMetrics
@@ -48,6 +50,19 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
     }
     fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(12) }
     fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(12) }
+
+    fun pixels(): IntArray = scene.render(time).use { img -> org.jetbrains.skia.Bitmap.makeFromImage(img).use { b -> b.readPixels()!!.let { p -> IntArray(p.size / 4) { p[it * 4].toInt() } } } }
+
+    /** Ditekan, digeser bertahap, lalu dilepas. */
+    fun drag(x0: Float, y0: Float, x1: Float, y1: Float): Screen {
+        fun at(t: Float) = Offset((x0 + (x1 - x0) * t) * density, (y0 + (y1 - y0) * t) * density)
+        var ms = time / 1_000_000
+        scene.sendPointerEvent(PointerEventType.Move, at(0f), timeMillis = ms)
+        scene.sendPointerEvent(PointerEventType.Press, at(0f), timeMillis = ms, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+        for (i in 1..12) { ms += 16; scene.sendPointerEvent(PointerEventType.Move, at(i / 12f), timeMillis = ms, buttons = PointerButtons(isPrimaryPressed = true)); scene.render(time).close(); time += 16_000_000 }
+        scene.sendPointerEvent(PointerEventType.Release, at(1f), timeMillis = ms + 8, buttons = PointerButtons(), button = PointerButton.Primary)
+        return run(24)
+    }
 
     fun click(x: Float, y: Float): Screen {
         val at = Offset(x * density, y * density)

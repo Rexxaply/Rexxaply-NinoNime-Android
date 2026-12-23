@@ -1,14 +1,23 @@
 package com.ninonime.desktop.ui.home
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
-import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.ui.common.PagedRow
-import com.ninonime.desktop.ui.common.PosterCard
+import com.ninonime.desktop.theme.Look
+import com.ninonime.desktop.ui.common.SectionTitle
 
-/** Satu rak Beranda (Anime, Donghua, Drama & Film, Tamat, Movie). */
+/** Rak Beranda: judulnya seragam, isinya berbeda bentuk menurut jenisnya. */
 @Composable
-fun ShelfRow(shelf: Shelf, items: List<Anime>, onOpen: (Anime) -> Unit) {
-    val fit = LocalMetrics.current.posters
-    PagedRow(shelf.title, items, fit, { it.id }) { a, _ -> PosterCard(a, fit.width) { onOpen(a) } }
+fun ShelfRow(shelf: Shelf, items: List<Anime>, onOpen: (Anime) -> Unit, onAll: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val look = Look.of(shelf.kind)
+    SectionTitle(shelf.title, look.icon, look.accent, onAll)
+    when (shelf) {
+        Shelf.ANIME -> PosterRow(shelf.title, items, onOpen)
+        Shelf.DONGHUA -> DonghuaShowcase(items, look.accent, onOpen)
+        Shelf.DRAMA -> CinemaRow(shelf.title, items, look.accent, onOpen)
+        Shelf.END -> MarathonRow(items, look.accent, onOpen)
+        Shelf.MOVIE -> TicketRow(shelf.title, items, look.accent, onOpen)
+    }
 }

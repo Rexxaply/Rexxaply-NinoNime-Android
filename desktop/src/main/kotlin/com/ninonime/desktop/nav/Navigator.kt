@@ -24,8 +24,16 @@ class Navigator {
     fun open(a: Anime) {
         if (a.id == 0) return
         AnimeCache.put(a)
-        if ((current as? Route.Detail)?.anime?.id != a.id) stack = (stack + Route.Detail(a)).let { if (it.size > MAX) listOf(it.first()) + it.takeLast(MAX - 1) else it }
+        if ((current as? Route.Detail)?.anime?.id != a.id) push(Route.Detail(a))
     }
+
+    /** "Lihat semua" ditumpuk di atas halaman sekarang. */
+    fun browse(kind: String, q: String = "") { Route.Browse(kind, q).let { if (current != it) push(it) } }
+
+    /** Pintasan di menu: langsung dari Beranda, supaya Kembali selalu ke sana. */
+    fun shortcut(kind: String) { stack = listOf(Route.Home, Route.Browse(kind)) }
+
+    private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) listOf(it.first()) + it.takeLast(MAX - 1) else it } }
 
     /** true bila ada yang ditutup. */
     fun back(): Boolean {
@@ -33,6 +41,9 @@ class Navigator {
         stack = if (stack.size > 1) stack.dropLast(1) else listOf(Route.Home)
         return true
     }
+
+    /** Daftar pintasan papan ketik sedang dibuka. */
+    var help by mutableStateOf(false)
 
     fun search() { if (current != Route.Search) open(Tab.SEARCH); searchFocus++ }
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.common.BackPill
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.LinkText
 import com.ninonime.desktop.ui.common.MainButton
@@ -50,9 +51,10 @@ fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, onPlay:
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .55f), Nn.Bg.copy(alpha = .8f), Nn.Bg))))
         val shape = RoundedCornerShape((m.radius * 1.2f).dp)
         val poster = @Composable { Box(Modifier.width(m.detailPoster.dp).aspectRatio(2f / 3f).tilt(shape, 4f)) { Cover(d.anime.cover, "Sampul ${d.anime.title}", m.detailPoster, Modifier.fillMaxSize()) } }
-        if (m.compact) Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
+        if (m.compact) Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 60.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             poster(); DetailText(d, eps, onPlay, onRetry, save)
-        } else Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 28.dp, bottom = 16.dp), Arrangement.spacedBy((m.pad * 1.2f).dp), Alignment.CenterVertically) {
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 68.dp, bottom = 16.dp), Arrangement.spacedBy((m.pad * 1.2f).dp), Alignment.CenterVertically) {
             poster(); DetailText(d, eps, onPlay, onRetry, save)
         }
     }

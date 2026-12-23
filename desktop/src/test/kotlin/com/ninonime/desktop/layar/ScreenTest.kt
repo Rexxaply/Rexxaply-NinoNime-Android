@@ -23,6 +23,18 @@ import com.ninonime.desktop.ui.search.SearchContent
 import com.ninonime.desktop.ui.search.SearchKey
 import com.ninonime.desktop.ui.search.SearchResult
 import com.ninonime.app.data.ContentCategory
+import androidx.compose.runtime.remember
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimePage
+import com.ninonime.desktop.ui.browse.BrowseContent
+import com.ninonime.desktop.ui.browse.BrowseKey
+import com.ninonime.desktop.ui.browse.BrowseList
+import com.ninonime.desktop.ui.drama.DramaContent
+import com.ninonime.desktop.ui.favorites.FavoritesContent
+import com.ninonime.desktop.ui.home.PosterRow
+import com.ninonime.desktop.ui.schedule.ScheduleContent
+import com.ninonime.desktop.ui.schedule.ScheduleData
+import kotlin.test.assertFalse
 import org.junit.Before
 import java.nio.file.Files
 import kotlin.test.Test
@@ -35,18 +47,46 @@ class ScreenTest {
     private fun screen(name: String, w: Int, h: Int, density: Float = 1f, tab: Tab? = Tab.HOME, body: @Composable () -> Unit) =
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav, body) } }.run()
 
-    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {})
+    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {})
     @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
         if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
         {}, {}, {},
     ) { GhostButton("Simpan", icon = "heart") {} }
 
     @Test fun beranda() {
-        screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(1300f, 200f).shoot("kursor"); it.scroll(3f).shoot("gulir"); it.scroll(30f).shoot("bawah") }
-        screen("beranda-420", 420, 760) { home() }.use { it.shoot(); it.scroll(12f).shoot("gulir") }
+        screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(30f, 300f).shoot("menu"); it.point(900f, 500f); for (i in 1..4) it.scroll(7f).shoot("$i") }
+        screen("beranda-1900", 1900, 1000) { home() }.use { it.shoot(); it.scroll(16f).shoot("gulir") }
+        screen("beranda-420", 420, 760) { home() }.use { it.shoot(); it.scroll(9f).shoot("gulir"); it.scroll(16f).shoot("bawah") }
         screen("beranda-800", 800, 600) { home() }.use { it.shoot() }
-        screen("beranda-2560", 2560, 1440) { home() }.use { it.shoot() }
-        screen("beranda-skala150", 1280, 720, 1.5f) { home() }.use { it.shoot() }
+    }
+
+    /** Digenggam lalu digeser: isinya berpindah, dan melepasnya tidak dianggap klik. */
+    @Test fun geser() {
+        var opened = 0
+        Screen("geser", 1200, 320) { CompositionLocalProvider(LocalNavigator provides Navigator()) { PosterRow("Uji", Sample.related) { opened++ } } }.run(26).use {
+            val before = it.pixels(); it.drag(900f, 150f, 300f, 150f); assertEquals(0, opened); assertFalse(before.contentEquals(it.pixels())); it.shoot()
+            it.click(300f, 150f); assertEquals(1, opened)
+        }
+    }
+
+    @Test fun lihatSemua() {
+        fun daftar(items: List<Anime>) = BrowseList { AnimePage(emptyList(), false) }.apply { this.items = items }
+        fun buka(name: String, w: Int, h: Int, kind: String) = screen(name, w, h, tab = null) {
+            val nav = LocalNavigator.current; remember { nav.browse(kind) }
+            ShellFrame(nav) { if (kind == "drama") DramaContent(Sample.dramaPage, {}, {}, { _, _ -> }) {} else BrowseContent(BrowseKey(kind), remember { daftar(Sample.related) }, {}, {}, {}) {} }
+        }
+        buka("semua-drama", 1440, 900, "drama").use { it.shoot(); it.scroll(9f).shoot("gulir") }
+        for (k in listOf("movie", "end", "anime", "season")) buka("semua-$k", 1300, 860, k).use { it.shoot() }
+        buka("semua-movie-420", 420, 760, "movie").use { it.shoot() }
+    }
+
+    @Test fun jadwalDanFavorit() {
+        val now = System.currentTimeMillis()
+        fun jadwal(name: String, w: Int, h: Int) = screen(name, w, h, tab = Tab.SCHEDULE) { ScheduleContent(ScheduleData(3, "all", Sample.week(now), now, false), {}, {}, {}) {} }
+        jadwal("jadwal-1440", 1440, 900).use { it.shoot() }; jadwal("jadwal-420", 420, 760).use { it.shoot() }
+        screen("favorit-1440", 1440, 900, tab = Tab.FAVORITES) { FavoritesContent(Sample.saved, false, "", {}, {}, {}) {} }.use { it.shoot() }
+        screen("favorit-kosong", 1100, 760, tab = Tab.FAVORITES) { FavoritesContent(emptyList(), false, "", {}, {}, {}) {} }.use { it.shoot() }
+        screen("pintasan", 1300, 800) { val nav = LocalNavigator.current; remember { nav.help = true }; home() }.use { it.shoot() }
     }
 
     @Test fun info() {

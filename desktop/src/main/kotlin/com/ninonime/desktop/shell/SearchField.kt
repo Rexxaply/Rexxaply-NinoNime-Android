@@ -60,5 +60,6 @@ fun SearchField(modifier: Modifier = Modifier, placeholder: String) {
             )
         }
         if (SearchQuery.text.isNotEmpty()) IconBtn("x", "Hapus pencarian", tint = Nn.Mu, size = 32.dp) { SearchQuery.text = "" }
+        else if (!focused) Row(Modifier.padding(end = 8.dp), Arrangement.spacedBy(4.dp)) { KeyCap("Ctrl", small = true); KeyCap("K", small = true) }
     }
 }

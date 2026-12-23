@@ -1,13 +1,18 @@
 package com.ninonime.desktop.ui.detail
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
-import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.ui.common.PagedRow
-import com.ninonime.desktop.ui.common.PosterCard
+import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.common.SectionTitle
+import com.ninonime.desktop.ui.home.PosterRow
 
 @Composable
 fun SimilarRow(items: List<Anime>, onOpen: (Anime) -> Unit) {
-    val fit = LocalMetrics.current.posters
-    PagedRow("Mungkin kamu suka", items.distinctBy { it.id }, fit, { it.id }) { a, _ -> PosterCard(a, fit.width) { onOpen(a) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Mungkin kamu suka", "heart", Nn.RedT)
+        PosterRow("Mungkin kamu suka", items.distinctBy { it.id }, onOpen)
+    }
 }

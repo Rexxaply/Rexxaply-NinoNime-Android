@@ -30,7 +30,9 @@ import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
-import com.ninonime.desktop.ui.common.PagedRow
+import com.ninonime.desktop.ui.common.DragRow
+import com.ninonime.desktop.ui.common.PlayMark
+import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.SoftBackdrop
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -40,7 +42,10 @@ import com.ninonime.desktop.ui.common.tilt
 @Composable
 fun ContinueRow(items: List<WatchEntry>, onPlay: (Anime) -> Unit) {
     val m = LocalMetrics.current
-    PagedRow("Terakhir Ditonton", items.take(24), m.wides, { it.animeId }) { e, _ -> ContinueCard(e, m.wides.width) { onPlay(e.anime) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Terakhir Ditonton", "clock", Nn.RedT)
+        DragRow("Terakhir Ditonton", items.take(24), m.wides, { it.animeId }) { e, _ -> ContinueCard(e, m.wides.width) { onPlay(e.anime) } }
+    }
 }
 
 /** Sampul di riwayat berbentuk tegak: ditampilkan utuh di kiri, dengan versi buramnya sebagai latar kartu. */
@@ -53,10 +58,10 @@ private fun ContinueCard(e: WatchEntry, width: Float, onClick: () -> Unit) {
         SoftBackdrop(e.cover, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .62f)))
         Row(Modifier.fillMaxSize().padding(m.gap.coerceAtMost(16f).dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(e.cover, null, width * .32f, Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp)))
+            Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(e.cover, null, width * .32f, Modifier.fillMaxSize()); PlayMark(src.hovered(), 40f) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(e.title, fontSize = (m.small + 1).sp, lineHeight = (m.small * 1.4f).sp, fontWeight = FontWeight.Bold, color = if (src.hovered()) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(EpCode.label(e.category, e.episode), fontSize = m.small.sp, color = Nn.Soft, maxLines = 1)
+                Text(EpCode.label(e.category, e.episode) + remaining(e), fontSize = m.small.sp, color = Nn.Soft, maxLines = 1)
                 if (e.durMs > 0) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .25f))) {
                     Box(Modifier.fillMaxWidth(e.progress).fillMaxHeight().background(Nn.Red))
                 }
@@ -64,3 +69,6 @@ private fun ContinueCard(e: WatchEntry, width: Float, onClick: () -> Unit) {
         }
     }
 }
+
+/** ", sisa 12 menit"; kosong bila belum diketahui atau hampir selesai. */
+internal fun remaining(e: WatchEntry): String = ((e.durMs - e.posMs) / 60_000).takeIf { e.durMs > 0 && it > 0 }?.let { ", sisa $it menit" }.orEmpty()

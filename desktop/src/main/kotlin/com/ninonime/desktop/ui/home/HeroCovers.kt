@@ -26,12 +26,12 @@ import com.ninonime.desktop.ui.common.press
 
 /** Lapis tengah: sampul utama dan sampul berikutnya, semuanya utuh. Klik sampul lain untuk memajukannya, klik yang utama membuka Info. */
 @Composable
-fun HeroCovers(items: List<Anime>, at: Int, layout: HeroLayout, pointer: PointerParallax, scrolled: () -> Float, onPick: (Int) -> Unit) {
-    items.forEachIndexed { i, a -> key(a.id) { HeroCover(a, (i - at).mod(items.size), items.size, layout, pointer, scrolled) { onPick(i) } } }
+fun HeroCovers(items: List<Anime>, at: Int, layout: HeroLayout, pointer: PointerParallax, scrolled: () -> Float, pull: () -> Float, onPick: (Int) -> Unit) {
+    items.forEachIndexed { i, a -> key(a.id) { HeroCover(a, (i - at).mod(items.size), items.size, layout, pointer, scrolled, pull) { onPick(i) } } }
 }
 
 @Composable
-private fun HeroCover(a: Anime, d: Int, total: Int, layout: HeroLayout, pointer: PointerParallax, scrolled: () -> Float, onClick: () -> Unit) {
+private fun HeroCover(a: Anime, d: Int, total: Int, layout: HeroLayout, pointer: PointerParallax, scrolled: () -> Float, pull: () -> Float, onClick: () -> Unit) {
     val spot = layout.spot(d)
     // hanya pergantian sampul yang dianimasikan; saat jendela diubah ukurannya letaknya langsung mengikuti
     val move = tween<Float>(750, easing = CubicBezierEasing(.32f, .72f, 0f, 1f))
@@ -49,10 +49,10 @@ private fun HeroCover(a: Anime, d: Int, total: Int, layout: HeroLayout, pointer:
         val p = pointer.now
         transformOrigin = TransformOrigin(0f, 1f)
         this.alpha = alpha; scaleX = scale; scaleY = scale
-        translationX = x.dp.toPx() + 18.dp.toPx() * near * p.x
+        translationX = x.dp.toPx() + 18.dp.toPx() * near * p.x + pull() * (if (d == 0) .55f else .3f)
         translationY = layout.top.dp.toPx() + 9.dp.toPx() * near * p.y + (scrolled() * .12f * near).dp.toPx()
         cameraDistance = 22f * density
-        rotationY = 6f * p.x; rotationX = -4f * p.y
+        rotationY = 6f * p.x + (pull() / size.width.coerceAtLeast(1f) * 10f).coerceIn(-14f, 14f); rotationX = -4f * p.y
         shadowElevation = 26.dp.toPx(); this.shape = shape
     }.press(src, shape, spot.visible, onClick = onClick)) {
         Cover(a.cover, if (d == 0) "Info ${a.title}" else "Tampilkan ${a.title}", layout.coverW, Modifier.fillMaxSize())

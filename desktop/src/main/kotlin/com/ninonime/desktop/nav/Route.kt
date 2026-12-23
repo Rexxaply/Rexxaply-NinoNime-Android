@@ -9,6 +9,8 @@ sealed interface Route {
     data object Favorites : Route
     data object Account : Route
     data class Detail(val anime: Anime) : Route
+    /** Halaman "Lihat semua"; [kind] = jenis daftar di SourceRegistry.browse, [q] = nama genre atau kode negara. */
+    data class Browse(val kind: String, val q: String = "") : Route
 }
 
 /** Menu utama; urutan dan namanya sama dengan aplikasi HP. */

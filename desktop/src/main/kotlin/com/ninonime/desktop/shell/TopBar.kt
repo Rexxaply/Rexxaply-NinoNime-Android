@@ -16,29 +16,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.layout.WindowMode
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.theme.Art
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.press
 
-/** Logo, kembali, dan pencarian. Di jendela sempit pencarian tinggal ikonnya. */
+/** Pencarian di tengah. Di jendela sempit: logo di kiri dan pencarian tinggal ikonnya. */
 @Composable
 fun TopBar() {
     val m = LocalMetrics.current
     val nav = LocalNavigator.current
     val home = remember { MutableInteractionSource() }
-    Row(
-        Modifier.fillMaxWidth().height(m.topBar.dp).padding(horizontal = if (m.compact) 14.dp else 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(Art.logo, "NinoNime, ke Beranda", Modifier.height(30.dp).press(home, RoundedCornerShape(8.dp)) { nav.open(Tab.HOME) })
-        IconBtn("back", "Kembali", enabled = nav.canBack) { nav.back() }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (!m.compact) SearchField(Modifier.widthIn(max = (m.width * .34f).coerceIn(240f, 620f).dp), if (m.mode == WindowMode.SMALL) "Cari" else "Cari anime, drama, atau film")
-        }
-        if (m.compact) IconBtn("search", "Cari") { nav.search() }
-        else Box(Modifier.widthIn(min = 80.dp))
+    Row(Modifier.fillMaxWidth().height(m.topBar.dp).padding(horizontal = m.pad.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (m.compact) {
+            Image(Art.logo, "NinoNime, ke Beranda", Modifier.height(30.dp).press(home, RoundedCornerShape(8.dp)) { nav.open(Tab.HOME) })
+            IconBtn("search", "Cari") { nav.search() }
+        } else Box(Modifier.fillMaxWidth(), Alignment.Center) { SearchField(Modifier.widthIn(max = (m.width * .36f).coerceIn(260f, 640f).dp), "Cari anime, drama, atau film") }
     }
 }

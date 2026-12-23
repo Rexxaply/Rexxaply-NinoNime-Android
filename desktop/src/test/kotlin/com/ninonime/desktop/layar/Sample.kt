@@ -3,10 +3,16 @@ package com.ninonime.desktop.layar
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.SavedItem
+import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.WatchEntry
+import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.desktop.images.ImageFetch
+import com.ninonime.desktop.ui.drama.DramaData
 import com.ninonime.desktop.ui.home.HomeData
 import com.ninonime.desktop.ui.home.Shelf
+import com.ninonime.desktop.ui.schedule.Slot
+import com.ninonime.desktop.ui.schedule.WEEK
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.GradientStyle
 import org.jetbrains.skia.Paint
@@ -35,6 +41,9 @@ object Sample {
     val drama = anime(3, 700).copy(category = ContentCategory.DRAMA, type = "Series")
     val dramaEpisodes = (1..3).flatMap { s -> List(8) { EpInfo(s * 1000 + it + 1, "", "", false, season = s, no = it + 1) } }
     val related = list(800)
+    val dramaPage = DramaData(DramaShelf.entries.associateWith { list(900 + it.ordinal * 50, 12) }, listOf("Romantis", "Thriller", "Keluarga", "Komedi", "Sejarah", "Kriminal"))
+    fun week(now: Long): Map<Int, List<Slot>> = WEEK.associateWith { d -> List(5) { s -> Slot("%02d:30".format(17 + s), List(1 + (s + d) % 4) { ScheduleItem(anime(it + s * 4, 1000), "%02d:30".format(17 + s), now + (s - 2) * 3_600_000L - 600_000, s + 3) }) } + Slot(null, List(2) { ScheduleItem(anime(it + 30, 1000)) }) }
+    val saved = List(14) { SavedItem(1200 + it, titles[it % titles.size], "https://contoh/${it + 60}.png", true, 0, if (it % 4 == 3) ContentCategory.DONGHUA else ContentCategory.ANIME, "contoh") }
 
     /** Sampul bergaris tepi: kalau ada yang terpotong, garisnya hilang dan langsung kelihatan. Tiap kelima bentuknya melebar. */
     val images = ImageFetch { url ->

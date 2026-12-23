@@ -18,6 +18,6 @@ fun HomeScreen() {
     val d = HomeModel.data
     HomeContent(
         d.copy(hero = d.hero?.let { MetadataCache.hydrate(it) }), WatchHistory.shown,
-        onOpen = nav::open, onPlay = { a -> nav.open(a); PlayPending.tell() }, onRetry = { Boot.scope.launch { HomeModel.load(force = true) } },
+        onOpen = nav::open, onPlay = { a -> nav.open(a); PlayPending.tell() }, onAll = nav::browse, onRetry = { Boot.scope.launch { HomeModel.load(force = true) } },
     )
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.ScheduleCache
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
@@ -29,6 +30,7 @@ object Boot {
         Supa.init(context)
         AnimeApi.init(context)
         HomeStore.init(context)
+        ScheduleCache.init(context)
         MetadataCache.init(context)
         AnimasuSource.init(context)
         SamehadakuSource.init(context)

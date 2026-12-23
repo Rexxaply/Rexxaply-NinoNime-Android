@@ -8,8 +8,11 @@ import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.ui.auth.AuthForm
+import com.ninonime.desktop.ui.browse.BrowseKey
 import com.ninonime.desktop.ui.detail.EpisodeList
 import com.ninonime.desktop.ui.home.HomeModel
+import com.ninonime.desktop.ui.home.marathon
+import com.ninonime.desktop.ui.schedule.countdown
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +42,19 @@ class LogicTest {
         n.back(); assertEquals(Route.Home, n.current); assertFalse(n.canBack)
         repeat(40) { n.open(a(it + 1)) }
         assertTrue(n.stack.size <= 12); assertEquals(Route.Home, n.stack.first())
+    }
+
+    @Test fun `lihat semua ditumpuk dan pintasan kembali ke beranda`() {
+        val n = Navigator()
+        n.open(Tab.SCHEDULE); n.shortcut("drama"); n.browse("drama-kr"); n.browse("drama-kr"); n.open(a(3))
+        assertEquals(4, n.stack.size); n.back(); n.back(); assertEquals(Route.Browse("drama"), n.current); n.back(); assertEquals(Route.Home, n.current); assertFalse(n.canBack)
+    }
+
+    @Test fun `saringan lihat semua`() {
+        assertEquals("genre", BrowseKey("anime", genre = "Fantasy").request().kind); assertEquals(10, BrowseKey("anime", genre = "Fantasy").request().genre)
+        assertEquals("pop", BrowseKey("hot").request().sort); assertEquals("donghua", BrowseKey("movie", cat = "donghua").request().cat)
+        assertEquals("12 episode, ±5 jam", marathon(a(1).copy(eps = 12, type = "TV"))); assertEquals("Tamat", marathon(a(1)))
+        assertEquals("25 menit lagi", countdown(25 * 60_000L)); assertEquals("3 jam lagi", countdown(3 * 3_600_000L + 5))
     }
 
     @Test fun `episode drama dikelompokkan per season`() {

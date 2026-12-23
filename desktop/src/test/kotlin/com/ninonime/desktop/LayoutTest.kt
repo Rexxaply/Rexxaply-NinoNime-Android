@@ -3,8 +3,9 @@ package com.ninonime.desktop
 import com.ninonime.desktop.layout.AuthLayout
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
-import com.ninonime.desktop.layout.RowPages
+import com.ninonime.desktop.layout.ShowcaseLayout
 import com.ninonime.desktop.platform.fitWindow
+import com.ninonime.desktop.ui.common.settle
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +16,7 @@ class LayoutTest {
     private val sizes = buildList { for (w in 400..3840 step 7) for (h in intArrayOf(420, 600, 768, 900, 1080, 1440, 2160)) add(Metrics.of(w.toFloat(), h.toFloat())) }
 
     @Test fun `baris kartu selalu pas`() = sizes.forEach { m ->
-        for (f in listOf(m.posters, m.wides, m.episodes)) {
+        for (f in listOf(m.posters, m.wides, m.episodes, m.tiles, m.ranks, m.screens, m.tickets)) {
             val used = f.count * f.width + (f.count - 1) * m.gap
             assertTrue(abs(used - (m.content - 2 * m.pad)) < .5f, "$m memakai $used")
             assertTrue(f.width >= 80, "$m kartu ${f.width}")
@@ -45,10 +46,15 @@ class LayoutTest {
         assertTrue(l.height * 1.5f + l.width * .3f >= m.height * c + m.width * s + 28, "$m tinggi dinding")
     }
 
-    @Test fun `halaman terakhir tetap penuh`() {
-        assertEquals(0, RowPages(5, 8, 3).first)
-        assertEquals(4, RowPages(10, 6, 1).first)
-        assertEquals(1, RowPages(10, 6, 9).page)
-        assertEquals(0, RowPages(12, 6, 0).first); assertEquals(6, RowPages(12, 6, 1).first)
+    @Test fun `etalase donghua tidak memotong sampul`() = sizes.forEach { m ->
+        val l = ShowcaseLayout(m, 10)
+        if (l.fits) { assertTrue(l.left >= 260, "$m kiri ${l.left}"); assertTrue(abs(l.left + l.columns * (l.thumbW + l.gap) - (m.content - 2 * m.pad)) < .5f, "$m"); assertTrue(l.shown <= 10) }
+    }
+
+    @Test fun `baris yang digeser berhenti di tepi kartu`() {
+        assertEquals(200f, settle(230f, 0f, 100f, 20))          // dilepas pelan: kartu terdekat
+        assertEquals(300f, settle(230f, -600f, 100f, 20))       // disentil ke kiri: maju
+        assertEquals(200f, settle(230f, 400f, 100f, 20))        // disentil ke kanan: mundur
+        assertEquals(0f, settle(40f, 5000f, 100f, 20)); assertEquals(1900f, settle(1500f, -90000f, 100f, 20))
     }
 }
