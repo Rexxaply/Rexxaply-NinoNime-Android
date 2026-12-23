@@ -1,7 +1,9 @@
 package com.ninonime.desktop
 
+import com.ninonime.desktop.update.Release
 import com.ninonime.desktop.update.Updater
 import com.ninonime.desktop.update.Updates
+import com.ninonime.desktop.update.fetch
 import com.ninonime.desktop.update.newer
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -16,6 +18,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 class UpdateTest {
     private val setup = Random(7).nextBytes(700_000)
@@ -51,6 +54,31 @@ class UpdateTest {
         served(info(), file = setup.copyOf(1000)) { u -> assertFailsWith<Updater.Mismatch> { u.download(u.check()!!) {} } }
         served(info(), file = setup + setup) { u -> assertFailsWith<Updater.Mismatch> { u.download(u.check()!!) {} } }
         assertEquals(0, dir.list()!!.size)
+    }
+
+    /** Rilis berganti dari [old] ke 2.1.21 setelah update.json diminta sebanyak [after] kali. */
+    private fun replaced(after: Int, test: suspend (Updater, Release) -> Unit) {
+        val fresh = Random(9).nextBytes(500_000); val freshSha = MessageDigest.getInstance("SHA-256").digest(fresh).joinToString("") { "%02x".format(it) }
+        var asked = 0
+        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        fun serve(path: String, body: () -> ByteArray) = s.createContext(path) { x -> val b = body(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
+        serve("/r/update.json") { (if (asked++ < after) info() else info("2.1.21", fresh.size, freshSha)).toByteArray() }; serve("/r/${Updater.SETUP}") { fresh }
+        s.start()
+        try { runBlocking { test(Updater("http://127.0.0.1:${s.address.port}/r/", "2.1.19", dir), Release.parse(info())) } } finally { s.stop(0) }
+    }
+
+    @Test fun `rilis yang berganti sebelum Update ditekan tetap terpasang`() = replaced(0) { u, old ->
+        val seen = mutableListOf<String>()
+        assertEquals(500_000, u.fetch(old, 1, { seen += it.version }) {}.length()); assertEquals(listOf("2.1.21"), seen)
+    }
+
+    @Test fun `rilis yang berganti di tengah unduhan diulang sekali`() = replaced(1) { u, old ->
+        val seen = mutableListOf<String>()
+        assertEquals(500_000, u.fetch(old, 1, { seen += it.version }) {}.length()); assertEquals(listOf("2.1.21"), seen)
+    }
+
+    @Test fun `berkas rusak tetap ditolak setelah dicek ulang`() = replaced(99) { u, old ->
+        assertFailsWith<Updater.Mismatch> { u.fetch(old, 1) {} }; assertEquals(0, dir.list()!!.size)
     }
 
     @Test fun `info rusak atau server menolak dianggap gagal`() {

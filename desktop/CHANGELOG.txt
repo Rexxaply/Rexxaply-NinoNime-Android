@@ -4,5 +4,5 @@ Baru: Pencarian tidak lagi menempel di atas. Tekan Ctrl+K atau ikon kaca pembesa
 Baru: Mode baca fokus untuk komik, isinya hanya halamannya. Bisa dikunci dan selalu di atas (tombol W saat membaca)
 Baru: Koleksi komik menampilkan chapter terbaru dan terakhir dibaca, dan bisa diurutkan dari yang terakhir dibaca
 Perbaikan: Sampul Komiku tampil tegak, diambil dari halaman info komiknya
-Perbaikan: Pencarian hanya menampilkan judul yang memuat semua kata yang ditulis
-Perbaikan: Mencari chapter 1 hanya menampilkan chapter 1
+Perbaikan: Pencarian hanya menampilkan judul yang memuat semua kata yang ditulis, dan mencari chapter 1 hanya menampilkan chapter 1
+Perbaikan: Update tidak lagi gagal "tidak utuh" bila versi yang lebih baru keburu terbit

@@ -88,7 +88,7 @@ object Updates {
         step = UpdateStep.Downloading(0f)
         job = Boot.scope.launch {
             val end = try {
-                val setup = runInterruptible { updater.download(r) { p -> if (step is UpdateStep.Downloading) step = UpdateStep.Downloading(p) } }
+                val setup = updater.fetch(r, changed = { found = it }) { p -> if (step is UpdateStep.Downloading) step = UpdateStep.Downloading(p) }
                 step = UpdateStep.Installing
                 Boot.context.flush()
                 val p = Installer.start(setup)
