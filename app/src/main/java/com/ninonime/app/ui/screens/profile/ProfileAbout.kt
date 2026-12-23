@@ -33,7 +33,6 @@ internal fun About(d: ProfileData, me: PublicProfile, last: Boolean = true) = Co
     if (last) me.last?.let { Panel("Terakhir ditonton") { WatchLine(it) } }
     StatPanel(d, me)
     me.song?.let { ProfileMusicCard(it) }
-    if (me.bio.isNotBlank()) Entry("Bio") { Text(me.bio, color = k.text, fontSize = 14.5.sp, lineHeight = 21.sp) }
     daysSince(me.joined)?.let { n ->
         Entry("Gabung sejak") {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Ic("cal", k.soft, 17.dp); Text("${joinDateText(n)} · $n hari", color = k.text, fontSize = 14.5.sp) }

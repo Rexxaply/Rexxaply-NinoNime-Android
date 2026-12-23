@@ -10,11 +10,6 @@ import coil.fetch.SourceResult
 import coil.request.Options
 import java.nio.ByteBuffer
 
-/** Penanda WebP animasi: kontainer VP8X dengan bendera animasi (bit 1 pada byte ke-20). */
-internal fun isAnimatedWebp(h: ByteArray): Boolean =
-    h.size >= 30 && String(h, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(h, 8, 4, Charsets.ISO_8859_1) == "WEBP" &&
-        String(h, 12, 4, Charsets.ISO_8859_1) == "VP8X" && (h[20].toInt() and 0x02) != 0
-
 /**
  * Pemecah kode Coil untuk WebP animasi (stiker bergerak), memakai ImageDecoder bawaan Android 9+ (tanpa pustaka tambahan).
  * Gambar diam tidak disentuh: pabrik ini mengembalikan null sehingga pemecah kode bawaan Coil yang bekerja.

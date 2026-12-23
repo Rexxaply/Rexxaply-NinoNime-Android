@@ -295,7 +295,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val skin = rememberProfileSkin(primary.ifEmpty { null }, accent.ifEmpty { null }, me?.banner.orEmpty(), me?.bannerVideo.orEmpty(), me?.avatar.orEmpty())
     fun previewOf(m: PublicProfile?) = PreviewData(
         name.ifBlank { m?.name.orEmpty() }, uname.removePrefix("@"), m?.avatar.orEmpty(), m?.banner.orEmpty(), m?.exp ?: 0L, m?.role ?: "user", skin, Wallet.frame,
-        m?.streak ?: if (m?.mine == true) Exp.daily?.streak else null, m?.bannerVideo.orEmpty(), m?.verified == true,
+        m?.streak ?: if (m?.mine == true) Exp.daily?.streak else null, m?.bannerVideo.orEmpty(), m?.verified == true, bio,
     )
     warn?.let { msg ->
         com.ninonime.app.ui.common.NnAlert(
@@ -366,7 +366,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
             }
             EditBlock("Tema profil") {
-                ThemePicker(primary, accent, skin) { a, b -> primary = a; accent = b }
+                ThemePicker(primary, accent, skin, me.bannerVideo, me.banner.ifBlank { me.avatar }) { a, b -> primary = a; accent = b }
             }
             EditBlock("Dekorasi") {
                 @Composable fun DecoRow(label: String, value: String, icon: String, onClick: () -> Unit) {

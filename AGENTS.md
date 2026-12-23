@@ -118,6 +118,12 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.
 - Katalog toko: `supabase/nn-frame-sovereign.sql` (hapus 6 bingkai lama + isi 20 baru; harga usulan). Android < 9 memakai cincin polos berwarna rank.
 
+### Chat dan komentar di PC
+- Aturan susunan chat (hari, rentetan, @ # /, sebutan) ada di `data/ChatFlow.kt`, warna dan ukuran bubble di `ui/screens/SovTheme.kt`; keduanya dipakai HP dan PC. Datanya `Chat`, `Social`, `Stickers`, `ChatPresence` milik HP apa adanya, tanpa SQL baru.
+- PC: logika di `desktop/.../social/` (`Talk` = panel yang terbuka, `ChatRoom`, `ChatDraft`, `CommentRoom`, `Photos`), tampilan di `ui/chat/`, `ui/comment/`, `ui/notice/`, komponen bersama `ui/talk/`. Panel chat dipasang di `shell/ChatDock.kt`: di jendela ≥1100 dp halamannya menyempit, di bawah itu panelnya menutupi halaman.
+- Chat di PC hanya memeriksa pesan baru selama panelnya terbuka: 4 detik saat jendelanya dipakai, 30 detik saat ditinggal. Angka belum dibaca tiap 60 detik (`SocialPulse`). Pesan dianggap dibaca hanya bila jendelanya sedang dipakai.
+- Kolom tulis memakai `TalkBar`; selama aktif `InputKind.leave` terisi supaya huruf tidak dianggap pintasan pemutar. Gambar bergerak yang dipakai banyak baris (bingkai, bubble) lewat `rememberShared`, bukan `rememberMotion`.
+
 ### Kostumisasi tampilan chat
 - `data/Style.kt` menyimpan pilihan bubble / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
 - Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki).
@@ -125,11 +131,14 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 
 ### Tema profil kustom (primary & accent)
 - SQL `supabase/nn-profile-theme.sql`: kolom `nn_profiles.profile_primary_color/profile_accent_color` (#RRGGBB, CHECK), RPC `nn_profile_theme_set` (milik sendiri; NULL = bawaan), dibaca lewat `nn_public_profile`.
-- Aplikasi: pemilih warna `ui/screens/ProfileTheme.kt`, pratinjau `ui/screens/profile/PreviewCard.kt`. Hitungan kontras dasar di `data/ProfileThemeMath.kt`. Skema `nameplate` kosmetik v2 dipakai nanti sebagai latar kartu statistik.
+- Pemilih warna: hitungan `data/ColorPick.kt` (murni, uji `ColorPickTest`) dan bidangnya `ui/common/ColorSurface.kt` dipakai bersama HP dan PC (jangan ada kelas Android di sana); tampilannya `ui/screens/ProfileTheme.kt` + `profile/ColorPicker.kt` di HP, `ui/account/{ThemeBlock,ColorPicker}.kt` di PC. Kosong/null tetap berarti otomatis. Aplikasi: pratinjau `ui/screens/profile/PreviewCard.kt`. Hitungan kontras dasar di `data/ProfileThemeMath.kt`. Skema `nameplate` kosmetik v2 dipakai nanti sebagai latar kartu statistik.
 
 ### Halaman profil & warna otomatis
 - `data/ProfilePalette.kt` (murni, dipakai HP dan PC, uji `ProfilePaletteTest`): warna pilihan pemilik atau warna banner → kulit kartu lewat OKLCH; kontras teks dijamin. Kosong = otomatis dari video banner → gambar banner → foto; tidak ada kolom baru di server.
+- Susunan kartu (sama di HP, tablet, PC): banner memudar di balik foto, rank di sebelah nama, bio di bawah username, Share dan Edit Profile di titik tiga pojok banner. Tombol di atas banner digambar sesudah efek profil supaya tidak tertutup.
 - HP `ui/screens/profile/`: `PhoneProfile` (3 tab), `WideProfile` (≥700dp, dua panel), `ProfileParts`/`ProfileHeader`/`ProfileLists`. Komponen lama (statistik, musik) mengikuti `LocalProfileSkin`; di luar profil nilainya `ProfileSkin.Plain`.
+- Foto dan banner: semua batas ukuran, rasio 5:4, bitrate, dan aturan rentang ada di `data/BannerRules.kt`, alamat server unggahan di `data/MediaConfig.kt` (murni, dipakai HP dan PC, uji `BannerRulesTest`). Jangan menulis angka batas di tempat lain.
+- PC banner video: `images/VideoTool` menjalankan mpv yang ikut dipasang untuk memeriksa, mengurai, dan memotong MP4 (selalu dibaca sebagai berkas lokal). `images/Clips` mengunduh sekali lalu memutar deretan gambarnya di Compose; `ProfileInfo.art` = video atau banner. Memangkas: `ui/trim/`. Unggah dan hapus: `account/Upload`.
 - PC `desktop/.../ui/profile/`: `ProfileWindow` (dari kartu di halaman Akun) dan `ProfileSheet` (pratinjau Edit Profile).
 - Top Leaderboard HP/tablet `ui/screens/leader/`: `LeaderScreen` (halaman; tablet landscape dua kolom), `Podium` + `ChampionLabel` (nameplate ada di label bawah foto, balok podium sengaja kosong), `MineCard`, `HomeCards`/`HomeBody` (kartu Beranda NinoNime & Ninokuu: HP satu kartu bersaklar, tablet landscape 3 kartu, tablet potret 2). Baris daftar = `MemberRow` di `TopLeader.kt`, dipakai juga pratinjau Dekorasi. Nameplate tidak digelapkan; keterbacaan teks memakai `onPlate()`.
 

@@ -20,9 +20,6 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import java.io.File
 
-/** Info video sumber: [w]×[h] sudah memperhitungkan rotasi. */
-class BannerInfo(val durMs: Long, val w: Int, val h: Int, val bytes: Long)
-
 /**
  * Pangkas + kompres video banner (Media3 Transformer): potong rentang (maks 8 dtk), potong tengah ke rasio banner 5:4 (bagian yang memang
  * tampil), tanpa audio, lebar maks 1080, bitrate disesuaikan agar hasil ≤ 15 MB tanpa menurunkan ketajaman yang terlihat di banner.
@@ -30,10 +27,8 @@ class BannerInfo(val durMs: Long, val w: Int, val h: Int, val bytes: Long)
  */
 @UnstableApi
 object BannerExporter {
-    const val ASPECT = 1.25f
-    const val MAX_MS = 8_000L
-    const val MIN_MS = 1_000L
-    private const val OUT_MAX_W = 1080
+    const val ASPECT = BannerRules.ASPECT
+    const val MAX_MS = BannerRules.MAX_MS
 
     fun dir(ctx: Context): File = File(ctx.cacheDir, "banner").also { it.mkdirs() }
 
@@ -53,34 +48,6 @@ object BannerExporter {
         finally { runCatching { r.release() } }
     }
 
-    /** Ukuran bingkai hasil potong (px sumber) dan keluaran (px, genap). */
-    private fun geometry(info: BannerInfo): IntArray {
-        val w = info.w.toFloat(); val h = info.h.toFloat()
-        val cw = minOf(w, h * ASPECT); val ch = cw / ASPECT
-        val ow = (minOf(cw, OUT_MAX_W.toFloat()).toInt() / 2 * 2).coerceAtLeast(2)
-        val oh = ((ow / ASPECT).toInt() / 2 * 2).coerceAtLeast(2)
-        return intArrayOf(cw.toInt(), ch.toInt(), ow, oh)
-    }
-
-    /**
-     * Bitrate video target (bps). Dikodekan ulang, jadi harus lebih tinggi dari sumber supaya tidak pecah (blok/pita warna):
-     * ≥ 1,7× bitrate sumber untuk piksel yang tetap tampil, dan minimal ~0,17 bit per piksel per frame (30 fps).
-     * Batas atas: anggaran 15 MB (×0,85 untuk selisih encoder) dan 14 Mbps.
-     */
-    fun targetBps(info: BannerInfo, durMs: Long, scale: Float = 1f): Int {
-        val sec = (durMs / 1000f).coerceAtLeast(0.5f)
-        val budget = ProfileMusic.BANNER_MAX_BYTES * 8f * 0.85f / sec
-        val g = geometry(info)
-        val px = (g[2] * g[3]).toFloat()
-        val frac = (px / (info.w.toFloat() * info.h)).coerceAtMost(1f)
-        val srcBps = if (info.bytes > 0) info.bytes * 8f / (info.durMs / 1000f) else 6_000_000f
-        val want = maxOf(srcBps * frac * 1.7f, px * 30f * 0.17f)
-        return (minOf(budget, want, 14_000_000f) * scale).toInt().coerceAtLeast(900_000)
-    }
-
-    /** Perkiraan ukuran hasil (byte). */
-    fun estimateBytes(info: BannerInfo, durMs: Long): Long = (targetBps(info, durMs).toLong() * durMs / 8000L * 1.03).toLong()
-
     class Handle internal constructor(private val t: Transformer) {
         private val holder = ProgressHolder()
         @Volatile internal var finished = false
@@ -96,7 +63,7 @@ object BannerExporter {
         val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()
         val item = MediaItem.Builder().setUri(uri).setClippingConfiguration(clip).build()
         val fx = ArrayList<Effect>()
-        val g = geometry(info)
+        val g = BannerRules.geometry(info)
         val w = info.w.toFloat(); val h = info.h.toFloat()
         val cw = g[0].toFloat(); val ch = g[1].toFloat()
         if (Math.abs(cw - w) >= 1f || Math.abs(ch - h) >= 1f) {

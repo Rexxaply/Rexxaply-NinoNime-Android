@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.media.MediaMetadataRetriever
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 internal object ProfileColors {
     private const val W = 56
     private const val H = 32
+    private const val PICTURE = 480
     private val memo = ConcurrentHashMap<String, ProfilePalette.Seed>()
 
     /** Dipakai selagi gambarnya belum terbaca. */
@@ -40,6 +42,20 @@ internal object ProfileColors {
         return ProfilePalette.DEFAULT
     }
 
+    /** Gambar untuk alat ambil warna: bingkai [video] bila ada, selain itu [image]. */
+    suspend fun picture(ctx: Context, video: String, image: String): Bitmap? = try {
+        if (video.isNotBlank()) withContext(Dispatchers.IO) { still(video) { f -> Bitmap.createScaledBitmap(f, PICTURE, (PICTURE * f.height / f.width).coerceAtLeast(1), true).copy(Bitmap.Config.ARGB_8888, false) } }
+        else drawable(ctx, image, PICTURE)?.let { d ->
+            withContext(Dispatchers.Main.immediate) {
+                val h = (PICTURE * d.intrinsicHeight.coerceAtLeast(1) / d.intrinsicWidth.coerceAtLeast(1)).coerceIn(1, PICTURE * 3)
+                Bitmap.createBitmap(PICTURE, h, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, PICTURE, h); d.draw(Canvas(b)) }
+            }
+        }
+    } catch (e: CancellationException) { throw e } catch (e: Throwable) { null }
+
+    private suspend fun drawable(ctx: Context, url: String, w: Int): Drawable? =
+        (ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(w).allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()) as? SuccessResult)?.drawable
+
     private suspend fun image(ctx: Context, url: String): IntArray? {
         val r = ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(url).size(W * 2, H * 2).allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build())
         val d = (r as? SuccessResult)?.drawable ?: return null
@@ -50,13 +66,18 @@ internal object ProfileColors {
     }
 
     private suspend fun frame(url: String): IntArray? = withContext(Dispatchers.IO) {
+        still(url) { f ->
+            val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+            Canvas(b).drawBitmap(f, null, Rect(0, 0, W, H), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); pixels(b)
+        }
+    }
+
+    /** Satu bingkai di detik pertama video. */
+    private fun <T> still(url: String, use: (Bitmap) -> T): T? {
         val m = MediaMetadataRetriever()
         try {
             m.setDataSource(url, HashMap<String, String>())
-            m.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { f ->
-                val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-                Canvas(b).drawBitmap(f, null, Rect(0, 0, W, H), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); pixels(b)
-            }
+            return m.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(use)
         } finally { runCatching { m.release() } }
     }
 

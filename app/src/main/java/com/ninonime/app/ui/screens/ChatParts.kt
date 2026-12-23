@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ninonime.app.data.AnimeTag
+import com.ninonime.app.data.ChatFlow
 import com.ninonime.app.data.MentionNames
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.LevelInfo
@@ -79,8 +80,7 @@ import kotlin.math.roundToInt
 /** Warna tag #anime di teks chat (biru muda, beda dari @sebutan yang emas). */
 internal val TagBlue = Color(0xFF6FD0FF)
 
-/** "@username" di teks (tidak menempel ke huruf sebelumnya, jadi alamat email tidak ikut). Sama dengan pola di server. */
-internal val MENTION_RE = Regex("(?<![A-Za-z0-9_.@])@([A-Za-z][A-Za-z0-9_.]{2,19})")
+internal val MENTION_RE = ChatFlow.MENTION
 
 /**
  * Isi pesan dengan @sebutan (emas, tebal) dan #judul anime (biru, bisa diketuk → Info anime).
@@ -121,9 +121,7 @@ internal fun chatText(body: String, tags: List<AnimeTag>, me: String?, onTag: (A
     }
 }
 
-/** true bila pesan menyebut [me] (username sendiri). */
-internal fun mentions(body: String, me: String?): Boolean =
-    me != null && MENTION_RE.findAll(body).any { val u = it.groupValues[1].lowercase(); u == me || u.trimEnd('.') == me }
+internal fun mentions(body: String, me: String?): Boolean = ChatFlow.mentions(body, me)
 
 /** Lencana rank kecil seperti Ninokuu (.rk-b.sm): huruf kapital, garis & latar tipis berwarna rank. */
 @Composable

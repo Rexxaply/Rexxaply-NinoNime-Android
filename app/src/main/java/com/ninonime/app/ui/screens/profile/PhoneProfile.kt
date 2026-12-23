@@ -52,10 +52,9 @@ internal fun PhoneProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit,
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth()) {
-                    BannerFace(me.banner, me.bannerVideo, 150.dp + bar, { m -> Face(me.name, me.avatar, d.frame, me.exp, me.role, d.equipped, m, hold = !d.dressed) }) { BannerBar(bar, onBack, onShare) }
-                    Column(Modifier.padding(horizontal = 18.dp).padding(top = 8.dp), Arrangement.spacedBy(15.dp)) {
-                        Identity(me.name, me.username, me.verified, me.role, d.level, me.mine)
-                        Actions(me.mine, onEdit, onShare)
+                    BannerFace(me.banner, me.bannerVideo, 150.dp + bar) { m -> Face(me.name, me.avatar, d.frame, me.exp, me.role, d.equipped, m, hold = !d.dressed) }
+                    Column(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(15.dp)) {
+                        Identity(me.name, me.username, me.verified, me.role, d.level, me.mine, me.bio)
                         LineTabs(TABS, tab) { tab = it }
                         AnimatedContent(tab, transitionSpec = {
                             val side = if (targetState > initialState) 1 else -1
@@ -72,17 +71,19 @@ internal fun PhoneProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit,
                 }
                 // efek menutupi kartu dari atas dan ikut bergulir bersama isinya
                 d.equipped.effect?.let { EffectLayer(it, Modifier.topOverlay(EFFECT_ASPECT)) }
+                // di atas efek, supaya tombolnya tidak tertutup bunga atau api
+                BannerBar(bar, onBack) { MoreButton(me.mine, onEdit, onShare) }
             }
         }
     }
 }
 
-/** Kembali dan bagikan, di bawah bilah status; tepi atas digelapkan sedikit supaya jam tetap terbaca di banner terang. */
+/** Kembali dan titik tiga, di bawah bilah status; tepi atas digelapkan sedikit supaya jam tetap terbaca di banner terang. */
 @Composable
-private fun BannerBar(bar: Dp, onBack: () -> Unit, onShare: () -> Unit) {
+private fun BannerBar(bar: Dp, onBack: () -> Unit, more: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().height(bar + 34.dp).background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent))))
     Row(Modifier.fillMaxWidth().padding(top = bar + 6.dp).padding(horizontal = 14.dp), Arrangement.SpaceBetween) {
         BannerButton("Kembali", onClick = onBack) { Ic("back", Color.White, 20.dp) }
-        BannerButton("Bagikan profil", onClick = onShare) { ShareIcon(Color.White) }
+        more()
     }
 }

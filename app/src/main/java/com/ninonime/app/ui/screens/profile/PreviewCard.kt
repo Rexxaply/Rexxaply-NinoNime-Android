@@ -30,7 +30,7 @@ import com.ninonime.app.ui.screens.StatCardBody
 /** Isi kartu pratinjau, dari formulir Edit Profil yang sedang dibuka. */
 internal class PreviewData(
     val name: String, val username: String, val avatar: String, val banner: String, val exp: Long, val role: String, val skin: ProfileSkin,
-    val oldFrame: String, val streak: Int? = null, val bannerVideo: String = "", val verified: Boolean = false,
+    val oldFrame: String, val streak: Int? = null, val bannerVideo: String = "", val verified: Boolean = false, val bio: String = "",
 )
 
 private val Shape = RoundedCornerShape(24.dp)
@@ -42,24 +42,23 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: Equipped, modifier: Modifier
     CompositionLocalProvider(LocalProfileSkin provides d.skin) {
         Box(modifier.fillMaxWidth().clip(Shape).background(d.skin.page).border(1.dp, d.skin.line, Shape)) {
             Column {
-                BannerFace(d.banner, d.bannerVideo, 126.dp, { m ->
+                BannerFace(d.banner, d.bannerVideo, 126.dp) { m ->
                     Box(m) {
                         Face(d.name, d.avatar, d.oldFrame, d.exp, d.role, eq)
                         if (onFace != null) Pencil("Ganti foto profil", Modifier.align(Alignment.TopEnd), onFace)
                     }
-                }) {
-                    if (onBanner != null) {
-                        Box(Modifier.fillMaxWidth().height(70.dp).clickable(onClick = onBanner))
-                        Box(Modifier.fillMaxWidth().padding(10.dp)) { Pencil("Ganti banner", Modifier.align(Alignment.TopEnd), onBanner) }
-                    }
-                    if (busy != null) Text(busy, Modifier.align(Alignment.TopCenter).padding(12.dp).clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontSize = 12.sp)
                 }
-                Column(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 16.dp), Arrangement.spacedBy(13.dp)) {
-                    Identity(d.name.ifBlank { "Nama tampilan" }, d.username, d.verified, d.role, lv, mine = false)
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(13.dp)) {
+                    Identity(d.name.ifBlank { "Nama tampilan" }, d.username, d.verified, d.role, lv, mine = false, d.bio)
                     Box(Modifier.fillMaxWidth().clip(PanelShape).background(d.skin.panel)) { StatCardBody(lv.lv, d.exp, d.skin.tint, d.streak, eq.nameplate, d.role) }
                 }
             }
             eq.effect?.let { EffectLayer(it, Modifier.matchParentSize()) }
+            if (onBanner != null) {
+                Box(Modifier.fillMaxWidth().height(70.dp).clickable(onClick = onBanner))
+                Pencil("Ganti banner", Modifier.align(Alignment.TopEnd).padding(10.dp), onBanner)
+            }
+            if (busy != null) Text(busy, Modifier.align(Alignment.TopCenter).padding(12.dp).clip(CircleShape).background(Color(0xB3000000)).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontSize = 12.sp)
         }
     }
 }

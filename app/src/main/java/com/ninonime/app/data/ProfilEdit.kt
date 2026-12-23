@@ -33,7 +33,7 @@ object ProfilEdit {
         ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
     }
 
-    const val AVATAR_GIF_MAX = 3_000_000
+    const val AVATAR_GIF_MAX = BannerRules.AVATAR_GIF_MAX
 
     /** Pilih foto → unggah → simpan jalurnya di profil → hapus foto lama. */
     suspend fun setAvatar(ctx: Context, uri: Uri) {

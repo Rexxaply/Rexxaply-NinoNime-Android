@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -62,23 +60,6 @@ internal fun Entry(title: String, content: @Composable () -> Unit) = Column(vert
 
 @Composable
 internal fun Quiet(text: String) = Text(text, Modifier.fillMaxWidth().padding(vertical = 22.dp), color = LocalProfileSkin.current.mute, fontSize = 13.5.sp, textAlign = TextAlign.Center)
-
-/** Tombol lebar; [main] = berwarna, selain itu tembus pandang. Mengecil sedikit saat ditekan. */
-@Composable
-internal fun WideButton(text: String, modifier: Modifier = Modifier, main: Boolean = false, icon: @Composable (Color) -> Unit, onClick: () -> Unit) {
-    val k = LocalProfileSkin.current
-    val src = remember { MutableInteractionSource() }
-    val down by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (down) .965f else 1f, spring(dampingRatio = .6f, stiffness = 700f), label = "press")
-    val on = if (main) k.onButton else k.text
-    Row(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (main) k.button else k.panel).clickable(src, null, onClick = onClick).padding(horizontal = 12.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-    ) {
-        icon(on)
-        Text(text, color = on, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
 /** Tombol ikon di atas banner; gelap supaya terbaca di gambar apa pun. */
 @Composable

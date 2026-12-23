@@ -64,15 +64,15 @@ internal fun WideProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, 
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Box(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth()) {
-                            BannerFace(me.banner, me.bannerVideo, 150.dp, { m -> Face(me.name, me.avatar, d.frame, me.exp, me.role, d.equipped, m, hold = !d.dressed) })
-                            Column(Modifier.padding(horizontal = 18.dp).padding(top = 8.dp), Arrangement.spacedBy(15.dp)) {
-                                Identity(me.name, me.username, me.verified, me.role, d.level, me.mine)
-                                Actions(me.mine, onEdit, onShare)
+                            BannerFace(me.banner, me.bannerVideo, 150.dp) { m -> Face(me.name, me.avatar, d.frame, me.exp, me.role, d.equipped, m, hold = !d.dressed) }
+                            Column(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(15.dp)) {
+                                Identity(me.name, me.username, me.verified, me.role, d.level, me.mine, me.bio)
                                 About(d, me, last = false)
                                 Spacer(Modifier.navigationBarsPadding().height(30.dp))
                             }
                         }
                         d.equipped.effect?.let { EffectLayer(it, Modifier.topOverlay(EFFECT_ASPECT)) }
+                        MoreButton(me.mine, onEdit, onShare, Modifier.align(Alignment.TopEnd).padding(12.dp))
                     }
                 }
             }
