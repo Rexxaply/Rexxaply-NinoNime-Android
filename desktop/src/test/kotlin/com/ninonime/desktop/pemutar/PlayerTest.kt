@@ -7,6 +7,7 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoVariant
+import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.layar.Sample
 import com.ninonime.desktop.player.Phase
 import com.ninonime.desktop.player.Player
@@ -35,7 +36,7 @@ class PlayerTest {
     /** Alur lengkap dengan mpv sungguhan: server pertama ditolak lalu pindah sendiri, riwayat tersimpan, episode berikutnya, dan ditutup. */
     @Test fun `menonton dari awal sampai ditutup`() {
         assumeTrue("butuh NINO_MPV", File(System.getenv("NINO_MPV").orEmpty()).isFile)
-        val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d))
+        val d = Files.createTempDirectory("nn").toFile(); Boot.context = Context(d, d); Supa.init(Boot.context)
         val a = Sample.anime(0, 900_000).copy(type = "TV", eps = 12)
         // proxy pemutar menolak alamat lokal, jadi uji ini langsung ke servernya
         VideoServer().use { s ->

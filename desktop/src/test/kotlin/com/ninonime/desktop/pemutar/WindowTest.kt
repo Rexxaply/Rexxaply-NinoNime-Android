@@ -11,6 +11,7 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.layar.Sample
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.layout.Metrics
@@ -46,7 +47,7 @@ class WindowTest {
 
     @Test fun `video tampil dan bisa dikendalikan`() {
         assumeTrue("hanya di Windows dengan layar", System.getenv("NINO_LAYAR") == "1")
-        val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d)); ImageStore.fetch = Sample.images
+        val d = Files.createTempDirectory("nn").toFile(); Boot.context = Context(d, d); Supa.init(Boot.context); ImageStore.fetch = Sample.images
         VideoServer().use { s ->
             val log = File(d, "mpv.log")
             Player.extraArgs = listOf("--ao=null", "--http-proxy=", "--log-file=${log.path}", "--msg-level=input=trace")

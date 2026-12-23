@@ -60,7 +60,7 @@ internal fun HomeRows(
             if (reading.isNotEmpty()) item("lanjut") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle("Lanjut baca", "history", Nn.RedT) { Comics.tab = ComicTab.PAST }
-                    DragRow("Lanjut baca", reading, m.tiles, { it.src + it.id }) { h, _ -> ReadingCard(h, Modifier.fillMaxWidth(), { onOpenRead(h) }, { onRead(h) }) }
+                    DragRow("Lanjut baca", reading, m.reads, { it.src + it.id }) { h, _ -> ReadingCard(h, Modifier.fillMaxWidth(), { onOpenRead(h) }, { onRead(h) }) }
                 }
             }
             val error = fresh.error

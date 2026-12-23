@@ -51,6 +51,8 @@ data class Metrics(val width: Float, val height: Float) {
     val updates = fit(poster * 2.7f, 1)
     /** Baris ringkas (jadwal), kartu peringkat, layar lebar 16:9, dan tiket film. */
     val tiles = fit(poster * 2f, 1)
+    /** Kartu lanjut baca: sampul, judul, dan tombol harus tetap muat di jendela sempit. */
+    val reads = fit(max(poster * 2f, 300f), 1)
     val ranks = fit(poster * 1.5f, 2)
     val screens = fit(poster * 2.15f, 1)
     val tickets = fit(poster * 2.5f, 1)
