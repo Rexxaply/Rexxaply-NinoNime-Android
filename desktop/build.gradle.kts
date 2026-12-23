@@ -12,6 +12,8 @@ plugins {
 kotlin { jvmToolchain(17) }
 
 val pcVersion = providers.gradleProperty("pcVersion").getOrElse("2.1.0")
+// folder unduhan rilis untuk pembaruan otomatis; kosong (build lokal) = tidak memeriksa pembaruan
+val updateBase = providers.gradleProperty("updateBase").getOrElse("")
 val appRoot = rootProject.file("app/src/main/java/com/ninonime/app")
 val shared = file("bersama.txt").readLines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.toSet()
 
@@ -19,12 +21,12 @@ val shared = file("bersama.txt").readLines().map { it.substringBefore('#').trim(
 val buildConfig by tasks.registering {
     val src = rootProject.file("app/build.gradle.kts")
     val out = layout.buildDirectory.dir("generated/buildconfig")
-    inputs.file(src); inputs.property("v", pcVersion); outputs.dir(out)
+    inputs.file(src); inputs.property("v", pcVersion); inputs.property("u", updateBase); outputs.dir(out)
     doLast {
         val text = src.readText()
         fun field(name: String) = Regex("""buildConfigField\("String", "$name", "\\"(.*?)\\""\)""").find(text)?.groupValues?.get(1) ?: error("$name tidak ditemukan di app/build.gradle.kts")
         val strings = listOf("SUPABASE_URL", "SUPABASE_ANON_KEY", "FALLBACK_URL", "FALLBACK_KEY", "SITE_URL").associateWith { field(it) } +
-            mapOf("VERSION_NAME" to pcVersion, "GOOGLE_WEB_CLIENT_ID" to "", "AUTH_SCHEME" to "ninonime-pc", "AUTH_REDIRECT" to "ninonime-pc://auth-callback")
+            mapOf("VERSION_NAME" to pcVersion, "UPDATE_BASE" to updateBase, "GOOGLE_WEB_CLIENT_ID" to "", "AUTH_SCHEME" to "ninonime-pc", "AUTH_REDIRECT" to "ninonime-pc://auth-callback")
         out.get().file("com/ninonime/app/BuildConfig.kt").asFile.apply { parentFile.mkdirs() }.writeText(buildString {
             appendLine("package com.ninonime.app\n\nobject BuildConfig {")
             appendLine("    const val DEV = false\n    const val DEMO_DATA = false")

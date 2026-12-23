@@ -1,0 +1,56 @@
+# Dipanggil CI (Windows): memasang NinoNime, menukar isinya dengan versi lama, lalu menekan "Perbarui" di pop-up dan memastikan versinya berganti.
+param([string]$Version)
+$ErrorActionPreference = "Stop"
+$dir = "$env:LOCALAPPDATA\Programs\NinoNime"; $exe = "$dir\NinoNime.exe"
+$old = (Resolve-Path "desktop\build\compose\binaries\main\app\NinoNime").Path
+function Running { @(Get-Process NinoNime -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) }
+function Installed { [regex]::Match((Get-Content "$dir\app\NinoNime.cfg" -Raw -ErrorAction SilentlyContinue), "app-version=([\d.]+)").Groups[1].Value }
+
+Start-Process dist\NinoNime-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=" -Wait
+if (Running) { throw "pemasangan senyap biasa tidak boleh membuka aplikasinya" }
+robocopy "$old\app" "$dir\app" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+if ((Installed) -ne "2.1.1") { throw "versi lama tidak siap: $(Installed)" }
+$srv = Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "$PWD\dist" -PassThru -WindowStyle Hidden
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace M -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+$null = [M.U]::SetProcessDPIAware()
+function Shot($name) {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $img = New-Object Drawing.Bitmap $b.Width, $b.Height
+  [Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
+  if ($name) {
+    $ms = New-Object IO.MemoryStream; $img.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); $t = [Convert]::ToBase64String($ms.ToArray())
+    for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host ("LAYAR|$name|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i))) }
+  }
+  $img
+}
+# tombol merah menyala hanya ada di pop-up: tombol lain di belakangnya digelapkan
+function RedButton {
+  $img = Shot $null; $xs = @(); $ys = @()
+  for ($y = 0; $y -lt $img.Height; $y += 4) { for ($x = 0; $x -lt $img.Width; $x += 4) { $c = $img.GetPixel($x, $y); if ([Math]::Abs($c.R - 0xE0) -le 6 -and [Math]::Abs($c.G - 0x24) -le 8 -and [Math]::Abs($c.B - 0x2A) -le 8) { $xs += $x; $ys += $y } } }
+  if ($xs.Count -lt 60) { return $null }
+  , @([int](($xs | Measure-Object -Average).Average), [int](($ys | Measure-Object -Average).Average))
+}
+
+Start-Process $exe
+$at = $null
+foreach ($n in 1..40) { Start-Sleep 2; if ($n -ge 6) { $at = RedButton; if ($at) { break } } }
+$null = Shot "pembaruan-1"
+if (-not $at) { throw "pop-up pembaruan tidak muncul" }
+Start-Sleep 2; $at = RedButton
+"tombol Perbarui di $($at -join ', ')"
+$null = [M.U]::SetCursorPos($at[0], $at[1]); Start-Sleep 1
+[M.U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [M.U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+Start-Sleep 1; $null = Shot "pembaruan-2"
+$ok = $false
+foreach ($n in 1..60) { Start-Sleep 2; if ((Installed) -eq $Version -and (Running)) { $ok = $true; break } }
+Start-Sleep 5; $null = Shot "pembaruan-3"
+if (-not $ok) { Get-Content "$env:LOCALAPPDATA\NinoNime Cache\pembaruan.log" -Tail 60 -ErrorAction SilentlyContinue; throw "tidak diperbarui: versi $(Installed), berjalan $((Running).Count)" }
+Start-Sleep 10
+if (-not (Running)) { throw "aplikasi tertutup lagi setelah diperbarui" }
+$un = "HKCU:", "HKLM:" | ForEach-Object { "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" }
+$list = @(Get-ItemProperty $un -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "NinoNime*" })
+if ($list.Count -ne 1) { throw "NinoNime terpasang ganda" }
+"diperbarui dari 2.1.1 ke $(Installed), terbuka lagi sendiri"
+Stop-Process $srv -Force

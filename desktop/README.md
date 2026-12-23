@@ -11,6 +11,7 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `ui/common/` | kartu, baris geser, tombol, sampul, parallax |
 | `ui/home/`, `ui/browse/`, `ui/drama/`, `ui/schedule/`, `ui/favorites/`, `ui/search/`, `ui/detail/`, `ui/account/`, `ui/auth/` | halaman; `*Screen` menyambung data, `*Content` menyusun seksi |
 | `theme/Look.kt` | nama, ikon, dan warna tiap jenis daftar; dipakai Beranda, menu Pintasan, dan "Lihat semua" |
+| `update/`, `ui/update/` | pembaruan otomatis: cek, unduh, pasang, dan pop-up-nya. Yang tertulis di pop-up diambil dari `CHANGELOG.txt` |
 | `nav/Keys.kt` | tombol papan ketik; daftar yang tampil di F1 (`SHORTCUTS`) ada di berkas yang sama |
 | `images/`, `nav/`, `platform/`, `theme/` | gambar, navigasi, urusan Windows, warna dan huruf |
 

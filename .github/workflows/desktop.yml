@@ -1,4 +1,5 @@
-# Menguji dan membangun aplikasi NinoNime PC penuh (Kotlin + Compose Desktop). Hanya cabang `desktop`; tidak membuat rilis.
+# Menguji dan membangun aplikasi NinoNime PC penuh (Kotlin + Compose Desktop). Hanya cabang `desktop`.
+# Bila semuanya lolos, hasilnya terbit sebagai pra-rilis `desktop-dev`; dari situ aplikasi yang terpasang memperbarui diri (update.json).
 # Hasil (tab Actions → run → Artifacts): gambar tiap layar, installer .exe, dan zip portabel (langsung jalan tanpa pasang).
 name: Build Desktop
 on:
@@ -54,7 +55,7 @@ jobs:
 
       - name: Bangun aplikasi
         shell: bash
-        run: ./gradlew :desktop:createDistributable :desktop:packageMsi "-PpcVersion=2.1.${{ github.run_number }}" --no-daemon
+        run: ./gradlew :desktop:createDistributable :desktop:packageMsi "-PpcVersion=2.1.${{ github.run_number }}" "-PupdateBase=https://github.com/${{ github.repository }}/releases/download/desktop-dev/" --no-daemon
 
       - name: Coba buka aplikasinya
         shell: pwsh
@@ -84,6 +85,13 @@ jobs:
           & $iscc /Qp "/DNinoVer=2.1.${{ github.run_number }}" "/DNeedMB=$mb" "/DAppDir=$app" "/DOutDir=$PWD\dist" desktop\pemasang.iss
           if ($LASTEXITCODE) { exit 1 }
           "ukuran terpasang $mb MB, pemasang $([math]::Round((Get-Item dist\NinoNime-Setup.exe).Length / 1MB)) MB"
+          $f = Get-Item dist\NinoNime-Setup.exe
+          @{
+            version = "2.1.${{ github.run_number }}"
+            notes   = @(Get-Content desktop\CHANGELOG.txt -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 8)
+            setup   = @{ size = $f.Length; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
+          } | ConvertTo-Json -Depth 4 | Set-Content dist\update.json -Encoding utf8NoBOM
+          Get-Content dist\update.json
 
       # versi awal (MSI) dipasang dulu, lalu pemasang baru dijalankan sungguhan: tekan Enter di tiap layar, potret, pastikan tidak terpasang ganda
       - name: Coba pemasang
@@ -141,3 +149,37 @@ jobs:
           name: NinoNime-portable-windows
           path: NinoNime-portable-win.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rilis
+          path: |
+            dist/NinoNime-Setup.exe
+            dist/update.json
+          if-no-files-found: error
+
+      # versi "lama" dari kode yang sama dipasang dan dibuka, lalu tombol Perbarui di pop-up diklik sungguhan
+      - name: Bangun versi lama untuk uji pembaruan
+        shell: bash
+        run: ./gradlew :desktop:createDistributable "-PpcVersion=2.1.1" "-PupdateBase=http://127.0.0.1:8123/" --no-daemon
+      - name: Coba pembaruan otomatis
+        shell: pwsh
+        run: ./desktop/uji-pembaruan.ps1 -Version "2.1.${{ github.run_number }}"
+
+  rilis:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VER: 2.1.${{ github.run_number }}
+    steps:
+      - name: Terbitkan pra-rilis desktop-dev
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n rilis -D dist
+          (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ])
+          gh release delete desktop-dev --yes --cleanup-tag 2>/dev/null || true
+          gh release create desktop-dev dist/NinoNime-Setup.exe dist/update.json --prerelease --target "$GITHUB_SHA" --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit)."

@@ -1,0 +1,27 @@
+package com.ninonime.desktop.update
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Isi update.json di rilis. Alamat unduhan sengaja tidak ada di sini: nama berkasnya tetap (lihat [Updater]). */
+@Serializable
+data class Release(val version: String, val notes: List<String> = emptyList(), val setup: Setup) {
+    @Serializable
+    data class Setup(val size: Long, val sha256: String)
+
+    val valid get() = setup.size in 1..MAX_SIZE && Regex("[0-9a-fA-F]{64}").matches(setup.sha256)
+
+    companion object {
+        const val MAX_SIZE = 400L shl 20
+        private val json = Json { ignoreUnknownKeys = true }
+        fun parse(text: String): Release = json.decodeFromString(serializer(), text)
+    }
+}
+
+/** true bila [a] lebih baru dari [b], dibandingkan angka demi angka. Bentuk yang tidak dikenal dianggap bukan versi baru. */
+fun newer(a: String, b: String): Boolean {
+    fun parts(v: String) = v.split(".").map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
+    val x = parts(a) ?: return false; val y = parts(b) ?: return false
+    for (i in 0 until maxOf(x.size, y.size)) { val p = x.getOrElse(i) { 0 }; val q = y.getOrElse(i) { 0 }; if (p != q) return p > q }
+    return false
+}

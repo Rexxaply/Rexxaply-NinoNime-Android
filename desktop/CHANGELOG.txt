@@ -1,0 +1,4 @@
+Baru: Pembaruan otomatis, versi baru muncul sendiri dan terpasang sekali klik tanpa browser
+Baru: Halaman "Lihat semua" untuk tiap jenis tontonan, dan beranda khusus Drama & Film
+Baru: Halaman Jadwal dan Favorit, isinya sama dengan di HP
+Baru: Banner dan baris sampul bisa digenggam lalu digeser

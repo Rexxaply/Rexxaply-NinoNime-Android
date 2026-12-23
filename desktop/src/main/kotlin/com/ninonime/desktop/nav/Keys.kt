@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import com.ninonime.desktop.update.Updates
 
 /** Garis fokus hanya untuk yang memakai papan ketik: menyala setelah Tab, padam begitu tetikus ditekan. */
 object InputKind { var keyboard by mutableStateOf(false) }
@@ -36,6 +37,7 @@ val SHORTCUTS = listOf(
 fun Navigator.handleKey(e: KeyEvent, fullscreen: () -> Unit = {}): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     if (e.key == Key.Tab) InputKind.keyboard = true
+    if (Updates.shown) { if (e.key == Key.Escape) Updates.postpone(); return e.key == Key.Escape }
     if (e.key == Key.F1 || e.isCtrlPressed && e.key == Key.Slash) { help = !help; return true }
     if (e.key == Key.F11) { fullscreen(); return true }
     if (help) { if (e.key == Key.Escape) help = false; return e.key == Key.Escape }

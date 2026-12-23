@@ -14,6 +14,7 @@ import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.desktop.images.ImageDisk
 import com.ninonime.desktop.platform.Dirs
+import com.ninonime.desktop.update.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,7 @@ object Boot {
         scope.launch { runCatching { RemoteConfig.refresh() } }
         scope.launch { ImageDisk.trim() }
         WatchHistory.ensure()
+        Updates.start()
     }
 
     /** Dipanggil tiap sesi berganti: nilai tersimpan tampil dulu, lalu disegarkan dari server (sama dengan App() di HP). */

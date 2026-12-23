@@ -20,6 +20,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.auth.AuthStage
 import com.ninonime.desktop.ui.auth.Gate
 import com.ninonime.desktop.ui.common.ToastHost
+import com.ninonime.desktop.ui.update.UpdateHost
 
 /** Urutan gerbangnya sama dengan HP: masuk → keypass → nama asli → isi aplikasi. */
 @Composable
@@ -36,6 +37,7 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
                 else -> null
             }
             if (gate != null) AuthStage(gate) else AppShell(nav)
+            UpdateHost()
             ToastHost()
         }
     }

@@ -35,6 +35,17 @@ import com.ninonime.desktop.ui.home.PosterRow
 import com.ninonime.desktop.ui.schedule.ScheduleContent
 import com.ninonime.desktop.ui.schedule.ScheduleData
 import kotlin.test.assertFalse
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.ninonime.desktop.ui.update.UpdateCard
+import com.ninonime.desktop.update.Release
+import com.ninonime.desktop.update.UpdateStep
 import org.junit.Before
 import java.nio.file.Files
 import kotlin.test.Test
@@ -111,5 +122,14 @@ class ScreenTest {
         masuk("masuk-420", 420, 760).use { it.shoot(); it.click(295f, 259f).shoot("hp"); assertEquals("ninonime://masuk-pc/ABCD2345", it.readQr()) }
         masuk("masuk-2560", 2560, 1440, ScanState.Stopped("Kode sudah lewat waktu", "Buat kode baru kalau HP-mu sudah siap.")).use { it.shoot() }
         screen("keypass-1000", 1000, 700, tab = null) { AuthScene(List(30) { "https://contoh/$it.png" }) { KeypassScreen() } }.use { it.shoot() }
+    }
+
+    @Test fun pembaruan() {
+        val r = Release("2.1.20", listOf("Baru: Pembaruan otomatis, versi baru muncul sendiri dan terpasang sekali klik tanpa browser", "Baru: Halaman Jadwal dan Favorit, isinya sama dengan di HP", "Perbaikan: Baris sampul lebih mulus saat digeser"), Release.Setup(58_306_760, "0".repeat(64)))
+        val steps = listOf("tawar" to UpdateStep.Offer, "unduh" to UpdateStep.Downloading(.46f), "pasang" to UpdateStep.Installing, "gagal" to UpdateStep.Failed("Unduhannya terputus. Periksa koneksi internetmu, lalu coba lagi."))
+        for ((name, step) in steps) for (w in listOf(1100, 420)) {
+            if (w == 420 && name != "tawar") continue
+            screen("pembaruan-$name-$w", w, 720) { home(); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .66f)).padding(20.dp), Alignment.Center) { UpdateCard(r, "2.1.19", step, {}, {}) } }.use { it.shoot() }
+        }
     }
 }

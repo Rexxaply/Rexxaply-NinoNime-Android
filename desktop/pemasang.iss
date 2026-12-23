@@ -57,6 +57,7 @@ Name: "{autodesktop}\NinoNime"; Filename: "{app}\NinoNime.exe"; Check: WantIcon
 
 [Run]
 Filename: "{app}\NinoNime.exe"; Description: "Buka NinoNime"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NinoNime.exe"; Flags: nowait; Check: IsUpdate
 
 #include "..\pc\pemasang\tampilan.iss"
 
@@ -83,6 +84,12 @@ end;
 function OldDir: String;
 begin
   if not RegQueryStringValue(HKCU, UNINST + '\{B7C4E0B1-9A7D-4C0B-8F0E-2D5A4E6F7A10}_is1', 'Inno Setup: App Path', Result) then Result := '';
+end;
+
+// dijalankan oleh aplikasinya sendiri saat pembaruan otomatis (desktop/.../update/Installer.kt): senyap, lalu aplikasinya dibuka lagi
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
 procedure StopApp;

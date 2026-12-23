@@ -13,11 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Account
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.layout.LocalMetrics
-import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton
 import kotlinx.coroutines.launch
 
@@ -28,7 +26,7 @@ fun AccountScreen() {
         Text("Akun", fontSize = (m.h2 + 4).sp, fontWeight = FontWeight.Bold)
         ProfileCard()
         KeypassCard()
+        VersionCard()
         GhostButton("Keluar", icon = "out") { Boot.scope.launch { Account.signOut() } }
-        Text("NinoNime PC ${BuildConfig.VERSION_NAME}", fontSize = 13.sp, color = Nn.Mu)
     }
 }
