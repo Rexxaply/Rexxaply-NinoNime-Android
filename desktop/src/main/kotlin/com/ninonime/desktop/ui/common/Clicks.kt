@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -26,6 +27,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.nav.InputKind
 import com.ninonime.desktop.theme.Nn
+
+/** Bentuk kartu bersampul: sudut atasnya bulat, bawahnya hampir siku supaya huruf judul di tepi kiri tidak terpotong. */
+fun titled(radius: Float) = RoundedCornerShape(radius.dp, radius.dp, 4.dp, 4.dp)
 
 /** Bisa diklik dengan tetikus maupun papan ketik: menyusut sedikit saat ditekan, dan bercahaya emas saat dipilih lewat Tab. */
 fun Modifier.press(source: MutableInteractionSource, shape: Shape, enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit) = composed {

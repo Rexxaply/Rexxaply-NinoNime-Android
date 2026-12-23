@@ -49,16 +49,16 @@ import com.ninonime.desktop.ui.common.press
 /** Tampilan, pemutar, pembaca, dan gaya chat. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DisplayPage() = SettingsPage("Tampilan dan pemutar", "Pilihan pemutar, pembaca, dan chat sama di HP dan PC yang memakai akun ini.") {
+internal fun DisplayPage() = SettingsPage("Tampilan dan player", "Pilihan player, mode baca, dan chat sama di HP dan PC yang memakai akun ini.") {
     SettingGroup("Tampilan") {
         ToggleRow("sparkle", "Animasi dekorasi", "Bingkai avatar, nameplate, efek profil, dan label rank bergerak. Matikan bila PC terasa berat.", Looks.moving, onChange = Looks::chooseMoving)
         ToggleRow("bookmark", "Selalu di atas", "Jendela NinoNime tidak tertutup aplikasi lain.", WindowControl.pinned) { WindowControl.pinned = it }
-        ToggleRow("full", "Layar penuh", "Sama dengan menekan F11.", WindowControl.full) { WindowControl.full = it }
+        ToggleRow("full", "Fullscreen", "Sama dengan menekan F11.", WindowControl.full) { WindowControl.full = it }
     }
-    SettingGroup("Pemutar") {
+    SettingGroup("Player") {
         ToggleRow("play", "Lanjut otomatis", "Episode berikutnya diputar begitu yang ini selesai.", Player.autoNext, onChange = Player::chooseAuto)
         Subtitles()
-        ToggleRow("tv", "Layar penuh saat menerima video dari HP", "Video yang dikirim HP langsung memenuhi layar.", Link.full, onChange = Link::chooseFull)
+        ToggleRow("tv", "Fullscreen saat menerima video dari HP", "Video yang dikirim HP langsung memenuhi layar.", Link.full, onChange = Link::chooseFull)
     }
     SettingGroup("Membaca komik") {
         Column(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {

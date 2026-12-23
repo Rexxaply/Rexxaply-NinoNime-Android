@@ -11,6 +11,8 @@ import androidx.compose.ui.window.application
 import com.ninonime.app.BuildConfig
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.boot.Fresh
+import com.ninonime.desktop.komik.ReadWindow
+import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.platform.Crash
@@ -45,7 +47,7 @@ fun main(args: Array<String>) {
                 // satu bagian yang gagal ditutup tidak boleh menggagalkan penyimpanan
                 fun steps(vararg s: () -> Unit) = s.forEach { step -> runCatching { step() }.onFailure { Crash.note("tutup", it) } }
                 if (first) {
-                    steps({ Player.shutdown() }, { Link.stop() }); WindowControl.visible = false
+                    steps({ Player.shutdown() }, { Reader.close() }, { Link.stop() }); WindowControl.visible = false
                     Boot.scope.launch {
                         runCatching { Fresh.finish() }
                         SwingUtilities.invokeLater { steps({ Boot.stop() }, { SingleInstance.release() }); exitApplication() }
@@ -58,6 +60,7 @@ fun main(args: Array<String>) {
         val onError = WindowExceptionHandlerFactory { window -> WindowExceptionHandler { e -> Crash.note("jendela ${BuildConfig.VERSION_NAME}", e); if (!Crash.closing) Relaunch.after(window) } }
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides onError) {
             if (WindowControl.visible) MainWindow(nav) { if (Background.on) { if (!Player.floating) Player.close(); WindowControl.visible = false } else quit() }
+            if (Reader.open && ReadWindow.on && !Crash.closing) ReadingWindow()
         }
         TrayIcon(nav, quit)
     }

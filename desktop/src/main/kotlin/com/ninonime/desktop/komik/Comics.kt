@@ -31,7 +31,7 @@ object Comics {
 
     val types = listOf("" to "Semua", "manga" to "Manga", "manhwa" to "Manhwa", "manhua" to "Manhua")
     val statuses = mapOf("" to "Semua status", "ongoing" to "Berjalan", "completed" to "Tamat", "hiatus" to "Hiatus")
-    val sorts = mapOf("update" to "Update terbaru", "popular" to "Populer", "rating" to "Rating tertinggi", "az" to "Judul A–Z", "za" to "Judul Z–A")
+    val sorts = mapOf("update" to "New Update", "popular" to "Populer", "rating" to "Rating tertinggi", "az" to "Judul A–Z", "za" to "Judul Z–A")
     /** Urutan yang didukung tiap sumber, sama dengan di HP. */
     fun sortsOf(src: String) = when (src) { "shinigami" -> listOf("update", "popular", "rating"); "westmanga", "bacakomik" -> listOf("update", "popular", "az", "za"); else -> listOf("update", "popular") }
 
@@ -56,7 +56,7 @@ object Comics {
     private val lists = object : LinkedHashMap<ComicQuery, ComicList>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<ComicQuery, ComicList>?) = size > 14 }
     fun list(q: ComicQuery): ComicList {
         lists[q]?.let { if (!it.stale) return it }
-        return ComicList { p -> KomikApi.browse(q.src, q.q.trim(), q.type, q.status, q.sort, p, 24, q.genres) }.also { lists[q] = it }
+        return (if (q.q.isBlank()) ComicList { p -> KomikApi.browse(q.src, "", q.type, q.status, q.sort, p, 24, q.genres) } else ComicSearch(q).list()).also { lists[q] = it }
     }
 
     val filters = mutableStateMapOf<String, KomikFilterData>()
@@ -78,7 +78,7 @@ object Comics {
                 try {
                     val d = full(KomikApi.detail(src, id))
                     if (d.title.isNotBlank()) title = d.title
-                    if (d.cover.isNotBlank()) cover = d.cover
+                    if (d.cover.isNotBlank()) { cover = d.cover; ComicCovers.note(src, id, d.cover) }
                     detail = d; KomikLibrary.noteDetail(d); marks()
                     // serupa: genre pertamanya di sumber yang sama, selain itu yang populer
                     val genre = runCatching { KomikApi.filters(src).genres }.getOrNull().orEmpty().firstOrNull { g -> d.tags.any { it.equals(g.name, true) } }?.id

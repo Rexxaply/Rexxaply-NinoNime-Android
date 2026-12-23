@@ -46,7 +46,7 @@ fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "
     SettingGroup("Di latar belakang") {
         ToggleRow("clock", "Tetap berjalan saat jendela ditutup", "NinoNime tinggal di dekat jam, dan HP masih bisa memutar video di sini.", v.quiet, onChange = on::quiet)
         ToggleRow("refresh", "Nyala bersama Windows", if (v.canStartup) "Langsung siap di dekat jam, tanpa membuka jendela." else "Tersedia di versi yang dipasang lewat pemasang.", v.startup, v.canStartup, on::startup)
-        ToggleRow("eye", "Layar penuh saat menerima video", "Video dari HP langsung memenuhi layar.", v.full, onChange = on::full)
+        ToggleRow("eye", "Fullscreen saat menerima video", "Video dari HP langsung memenuhi layar.", v.full, onChange = on::full)
     }
 }
 

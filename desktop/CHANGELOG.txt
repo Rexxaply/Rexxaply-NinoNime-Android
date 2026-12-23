@@ -1,8 +1,8 @@
-Baru: Ninokuu ada di dalam NinoNime PC, riwayat dan halaman terakhirnya sama dengan di HP. Buka dengan Ctrl+B
-Baru: Hubungkan HP di WiFi yang sama, lalu pindahkan tontonan antara HP dan PC dengan satu tombol
-Baru: NinoNime bisa tetap berjalan di dekat jam, siap menerima video dari HP
-Baru: Semua pengaturan dari HP, termasuk label rank, avatar klasik, dan dekorasi, tersinkron lewat akunmu
-Baru: Video bisa melayang di jendela kecil sendiri, lengkap dengan kunci dan selalu di atas
-Baru: Tampilan pemutar, Drama & Film, dan Favorit yang baru, serta server dan resolusi yang terpisah
-Perbaikan: Pembaruan menunggu NinoNime benar-benar tertutup, dan akunmu tetap masuk sesudahnya
-Perbaikan: Aplikasi lebih ringan saat digulir dan saat banner berjalan
+Baru: Tampilan benar-benar penuh, bilah judul Windows di atas sudah hilang. Geser jendelanya dari bagian atas, klik dua kali untuk maximize
+Baru: Halaman profil baru dengan banner, bio, dan warna kartu. Kartunya ikut berubah selagi kamu mengetik
+Baru: Pencarian tidak lagi menempel di atas. Tekan Ctrl+K atau ikon kaca pembesar
+Baru: Mode baca fokus untuk komik, isinya hanya halamannya. Bisa dikunci dan selalu di atas (tombol W saat membaca)
+Baru: Koleksi komik menampilkan chapter terbaru dan terakhir dibaca, dan bisa diurutkan dari yang terakhir dibaca
+Perbaikan: Sampul Komiku tampil tegak, diambil dari halaman info komiknya
+Perbaikan: Pencarian hanya menampilkan judul yang memuat semua kata yang ditulis
+Perbaikan: Mencari chapter 1 hanya menampilkan chapter 1

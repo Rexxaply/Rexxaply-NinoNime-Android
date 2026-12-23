@@ -50,16 +50,16 @@ object Backup {
 
     /** Digabung dengan yang sudah ada, tidak menimpa. */
     suspend fun restore(f: File): String {
-        if (f.length() > 60L * 1024 * 1024) throw ApiError("Berkasnya terlalu besar untuk sebuah cadangan.")
+        if (f.length() > 60L * 1024 * 1024) throw ApiError("File-nya terlalu besar untuk sebuah backup.")
         return when (val b = KomikBackup.parseBackupFile(withContext(Dispatchers.IO) { f.readText() })) {
             is ParsedBackup.NinoNime -> {
                 val hist = (b.raw["history"] as? JsonObject)?.let { WatchHistory.importJson(it) } ?: 0
                 val (added, failed) = favorites(b.raw["favorites"] as? JsonArray)
                 val comics = b.komik?.let { ", " + comics(it) }.orEmpty()
-                "Dipulihkan: $hist riwayat tontonan, $added favorit baru$comics." + if (failed > 0) " $failed favorit belum tersimpan, ulangi saat internetnya lancar." else ""
+                "Di-restore: $hist riwayat tontonan, $added favorit baru$comics." + if (failed > 0) " $failed favorit belum tersimpan, ulangi saat internetnya lancar." else ""
             }
-            is ParsedBackup.Ninokuu -> "Dipulihkan: ${comics(b)}."
-            is ParsedBackup.BkPortable -> throw ApiError("Cadangan BacaKomik perlu dicocokkan judulnya satu per satu. Pulihkan dari aplikasi HP, hasilnya langsung muncul di sini juga.")
+            is ParsedBackup.Ninokuu -> "Di-restore: ${comics(b)}."
+            is ParsedBackup.BkPortable -> throw ApiError("Backup BacaKomik perlu dicocokkan judulnya satu per satu. Restore dari aplikasi HP, hasilnya langsung muncul di sini juga.")
         }
     }
 

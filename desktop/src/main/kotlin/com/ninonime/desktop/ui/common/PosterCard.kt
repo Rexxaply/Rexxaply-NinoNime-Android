@@ -30,7 +30,7 @@ fun PosterCard(a: Anime, width: Float, modifier: Modifier = Modifier, onClick: (
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
-    Column(modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().press(src, titled(m.radius), onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
             Cover(a.cover, null, width, Modifier.fillMaxSize())
             PlayMark(src.hovered())

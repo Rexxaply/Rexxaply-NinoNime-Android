@@ -18,7 +18,7 @@ class Updater(private val base: String, private val current: String, private val
     private fun get(name: String): Response {
         val c = http.newCall(Request.Builder().url(base + name).header("Cache-Control", "no-cache").build()).also { call = it }
         val r = c.execute()
-        if (r.code != 200) { r.close(); throw IOException("server pembaruan membalas ${r.code}") }
+        if (r.code != 200) { r.close(); throw IOException("server update membalas ${r.code}") }
         return r
     }
 
@@ -27,7 +27,7 @@ class Updater(private val base: String, private val current: String, private val
         val text = get("update.json").use { r -> r.body!!.source().let { s -> s.request(LIMIT); s.buffer.snapshot(minOf(s.buffer.size, LIMIT).toInt()).utf8() } }
         val r = Release.parse(text)
         if (!newer(r.version, current)) return null
-        if (!r.valid) throw IOException("info pembaruan tidak lengkap")
+        if (!r.valid) throw IOException("info update tidak lengkap")
         return r
     }
 
@@ -59,7 +59,7 @@ class Updater(private val base: String, private val current: String, private val
     /** Membuang sisa pembaruan sebelumnya. */
     fun clean() { File(dir, SETUP).delete() }
 
-    class Mismatch : IOException("berkas unduhan tidak cocok dengan rilisnya")
+    class Mismatch : IOException("file download tidak cocok dengan rilisnya")
 
     companion object {
         const val SETUP = "NinoNime-Setup.exe"

@@ -16,7 +16,7 @@ local function header(o)
         tile("panel", "list", wide, wide and "Sembunyikan daftar" or "Tampilkan daftar")
         tile("semat", "pin", S.pinned, S.pinned and "Lepas sematan" or "Jendela selalu di atas")
     end
-    tile("layang", "float", false, "Putar di jendela melayang")
+    tile("layang", "float", false, "Mini player")
     if S.app("hp") then tile("hp", "phone", S.app("hp") == "tunggu", S.app("hp") == "tunggu" and "Menunggu HP, klik untuk batal" or "Lanjutkan di HP") end
     local room = cx - x - 70
     local head, ep = (S.v["media-title"] or ""):match("^(.*) · ([^·]+)$")
@@ -77,7 +77,7 @@ local function dock(o)
 
     -- kanan: layar penuh, lalu semua pilihan
     local r = x + w - 42
-    Z.button("penuh", S.full() and "unfull" or "full", r, y, 42, o, function() S.host("penuh") end, nil, S.full() and "Keluar dari layar penuh" or "Layar penuh")
+    Z.button("penuh", S.full() and "unfull" or "full", r, y, 42, o, function() S.host("penuh") end, nil, S.full() and "Keluar dari fullscreen" or "Fullscreen")
     local function open(kind, icon, tip, on)
         r = r - 46
         Z.button(kind, icon, r, y, 42, o, function() menu.toggle(kind) end, on and G.GOLD or G.WHITE, tip)

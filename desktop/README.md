@@ -7,7 +7,7 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `Main.kt`, `MainWindow.kt`, `App.kt` | pembuka, jendela, urutan gerbang (masuk, keypass, nama asli, isi) |
 | `boot/` | menyalakan logika bersama |
 | `layout/` | semua ukuran tampilan dari lebar dan tinggi jendela; diuji di `LayoutTest` |
-| `shell/` | bilah atas, menu samping, menu bawah |
+| `shell/` | baris atas, menu samping, menu bawah. `WindowFrame.kt` menggambar tombol jendela dan membuat bagian atasnya bisa digeser; bilah judul Windows dihilangkan `platform/TitleBar.kt` (diuji di `FrameTest`) |
 | `ui/common/` | kartu, baris geser, tombol, sampul, parallax |
 | `ui/home/`, `ui/browse/`, `ui/drama/`, `ui/schedule/`, `ui/favorites/`, `ui/search/`, `ui/detail/`, `ui/account/`, `ui/auth/` | halaman; `*Screen` menyambung data, `*Content` menyusun seksi |
 | `theme/Look.kt` | nama, ikon, dan warna tiap jenis daftar; dipakai Beranda, menu Pintasan, dan "Lihat semua" |
@@ -15,7 +15,7 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `resources/mpv/pemutar/*.lua` | kontrol di atas video, satu berkas per bagian (daftarnya di `main.lua`); ikonnya dibuat `desktop/alat/ikon.py`. Penerima Cast punya tampilannya sendiri di `pc/cast/tampilan` |
 | `resources/glyph/*.svg` | ikon dua warna buatan sendiri; path berkelas `main` dan `accent`, warnanya diatur saat dipakai |
 | `resources/ornament/*.svg` | hiasan kepala "Lihat semua", satu per jenis (`theme/Ornaments.kt`) |
-| `komik/`, `ui/komik/`, `ui/reader/` | Ninokuu: data dan koleksi (`Comics`), pembaca (`Reader`), halaman, dan tampilan pembaca. Dibuka dari menu samping, Ctrl+B, atau `--ninokuu` |
+| `komik/`, `ui/komik/`, `ui/reader/` | Ninokuu: data dan koleksi (`Comics`), pembaca (`Reader`), halaman, dan tampilan pembaca. Dibuka dari menu samping, Ctrl+B, atau `--ninokuu`. `ReadWindow` + `ReadingWindow.kt` = jendela baca sendiri; `ComicCovers` = sampul tegak Komiku dari halaman infonya; `ComicSearch` = pencarian yang memeriksa beberapa halaman |
 | `account/`, `ui/account/` | dekorasi (`Looks`), profil, cadangan, dan semua halaman pengaturan (`Route.Settings`) |
 | `boot/Fresh.kt` | riwayat, koleksi, dan pengaturan disamakan dengan HP saat jendela dipakai lagi, ditinggalkan, dan ditutup. Aturan pengaturannya di `data/SettingsSync.kt` milik `:app` |
 | `link/`, `ui/link/` | HP di WiFi yang sama: server HTTPS, pemasangan, dan perpindahan tontonan. Bentuk pesannya di `pc/PROTOKOL.md` |

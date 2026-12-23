@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.shell.BarShade
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.rememberTint
@@ -48,13 +49,13 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
     val glow by rememberTint(shown)
     // cahaya halaman mengikuti warna sampul yang sedang tampil di banner
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(glow.copy(alpha = .20f), Color.Transparent), Offset(size.width * .78f, size.height * .1f), size.maxDimension * .75f)) }) {
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = if (data.hero?.isEmpty() == true) m.topBar.dp else 0.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp)) {
             item("hero") {
                 when { data.hero == null -> HeroSkeleton(); data.hero.isNotEmpty() -> HeroBanner(data.hero, scrolled, onPlay, onOpen) { shown = it.cover } }
             }
             if (history.isNotEmpty()) item("lanjut") { ContinueRow(history, onPlay) }
             item("terbaru") {
-                if (data.latest == null) RowSkeleton("Update Terbaru", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
+                if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }
             item("quote") { QuoteLine() }
             item("hot") { if (data.hot == null) RowSkeleton(HOT_TITLE, m.ranks, 1.04f) else if (data.hot.isNotEmpty()) HotRow(data.hot, onOpen) { onAll("hot") } }
@@ -65,6 +66,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
                 }
             }
         }
+        BarShade { (scrolled() - 60f) / 160f }
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
     }
 }

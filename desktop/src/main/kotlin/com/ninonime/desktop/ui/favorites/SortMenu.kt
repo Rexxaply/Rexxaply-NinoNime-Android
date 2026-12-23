@@ -42,7 +42,7 @@ internal fun SortMenu(now: SavedSort, onPick: (SavedSort) -> Unit) {
     Box {
         Row(Modifier.height(42.dp).press(src, shape) { open = true }.background(if (src.hovered() || open) Nn.S2 else Nn.S1).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Ic("sort", size = 17.dp, tint = Nn.Mu)
-            if (!LocalMetrics.current.compact) Text("Urutkan:", fontSize = 13.5.sp, color = Nn.Mu, maxLines = 1)
+            if (!LocalMetrics.current.compact) Text("Sort:", fontSize = 13.5.sp, color = Nn.Mu, maxLines = 1)
             Text(now.label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 48.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) {

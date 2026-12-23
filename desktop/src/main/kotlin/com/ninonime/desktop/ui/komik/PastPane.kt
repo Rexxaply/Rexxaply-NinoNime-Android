@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikLibrary
+import com.ninonime.app.data.source.SearchFilter
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.komik.ComicTab
@@ -61,7 +62,7 @@ internal fun PastList(hist: List<KomikHistItem>, loaded: Boolean, error: String?
     val state = rememberLazyListState()
     var find by rememberSaveable { mutableStateOf("") }
     var ask by remember { mutableStateOf(false) }
-    val rows = hist.filter { it.title.contains(find.trim(), true) }.distinctBy { it.src + it.id }
+    val rows = SearchFilter.filter(find, hist, { it.title }).distinctBy { it.src + it.id }
     val perRow = if (m.content >= 1500) 3 else if (m.content >= 900) 2 else 1
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

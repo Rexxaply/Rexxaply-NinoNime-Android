@@ -34,6 +34,7 @@ import com.ninonime.desktop.komik.ComicQuery
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.shell.SearchField
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.Notice
@@ -62,12 +63,13 @@ internal fun FindResults(q: ComicQuery, list: ComicList, filters: KomikFilterDat
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
+            item("cari") { SearchField(remember(list.items == null) { list.items.orEmpty().take(6).map { it.title } }, Modifier.padding(horizontal = m.pad.dp)) }
             item("saring") { FindFilters(q, filters) }
             val error = list.error
             when {
                 list.items == null && error != null -> item("galat") { Notice("Belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain.", icon = "refresh", action = "Coba lagi") { list.next() } }
                 list.items == null -> item("tunggu") { Spinner(260) }
-                rows.isEmpty() -> item("kosong") { Notice(if (q.q.isBlank()) "Tidak ada komik dengan saringan ini" else "\"${q.q.trim()}\" tidak ada di ${Comics.sourceName(q.src)}", "Kurangi saringannya, atau cari di sumber lain.", icon = "search") }
+                rows.isEmpty() -> item("kosong") { Notice(if (q.q.isBlank()) "Tidak ada komik dengan filter ini" else "\"${q.q.trim()}\" tidak ada di ${Comics.sourceName(q.src)}", "Kurangi filternya, atau cari di sumber lain.", icon = "search") }
                 else -> items(rows.size, { "baris-$it" }) { r ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {
                         rows[r].forEach { c -> ComicCard(c, m.posters.width, Modifier.weight(1f)) { onOpen(c) } }

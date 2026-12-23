@@ -43,13 +43,13 @@ fun QuickList(open: () -> Float) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.height(30.dp), Alignment.CenterStart) {
             Box(Modifier.padding(horizontal = 12.dp).width(24.dp).height(1.dp).graphicsLayer { alpha = 1 - open() }.background(Nn.Line))
-            Text("Pintasan", Modifier.padding(start = 14.dp).graphicsLayer { alpha = open() }, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
+            Text("Jelajah", Modifier.padding(start = 14.dp).graphicsLayer { alpha = open() }, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu, maxLines = 1, softWrap = false)
         }
         for (kind in listOf("season", "donghua", "drama", "movie", "end")) if (kind != "drama" || DramaSource.visible) {
             val look = Look.of(kind)
             QuickItem(look.title, look.icon, look.accent, (nav.current as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
         }
-        QuickItem("Tombol pintasan", "keyboard", Nn.Gold, false, open) { nav.help = true }
+        QuickItem("Shortcut", "keyboard", Nn.Gold, false, open) { nav.help = true }
     }
 }
 

@@ -31,11 +31,9 @@ import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikReader
 import com.ninonime.app.data.komik.KomikTime
-import com.ninonime.desktop.komik.ComicFetch
 import com.ninonime.desktop.komik.ShelfLogic
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -50,14 +48,14 @@ internal fun ReadingCard(h: KomikHistItem, modifier: Modifier = Modifier, onOpen
     val fresh = remember(h, KomikLibrary.latest[KomikLibrary.key(h.src, h.id)]) { ShelfLogic.unread(KomikLibrary.latest[KomikLibrary.key(h.src, h.id)]?.ch, h.chapter) }
     Row(modifier.press(src, RoundedCornerShape((m.radius * 1.1f).dp), onClick = onRead).background(bg).padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         val cover = remember { MutableInteractionSource() }
-        Box(Modifier.size(74.dp, 108.dp).press(cover, RoundedCornerShape(9.dp), onClick = onOpen)) { Cover(remember(h.cover) { ComicFetch.cover(h.src, h.cover) }, "Info ${h.title}", 74f, Modifier.fillMaxSize()) }
+        Box(Modifier.size(74.dp, 108.dp).press(cover, RoundedCornerShape(9.dp), onClick = onOpen)) { ComicCover(h.src, h.id, h.cover, "Info ${h.title}", 74f, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Text(h.title, fontSize = (m.small + 1).sp, lineHeight = (m.small * 1.4f).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${chapterName(h.chapter)}, halaman ${h.page}", fontSize = m.small.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (fresh > 0) "$fresh chapter baru" else KomikTime.ago(h.readAt, System.currentTimeMillis()), fontSize = (m.small - 1).sp, color = if (fresh > 0) Nn.Gold else Nn.Mu, maxLines = 1)
             if (at != null) Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .18f))) { Box(Modifier.fillMaxWidth(at).fillMaxHeight().background(Nn.Red)) }
         }
-        IconBtn("book", "Lanjut baca ${h.title}", Modifier.background(Nn.Red, CircleShape), Color.White, onClick = onRead)
+        IconBtn("read", "Lanjut baca ${h.title}", Modifier.background(Nn.Red, CircleShape), Color.White, onClick = onRead)
         if (onDelete != null) IconBtn("trash", "Hapus ${h.title} dari riwayat", tint = Nn.Mu, onClick = onDelete)
     }
 }

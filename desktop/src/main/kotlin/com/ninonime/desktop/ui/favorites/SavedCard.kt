@@ -35,6 +35,7 @@ import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
+import com.ninonime.desktop.ui.common.titled
 
 private val Seen = Color(0xFFF7A8C4)
 
@@ -46,7 +47,7 @@ internal fun SavedCard(r: SavedRow, width: Float, modifier: Modifier = Modifier,
     val over = src.hovered()
     val shape = RoundedCornerShape(m.radius.dp)
     val a = r.anime; val top = r.ep?.rows?.firstOrNull(); val score = fmtScore(a.score)
-    Column(modifier.press(src, shape, onClick = onClick), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.press(src, titled(m.radius), onClick = onClick), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
             Cover(a.cover, null, width, Modifier.fillMaxSize())
             if (top != null || a.category == ContentCategory.DONGHUA) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.4f).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))

@@ -252,7 +252,7 @@ object Player {
                 withContext(worker) { e.load(media, speed, subOff) }
                 delay(ANSWER_MS)
                 if (server == i) failover("tidak merespons")
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("pemutar tidak bisa dibuka: $e"); floating = false; stage(Phase.Failed(if (PlayerFiles.mpv == null) "Berkas pemutarnya tidak ditemukan. Pasang ulang NinoNime." else "Pemutarnya tidak bisa dibuka. Coba lagi.")) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("pemutar tidak bisa dibuka: $e"); floating = false; stage(Phase.Failed(if (PlayerFiles.mpv == null) "File player-nya tidak ditemukan. Pasang ulang NinoNime." else "Player-nya tidak bisa dibuka. Coba lagi.")) }
         }
     }
 
@@ -333,7 +333,7 @@ object Player {
             MpvEvent.Ended -> ended()
             is MpvEvent.Failed -> failover(if (e.http > 0) "menolak videonya" else "gagal diputar")
             is MpvEvent.Message -> message(e.args)
-            MpvEvent.Gone -> { drop(); if (floating) { floating = false; window = CompletableDeferred() }; phase = Phase.Failed("Pemutarnya tertutup. Coba lagi.") }
+            MpvEvent.Gone -> { drop(); if (floating) { floating = false; window = CompletableDeferred() }; phase = Phase.Failed("Player-nya tertutup. Coba lagi.") }
         }
     }
 
@@ -499,7 +499,7 @@ object Player {
             "audio" -> talk { set("aid", value.toLong()) }
             "fullscreen" -> { if (floating && yes) toggleFloat(); if (WindowControl.full != yes) toggleFull() }
             "pin" -> if (floating) { floatPinned = yes; talk { run("script-message", "semat", if (yes) "ya" else "tidak") } } else { WindowControl.pinned = yes; pushWindow() }
-            "lock" -> { check(floating || !yes) { "Kunci hanya untuk jendela melayang" }; locked = yes; talk { run("script-message", "kunci", if (yes) "ya" else "tidak") } }
+            "lock" -> { check(floating || !yes) { "Kunci hanya untuk mini player" }; locked = yes; talk { run("script-message", "kunci", if (yes) "ya" else "tidak") } }
             "float" -> if (floating != yes) toggleFloat()
             "next" -> nextEpisode?.let(::openEpisode)
             "episode" -> value.toInt().takeIf { it in episodes?.all.orEmpty() }?.let(::openEpisode)

@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,6 @@ import com.ninonime.app.data.komik.KomikLibItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.boot.Fresh
-import com.ninonime.desktop.komik.ComicFetch
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.ShelfItem
@@ -53,7 +53,6 @@ import com.ninonime.desktop.komik.ShelfLogic
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.PickMenu
@@ -61,6 +60,7 @@ import com.ninonime.desktop.ui.common.Pill
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
+import com.ninonime.desktop.ui.common.titled
 import com.ninonime.desktop.ui.favorites.FindField
 import kotlinx.coroutines.launch
 
@@ -113,24 +113,31 @@ internal fun ShelfGrid(lib: List<KomikLibItem>, hist: List<KomikHistItem>, lates
     }
 }
 
-/** Sampul dengan jumlah chapter yang belum dibaca, lalu chapter terbaru dan yang terakhir dibaca. */
+/** Chapter terbaru atau yang terakhir dibaca, di atas sampulnya seperti di HP. */
+@Composable
+private fun ChapterTag(text: String, color: Color) = Text(text, Modifier.background(color, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+
+/** Sampul dengan jumlah chapter yang belum dibaca, chapter terbaru, dan yang terakhir dibaca. */
 @Composable
 private fun ShelfCard(r: ShelfItem, width: Float, modifier: Modifier, onClick: () -> Unit) {
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
     val c = r.item
-    Column(modifier.press(src, shape, onClick = onClick), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.press(src, titled(m.radius), onClick = onClick), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
-            Cover(remember(c.cover) { ComicFetch.cover(c.src, c.cover) }, null, width, Modifier.fillMaxSize())
+            ComicCover(c.src, c.id, c.cover, null, width, Modifier.fillMaxSize())
             val type = r.latest?.type.orEmpty(); if (type.isNotEmpty()) TypeTag(type, Modifier.align(Alignment.TopStart))
             if (r.unread > 0) Text("+${r.unread}", Modifier.align(Alignment.TopEnd).padding(7.dp).background(Nn.Gold, RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 3.dp), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Bg)
+            Column(Modifier.align(Alignment.BottomStart).padding(7.dp), Arrangement.spacedBy(4.dp)) {
+                r.latest?.ch?.takeIf { it.isNotEmpty() }?.let { ChapterTag("Terbaru $it", Nn.Red) }
+                ChapterTag(if (r.read.isNullOrEmpty()) "Belum dibaca" else "Dibaca ${r.read}", Nn.Bg.copy(alpha = .86f))
+            }
             if (c.notify) Box(Modifier.align(Alignment.BottomEnd).padding(7.dp).size(28.dp).background(Nn.Bg.copy(alpha = .82f), CircleShape), Alignment.Center) { Ic("bell", "Notifikasi menyala", 15.dp, Nn.Gold) }
         }
         Column(Modifier.padding(horizontal = 2.dp), Arrangement.spacedBy(2.dp)) {
             Text(c.title, fontSize = m.small.sp, lineHeight = (m.small * 1.35f).sp, fontWeight = FontWeight.Bold, color = if (src.hovered()) Nn.RedT else Nn.Tx, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-            val note = listOfNotNull(r.latest?.ch?.takeIf { it.isNotEmpty() }?.let { chapterName(it) }, r.read?.let { "dibaca $it" }).joinToString(", ")
-            Text(note.ifEmpty { Comics.sourceName(c.src) }, fontSize = (m.small - 1).sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Comics.sourceName(c.src), fontSize = (m.small - 1).sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

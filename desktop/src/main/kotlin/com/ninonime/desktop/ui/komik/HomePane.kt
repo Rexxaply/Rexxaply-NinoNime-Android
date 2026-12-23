@@ -66,7 +66,7 @@ internal fun HomeRows(
             val error = fresh.error
             if (fresh.items == null && error != null && popular.items == null) item("galat") { Notice("${Comics.sourceName(Comics.query.src)} belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain di kanan atas.", icon = "refresh", action = "Coba lagi") { popular.next(); fresh.next(); kinds.forEach { it.third.next() } } }
             popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Paling banyak dibaca", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(14), onOpen) } }
-            item("baru") { ComicRow("Baru diperbarui", "update", Color(0xFFFF8A4C), fresh, "", onOpen) }
+            item("baru") { ComicRow("New Update", "update", Color(0xFFFF8A4C), fresh, "", onOpen) }
             items(kinds, { it.first }) { (id, name, list) -> ComicRow(name, "genre", when (id) { "manhwa" -> Color(0xFF60A5FA); "manhua" -> Color(0xFF4FD1C5); else -> Nn.RedT }, list, id, onOpen) }
         }
         VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))

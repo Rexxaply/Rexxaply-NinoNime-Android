@@ -5,6 +5,7 @@ import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.layout.ShowcaseLayout
 import com.ninonime.desktop.platform.fitWindow
+import com.ninonime.desktop.platform.readingSize
 import com.ninonime.desktop.ui.common.settle
 import kotlin.math.abs
 import kotlin.test.Test
@@ -35,6 +36,7 @@ class LayoutTest {
 
     @Test fun `jendela tidak melebihi layar`() {
         assertEquals(1024 to 720, fitWindow(1360, 840, 1024, 720)); assertEquals(1360 to 840, fitWindow(1360, 840, 1920, 1032))
+        assertEquals(588 to 949, readingSize(0, 0, 1920, 1032)); assertEquals(320 to 700, readingSize(320, 700, 1920, 1032)); assertEquals(300 to 680, readingSize(200, 900, 1024, 680))
     }
 
     @Test fun `layar masuk muat dan dinding sampulnya menutup jendela`() = sizes.forEach { m ->

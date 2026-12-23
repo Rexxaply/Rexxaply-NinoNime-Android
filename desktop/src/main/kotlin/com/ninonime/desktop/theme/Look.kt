@@ -10,7 +10,7 @@ class Look(val title: String, val text: String, val icon: String, val accent: Co
         private val purple = Color(0xFFA78BFA)
         private fun icon(s: DramaShelf) = if (s.moviesOnly) "movie" else if (s == DramaShelf.LATEST_SERIES) "series" else "hot"
         fun of(kind: String, q: String = ""): Look = when (kind) {
-            "season" -> Look("Update Terbaru", "Episode yang baru keluar, paling baru di atas.", "update", Color(0xFFFF8A4C))
+            "season" -> Look("New Update", "Episode yang baru keluar, paling baru di atas.", "update", Color(0xFFFF8A4C))
             "hot" -> Look("Anime Terpopuler", "Yang paling banyak ditonton sekarang.", "hot", Nn.Gold)
             "anime" -> Look("Anime", "Semua seri anime, dari yang sedang tayang sampai yang klasik.", "anime", Nn.RedT)
             "donghua" -> Look("Donghua", "Animasi Tiongkok: kultivasi, petualangan, dan dunia para dewa.", "donghua", Color(0xFF4FD1C5))

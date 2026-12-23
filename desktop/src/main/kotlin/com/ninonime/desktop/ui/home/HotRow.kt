@@ -42,6 +42,7 @@ import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
+import com.ninonime.desktop.ui.common.titled
 
 const val HOT_TITLE = "10 Hot Anime"
 
@@ -75,7 +76,7 @@ private fun RankCard(a: Anime, rank: Int, width: Float, onClick: () -> Unit) {
     val push by animateFloatAsState(if (src.hovered()) 1f else 0f, spring(dampingRatio = .55f, stiffness = 300f))
     val pen = rememberTextMeasurer()
     val digits = remember(rank, width) { pen.measure("$rank", TextStyle(fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = (h * .84f).sp, letterSpacing = (-h * .075f).sp)) }
-    Column(Modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().press(src, titled(m.radius), onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(h.dp)) {
             // angkanya bergeser menjauh saat sampulnya disorot
             Canvas(Modifier.fillMaxSize()) {

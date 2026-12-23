@@ -19,7 +19,7 @@ sealed interface Route {
     data class Browse(val kind: String, val q: String = "") : Route
 
     /** Gambar halamannya sampai ke balik bilah atas. */
-    val behindBar: Boolean get() = this is Browse && kind == "drama"
+    val behindBar: Boolean get() = this == Home || this is Browse && kind == "drama"
 }
 
 /** Halaman di bawah Akun. */

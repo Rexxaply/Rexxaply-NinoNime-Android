@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.komik.PageStore
+import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.LinkText
@@ -47,10 +48,10 @@ import kotlinx.coroutines.launch
 
 /** Semua halaman bersambung ke bawah, cocok untuk manhwa dan manhua. Ctrl + roda tetikus mengubah lebarnya. */
 @Composable
-internal fun ScrollPages(pages: List<String>, onTap: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun ScrollPages(pages: List<String>, alone: Boolean, onTap: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val list = remember(pages) { LazyListState((Reader.page - 1).coerceIn(0, pages.size)) }
     val high = constraints.maxHeight
-    val width = (maxWidth * Reader.width).coerceIn(280.dp.coerceAtMost(maxWidth), maxWidth)
+    val width = if (alone) maxWidth else (maxWidth * Reader.width).coerceIn(280.dp.coerceAtMost(maxWidth), maxWidth)
     val ratios = remember(pages) { mutableStateMapOf<String, Float>() }
     val usual by remember(pages) { derivedStateOf { ratios.values.sorted().let { if (it.isEmpty()) .7f else it[it.size / 2] } } }
     val px = with(LocalDensity.current) { width.roundToPx() }
@@ -65,11 +66,11 @@ internal fun ScrollPages(pages: List<String>, onTap: () -> Unit) = BoxWithConstr
     LaunchedEffect(pages) { snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == pages.size }.collect { Reader.atEnd = ready && it; if (ready && it) Reader.finish() } }
     LaunchedEffect(pages, Reader.page, px) { for (i in Reader.page..Reader.page + 3) pages.getOrNull(i)?.let { launch { PageStore.load(it, px) } } }
 
-    LazyColumn(Modifier.fillMaxSize().widthWheel().pointerInput(pages) { detectTapGestures { onTap() } }, list, horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(Modifier.fillMaxSize().then(if (alone) Modifier else Modifier.widthWheel()).pointerInput(pages) { detectTapGestures { onTap() } }, list, horizontalAlignment = Alignment.CenterHorizontally) {
         items(pages.size, key = { "${it}-${pages[it]}" }) { i -> PageView(pages[i], i + 1, width, ratios[pages[i]] ?: usual) { r -> ratios[pages[i]] = r } }
         item("akhir") { ChapterEnd() }
     }
-    VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
+    if (!alone) VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
 }
 
 private fun Modifier.widthWheel() = pointerInput(Unit) {
@@ -93,8 +94,8 @@ internal fun ChapterEnd() = Column(Modifier.fillMaxWidth().padding(horizontal = 
         if (Reader.atEnd && next != null && wait > 0 && !stay) { for (i in wait downTo 1) { left = i; delay(1000) }; Reader.go(next.id, 1) }
     }
     Text(if (Reader.label.isEmpty()) "Chapter selesai" else "${chapterName(Reader.label)} selesai", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    if (next != null) MainButton("Lanjut ${chapterName(next.ch).replaceFirstChar { it.lowercase() }}", icon = "book") { Reader.go(next.id, 1) }
+    if (next != null) MainButton("Lanjut ${chapterName(next.ch).replaceFirstChar { it.lowercase() }}", icon = "read") { Reader.go(next.id, 1) }
     else Text("Ini chapter terbaru.", fontSize = 14.5.sp, color = Nn.Mu)
     if (left > 0) LinkText("Terbuka sendiri dalam $left detik. Batalkan") { stay = true }
-    LinkText("Kembali ke halaman komik") { Reader.close() }
+    LinkText(if (ReadWindow.on) "Tutup mode baca fokus" else "Kembali ke halaman komik") { Reader.close() }
 }

@@ -16,6 +16,7 @@ import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.images.ImageDisk
+import com.ninonime.desktop.komik.ComicCovers
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.Dirs
@@ -47,6 +48,7 @@ object Boot {
         scope.launch { SettingsSync.watch() }
         scope.launch { runCatching { RemoteConfig.refresh() } }
         scope.launch { ImageDisk.trim() }
+        scope.launch { ComicCovers.load() }
         WatchHistory.ensure()
         Updates.start()
     }

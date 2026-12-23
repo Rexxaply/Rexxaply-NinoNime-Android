@@ -27,6 +27,7 @@ import com.ninonime.app.data.ShopNews
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.desktop.account.Looks
+import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.nav.LocalNavigator
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 fun AccountScreen() {
     val nav = LocalNavigator.current
     var ask by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { Looks.start(); runCatching { Account.refreshProfile() } }
+    LaunchedEffect(Unit) { Looks.start(); runCatching { Account.refreshProfile() }; runCatching { Profiles.load() } }
     Box(Modifier.fillMaxSize()) {
         AccountContent({ nav.go(Route.Settings(it)) }, { nav.go(Route.Phone) }, { FavoritesView.tab = 1; nav.open(Tab.FAVORITES) }, { nav.comics(ComicTab.PAST) }, { nav.help = true }) { ask = true }
         if (ask) Ask("Keluar dari akun?", "Kamu perlu masuk lagi untuk menonton di PC ini.", "Keluar", { ask = false }) { ask = false; Boot.scope.launch { Account.signOut() } }
@@ -63,7 +64,7 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     ProfileCard { onPage(SettingPage.PROFILE) }
     SettingGroup("Akun") {
-        SettingRow("user", "Profil", "Foto, nama tampilan, dan username", onClick = { onPage(SettingPage.PROFILE) })
+        SettingRow("user", "Profil", "Foto, banner, bio, dan warna kartu", onClick = { onPage(SettingPage.PROFILE) })
         SettingRow("sparkle", "Dekorasi", "Avatar baru dan klasik, nameplate, efek profil. ${number(Wallet.coins.toLong())} koin", onClick = { onPage(SettingPage.LOOKS) }) { NewMark(ShopNews.hasNew) }
         SettingRow("lock", "Masuk dan keamanan", "Email, password, dan keypass", onClick = { onPage(SettingPage.SECURITY) })
         SettingRow("phone", "Hubungkan HP", "Pindahkan tontonan antara HP dan PC dengan satu tombol", onClick = onPhone)
@@ -71,16 +72,16 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     SettingGroup("Tontonan dan bacaan") {
         SettingRow("star", "Level dan rank", "${lv.rank}, level ${lv.lv}", onClick = { onPage(SettingPage.LEVEL) }) { NewMark(Exp.daily?.claimed == false, "KLAIM") }
         SettingRow("clock", "Riwayat tonton", "${WatchHistory.shown.size} judul", onClick = onWatched)
-        SettingRow("book", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
+        SettingRow("read", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
     }
     SettingGroup("Aplikasi") {
-        SettingRow("layers", "Tampilan dan pemutar", "Animasi, putar otomatis, cara baca, dan gaya chat", onClick = { onPage(SettingPage.DISPLAY) })
-        SettingRow("cloud", "Data dan penyimpanan", "Cadangkan, pulihkan, dan bersihkan cache", onClick = { onPage(SettingPage.DATA) })
-        SettingRow("keyboard", "Tombol pintasan", "Daftar tombol papan ketik (F1)", onClick = onKeys)
+        SettingRow("layers", "Tampilan dan player", "Animasi, putar otomatis, cara baca, dan gaya chat", onClick = { onPage(SettingPage.DISPLAY) })
+        SettingRow("cloud", "Data dan penyimpanan", "Backup, restore, dan hapus cache", onClick = { onPage(SettingPage.DATA) })
+        SettingRow("keyboard", "Shortcut", "Semua tombol keyboard yang bisa dipakai (F1)", onClick = onKeys)
     }
     SettingGroup("Bantuan") {
         SettingRow("gift", "Traktir NinoNime", "Dukung lewat Trakteer, dibuka di browser", onClick = { if (!Browser.open("https://trakteer.id/reza-rexxa/gift")) Toasts.show("Browser belum bisa dibuka.") })
-        SettingRow("info", "Tentang aplikasi", Updates.found?.let { "Versi ${it.version} siap dipasang" } ?: "Versi ${BuildConfig.VERSION_NAME}", onClick = { onPage(SettingPage.ABOUT) }) { NewMark(Updates.found != null) }
+        SettingRow("info", "Tentang aplikasi", Updates.found?.let { "Versi ${it.version} siap di-install" } ?: "Versi ${BuildConfig.VERSION_NAME}", onClick = { onPage(SettingPage.ABOUT) }) { NewMark(Updates.found != null) }
         SettingRow("shield", "Kebijakan privasi", onClick = { onPage(SettingPage.PRIVACY) })
         SettingRow("doc", "Ketentuan pengguna", onClick = { onPage(SettingPage.TERMS) })
     }

@@ -28,12 +28,13 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.komik.ReadMode
+import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Notice
 import kotlinx.coroutines.delay
 
-private const val EDGE = 84      // dp dari tepi atas dan bawah yang memunculkan bilah
+internal const val EDGE = 84      // dp dari tepi atas dan bawah yang memunculkan bilah
 
 /** Pembaca komik setinggi jendela. Bilahnya sembunyi sendiri dan muncul saat kursor mendekati tepi atau halamannya diklik. */
 @Composable
@@ -43,22 +44,31 @@ fun ReaderScreen() {
     LaunchedEffect(pages) { if (pages != null && Reader.autoHide) { delay(2200); Reader.bars = false } }
     val shown = Reader.bars || near || Reader.chapters || pages == null
     Box(Modifier.fillMaxSize().background(Color(0xFF07090D)).edges { near = it }) {
-        val error = Reader.error
-        val tap = { Reader.bars = !Reader.bars; Reader.chapters = false }
-        when {
-            error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Notice("Chapter belum bisa dibuka", error, icon = "refresh", action = "Coba lagi", onAction = Reader::retry) }
-            pages == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(34.dp), Nn.Red, 3.dp) }
-            else -> key(Reader.chapterId, Reader.mode == ReadMode.SCROLL) { if (Reader.mode == ReadMode.SCROLL) ScrollPages(pages, tap) else TurnPages(pages, Reader.mode == ReadMode.SPREAD, tap) }
-        }
-        // garis tipis di dasar layar: sejauh mana chapter ini sudah dibaca
-        if (pages != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(Reader.page.toFloat() / pages.size.coerceAtLeast(1)).height(3.dp).background(Nn.Red))
+        ReaderPages()
+        ReadLine(Modifier.align(Alignment.BottomStart))
         AnimatedVisibility(shown, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it }, exit = slideOutVertically { -it }) { ReaderTop(Modifier) }
         AnimatedVisibility(shown && pages != null, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) { ReaderBottom(Modifier) }
         AnimatedVisibility(Reader.chapters, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) { ChapterPanel(Modifier.widthIn(max = 380.dp).fillMaxWidth()) }
     }
 }
 
-private fun Modifier.edges(onNear: (Boolean) -> Unit) = pointerInput(Unit) {
+/** Isi chapter tanpa bilah apa pun; dipakai pembaca di aplikasi dan jendela baca. [alone] = halamannya selebar jendela. */
+@Composable
+internal fun ReaderPages(alone: Boolean = false) {
+    val error = Reader.error; val pages = Reader.pages
+    val tap = { if (!ReadWindow.locked) { Reader.bars = !Reader.bars; Reader.chapters = false } }
+    when {
+        error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Notice("Chapter belum bisa dibuka", error, icon = "refresh", action = "Coba lagi", onAction = Reader::retry) }
+        pages == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(34.dp), Nn.Red, 3.dp) }
+        else -> key(Reader.chapterId, Reader.mode == ReadMode.SCROLL) { if (Reader.mode == ReadMode.SCROLL) ScrollPages(pages, alone, tap) else TurnPages(pages, Reader.mode == ReadMode.SPREAD, tap) }
+    }
+}
+
+/** Garis tipis di dasar layar: sejauh mana chapter ini sudah dibaca. */
+@Composable
+internal fun ReadLine(modifier: Modifier) { Reader.pages?.let { Box(modifier.fillMaxWidth(Reader.page.toFloat() / it.size.coerceAtLeast(1)).height(3.dp).background(Nn.Red)) } }
+
+internal fun Modifier.edges(onNear: (Boolean) -> Unit) = pointerInput(Unit) {
     awaitPointerEventScope {
         var was = false
         while (true) {

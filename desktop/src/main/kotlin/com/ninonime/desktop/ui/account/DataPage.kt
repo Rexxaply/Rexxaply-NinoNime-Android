@@ -39,18 +39,18 @@ internal fun DataPage() = SettingsPage("Data dan penyimpanan") {
         busy = what; result = null
         Boot.scope.launch { result = runCatching { work() }.getOrElse { it.message ?: "Belum berhasil. Coba lagi." }; busy = null }
     }
-    SettingGroup("Cadangan") {
-        SettingRow("cloud", if (busy == "simpan") "Menyimpan…" else "Simpan cadangan", "Favorit, riwayat tontonan, koleksi dan riwayat komik ke satu berkas. Bisa dipulihkan di HP.", onClick = {
-            FilePick.save("Simpan cadangan", Backup.name())?.let { f -> run("simpan") { Backup.save(if (f.name.contains('.')) f else java.io.File(f.path + ".json")) } }
+    SettingGroup("Backup") {
+        SettingRow("cloud", if (busy == "simpan") "Menyimpan…" else "Simpan backup", "Favorit, riwayat tontonan, koleksi dan riwayat komik ke satu file. Bisa di-restore di HP.", onClick = {
+            FilePick.save("Simpan backup", Backup.name())?.let { f -> run("simpan") { Backup.save(if (f.name.contains('.')) f else java.io.File(f.path + ".json")) } }
         })
-        SettingRow("restore", if (busy == "pulih") "Memulihkan…" else "Pulihkan cadangan", "Digabung dengan yang sudah ada, tidak menimpa. Menerima cadangan NinoNime dan Ninokuu.", onClick = {
-            FilePick.open("Pilih berkas cadangan", "json", "txt")?.let { f -> run("pulih") { Backup.restore(f) } }
+        SettingRow("restore", if (busy == "pulih") "Memulihkan…" else "Restore backup", "Digabung dengan yang sudah ada, tidak menimpa. Menerima backup NinoNime dan Ninokuu.", onClick = {
+            FilePick.open("Pilih file backup", "json", "txt")?.let { f -> run("pulih") { Backup.restore(f) } }
         })
     }
     result?.let { Text(it, Modifier.fillMaxWidth().background(Nn.S1, RoundedCornerShape(18.dp)).padding(18.dp), fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft) }
     SettingGroup("Penyimpanan") {
-        SettingRow("trash", if (busy == "cache") "Membersihkan…" else "Bersihkan cache", (if (size < 1024 * 1024) "Hampir kosong" else "${size / 1024 / 1024} MB gambar dan info anime") + ". Akun, favorit, dan riwayatmu tidak ikut terhapus.", onClick = {
-            run("cache") { withContext(Dispatchers.IO) { ImageDisk.clear() }; AnimeApi.clearCache(); "Cache sudah dibersihkan. Gambar diunduh lagi saat dibuka." }
+        SettingRow("trash", if (busy == "cache") "Menghapus…" else "Hapus cache", (if (size < 1024 * 1024) "Hampir kosong" else "${size / 1024 / 1024} MB gambar dan info anime") + ". Akun, favorit, dan riwayatmu tidak ikut terhapus.", onClick = {
+            run("cache") { withContext(Dispatchers.IO) { ImageDisk.clear() }; AnimeApi.clearCache(); "Cache sudah dihapus. Gambar di-download lagi saat dibuka." }
         })
     }
 }

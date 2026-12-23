@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +26,7 @@ import com.ninonime.app.data.Exp
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Wallet
 import com.ninonime.desktop.account.Looks
+import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.MainButton
@@ -41,7 +40,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1)) {
             Column {
-                Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.linearGradient(listOf(Color(0xFF4A161C), Color(0xFF1B2438)))))
+                ProfileBanner(Profiles.me?.banner.orEmpty(), Modifier.fillMaxWidth().height(110.dp))
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Avatar(96f, Modifier.lifted(70f), deco = fit.deco, classic = fit.classic)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

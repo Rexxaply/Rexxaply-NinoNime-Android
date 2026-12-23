@@ -21,15 +21,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.komik.KomikItem
-import com.ninonime.desktop.komik.ComicFetch
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Badge
-import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
+import com.ninonime.desktop.ui.common.titled
 
 /** Sampul komik dengan jenisnya, judul, dan sumber atau skornya. */
 @Composable
@@ -37,9 +36,9 @@ internal fun ComicCard(c: KomikItem, width: Float, modifier: Modifier = Modifier
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
-    Column(modifier.fillMaxWidth().press(src, shape, onClick = onClick), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().press(src, titled(m.radius), onClick = onClick), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
-            Cover(remember(c) { ComicFetch.cover(c.src, c.cover) }, null, width, Modifier.fillMaxSize())
+            ComicCover(c.src, c.id, c.cover, null, width, Modifier.fillMaxSize())
             if (c.type.isNotEmpty()) TypeTag(c.type, Modifier.align(Alignment.TopStart))
             val score = scoreOf(c.score)
             if (score.isNotEmpty()) Badge(score, Modifier.align(Alignment.TopEnd).padding(7.dp))

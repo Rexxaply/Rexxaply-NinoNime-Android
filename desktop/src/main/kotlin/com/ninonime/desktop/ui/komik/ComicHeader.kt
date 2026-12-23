@@ -33,7 +33,6 @@ import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.BackPill
-import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.LinkText
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.SoftBackdrop
@@ -51,7 +50,7 @@ internal fun ComicHeader(info: Comics.Info, scrolled: () -> Float, onRead: () ->
         BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
         val poster = @Composable {
             val shape = RoundedCornerShape((m.radius * 1.2f).dp)
-            Box(Modifier.width(m.detailPoster.dp).aspectRatio(.7f).tilt(shape, 4f)) { Cover(cover, "Sampul ${info.title}", m.detailPoster, Modifier.fillMaxSize()) }
+            Box(Modifier.width(m.detailPoster.dp).aspectRatio(.7f).tilt(shape, 4f)) { ComicCover(info.src, info.id, info.cover, "Sampul ${info.title}", m.detailPoster, Modifier.fillMaxSize()) }
         }
         if (m.compact) Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 60.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) { poster(); ComicText(info, onRead, actions) }
         else Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 68.dp, bottom = 16.dp), Arrangement.spacedBy((m.pad * 1.2f).dp), Alignment.CenterVertically) { poster(); ComicText(info, onRead, actions) }
@@ -70,7 +69,7 @@ private fun ComicText(info: Comics.Info, onRead: () -> Unit, actions: @Composabl
         info.error?.let { LinkText("$it Coba lagi", icon = "refresh") { info.load() } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, side), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val resume = Reader.resume(info)
-            MainButton(if (resume != null) "Lanjut ${chapterName(resume.ch).replaceFirstChar { it.lowercase() }}" else "Mulai baca", icon = "book", enabled = d == null || d.chapters.isNotEmpty(), onClick = onRead)
+            MainButton(if (resume != null) "Lanjut ${chapterName(resume.ch).replaceFirstChar { it.lowercase() }}" else "Mulai baca", icon = "read", enabled = d == null || d.chapters.isNotEmpty(), onClick = onRead)
             actions()
         }
         val tags = d?.tags.orEmpty()

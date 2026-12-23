@@ -1,11 +1,13 @@
 package com.ninonime.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.window.Window
@@ -14,10 +16,13 @@ import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.handleKey
 import com.ninonime.desktop.platform.MIN_SIZE
+import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowChrome
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.platform.WindowFocus
 import com.ninonime.desktop.platform.WindowMemory
+import com.ninonime.desktop.shell.LocalFrame
+import com.ninonime.desktop.shell.WindowFrame
 import com.ninonime.desktop.theme.Art
 import com.ninonime.desktop.theme.NinoTheme
 import java.awt.Dimension
@@ -31,10 +36,13 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
     val state = WindowMemory.remember()
     // keadaan sebelum layar penuh (biasa atau dimaksimalkan), dipulihkan saat keluar
     var before by remember { mutableStateOf(state.placement) }
+    var frame by remember { mutableStateOf<WindowFrame?>(null) }
+    val close by rememberUpdatedState(onClose)
     Window(onClose, state, title = "NinoNime", icon = BitmapPainter(Art.icon), alwaysOnTop = WindowControl.pinned && !WindowControl.full, onPreviewKeyEvent = nav::handleKey) {
         LaunchedEffect(Unit) {
             window.minimumSize = Dimension(MIN_SIZE, MIN_SIZE)
             WindowChrome.dark(window)
+            if (TitleBar.hide(window)) frame = WindowFrame(window, state) { close() }
         }
         // Windows menahan jendela program yang bukan sedang dipakai; dijadikan paling atas sekejap supaya benar-benar muncul
         LaunchedEffect(WindowControl.raise) { if (WindowControl.raise > 0) { state.isMinimized = false; window.isAlwaysOnTop = true; WindowFocus.claim(window); delay(120); window.isAlwaysOnTop = WindowControl.pinned && !WindowControl.full } }
@@ -43,13 +51,17 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
             else if (state.placement == WindowPlacement.Fullscreen) state.placement = before
         }
         DisposableEffect(Unit) { onDispose { WindowMemory.save(state) } }
-        DisposableEffect(window) {
-            val focus = object : WindowAdapter() {
-                override fun windowGainedFocus(e: WindowEvent) = Fresh.pull()
-                override fun windowLostFocus(e: WindowEvent) = Fresh.push()
-            }
-            window.addWindowFocusListener(focus); onDispose { window.removeWindowFocusListener(focus) }
-        }
-        NinoTheme { App(nav) }
+        SyncOnFocus(window)
+        NinoTheme { CompositionLocalProvider(LocalFrame provides frame) { App(nav) } }
     }
+}
+
+/** Riwayat dan pengaturan diambil saat jendelanya dipakai, dan dikirim saat ditinggalkan. */
+@Composable
+internal fun SyncOnFocus(window: java.awt.Window) = DisposableEffect(window) {
+    val focus = object : WindowAdapter() {
+        override fun windowGainedFocus(e: WindowEvent) = Fresh.pull()
+        override fun windowLostFocus(e: WindowEvent) = Fresh.push()
+    }
+    window.addWindowFocusListener(focus); onDispose { window.removeWindowFocusListener(focus) }
 }

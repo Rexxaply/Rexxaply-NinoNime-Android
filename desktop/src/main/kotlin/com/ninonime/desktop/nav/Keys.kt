@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.komik.ReadMode
+import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Player
@@ -35,7 +36,7 @@ val SHORTCUTS = listOf(
     Shortcut(listOf("Ctrl", "B"), "Ninokuu, atau kembali ke NinoNime"),
     Shortcut(listOf("Esc"), "Kembali"),
     Shortcut(listOf("Alt", "←"), "Halaman sebelumnya"),
-    Shortcut(listOf("F11"), "Layar penuh"),
+    Shortcut(listOf("F11"), "Fullscreen"),
     Shortcut(listOf("Tab"), "Pindah pilihan"),
     Shortcut(listOf("Enter"), "Buka yang dipilih"),
     Shortcut(listOf("F1"), "Buka daftar ini"),
@@ -43,10 +44,10 @@ val SHORTCUTS = listOf(
 
 /** Hanya selama menonton. */
 val PLAYER_SHORTCUTS = listOf(
-    Shortcut(listOf("Spasi"), "Putar atau jeda"), Shortcut(listOf("F"), "Layar penuh"),
+    Shortcut(listOf("Spasi"), "Putar atau jeda"), Shortcut(listOf("F"), "Fullscreen"),
     Shortcut(listOf("←", "→"), "Mundur atau maju 5 detik"), Shortcut(listOf("↑", "↓"), "Volume"),
     Shortcut(listOf("N"), "Episode berikutnya"), Shortcut(listOf("S"), "Lewati intro"),
-    Shortcut(listOf("W"), "Jendela melayang"), Shortcut(listOf("C"), "Subtitle"), Shortcut(listOf("M"), "Matikan suara"),
+    Shortcut(listOf("W"), "Mini player"), Shortcut(listOf("C"), "Subtitle"), Shortcut(listOf("M"), "Matikan suara"),
 )
 
 /** Hanya selama membaca komik. */
@@ -54,7 +55,8 @@ val READER_SHORTCUTS = listOf(
     Shortcut(listOf("Spasi"), "Maju satu layar"), Shortcut(listOf("←", "→"), "Halaman sebelah"),
     Shortcut(listOf("N"), "Chapter berikutnya"), Shortcut(listOf("P"), "Chapter sebelumnya"),
     Shortcut(listOf("M"), "Ganti cara baca"), Shortcut(listOf("C"), "Daftar chapter"),
-    Shortcut(listOf("+", "−"), "Lebar halaman"), Shortcut(listOf("F"), "Layar penuh"),
+    Shortcut(listOf("+", "−"), "Lebar halaman"), Shortcut(listOf("F"), "Fullscreen"),
+    Shortcut(listOf("W"), "Mode baca fokus"), Shortcut(listOf("G"), "Kunci mode baca fokus"),
 )
 
 fun Navigator.handleKey(e: KeyEvent): Boolean {
@@ -63,7 +65,7 @@ fun Navigator.handleKey(e: KeyEvent): Boolean {
     if (e.key == Key.Tab) InputKind.keyboard = true
     if (Updates.shown) { if (e.key == Key.Escape) Updates.postpone(); return e.key == Key.Escape }
     if (Player.open && !Player.floating) return playerKey(e)
-    if (Reader.open) return readerKey(e)
+    if (Reader.open && !ReadWindow.on) return readerKey(e)
     if (e.key == Key.F1 || e.isCtrlPressed && e.key == Key.Slash) { help = !help; return true }
     if (e.key == Key.F11) { WindowControl.full = !WindowControl.full; return true }
     if (help) { if (e.key == Key.Escape) help = false; return e.key == Key.Escape }
@@ -73,6 +75,9 @@ fun Navigator.handleKey(e: KeyEvent): Boolean {
     }
     return if (e.key == Key.Escape || e.isAltPressed && e.key == Key.DirectionLeft) back() else false
 }
+
+/** Papan ketik di jendela baca. */
+fun readWindowKey(e: KeyEvent): Boolean { if (e.type != KeyEventType.KeyDown) return false; Fresh.touch(); return readerKey(e) }
 
 /** Selama membaca: arah panah mengikuti arah bacanya. */
 private fun readerKey(e: KeyEvent): Boolean {
@@ -93,7 +98,9 @@ private fun readerKey(e: KeyEvent): Boolean {
         Key.C -> Reader.chapters = !Reader.chapters
         Key.Equals, Key.NumPadAdd -> Reader.chooseWidth(Reader.width + .05f)
         Key.Minus, Key.NumPadSubtract -> Reader.chooseWidth(Reader.width - .05f)
-        Key.F, Key.F11 -> WindowControl.full = !WindowControl.full
+        Key.F, Key.F11 -> Reader.toggleFull()
+        Key.W -> ReadWindow.toggle()
+        Key.G -> if (ReadWindow.on) ReadWindow.lock() else return false
         else -> return false
     }
     return true

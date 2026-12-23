@@ -80,6 +80,7 @@ object Reader {
     fun read(i: Comics.Info, chapter: String? = null, at: Int? = null) {
         loadPrefs()
         info = i; bars = true; chapters = false; i.load()
+        if (ReadWindow.on) ReadWindow.show()      // jendela bacanya sedang terbuka: komik yang baru dibuka di sana
         go(chapter, at)
     }
 
@@ -158,12 +159,14 @@ object Reader {
     fun chooseRtl(on: Boolean) { rtl = on; prefs().edit().putString("nk_read_dir", if (on) "rtl" else "ltr").apply() }
     fun chooseWidth(w: Float) { width = w.coerceIn(.25f, 1f); prefs().edit().putFloat("pc_read_width", width).apply() }
 
+    fun toggleFull() { if (ReadWindow.on) ReadWindow.full = !ReadWindow.full else WindowControl.full = !WindowControl.full }
+
     fun close() {
         if (!open) return
         KomikReader.flush(); job?.cancel()
-        info = null; pages = null; chapterId = ""; WindowControl.full = false; PageStore.clear()
+        info = null; pages = null; chapterId = ""; if (ReadWindow.on) ReadWindow.hide() else WindowControl.full = false; PageStore.clear()
     }
 
     /** Esc: daftar chapter dulu, lalu layar penuh, baru menutup pembaca. */
-    fun back() { if (chapters) chapters = false else if (WindowControl.full) WindowControl.full = false else close() }
+    fun back() { if (ReadWindow.on) ReadWindow.escape() else if (chapters) chapters = false else if (WindowControl.full) WindowControl.full = false else close() }
 }

@@ -69,6 +69,6 @@ fun ProfileCard(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun RoleTag(text: String, color: Color) = Text(text, Modifier.border(1.dp, color.copy(alpha = .6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), fontSize = 10.5.sp, letterSpacing = .6.sp, fontWeight = FontWeight.Bold, color = color)
+internal fun RoleTag(text: String, color: Color) = Text(text, Modifier.border(1.dp, color.copy(alpha = .6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), fontSize = 10.5.sp, letterSpacing = .6.sp, fontWeight = FontWeight.Bold, color = color)
 
 internal fun number(n: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(n)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.HomeStore
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.shell.SearchField
 import com.ninonime.desktop.ui.common.Notice
@@ -34,7 +36,7 @@ fun SearchContent(result: SearchResult, categories: List<ContentCategory>, onOpe
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (m.compact) SearchField(placeholder = "Cari anime, drama, atau film")
+            SearchField(remember { HomeStore.hot.orEmpty().take(6).map { it.title } }, Modifier.padding(top = 4.dp, bottom = 2.dp))
             SearchFilters(categories)
             Text(titleOf(result.key), fontSize = m.h2.sp, fontWeight = FontWeight.Bold)
             when {

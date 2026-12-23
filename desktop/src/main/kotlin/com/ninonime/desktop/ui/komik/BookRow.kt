@@ -33,13 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.komik.KomikItem
-import com.ninonime.desktop.komik.ComicFetch
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.layout.Fit
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.hovered
@@ -69,7 +67,7 @@ private fun Book(c: KomikItem, rank: Int, width: Float, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 16.dp).graphicsLayer { translationY = -12.dp.toPx() * lift; rotationZ = -1.2f * lift }.press(src, left, onClick = onClick)) {
         Row(Modifier.fillMaxWidth().aspectRatio(.69f)) {
             Box(Modifier.weight(1f).fillMaxHeight().clip(left)) {
-                Cover(remember(c) { ComicFetch.cover(c.src, c.cover) }, null, width, Modifier.fillMaxSize())
+                ComicCover(c.src, c.id, c.cover, null, width, Modifier.fillMaxSize())
                 // lipatan punggung buku
                 Box(Modifier.fillMaxHeight().width((width * .06f).dp).background(Brush.horizontalGradient(listOf(Color.White.copy(alpha = .16f), Color.Black.copy(alpha = .30f), Color.Transparent))))
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.42f).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF20B1018)))))

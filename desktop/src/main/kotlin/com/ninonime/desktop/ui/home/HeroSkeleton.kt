@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -17,8 +18,9 @@ import com.ninonime.desktop.theme.Nn
 /** Tempat banner selama dimuat; tingginya sama supaya halaman tidak melompat. */
 @Composable
 fun HeroSkeleton() {
-    val l = HeroLayout(LocalMetrics.current, 6)
-    Box(Modifier.fillMaxWidth().height(l.height.dp)) {
+    val m = LocalMetrics.current
+    val l = HeroLayout(m, 6)
+    Box(Modifier.padding(top = m.topBar.dp).fillMaxWidth().height(l.height.dp)) {
         for (d in 0..l.next) {
             val s = l.spot(d)
             val h = l.coverH * s.scale

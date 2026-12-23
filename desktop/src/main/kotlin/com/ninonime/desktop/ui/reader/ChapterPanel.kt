@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.komik.ChapterFind
 import com.ninonime.app.data.komik.KomikReadMarks
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.ui.common.IconBtn
@@ -38,7 +39,7 @@ internal fun ChapterPanel(modifier: Modifier) {
     val info = Reader.info ?: return
     val all = info.detail?.chapters.orEmpty()
     var find by remember { mutableStateOf("") }
-    val shown = all.filter { find.isBlank() || it.ch.startsWith(find.trim(), true) || it.title.contains(find.trim(), true) }
+    val shown = ChapterFind.filter(all, find)
     val list = rememberLazyListState((all.indexOfFirst { it.id == Reader.chapterId } - 3).coerceAtLeast(0))
     val seen = KomikReadMarks.ids(info.src, info.id)
     Column(modifier.fillMaxHeight().background(Color(0xFF0E141E)).padding(14.dp), Arrangement.spacedBy(12.dp)) {

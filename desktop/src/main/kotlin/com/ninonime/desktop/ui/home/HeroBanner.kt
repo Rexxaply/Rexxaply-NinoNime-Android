@@ -45,7 +45,7 @@ fun HeroBanner(items: List<Anime>, scrolled: () -> Float, onPlay: (Anime) -> Uni
     val pull = remember { Animatable(0f) }
     LaunchedEffect(items[at].id) { onShow(items[at]) }
     Box(
-        Modifier.fillMaxWidth().height(layout.height.dp).clipToBounds().trackPointer(pointer)
+        Modifier.fillMaxWidth().height((layout.height + m.topBar).dp).clipToBounds().trackPointer(pointer)
             .grabX(items.size, onMove = { dx -> scope.launch { pull.snapTo(pull.value + dx) } }, onEnd = { v ->
                 val far = pull.value
                 if (items.size > 1 && (abs(far) > 90.dp.value * m.width / 900f || abs(v) > 700f)) turn.move(if (if (abs(v) > 700f) v < 0 else far < 0) 1 else -1)
@@ -53,8 +53,11 @@ fun HeroBanner(items: List<Anime>, scrolled: () -> Float, onPlay: (Anime) -> Uni
             }),
     ) {
         HeroBackdrop(items[at].cover, layout, pointer, scrolled)
-        HeroCovers(items, at, layout, pointer, scrolled, { pull.value }) { i -> if (i == at) onOpen(items[i]) else turn.move((i - at).mod(items.size)) }
-        HeroText(items[at], layout, pointer, scrolled, onPlay, onOpen)
+        // latarnya sampai ke tepi atas jendela; isinya tetap di bawah baris tombol
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(layout.height.dp)) {
+            HeroCovers(items, at, layout, pointer, scrolled, { pull.value }) { i -> if (i == at) onOpen(items[i]) else turn.move((i - at).mod(items.size)) }
+            HeroText(items[at], layout, pointer, scrolled, onPlay, onOpen)
+        }
         if (items.size > 1) HeroDots(
             items.size, at, { turn.fill },
             Modifier.zIndex(60f).graphicsLayer { translationY = (scrolled() * .22f).dp.toPx(); alpha = (1f - scrolled() / 520f).coerceIn(0f, 1f) }.align(if (m.compact) Alignment.BottomCenter else Alignment.BottomStart).padding(start = if (m.compact) 0.dp else (m.pad - 4).dp, bottom = if (m.compact) 2.dp else (layout.height * .055f).dp),

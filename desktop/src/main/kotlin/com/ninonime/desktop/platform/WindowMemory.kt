@@ -14,9 +14,14 @@ import java.awt.Rectangle
 import java.awt.Toolkit
 
 /** Ukuran jendela yang diminta, dibatasi ruang layar yang ada. */
-internal fun fitWindow(w: Int, h: Int, roomW: Int, roomH: Int) = minOf(w, roomW).coerceAtLeast(MIN_SIZE) to minOf(h, roomH).coerceAtLeast(MIN_SIZE)
+internal fun fitWindow(w: Int, h: Int, roomW: Int, roomH: Int, least: Int = MIN_SIZE) = minOf(w, roomW).coerceAtLeast(least) to minOf(h, roomH).coerceAtLeast(least)
 
 const val MIN_SIZE = 420
+/** Jendela baca boleh lebih sempit: isinya hanya halaman komik. */
+const val MIN_READ = 300
+
+/** Pertama kali: setinggi hampir seluruh layar, selebar satu halaman. */
+internal fun readingSize(w: Int, h: Int, roomW: Int, roomH: Int): Pair<Int, Int> { val tall = if (h > 0) h else roomH * 92 / 100; return fitWindow(if (w > 0) w else minOf(tall * 62 / 100, roomW * 45 / 100), tall, roomW, roomH, MIN_READ) }
 
 /** Mengingat ukuran, letak, dan keadaan penuh jendela terakhir. */
 object WindowMemory {
@@ -46,6 +51,23 @@ object WindowMemory {
         val at = screens().let { all -> all.firstOrNull { it.bounds.contains(x + 60, y + 10) } ?: all.first { it.bounds.intersects(Rectangle(x, y, 4000, 40)) } }
         val b = at.bounds; val i = Toolkit.getDefaultToolkit().getScreenInsets(at)
         return Rectangle(b.x + i.left, b.y + i.top, b.width - i.left - i.right, b.height - i.top - i.bottom)
+    }
+
+    /** Jendela baca: tegak di sisi kanan layar sampai pengguna memindahkannya. */
+    @Composable
+    fun reading(): WindowState {
+        val p = sp()
+        val x = p.getInt("baca_x", Int.MIN_VALUE); val y = p.getInt("baca_y", Int.MIN_VALUE); val saved = p.getInt("baca_w", 0)
+        val seen = saved > 0 && visible(x, y, saved)
+        val room = if (seen) roomAt(x, y) else GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        val (w, h) = readingSize(saved, p.getInt("baca_h", 0), room.width, room.height)
+        val at = if (seen) x.coerceIn(room.x, maxOf(room.x, room.x + room.width - w)) to y.coerceIn(room.y, maxOf(room.y, room.y + room.height - h)) else room.x + room.width - w - 24 to room.y + (room.height - h) / 2
+        return rememberWindowState(size = DpSize(w.dp, h.dp), position = WindowPosition(at.first.dp, at.second.dp))
+    }
+
+    fun saveReading(s: WindowState) {
+        if (s.placement != WindowPlacement.Floating || !s.position.isSpecified) return
+        sp().edit().putInt("baca_w", s.size.width.value.toInt()).putInt("baca_h", s.size.height.value.toInt()).putInt("baca_x", s.position.x.value.toInt()).putInt("baca_y", s.position.y.value.toInt()).apply()
     }
 
     fun save(s: WindowState) {

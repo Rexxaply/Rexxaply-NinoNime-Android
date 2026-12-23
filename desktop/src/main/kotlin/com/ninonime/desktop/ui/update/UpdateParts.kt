@@ -46,7 +46,7 @@ internal fun UpdateOffer(notes: List<String>, onInstall: () -> Unit, onLater: ()
     }
     Text("NinoNime akan tertutup sebentar, lalu terbuka lagi sendiri.", fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MainButton("Perbarui", icon = "refresh", onClick = onInstall)
+        MainButton("Update", icon = "refresh", onClick = onInstall)
         GhostButton("Nanti", onClick = onLater)
     }
 }

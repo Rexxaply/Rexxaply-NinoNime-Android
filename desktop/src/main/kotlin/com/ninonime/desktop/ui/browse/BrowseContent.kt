@@ -48,7 +48,7 @@ fun BrowseContent(key: BrowseKey, list: BrowseList, onSort: (String) -> Unit, on
             when {
                 list.items == null && list.failed -> item("galat") { Notice("${look.title} belum bisa dimuat", "Sumbernya tidak menjawab. Coba lagi sebentar lagi.", icon = "refresh", action = "Coba lagi") { list.next() } }
                 list.items == null -> item("tunggu") { Waiting(260) }
-                rows.isEmpty() -> item("kosong") { Notice("Belum ada judul di sini", "Coba saringan yang lain.", icon = look.icon) }
+                rows.isEmpty() -> item("kosong") { Notice("Belum ada judul di sini", "Coba filter yang lain.", icon = look.icon) }
                 else -> items(rows.size, { "baris-$it" }) { r -> grid.Row(rows[r], fit, look.accent, onOpen) }
             }
             if (list.items != null && (list.loading || list.failed)) item("lagi") {

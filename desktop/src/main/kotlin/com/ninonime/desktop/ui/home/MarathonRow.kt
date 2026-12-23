@@ -35,6 +35,7 @@ import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
+import com.ninonime.desktop.ui.common.titled
 import kotlin.math.roundToInt
 
 /** Baru Tamat: tiap judul tampil sebagai tumpukan episode yang mekar saat disorot, dengan perkiraan lama maratonnya. */
@@ -50,7 +51,7 @@ fun StackCard(a: Anime, width: Float, accent: Color, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
     val open by animateFloatAsState(if (src.hovered()) 1f else 0f, spring(dampingRatio = .5f, stiffness = 260f))
-    Column(Modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().press(src, titled(m.radius), onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
             // dua lembar di belakang mengintip dari atas; saat disorot keduanya miring ke samping
             Sheet(accent.copy(alpha = .30f), shape, .86f) { rotationZ = 5f * open; translationY = -2.dp.toPx() * open }

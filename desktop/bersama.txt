@@ -21,6 +21,7 @@ data/PcLoginCode.kt
 data/Preload.kt
 data/PresenceBook.kt
 data/Profil.kt
+data/ProfileThemeMath.kt
 data/RealName.kt
 data/RecapSync.kt
 data/Schedule.kt
@@ -40,6 +41,7 @@ data/cast/CastModels.kt
 data/cast/CastPayload.kt
 data/config/RemoteConfig.kt
 data/config/RemoteUrl.kt
+data/komik/ChapterFind.kt
 data/komik/KomikApi.kt
 data/komik/KomikBackup.kt
 data/komik/KomikDirect.kt

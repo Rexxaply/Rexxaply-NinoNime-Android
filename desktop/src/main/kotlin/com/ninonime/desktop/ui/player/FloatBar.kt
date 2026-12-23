@@ -51,6 +51,6 @@ fun FloatBar(modifier: Modifier = Modifier) = AnimatedVisibility(Player.open && 
             val ep = if (Player.episode > 0 && Player.episodes?.single != true) EpCode.label(a.category, Player.episode) + ", " else ""
             Text(ep + "klik untuk kembali ke sini", fontSize = 12.5.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconBtn("x", "Tutup video melayang", tint = Nn.Soft) { Player.close() }
+        IconBtn("x", "Tutup mini player", tint = Nn.Soft) { Player.close() }
     }
 }

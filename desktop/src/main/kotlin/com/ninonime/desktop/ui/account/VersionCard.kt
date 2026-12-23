@@ -39,7 +39,7 @@ fun VersionCard() {
             Text("NinoNime PC ${BuildConfig.VERSION_NAME}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(if (next != null) "Versi ${next.version} sudah siap" else "Versi baru diperiksa otomatis", fontSize = 13.5.sp, color = if (next != null) Nn.Gold else Nn.Mu)
         }
-        if (Updates.available) LinkText(if (next != null) "Perbarui" else if (Updates.checking) "Memeriksa…" else "Periksa pembaruan", icon = "refresh", enabled = !Updates.checking) { Updates.checkNow() }
+        if (Updates.available) LinkText(if (next != null) "Update" else if (Updates.checking) "Memeriksa…" else "Cek update", icon = "refresh", enabled = !Updates.checking) { Updates.checkNow() }
     }
     if (log.isNotEmpty()) LinkText("Salin catatan galat terakhir", icon = "copy") { clip.setText(AnnotatedString(log)); Crash.clear(); log = ""; Toasts.show("Catatan galat disalin. Tempel di chat untuk dilaporkan.") }
     }

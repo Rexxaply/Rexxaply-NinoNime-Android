@@ -9,10 +9,12 @@ import java.util.Locale
  * Banyak situs mencari secara longgar (OR): "isekai ntr" ikut mengembalikan semua judul yang cuma memuat "isekai".
  * Di sini berlaku AND: item lolos hanya bila SETIAP kata kueri ada di salah satu teks item (judul, judul alternatif, slug).
  *  - Normalisasi: huruf kecil, aksen dibuang, tanda baca jadi spasi, spasi dirapikan ("Re:Zero" = "re zero").
- *  - Satu kata kueri cocok bila sama dengan, atau awalan dari, sebuah kata di teks ("isek" cocok "isekai"; "ntr" TIDAK cocok "entrance").
- *  - Kata yang ditulis rapat tetap cocok: "rezero" ketemu "Re:Zero" (teks tanpa spasi memuat kueri tanpa spasi).
- *  - Urutan: judul sama persis → judul memuat frasa utuh → teks lain memuat frasa utuh → sisanya; urutan asli sumber
- *    dipertahankan di dalam tiap kelompok.
+ *  - Kata kueri harus sama dengan sebuah kata di teks. Awalan hanya diterima untuk kata terakhir (mungkin belum selesai diketik) dan
+ *    kata sepanjang 4 huruf atau lebih ("isek" cocok "isekai"); "ore no" TIDAK cocok "Orenji Nobita", "ntr" TIDAK cocok "entrance".
+ *    Angka selalu harus sama: "2" tidak cocok "20".
+ *  - Kata yang ditulis rapat tetap cocok: "rezero" ketemu "Re:Zero", tetapi harus mulai di awal kata ("hero" tidak cocok "The Road").
+ *  - Urutan: judul sama persis → judul memuat frasa utuh → teks lain memuat frasa utuh → semua katanya utuh → sisanya; urutan asli
+ *    sumber dipertahankan di dalam tiap kelompok.
  */
 object SearchFilter {
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
@@ -31,10 +33,13 @@ object SearchFilter {
 
     private fun matches(tokens: List<String>, compactQuery: String, texts: List<String>): Boolean {
         val words = texts.flatMap { it.split(' ') }.filter { it.isNotEmpty() }
-        if (tokens.all { t -> words.any { it.startsWith(t) } }) return true
-        // kueri rapat ("rezero", "onepiece") terhadap teks berspasi
-        return compactQuery.length >= 4 && texts.any { it.replace(" ", "").contains(compactQuery) }
+        if (tokens.withIndex().all { (i, t) -> t in words || prefixOk(t, i == tokens.lastIndex) && words.any { it.startsWith(t) } }) return true
+        // kueri rapat ("rezero", "onepiece") terhadap teks berspasi, mulai dari awal salah satu katanya
+        return compactQuery.length >= 4 && texts.any { t -> t.indices.any { i -> (i == 0 || t[i - 1] == ' ') && t.substring(i).replace(" ", "").let { it.startsWith(compactQuery) && !splitsNumber(it, compactQuery) } } }
     }
+
+    private fun splitsNumber(text: String, q: String) = q.last().isDigit() && text.getOrNull(q.length)?.isDigit() == true
+    private fun prefixOk(token: String, last: Boolean) = (last || token.length >= 4) && !token.all { it.isDigit() }
 
     private fun containsPhrase(text: String, phrase: String): Boolean =
         text == phrase || text.startsWith("$phrase ") || text.endsWith(" $phrase") || text.contains(" $phrase ")
@@ -58,7 +63,8 @@ object SearchFilter {
                 t == phrase -> 0
                 containsPhrase(t, phrase) -> 1
                 others.any { o -> o == phrase || containsPhrase(o, phrase) } -> 2
-                else -> 3
+                (t + " " + others.joinToString(" ")).split(' ').containsAll(tk) -> 3
+                else -> 4
             }
             hits.add(Hit(it, rank, i))
         }

@@ -34,8 +34,8 @@ import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
 /**
- * Menu khusus Drama & Film di atas gambar. Di jendela lebar sebaris dengan kolom cari, selain itu tepat di bawahnya. Latarnya baru muncul
- * setelah banner tergulir, supaya kolom cari tetap terbaca di atas kartu.
+ * Menu khusus Drama & Film di atas gambar. Di jendela lebar sebaris dengan tombol jendela, selain itu tepat di bawahnya. Latarnya baru
+ * muncul setelah banner tergulir, supaya tetap terbaca di atas kartu.
  */
 @Composable
 internal fun DramaBar(shown: () -> Float, onBrowse: (String) -> Unit, onCountry: () -> Unit, onGenre: () -> Unit) {
@@ -43,7 +43,7 @@ internal fun DramaBar(shown: () -> Float, onBrowse: (String) -> Unit, onCountry:
     val inline = m.content >= 1250
     Box(Modifier.fillMaxWidth().height(m.topBar.dp).graphicsLayer { alpha = shown() }.background(Nn.Bg.copy(alpha = .95f)))
     Row(
-        Modifier.padding(start = (m.pad - 4).dp, top = (if (inline) 8f else m.topBar + 4).dp).graphicsLayer { if (!inline) { alpha = 1 - shown(); translationY = -20.dp.toPx() * shown() } },
+        Modifier.padding(start = (m.pad - 4).dp, top = (if (inline) 4f else m.topBar + 4).dp).graphicsLayer { if (!inline) { alpha = 1 - shown(); translationY = -20.dp.toPx() * shown() } },
         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
     ) {
         if (LocalNavigator.current.stack.size > 1) BackPill(Modifier.padding(end = 8.dp))

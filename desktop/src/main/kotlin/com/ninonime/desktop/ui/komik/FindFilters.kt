@@ -56,7 +56,7 @@ internal fun FindFilters(q: ComicQuery, filters: KomikFilterData?) {
             PickMenu("sort", q.sort, Comics.sortsOf(q.src).map { it to (Comics.sorts[it] ?: it) }) { set(q.copy(sort = it)) }
             PickMenu("clock", q.status, (listOf("") + filters?.status.orEmpty()).map { it to (Comics.statuses[it] ?: Comics.typeName(it)) }) { set(q.copy(status = it)) }
             if (!filters?.genres.isNullOrEmpty()) GhostChip(if (q.genres.isEmpty()) "Genre" else "Genre (${q.genres.size})", "filter", genres || q.genres.isNotEmpty()) { genres = !genres }
-            if (q.type.isNotEmpty() || q.status.isNotEmpty() || q.genres.isNotEmpty()) LinkText("Hapus saringan", icon = "x") { set(q.copy(type = "", status = "", genres = emptyList())) }
+            if (q.type.isNotEmpty() || q.status.isNotEmpty() || q.genres.isNotEmpty()) LinkText("Reset filter", icon = "x") { set(q.copy(type = "", status = "", genres = emptyList())) }
         }
         AnimatedVisibility(genres && filters != null) { if (filters != null) GenrePicker(filters, q.genres) { id -> set(q.copy(genres = if (id in q.genres) q.genres - id else (q.genres + id).takeLast(filters.maxGenres))) } }
     }

@@ -22,9 +22,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.komik.ReadMode
+import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.platform.WindowControl
+import com.ninonime.desktop.shell.WindowButtons
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.LinkText
@@ -32,7 +34,7 @@ import com.ninonime.desktop.ui.common.SlideTabs
 import com.ninonime.desktop.ui.komik.chapterName
 import kotlin.math.roundToInt
 
-private val Shade = Color(0xF00E141E)
+internal val Shade = Color(0xF00E141E)
 
 /** Kembali, judul, chapter, daftar chapter, dan layar penuh. */
 @Composable
@@ -47,7 +49,9 @@ internal fun ReaderTop(modifier: Modifier) {
         }
         if (!m.compact) for ((c, text) in listOf(Reader.previous to "Sebelumnya", Reader.next to "Berikutnya")) if (c != null) LinkText(text) { Reader.go(c.id, 1) }
         IconBtn("list", "Daftar chapter", tint = if (Reader.chapters) Nn.RedT else Nn.Tx) { Reader.chapters = !Reader.chapters }
-        IconBtn(if (WindowControl.full) "exitfull" else "full", if (WindowControl.full) "Keluar dari layar penuh" else "Layar penuh") { WindowControl.full = !WindowControl.full }
+        IconBtn("popout", "Buka di mode baca fokus") { ReadWindow.toggle() }
+        IconBtn(if (WindowControl.full) "exitfull" else "full", if (WindowControl.full) "Keluar dari fullscreen" else "Fullscreen") { WindowControl.full = !WindowControl.full }
+        WindowButtons()
     }
 }
 

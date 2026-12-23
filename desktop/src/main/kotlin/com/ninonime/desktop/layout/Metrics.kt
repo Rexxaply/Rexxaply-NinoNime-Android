@@ -18,7 +18,7 @@ data class Fit(val count: Int, val width: Float)
 data class Metrics(val width: Float, val height: Float) {
     val mode = when { width < 640 -> WindowMode.COMPACT; width < 1040 -> WindowMode.SMALL; width < 1680 -> WindowMode.MEDIUM; else -> WindowMode.WIDE }
     val compact get() = mode == WindowMode.COMPACT
-    val topBar = 56f
+    val topBar = 48f
     val sideNav = when (mode) { WindowMode.COMPACT -> 0f; WindowMode.SMALL -> 72f; WindowMode.MEDIUM -> 80f; WindowMode.WIDE -> SIDE_FULL }
     /** Menu samping hanya ikon; melebar menutupi halaman saat didekati kursor. */
     val sideFloats = mode == WindowMode.SMALL || mode == WindowMode.MEDIUM
@@ -62,6 +62,8 @@ data class Metrics(val width: Float, val height: Float) {
     val detailTitle = if (compact) 25f else (content * .032f).coerceIn(26f, 72f)
 
     companion object {
+        /** Bagian atas jendela yang bisa digeser seperti bilah judul. */
+        const val TITLE = 48f
         /** Lebar menu samping yang terbuka penuh. */
         const val SIDE_FULL = 236f
         fun of(width: Float, height: Float) = Metrics(width, height)

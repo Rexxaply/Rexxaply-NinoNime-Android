@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.komik.ChapterFind
 import com.ninonime.app.data.komik.KomikChapter
 import com.ninonime.app.data.komik.KomikTime
 import com.ninonime.desktop.layout.LocalMetrics
@@ -49,7 +50,7 @@ internal fun LazyListScope.chapterSection(
         }
     }
     val q = find.trim()
-    val shown = all.filter { q.isEmpty() || it.ch.startsWith(q, true) || it.title.contains(q, true) }.let { if (oldest) it.asReversed() else it }
+    val shown = ChapterFind.filter(all, q).let { if (oldest) it.asReversed() else it }
     if (shown.isEmpty()) { item("ch-kosong") { Text(if (all.isEmpty()) "Belum ada chapter." else "Tidak ada chapter \"$q\".", Modifier.padding(horizontal = m.pad.dp), color = Nn.Mu) }; return }
     val columns = when { m.content < 620 -> 1; m.content < 1100 -> 2; m.content < 1700 -> 3; else -> 4 }
     // beberapa baris sekaligus per item, supaya jaraknya rapat
@@ -80,6 +81,6 @@ internal fun ChapterRow(c: KomikChapter, last: Boolean, seen: Boolean, modifier:
             if (note.isNotEmpty()) Text(note, fontSize = (m.small - 1.5f).sp, color = Nn.Mu, maxLines = 1)
         }
         if (KomikTime.isNew(c.at, now) && !seen) Text("BARU", Modifier.background(Nn.Gold, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Nn.Bg)
-        Ic(if (last) "book" else if (seen) "check" else "chev", size = 16.dp, tint = if (last) Nn.RedT else Nn.Mu)
+        Ic(if (last) "read" else if (seen) "check" else "chev", size = 16.dp, tint = if (last) Nn.RedT else Nn.Mu)
     }
 }

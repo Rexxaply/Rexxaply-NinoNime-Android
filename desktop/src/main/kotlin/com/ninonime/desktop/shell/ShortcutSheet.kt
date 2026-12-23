@@ -53,7 +53,7 @@ fun ShortcutSheet() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text("Tombol pintasan", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Shortcut", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     IconBtn("x", "Tutup") { nav.help = false }
                 }
                 SHORTCUTS.chunked(if (LocalMetrics.current.compact) 1 else 2).forEach { row ->

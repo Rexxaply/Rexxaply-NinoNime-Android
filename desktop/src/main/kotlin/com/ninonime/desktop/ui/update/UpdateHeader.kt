@@ -49,7 +49,7 @@ internal fun UpdateHeader(current: String, next: String, step: UpdateStep) {
     ) {
         Image(Art.icon, null, Modifier.size(88.dp).clip(RoundedCornerShape(24.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val title = when (step) { UpdateStep.Offer -> "Versi baru sudah siap"; is UpdateStep.Downloading -> "Mengunduh"; UpdateStep.Installing -> "Memasang"; is UpdateStep.Failed -> "Belum berhasil" }
+            val title = when (step) { UpdateStep.Offer -> "Versi baru sudah siap"; is UpdateStep.Downloading -> "Lagi download"; UpdateStep.Installing -> "Lagi install"; is UpdateStep.Failed -> "Belum berhasil" }
             Text(title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(current, fontSize = 15.sp, color = Color.White.copy(alpha = .75f))

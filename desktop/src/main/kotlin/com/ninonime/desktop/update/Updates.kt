@@ -75,7 +75,7 @@ object Updates {
         checking = true
         Boot.scope.launch {
             val ok = try { check() } finally { checking = false }
-            when { !ok -> Toasts.show("Pembaruan belum bisa diperiksa. Cek koneksi internetmu."); found != null -> offer(); else -> Toasts.show("Kamu sudah memakai versi terbaru.") }
+            when { !ok -> Toasts.show("Update belum bisa dicek. Cek koneksi internetmu."); found != null -> offer(); else -> Toasts.show("Kamu sudah pakai versi paling baru.") }
         }
     }
 
@@ -96,8 +96,8 @@ object Updates {
                 if (!runInterruptible { p.waitFor(1_500, TimeUnit.MILLISECONDS) }) { quit(); runInterruptible { p.waitFor() } }
                 UpdateStep.Failed("Pemasangnya berhenti sebelum selesai. Coba sekali lagi.")
             } catch (e: CancellationException) { throw e
-            } catch (e: Updater.Mismatch) { UpdateStep.Failed("Berkas unduhannya tidak utuh, jadi tidak dipasang. Coba lagi sebentar lagi.")
-            } catch (e: Exception) { UpdateStep.Failed("Unduhannya terputus. Periksa koneksi internetmu, lalu coba lagi.") }
+            } catch (e: Updater.Mismatch) { UpdateStep.Failed("File download-nya tidak utuh, jadi tidak di-install. Coba lagi sebentar lagi.")
+            } catch (e: Exception) { UpdateStep.Failed("Download-nya terputus. Periksa koneksi internetmu, lalu coba lagi.") }
             if (isActive) step = end          // dibatalkan pengguna: bukan kegagalan
         }
     }
@@ -115,6 +115,6 @@ object Updates {
         val file = File(Dirs.data, "versi.txt")
         val old = file.takeIf { it.isFile }?.readText()?.trim()
         if (old != BuildConfig.VERSION_NAME) file.writeText(BuildConfig.VERSION_NAME)
-        if (old != null && newer(BuildConfig.VERSION_NAME, old)) Boot.scope.launch { delay(1_500); Toasts.show("NinoNime sudah diperbarui ke versi ${BuildConfig.VERSION_NAME}") }
+        if (old != null && newer(BuildConfig.VERSION_NAME, old)) Boot.scope.launch { delay(1_500); Toasts.show("NinoNime sudah di-update ke versi ${BuildConfig.VERSION_NAME}") }
     }
 }
