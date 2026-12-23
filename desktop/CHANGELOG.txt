@@ -1,4 +1,4 @@
-Baru: Pembaruan otomatis, versi baru muncul sendiri dan terpasang sekali klik tanpa browser
-Baru: Halaman "Lihat semua" untuk tiap jenis tontonan, dan beranda khusus Drama & Film
-Baru: Halaman Jadwal dan Favorit, isinya sama dengan di HP
-Baru: Banner dan baris sampul bisa digenggam lalu digeser
+Baru: Menonton langsung di PC, lengkap dengan pilihan episode, server, resolusi, dan subtitle
+Baru: Tontonan tersambung dengan HP, jadi bisa dilanjutkan dari menit terakhir
+Baru: Tombol lewati intro, lanjut otomatis, layar penuh, dan selalu di atas
+Baru: Ikon baru di menu dan judul seksi

@@ -1,7 +1,6 @@
 package com.ninonime.desktop.ui.common
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +42,7 @@ fun SectionTitle(title: String, icon: String, accent: Color, onAll: (() -> Unit)
     val src = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).heightIn(min = 44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.size((m.h2 * 1.55f).dp).background(accent.copy(alpha = .16f), RoundedCornerShape((m.h2 * .5f).dp)), Alignment.Center) { Ic(icon, size = (m.h2 * .85f).dp, tint = accent) }
+            Glyph(icon, accent, (m.h2 * 1.3f).dp)
             Text(title, fontSize = m.h2.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onAll != null) {

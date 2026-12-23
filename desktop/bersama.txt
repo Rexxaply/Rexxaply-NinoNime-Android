@@ -1,6 +1,7 @@
 # Berkas aplikasi HP yang dipakai langsung oleh aplikasi PC (relatif terhadap app/src/main/java/com/ninonime/app).
 # Menambah baris = berkas itu ikut dikompilasi di PC; kelas Android yang disebutnya harus punya pengganti di src/android-pc.
 data/Account.kt
+data/AniSkipClient.kt
 data/Anime.kt
 data/AnimeExtras.kt
 data/AnimeExtrasLogic.kt
@@ -22,6 +23,7 @@ data/RealName.kt
 data/Schedule.kt
 data/SeasonLogic.kt
 data/ShelfSnapshot.kt
+data/SkipTimes.kt
 data/Social.kt
 data/Style.kt
 data/Supa.kt
@@ -80,5 +82,6 @@ data/source/samehadaku/SameTv.kt
 data/source/samehadaku/SamehadakuSource.kt
 data/source/samehadaku/SearchLogic.kt
 ui/player/ServerNames.kt
+ui/player/SubtitleTracks.kt
 ui/quotes/AnimeQuotes.kt
 ui/theme/NnIcons.kt

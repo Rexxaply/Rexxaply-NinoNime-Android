@@ -8,6 +8,7 @@ import com.ninonime.app.data.Supa
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.platform.Browser
 import com.ninonime.desktop.platform.Dirs
+import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.ui.common.Toasts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ object Updates {
             updater.clean()
             while (true) {
                 val ok = check()
-                found?.let { if (!shown && due(it.version, later, laterAt, System.currentTimeMillis())) offer() }
+                found?.let { if (!shown && !Player.open && due(it.version, later, laterAt, System.currentTimeMillis())) offer() }
                 delay(if (ok) EVERY else RETRY)
             }
         }

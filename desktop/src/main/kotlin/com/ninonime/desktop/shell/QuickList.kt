@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -33,7 +32,7 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.theme.Look
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -50,7 +49,7 @@ fun QuickList(open: () -> Float) {
             val look = Look.of(kind)
             QuickItem(look.title, look.icon, look.accent, (nav.current as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
         }
-        QuickItem("Tombol pintasan", "key", Nn.Mu, false, open) { nav.help = true }
+        QuickItem("Tombol pintasan", "keyboard", Nn.Gold, false, open) { nav.help = true }
     }
 }
 
@@ -59,11 +58,12 @@ private fun QuickItem(label: String, icon: String, accent: Color, on: Boolean, o
     val src = remember { MutableInteractionSource() }
     val hot = src.hovered() || on
     val bg by animateColorAsState(if (on) accent.copy(alpha = .16f) else if (hot) Color.White.copy(alpha = .06f) else Color.Transparent)
-    val tile by animateColorAsState(accent.copy(alpha = if (hot) .30f else .14f))
-    val pop by animateFloatAsState(if (hot) 1.1f else 1f, spring(dampingRatio = .4f, stiffness = 380f))
+    val main by animateColorAsState(if (hot) Color.White else Color(0xFFC3CAD8))
+    val pop by animateFloatAsState(if (hot) 1.12f else 1f, spring(dampingRatio = .4f, stiffness = 380f))
+    val lean by animateFloatAsState(if (hot && !on) -7f else 0f, spring(dampingRatio = .4f, stiffness = 300f))
     Row(Modifier.fillMaxWidth().height(42.dp).semantics { contentDescription = label }.press(src, RoundedCornerShape(14.dp), onClick = onClick).background(bg), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(48.dp), Alignment.Center) {
-            Box(Modifier.size(30.dp).graphicsLayer { scaleX = pop; scaleY = pop }.background(tile, RoundedCornerShape(10.dp)), Alignment.Center) { Ic(icon, size = 16.dp, tint = accent) }
+            Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop; rotationZ = lean }) { Glyph(icon, accent, 23.dp, main) }
         }
         NavLabel(label, if (hot) Nn.Tx else Nn.Soft, open)
     }

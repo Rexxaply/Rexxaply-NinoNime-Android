@@ -12,7 +12,7 @@ import com.ninonime.desktop.ui.home.PosterRow
 @Composable
 fun SimilarRow(items: List<Anime>, onOpen: (Anime) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Mungkin kamu suka", "heart", Nn.RedT)
+        SectionTitle("Mungkin kamu suka", "favorite", Nn.RedT)
         PosterRow("Mungkin kamu suka", items.distinctBy { it.id }, onOpen)
     }
 }

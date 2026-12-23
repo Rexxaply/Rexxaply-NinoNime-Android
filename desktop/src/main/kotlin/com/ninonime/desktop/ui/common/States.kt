@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.layout.Fit
 import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.theme.Glyphs
 import com.ninonime.desktop.theme.Nn
 
 /** Kosong atau gagal: apa yang terjadi dan apa yang bisa dilakukan. */
@@ -36,7 +37,7 @@ import com.ninonime.desktop.theme.Nn
 fun Notice(title: String, text: String, modifier: Modifier = Modifier, icon: String = "info", action: String? = null, onAction: () -> Unit = {}) = Column(
     modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Ic(icon, size = 34.dp, tint = Nn.Mu)
+    if (Glyphs.has(icon)) Glyph(icon, Nn.RedT, 44.dp, Nn.Mu) else Ic(icon, size = 34.dp, tint = Nn.Mu)
     Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     Text(text, Modifier.widthIn(max = 460.dp), fontSize = 14.sp, lineHeight = 21.sp, color = Nn.Mu, textAlign = TextAlign.Center)
     if (action != null) GhostButton(action, Modifier.padding(top = 8.dp), onClick = onAction)

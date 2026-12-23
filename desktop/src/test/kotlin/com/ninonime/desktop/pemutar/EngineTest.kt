@@ -1,0 +1,60 @@
+package com.ninonime.desktop.pemutar
+
+import com.ninonime.desktop.player.mpv.Media
+import com.ninonime.desktop.player.mpv.MediaHeaders
+import com.ninonime.desktop.player.mpv.MediaSub
+import com.ninonime.desktop.player.mpv.MpvEngine
+import com.ninonime.desktop.player.mpv.MpvEvent
+import com.ninonime.desktop.player.mpv.subFormat
+import com.ninonime.desktop.player.mpv.webUrl
+import com.ninonime.desktop.player.net.DnsProxy
+import org.junit.Assume.assumeTrue
+import java.io.File
+import java.net.InetAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class EngineTest {
+    @Test fun `mpv sungguhan memutar, meneruskan header, dan melaporkan kegagalan`() {
+        val bin = System.getenv("NINO_MPV").orEmpty(); assumeTrue("butuh NINO_MPV", File(bin).isFile)
+        val events = LinkedBlockingQueue<MpvEvent>()
+        fun next() = events.poll(30, TimeUnit.SECONDS)
+        VideoServer().use { s -> DnsProxy(allowLocal = true) { InetAddress.getAllByName("127.0.0.1").toList() }.use { proxy ->
+            val host = s.base.replace("127.0.0.1", "video.uji")      // hanya dikenal oleh proxy
+            MpvEngine(File(bin), 0, Files.createTempDirectory("nn").toFile(), proxy.address, 80, listOf("--vo=null", "--ao=null")) { if (it !is MpvEvent.Prop) events += it }.use { e ->
+                e.load(Media("$host/contoh.mp4", mapOf("User-Agent" to "UA Uji", "Referer" to "https://situs/", "X-Uji" to "ya", "Host" to "salah"), "Judul · Episode 1", subs = listOf(MediaSub("$host/sub.srt", "Indonesia", "id", true)), startMs = 120_000), 1.25f, false)
+                assertEquals(MpvEvent.Opened, next()); assertEquals(MpvEvent.Picture, next())
+                val h = s.seen.first { it.first == "/contoh.mp4" }.second
+                assertEquals(listOf("UA Uji", "https://situs/", "ya"), listOf(h["user-agent"], h["referer"], h["x-uji"])); assertTrue(h["host"]!!.startsWith("video.uji"))
+                assertTrue(e.run("get_property", "time-pos").toString().toDouble() in 119.0..125.0); assertEquals("1.250000", e.run("get_property", "speed").toString()); assertEquals("1", e.run("get_property", "sid").toString())
+                e.run("keypress", "s"); assertEquals(MpvEvent.Message(listOf("ninonime-app", "lewati")), next())
+                e.run("keypress", "ESC"); assertEquals(MpvEvent.Message(listOf("ninonime-app", "keluar")), next())
+                e.set("user-data/ninonime/episode", mapOf("now" to 1, "items" to listOf(mapOf("code" to 1, "label" to "1"), mapOf("code" to 2, "label" to "2"))))
+                Thread.sleep(300); e.run("keypress", "n"); assertEquals(MpvEvent.Message(listOf("ninonime-episode", "2")), next())
+                e.load(Media("$host/tolak.mp4", emptyMap(), "Ditolak"), 1f, false); assertEquals(MpvEvent.Failed(403), next())
+                e.load(Media("$host/contoh.mp4", emptyMap(), "Akhir", startMs = 398_500), 1f, true); assertEquals(listOf(MpvEvent.Opened, MpvEvent.Picture, MpvEvent.Ended), List(3) { next() })
+                assertEquals(null, s.seen.last().second["x-uji"], "header judul lama terbawa")
+            }
+        } }
+    }
+
+    @Test fun `header dipilah dan cookie terikat host`() {
+        val h = MediaHeaders("https://cdn.contoh:8443/a.m3u8?t=1", mapOf("user-agent" to "A", "Cookie" to "a=1; rusak; b=2", "Range" to "bytes=0-", "Origin" to "https://o\r\nX: y", "Nama salah" to "z"))
+        assertEquals("A", h.agent); assertEquals(listOf("Origin: https://oX: y"), h.fields)
+        assertEquals(listOf("a=1; path=/; domain=cdn.contoh", "a=1; path=/; domain=cdn.contoh:8443", "b=2; path=/; domain=cdn.contoh", "b=2; path=/; domain=cdn.contoh:8443"), h.cookies.trim().lines())
+        assertTrue(webUrl("https://a.b/c d".replace(" ", "%20"))); for (u in listOf("file:///c:/x", "edl://x", "https://a.b/c d", "http:", "")) assertFalse(webUrl(u), u)
+        assertEquals(listOf("srt", "ass", "webvtt"), listOf("https://a/x.SRT?t=1", "https://a/x.ssa", "https://a/x").map(::subFormat))
+    }
+
+    @Test fun `proxy menolak jaringan rumah`() {
+        for (ip in listOf("127.0.0.1", "192.168.1.1", "10.0.0.5", "169.254.1.1", "::1", "fd00::1")) DnsProxy { listOf(InetAddress.getByName(ip)) }.use { p ->
+            Socket("127.0.0.1", p.address.substringAfter(':').toInt()).use { c -> c.getOutputStream().write("CONNECT x.uji:443 HTTP/1.1\r\n\r\n".toByteArray()); assertTrue(c.getInputStream().bufferedReader().readLine().contains("502"), ip) }
+        }
+    }
+}

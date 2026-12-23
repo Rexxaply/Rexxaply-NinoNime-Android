@@ -95,12 +95,17 @@ end;
 procedure StopApp;
 var R, I: Integer;
 begin
+  try
   // minta tutup baik-baik dulu supaya ukuran jendela dan riwayatnya sempat tersimpan
   for I := 1 to 10 do begin
     if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/im NinoNime.exe', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then Exit;
     Sleep(500);
   end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNime.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  finally
+    // pemutar videonya biasanya sudah ditutup aplikasinya; kalau tertinggal, berkasnya terkunci dan tidak bisa diganti
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im NinoNimeVideo.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  end;
 end;
 
 function MsiEnumRelatedProducts(Upgrade: String; Reserved, Index: LongWord; Product: String): Integer; external 'MsiEnumRelatedProductsW@msi.dll stdcall delayload';

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,7 @@ import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -54,7 +55,7 @@ private fun RowScope.Item(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val color by animateColorAsState(if (selected) Color.White else if (src.hovered()) Nn.Tx else Nn.Mu)
     val pop by animateFloatAsState(if (selected) 1.12f else 1f, spring(dampingRatio = .38f, stiffness = 380f))
-    Box(Modifier.weight(1f).fillMaxHeight().semantics { this.selected = selected }.press(src, RoundedCornerShape(16.dp), role = Role.Tab, onClick = onClick), Alignment.Center) {
-        Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { Ic(tab.icon, tab.label, 22.dp, color) }
+    Box(Modifier.weight(1f).fillMaxHeight().semantics { this.selected = selected; contentDescription = tab.label }.press(src, RoundedCornerShape(16.dp), role = Role.Tab, onClick = onClick), Alignment.Center) {
+        Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { Glyph(tab.icon, if (selected) Nn.Gold else color.copy(alpha = .55f), 23.dp, color) }
     }
 }

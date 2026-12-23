@@ -16,6 +16,6 @@ import com.ninonime.desktop.ui.common.SectionTitle
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GenreCloud(genres: List<String>, accent: Color, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    SectionTitle("Genre", "grid", accent)
+    SectionTitle("Genre", "genre", accent)
     FlowRow(Modifier.padding(horizontal = LocalMetrics.current.pad.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { genres.forEach { g -> Pill(g, false, accent) { onPick(g) } } }
 }

@@ -44,7 +44,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
     if (d.empty) {
         Column(Modifier.fillMaxSize()) {
             BrowseHeader(look, emptyList())
-            Notice("Drama & Film belum bisa dimuat", "Sumbernya tidak menjawab dari jaringan ini. Coba lagi, atau buka lewat aplikasi HP.", icon = "film", action = "Coba lagi", onAction = onRetry)
+            Notice("Drama & Film belum bisa dimuat", "Sumbernya tidak menjawab dari jaringan ini. Coba lagi, atau buka lewat aplikasi HP.", icon = "drama", action = "Coba lagi", onAction = onRetry)
         }
         return
     }
@@ -59,7 +59,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
                 if (items == null) item(s.key) { RowSkeleton(s.title, m.posters, 2f / 3f) }
                 else if (items.isNotEmpty()) item(s.key) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(s.title, if (s.moviesOnly) "film" else if (s == DramaShelf.LATEST_SERIES) "tv" else "star", look.accent) { onBrowse(s.kind, "") }
+                        SectionTitle(s.title, Look.of(s.kind).icon, look.accent) { onBrowse(s.kind, "") }
                         when (s) {
                             DramaShelf.TOP_JAPAN, DramaShelf.TOP_KOREA -> RankRow(s.title, items.take(10), onOpen)
                             DramaShelf.BOX_MOVIES -> CinemaRow(s.title, items, look.accent, onOpen)

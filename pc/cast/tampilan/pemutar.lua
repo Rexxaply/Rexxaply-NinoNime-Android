@@ -6,6 +6,10 @@
 
 -- Sematan: jendela selalu di atas aplikasi lain, juga saat terkunci; di layar penuh tidak berpengaruh. Bertahan saat ganti episode.
 
+-- Tertanam (--script-opts=ninonime-tanam=ya): skrip yang sama dipakai di dalam jendela aplikasi NinoNime PC. Layar penuh, sematan, panel,
+-- dan tombol kembali milik jendela aplikasinya, jadi di sini hanya diminta lewat pesan "ninonime-app"; keadaannya dibaca dari user-data/ninonime/*.
+
+local HOST = mp.get_opt("ninonime-tanam") == "ya"
 local HIDE = 2.5      -- detik diam sebelum kontrol hilang
 local MOVE = 3        -- geseran lebih kecil diabaikan: kursor memang digeser satu titik saat Cast mulai (quietCursor)
 local STEP = 5        -- detik mundur/maju, sama dengan di HP
@@ -122,7 +126,10 @@ local function seekable() return V["seekable"] ~= false and has() end
 local wake -- maju: meminta gambar ulang
 local function say(s, ic, bar) toast = { s = s, icon = ic, bar = bar, till = mp.get_time() + 1.4 }; wake() end
 
+local function host(...) mp.commandv("script-message", "ninonime-app", ...) end
+
 local function fullscreen(on)
+    if HOST then host("penuh"); return end
     if locked and on then return end
     mp.set_property_bool("fullscreen", on)
 end
@@ -137,7 +144,9 @@ local function following()
     for i, e in ipairs(items) do if e.code == now then return items[i + 1] end end
 end
 local function ask(e) if e and has() then mp.commandv("script-message", "ninonime-episode", string.format("%d", e.code)) end end
-for i, key in ipairs({ "N", ">", "NEXT" }) do mp.add_key_binding(key, "lanjut" .. i, function() ask(following()) end) end
+-- input-default-bindings=no (tertanam) ikut mematikan tombol skrip yang tidak dipaksa
+local bind = HOST and mp.add_forced_key_binding or mp.add_key_binding
+for i, key in ipairs({ "N", ">", "NEXT", HOST and "n" or nil }) do bind(key, "lanjut" .. i, function() ask(following()) end) end
 
 local function choose(kind)
     if menu and menu.kind == kind then menu = nil; return end
@@ -170,9 +179,9 @@ local function choose(kind)
         local any = false
         for i, t in ipairs(tracks("sub")) do
             any = any or t.selected and seen
-            item(name(t, i, "Subtitle"), t.selected and seen, function() mp.set_property_number("sid", t.id); mp.set_property_bool("sub-visibility", true) end)
+            item(name(t, i, "Subtitle"), t.selected and seen, function() if HOST then host("subtitle", "hidup") end; mp.set_property_number("sid", t.id); mp.set_property_bool("sub-visibility", true) end)
         end
-        table.insert(l.items, 1, { label = "Mati", on = not any, fn = function() mp.set_property("sid", "no") end })
+        table.insert(l.items, 1, { label = "Mati", on = not any, fn = function() if HOST then host("subtitle", "mati") end; mp.set_property("sid", "no") end })
     elseif kind == "audio" then
         l.title = "Audio"
         for i, t in ipairs(tracks("audio")) do item(name(t, i, "Audio"), t.selected, function() mp.set_property_number("aid", t.id) end) end
@@ -216,18 +225,22 @@ end
 local function corner(o)
     local size, cx, cy = 44, W - 40, 38
     if V["fullscreen"] then
+        if HOST then return end
         button("tutup", "x", cx, cy, size, o, function() mp.command("quit") end)
         return
     end
     local tip
     local function tile(id, ic, on, label)
-        local hot = zone(id, cx - size / 2, cy - size / 2, size, size, function() mp.commandv("script-message-to", mp.get_script_name(), id) end)
+        local hot = zone(id, cx - size / 2, cy - size / 2, size, size, function() if HOST then host(id) else mp.commandv("script-message-to", mp.get_script_name(), id) end end)
         rect(cx - size / 2, cy - size / 2, size, size, hot and LINE or BG, (hot and .92 or .62) * o, 13)
         icon(ic, cx, cy, 23, on and GOLD or WHITE, o)
         if hot then tip = label end
         cx = cx - size - 8
     end
-    tile("kunci", locked and "lock" or "unlock", locked, locked and "Buka kunci" or "Kunci jendela")
+    if HOST then
+        local wide = V["user-data/ninonime/panel"]
+        tile("panel", "list", wide, wide and "Sembunyikan daftar" or "Tampilkan daftar")
+    else tile("kunci", locked and "lock" or "unlock", locked, locked and "Buka kunci" or "Kunci jendela") end
     if not locked then tile("semat", "pin", pinned, pinned and "Lepas sematan" or "Selalu di atas") end
     if tip and W > 420 then text(tip, cx + size / 2 - 4, cy, 15, WHITE, o, 6, true, "\\bord" .. string.format("%.1f", 1.4 * u) .. "\\3c&H" .. bgr(BG) .. "&\\3a&H" .. alpha(.8 * o) .. "&") end
 end
@@ -235,7 +248,10 @@ end
 local function header(o)
     if not has() then return end      -- layar tunggu sudah menulis judulnya di tengah
     local x, room = 28, W - 28 - (V["fullscreen"] and 90 or 142)
-    if W > 560 then
+    if HOST then
+        button("kembali", "back", x + 14, 38, 44, o, function() host("kembali") end)
+        x, room = x + 48, room - 48
+    elseif W > 560 then
         for _, p in ipairs(A.logo) do shape(p[2], p[1], o, x, 21, .4) end
         x, room = x + 54, room - 54
     end
@@ -265,6 +281,35 @@ local function centre(o)
     local hot = zone("putar", cx - r, cy - r, 2 * r, 2 * r, function() mp.command("cycle pause") end)
     circle(cx, cy, r, hot and RED or WHITE, (hot and .95 or .2) * o)
     icon(V["pause"] and "play" or "pause", cx, cy, r * .9, WHITE, o)
+end
+
+-- busur berputar saat videonya tersendat; di Cast digambar oleh aplikasinya (muat.go)
+local slow
+local function spinner(now)
+    if not HOST then return end
+    if not (has() and (V["paused-for-cache"] or V["seeking"]) and not V["pause"]) then slow = nil; return end
+    slow = slow or now
+    if now - slow < .5 then return end
+    local r, cx, cy = H < 330 and 22 or 32, W / 2, H / 2
+    local from, part = now * .9 % 1, .24 + .14 * math.sin(now * 2.6)
+    local pts, n = {}, 40
+    for i = 0, n do local t = 2 * math.pi * (from + part * i / n); pts[#pts + 1] = string.format("%.2f %.2f", cx + r * math.sin(t), cy - r * math.cos(t)) end
+    for i = n, 0, -1 do local t = 2 * math.pi * (from + part * i / n); pts[#pts + 1] = string.format("%.2f %.2f", cx + (r - 6) * math.sin(t), cy - (r - 6) * math.cos(t)) end
+    circle(cx, cy, r + 14, BG, .55)
+    shape("m " .. pts[1] .. " l " .. table.concat(pts, " ", 2), RED, 1)
+end
+
+-- "Lewati Intro" / "Lewati Ending": tulisannya dari aplikasi, tampil juga saat kontrolnya hilang
+local function skip(o)
+    local label = V["user-data/ninonime/lewati"]
+    if not HOST or not label or label == "" or not has() or menu then return end
+    local w = width(label, 15) + 66
+    local x, y = W - 28 - w, H - 74 - 62 * o
+    local hot = zone("lewati", x, y, w, 42, function() host("lewati") end)
+    rect(x - 1, y - 1, w + 2, 44, WHITE, .16, 22)
+    rect(x, y, w, 42, hot and RED or S1, hot and 1 or .92, 21)
+    text(clean(label), x + 20, y + 21, 15, WHITE, 1, 4, true)
+    icon("next", x + w - 27, y + 21, 19, WHITE, 1)
 end
 
 -- bilah waktu; full = dengan pegangan dan bisa digeser
@@ -349,7 +394,8 @@ local function footer(o)
             icon("next", x + 22, y, 18, WHITE, o)
             if label then text(clean(label), x + 37, y, 14, WHITE, o, 4, true) end
         end
-        if #episodes() > 1 then x = x + 17; pick("episode", "list", menu and menu.kind == "episode") end
+        -- tertanam: daftarnya sudah terlihat di panel samping
+        if #episodes() > 1 and not (HOST and V["user-data/ninonime/panel"] and not V["fullscreen"]) then x = x + 17; pick("episode", "list", menu and menu.kind == "episode") end
     end
 end
 
@@ -471,7 +517,7 @@ local function render()
             icon(pulse.icon, W / 2, H / 2, 34 + 14 * t, WHITE, p)
         else pulse = nil end
     end
-    if not locked then bubble(now) end
+    if not locked then spinner(now); skip(o); bubble(now) end
     if #out == 0 then layer:remove() else
         layer.res_x, layer.res_y, layer.data = bw, bh, table.concat(out, "\n")
         layer:update()
@@ -498,7 +544,7 @@ ticker = mp.add_periodic_timer(1 / 60, function()
     local want = show and 1 or 0
     if fade ~= want then fade = want > fade and min(1, fade + step) or max(0, fade - step) end
     render()
-    if fade == want and not toast and not pulse and now >= peek then ticker:kill() end
+    if fade == want and not toast and not pulse and not slow and now >= peek then ticker:kill() end
 end)
 ticker:kill()
 wake = function()
@@ -603,8 +649,10 @@ local function watch(prop, kind, fn)
         if fade > 0 or toast then wake() end
     end)
 end
+if HOST then for _, key in ipairs({ "panel", "lewati" }) do mp.observe_property("user-data/ninonime/" .. key, "native", function(prop, v) V[prop] = v; wake() end) end end
 for prop, kind in pairs({ ["duration"] = "number", ["demuxer-cache-time"] = "number", ["seekable"] = "bool", ["seeking"] = "bool", ["paused-for-cache"] = "bool",
     ["media-title"] = "string", ["user-data/ninonime/episode"] = "native", ["track-list"] = "native", ["sub-visibility"] = "bool", ["display-hidpi-scale"] = "number", ["osd-dimensions"] = "native" }) do watch(prop, kind) end
+if HOST then for _, prop in ipairs({ "seeking", "paused-for-cache" }) do mp.observe_property(prop, "bool", function() wake() end) end end
 watch("time-pos", "number")
 watch("volume", "number", function(v) if not (press and press.id == "volume") then say(floor(v + .5) .. "%", v <= 0 and "mute" or "vol", clamp(v / 100, 0, 1)) end end)
 watch("mute", "bool", function(v) say(v and "Suara mati" or "Suara menyala", v and "mute" or "vol") end)
@@ -617,13 +665,32 @@ mp.observe_property("sid", "native", function(_, id)
     for i, t in ipairs(tracks("sub")) do if t.id == id then say("Subtitle: " .. name(t, i, "Subtitle"), "cc"); return end end
     if id == false then say("Subtitle mati", "cc") end
 end)
-mp.observe_property("fullscreen", "bool", function(_, on)
+if HOST then
+    mp.observe_property("user-data/ninonime/penuh", "native", function(_, on) V["fullscreen"], menu = on == true, nil; wake() end)
+    mp.observe_property("user-data/ninonime/disematkan", "native", function(_, on) pinned = on == true; wake() end)
+    -- tombol papan ketik; bawaan mpv dimatikan karena banyak yang mengubah gambar atau menyimpan berkas
+    local function exact(d) return function() if seekable() then mp.commandv("seek", d, "relative+exact"); peek = mp.get_time() + 1.5; wake() end end end
+    local keys = {
+        SPACE = "cycle pause", k = "cycle pause", p = "cycle pause", PLAYPAUSE = "cycle pause", PLAY = "set pause no", PAUSE = "set pause yes",
+        LEFT = exact(-STEP), RIGHT = exact(STEP), j = exact(-10), l = exact(10), UP = "add volume 5", DOWN = "add volume -5", WHEEL_UP = "add volume 2", WHEEL_DOWN = "add volume -2", m = "cycle mute",
+        f = function() host("penuh") end, F11 = function() host("penuh") end, ESC = function() if menu then menu = nil; wake() else host("keluar") end end, MBTN_BACK = function() host("kembali") end,
+        c = function() mp.command("cycle sub-visibility"); say(mp.get_property_bool("sub-visibility") and "Subtitle menyala" or "Subtitle mati", "cc") end,
+        s = function() host("lewati") end, CLOSE_WIN = function() host("kembali") end,
+    }
+    for key, what in pairs(keys) do bind(key, "tombol-" .. key, type(what) == "string" and function() mp.command(what) end or what, { repeatable = true }) end
+    -- satu klik di video = putar/jeda, dua klik = layar penuh; yang pertama ditahan sebentar supaya klik ganda tidak ikut menjeda
+    local tap
+    bind("MBTN_LEFT", "ketuk", function()
+        if tap then tap:kill(); tap = nil; host("penuh"); return end
+        tap = mp.add_timeout(.26, function() tap = nil; if has() then mp.command("cycle pause") end end)
+    end)
+else mp.observe_property("fullscreen", "bool", function(_, on)
     V["fullscreen"] = on
     if on and locked then mp.set_property_bool("fullscreen", false); poke() end
     if pinned then mp.set_property_bool("ontop", not on) end
     menu = nil
     wake()
-end)
+end) end
 mp.observe_property("window-maximized", "bool", function(_, on)
     if on and locked then mp.set_property_bool("window-maximized", false); poke() end   -- pintasan Windows, ditarik ke tepi layar
 end)

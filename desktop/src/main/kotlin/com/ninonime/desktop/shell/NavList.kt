@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -74,7 +74,7 @@ private fun NavItem(tab: Tab, selected: Boolean, open: () -> Float, onClick: () 
             .press(src, RoundedCornerShape(16.dp), role = Role.Tab, onClick = onClick).background(bg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(ITEM.dp).height(ITEM.dp), Alignment.Center) { Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop; rotationZ = lean }) { Ic(tab.icon, size = 22.dp, tint = color) } }
+        Box(Modifier.width(ITEM.dp).height(ITEM.dp), Alignment.Center) { Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop; rotationZ = lean }) { Glyph(tab.icon, if (selected || over) Nn.Gold else color.copy(alpha = .55f), 23.dp, color) } }
         NavLabel(tab.label, color, open)
     }
 }

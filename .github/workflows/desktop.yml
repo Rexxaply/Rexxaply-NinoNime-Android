@@ -29,9 +29,10 @@ jobs:
       - name: Uji fungsi server
         run: node --experimental-strip-types supabase/functions/pc-login/test.mjs
       - name: Pustaka gambar untuk merender layar
-        run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1
+        run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1 mpv
       - name: Uji dan gambar tiap layar
         timeout-minutes: 12
+        env: { NINO_MPV: /usr/bin/mpv }
         run: ./gradlew :desktop:test --no-daemon
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -52,6 +53,31 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      # berkas dan sidik jarinya sama dengan yang dipakai penerima Cast (pc.yml)
+      - name: Ambil mpv
+        shell: pwsh
+        env:
+          MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z
+          MPV_SHA256: f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest $env:MPV_URL -OutFile "$env:RUNNER_TEMP\mpv.7z"
+          $h = (Get-FileHash "$env:RUNNER_TEMP\mpv.7z" -Algorithm SHA256).Hash
+          if ($h -ne $env:MPV_SHA256) { throw "SHA-256 mpv tidak cocok: $h" }
+          7z x "$env:RUNNER_TEMP\mpv.7z" "-o$env:RUNNER_TEMP\mpv" -y | Out-Null
+          $to = "desktop\bawaan\windows-x64\mpv"
+          New-Item -ItemType Directory -Force $to | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\mpv\mpv.exe" "$to\NinoNimeVideo.exe"
+          Get-ChildItem "$env:RUNNER_TEMP\mpv" -Filter "*.dll" | Copy-Item -Destination $to
+          Copy-Item pc\LISENSI-MPV.txt $to
+          "NINO_MPV=$((Resolve-Path "$to\NinoNimeVideo.exe").Path)" >> $env:GITHUB_ENV
+
+      - name: Uji pemutar di jendela sungguhan
+        shell: bash
+        timeout-minutes: 15
+        env: { NINO_LAYAR: "1" }
+        run: ./gradlew :desktop:test --tests '*pemutar*' "-Playar" --no-daemon
 
       - name: Bangun aplikasi
         shell: bash

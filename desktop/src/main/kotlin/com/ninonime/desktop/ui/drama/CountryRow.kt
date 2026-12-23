@@ -41,7 +41,7 @@ private val paints = listOf(
 fun CountryRow(onPick: (String) -> Unit) {
     val fit = LocalMetrics.current.ranks
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Dari negara mana?", "tag", Look.of("drama").accent)
+        SectionTitle("Dari negara mana?", "country", Look.of("drama").accent)
         DragRow("Negara", DramaCountries.ALL, fit, { it.code }) { c, i -> CountryCard(c, paints[i % paints.size]) { onPick(c.code) } }
     }
 }

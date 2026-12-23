@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.desktop.nav.LocalNavigator
-import com.ninonime.desktop.ui.common.PlayPending
+import com.ninonime.desktop.player.Player
 
 @Composable
 fun DetailScreen(start: Anime) {
@@ -15,6 +15,6 @@ fun DetailScreen(start: Anime) {
     LaunchedEffect(model) { model.load() }
     DetailContent(
         DetailData(model.anime, model.episodes, model.thumbs, model.related, model.error, WatchHistory.entries.firstOrNull { it.animeId == start.id }),
-        onPlay = { PlayPending.tell() }, onOpen = nav::open, onRetry = model::load, save = { SaveButton(model.anime) },
+        onPlay = { n -> Player.watch(model.anime, n) }, onOpen = nav::open, onRetry = model::load, save = { SaveButton(model.anime) },
     )
 }

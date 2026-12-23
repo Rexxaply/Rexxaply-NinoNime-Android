@@ -40,7 +40,7 @@ fun FavoritesContent(items: List<SavedItem>?, failed: Boolean, filter: String, o
     val state = rememberLazyListState()
     val shown = items.orEmpty().filter { it.category != ContentCategory.MATURE && (filter.isEmpty() || it.category.name == filter) }
     val rows = shown.map { it.anime }.distinctBy { it.id }.chunked(m.posters.count)
-    val look = Look("Favorit", if (items.isNullOrEmpty()) "Judul yang kamu simpan muncul di HP dan PC." else "${items.size} judul tersimpan, sama dengan di HP.", "heart", Nn.RedT)
+    val look = Look("Favorit", if (items.isNullOrEmpty()) "Judul yang kamu simpan muncul di HP dan PC." else "${items.size} judul tersimpan, sama dengan di HP.", "favorite", Nn.RedT)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
             item("kepala") { BrowseHeader(look, shown.take(5).map { it.anime }) }
@@ -50,8 +50,8 @@ fun FavoritesContent(items: List<SavedItem>?, failed: Boolean, filter: String, o
             when {
                 items == null && failed -> item("galat") { Notice("Favorit belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
                 items == null -> item("tunggu") { Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) } }
-                items.isEmpty() -> item("kosong") { Notice("Belum ada favorit", "Tekan Simpan di halaman Info, dan judulnya langsung ada di sini.", icon = "heart", action = "Cari tontonan", onAction = onExplore) }
-                rows.isEmpty() -> item("saringan") { Notice("Tidak ada di jenis ini", "Pilih Semua untuk melihat favoritmu yang lain.", icon = "heart") }
+                items.isEmpty() -> item("kosong") { Notice("Belum ada favorit", "Tekan Simpan di halaman Info, dan judulnya langsung ada di sini.", icon = "favorite", action = "Cari tontonan", onAction = onExplore) }
+                rows.isEmpty() -> item("saringan") { Notice("Tidak ada di jenis ini", "Pilih Semua untuk melihat favoritmu yang lain.", icon = "favorite") }
                 else -> items(rows.size, { "baris-$it" }) { CardGrid.POSTER.Row(rows[it], m.posters, look.accent, onOpen) }
             }
         }

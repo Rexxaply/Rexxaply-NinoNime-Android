@@ -43,7 +43,7 @@ import com.ninonime.desktop.ui.common.tilt
 fun ContinueRow(items: List<WatchEntry>, onPlay: (Anime) -> Unit) {
     val m = LocalMetrics.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Terakhir Ditonton", "clock", Nn.RedT)
+        SectionTitle("Terakhir Ditonton", "history", Nn.RedT)
         DragRow("Terakhir Ditonton", items.take(24), m.wides, { it.animeId }) { e, _ -> ContinueCard(e, m.wides.width) { onPlay(e.anime) } }
     }
 }

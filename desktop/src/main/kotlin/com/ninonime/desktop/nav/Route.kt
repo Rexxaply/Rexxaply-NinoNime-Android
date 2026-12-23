@@ -16,8 +16,8 @@ sealed interface Route {
 /** Menu utama; urutan dan namanya sama dengan aplikasi HP. */
 enum class Tab(val route: Route, val icon: String, val label: String) {
     HOME(Route.Home, "home", "Beranda"),
-    SCHEDULE(Route.Schedule, "cal", "Jadwal"),
+    SCHEDULE(Route.Schedule, "schedule", "Jadwal"),
     SEARCH(Route.Search, "search", "Cari"),
-    FAVORITES(Route.Favorites, "heart", "Favorit"),
-    ACCOUNT(Route.Account, "user", "Akun"),
+    FAVORITES(Route.Favorites, "favorite", "Favorit"),
+    ACCOUNT(Route.Account, "account", "Akun"),
 }

@@ -1,0 +1,95 @@
+package com.ninonime.desktop.pemutar
+
+import android.content.Context
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.Supa
+import com.ninonime.app.data.source.VideoStream
+import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.layar.Sample
+import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.layout.Metrics
+import com.ninonime.desktop.nav.Navigator
+import com.ninonime.desktop.nav.handleKey
+import com.ninonime.desktop.platform.WindowControl
+import com.ninonime.desktop.player.Phase
+import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.player.StreamSource
+import com.ninonime.desktop.theme.NinoTheme
+import com.ninonime.desktop.ui.player.PlayerScreen
+import org.junit.Assume.assumeTrue
+import java.awt.Rectangle
+import java.awt.Robot
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.util.Base64
+import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** mpv di dalam jendela aplikasi sungguhan, digerakkan dengan tetikus dan papan ketik sungguhan. Hanya di Windows (CI menjalankannya terpisah). */
+class WindowTest {
+    private val robot by lazy { Robot() }
+    private fun ui(block: () -> Unit) = SwingUtilities.invokeAndWait(block)
+
+    @Test fun `video tampil dan bisa dikendalikan`() {
+        assumeTrue("hanya di Windows dengan layar", System.getenv("NINO_LAYAR") == "1")
+        val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d)); ImageStore.fetch = Sample.images
+        VideoServer().use { s ->
+            Player.extraArgs = listOf("--ao=null", "--http-proxy=")
+            Player.source = object : StreamSource {
+                override suspend fun streams(a: Anime, n: Int, info: EpInfo?) = listOf(VideoStream("PixelDrain", "720p", "${s.base}/contoh.mp4", subtitles = listOf(com.ninonime.app.data.source.VideoSubtitle("Indonesia", "${s.base}/sub.srt", "id"))), VideoStream("Kedua", "480p", "${s.base}/contoh.mp4"))
+            }
+            lateinit var w: ComposeWindow
+            val nav = Navigator()
+            ui {
+                w = ComposeWindow().apply {
+                    setBounds(20, 10, 980, 640); title = "Uji pemutar"
+                    setContent(onPreviewKeyEvent = nav::handleKey) { NinoTheme { BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalMetrics provides Metrics.of(maxWidth.value, maxHeight.value)) { PlayerScreen() } } } }
+                    isVisible = true; toFront()
+                }
+                Player.watch(Sample.anime(0, 900_000).copy(type = "TV", eps = 12), 3)
+            }
+            try {
+                waitFor("gambar pertama", 60) { Player.phase is Phase.Playing && Player.posMs > 800 }
+                val at = w.contentPane.locationOnScreen; val k = w.graphicsConfiguration.defaultTransform.scaleX
+                println("jendela di $at skala $k, panel ${Player.panel}")
+                robot.mouseMove(at.x + 300, at.y + 200); Thread.sleep(200); robot.mouseMove(at.x + 320, at.y + 260); Thread.sleep(900); shoot("putar-1", w)
+                assertTrue(moving(at.x + 60, at.y + 90), "gambarnya tidak bergerak atau tidak terlihat")
+                val videoW = (w.contentPane.width - (w.contentPane.width * .25f).coerceIn(300f, 460f)).toInt()
+                val before = Player.panel
+                // tombol panel di pojok kanan atas video (lihat corner() di pemutar.lua: 40,38 satuan desain, skala minimal .72)
+                click(at.x + videoW - 29, at.y + 27); waitFor("panel ditutup lewat tombol di video", 5) { Player.panel != before }
+                Thread.sleep(900); shoot("putar-2", w)
+                robot.mouseMove(at.x + 300, at.y + 300); press(KeyEvent.VK_F); waitFor("tombol F sesudah mengeklik video", 5) { WindowControl.full }
+                press(KeyEvent.VK_F); waitFor("F lagi", 5) { !WindowControl.full }
+                val pos = Player.posMs; press(KeyEvent.VK_L); waitFor("maju lewat papan ketik", 5) { Player.posMs > pos + 8_000 }
+                press(KeyEvent.VK_ESCAPE); waitFor("Esc menutup pemutar", 5) { !Player.open }
+                Thread.sleep(1_500); press(KeyEvent.VK_F1); waitFor("papan ketik kembali ke aplikasi", 5) { nav.help }
+                waitFor("mpv tertutup", 10) { ProcessHandle.allProcesses().noneMatch { p -> p.info().command().orElse("").let { it == System.getenv("NINO_MPV") } } }
+            } catch (e: Throwable) { shoot("putar-gagal", w); throw e } finally { ui { Player.close(); w.dispose() }; Player.extraArgs = emptyList() }
+        }
+    }
+
+    private fun click(x: Int, y: Int) { robot.mouseMove(x - 40, y + 60); Thread.sleep(250); robot.mouseMove(x, y); Thread.sleep(350); robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(70); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(400) }
+    private fun press(code: Int) { robot.keyPress(code); Thread.sleep(50); robot.keyRelease(code); Thread.sleep(200) }
+
+    /** Gradasi di video uji berputar pelan: titik yang sama harus berubah warna, dan tidak hitam. */
+    private fun moving(x: Int, y: Int): Boolean { val a = robot.getPixelColor(x, y); for (i in 1..40) { Thread.sleep(500); val b = robot.getPixelColor(x, y); if (b.red + b.green + b.blue > 60 && a != b) return true }; return false }
+
+    private fun shoot(name: String, w: ComposeWindow) {
+        val img = robot.createScreenCapture(Rectangle(w.locationOnScreen, w.size))
+        val rgb = BufferedImage(img.width, img.height, BufferedImage.TYPE_INT_RGB).apply { graphics.drawImage(img, 0, 0, null) }
+        val out = ByteArrayOutputStream(); ImageIO.write(rgb, "jpg", out)
+        Base64.getEncoder().encodeToString(out.toByteArray()).chunked(4000).forEach { println("LAYAR|$name|$it") }
+    }
+}

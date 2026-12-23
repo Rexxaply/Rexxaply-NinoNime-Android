@@ -48,7 +48,7 @@ const val HOT_TITLE = "10 Hot Anime"
 /** Peringkat 10 besar: angka raksasa di belakang sampul; tiga teratas berwarna emas, perak, dan perunggu. */
 @Composable
 fun HotRow(items: List<Anime>, onOpen: (Anime) -> Unit, onAll: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    SectionTitle(HOT_TITLE, "star", Look.of("hot").accent, onAll)
+    SectionTitle(HOT_TITLE, "hot", Look.of("hot").accent, onAll)
     RankRow(HOT_TITLE, items, onOpen)
 }
 

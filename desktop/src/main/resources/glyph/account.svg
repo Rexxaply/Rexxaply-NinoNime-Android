@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path class="accent" fill="#F2B33D" fill-rule="evenodd" d="M7.1 7a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0-9.8 0z"/>
+  <path class="main" fill="#F2F4F8" fill-rule="evenodd" d="M12 13.700c5 0 8.600 2.400 9.500 5.700.4 1.400-.7 2.600-2.100 2.600H4.600c-1.400 0-2.500-1.200-2.100-2.600.9-3.300 4.500-5.700 9.500-5.700z"/>
+</svg>

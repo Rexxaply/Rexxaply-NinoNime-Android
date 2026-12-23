@@ -50,6 +50,8 @@ tasks.processResources {
     from(rootProject.file("pc/cast/tampilan/huruf")) { into("font") }
     from(rootProject.file("app/src/main/res/drawable/logo.png"))
     from(rootProject.file("pc/ikon.ico"))
+    // tampilan pemutar, sama dengan penerima Cast
+    from(rootProject.file("pc/cast/tampilan")) { include("*.lua"); into("mpv") }
 }
 
 dependencies {
@@ -73,7 +75,7 @@ tasks.test {
     timeout = Duration.ofMinutes(6)
     useJUnit()
     testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
-    systemProperty("java.awt.headless", "true")
+    systemProperty("java.awt.headless", if (project.hasProperty("layar")) "false" else "true")      // -Playar: jendela sungguhan (WindowTest)
     systemProperty("ninonime.layar", layout.buildDirectory.dir("layar").get().asFile.path)
 }
 
@@ -87,6 +89,8 @@ compose.desktop {
             packageName = "NinoNime"
             packageVersion = pcVersion
             description = "NinoNime untuk Windows"
+            // mpv ikut dipasang: bawaan/windows-x64/mpv/NinoNimeVideo.exe, diisi oleh .github/workflows/desktop.yml
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("bawaan"))
             vendor = "NinoNime"
             windows {
                 shortcut = true
