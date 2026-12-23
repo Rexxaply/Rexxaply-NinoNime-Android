@@ -37,6 +37,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /** mpv di dalam jendela aplikasi sungguhan, digerakkan dengan tetikus dan papan ketik sungguhan. Hanya di Windows (CI menjalankannya terpisah). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 class WindowTest {
     private val robot by lazy { Robot() }
     private fun ui(block: () -> Unit) = SwingUtilities.invokeAndWait(block)
