@@ -19,7 +19,12 @@ data class UpdateInfo(
     val url: String,
     /** Berkas APK untuk dipasang langsung dari aplikasi ([AppUpdate]); [sha256] kosong = rilis lama, hanya bisa lewat [url]. */
     val apk: String = "", val sha256: String = "", val size: Long = 0,
+    /** Tambalan dari versi-versi sebelumnya; kuncinya SHA-256 APK yang sedang terpasang. */
+    val patches: Map<String, UpdatePatch> = emptyMap(),
 )
+
+/** Tambalan kecil (lihat [BinaryPatch]) di rilis yang sama dengan APK-nya. */
+data class UpdatePatch(val url: String, val sha256: String, val size: Long)
 
 object Updater {
     private const val REPO = "Rexxaply/Rexxaply-NinoNime-Android"
@@ -81,6 +86,12 @@ object Updater {
     private fun get(url: String): String? = Supa.http.newCall(Request.Builder().url(url).header("Accept", "application/vnd.github+json").build())
         .execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
 
+    private fun patchesOf(o: JSONObject?, base: String): Map<String, UpdatePatch> = if (o == null) emptyMap() else o.keys().asSequence().mapNotNull { key ->
+        val p = o.optJSONObject(key) ?: return@mapNotNull null
+        val name = p.optString("file"); val sha = UpdateFile.validSha(p.optString("sha256")); val size = p.optLong("size")
+        if (UpdateFile.validSha(key).isEmpty() || !Regex("tambalan-\\d+\\.bin").matches(name) || sha.isEmpty() || size <= 0) null else key to UpdatePatch("$base/$name", sha, size)
+    }.toMap()
+
     /** Info rilis terbaru. Utama: update.json di rilis (tautan unduhan, tanpa batas API); cadangan: API GitHub. */
     private fun fetch(): UpdateInfo? {
         // "Perbarui" memasang langsung dari aplikasi (AppUpdate). Cadangannya lewat browser: versi utama membuka halaman rapi
@@ -92,7 +103,7 @@ object Updater {
             val ver = o.optString("version").takeIf { it.isNotEmpty() } ?: return@runCatching
             val arr = o.optJSONArray("notes")
             val notes = (0 until (arr?.length() ?: 0)).map { arr!!.getString(it).trim() }.filter { it.isNotEmpty() }.take(10)
-            return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, page, apk, UpdateFile.validSha(o.optString("sha256")), o.optLong("size"))
+            return UpdateInfo(ver, kindOf(BuildConfig.VERSION_NAME, ver), notes, page, apk, UpdateFile.validSha(o.optString("sha256")), o.optLong("size"), patchesOf(o.optJSONObject("patches"), apk.substringBeforeLast('/')))
         }
         val o = JSONObject(get("https://api.github.com/repos/$REPO/releases/tags/$tag") ?: return null)
         val ver = Regex("""v(\d+(?:\.\d+)+(?:-[A-Za-z]+)?)""").find(o.optString("name"))?.groupValues?.get(1) ?: return null

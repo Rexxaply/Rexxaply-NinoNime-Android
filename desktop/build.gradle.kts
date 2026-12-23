@@ -63,7 +63,11 @@ sourceSets.main {
     }
 }
 
-tasks.processResources {
+// Kode aplikasi dan aset besarnya dipisah jadi dua .jar. Berkas aset yang isinya sama harus sama persis di setiap build, karena pembaruan kecil
+// hanya membawa .jar kodenya (lihat dasar.ps1). Tanpa kompresi supaya pemasangnya bisa memampatkannya lebih baik.
+tasks.jar { archiveBaseName = "ninonime-pc"; entryCompression = ZipEntryCompression.STORED }
+val assets by tasks.registering(Jar::class) {
+    archiveBaseName = "aset"; isPreserveFileTimestamps = false; isReproducibleFileOrder = true
     from(rootProject.file("pc/cast/tampilan/huruf")) { into("font") }
     from(rootProject.file("app/src/main/res/drawable/logo.png"))
     from(rootProject.file("app/src/main/res/drawable-nodpi")) { include("nk_logo.png", "nk_wordmark.png") }
@@ -76,6 +80,7 @@ tasks.processResources {
 }
 
 dependencies {
+    runtimeOnly(files(assets))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.okhttp)

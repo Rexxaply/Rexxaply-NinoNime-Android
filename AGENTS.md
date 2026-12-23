@@ -98,6 +98,9 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
    Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (pakai source_id + source_key dari nn_bot_ep_state,
    seperti komiku()/shinigami() di pengecek chapter Ninokuu) supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
 7. Peringatan pembaruan APK ✅ (`data/Updater.kt` + `update.json` di rilis, popup `ui/common/UpdateDialog.kt`, catatan versi `ui/common/WhatsNew.kt`)
+   - Yang diunduh hanya tambalan (±2–4 MB): `apk.yml` membuat `tambalan-<versionCode>.bin` dari 6 APK terakhir di pra-rilis `arsip-dev`/`arsip-main` (`tools/tambalan/buat.py`, dicoba dulu oleh `BinaryPatchTest`), dan HP menyusun APK barunya dari APK yang terpasang (`data/BinaryPatch.kt`, `data/AppUpdate.kt`). Hasilnya harus cocok SHA-256; tidak cocok atau versinya terlalu lama = unduh penuh.
+   - Pra-rilis arsip jangan dihapus. `useLegacyPackaging = false` untuk dex jangan diubah: dex yang dikompresi membuat tambalannya 5x lebih besar.
+   - PC: `NinoNime-Update.exe` hanya berisi berkas yang berganti dan dipakai bila `app/dasar.txt` (sidik jari berkas lainnya, `desktop/dasar.ps1`) sama. Menambah pustaka, bingkai, bubble, atau huruf mengganti dasarnya, jadi update berikutnya sekali unduh penuh.
 ## Panel Admin (Kosmetik, Bundle, Promo) — folder `admin/`
 - Web ringan JS biasa (ES modules, TANPA build), dipublikasikan ke GitHub Pages oleh `.github/workflows/admin-pages.yml` (pengaktifan Pages: Settings → Pages → Source = GitHub Actions). `apk.yml` mengabaikan perubahan `admin/**`.
 - Login Supabase Auth lalu `nn_is_staff()` / `is_developer()`; tab Audit Log hanya developer. Hak sebenarnya dijaga RLS & RPC (skema: `supabase/nn-cosmetics-v2.sql`, pencarian user: `nn-cosmetics-v2-staff.sql`); menu panel hanya tampilan.

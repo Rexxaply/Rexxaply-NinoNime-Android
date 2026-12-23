@@ -1,5 +1,6 @@
 ; Pemasang aplikasi NinoNime PC penuh (Inno Setup), dengan tampilan yang sama seperti pemasang penerima Cast (pc/pemasang/tampilan.iss).
 ; Dibangun oleh .github/workflows/desktop.yml:
+;   iscc /DSmall /DBase=<sidik jari> … = NinoNime-Update.exe, pemasang kecil untuk pembaruan dari dalam aplikasi (berkasnya dipilih desktop/dasar.ps1)
 ;   iscc /DNinoVer=2.1.3 /DNeedMB=250 /DAppDir=<folder hasil createDistributable> /DOutDir=<folder tujuan> desktop\pemasang.iss
 #ifndef NinoVer
   #define NinoVer "0.0.0"
@@ -31,7 +32,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; gambar dan huruf tampilannya ada di pc/
 SourceDir=..\pc
 OutputDir={#OutDir}
+#ifdef Small
+OutputBaseFilename=NinoNime-Update
+; ukuran di daftar aplikasi Windows tetap ukuran seluruh aplikasinya
+UninstallDisplaySize={#emit Int(NeedMB) * 1048576}
+#else
 OutputBaseFilename=NinoNime-Setup
+#endif
 SetupIconFile=ikon.ico
 UninstallDisplayIcon={app}\NinoNime.exe
 WizardStyle=modern
@@ -45,8 +52,12 @@ Name: desktopicon; Description: "Buat pintasan di desktop"
 
 [InstallDelete]
 ; nama berkas .jar berubah tiap versi: yang lama dibuang supaya tidak menumpuk
+#ifdef Small
+Type: files; Name: "{app}\app\ninonime-pc*.jar"
+#else
 Type: filesandordirs; Name: "{app}\app"; Check: HasOld
 Type: filesandordirs; Name: "{app}\runtime"; Check: HasOld
+#endif
 
 [Files]
 Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -62,7 +73,9 @@ Name: "{autodesktop}\NinoNime"; Filename: "{app}\NinoNime.exe"; Check: WantIcon
 Filename: "{app}\NinoNime.exe"; Description: "Buka NinoNime"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\NinoNime.exe"; Flags: nowait; Check: IsUpdate
 
+#ifndef Small
 #include "..\pc\pemasang\tampilan.iss"
+#endif
 
 [Registry]
 ; dinyalakan dari dalam aplikasi (Hubungkan HP); di sini hanya dibersihkan saat dicopot
@@ -77,6 +90,13 @@ const UNINST = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
 
 var MovedFrom: String;
     Finished: Boolean;
+#ifdef Small
+    Gui, WantStart: Boolean;      // tanpa tampilan khusus: selalu berjalan senyap
+
+procedure StartUi; begin end;
+procedure StopUi; begin end;
+procedure UiPage(CurPageID: Integer); begin end;
+#endif
 
 function HasOld: Boolean;
 begin
@@ -99,6 +119,18 @@ function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
+
+#ifdef Small
+// Isinya tidak lengkap, jadi hanya boleh menimpa pemasangan yang berkas lainnya sudah sama.
+function InitializeSetup: Boolean;
+var Mine: AnsiString;
+begin
+  Result := (OldDir <> '') and LoadStringFromFile(AddBackslash(OldDir) + 'app\dasar.txt', Mine) and (Trim(String(Mine)) = '{#Base}');
+  if Result then Exit;
+  Log('Dasar berbeda: ' + String(Mine));
+  SuppressibleMsgBox('Berkas ini hanya untuk pembaruan dari dalam NinoNime. Untuk memasang, pakai NinoNime-Setup.exe.', mbInformation, MB_OK, IDOK);
+end;
+#endif
 
 // Program yang sedang berjalan tidak bisa dibuka untuk ditulis.
 function InUse(Path: String): Boolean;

@@ -45,7 +45,7 @@ fun UpdateHost() {
     AnimatedVisibility(Updates.shown && release != null, enter = fadeIn(), exit = fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .66f)).clickable(remember { MutableInteractionSource() }, null) {}.padding(20.dp), Alignment.Center) {
             Box(Modifier.animateEnterExit(scaleIn(spring(dampingRatio = .68f, stiffness = 340f), .86f), scaleOut(targetScale = .95f))) {
-                if (release != null) UpdateCard(release, BuildConfig.VERSION_NAME, Updates.step, Updates::install, Updates::postpone)
+                if (release != null) UpdateCard(release, BuildConfig.VERSION_NAME, Updates.step, Updates::install, Updates::postpone, Updates.size(release))
             }
         }
     }
@@ -53,7 +53,7 @@ fun UpdateHost() {
 
 /** Kepala bergambar, lalu isi yang berganti: penawaran, unduhan, pemasangan, atau galat. Catatan versi yang panjang digulir sendiri supaya tombolnya selalu kelihatan. */
 @Composable
-fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: () -> Unit, onLater: () -> Unit) = BoxWithConstraints(contentAlignment = Alignment.Center) {
+fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: () -> Unit, onLater: () -> Unit, size: Long = release.setup.size) = BoxWithConstraints(contentAlignment = Alignment.Center) {
     val shape = RoundedCornerShape(28.dp)
     val room = (maxHeight - AROUND_NOTES).coerceAtLeast(84.dp)
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).verticalScroll(rememberScrollState())) {
@@ -65,7 +65,7 @@ fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: (
             Column(Modifier.padding(horizontal = 28.dp).padding(top = 20.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 when (s) {
                     UpdateStep.Offer -> UpdateOffer(release.notes, room, onInstall, onLater)
-                    is UpdateStep.Downloading -> UpdateDownload(s.part, release.setup.size, onLater)
+                    is UpdateStep.Downloading -> UpdateDownload(s.part, size, onLater)
                     UpdateStep.Installing -> UpdateInstall()
                     is UpdateStep.Failed -> UpdateFailed(s.why, onInstall, onLater)
                 }

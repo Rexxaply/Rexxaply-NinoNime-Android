@@ -102,6 +102,23 @@ jobs:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
 
+      # tambalan dari enam APK terakhir, supaya pembaruan di HP cukup mengunduh yang berubah. Gagal = rilis tetap jalan, HP mengunduh penuh
+      - name: Tambalan dari versi sebelumnya
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p lama tambal
+          gh release download "arsip-$GITHUB_REF_NAME" -D lama -p '*.apk' 2>/dev/null || echo "belum ada arsip"
+          ls lama | sort -n | head -n -6 | while read -r f; do rm "lama/$f"; done
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install --require-hashes --only-binary :all: -r tools/tambalan/requirements.txt
+          "$RUNNER_TEMP/py/bin/python" tools/tambalan/buat.py "$OUT" lama tambal
+          # dicoba dengan kode yang sama seperti di HP sebelum diterbitkan
+          TAMBAL="$PWD/$OUT:$PWD/lama:$PWD/tambal" ./gradlew -p jvm-tests test --tests '*BinaryPatchTest*' --no-daemon
+          touch tambal/teruji
+
       - name: Rilis
         env:
           GH_TOKEN: ${{ github.token }}
@@ -119,8 +136,21 @@ jobs:
             jq -R -s --arg v "$VER" --arg s "$SHA" --argjson z "$SIZE" '{version:$v, notes:(split("\n") | map(gsub("\r";"") | select(length > 0))), sha256:$s, size:$z}' CHANGELOG.txt > update.json
             NOTE="$(printf 'v%s\n\n' "$VER"; sed 's/\r$//; /^[[:space:]]*$/d; s/^/- /' CHANGELOG.txt)"
           fi
+          [ -f tambal/teruji ] || { rm -rf tambal; mkdir -p tambal; echo '{}' > tambal/daftar.json; }
+          jq --slurpfile p tambal/daftar.json '. + {patches: $p[0]}' update.json > u.json && mv u.json update.json
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
-          gh release create "$TAG" "$OUT" update.json $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+          gh release create "$TAG" "$OUT" update.json $(ls tambal/*.bin 2>/dev/null) $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+
+      - name: Simpan ke arsip untuk tambalan berikutnya
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          A="arsip-$GITHUB_REF_NAME"; cp "$OUT" "$CODE.apk"
+          gh release view "$A" >/dev/null 2>&1 || gh release create "$A" --prerelease --target "$GITHUB_SHA" --title "Arsip APK ($GITHUB_REF_NAME)" --notes "APK lama untuk membuat tambalan pembaruan. Untuk memasang, pakai rilis $TAG."
+          gh release upload "$A" "$CODE.apk" --clobber
+          gh release view "$A" --json assets -q '.assets[].name' | grep -E '^[0-9]+\.apk$' | sort -n | head -n -6 | while read -r f; do gh release delete-asset "$A" "$f" --yes; done
 
       # Push pembaruan ke semua perangkat lewat FCM topic (hanya rilis main). Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
       - name: Push pembaruan (FCM)

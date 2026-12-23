@@ -9,16 +9,27 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-/** Mengecek dan mengunduh versi baru dari rilis GitHub. [base] = folder unduhan rilis, diakhiri "/". */
-class Updater(private val base: String, private val current: String, private val dir: File, client: OkHttpClient = OkHttpClient()) {
+/**
+ * Mengecek dan mengunduh versi baru dari rilis GitHub. [base] = folder unduhan rilis, diakhiri "/".
+ * [mine] = sidik jari dasar pemasangan ini untuk versi yang ditanyakan; "" = pakai pemasang penuh.
+ */
+class Updater(private val base: String, private val current: String, private val dir: File, client: OkHttpClient = OkHttpClient(), private val mine: (String) -> String = { "" }) {
     // 60 detik tanpa data = terputus, supaya unduhan tidak menggantung selamanya
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     @Volatile private var call: Call? = null
+    /** Versi yang pemasang kecilnya tidak bisa diunduh. */
+    @Volatile private var whole: String? = null
+
+    private fun small(r: Release) = if (r.version == whole) null else r.smallFor(mine(r.version))
+    /** Banyaknya yang harus diunduh untuk [r]. */
+    fun size(r: Release): Long = (small(r) ?: r.setup).size
+    /** Pemasang kecil [r] ternyata tidak bisa dipakai: berikutnya yang penuh. false = memang sudah yang penuh. */
+    internal fun giveUpSmall(r: Release): Boolean = (small(r) != null).also { if (it) whole = r.version }
 
     private fun get(name: String): Response {
         val c = http.newCall(Request.Builder().url(base + name).header("Cache-Control", "no-cache").build()).also { call = it }
         val r = c.execute()
-        if (r.code != 200) { r.close(); throw IOException("server update membalas ${r.code}") }
+        if (r.code != 200) { r.close(); throw Refused(r.code) }
         return r
     }
 
@@ -34,22 +45,23 @@ class Updater(private val base: String, private val current: String, private val
     /** Mengunduh pemasang; berkasnya hanya dikembalikan bila ukuran dan SHA-256-nya sama dengan update.json. */
     fun download(r: Release, progress: (Float) -> Unit): File {
         dir.mkdirs()
-        val file = File(dir, SETUP)
+        val little = small(r); val want = little ?: r.setup; val name = if (little != null) SMALL else SETUP
+        val file = File(dir, name)
         try {
             val hash = MessageDigest.getInstance("SHA-256")
             var done = 0L
-            get(SETUP).use { res ->
+            get(name).use { res ->
                 val from = res.body!!.byteStream(); val buf = ByteArray(128 * 1024)
                 file.outputStream().use { to ->
                     while (true) {
                         val n = from.read(buf); if (n < 0) break
-                        done += n; if (done > r.setup.size) break
-                        to.write(buf, 0, n); hash.update(buf, 0, n); progress(done.toFloat() / r.setup.size)
+                        done += n; if (done > want.size) break
+                        to.write(buf, 0, n); hash.update(buf, 0, n); progress(done.toFloat() / want.size)
                     }
                 }
             }
             val sum = hash.digest().joinToString("") { "%02x".format(it) }
-            if (done != r.setup.size || !sum.equals(r.setup.sha256, true)) throw Mismatch()
+            if (done != want.size || !sum.equals(want.sha256, true)) throw Mismatch()
             return file
         } catch (e: Exception) { file.delete(); throw e }
     }
@@ -57,12 +69,14 @@ class Updater(private val base: String, private val current: String, private val
     fun cancel() { call?.cancel() }
 
     /** Membuang sisa pembaruan sebelumnya. */
-    fun clean() { File(dir, SETUP).delete() }
+    fun clean() { File(dir, SETUP).delete(); File(dir, SMALL).delete() }
 
     class Mismatch : IOException("file download tidak cocok dengan rilisnya")
+    class Refused(code: Int) : IOException("server update membalas $code")
 
     companion object {
         const val SETUP = "NinoNime-Setup.exe"
+        const val SMALL = "NinoNime-Update.exe"
         private const val LIMIT = 256L shl 10
     }
 }

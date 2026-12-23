@@ -1,3 +1,4 @@
+Baru: Update dari dalam aplikasi sekarang cukup mengunduh bagian yang berubah. Berlaku mulai update sesudah versi ini
 Baru: Chat Publik di PC, sinkron dengan HP (tombol di atas atau Ctrl+J)
 Baru: Komentar di halaman Info dan di samping video, sinkron dengan HP
 Baru: Diskusi terbaru di Beranda dan lonceng notifikasi
@@ -5,4 +6,3 @@ Baru: Avatar GIF, banner GIF, dan banner video dari HP sekarang bergerak di PC
 Baru: Pasang avatar GIF, banner GIF, dan banner video langsung dari PC
 Baru: Profil dua panel, warnanya otomatis mengikuti banner kamu
 Baru: Pemilih warna profil, bisa ambil warna dari banner
-Perbaikan: Bingkai yang sama di banyak baris sekarang lebih ringan

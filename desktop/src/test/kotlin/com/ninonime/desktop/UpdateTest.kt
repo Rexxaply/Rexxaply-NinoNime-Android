@@ -81,6 +81,26 @@ class UpdateTest {
         assertFailsWith<Updater.Mismatch> { u.fetch(old, 1) {} }; assertEquals(0, dir.list()!!.size)
     }
 
+    /** Rilis dengan pemasang kecil [little] untuk dasar "abc"; [there] = berkasnya memang ada di server. */
+    private fun withSmall(mine: String, there: Boolean = true, little: ByteArray = Random(3).nextBytes(40_000), test: suspend (Updater, Release) -> Unit) {
+        val sum = MessageDigest.getInstance("SHA-256").digest(little).joinToString("") { "%02x".format(it) }
+        val json = info().dropLast(1) + ""","small":{"size":${little.size},"sha256":"$sum","base":"abc"}}"""
+        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        fun serve(path: String, body: ByteArray, code: Int = 200) = s.createContext(path) { x -> x.sendResponseHeaders(code, body.size.toLong()); x.responseBody.use { it.write(body) } }
+        serve("/r/update.json", json.toByteArray()); serve("/r/${Updater.SETUP}", setup); serve("/r/${Updater.SMALL}", little, if (there) 200 else 404)
+        s.start()
+        try { runBlocking { val u = Updater("http://127.0.0.1:${s.address.port}/r/", "2.1.19", dir) { v -> if (v == "2.1.20") mine else "" }; test(u, u.check()!!) } } finally { s.stop(0) }
+    }
+
+    @Test fun `dasar yang sama cukup mengunduh pemasang kecil`() {
+        withSmall("abc") { u, r -> assertEquals(40_000, u.size(r)); val f = u.fetch(r, 1) {}; assertEquals(Updater.SMALL, f.name); assertEquals(40_000, f.length()); u.clean(); assertEquals(0, dir.list()!!.size) }
+        for (other in listOf("", "abd")) withSmall(other) { u, r -> assertEquals(setup.size.toLong(), u.size(r)); assertEquals(Updater.SETUP, u.fetch(r, 1) {}.name) }
+    }
+
+    @Test fun `pemasang kecil yang tidak ada diganti yang penuh`() = withSmall("abc", there = false) { u, r ->
+        val f = u.fetch(r, 1) {}; assertEquals(Updater.SETUP, f.name); assertContentEquals(setup, f.readBytes()); assertEquals(setup.size.toLong(), u.size(r))
+    }
+
     @Test fun `info rusak atau server menolak dianggap gagal`() {
         served(info(sum = "abc")) { assertFailsWith<IOException> { it.check() } }; served(info(size = 0)) { assertFailsWith<IOException> { it.check() } }
         served(info(), code = 404) { assertFailsWith<IOException> { it.check() } }; served("bukan json") { assertFailsWith<Exception> { it.check() } }

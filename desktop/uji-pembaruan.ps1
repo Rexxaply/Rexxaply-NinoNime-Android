@@ -9,9 +9,10 @@ function Installed { [regex]::Match("$(Get-Content "$dir\app\NinoNime.cfg" -Raw 
 
 Start-Process dist\NinoNime-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=" -Wait
 if (Running) { throw "pemasangan senyap biasa tidak boleh membuka aplikasinya" }
+$null = ./desktop/dasar.ps1 -App $old
 robocopy "$old\app" "$dir\app" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ((Installed) -ne "2.1.1") { throw "versi lama tidak siap: $(Installed)" }
-$srv = Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "$PWD\dist" -PassThru -WindowStyle Hidden
+$srv = Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "$PWD\dist" -PassThru -WindowStyle Hidden -RedirectStandardError "$env:RUNNER_TEMP\server.log"
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace M -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
@@ -57,6 +58,14 @@ if (-not (Running)) { throw "aplikasi tertutup lagi setelah diperbarui" }
 $un = "HKCU:", "HKLM:" | ForEach-Object { "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" }
 $list = @(Get-ItemProperty $un -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "NinoNime*" })
 if ($list.Count -ne 1) { throw "NinoNime terpasang ganda" }
+# yang diunduh hanya pemasang kecil, dan hasilnya sama persis dengan memasang penuh
+$asked = @(Get-Content "$env:RUNNER_TEMP\server.log" | Select-String "GET /(\S+)" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
+if ($asked -notcontains "NinoNime-Update.exe" -or $asked -contains "NinoNime-Setup.exe") { throw "bukan pembaruan kecil: $asked" }
+foreach ($line in Get-Content dist\isi.txt) {
+  $f = Join-Path $dir $line.Substring(65)
+  if (-not (Test-Path -LiteralPath $f) -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $line.Substring(0, 64)) { throw "berkas tidak sama setelah pembaruan kecil: $f" }
+}
+if (@(Get-ChildItem "$dir\app\ninonime-pc*.jar").Count -ne 1) { throw "berkas kode versi lama tertinggal" }
 "diperbarui dari 2.1.1 ke $(Installed), terbuka lagi sendiri"
 Stop-Process $srv -Force
 exit 0      # robocopy memakai kode 1 untuk "ada berkas yang disalin"

@@ -75,7 +75,7 @@ fun UpdatePrompt() {
             Text(
                 "${u.kind} · kamu memakai ${BuildConfig.VERSION_NAME}. " + when {
                     AppUpdate.ready(u) -> "Sudah diunduh, tinggal sekali ketuk."
-                    u.size > 0 -> "Ukuran unduhan ${UpdateFile.sizeText(u.size)}."
+                    AppUpdate.load(u) > 0 -> "Ukuran unduhan ${UpdateFile.sizeText(AppUpdate.load(u))}."
                     else -> "Perbarui sekarang untuk fitur dan perbaikan terbaru."
                 },
             )
@@ -97,7 +97,7 @@ private fun UpdateScreen(u: UpdateInfo) {
         owner.lifecycle.addObserver(ob)
         onDispose { owner.lifecycle.removeObserver(ob) }
     }
-    val part = if (stage != Stage.DOWNLOAD && stage != Stage.ERROR) 1f else if (u.size > 0) (AppUpdate.bytes.toFloat() / u.size).coerceIn(0f, 1f) else 0f
+    val part = if (stage != Stage.DOWNLOAD && stage != Stage.ERROR) 1f else if (AppUpdate.load(u) > 0) (AppUpdate.bytes.toFloat() / AppUpdate.load(u)).coerceIn(0f, 1f) else 0f
     val fill by animateFloatAsState(part, tween(700), label = "isi")
     val loop = rememberInfiniteTransition(label = "gerak")
     val wave by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "ombak")
@@ -119,7 +119,7 @@ private fun UpdateScreen(u: UpdateInfo) {
                 Text("${BuildConfig.VERSION_NAME}  →  ${u.version}", color = Nn.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 Text(
                     when (stage) {
-                        Stage.DOWNLOAD -> "Mengunduh pembaruan" + if (u.size > 0) " · ${UpdateFile.sizeText(u.size)}" else ""
+                        Stage.DOWNLOAD -> "Mengunduh pembaruan" + if (AppUpdate.load(u) > 0) " · ${UpdateFile.sizeText(AppUpdate.load(u))}" else ""
                         Stage.INSTALL -> if (AppUpdate.willNotify()) "Aplikasi akan tertutup sendiri. Setelah selesai muncul pemberitahuan, ketuk untuk memuat ulang." else "Aplikasi akan tertutup sendiri. Tunggu sebentar, lalu buka lagi."
                         Stage.PERMISSION -> "Android perlu izinmu supaya NinoNime bisa memperbarui dirinya. Nyalakan izinnya, lalu kembali ke sini."
                         Stage.CONFIRM -> "Ketuk tombol perbarui atau pasang di layar Android."

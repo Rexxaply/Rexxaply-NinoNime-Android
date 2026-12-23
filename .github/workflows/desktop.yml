@@ -107,14 +107,24 @@ jobs:
           $mb = [math]::Ceiling((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB / 10 + 1) * 10
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
-          & $iscc /Qp "/DNinoVer=2.1.${{ github.run_number }}" "/DNeedMB=$mb" "/DAppDir=$app" "/DOutDir=$PWD\dist" desktop\pemasang.iss
+          # pemasang kecil: hanya berkas yang berganti. Daftar isinya dicetak supaya kelihatan apa yang berubah bila dasarnya berganti
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $base = ./desktop/dasar.ps1 -App $app -Small kecil -List dist\isi.txt
+          "dasar $base"; Get-Content dist\isi.txt | Where-Object { $_ -notmatch " runtime/" }
+          $opt = "/Qp", "/DNinoVer=2.1.${{ github.run_number }}", "/DNeedMB=$mb", "/DOutDir=$PWD\dist"
+          & $iscc @opt "/DAppDir=$app" desktop\pemasang.iss
           if ($LASTEXITCODE) { exit 1 }
+          & $iscc @opt "/DAppDir=$PWD\kecil" /DSmall "/DBase=$base" desktop\pemasang.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $s = Get-Item dist\NinoNime-Update.exe
+          "pembaruan kecil $([math]::Round($s.Length / 1MB, 1)) MB"
           "ukuran terpasang $mb MB, pemasang $([math]::Round((Get-Item dist\NinoNime-Setup.exe).Length / 1MB)) MB"
           $f = Get-Item dist\NinoNime-Setup.exe
           @{
             version = "2.1.${{ github.run_number }}"
             notes   = @(Get-Content desktop\CHANGELOG.txt -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 8)
             setup   = @{ size = $f.Length; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
+            small   = @{ size = $s.Length; sha256 = (Get-FileHash $s -Algorithm SHA256).Hash.ToLower(); base = $base }
           } | ConvertTo-Json -Depth 4 | Set-Content dist\update.json -Encoding utf8NoBOM
           Get-Content dist\update.json
 
@@ -179,6 +189,7 @@ jobs:
           name: rilis
           path: |
             dist/NinoNime-Setup.exe
+            dist/NinoNime-Update.exe
             dist/update.json
           if-no-files-found: error
 
@@ -205,6 +216,8 @@ jobs:
       - name: Terbitkan pra-rilis desktop-dev
         run: |
           gh run download "$GITHUB_RUN_ID" -n rilis -D dist
-          (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ])
+          (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ] && [ "$(jq -r .small.sha256 update.json)" = "$(sha256sum NinoNime-Update.exe | cut -d' ' -f1)" ])
+          # dasar yang sama dengan rilis sebelumnya = penggunanya cukup mengunduh pemasang kecil
+          echo "dasar sebelumnya: $(gh release download desktop-dev -p update.json -O - 2>/dev/null | jq -r '.small.base // "belum ada"' || true), sekarang: $(jq -r .small.base dist/update.json)"
           gh release delete desktop-dev --yes --cleanup-tag 2>/dev/null || true
-          gh release create desktop-dev dist/NinoNime-Setup.exe dist/update.json --prerelease --target "$GITHUB_SHA" --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit)."
+          gh release create desktop-dev dist/NinoNime-Setup.exe dist/NinoNime-Update.exe dist/update.json --prerelease --target "$GITHUB_SHA" --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit). Untuk memasang, unduh NinoNime-Setup.exe; NinoNime-Update.exe hanya dipakai pembaruan dari dalam aplikasi."

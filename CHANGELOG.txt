@@ -1,3 +1,4 @@
+Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
 Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
 Baru: Atur ukuran, warna, latar, dan posisi subtitle
 Baru: Mode hemat data saat memakai data seluler

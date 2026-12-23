@@ -53,6 +53,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // .dex disimpan tanpa kompresi: tambalan pembaruan (tools/tambalan) jadi sekitar 2 MB. APK utuhnya lebih besar, tetapi ruang di HP tidak bertambah
+    packaging { dex { useLegacyPackaging = false } }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures {
         compose = true

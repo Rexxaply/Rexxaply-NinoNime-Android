@@ -32,7 +32,11 @@ object Updates {
     private const val RETRY = 60_000L                  // internet belum tersambung
     internal const val REMIND = 4 * 3_600_000L         // setelah "Nanti"
 
-    private val updater by lazy { Updater(BuildConfig.UPDATE_BASE, BuildConfig.VERSION_NAME, File(Dirs.cache, "pembaruan"), Supa.http) }
+    private val updater by lazy { Updater(BuildConfig.UPDATE_BASE, BuildConfig.VERSION_NAME, File(Dirs.cache, "pembaruan"), Supa.http) { v -> if (tried() == v) "" else Installer.base } }
+    /** Versi yang terakhir dipasang lewat pemasang kecil. Masih ditawarkan lagi = pemasangannya gagal, jadi berikutnya pemasang penuh. */
+    private val trace get() = File(Dirs.data, "update-kecil.txt")
+    private fun tried() = runCatching { trace.readText().trim() }.getOrDefault("")
+    fun size(r: Release): Long = updater.size(r)
     /** Diisi Main: menutup aplikasi seperti menekan X. */
     var quit: () -> Unit = {}
     val available get() = BuildConfig.UPDATE_BASE.isNotEmpty()
@@ -91,6 +95,7 @@ object Updates {
                 val setup = updater.fetch(r, changed = { found = it }) { p -> if (step is UpdateStep.Downloading) step = UpdateStep.Downloading(p) }
                 step = UpdateStep.Installing
                 Boot.context.flush()
+                if (setup.name == Updater.SMALL) runCatching { trace.writeText(found?.version ?: r.version) }
                 val p = Installer.start(setup)
                 // pemasangnya sudah berjalan: aplikasi ini menutup diri sendiri dengan rapi, dan pemasangnya menunggu sampai benar-benar tertutup
                 if (!runInterruptible { p.waitFor(1_500, TimeUnit.MILLISECONDS) }) { quit(); runInterruptible { p.waitFor() } }
