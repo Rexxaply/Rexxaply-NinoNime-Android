@@ -1,8 +1,13 @@
 package com.ninonime.desktop.layar
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.ninonime.app.data.ColorPick
 import com.ninonime.app.data.CosmeticItem
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Equipped
@@ -23,7 +28,9 @@ import com.ninonime.desktop.nav.SettingPage
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.shell.PageRoom
 import com.ninonime.desktop.shell.ShellFrame
+import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.account.AccountContent
+import com.ninonime.desktop.ui.account.ColorPicker
 import com.ninonime.desktop.ui.account.DisplayPage
 import com.ninonime.desktop.ui.account.LevelContent
 import com.ninonime.desktop.ui.account.LooksContent
@@ -37,6 +44,7 @@ import com.ninonime.desktop.ui.link.PhoneView
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Before
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileFeed
@@ -77,7 +85,7 @@ class AccountTest {
         page("akun-profil", 1300, 900, Route.Settings(SettingPage.PROFILE)) { ProfilePage() }.use { it.shoot() }
         val info = ProfileInfo("Suka anime balap dan manhwa. Tidak menerima spoiler.", "https://contoh/5005.png", "#6366F1", "#F2B33D", true, true, "2025-08-17", 12, LastWatch("Penjaga Menara Senja", "https://contoh/3.png", 7))
         val saved = ProfileDraft("Rexxa", "rexxa", info.bio, info.primary, info.accent, true)
-        for (w in listOf(1300, 420)) page("profil-$w", w, 900, Route.Settings(SettingPage.PROFILE)) { ProfileContent(saved.copy(bio = saved.bio + " Halo!"), saved, info, false, {}, { _, _ -> }) {} }.use { it.shoot(); if (w == 420) it.scroll(9f).shoot("gulir") }
+        for (w in listOf(1300, 420)) page("profil-$w", w, 900, Route.Settings(SettingPage.PROFILE)) { ProfileContent(saved.copy(bio = saved.bio + " Halo!"), saved, info, false, {}, { _, _ -> }, {}) {} }.use { it.shoot(); if (w == 420) it.scroll(9f).shoot("gulir") }
         page("akun-tampilan", 1300, 900, Route.Settings(SettingPage.DISPLAY)) { DisplayPage() }.use { it.shoot() }
         page("akun-aman", 1300, 900, Route.Settings(SettingPage.SECURITY)) { SecurityPage() }.use { it.shoot() }
         page("akun-level", 1300, 900, Route.Settings(SettingPage.LEVEL)) { LevelContent {} }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
@@ -103,7 +111,27 @@ class AccountTest {
         val read = List(4) { KomikHistItem("komiku", "k$it", listOf("Pedang Tanpa Nama", "Kota Hujan", "Garis Finis", "Laut di Atas Awan")[it], "https://contoh/${it + 20}.png", "${it + 8}", 1, "") }
         for ((tag, w, p) in listOf(Triple("auto", 1300, base), Triple("terang", 1300, base.copy(banner = "https://contoh/5001.png", primary = "#FFD6E7", accent = "#A78BFA")), Triple("bawaan", 1000, base.copy(banner = "", bio = "")), Triple("sempit", 420, base)))
             Screen("jendela-profil-$tag", w, 900) { val nav = remember { Navigator() }; CompositionLocalProvider(LocalNavigator provides nav) { Box(Modifier.fillMaxSize().padding(if (w < 640) 10.dp else 28.dp), Alignment.Center) { ProfileView(if (tag == "terang") Sample.people[0] else Person.me(), p, remember { ProfileFeed() }, Sample.history, read, nav) } } }
-                .use { it.run(24).shoot(); if (tag == "auto") it.click(676f, 147f).run(20).shoot("bacaan") }
+                .use { it.run(24).shoot(); if (tag == "auto") it.click(676f, 147f).run(20).shoot("bacaan").click(497f, 119f).run(16).shoot("menu") }
+    }
+
+    @Test fun pemilihWarna() {
+        var rgb = 0xF56D0B
+        Screen("pemilih-warna", 560, 700) {
+            var c by remember { mutableStateOf(rgb) }
+            Box(Modifier.fillMaxSize().background(Nn.S1).padding(20.dp)) { ColorPicker(c, "https://contoh/5004.png") { c = it; rgb = it } }
+        }.use { s ->
+            s.shoot()
+            // bidang warna 520 x 190 mulai di (20, 20): separuh pekat, separuh terang, ronanya tetap
+            s.click(280f, 115f)
+            val a = ColorPick.hsv(rgb); assertEquals(.5f, a.s, .02f); assertEquals(.5f, a.v, .02f); assertEquals(25f, a.h, 2f)
+            // bilah rona tepat di bawahnya: sepertiga = hijau
+            s.click(20f + 520f / 3, 236f)
+            assertEquals(120f, ColorPick.hsv(rgb).h, 2f)
+            // alat ambil warna, lalu tengah gambarnya
+            val before = rgb
+            s.click(89f, 282f).run(20).shoot("gambar").click(280f, 400f)
+            assertTrue(rgb != before, "warna tidak terambil dari gambar")
+        }
     }
     @Test fun hubungkanHp() {
         val diam = object : PhoneEvents { override fun enable(on: Boolean) {}; override fun full(on: Boolean) {}; override fun quiet(on: Boolean) {}; override fun startup(on: Boolean) {}; override fun forget(p: LinkPhone) {} }

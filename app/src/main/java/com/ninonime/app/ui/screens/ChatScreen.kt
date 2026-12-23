@@ -1,6 +1,5 @@
 package com.ninonime.app.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,10 +74,15 @@ import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.BotTrigger
 import com.ninonime.app.data.Chat
+import com.ninonime.app.data.ChatFlow
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.ChatPresence
+import com.ninonime.app.data.ChatToken
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.DayItem
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.MsgItem
+import com.ninonime.app.data.NewItem
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Sticker
@@ -94,68 +97,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 
-private val WIB = TimeZone.getTimeZone("Asia/Jakarta")
-private fun fmt(p: String, ms: Long, loc: Locale = Locale.US) = SimpleDateFormat(p, loc).apply { timeZone = WIB }.format(ms)
-private fun dayKey(ms: Long?): String = if (ms == null) "" else fmt("yyyyMMdd", ms)
-private fun dayLabel(ms: Long): String {
-    val now = System.currentTimeMillis()
-    return when (dayKey(ms)) {
-        dayKey(now) -> "Hari ini"
-        dayKey(now - 86_400_000L) -> "Kemarin"
-        else -> fmt("EEEE, d MMMM yyyy", ms, Locale.forLanguageTag("id-ID"))
-    }
-}
-internal fun clock(ms: Long?): String = if (ms == null) "" else fmt("HH:mm", ms)
+internal fun clock(ms: Long?): String = ChatFlow.clock(ms)
 
-/** Baris daftar chat: pemisah hari, garis belum dibaca, atau pesan. */
-private sealed interface ChatItem { val key: Any }
-private class DayItem(val label: String, override val key: String) : ChatItem
-private object NewItem : ChatItem { override val key = "unread" }
-private class MsgItem(val m: ChatMsg, val head: Boolean) : ChatItem { override val key: Any = m.id }
-
-/** Urutan lama → baru; [newFrom] = pesan belum dibaca pertama (garis "N pesan belum dibaca" di atasnya). */
-private fun buildItems(msgs: List<ChatMsg>, newFrom: Long?): List<ChatItem> {
-    val out = ArrayList<ChatItem>(msgs.size + 8)
-    var prev: ChatMsg? = null
-    for (m in msgs) {
-        val newDay = prev == null || dayKey(prev.at) != dayKey(m.at)
-        if (newDay && m.at != null) out += DayItem(dayLabel(m.at), "d" + dayKey(m.at))
-        val isNew = m.id == newFrom
-        if (isNew) out += NewItem
-        val p = prev
-        val head = p == null || newDay || isNew || p.mine != m.mine || p.name != m.name || m.replyTo != null ||
-            (m.at != null && p.at != null && m.at - p.at > 10 * 60_000L)
-        out += MsgItem(m, head)
-        prev = m
-    }
-    return out
-}
-
-/** "@kata" atau "#kata" yang sedang diketik tepat sebelum kursor. [range] = dari tanda @/# sampai kursor. */
-private class Token(val kind: Char, val query: String, val range: IntRange)
-
-private val AT_RE = Regex("(?:^|[\\s(])@([A-Za-z0-9_.]{0,20})$")
-
-private fun tokenAt(v: TextFieldValue, tags: List<AnimeTag>): Token? {
-    if (!v.selection.collapsed) return null
-    val cur = v.selection.end
-    val before = v.text.substring(0, cur.coerceIn(0, v.text.length))
-    AT_RE.find(before)?.let { m ->
-        val g = m.groups[1] ?: return null
-        return Token('@', g.value, (g.range.first - 1) until cur)
-    }
-    BotTrigger.slashQuery(before)?.let { q -> return Token('/', q, (cur - q.length - 1) until cur) }     // perintah "/tanya", "/rek"
-    val h = before.lastIndexOf('#')
-    if (h < 0 || (h > 0 && !before[h - 1].isWhitespace())) return null
-    val q = before.substring(h + 1)
-    if (q.length !in 2..40 || q.first().isWhitespace() || '\n' in q || q.count { it == ' ' } > 5) return null
-    if (tags.any { before.substring(h).startsWith("#" + it.title) }) return null     // tag yang sudah dipilih
-    return Token('#', q.trim(), h until cur)
-}
+private fun tokenAt(v: TextFieldValue, tags: List<AnimeTag>): ChatToken? = if (v.selection.collapsed) ChatFlow.token(v.text, v.selection.end, tags) else null
 
 /**
  * Chat publik NinoNime v2 (seperti chat global Ninokuu): satu ruang untuk semua pengguna, pesan disimpan 30 hari.
@@ -200,7 +145,7 @@ fun ChatScreen(onBack: () -> Unit) {
     var stickerOpt by remember { mutableStateOf<String?>(null) }
     var userStickers by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    val items by remember { derivedStateOf { buildItems(msgs.toList(), newFrom).asReversed() } }   // terbalik: indeks 0 = paling bawah
+    val items by remember { derivedStateOf { ChatFlow.items(msgs.toList(), newFrom).asReversed() } }   // terbalik: indeks 0 = paling bawah
     fun indexOf(id: Long) = items.indexOfFirst { it is MsgItem && it.m.id == id }
     fun newIndex() = items.indexOfFirst { it is NewItem }
 

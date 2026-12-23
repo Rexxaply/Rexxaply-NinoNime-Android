@@ -28,8 +28,8 @@ class PickedAudio(val uri: Uri, val mime: String, val bytes: Long, val durationM
 
 /** Lagu profil: unggah ke R2 lewat Worker musik (supabase/nn-profile-music.sql + cloudflare/music-worker), pencarian iTunes, simpan lewat RPC. */
 object ProfileMusic {
-    const val API = "https://musik-api.ninokuu.site"
-    const val PUBLIC_BASE = "https://musik.ninokuu.site"
+    const val API = MusicConfig.API
+    const val PUBLIC_BASE = MusicConfig.PUBLIC_BASE
     const val MAX_BYTES = 8_000_000L
     const val CLIP_MS = 30_000
 
@@ -110,10 +110,10 @@ object ProfileMusic {
         }
     }
 
-    const val BANNER_MAX_BYTES = 15_000_000L
-    const val BANNER_MAX_MS = 8_000L
+    const val BANNER_MAX_BYTES = BannerRules.MAX_BYTES
+    const val BANNER_MAX_MS = BannerRules.MAX_MS
     /** Video sumber yang boleh dipilih untuk dipangkas (hasil akhir tetap ≤ [BANNER_MAX_BYTES]). */
-    const val BANNER_SOURCE_MAX = 30_000_000L
+    const val BANNER_SOURCE_MAX = BannerRules.SOURCE_MAX
 
     /** Cek video banner: MP4, ≤ 15 MB, ≤ 8 detik. Melempar [ApiError] berpesan bila tidak layak. */
     suspend fun checkBannerVideo(ctx: Context, uri: Uri): Long = withContext(Dispatchers.IO) {

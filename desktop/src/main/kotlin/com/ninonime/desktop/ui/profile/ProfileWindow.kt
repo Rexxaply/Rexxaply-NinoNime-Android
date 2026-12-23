@@ -46,11 +46,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.ShareLink
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.komik.KomikHistItem
@@ -60,15 +57,10 @@ import com.ninonime.desktop.account.ProfileFeed
 import com.ninonime.desktop.account.ProfileInfo
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileVisit
-import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
-import com.ninonime.desktop.nav.Route
-import com.ninonime.desktop.nav.SettingPage
-import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.common.rememberSoft
-import kotlinx.coroutines.launch
 
 private val Shape = RoundedCornerShape(26.dp)
 
@@ -98,7 +90,7 @@ fun ProfileWindow() {
 internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched: List<WatchEntry>?, read: List<KomikHistItem>?, nav: Navigator) {
     var tab by remember { mutableStateOf(FeedTab.WATCH) }
     LaunchedEffect(feed, tab) { feed.need(tab) }
-    val k = rememberSkin(p.primary, p.accent, p.banner, who.avatar)
+    val k = rememberSkin(p.primary, p.accent, p.art, who.avatar)
     val close = { nav.profile = null }
     CompositionLocalProvider(LocalSkin provides k) {
         val tabs = @Composable { SkinTabs(FeedTab.entries.map { it.label }, tab.ordinal) { tab = FeedTab.entries[it] } }
@@ -106,17 +98,16 @@ internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched
         if (LocalMetrics.current.width < 900) {
             Box(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    ProfileFront(who, p, last = false) { Actions(who, nav) }
+                    ProfileFront(who, p, last = false) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ProfileMenu(who, nav); BannerIcon("x", "Tutup", onClick = close) } }
                     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) { tabs(); rows() }
                 }
-                SkinIcon("x", "Tutup", Modifier.align(Alignment.TopEnd).padding(12.dp), close)
             }
         } else Box(Modifier.widthIn(max = 1080.dp).fillMaxWidth().heightIn(max = 780.dp).fillMaxHeight().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
-            Haze(p.banner.ifEmpty { who.avatar })
+            Haze(p.art.ifEmpty { who.avatar })
             Row(Modifier.fillMaxSize().padding(start = 28.dp, top = 28.dp, end = 28.dp), Arrangement.spacedBy(30.dp)) {
                 val card = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
                 Box(Modifier.width(390.dp).fillMaxHeight().shadow(22.dp, card).background(k.page, card).border(1.dp, k.line, card).clip(card)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ProfileFront(who, p, last = false) { Actions(who, nav) } }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ProfileFront(who, p, last = false) { ProfileMenu(who, nav) } }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(Modifier.fillMaxWidth(), Alignment.TopEnd) { SkinIcon("x", "Tutup", onClick = close) }
@@ -124,19 +115,6 @@ internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 26.dp)) { rows() }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Actions(who: Person, nav: Navigator) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-    val clip = LocalClipboardManager.current
-    if (who.mine) SkinButton("Edit Profile", "pen", Modifier.weight(1f), main = true) { nav.profile = null; nav.go(Route.Settings(SettingPage.PROFILE)) }
-    SkinButton("Copy Link", "copy", Modifier.weight(1f), main = !who.mine) {
-        Boot.scope.launch {
-            val code = who.uid.takeIf { it.isNotEmpty() }?.let { ShareLink.code(it) }
-            if (code != null) clip.setText(AnnotatedString(ShareLink.url(code)))
-            Toasts.show(if (code != null) "Link profil disalin." else "Link profil belum bisa dibuat. Coba lagi.")
         }
     }
 }

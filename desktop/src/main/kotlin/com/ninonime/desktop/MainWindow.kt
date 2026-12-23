@@ -68,8 +68,8 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
 @Composable
 internal fun SyncOnFocus(window: java.awt.Window) = DisposableEffect(window) {
     val focus = object : WindowAdapter() {
-        override fun windowGainedFocus(e: WindowEvent) = Fresh.pull()
-        override fun windowLostFocus(e: WindowEvent) = Fresh.push()
+        override fun windowGainedFocus(e: WindowEvent) { WindowControl.focused = true; Fresh.pull() }
+        override fun windowLostFocus(e: WindowEvent) { WindowControl.focused = false; Fresh.push() }
     }
     window.addWindowFocusListener(focus); onDispose { window.removeWindowFocusListener(focus) }
 }

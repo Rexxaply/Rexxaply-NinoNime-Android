@@ -22,6 +22,7 @@ import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.Dirs
 import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.social.Talk
 import com.ninonime.desktop.update.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,7 @@ object Boot {
 
     /** Dipanggil tiap sesi berganti: nilai tersimpan tampil dulu, lalu disegarkan dari server (sama dengan App() di HP). */
     suspend fun onSession() {
-        if (Supa.session == null) { Account.clear(); Leader.clear(); Looks.start(); return }
+        if (Supa.session == null) { Account.clear(); Leader.clear(); Talk.clear(); Looks.start(); return }
         Account.loadCached()
         WatchHistory.ensure()
         WatchSync.onForeground(force = true)

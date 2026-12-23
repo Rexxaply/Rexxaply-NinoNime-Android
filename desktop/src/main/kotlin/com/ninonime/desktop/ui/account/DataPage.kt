@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.AnimeApi
 import com.ninonime.desktop.account.Backup
 import com.ninonime.desktop.boot.Boot
+import com.ninonime.desktop.images.Clips
 import com.ninonime.desktop.images.ImageDisk
 import com.ninonime.desktop.platform.FilePick
 import com.ninonime.desktop.theme.Nn
@@ -33,7 +34,7 @@ internal fun DataPage() = SettingsPage("Data dan penyimpanan") {
     var busy by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     var size by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(busy) { size = withContext(Dispatchers.IO) { ImageDisk.size() } + AnimeApi.cacheSize() }
+    LaunchedEffect(busy) { size = withContext(Dispatchers.IO) { ImageDisk.size() + Clips.size() } + AnimeApi.cacheSize() }
     fun run(what: String, work: suspend () -> String) {
         if (busy != null) return
         busy = what; result = null
@@ -50,7 +51,7 @@ internal fun DataPage() = SettingsPage("Data dan penyimpanan") {
     result?.let { Text(it, Modifier.fillMaxWidth().background(Nn.S1, RoundedCornerShape(18.dp)).padding(18.dp), fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft) }
     SettingGroup("Penyimpanan") {
         SettingRow("trash", if (busy == "cache") "Menghapus…" else "Hapus cache", (if (size < 1024 * 1024) "Hampir kosong" else "${size / 1024 / 1024} MB gambar dan info anime") + ". Akun, favorit, dan riwayatmu tidak ikut terhapus.", onClick = {
-            run("cache") { withContext(Dispatchers.IO) { ImageDisk.clear() }; AnimeApi.clearCache(); "Cache sudah dihapus. Gambar di-download lagi saat dibuka." }
+            run("cache") { withContext(Dispatchers.IO) { ImageDisk.clear(); Clips.clear() }; AnimeApi.clearCache(); "Cache sudah dihapus. Gambar di-download lagi saat dibuka." }
         })
     }
 }

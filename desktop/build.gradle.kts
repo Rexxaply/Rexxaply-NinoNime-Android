@@ -71,6 +71,8 @@ tasks.processResources {
     from(rankArt) { into("rank"); include { isRankArt(it.name) } }
     // bingkai avatar klasik: WebP bergerak yang sama dengan di HP
     from(rootProject.file("app/src/main/res/raw")) { into("bingkai"); include("sov_av_*.webp") }
+    // bubble chat bertema rank: bingkai (cf), ornamen (co), dan partikel (cx)
+    from(rootProject.file("app/src/main/res/raw")) { into("bubble"); include("sov_cf_*.webp", "sov_co_*.webp", "sov_cx_*.webp") }
 }
 
 dependencies {

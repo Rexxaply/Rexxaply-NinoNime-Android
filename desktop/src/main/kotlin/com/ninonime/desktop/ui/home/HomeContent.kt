@@ -27,6 +27,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.shell.BarShade
+import com.ninonime.desktop.ui.comment.DiscussSection
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.rememberTint
@@ -34,7 +35,7 @@ import com.ninonime.desktop.ui.leader.LeaderSection
 
 /** Susunan Beranda; tiap seksi ada di berkasnya sendiri. */
 @Composable
-fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onAll: (String) -> Unit, onRetry: () -> Unit, leaders: @Composable () -> Unit = { LeaderSection() }) {
+fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onAll: (String) -> Unit, onRetry: () -> Unit, talks: @Composable () -> Unit = { DiscussSection() }, leaders: @Composable () -> Unit = { LeaderSection() }) {
     val m = LocalMetrics.current
     if (data.empty) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -67,6 +68,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
                     if (items == null) RowSkeleton(s.title, m.posters, 2f / 3f) else ShelfRow(s, items, onOpen) { onAll(s.kind) }
                 }
             }
+            item("diskusi") { talks() }
         }
         BarShade { (scrolled() - 60f) / 160f }
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))

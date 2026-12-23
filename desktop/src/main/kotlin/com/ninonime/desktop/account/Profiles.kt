@@ -3,13 +3,13 @@ package com.ninonime.desktop.account
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import com.ninonime.app.data.ApiError
-import com.ninonime.app.data.ProfileThemeMath
+import com.ninonime.app.data.BannerRules
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.bool
 import com.ninonime.app.data.obj
 import com.ninonime.app.data.str
+import com.ninonime.desktop.images.Clips
 import java.io.File
 import java.net.URLDecoder
 import kotlin.math.min
@@ -31,23 +31,20 @@ import org.jetbrains.skia.Surface
 /** Tontonan terakhir yang tampil di profil. */
 data class LastWatch(val title: String, val cover: String, val episode: Int)
 
-/** Bagian profil yang dilihat orang lain, di luar nama, foto, dan level. */
+/** Bagian profil yang dilihat orang lain, di luar nama, foto, dan level. [video] = banner video; bila ada, menggantikan [banner]. */
 data class ProfileInfo(
     val bio: String = "", val banner: String = "", val primary: String? = null, val accent: String? = null, val historyPublic: Boolean = true,
-    val verified: Boolean = false, val joined: String = "", val streak: Int? = null, val last: LastWatch? = null,
-)
-
-/** Pilihan warna siap pakai di Edit Profile; hitungan kartunya ada di ProfilePalette. */
-object ProfileColors {
-    val PRESETS = listOf("#E0242B", "#F2B33D", "#FF8A3D", "#34D399", "#06B6D4", "#38BDF8", "#6366F1", "#A78BFA", "#EC4899", "#94A3B8")
-    fun parse(hex: String): Color? = ProfileThemeMath.parse(hex)?.let { Color(0xFF000000.toInt() or it) }
+    val verified: Boolean = false, val joined: String = "", val streak: Int? = null, val last: LastWatch? = null, val video: String = "",
+) {
+    /** Yang tampil di banner; ImageStore memberi satu gambar diam untuk video. */
+    val art: String get() = video.ifEmpty { banner }
 }
 
 /** Halaman profil milik akun ini; tabel dan aturannya sama dengan Edit Profil di HP. */
 object Profiles {
     const val BIO_MAX = 160
     private const val BANNER_W = 960
-    private const val MAX = 15L * 1024 * 1024
+    private const val MAX = 30L * 1024 * 1024
     var me by mutableStateOf<ProfileInfo?>(null); internal set
     private var user: String? = null
 
@@ -64,7 +61,7 @@ object Profiles {
         val last = (o["last"] as? JsonObject)?.let { LastWatch(it.str("title").orEmpty(), it.str("cover").orEmpty(), (it["episode"] as? JsonPrimitive)?.intOrNull ?: 0) }
         return ProfileInfo(
             o.str("bio").orEmpty(), o.str("banner")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(), o.str("primary_color"), o.str("accent_color"),
-            (o["history_public"] as? JsonPrimitive)?.content != "false", o.bool("verified"), o.str("joined").orEmpty().take(10), (o["streak"] as? JsonPrimitive)?.intOrNull, last?.takeIf { it.title.isNotBlank() },
+            (o["history_public"] as? JsonPrimitive)?.content != "false", o.bool("verified"), o.str("joined").orEmpty().take(10), (o["streak"] as? JsonPrimitive)?.intOrNull, last?.takeIf { it.title.isNotBlank() }, o.str("banner_video").orEmpty().takeIf(Clips::owns).orEmpty(),
         )
     }
 
@@ -90,27 +87,46 @@ object Profiles {
             Surface.makeRasterN32Premul(toW, toH).use { out ->
                 out.canvas.clear(0xFF141B27.toInt())
                 out.canvas.drawImageRect(img, Rect.makeXYWH((img.width - w) / 2, (img.height - h) / 2, w, h), Rect.makeWH(toW.toFloat(), toH.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true)
-                out.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.JPEG, 78)!!.bytes }
+                out.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.JPEG, 72)!!.bytes }
             }
         }
-    }.getOrElse { throw ApiError("Gambarnya tidak bisa dibaca. Coba JPG, PNG, atau WebP.") }
+    }.getOrElse { throw ApiError("Gambarnya tidak bisa dibaca. Coba JPG, PNG, WebP, atau GIF.") }
 
     suspend fun banner(f: File) {
         val uid = Supa.session?.userId ?: throw ApiError("Masuk dulu.")
-        if (f.length() > MAX) throw ApiError("Gambarnya terlalu besar, paling besar 15 MB.")
-        val jpg = withContext(Dispatchers.IO) { wide(f.readBytes()) }
-        val old = me?.banner.orEmpty(); val path = "$uid/banner_${System.currentTimeMillis()}.jpg"
-        Supa.storagePut("avatars", path, jpg, "image/jpeg")
-        try { call("nn_set_banner", "Banner belum tersimpan.") { put("p_path", path) } } catch (e: Exception) { runCatching { Supa.storageRemove("avatars", path) }; throw e }
-        me = me?.copy(banner = Supa.publicUrl("avatars", path)); drop(uid, old)
+        if (f.length() > MAX) throw ApiError("Gambarnya terlalu besar, paling besar 30 MB.")
+        val raw = withContext(Dispatchers.IO) { f.readBytes() }; val gif = Upload.isGif(raw)
+        if (gif && raw.size > BannerRules.MAX_BYTES) throw Upload.tooBig("GIF", raw.size.toLong(), BannerRules.MAX_BYTES)
+        // GIF dipakai apa adanya supaya tetap bergerak; lainnya jadi JPEG 16:9
+        val jpg = if (gif) null else withContext(Dispatchers.IO) { wide(raw) }
+        val old = me?.banner.orEmpty(); val path = if (jpg == null) Upload.gif(raw, "banner") else "$uid/banner_${System.currentTimeMillis()}.jpg"
+        if (jpg != null) Supa.storagePut("avatars", path, jpg, "image/jpeg")
+        val url = Supa.publicUrl("avatars", path)
+        try { call("nn_set_banner", "Banner belum tersimpan.") { put("p_path", path) } } catch (e: Exception) { drop(uid, url); throw e }
+        me = me?.copy(banner = url); drop(uid, old)
+        // video menimpa gambar di profil, jadi dilepas supaya gambar yang baru benar-benar tampil
+        if (!me?.video.isNullOrEmpty()) removeVideo()
     }
+    /** [f] = hasil pangkas: MP4 tanpa suara, paling lama 8 detik dan paling besar 15 MB. */
+    suspend fun video(f: File) {
+        val raw = withContext(Dispatchers.IO) { f.readBytes() }
+        if (raw.size > BannerRules.MAX_BYTES) throw Upload.tooBig("Video", raw.size.toLong(), BannerRules.MAX_BYTES)
+        val old = me?.video; val url = Upload.video(raw)
+        try { saveVideo(url) } catch (e: Exception) { Upload.remove(url); throw e }
+        me = me?.copy(video = url); if (old != url) Upload.remove(old)
+    }
+    private suspend fun removeVideo() { saveVideo(null); me = me?.copy(video = ""); Upload.removeVideos() }
+    private suspend fun saveVideo(url: String?) { call("nn_set_banner_video", "Video banner belum tersimpan.") { put("p_url", JsonPrimitive(url)) } }
+
     suspend fun removeBanner() {
+        if (!me?.video.isNullOrEmpty()) removeVideo()
         val uid = Supa.session?.userId ?: return; val old = me?.banner.orEmpty()
+        if (old.isEmpty()) return
         call("nn_set_banner", "Banner belum terhapus.") { put("p_path", JsonPrimitive(null as String?)) }
         me = me?.copy(banner = ""); drop(uid, old)
     }
-    /** Banner GIF dari HP tersimpan di tempat lain dan dibiarkan. */
     private suspend fun drop(uid: String, url: String) {
+        Upload.remove(url)
         val path = url.substringAfter("/object/public/avatars/", "").takeIf { it.startsWith("$uid/banner_") } ?: return
         runCatching { Supa.storageRemove("avatars", URLDecoder.decode(path, "UTF-8")) }
     }

@@ -5,9 +5,13 @@ data/AniSkipClient.kt
 data/Anime.kt
 data/AnimeExtras.kt
 data/AnimeExtrasLogic.kt
+data/BannerRules.kt
 data/BotTrigger.kt
 data/Chat.kt
+data/ChatFlow.kt
+data/ChatPresence.kt
 data/ContentCategory.kt
+data/ColorPick.kt
 data/Cosmetics.kt
 data/Episodes.kt
 data/Exp.kt
@@ -15,6 +19,7 @@ data/Leader.kt
 data/Level.kt
 data/Library.kt
 data/LibraryDisk.kt
+data/MediaConfig.kt
 data/MentionNames.kt
 data/NameFallback.kt
 data/NotifLogic.kt
@@ -37,6 +42,7 @@ data/SkipTimes.kt
 data/Social.kt
 data/Style.kt
 data/Supa.kt
+data/Stickers.kt
 data/WatchSync.kt
 data/WatchSyncHost.kt
 data/YouTubeAudio.kt
@@ -104,6 +110,7 @@ data/source/samehadaku/MediaFire.kt
 data/source/samehadaku/SameTv.kt
 data/source/samehadaku/SamehadakuSource.kt
 data/source/samehadaku/SearchLogic.kt
+ui/common/ColorSurface.kt
 ui/player/PlayerExtrasLogic.kt
 ui/player/ServerNames.kt
 ui/player/SubtitleTracks.kt
@@ -113,4 +120,5 @@ ui/screens/FxClock.kt
 ui/screens/RankBadgeV2.kt
 ui/screens/RankFrame.kt
 ui/screens/RankPlate.kt
+ui/screens/SovTheme.kt
 ui/theme/NnIcons.kt

@@ -17,10 +17,15 @@ import com.ninonime.desktop.komik.ReadWindow
 import com.ninonime.desktop.komik.Reader
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.social.Talk
 import com.ninonime.desktop.update.Updates
 
 /** Garis fokus hanya untuk yang memakai papan ketik: menyala setelah Tab, padam begitu tetikus ditekan. */
-object InputKind { var keyboard by mutableStateOf(false) }
+object InputKind {
+    var keyboard by mutableStateOf(false)
+    /** Ada kolom tulis yang aktif: huruf masuk ke sana, bukan jadi pintasan. Dipanggil = meninggalkan kolomnya. */
+    var leave: (() -> Unit)? = null
+}
 
 /** Satu baris di daftar pintasan; [keys] ditulis seperti di papan ketik. */
 class Shortcut(val keys: List<String>, val text: String)
@@ -34,6 +39,7 @@ val SHORTCUTS = listOf(
     Shortcut(listOf("Ctrl", "4"), "Favorit"),
     Shortcut(listOf("Ctrl", "5"), "Akun"),
     Shortcut(listOf("Ctrl", "B"), "Ninokuu, atau kembali ke NinoNime"),
+    Shortcut(listOf("Ctrl", "J"), "Chat Publik"),
     Shortcut(listOf("Esc"), "Kembali"),
     Shortcut(listOf("Alt", "←"), "Halaman sebelumnya"),
     Shortcut(listOf("F11"), "Fullscreen"),
@@ -62,15 +68,20 @@ val READER_SHORTCUTS = listOf(
 fun Navigator.handleKey(e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
     Fresh.touch()
-    if (e.key == Key.Tab) InputKind.keyboard = true
+    if (e.key == Key.Tab && InputKind.leave == null) InputKind.keyboard = true
     if (Updates.shown) { if (e.key == Key.Escape) Updates.postpone(); return e.key == Key.Escape }
-    if (Player.open && !Player.floating) return playerKey(e)
+    if (e.key == Key.Escape) InputKind.leave?.let { it(); return true }
+    if (e.key == Key.Escape && Talk.photo != null) { Talk.photo = null; return true }
+    if (Player.open && !Player.floating) return InputKind.leave == null && playerKey(e)
     if (Reader.open && !ReadWindow.on) return readerKey(e)
     if (e.key == Key.F1 || e.isCtrlPressed && e.key == Key.Slash) { help = !help; return true }
     if (e.key == Key.F11) { WindowControl.full = !WindowControl.full; return true }
     if (help) { if (e.key == Key.Escape) help = false; return e.key == Key.Escape }
     if (profile != null && e.key == Key.Escape) { profile = null; return true }
+    if (e.key == Key.Escape && Talk.escape()) return true
+    if (e.isCtrlPressed && e.key == Key.J) { profile = null; Talk.chat = !Talk.chat; return true }
     if (e.isCtrlPressed) {
+        if (InputKind.leave != null && e.key !in listOf(Key.K, Key.B)) return false
         profile = null
         val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five).indexOf(e.key)
         return when { e.key == Key.K -> { search(); true }; e.key == Key.B -> { swap(); true }; n >= 0 -> { open(Tab.entries[n]); true }; else -> false }

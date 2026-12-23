@@ -50,8 +50,12 @@ class Navigator {
     }
     private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) it.take(2) + it.takeLast(MAX - 2) else it } }
 
+    /** Tampilan sementara di dalam halaman (memangkas video): Kembali dan Esc menutupnya dulu. */
+    var over: (() -> Unit)? = null
+
     /** true bila ada yang ditutup. */
     fun back(): Boolean {
+        over?.let { it(); return true }
         if (!canBack) return false
         stack = if (stack.size > 1) stack.dropLast(1) else listOf(Route.Home)
         return true

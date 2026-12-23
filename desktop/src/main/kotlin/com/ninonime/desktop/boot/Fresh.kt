@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.SettingsSync
+import com.ninonime.app.data.Social
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.komik.KomikLibrary
@@ -32,6 +33,7 @@ object Fresh {
         if (Supa.session == null || now - pulled < GAP_MS) return
         pulled = now
         WatchSync.onForeground(); SettingsSync.onForeground(); KomikLibrary.expire(); tick++
+        Boot.scope.launch { Social.refreshUnread() }
     }
 
     fun push() { WatchSync.flushNow(); KomikReader.flush(); SettingsSync.flushNow() }

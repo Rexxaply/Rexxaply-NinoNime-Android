@@ -2,6 +2,7 @@ package com.ninonime.desktop.account
 
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.ApiError
+import com.ninonime.app.data.BannerRules
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.bool
 import com.ninonime.app.data.firstObj
@@ -25,7 +26,7 @@ import org.jetbrains.skia.Surface
 
 /** Foto, nama tampilan, dan username; aturan dan penyimpanannya sama dengan ProfilEdit di HP. */
 object ProfileEdit {
-    private const val MAX = 10L * 1024 * 1024
+    private const val MAX = 30L * 1024 * 1024
     private const val SIDE = 256
 
     /** Dipotong persegi dari tengah dan dikecilkan ke 256 px, sama dengan di HP. */
@@ -35,19 +36,23 @@ object ProfileEdit {
             Surface.makeRasterN32Premul(to, to).use { out ->
                 out.canvas.clear(Color.makeRGB(20, 27, 39))
                 out.canvas.drawImageRect(img, Rect.makeXYWH((img.width - s) / 2, (img.height - s) / 2, s, s), Rect.makeWH(to.toFloat(), to.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true)
-                out.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.JPEG, 80)!!.bytes }
+                out.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.JPEG, 72)!!.bytes }
             }
         }
-    }.getOrElse { throw ApiError("Fotonya tidak bisa dibaca. Coba JPG, PNG, atau WebP.") }
+    }.getOrElse { throw ApiError("Fotonya tidak bisa dibaca. Coba JPG, PNG, WebP, atau GIF.") }
 
     suspend fun photo(f: File) {
         val uid = Supa.session?.userId ?: throw ApiError("Masuk dulu.")
-        if (f.length() > MAX) throw ApiError("Fotonya terlalu besar, paling besar 10 MB.")
-        val jpg = withContext(Dispatchers.IO) { square(f.readBytes()) }
-        val old = current(uid); val path = "$uid/${System.currentTimeMillis()}.jpg"
-        Supa.storagePut("avatars", path, jpg, "image/jpeg")
-        try { Supa.patch("profiles?id=eq.$uid", buildJsonObject { put("avatar_path", path) }) } catch (e: Exception) { Supa.storageRemove("avatars", path); throw e }
-        drop(old); Account.refreshProfile()
+        if (f.length() > MAX) throw ApiError("Fotonya terlalu besar, paling besar 30 MB.")
+        val raw = withContext(Dispatchers.IO) { f.readBytes() }; val gif = Upload.isGif(raw)
+        if (gif && raw.size > BannerRules.AVATAR_GIF_MAX) throw Upload.tooBig("GIF avatar", raw.size.toLong(), BannerRules.AVATAR_GIF_MAX.toLong())
+        // GIF dipakai apa adanya supaya tetap bergerak; lainnya jadi JPEG persegi
+        val jpg = if (gif) null else withContext(Dispatchers.IO) { square(raw) }
+        val old = current(uid); val path = if (jpg == null) Upload.gif(raw, "avatar") else "$uid/${System.currentTimeMillis()}.jpg"
+        if (jpg != null) Supa.storagePut("avatars", path, jpg, "image/jpeg")
+        try { Supa.patch("profiles?id=eq.$uid", buildJsonObject { put("avatar_path", path) }) } catch (e: Exception) { drop(path); throw e }
+        if (old != path) drop(old)
+        Account.refreshProfile()
     }
     suspend fun removePhoto() {
         val uid = Supa.session?.userId ?: return
@@ -56,8 +61,7 @@ object ProfileEdit {
         drop(old); Account.refreshProfile()
     }
     private suspend fun current(uid: String) = Supa.rest("profiles?id=eq.$uid&select=avatar_path").firstObj()?.str("avatar_path")
-    /** Avatar GIF dari HP tersimpan di tempat lain dan dibiarkan. */
-    private suspend fun drop(old: String?) { if (!old.isNullOrBlank() && !old.startsWith("https://")) runCatching { Supa.storageRemove("avatars", old) } }
+    private suspend fun drop(path: String?) { if (path.isNullOrBlank()) return; if (path.startsWith("https://")) Upload.remove(path) else runCatching { Supa.storageRemove("avatars", path) } }
 
     suspend fun username(u: String) {
         if (!Account.USER_RE.matches(u)) throw ApiError("Format username belum sesuai.")

@@ -50,6 +50,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.ninonime.app.data.BannerExporter
 import com.ninonime.app.data.BannerInfo
+import com.ninonime.app.data.BannerRules
 import com.ninonime.app.data.ProfileMusic
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
@@ -125,7 +126,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         handle[0] = BannerExporter.start(ctx, uri, i, s.toLong(), e.toLong(), bps, panX, panY,
             onDone = { f ->
                 val len = f.length()
-                if (len > ProfileMusic.BANNER_MAX_BYTES && attempt < 3) { f.delete(); begin(attempt + 1, (bps * ProfileMusic.BANNER_MAX_BYTES * 0.9f / len.coerceAtLeast(1L)).toInt().coerceAtLeast(700_000)) }
+                if (len > ProfileMusic.BANNER_MAX_BYTES && attempt < 3) { f.delete(); begin(attempt + 1, BannerRules.lower(bps, len)) }
                 else if (len > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasil masih di atas 15 MB. Pilih bagian yang lebih pendek.") }
                 else { working = false; onDone(f) }
             },
@@ -141,7 +142,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         }
         val dur = inf.durMs.toFloat()
         val span = (e - s)
-        val est = BannerExporter.estimateBytes(inf, span.toLong())
+        val est = BannerRules.estimateBytes(inf, span.toLong())
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
         val preview: @Composable (Modifier) -> Unit = { mod ->
             Box(mod.aspectRatio(BannerExporter.ASPECT).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
@@ -231,11 +232,8 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
                 RangeSlider(
                     value = s..e, enabled = !working,
                     onValueChange = { r ->
-                        var ns = r.start; var ne = r.endInclusive
-                        val maxS = BannerExporter.MAX_MS.toFloat(); val minS = minOf(BannerExporter.MIN_MS.toFloat(), dur)
-                        if (ne - ns > maxS) { if (ns != s) ne = ns + maxS else ns = ne - maxS }
-                        if (ne - ns < minS) { if (ns != s) ns = ne - minS else ne = ns + minS }
-                        s = ns.coerceIn(0f, dur); e = ne.coerceIn(0f, dur)
+                        val (a, b) = BannerRules.range(s, e, r.start, r.endInclusive, dur)
+                        s = a; e = b
                     },
                     valueRange = 0f..dur,
                     colors = SliderDefaults.colors(thumbColor = Nn.Gold, activeTrackColor = Nn.Gold, inactiveTrackColor = Nn.S2),
@@ -246,7 +244,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
                 Text(
                     if (working) "Memproses…" else "Gunakan", color = Color(0xFF0B1018), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (working) Nn.S2 else Nn.Gold)
-                        .clickable(enabled = !working) { begin(0, BannerExporter.targetBps(inf, span.toLong())) }.padding(vertical = 14.dp),
+                        .clickable(enabled = !working) { begin(0, BannerRules.targetBps(inf, span.toLong())) }.padding(vertical = 14.dp),
                 )
             }
         }

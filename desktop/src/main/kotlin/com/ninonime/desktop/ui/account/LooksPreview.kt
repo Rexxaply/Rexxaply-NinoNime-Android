@@ -41,7 +41,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1)) {
             Column {
-                ProfileBanner(Profiles.me?.banner.orEmpty(), Modifier.fillMaxWidth().height(110.dp))
+                ProfileBanner(Profiles.me, Modifier.fillMaxWidth().height(110.dp))
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Avatar(96f, Modifier.lifted(70f), deco = fit.deco, classic = fit.classic)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

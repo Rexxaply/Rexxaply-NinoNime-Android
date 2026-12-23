@@ -29,9 +29,9 @@ import com.ninonime.app.ui.screens.LocalFxOn
 import com.ninonime.app.ui.screens.RankPlate
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
-import com.ninonime.desktop.images.rememberMotion
+import com.ninonime.desktop.images.rememberShared
 import com.ninonime.desktop.theme.Nn
-import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.desktop.ui.common.MovingCover
 
 /** Bingkai klasik: gambar WebP bergerak milik HP. "rank" mengikuti rank sekarang, "rank:N" rank tertentu, "sov_NN" dari toko. */
 internal fun classicFile(frame: String, tier: Int): String {
@@ -59,15 +59,15 @@ internal fun Face(p: Person, size: Float, modifier: Modifier = Modifier, move: B
 @Composable
 private fun Framed(url: String, name: String, size: Float, deco: CosmeticItem?, classic: String, tier: Int, modifier: Modifier, move: Boolean) {
     Box(modifier.size((size * 1.5f).dp), Alignment.Center) {
-        Photo(url, name, size)
-        val art by rememberMotion(if (deco == null) classicFile(classic, tier) else if (move) deco.animatedUrl else deco.staticUrl, move)
+        Photo(url, name, size, move)
+        val art by rememberShared(if (deco == null) classicFile(classic, tier) else if (move) deco.animatedUrl else deco.staticUrl, move)
         art?.let { Image(it, null, Modifier.requiredSize((if (deco != null) size * deco.scale else (size - size * .06f) * CLASSIC).dp), filterQuality = FilterQuality.High) }
     }
 }
 
 @Composable
-private fun Photo(url: String, name: String, size: Float) = Box(Modifier.size(size.dp).clip(CircleShape).background(Nn.S2), Alignment.Center) {
-    if (url.isEmpty()) Text(name.take(1).uppercase().ifEmpty { "?" }, fontSize = (size * .4f).sp, fontWeight = FontWeight.Bold, color = Nn.Gold) else Cover(url, null, size, Modifier.fillMaxSize())
+private fun Photo(url: String, name: String, size: Float, move: Boolean) = Box(Modifier.size(size.dp).clip(CircleShape).background(Nn.S2), Alignment.Center) {
+    if (url.isEmpty()) Text(name.take(1).uppercase().ifEmpty { "?" }, fontSize = (size * .4f).sp, fontWeight = FontWeight.Bold, color = Nn.Gold) else MovingCover(url, size, move, Modifier.fillMaxSize())
 }
 
 /** Label rank bergambar yang sama dengan di HP. */

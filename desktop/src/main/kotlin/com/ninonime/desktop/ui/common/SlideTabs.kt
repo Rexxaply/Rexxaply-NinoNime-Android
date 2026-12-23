@@ -33,17 +33,17 @@ import com.ninonime.desktop.theme.Nn
 
 /** Tab bersama satu penanda merah yang meluncur. */
 @Composable
-fun SlideTabs(labels: List<String>, at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+fun SlideTabs(labels: List<String>, at: Int, modifier: Modifier = Modifier, size: Float = 14.5f, onPick: (Int) -> Unit) {
     val x = animateFloatAsState(at.toFloat(), spring(dampingRatio = .78f, stiffness = 420f))
     Row(modifier.height(46.dp).background(Nn.S1, RoundedCornerShape(23.dp)).border(1.dp, Nn.Line, RoundedCornerShape(23.dp)).padding(4.dp).drawBehind {
-        val w = size.width / labels.size
-        drawRoundRect(Nn.Red, Offset(w * x.value, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+        val w = this.size.width / labels.size; val h = this.size.height
+        drawRoundRect(Nn.Red, Offset(w * x.value, 0f), Size(w, h), CornerRadius(h / 2))
     }) {
         labels.forEachIndexed { i, t ->
             val src = remember { MutableInteractionSource() }
             val color by animateColorAsState(if (i == at) Color.White else if (src.hovered()) Nn.Tx else Nn.Mu)
             Box(Modifier.weight(1f).fillMaxHeight().semantics { selected = i == at }.press(src, RoundedCornerShape(19.dp), role = Role.Tab) { onPick(i) }, Alignment.Center) {
-                Text(t, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+                Text(t, fontSize = size.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
             }
         }
     }

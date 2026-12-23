@@ -51,6 +51,7 @@ fun QuickList(open: () -> Float) {
             QuickItem(look.title, look.icon, look.accent, (nav.current as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
         }
         QuickItem("Top Leaderboard", "leader", Teal, nav.current == Route.Leaders, open) { nav.go(Route.Leaders) }
+        QuickItem("Diskusi", "talk", Nn.Gold, nav.current == Route.Discuss, open) { nav.go(Route.Discuss) }
         QuickItem("Shortcut", "keyboard", Nn.Gold, false, open) { nav.help = true }
     }
 }

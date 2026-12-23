@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.ui.common.Ic
@@ -58,18 +57,6 @@ internal fun RowPanel(onClick: (() -> Unit)? = null, content: @Composable () -> 
     val k = LocalSkin.current; val src = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (onClick != null && src.hovered()) k.panel.copy(alpha = (k.panel.alpha * 1.6f).coerceAtMost(1f)) else k.panel)
     Box(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.press(src, PanelShape, onClick = onClick) else Modifier).background(bg, PanelShape).padding(12.dp)) { content() }
-}
-
-@Composable
-internal fun SkinButton(text: String, icon: String, modifier: Modifier = Modifier, main: Boolean = false, onClick: () -> Unit) {
-    val k = LocalSkin.current; val src = remember { MutableInteractionSource() }
-    val base = if (main) k.button else k.panel
-    val bg by animateColorAsState(if (src.hovered()) base.copy(alpha = if (main) .88f else (base.alpha * 1.6f).coerceAtMost(1f)) else base)
-    val on = if (main) k.onButton else k.text
-    Row(modifier.press(src, ButtonShape, onClick = onClick).height(42.dp).background(bg, ButtonShape).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Ic(icon, size = 17.dp, tint = on)
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 @Composable

@@ -36,10 +36,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
+import com.ninonime.app.data.BannerRules
+import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileEdit
 import com.ninonime.desktop.account.ProfileInfo
 import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.boot.Boot
+import com.ninonime.desktop.images.VideoTool
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
@@ -55,6 +58,8 @@ import com.ninonime.desktop.ui.common.TextArea
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.common.ToggleRow
 import com.ninonime.desktop.ui.profile.ProfileSheet
+import com.ninonime.desktop.ui.trim.TrimPage
+import java.io.File
 import kotlinx.coroutines.launch
 
 /** Yang sedang diketik di halaman Profil; belum berlaku sebelum disimpan. */
@@ -83,7 +88,11 @@ internal fun ProfilePage() {
         busy = true
         Boot.scope.launch { runCatching { work() }.onSuccess { Toasts.show(done) }.onFailure { Toasts.show(it.message ?: "Belum tersimpan. Coba lagi.") }; busy = false }
     }
-    ProfileContent(draft, base, info, busy, { draft = it }, ::run) {
+    // yang sedang diketik tetap tersimpan selama videonya dipangkas
+    var video by remember { mutableStateOf<File?>(null) }
+    val source = video
+    if (source != null) { TrimPage(source, { video = null }) { cut -> video = null; run("Banner video dipasang") { try { Profiles.video(cut) } finally { cut.delete() } } }; return }
+    ProfileContent(draft, base, info, busy, { draft = it }, ::run, { video = it }) {
         val d = draft; val old = base
         run("Profil disimpan") {
             if (d.name.trim() != old.name) ProfileEdit.displayName(d.name.trim())
@@ -96,7 +105,7 @@ internal fun ProfilePage() {
 }
 
 @Composable
-internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileInfo?, busy: Boolean, onChange: (ProfileDraft) -> Unit, run: (String, suspend () -> Unit) -> Unit, onSave: () -> Unit) {
+internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileInfo?, busy: Boolean, onChange: (ProfileDraft) -> Unit, run: (String, suspend () -> Unit) -> Unit, onVideo: (File) -> Unit, onSave: () -> Unit) {
     val m = LocalMetrics.current
     val side = m.content >= 940
     val shown = (info ?: ProfileInfo()).copy(bio = d.bio, primary = d.primary, accent = d.accent, historyPublic = d.history)
@@ -108,16 +117,14 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
             Box(Modifier.weight(1f)) {
                 SettingsPage("Edit Profile", "Begini profilmu dilihat orang lain di chat, komentar, dan papan peringkat.", 700) {
                     if (!side) ProfileSheet(name, d.username, shown, Modifier.widthIn(max = 420.dp))
-                    Photos(info, busy, run)
+                    Photos(info, busy, run, onVideo)
                     Block {
                         Field("Nama tampilan", d.name, { onChange(d.copy(name = it.replace('\n', ' ').replace("@", "").take(24))) }, placeholder = Account.username ?: "Nama tampilan", hint = "2 sampai 24 karakter. Kosongkan untuk memakai nama Ninokuu atau username.")
                         Field("Username", d.username, { onChange(d.copy(username = Account.cleanUsername(it))) }, placeholder = "username", hint = if (valid) "Dipakai untuk masuk. Hanya bisa diganti sekali tiap 7 hari." else "3 sampai 20 karakter: huruf kecil, angka, titik, atau garis bawah, diawali huruf.", hintColor = if (valid) Nn.Mu else Nn.RedT)
                         TextArea("Tentang saya", d.bio, Profiles.BIO_MAX, "Ceritakan sedikit tentang kamu", info != null) { onChange(d.copy(bio = it)) }
                     }
                     Block {
-                        Text("Auto mengikuti warna banner atau fotomu.", fontSize = 13.sp, color = Nn.Mu)
-                        ColorLine("Primary", d.primary) { onChange(d.copy(primary = it)) }
-                        ColorLine("Accent", d.accent) { onChange(d.copy(accent = it)) }
+                        ThemeBlock(d.primary, d.accent, shown.art, Person.me().avatar) { a, b -> onChange(d.copy(primary = a, accent = b)) }
                     }
                     SettingGroup { ToggleRow("clock", "Tampilkan riwayat tontonan", "Tontonan terakhirmu terlihat di profil.", d.history, info != null) { onChange(d.copy(history = it)) } }
                     if (changed) Box(Modifier.padding(top = 60.dp))
@@ -134,23 +141,31 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
 /** Foto, banner, dan dekorasi langsung berlaku begitu dipilih. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Photos(info: ProfileInfo?, busy: Boolean, run: (String, suspend () -> Unit) -> Unit) {
+private fun Photos(info: ProfileInfo?, busy: Boolean, run: (String, suspend () -> Unit) -> Unit, onVideo: (File) -> Unit) {
     val nav = LocalNavigator.current
     Block {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Foto dan banner", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
-            Text("JPG, PNG, atau WebP. Yang bergerak (GIF, video) dipasang dari HP.", fontSize = 13.sp, color = Nn.Mu)
+            Text("JPG, PNG, WebP, atau GIF. GIF foto paling besar 3 MB, GIF banner 15 MB. Banner juga bisa video MP4 sampai 30 MB, dipangkas paling lama 8 detik.", fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LinkText(if (busy) "Menyimpan…" else "Ganti foto", icon = "user", enabled = !busy) { pick("Pilih foto profil")?.let { f -> run("Foto profil diganti") { ProfileEdit.photo(f) } } }
             LinkText("Ganti banner", icon = "image", enabled = !busy && info != null) { pick("Pilih banner")?.let { f -> run("Banner diganti") { Profiles.banner(f) } } }
+            LinkText(if (info?.video.isNullOrEmpty()) "Banner video" else "Ganti video", icon = "play", enabled = !busy && info != null) { FilePick.open("Pilih video banner", "mp4")?.let { f -> videoTrouble(f)?.let(Toasts::show) ?: onVideo(f) } }
             LinkText("Bingkai dan efek", icon = "sparkle") { nav.go(Route.Settings(SettingPage.LOOKS)) }
             if (!Account.profile?.avatar.isNullOrBlank()) LinkText("Hapus foto", icon = "trash", enabled = !busy) { run("Foto profil dihapus") { ProfileEdit.removePhoto() } }
-            if (!info?.banner.isNullOrEmpty()) LinkText("Hapus banner", icon = "trash", enabled = !busy) { run("Banner dihapus") { Profiles.removeBanner() } }
+            if (!info?.art.isNullOrEmpty()) LinkText("Hapus banner", icon = "trash", enabled = !busy) { run("Banner dihapus") { Profiles.removeBanner() } }
         }
     }
 }
-private fun pick(title: String) = FilePick.open(title, "jpg", "jpeg", "png", "webp")
+private fun pick(title: String) = FilePick.open(title, "jpg", "jpeg", "png", "webp", "gif")
+
+/** Alasan [f] tidak bisa dipangkas; null = bisa. */
+private fun videoTrouble(f: File): String? = when {
+    !VideoTool.ready -> "Pengolah video tidak ditemukan. Pasang ulang NinoNime."
+    f.length() > BannerRules.SOURCE_MAX -> "Video terlalu besar (${"%.1f".format(f.length() / 1_000_000f)} MB). Maksimal ${BannerRules.SOURCE_MAX / 1_000_000} MB."
+    else -> null
+}
 
 @Composable
 private fun Block(content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().background(Nn.S1, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(16.dp)) { content() }

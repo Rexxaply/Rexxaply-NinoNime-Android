@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.images.rememberMotion
 import com.ninonime.desktop.theme.Nn
 
 /** Bitmap untuk [url] pada lebar [width] dp. Saat ukurannya berganti, gambar lama tetap tampil sampai yang baru siap. */
@@ -59,6 +60,16 @@ fun Cover(url: String, desc: String?, width: Float, modifier: Modifier = Modifie
             Image(b, desc, Modifier.fillMaxSize(), contentScale = NearFit, filterQuality = FilterQuality.Medium)
         }
     }
+}
+
+internal fun isGif(url: String) = url.substringBefore('?').endsWith(".gif", true)
+
+/** Seperti [Cover], tetapi GIF bergerak selama [move] dan gambarnya selalu memenuhi tempatnya. */
+@Composable
+internal fun MovingCover(url: String, width: Float, move: Boolean, modifier: Modifier = Modifier) {
+    val still by rememberImage(url, width)
+    val now by rememberMotion(if (move && isGif(url)) url else "", move)
+    (now ?: still)?.let { Image(it, null, modifier, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
 }
 
 internal object NearFit : ContentScale {

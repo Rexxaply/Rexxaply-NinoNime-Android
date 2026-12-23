@@ -13,6 +13,9 @@ sealed interface Route {
     data class Settings(val page: SettingPage) : Route
     /** Top Leaderboard. */
     data object Leaders : Route
+    /** Semua diskusi, dan satu utasnya ([id] = nomor komentar utamanya). */
+    data object Discuss : Route
+    data class Thread(val id: Long) : Route
     /** Ninokuu; bagian yang dibuka diingat di [com.ninonime.desktop.komik.Comics.tab]. */
     data object Comics : Route
     data class Comic(val src: String, val id: String, val title: String = "", val cover: String = "") : Route

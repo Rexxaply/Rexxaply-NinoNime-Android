@@ -3,6 +3,7 @@ package com.ninonime.desktop.layar
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.ninonime.desktop.ui.comment.DiscussRow
 import com.ninonime.desktop.ui.leader.LeaderContent
 import com.ninonime.desktop.ui.leader.LeaderCard
 import com.ninonime.desktop.nav.Route
@@ -77,7 +78,7 @@ class ScreenTest {
     private fun screen(name: String, w: Int, h: Int, density: Float = 1f, tab: Tab? = Tab.HOME, body: @Composable () -> Unit) =
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav) { PageRoom(nav.current, body) } } }.run()
 
-    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {}) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} }
+    @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {}, { DiscussRow(TalkSample.talks, {}) {} }) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} }
     @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
         if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
         {}, {}, {},
@@ -175,7 +176,7 @@ class ScreenTest {
             val a = if (drama) Sample.drama else Sample.anime(0); val eps = EpisodeList(a, if (drama) Sample.dramaEpisodes else Sample.episodes)
             PlayerContent(PlayerView(a, eps, if (drama) emptyMap() else mapOf(4 to "https://contoh/4.png", 5 to "https://contoh/14.png", 6 to "https://contoh/24.png"), if (drama) 2003 else 5, phase, servers, servers[1], servers[1].qualities[1], 2, { .4f }, true, if (drama) 2004 else 6), panel, Diam) { m -> Box(m.background(Color(0xFF223355))) }
         }
-        lihat("tonton-siap-1280", 1280, 760, Phase.Preparing("Menyiapkan NinoNime 2…")).use { it.shoot(); it.click(1110f, 135f).shoot("server"); it.click(1210f, 135f).shoot("resolusi") }
+        lihat("tonton-siap-1280", 1280, 760, Phase.Preparing("Menyiapkan NinoNime 2…")).use { it.shoot(); it.click(1085f, 135f).shoot("server"); it.click(1155f, 135f).shoot("resolusi"); it.click(1225f, 135f).shoot("komentar") }
         lihat("tonton-putar-1600", 1600, 900, Phase.Playing).use { it.shoot() }
         lihat("tonton-drama-1100", 1100, 700, Phase.Failed("Semua server episode ini gagal diputar. Coba lagi, atau pilih server lain."), drama = true).use { it.shoot() }
         lihat("tonton-selesai-420", 420, 760, Phase.Finished).use { it.shoot() }

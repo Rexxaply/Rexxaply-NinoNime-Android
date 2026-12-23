@@ -1,0 +1,116 @@
+package com.ninonime.desktop.layar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ChatFlow
+import com.ninonime.app.data.DayItem
+import com.ninonime.app.data.Equipped
+import com.ninonime.app.data.MsgItem
+import com.ninonime.app.data.Supa
+import com.ninonime.desktop.account.Looks
+import com.ninonime.desktop.images.ImageFetch
+import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Navigator
+import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.shell.PageRoom
+import com.ninonime.desktop.shell.ShellFrame
+import com.ninonime.desktop.shell.chatWidth
+import com.ninonime.desktop.social.ChatDraft
+import com.ninonime.desktop.social.ChatRoom
+import com.ninonime.desktop.social.CommentRoom
+import com.ninonime.desktop.social.Photos
+import com.ninonime.desktop.social.Talk
+import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.chat.ChatContent
+import com.ninonime.desktop.ui.chat.Hint
+import com.ninonime.desktop.ui.chat.accept
+import com.ninonime.desktop.ui.chat.bubbleFile
+import com.ninonime.desktop.ui.chat.rememberChatScroll
+import com.ninonime.desktop.ui.comment.CommentBody
+import com.ninonime.desktop.ui.comment.DiscussList
+import com.ninonime.desktop.ui.comment.ThreadContent
+import com.ninonime.desktop.ui.home.HomeContent
+import com.ninonime.desktop.ui.leader.LeaderCard
+import com.ninonime.desktop.ui.notice.NoticeList
+import com.ninonime.desktop.ui.talk.typed
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+
+/** Chat Publik, komentar, diskusi, dan notifikasi. */
+class TalkTest {
+    @Before fun siap() {
+        val sticker = javaClass.getResourceAsStream("/uji/plat2.webp")!!.readBytes(); val d = Files.createTempDirectory("ob").toFile()
+        ImageStore.fetch = ImageFetch { url -> if (url.endsWith("uji.webp")) sticker else Sample.images.bytes(url) }
+        Supa.init(android.content.Context(d, d)); Looks.equipped = Equipped(); Talk.clear()
+    }
+    @After fun rapikan() { Talk.clear() }
+    private fun room() = ChatRoom().apply { msgs.addAll(TalkSample.chat); loading = false; newFrom = 8; unread = 2 }
+
+    @Test fun chat() {
+        for (w in listOf(1440, 420)) {
+            Talk.chat = true; val r = room(); val d = ChatDraft()
+            Screen("chat-$w", w, 900) {
+                val nav = remember { Navigator().apply { open(Tab.HOME) } }
+                CompositionLocalProvider(LocalNavigator provides nav) {
+                    ShellFrame(nav, { close -> ChatContent(r, d, rememberChatScroll(r), 14, close) }) { PageRoom(nav.current) { HomeContent(Sample.home, Sample.history, {}, {}, {}, {}, {}) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} } } }
+                }
+            }.run(26).use { s ->
+                s.shoot()
+                if (w == 1440) {
+                    // pesan paling bawah milik sendiri: tombolnya muncul saat didekati
+                    s.point(1300f, 780f).shoot("sorot"); d.reply = r.msgs[2]; d.input = TextFieldValue("/", TextRange(1)); s.run().shoot("balas"); s.scroll(-9f).shoot("atas")
+                }
+            }
+        }
+        assertEquals(0f, chatWidth(1000f)); assertTrue(chatWidth(1920f) in 400f..470f)
+        for (l in "fox") for (i in (if (l == 'f') 0 else 3)..27) assertNotNull(javaClass.getResource("/" + bubbleFile(l, i)), bubbleFile(l, i))
+    }
+
+    @Test fun aturanChat() {
+        val rows = ChatFlow.items(TalkSample.chat, 8)
+        assertEquals(1, rows.count { it is DayItem }); assertEquals(listOf(true, false, true, true, true, false, true, true, true), rows.filterIsInstance<MsgItem>().map { it.head })
+        assertEquals("@", ChatFlow.token("halo @", 6, emptyList())?.kind?.toString()); assertNull(ChatFlow.token("surel a@b.com", 13, emptyList()))
+        assertEquals("kota hu", ChatFlow.token("nonton #kota hu", 15, emptyList())?.query); assertTrue(ChatFlow.mentions("hai @Rexxa.", "rexxa"))
+        val d = ChatDraft(); d.input = TextFieldValue("nonton #kota", TextRange(12)); val t = d.token!!
+        d.accept(Hint.Title(Anime(3, "Kota Hujan")), t)
+        assertEquals("nonton #Kota Hujan ", d.input.text); assertEquals(listOf(3), d.tags.map { it.id }); assertNull(d.token)
+        assertEquals("ab\ncd", TextFieldValue("abcd", TextRange(2)).typed("\n")!!.text); assertNull(TextFieldValue("x".repeat(300), TextRange(300)).typed("y"))
+        val r = room(); assertEquals(1, r.merge(TalkSample.chat + TalkSample.chat[0].copy(id = 99)).size); assertTrue(99L in r.fresh)
+    }
+
+    @Test fun komentar() {
+        fun isi() = CommentRoom(Sample.anime(0), 0).apply { items = TalkSample.comments; counts = mapOf(0 to 3, 4 to 2); threads = mapOf(1L to TalkSample.replies); opened = setOf(1L); replying = TalkSample.replies[0] }
+        for (w in listOf(1000, 420)) Screen("komentar-$w", w, 1100) { val r = remember { isi() }; Box(Modifier.fillMaxSize().background(Nn.Bg).padding(20.dp)) { CommentBody(r, (1..12).toList(), false) } }.run().use { it.shoot() }
+        fun nav() = Navigator().apply { open(Tab.HOME); go(Route.Discuss) }
+        Screen("diskusi", 1300, 900) { val nav = remember { nav() }; CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { DiscussList(TalkSample.talks, null, false, {}, {}) {} } } } }.run().use { it.shoot() }
+        Screen("diskusi-utas", 1300, 900) { val nav = remember { nav() }; val r = remember { isi().apply { items = TalkSample.comments.take(1); replying = null } }; CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ThreadContent(TalkSample.talks[0], r) {} } } } }.run().use { it.shoot() }
+        Screen("notifikasi", 460, 380) { Box(Modifier.fillMaxSize().padding(20.dp), Alignment.TopCenter) { NoticeList(TalkSample.notices, null, 380f, 500f, {}) {} } }.run().use { it.shoot() }
+    }
+
+    /** Foto besar dikecilkan sampai batas server, dan hasilnya bisa dibuka lagi. */
+    @Test fun foto() = runBlocking<Unit> {
+        val noise = java.awt.image.BufferedImage(3000, 2000, java.awt.image.BufferedImage.TYPE_INT_RGB).also { b -> val r = java.util.Random(7); for (y in 0 until 2000 step 4) for (x in 0 until 3000 step 4) { val c = r.nextInt(0xFFFFFF); for (j in 0..3) for (i in 0..3) b.setRGB(x + i, y + j, c) } }
+        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(noise, "png", it) }.toByteArray()
+        val p = Photos.pack(png); assertTrue(p.webp.size <= 550_000, "${p.webp.size}"); assertTrue(maxOf(p.w, p.h) in 800..1600); assertEquals(1.5f, p.w.toFloat() / p.h, .02f)
+        assertTrue(runCatching { Photos.pack(ByteArray(40)) }.isFailure)
+    }
+}

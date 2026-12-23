@@ -34,6 +34,7 @@ import com.ninonime.desktop.shell.FrameStrip
 import com.ninonime.desktop.shell.LocalFrame
 import com.ninonime.desktop.shell.WindowButtons
 import com.ninonime.desktop.shell.titleDrag
+import com.ninonime.desktop.social.SocialPulse
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.auth.AuthStage
 import com.ninonime.desktop.ui.auth.Gate
@@ -72,6 +73,7 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
                 else -> holder.SaveableStateProvider("isi") { AppShell(nav) }
             }
             LaunchedEffect(gate) { if (gate != null) { Player.close(); Reader.close() } }
+            if (gate == null) SocialPulse()
             UpdateHost()
             if (gate != null) WindowButtons(Modifier.align(Alignment.TopEnd).padding(7.dp))
             ToastHost()

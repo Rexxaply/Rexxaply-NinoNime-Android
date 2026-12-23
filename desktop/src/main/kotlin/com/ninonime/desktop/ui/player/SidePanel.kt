@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,16 +28,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.EpCode
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.comment.CommentSection
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.SlideTabs
+import com.ninonime.desktop.ui.talk.PhotoHost
 
 /** Judul yang ditonton, lalu tab episode, server, dan resolusi. Film tidak punya tab episode. */
 @Composable
 fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
     var picked by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = if (v.eps.single) listOf("Server", "Resolusi") else listOf("Episode", "Server", "Resolusi")
+    val tabs = if (v.eps.single) listOf("Server", "Resolusi", "Komentar") else listOf("Episode", "Server", "Resolusi", "Komentar")
     val at = picked.coerceIn(0, tabs.lastIndex)
-    Column(modifier.background(Nn.Bg).padding(top = 16.dp), Arrangement.spacedBy(14.dp)) {
+    Box(modifier) { Column(Modifier.fillMaxSize().background(Nn.Bg).padding(top = 16.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(54.dp, 81.dp).clip(RoundedCornerShape(10.dp))) { Cover(v.anime.cover, null, 54f, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
@@ -43,7 +47,11 @@ fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
                 if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             }
         }
-        SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { picked = it }
-        Crossfade(tabs[at], Modifier.fillMaxWidth().weight(1f)) { when (it) { "Episode" -> EpisodeRows(v, on); "Server" -> ServerRows(v, on); else -> QualityRows(v, on) } }
-    }
+        SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp), if (tabs.size > 3) 13f else 14.5f) { picked = it }
+        Crossfade(tabs[at], Modifier.fillMaxWidth().weight(1f)) { when (it) { "Episode" -> EpisodeRows(v, on); "Server" -> ServerRows(v, on); "Komentar" -> Talks(v); else -> QualityRows(v, on) } }
+    }; PhotoHost() }
 }
+
+/** Komentar episode yang sedang diputar; ruangnya sama dengan di halaman Info. Fotonya dibuka di dalam panel karena video menutupi apa pun di atasnya. */
+@Composable
+private fun Talks(v: PlayerView) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { CommentSection(v.anime, emptyList(), v.episode, locked = true) }

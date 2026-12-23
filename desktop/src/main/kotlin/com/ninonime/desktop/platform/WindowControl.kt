@@ -12,6 +12,8 @@ object WindowControl {
     var pinned by mutableStateOf(false)
     /** false = aplikasinya tinggal ikon di dekat jam. */
     var visible by mutableStateOf(true)
+    /** Jendelanya sedang dipakai, bukan tertutup aplikasi lain. */
+    var focused by mutableStateOf(true)
     /** Naik tiap jendelanya diminta ke depan. */
     var raise by mutableIntStateOf(0)
         private set

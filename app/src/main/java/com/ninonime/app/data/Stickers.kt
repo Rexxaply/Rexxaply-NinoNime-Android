@@ -8,24 +8,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/**
- * Stiker chat. Gambar disimpan di Cloudflare R2 lewat Worker perantara (folder cloudflare/sticker-worker):
- * kunci R2 tidak pernah ada di APK, Worker memeriksa token login Supabase. Katalog (watermark, pembuat, favorit)
- * ada di database (supabase/nn-chat2.sql).
- */
-object StickerConfig {
-    /** Worker ninonime-stickers lewat domain sendiri (unggah, hapus, dan baca cadangan /s/<key>). Alamat workers.dev dibelokkan DNS di sebagian jaringan, jadi tidak dipakai. Bukan rahasia. */
-    const val API = "https://upload.ninokuu.site"
-
-    /**
-     * Domain publik bucket R2. Kosong = gambar dibaca lewat Worker (/s/<key>, selalu jalan, di-cache 1 tahun di HP).
-     * Sudah Active: gambar dibaca langsung dari bucket R2 lewat domain ini (tanpa memakai kuota Worker). Kosongkan untuk kembali ke Worker.
-     */
-    const val PUBLIC_BASE = "https://stiker.ninokuu.site"
-
-    fun url(key: String) = if (PUBLIC_BASE.isEmpty()) "$API/s/$key" else "$PUBLIC_BASE/$key"
-}
-
 /** Satu stiker. [wm] = watermark, hanya tampil di lembar opsi saat stiker diketuk (tidak menempel di gambar). */
 data class Sticker(val id: Long, val key: String, val wm: String, val uid: String, val owner: String, val mine: Boolean, val fav: Boolean, val tags: String = "") {
     val url: String get() = StickerConfig.url(key)
@@ -104,3 +86,8 @@ object Stickers {
         return null
     }
 }
+
+/** Penanda WebP animasi: kontainer VP8X dengan bendera animasi (bit 1 pada byte ke-20). */
+internal fun isAnimatedWebp(h: ByteArray): Boolean =
+    h.size >= 30 && String(h, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(h, 8, 4, Charsets.ISO_8859_1) == "WEBP" &&
+        String(h, 12, 4, Charsets.ISO_8859_1) == "VP8X" && (h[20].toInt() and 0x02) != 0
