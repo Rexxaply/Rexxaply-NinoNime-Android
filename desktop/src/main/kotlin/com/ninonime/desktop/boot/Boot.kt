@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 object Boot {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var context: Context
-        private set
+        internal set
 
     fun start() {
         context = Context(Dirs.data, Dirs.cache)
