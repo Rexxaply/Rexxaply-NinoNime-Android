@@ -11,9 +11,12 @@ class ImageMemory(private val maxBytes: Long) {
     @Synchronized fun get(key: String): ImageBitmap? = map[key]
     @Synchronized fun put(key: String, b: ImageBitmap) {
         map.put(key, b)?.let { size -= bytes(it) }
-        size += bytes(b)
+        size += bytes(b); trim(maxBytes, key)
+    }
+    /** Menyisakan paling banyak [to] byte; [but] tidak ikut dibuang. */
+    @Synchronized fun trim(to: Long, but: String? = null) {
         val it = map.entries.iterator()
-        while (size > maxBytes && it.hasNext()) { val e = it.next(); if (e.key == key) continue; size -= bytes(e.value); it.remove() }
+        while (size > to && it.hasNext()) { val e = it.next(); if (e.key == but) continue; size -= bytes(e.value); it.remove() }
     }
     @Synchronized fun bytes() = size
 }

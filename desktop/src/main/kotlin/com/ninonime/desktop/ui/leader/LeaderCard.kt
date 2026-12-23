@@ -45,31 +45,32 @@ internal fun LeaderSection() {
     var at by rememberSaveable { mutableIntStateOf(0) }
     val period = PERIODS[at]
     LaunchedEffect(Supa.session?.userId, period) { Leader.load(period, limit = SHOWN) }
-    val board = Leader.boards[period]
-    LeaderCard(board, rememberWorn(board), at, { at = it }, { Leader.openPeriod = period; nav.go(Route.Leaders) }) { nav.profile = it }
+    val shown = rememberBoard(period)
+    LeaderCard(shown.board, rememberWorn(shown.board), at, { at = it }, { Leader.openPeriod = period; nav.go(Route.Leaders) }, shown.waiting) { nav.profile = it }
 }
 
 @Composable
-internal fun LeaderCard(board: LeaderBoard?, worn: Map<String, Equipped>, at: Int, onPeriod: (Int) -> Unit, onAll: () -> Unit, onOpen: (String) -> Unit) {
+internal fun LeaderCard(board: LeaderBoard?, worn: Map<String, Equipped>, at: Int, onPeriod: (Int) -> Unit, onAll: () -> Unit, waiting: Boolean = false, onOpen: (String) -> Unit) {
     val m = LocalMetrics.current; val shape = RoundedCornerShape(26.dp)
     val side = m.content >= 960
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Top Leaderboard", "leader", Teal, onAll)
         Box(Modifier.padding(horizontal = m.pad.dp).fillMaxWidth().clip(shape).background(TealBack).border(1.dp, Teal.copy(alpha = .4f), shape)) {
             val items = board?.items.orEmpty()
-            val rest = @Composable { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) { items.drop(3).take(3).forEach { LeaderRow(it, worn[it.uid], false, Color.Black.copy(alpha = .24f)) { onOpen(it.uid) } } } }
+            val rest = @Composable { b: LeaderBoard? -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) { b?.items.orEmpty().drop(3).take(3).forEach { LeaderRow(it, worn[it.uid], false, Color.Black.copy(alpha = .24f)) { onOpen(it.uid) } } } }
             val switch = @Composable { PeriodSwitch(SHORT, at, 54.dp, onPick = onPeriod) }
             when {
-                items.isEmpty() -> Column(Modifier.fillMaxWidth().height(if (side) 262.dp else 220.dp).padding(18.dp), horizontalAlignment = Alignment.End) {
+                // selama dimuat tingginya sudah seperti kartu yang terisi, jadi isi di bawahnya tidak terdorong
+                items.isEmpty() -> Column(Modifier.fillMaxWidth().height(if (board != null || Leader.failed) 262.dp else if (side) 320.dp else 480.dp).padding(18.dp), horizontalAlignment = Alignment.End) {
                     switch()
                     Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Text(if (board != null) "Belum ada peringkat di periode ini." else if (Leader.failed) "Peringkat belum bisa dimuat." else "Memuat peringkat…", fontSize = 14.sp, color = TealText, textAlign = TextAlign.Center) }
                 }
                 side -> Row(Modifier.padding(start = 26.dp, end = 22.dp, top = 18.dp), Arrangement.spacedBy(30.dp), Alignment.Bottom) {
-                    Podium(items, worn, false, Modifier.weight(1.15f), onOpen)
-                    Column(Modifier.weight(1f).padding(bottom = 22.dp), Arrangement.spacedBy(16.dp), Alignment.End) { switch(); rest() }
+                    BoardSwap(board, waiting, Modifier.weight(1.15f)) { b -> Podium(b?.items.orEmpty(), worn, false, onOpen = onOpen) }
+                    Column(Modifier.weight(1f).padding(bottom = 22.dp), Arrangement.spacedBy(16.dp), Alignment.End) { switch(); BoardSwap(board, waiting) { rest(it) } }
                 }
                 else -> Column(Modifier.padding(horizontal = 14.dp).padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                    switch(); Podium(items, worn, false, onOpen = onOpen); if (items.size > 3) Box(Modifier.padding(bottom = 14.dp)) { rest() }
+                    switch(); BoardSwap(board, waiting) { b -> Podium(b?.items.orEmpty(), worn, false, onOpen = onOpen) }; if (items.size > 3) Box(Modifier.padding(bottom = 14.dp)) { BoardSwap(board, waiting) { rest(it) } }
                 }
             }
         }

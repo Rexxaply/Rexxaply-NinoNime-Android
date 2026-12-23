@@ -28,8 +28,6 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.WindowPlacement
-import androidx.compose.ui.window.WindowState
 import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.theme.Nn
@@ -37,13 +35,21 @@ import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import java.awt.Cursor
-import java.awt.Window
+import java.awt.Frame
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 
 /** Jendela yang bilah judulnya sudah dihilangkan; tombol dan gerakan yang biasanya ada di sana dikerjakan aplikasi. */
-class WindowFrame(private val window: Window, private val state: WindowState, private val onClose: () -> Unit) {
-    val maximized get() = state.placement == WindowPlacement.Maximized
-    fun minimize() { state.isMinimized = true }
-    fun toggle() { state.placement = if (maximized) WindowPlacement.Floating else WindowPlacement.Maximized }
+class WindowFrame(private val window: Frame, private val onClose: () -> Unit) {
+    var maximized by mutableStateOf(TitleBar.zoomed(window)); private set
+    init {
+        fun look() { maximized = TitleBar.zoomed(window) }
+        window.addWindowStateListener { look() }
+        window.addComponentListener(object : ComponentAdapter() { override fun componentResized(e: ComponentEvent) = look() })
+    }
+    // langsung ke jendelanya, bukan lewat catatan Compose: catatan yang tertinggal membuat klik pertama tidak berbuat apa-apa
+    fun minimize() { window.extendedState = window.extendedState or Frame.ICONIFIED }
+    fun toggle() { window.extendedState = if (TitleBar.zoomed(window)) Frame.NORMAL else Frame.MAXIMIZED_BOTH }
     fun close() = onClose()
     fun drag() = TitleBar.send(window, TitleBar.MOVE)
     fun stretch() = TitleBar.send(window, TitleBar.SIZE_TOP)

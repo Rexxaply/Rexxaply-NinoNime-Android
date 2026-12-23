@@ -7,7 +7,7 @@ import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 
 /**
- * Mengingat ukuran jendela sebelum dimaksimalkan. Sesudah layar penuh, Windows menganggap ukuran sebesar layar itulah ukuran biasanya, sehingga
+ * Mengingat ukuran jendela sebelum dimaksimalkan. Bila jendelanya pernah dibuat seukuran layar, Windows menganggap ukuran sebesar layar itulah ukuran biasanya, sehingga
  * tombol kembalikan ukuran tidak mengubah apa pun; [restore] memulihkannya.
  */
 class NormalSize(private val window: Frame) {

@@ -31,6 +31,9 @@ internal fun Plate(item: CosmeticItem, modifier: Modifier = Modifier, move: Bool
     }
 }
 
+/** Tinggi efek profil dibanding lebarnya. */
+internal const val EFFECT_TALL = 880f / 450f
+
 /** Efek profil di atas kartu: pembukanya diputar sekali, lalu bagian utamanya berulang. */
 @Composable
 internal fun Effect(item: CosmeticItem, modifier: Modifier = Modifier, move: Boolean = Looks.moving) {

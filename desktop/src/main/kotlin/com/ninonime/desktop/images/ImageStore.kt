@@ -15,7 +15,7 @@ import kotlinx.serialization.json.put
 /** Pintu tunggal gambar untuk semua layar. Permintaan yang sama dari beberapa kartu hanya dikerjakan sekali. */
 object ImageStore {
     @Volatile var fetch: ImageFetch = NetFetch
-    private val memory = ImageMemory(220L * 1024 * 1024)
+    private val memory = ImageMemory(140L * 1024 * 1024)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // mengurai gambar memakan prosesor: dua sekaligus, supaya menggulir tetap lancar selama banyak sampul datang
     private val decoding = Dispatchers.Default.limitedParallelism(2)
@@ -27,6 +27,7 @@ object ImageStore {
     private fun key(url: String, width: Int) = "${step(width)}|$url"
     private fun softKey(url: String) = "buram|$url"
 
+    fun trim(to: Long) = memory.trim(to)
     fun cached(url: String, width: Int): ImageBitmap? = memory.get(key(url, width))
     fun cachedSoft(url: String): ImageBitmap? = memory.get(softKey(url))
 

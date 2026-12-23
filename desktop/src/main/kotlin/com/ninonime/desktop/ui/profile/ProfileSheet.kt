@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -43,6 +45,7 @@ import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileInfo
 import com.ninonime.desktop.images.rememberClip
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.account.EFFECT_TALL
 import com.ninonime.desktop.ui.account.Effect
 import com.ninonime.desktop.ui.account.Face
 import com.ninonime.desktop.ui.account.Plate
@@ -50,6 +53,7 @@ import com.ninonime.desktop.ui.account.RankLabel
 import com.ninonime.desktop.ui.account.number
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.MovingCover
+import com.ninonime.desktop.ui.music.SongCard
 import java.time.LocalDate
 
 private const val BANNER = 150
@@ -65,14 +69,24 @@ internal fun ProfileSheet(name: String, username: String, p: ProfileInfo, modifi
     val k = rememberSkin(p.primary, p.accent, p.art, who.avatar)
     val shape = RoundedCornerShape(26.dp)
     CompositionLocalProvider(LocalSkin provides k) {
-        Box(modifier.fillMaxWidth().clip(shape).background(k.page).border(1.dp, k.line, shape)) { ProfileFront(who, p) }
+        // efeknya setinggi kartu ponsel (450 × 880): kartunya ikut setinggi itu supaya tidak terpotong
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = if (who.worn.effect != null) maxWidth * EFFECT_TALL else 0.dp).clip(shape).background(k.page).border(1.dp, k.line, shape)) {
+                ProfileFront(who, p); WornEffect(who, Modifier.matchParentSize())
+            }
+        }
     }
 }
 
-/** Isi kartu: banner yang memudar di balik foto, nama dengan rank di sebelahnya, bio, statistik, lalu keterangan. [corner] = tombol di pojok banner, di atas efek. */
+/** Efek profil (dengan pembukanya). Dipasang di kartunya, bukan di [ProfileFront]: isinya lebih pendek dari efeknya, jadi bagian bawahnya terpotong. */
+@Composable
+internal fun WornEffect(who: Person, modifier: Modifier) { who.worn.effect?.let { Effect(it, modifier) } }
+
+/** Isi kartu: banner yang memudar di balik foto, nama dengan rank di sebelahnya, bio, statistik, musik, lalu keterangan.
+ * [last] = kartu yang berdiri sendiri (Edit Profile): ada tontonan terakhir, dan lagunya tidak berbunyi sendiri. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true, corner: (@Composable () -> Unit)? = null) {
+internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true) {
     val k = LocalSkin.current; val lv = who.level
     Box(Modifier.fillMaxWidth()) {
         Column {
@@ -100,11 +114,10 @@ internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true, cor
                 }
                 if (last) p.last?.takeIf { p.historyPublic }?.let { w -> RowPanel { CoverLine(w.cover, w.title, listOf("Terakhir ditonton", if (w.episode in 1..9_999) "Episode ${w.episode}" else "").filter { it.isNotEmpty() }) } }
                 Stats(lv.lv, who.exp, p.streak ?: if (who.mine) Exp.daily?.streak ?: 0 else 0, who.worn.nameplate)
+                p.song?.let { SongCard(it, auto = !last) }
                 since(p.joined)?.let { Entry("Gabung sejak") { Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Ic("cal", size = 16.dp, tint = k.soft); Text(it, fontSize = 14.sp, color = k.text) } } }
             }
         }
-        who.worn.effect?.let { Effect(it, Modifier.matchParentSize()) }
-        if (corner != null) Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { corner() }
     }
 }
 

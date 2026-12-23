@@ -31,7 +31,7 @@ class PageImage(val width: Int, val height: Int, val slices: List<ImageBitmap>) 
 /** Memuat dan mengingat halaman yang sedang dibaca. */
 object PageStore {
     private const val SLICE = 2048
-    private const val MAX_BYTES = 420L * 1024 * 1024
+    private const val MAX_BYTES = 240L * 1024 * 1024
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gate = Semaphore(5)
     private val decoding = Dispatchers.Default.limitedParallelism(2)

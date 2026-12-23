@@ -117,6 +117,8 @@ class ScreenTest {
             val nav = LocalNavigator.current; remember { nav.go(Route.Leaders) }
             ShellFrame(nav) { PageRoom(nav.current) { LeaderContent(Sample.board, Sample.worn, LeaderPeriod.All, {}) {} } }
         }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
+        // berganti periode: selama yang baru dimuat kartunya meredup tanpa berubah tinggi
+        Screen("peringkat-ganti", 1440, 380) { CompositionLocalProvider(LocalNavigator provides Navigator()) { LeaderCard(Sample.board, Sample.worn, 1, {}, {}, waiting = true) {} } }.use { it.run(20).shoot() }
         for (w in listOf(1440, 420)) Screen("peringkat-kartu-$w", w, if (w > 640) 380 else 640) { CompositionLocalProvider(LocalNavigator provides Navigator()) { LeaderCard(Sample.board, Sample.worn, 1, {}, {}) {} } }.run(24).use { it.shoot() }
     }
 

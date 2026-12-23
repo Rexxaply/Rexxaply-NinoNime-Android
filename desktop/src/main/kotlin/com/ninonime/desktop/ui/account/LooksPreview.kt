@@ -3,11 +3,13 @@ package com.ninonime.desktop.ui.account
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -38,8 +40,11 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     val shape = RoundedCornerShape(26.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.fillMaxWidth().clip(shape).background(Nn.S1)) {
+    BoxWithConstraints { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // efek yang sedang dicoba tampil utuh, jadi kartunya tinggi dan tombolnya pindah ke atas supaya tetap terlihat
+        val tall = tab == LooksTab.EFFECT && fit.effect != null && this@BoxWithConstraints.maxWidth <= 480.dp
+        if (tall) Action(tab, fit, onBuy)
+        Box(Modifier.fillMaxWidth().heightIn(min = if (tall) this@BoxWithConstraints.maxWidth * EFFECT_TALL else 0.dp).clip(shape).background(Nn.S1)) {
             Column {
                 ProfileBanner(Profiles.me, Modifier.fillMaxWidth().height(110.dp))
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
@@ -56,8 +61,8 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
             }
             fit.effect?.let { Effect(it, Modifier.matchParentSize()) }
         }
-        if (tab != LooksTab.BUNDLE) Action(tab, fit, onBuy)
-    }
+        if (tab != LooksTab.BUNDLE && !tall) Action(tab, fit, onBuy)
+    } }
 }
 
 /** Naik menimpa latar di atasnya, dan yang di bawahnya ikut naik. */

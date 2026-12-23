@@ -7,8 +7,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.BannerInfo
+import com.ninonime.app.data.CosmeticItem
+import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.MusicConfig
 import com.ninonime.app.data.Supa
@@ -20,6 +23,7 @@ import com.ninonime.desktop.images.Clips
 import com.ninonime.desktop.images.FrameRing
 import com.ninonime.desktop.images.ImageFetch
 import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.images.Motion
 import com.ninonime.desktop.images.VideoFacts
 import com.ninonime.desktop.images.VideoTool
 import com.ninonime.desktop.nav.LocalNavigator
@@ -27,6 +31,7 @@ import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.SettingPage
 import com.ninonime.desktop.nav.Tab
+import com.ninonime.desktop.platform.Idle
 import com.ninonime.desktop.shell.PageRoom
 import com.ninonime.desktop.shell.ShellFrame
 import com.ninonime.desktop.ui.profile.ProfileView
@@ -39,7 +44,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -69,6 +83,34 @@ class BannerTest {
         profile("profil-gif", p, "https://stiker.ninokuu.site/a/u/uji.gif").use { s -> assertTrue(changed(s.run(30)) > 3_000, "GIF tidak bergerak"); s.shoot() }
         Looks.chooseMoving(false)
         profile("profil-gif-diam", p, "https://stiker.ninokuu.site/a/u/uji.gif").use { s -> assertEquals(0, changed(s.run(30)), "masih bergerak padahal animasinya dimatikan"); s.shoot() }
+    }
+
+    /** Efek 450 x 880 terlihat utuh sampai garis bawahnya, juga di bawah isi kartu yang pendek. */
+    @Test fun efek() {
+        val art = Surface.makeRasterN32Premul(450, 880).use { s ->
+            for ((x, y, w, h) in listOf(listOf(0f, 0f, 450f, 14f), listOf(0f, 866f, 450f, 14f), listOf(0f, 0f, 14f, 880f), listOf(436f, 0f, 14f, 880f))) s.canvas.drawRect(Rect.makeXYWH(x, y, w, h), Paint().apply { color = 0xFFFF2D6E.toInt() })
+            s.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        }
+        ImageStore.fetch = ImageFetch { url -> if ("efek" in url) art else Sample.images.bytes(url) }
+        val fx = CosmeticItem("e1", "e1", "Uji", Cosmetics.EFFECT, "epic", "shop", "https://contoh/efek-gerak.webp", "https://contoh/efek-diam.webp", "https://contoh/efek-buka.webp", 1f, 100, null, false, false)
+        for ((w, low) in listOf(1300 to 836, 420 to 0)) {
+            fun shot(worn: Equipped) = Screen("efek-profil-$w", w, 900) {
+                val nav = remember { Navigator() }
+                CompositionLocalProvider(LocalNavigator provides nav) { Box(Modifier.fillMaxSize().padding(if (w < 640) 10.dp else 28.dp), Alignment.Center) { ProfileView(Sample.people[1].copy(worn = worn), ProfileInfo("Efeknya utuh.", "https://contoh/5004.png", null, null, true, true, "2025-08-17", 3), remember { ProfileFeed() }, emptyList(), emptyList(), nav) } }
+            }
+            val bare = shot(Equipped()).use { it.run(30).pixels() }
+            shot(Equipped(effect = fx)).use { s -> val p = s.run(30).pixels(); s.shoot(); val last = p.indices.last { p[it] != bare[it] } / w; println("efek $w sampai baris $last"); assertTrue(last > low, "efeknya terpotong di baris $last") }
+        }
+    }
+
+    /** Sepanjang apa pun diputar, gambarnya memakai beberapa tempat yang sama; dan berhenti selagi jendelanya tidak terlihat. */
+    @Test fun hematMemori() = runBlocking {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<org.jetbrains.skia.Bitmap>())
+        val play = launch(Dispatchers.Default) { Motion.play("https://contoh/hemat.gif", move = true, once = false) { seen += it.asSkiaBitmap() } }
+        withTimeout(20_000) { while (seen.size < 24) delay(20) }
+        assertTrue(seen.distinctBy { System.identityHashCode(it) }.size <= 4, "tiap gambar memesan memori baru")
+        val rest = launch(Dispatchers.Default) { Idle.rest(60_000) }; delay(700); val n = seen.size; delay(900); assertEquals(n, seen.size, "masih mengurai gambar selagi dikecilkan")
+        rest.cancelAndJoin(); delay(900); assertTrue(seen.size > n, "tidak berjalan lagi"); play.cancelAndJoin()
     }
 
     @Test fun video() {

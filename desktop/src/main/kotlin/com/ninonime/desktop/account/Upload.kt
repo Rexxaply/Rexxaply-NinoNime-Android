@@ -14,7 +14,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Unggah dan hapus GIF serta video profil lewat server yang sama dengan HP (Media dan ProfileMusic di sana). */
+/** Unggah dan hapus GIF, video, dan lagu profil lewat server yang sama dengan HP (Media dan ProfileMusic di sana). */
 internal object Upload {
     // batasnya lebih longgar dari HP: banner 15 MB di internet rumah bisa makan waktu lebih dari satu menit
     private val http by lazy { Supa.http.newBuilder().writeTimeout(60, TimeUnit.SECONDS).callTimeout(4, TimeUnit.MINUTES).build() }
@@ -26,7 +26,9 @@ internal object Upload {
     suspend fun gif(b: ByteArray, kind: String): String = StickerConfig.url(send("${StickerConfig.API}/upload?kind=$kind", b, "image/gif").str("key") ?: throw ApiError("Unggahan belum berhasil."))
     suspend fun video(b: ByteArray): String = send("${MusicConfig.API}/banner", b, "video/mp4").let { o -> o.str("url") ?: o.str("key")?.let { "${MusicConfig.PUBLIC_BASE}/$it" } ?: throw ApiError("Unggahan belum berhasil.") }
 
-    /** Foto chat ("chat"), foto komentar ("comment"), atau stiker ("sticker"); mengembalikan nama berkasnya. */
+    suspend fun song(b: ByteArray, mime: String): String = send("${MusicConfig.API}/upload", b, mime).let { o -> o.str("url") ?: o.str("key")?.let { "${MusicConfig.PUBLIC_BASE}/$it" } ?: throw ApiError("Unggahan belum berhasil.") }
+
+    /** Foto chat ("chat"), foto komentar ("comment"), stiker ("sticker"), atau foto single ("cover"); mengembalikan nama berkasnya. */
     suspend fun webp(b: ByteArray, kind: String): String = send("${StickerConfig.API}/upload?kind=$kind", b, "image/webp").str("key") ?: throw ApiError("Unggahan belum berhasil.")
     suspend fun removeKey(key: String) = delete("${StickerConfig.API}/object/$key")
 
@@ -35,12 +37,13 @@ internal object Upload {
         val to = when {
             url.isNullOrEmpty() -> return
             url.startsWith(StickerConfig.url("")) -> "${StickerConfig.API}/object/${url.removePrefix(StickerConfig.url(""))}"
-            url.startsWith("${MusicConfig.PUBLIC_BASE}/b/") -> "${MusicConfig.API}/object/${url.removePrefix("${MusicConfig.PUBLIC_BASE}/")}"
+            url.startsWith("${MusicConfig.PUBLIC_BASE}/b/") || url.startsWith("${MusicConfig.PUBLIC_BASE}/m/") -> "${MusicConfig.API}/object/${url.removePrefix("${MusicConfig.PUBLIC_BASE}/")}"
             else -> return
         }
         delete(to)
     }
     suspend fun removeVideos() = delete("${MusicConfig.API}/banner")
+    suspend fun removeSongs() = delete("${MusicConfig.API}/mine")
 
     private suspend fun delete(to: String) {
         val token = Supa.accessToken() ?: return

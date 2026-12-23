@@ -53,10 +53,12 @@ import com.ninonime.desktop.ui.common.Field
 import com.ninonime.desktop.ui.common.LinkText
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.SettingGroup
+import com.ninonime.desktop.ui.common.SettingRow
 import com.ninonime.desktop.ui.common.SettingsPage
 import com.ninonime.desktop.ui.common.TextArea
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.common.ToggleRow
+import com.ninonime.desktop.ui.music.MusicPage
 import com.ninonime.desktop.ui.profile.ProfileSheet
 import com.ninonime.desktop.ui.trim.TrimPage
 import java.io.File
@@ -92,7 +94,9 @@ internal fun ProfilePage() {
     var video by remember { mutableStateOf<File?>(null) }
     val source = video
     if (source != null) { TrimPage(source, { video = null }) { cut -> video = null; run("Banner video dipasang") { try { Profiles.video(cut) } finally { cut.delete() } } }; return }
-    ProfileContent(draft, base, info, busy, { draft = it }, ::run, { video = it }) {
+    var music by remember { mutableStateOf(false) }
+    if (music) { MusicPage(info?.song, busy, ::run) { music = false }; return }
+    ProfileContent(draft, base, info, busy, { draft = it }, ::run, { video = it }, { music = true }) {
         val d = draft; val old = base
         run("Profil disimpan") {
             if (d.name.trim() != old.name) ProfileEdit.displayName(d.name.trim())
@@ -105,7 +109,7 @@ internal fun ProfilePage() {
 }
 
 @Composable
-internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileInfo?, busy: Boolean, onChange: (ProfileDraft) -> Unit, run: (String, suspend () -> Unit) -> Unit, onVideo: (File) -> Unit, onSave: () -> Unit) {
+internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileInfo?, busy: Boolean, onChange: (ProfileDraft) -> Unit, run: (String, suspend () -> Unit) -> Unit, onVideo: (File) -> Unit, onMusic: () -> Unit = {}, onSave: () -> Unit) {
     val m = LocalMetrics.current
     val side = m.content >= 940
     val shown = (info ?: ProfileInfo()).copy(bio = d.bio, primary = d.primary, accent = d.accent, historyPublic = d.history)
@@ -123,6 +127,7 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
                         Field("Username", d.username, { onChange(d.copy(username = Account.cleanUsername(it))) }, placeholder = "username", hint = if (valid) "Dipakai untuk masuk. Hanya bisa diganti sekali tiap 7 hari." else "3 sampai 20 karakter: huruf kecil, angka, titik, atau garis bawah, diawali huruf.", hintColor = if (valid) Nn.Mu else Nn.RedT)
                         TextArea("Tentang saya", d.bio, Profiles.BIO_MAX, "Ceritakan sedikit tentang kamu", info != null) { onChange(d.copy(bio = it)) }
                     }
+                    MusicRow(info, onMusic)
                     Block {
                         ThemeBlock(d.primary, d.accent, shown.art, Person.me().avatar) { a, b -> onChange(d.copy(primary = a, accent = b)) }
                     }
@@ -136,6 +141,15 @@ internal fun ProfileContent(d: ProfileDraft, saved: ProfileDraft, info: ProfileI
             SaveBar(valid && d.name.trim().length != 1, busy, { onChange(saved) }, onSave)
         }
     }
+}
+
+/** Lagu yang terpasang, dan pintu ke halaman memilihnya. */
+@Composable
+private fun MusicRow(info: ProfileInfo?, onOpen: () -> Unit) = SettingGroup {
+    val s = info?.song
+    SettingRow("note", "Musik Profil", if (s == null) "Belum ada lagu. Cari di iTunes atau upload lagumu sendiri." else listOf(s.title.ifBlank { "Lagu tanpa judul" }, s.artist).filter { it.isNotBlank() }.joinToString(" · "), onClick = {
+        if (info == null) Toasts.show("Profil belum selesai dimuat.") else if (Account.username.isNullOrBlank()) Toasts.show("Buat username dulu, lalu simpan. Setelah itu lagunya bisa dipilih.") else onOpen()
+    })
 }
 
 /** Foto, banner, dan dekorasi langsung berlaku begitu dipilih. */

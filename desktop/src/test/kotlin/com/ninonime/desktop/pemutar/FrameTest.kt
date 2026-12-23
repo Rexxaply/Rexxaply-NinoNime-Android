@@ -10,8 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.WindowState
+import com.ninonime.desktop.platform.FullFrame
 import com.ninonime.desktop.platform.NormalSize
 import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowChrome
@@ -22,6 +21,7 @@ import com.ninonime.desktop.shell.WindowFrame
 import com.ninonime.desktop.shell.titleDrag
 import com.ninonime.desktop.theme.NinoTheme
 import com.ninonime.desktop.theme.Nn
+import java.awt.Point
 import java.awt.Rectangle
 import java.awt.Robot
 import java.awt.Toolkit
@@ -32,6 +32,7 @@ import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Assume.assumeTrue
 
@@ -39,13 +40,12 @@ import org.junit.Assume.assumeTrue
 class FrameTest {
     @Test fun `bilah judul hilang dan jendelanya tetap bisa dipakai`() {
         assumeTrue("butuh Windows dengan layar", isWindows && System.getenv("NINO_LAYAR") == "1")
-        val robot = Robot(); lateinit var w: ComposeWindow; var closed = false
-        val state = WindowState(WindowPlacement.Floating, position = WindowPosition(120.dp, 90.dp))
+        val robot = Robot(); lateinit var w: ComposeWindow; lateinit var frame: WindowFrame; var closed = false
         fun ui(f: () -> Unit) = SwingUtilities.invokeAndWait(f)
         ui {
             w = ComposeWindow().apply { setBounds(120, 90, 720, 460); title = "Uji bingkai"; isVisible = true; toFront() }
             WindowChrome.dark(w); assertTrue(TitleBar.hide(w), "bilah judul tidak bisa dihilangkan")
-            val frame = WindowFrame(w, state) { closed = true }
+            frame = WindowFrame(w) { closed = true }
             w.setContent { NinoTheme { CompositionLocalProvider(LocalFrame provides frame) { Box(Modifier.fillMaxSize().background(Nn.Red).titleDrag(48f)) { WindowButtons(Modifier.align(Alignment.TopEnd).padding(7.dp)) } } } }
         }
         try {
@@ -67,13 +67,24 @@ class FrameTest {
             val normal = NormalSize(w); val small = w.size
             ui { w.placement = WindowPlacement.Maximized }; Thread.sleep(1_500); shoot(robot, "bingkai-3")
             val top = w.contentPane.locationOnScreen.y; println("dimaksimalkan: isi mulai di $top, sela ${w.insets}"); assertEquals(0, top)
-            ui { w.placement = WindowPlacement.Fullscreen }; Thread.sleep(1_500)
-            assertEquals(Toolkit.getDefaultToolkit().screenSize, w.contentPane.size); shoot(robot, "bingkai-4")
+            // layar penuh dari jendela yang dimaksimalkan: merah sampai ke keempat tepinya, tanpa sela dan tanpa sudut bulat
+            val full = FullFrame(w); val screen = Toolkit.getDefaultToolkit().screenSize
+            fun filled(name: String) {
+                ui { assertTrue(full.set(true)) }; Thread.sleep(1_500); shoot(robot, name)
+                println("$name: ${w.bounds}, isi ${w.contentPane.locationOnScreen} ${w.contentPane.size}, sela ${w.insets}"); assertEquals(screen, w.contentPane.size); assertEquals(Point(0, 0), w.contentPane.locationOnScreen)
+                for ((x, y) in listOf(0 to 0, 0 to screen.height / 2, screen.width / 2 to 0, screen.width - 1 to screen.height / 2, screen.width / 2 to screen.height - 1, 0 to screen.height - 1, screen.width - 1 to screen.height - 1)) robot.getPixelColor(x, y).let { p -> assertTrue(p.red > 180 && p.green < 80, "$name: titik $x,$y berwarna $p") }
+            }
+            filled("bingkai-4")
             // kembali ke maksimal, seperti keluar dari menonton layar penuh: tepi atasnya tidak boleh terpotong, dan taskbar terlihat lagi
-            ui { w.placement = WindowPlacement.Maximized }; Thread.sleep(1_500); shoot(robot, "bingkai-6")
+            ui { assertTrue(full.set(false)) }; Thread.sleep(1_500); shoot(robot, "bingkai-6"); assertEquals(WindowPlacement.Maximized, w.placement)
             println("kembali: ${w.bounds}, isi ${w.contentPane.locationOnScreen} ${w.contentPane.size}, keadaan ${w.extendedState}")
             assertEquals(0, w.contentPane.locationOnScreen.y); assertTrue(w.contentPane.height < Toolkit.getDefaultToolkit().screenSize.height, "menutupi taskbar")
-            ui { w.placement = WindowPlacement.Floating }; Thread.sleep(1_500); ui { normal.restore() }; Thread.sleep(800); println("biasa: ${w.bounds}"); assertEquals(small, w.size); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
+            // sepulang dari layar penuh, tombol ukurannya langsung bekerja di klik pertama
+            assertTrue(frame.maximized); ui { frame.toggle() }; Thread.sleep(1_500); assertEquals(WindowPlacement.Floating, w.placement); assertFalse(frame.maximized); ui { normal.restore() }; Thread.sleep(800); println("biasa: ${w.bounds}"); assertEquals(small, w.size); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
+            // dari jendela biasa: kembali ke letak dan ukuran yang sama persis
+            val place = w.bounds; filled("bingkai-7"); ui { assertTrue(full.set(false)) }; Thread.sleep(1_200); assertEquals(place, w.bounds); assertEquals(WindowPlacement.Floating, w.placement)
+            ui { frame.toggle() }; Thread.sleep(1_200); assertEquals(WindowPlacement.Maximized, w.placement); ui { frame.toggle() }; Thread.sleep(1_200); assertEquals(place, w.bounds)
+            ui { frame.minimize() }; Thread.sleep(1_200); assertTrue(w.isMinimized, "tidak mengecil di klik pertama"); ui { w.isMinimized = false }; Thread.sleep(1_200); assertEquals(place, w.bounds)
         } catch (e: Throwable) { shoot(robot, "bingkai-gagal"); println("jendela ${w.bounds}, sela ${w.insets}"); throw e } finally { ui { w.dispose() } }
     }
 

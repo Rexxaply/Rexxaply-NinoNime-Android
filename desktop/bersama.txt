@@ -21,6 +21,7 @@ data/Library.kt
 data/LibraryDisk.kt
 data/MediaConfig.kt
 data/MentionNames.kt
+data/MusicSearch.kt
 data/NameFallback.kt
 data/NotifLogic.kt
 data/PcLoginCode.kt
@@ -40,6 +41,7 @@ data/ShelfSnapshot.kt
 data/ShopNews.kt
 data/SkipTimes.kt
 data/Social.kt
+data/Spectrum.kt
 data/Style.kt
 data/Supa.kt
 data/Stickers.kt

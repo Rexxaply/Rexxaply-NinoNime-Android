@@ -97,6 +97,12 @@ jobs:
           $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
           $t = [Convert]::ToBase64String($ms.ToArray())
           for ($i = 0; $i -lt $t.Length; $i += 4000) { "LAYAR|windows|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
+          # pemakaian RAM, lalu sesudah jendelanya dikecilkan
+          function Ram { [math]::Round((Get-Process NinoNime | Measure-Object WorkingSet64 -Sum).Sum / 1MB) }
+          "RAM terbuka: $(Ram) MB"
+          Add-Type -Namespace R -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'
+          $w = Get-Process NinoNime | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          if ($w) { $null = [R.U]::ShowWindow($w.MainWindowHandle, 6); Start-Sleep 25; "RAM dikecilkan: $(Ram) MB" }
           Get-Process NinoNime | Stop-Process -Force
 
       - name: Bangun pemasang

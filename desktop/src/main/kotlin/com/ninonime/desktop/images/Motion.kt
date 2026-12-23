@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.ninonime.desktop.platform.Idle
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,11 +28,11 @@ import org.jetbrains.skia.ImageInfo
  * satu bingkai avatar berisi 48 gambar, jadi menyimpannya utuh memakan 12 MB per avatar.
  */
 object Motion {
-    private const val BIG = 300 * 300
     private val work = Dispatchers.Default.limitedParallelism(2)
-    private val stills = object : LinkedHashMap<String, ImageBitmap>(64, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 120 }
+    private val stills = ImageMemory(24L * 1024 * 1024)
 
-    internal fun still(key: String): ImageBitmap? = synchronized(stills) { stills[key] }
+    internal fun still(key: String): ImageBitmap? = stills.get(key)
+    internal fun forget() = stills.trim(0)
 
     /** Isi [key]: berkas di dalam aplikasi ("bingkai/…") atau alamat https, yang disimpan di cache gambar. */
     private suspend fun bytes(key: String): ByteArray? = withContext(Dispatchers.IO) {
@@ -42,22 +43,26 @@ object Motion {
     /** Memutar sampai coroutine-nya dibatalkan, atau sekali saja bila [once]. [move] false = hanya gambar pertama. */
     internal suspend fun play(key: String, move: Boolean, once: Boolean, show: (ImageBitmap) -> Unit) {
         if (!move) still(key)?.let { show(it); return }
-        val raw = bytes(key) ?: return
+        // berkas mentahnya tidak dipegang selama diputar: salinannya sudah ada di dalam Data
+        val file = bytes(key)?.let { Data.makeFromBytes(it) } ?: return
         withContext(work) {
-            Data.makeFromBytes(raw).use { data ->
+            file.use { data ->
                 Codec.makeFromData(data).use { c ->
                     Bitmap().use { b ->
                         b.allocPixels(ImageInfo(c.width, c.height, ColorType.N32, ColorAlphaType.PREMUL))
                         val count = c.frameCount; val times = c.framesInfo
-                        val ring = if (c.width * c.height > BIG) FrameRing() else null
+                        // tempatnya dipakai bergiliran. Memesan memori baru untuk tiap gambar menumpuk ratusan MB: Java tidak tahu memori di luar
+                        // miliknya sudah penuh, jadi lama sekali baru dibersihkan
+                        val ring = FrameRing(); var first: ImageBitmap? = null
                         do for (i in 0 until maxOf(1, count)) {
+                            Idle.awake()
                             coroutineContext.ensureActive()
                             val from = System.nanoTime()
                             // tiap gambar menumpuk di atas sebelumnya; bila tidak bisa, diurai dari awal
                             if (i == 0) c.readPixels(b, 0) else runCatching { c.readPixels(b, i, i - 1) }.getOrElse { c.readPixels(b, i) }
                             b.notifyPixelsChanged()
-                            val now = Image.makeFromBitmap(b).use { if (ring != null && i > 0) ring.put(it) else it.toComposeImageBitmap() }
-                            if (i == 0) synchronized(stills) { stills.getOrPut(key) { now } }
+                            val now = if (i == 0) first ?: (still(key) ?: Image.makeFromBitmap(b).use { it.toComposeImageBitmap() }.also { stills.put(key, it) }).also { first = it }
+                                else Image.makeFromBitmap(b).use(ring::put)
                             show(now)
                             if (!move || count <= 1) return@withContext
                             // GIF tanpa jeda ditampilkan 100 ms per gambar, sama dengan peramban

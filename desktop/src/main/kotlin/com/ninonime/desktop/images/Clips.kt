@@ -10,6 +10,7 @@ import com.ninonime.app.data.BannerRules
 import com.ninonime.app.data.MusicConfig
 import com.ninonime.app.data.Supa
 import com.ninonime.desktop.platform.Dirs
+import com.ninonime.desktop.platform.Idle
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -67,7 +68,7 @@ internal object Clips {
         val ring = FrameRing(); val start = System.nanoTime(); val gap = 1_000_000_000L / fps
         var n = 0L
         while (true) {
-            coroutineContext.ensureActive()
+            coroutineContext.ensureActive(); Idle.awake()
             val i = ((from + n) % files.size).toInt()
             runCatching { ring.decode(files[i].readBytes()) }.getOrNull()?.let { show(it); at(i) }
             // terlambat (PC sibuk): gambar yang sudah lewat dilompati supaya kecepatannya tetap

@@ -17,6 +17,7 @@ import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.platform.Crash
 import com.ninonime.desktop.platform.Dirs
+import com.ninonime.desktop.platform.Idle
 import com.ninonime.desktop.platform.Relaunch
 import com.ninonime.desktop.platform.SingleInstance
 import com.ninonime.desktop.platform.Startup
@@ -57,6 +58,7 @@ fun main(args: Array<String>) {
             }
         }
         LaunchedEffect(Unit) { Updates.quit = { SwingUtilities.invokeLater { quit() } }; SingleInstance.onQuit = Updates.quit; SingleInstance.onComics = { SwingUtilities.invokeLater { WindowControl.show(); if (!nav.inComics) nav.swap() } }; Link.start() }
+        LaunchedEffect(WindowControl.visible) { if (!WindowControl.visible) Idle.rest() }
         val onError = WindowExceptionHandlerFactory { window -> WindowExceptionHandler { e -> Crash.note("jendela ${BuildConfig.VERSION_NAME}", e); if (!Crash.closing) Relaunch.after(window) } }
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides onError) {
             if (WindowControl.visible) MainWindow(nav) { if (Background.on) { if (!Player.floating) Player.close(); WindowControl.visible = false } else quit() }

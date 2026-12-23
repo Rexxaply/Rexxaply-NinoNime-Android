@@ -22,6 +22,7 @@ internal object SharedMotion {
 
     fun take(key: String, move: Boolean) { synchronized(feeds) {
         val f = feed(key, move)
+        if (f.now.value == null) f.now.value = Motion.still(key)
         if (++f.users == 1) f.job = Boot.scope.launch { runCatching { Motion.play(key, move, once = false) { f.now.value = it } } }
     } }
     fun drop(key: String, move: Boolean) { synchronized(feeds) {
@@ -29,6 +30,9 @@ internal object SharedMotion {
         // wadahnya tetap disimpan: baris yang baru disusun mungkin sudah memegangnya
         if (--f.users <= 0) { f.users = 0; f.job?.cancel(); f.now.value = Motion.still(key) }
     } }
+
+    /** Gambar dari baris yang sudah tidak tampil dilepas. */
+    fun forget() { synchronized(feeds) { feeds.values.forEach { if (it.users == 0) it.now.value = null } } }
 }
 
 /** Seperti [rememberMotion] tanpa akhir, untuk gambar yang dipakai berulang di layar yang sama. [key] kosong = tidak ada gambar. */

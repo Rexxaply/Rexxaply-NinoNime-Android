@@ -39,6 +39,7 @@ object TitleBar {
         fun MonitorFromRect(rect: Pointer, flags: Int): Pointer?
         fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
         fun GetDpiForWindow(h: Pointer): Int
+        fun IsZoomed(h: Pointer): Boolean
         fun GetSystemMetricsForDpi(index: Int, dpi: Int): Int
     }
 
@@ -98,6 +99,9 @@ object TitleBar {
     }
     private fun captioned(h: Pointer) = user.GetWindowLongW(h, GWL_STYLE) and WS_CAPTION == WS_CAPTION
     private fun border(h: Pointer): Int { val dpi = user.GetDpiForWindow(h); return user.GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + user.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
+
+    /** Benar-benar dimaksimalkan menurut Windows. Catatan di aplikasinya bisa tertinggal, dan tombolnya jadi harus ditekan dua kali. */
+    internal fun zoomed(window: Window): Boolean = runCatching { user.IsZoomed(handle(window)) }.getOrDefault(false)
 
     internal fun send(window: Window, what: Long) { runCatching { user.PostMessageW(handle(window), WM_FRAME, Pointer(what), null) } }
 }

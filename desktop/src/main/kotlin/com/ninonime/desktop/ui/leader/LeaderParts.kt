@@ -1,8 +1,14 @@
 package com.ninonime.desktop.ui.leader
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Equipped
+import com.ninonime.app.data.Leader
 import com.ninonime.app.data.LeaderBoard
+import com.ninonime.app.data.LeaderPeriod
+import com.ninonime.app.data.Supa
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -53,8 +63,29 @@ internal fun medal(rank: Int) = when (rank) { 1 -> Color(0xFFF2B33D); 2 -> Color
 @Composable
 internal fun rememberWorn(board: LeaderBoard?): Map<String, Equipped> {
     val uids = remember(board) { (board?.items.orEmpty() + listOfNotNull(board?.me)).map { it.uid }.distinct() }
-    val worn by produceState(uids.mapNotNull { u -> Cosmetics.peek(u)?.let { u to it } }.toMap(), uids) { if (uids.isNotEmpty()) value = Cosmetics.equippedMany(uids) }
+    fun known() = uids.mapNotNull { u -> Cosmetics.peek(u)?.let { u to it } }.toMap()
+    // yang sudah diketahui tetap dipakai selagi sisanya diminta, supaya nameplate tidak berkedip saat periodenya diganti
+    val worn by produceState(known(), uids) { if (uids.isNotEmpty()) { value = value + known(); value = value + Cosmetics.equippedMany(uids) } }
     return worn
+}
+
+/** Papan yang sedang tampil. [waiting] = masih papan periode sebelumnya, yang diminta sedang dimuat. */
+internal class ShownBoard(val board: LeaderBoard?, val waiting: Boolean)
+
+/** Selama papan [period] dimuat, papan sebelumnya tetap tampil. Kalau dikosongkan dulu, kartunya menyusut dan seluruh halaman melompat. */
+@Composable
+internal fun rememberBoard(period: LeaderPeriod): ShownBoard {
+    val last = remember(Supa.session?.userId) { arrayOfNulls<LeaderBoard>(1) }
+    val now = Leader.boards[period]
+    if (now != null) last[0] = now
+    return if (now != null || Leader.failed) ShownBoard(now, false) else ShownBoard(last[0], last[0] != null)
+}
+
+/** Isi papan berganti dengan memudar, dan meredup selagi menunggu. */
+@Composable
+internal fun BoardSwap(board: LeaderBoard?, waiting: Boolean, modifier: Modifier = Modifier, content: @Composable (LeaderBoard?) -> Unit) {
+    val glow by animateFloatAsState(if (waiting) .5f else 1f, tween(180))
+    AnimatedContent(board, modifier.graphicsLayer { alpha = glow }, { fadeIn(tween(240, 60)) togetherWith fadeOut(tween(160)) using SizeTransform(clip = false) }, label = "papan") { content(it) }
 }
 
 /** Pilihan periode dengan penanda yang meluncur. */

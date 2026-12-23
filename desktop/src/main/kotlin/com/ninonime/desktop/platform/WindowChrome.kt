@@ -6,6 +6,8 @@ import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.ptr.IntByReference
 import java.awt.Color
+import java.awt.Component
+import java.awt.Container
 import java.awt.Window
 
 /** Bilah judul asli Windows (Snap, geser, dan ubah ukuran tetap berfungsi), diwarnai sama dengan aplikasi. */
@@ -18,12 +20,19 @@ object WindowChrome {
     private interface Dwm : Library { fun DwmSetWindowAttribute(h: HWND, attr: Int, value: IntByReference, size: Int): Int }
 
     fun round(window: Window) {
-        window.background = Color(0x07090D)
-        if (isWindows) runCatching { Native.load("dwmapi", Dwm::class.java).DwmSetWindowAttribute(HWND(Pointer(Native.getWindowID(window))), CORNER, IntByReference(2), 4) }
+        fill(window, Color(0x07090D)); corner(window, 2)
     }
 
+    /** Sudut jendela di Windows 11: 0 = terserah Windows, 1 = siku, 2 = bulat. */
+    fun corner(window: Window, kind: Int) {
+        if (isWindows) runCatching { Native.load("dwmapi", Dwm::class.java).DwmSetWindowAttribute(HWND(Pointer(Native.getWindowID(window))), CORNER, IntByReference(kind), 4) }
+    }
+
+    /** Warna dasar jendela dan semua isinya. Tanpa ini bagian yang baru terbuka saat ukurannya berubah berkedip putih. */
+    private fun fill(c: Component, color: Color) { c.background = color; if (c is Container) c.components.forEach { fill(it, color) } }
+
     fun dark(window: Window) {
-        window.background = Color(0x0B1018)
+        fill(window, Color(0x0B1018))
         if (!isWindows) return
         runCatching {
             val dwm = Native.load("dwmapi", Dwm::class.java)

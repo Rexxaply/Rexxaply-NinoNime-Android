@@ -3,13 +3,8 @@ package com.ninonime.desktop.images
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.BannerInfo
 import com.ninonime.app.data.BannerRules
-import com.ninonime.desktop.player.PlayerFiles
+import com.ninonime.desktop.player.MpvRun
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 
 /** Hasil memeriksa video: [info] ukuran tampilnya, [turn] putaran yang tertulis di berkasnya (0, 90, 180, 270 searah jarum jam). */
 class VideoFacts(val info: BannerInfo, val turn: Int)
@@ -20,21 +15,17 @@ class VideoFacts(val info: BannerInfo, val turn: Int)
  */
 internal object VideoTool {
     private val SAFE = listOf(
-        "--no-config", "--load-scripts=no", "--ytdl=no", "--really-quiet", "--no-audio", "--sid=no", "--hwdec=no", "--video-rotate=no",
-        "--demuxer=lavf", "--demuxer-lavf-format=mov", "--demuxer-lavf-o=protocol_whitelist=[file]",
+        "--no-audio", "--hwdec=no", "--video-rotate=no", "--demuxer-lavf-format=mov", "--demuxer-lavf-o=protocol_whitelist=[file]",
     )
-    val ready: Boolean get() = PlayerFiles.mpv != null
+    val ready: Boolean get() = MpvRun.ready
 
     suspend fun probe(f: File): VideoFacts {
-        val log = File.createTempFile("periksa", ".txt", PlayerFiles.work)
-        try {
-            run(20, listOf("--vo=null", "--frames=1", "--log-file=${log.path}", "--term-playing-msg=NN|\${=duration}|\${=video-params/dw}|\${=video-params/dh}|\${=video-dec-params/rotate}"), f)
-            val m = withContext(Dispatchers.IO) { FACTS.findAll(log.readText()).lastOrNull() }?.groupValues ?: throw ApiError("Video tidak bisa dibaca.")
-            val turn = m[4].toIntOrNull() ?: 0; val side = turn == 90 || turn == 270
-            val w = m[2].toInt(); val h = m[3].toInt(); val ms = (m[1].toDouble() * 1000).toLong()
-            if (ms <= 0 || w <= 0 || h <= 0) throw ApiError("Video tidak bisa dibaca.")
-            return VideoFacts(BannerInfo(ms, if (side) h else w, if (side) w else h, f.length()), turn)
-        } finally { log.delete() }
+        val text = MpvRun.log(20, SAFE + listOf("--vo=null", "--frames=1", "--term-playing-msg=NN|\${=duration}|\${=video-params/dw}|\${=video-params/dh}|\${=video-dec-params/rotate}"), f)
+        val m = FACTS.findAll(text).lastOrNull()?.groupValues ?: throw ApiError("Video tidak bisa dibaca.")
+        val turn = m[4].toIntOrNull() ?: 0; val side = turn == 90 || turn == 270
+        val w = m[2].toInt(); val h = m[3].toInt(); val ms = (m[1].toDouble() * 1000).toLong()
+        if (ms <= 0 || w <= 0 || h <= 0) throw ApiError("Video tidak bisa dibaca.")
+        return VideoFacts(BannerInfo(ms, if (side) h else w, if (side) w else h, f.length()), turn)
     }
 
     /** Mengurai [f] jadi JPEG berurutan di [dir], [fps] gambar per detik dan selebar [width]. false = gagal. */
@@ -58,16 +49,7 @@ internal object VideoTool {
     /** Putarannya ikut dijadikan bagian gambar, sebelum dipotong. */
     private fun turned(turn: Int) = when (turn) { 90 -> "transpose=1,"; 180 -> "hflip,vflip,"; 270 -> "transpose=2,"; else -> "" }
 
-    /** true bila mpv selesai dengan baik dalam [seconds]; dibatalkan = prosesnya ikut dihentikan. */
-    private suspend fun run(seconds: Int, args: List<String>, f: File): Boolean = withContext(Dispatchers.IO) {
-        val bin = PlayerFiles.mpv ?: throw ApiError("Pengolah video tidak ditemukan. Pasang ulang NinoNime.")
-        val p = ProcessBuilder(listOf(bin.path) + SAFE + args + listOf("--", f.absolutePath)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
-        try {
-            val end = System.nanoTime() + seconds * 1_000_000_000L
-            while (p.isAlive) { coroutineContext.ensureActive(); if (System.nanoTime() > end) return@withContext false; delay(40) }
-            p.exitValue() == 0
-        } finally { p.destroyForcibly() }
-    }
+    private suspend fun run(seconds: Int, args: List<String>, f: File): Boolean = MpvRun.run(seconds, SAFE + args, f)
 
     private val FACTS = Regex("NN\\|([0-9.]+)\\|(\\d+)\\|(\\d+)\\|(\\d*)")
 }

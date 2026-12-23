@@ -70,6 +70,9 @@ object WindowMemory {
         sp().edit().putInt("baca_w", s.size.width.value.toInt()).putInt("baca_h", s.size.height.value.toInt()).putInt("baca_x", s.position.x.value.toInt()).putInt("baca_y", s.position.y.value.toInt()).apply()
     }
 
+    /** Ditutup selagi layar penuh: ukurannya saat itu bukan pilihan pengguna, jadi hanya keadaan sebelumnya yang dicatat. */
+    fun saveMax(max: Boolean) { sp().edit().putBoolean("max", max).commit() }
+
     fun save(s: WindowState) {
         val e = sp().edit().putBoolean("max", s.placement == WindowPlacement.Maximized)
         if (s.placement == WindowPlacement.Floating) {

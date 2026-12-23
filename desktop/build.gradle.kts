@@ -108,7 +108,8 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "com.ninonime.desktop.MainKt"
-        jvmArgs("-Xms160m", "-Xmx768m", "-XX:MaxGCPauseMillis=20", "-XX:+UseStringDeduplication", "-Dfile.encoding=UTF-8")
+        // tiap 20 detik diam, Java membersihkan diri sedikit-sedikit di latar dan mengembalikan memori yang kosong ke Windows
+        jvmArgs("-Xms48m", "-Xmx512m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:G1PeriodicGCInterval=20000", "-XX:MaxGCPauseMillis=20", "-XX:+UseStringDeduplication", "-Dfile.encoding=UTF-8")
         nativeDistributions {
             targetFormats(TargetFormat.Exe, TargetFormat.Msi)
             modules("java.naming", "java.logging", "java.management", "jdk.httpserver", "jdk.crypto.ec", "jdk.unsupported")

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.BannerRules
+import com.ninonime.app.data.ProfileSong
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.bool
 import com.ninonime.app.data.obj
@@ -35,6 +36,7 @@ data class LastWatch(val title: String, val cover: String, val episode: Int)
 data class ProfileInfo(
     val bio: String = "", val banner: String = "", val primary: String? = null, val accent: String? = null, val historyPublic: Boolean = true,
     val verified: Boolean = false, val joined: String = "", val streak: Int? = null, val last: LastWatch? = null, val video: String = "",
+    val song: ProfileSong? = null,
 ) {
     /** Yang tampil di banner; ImageStore memberi satu gambar diam untuk video. */
     val art: String get() = video.ifEmpty { banner }
@@ -62,10 +64,11 @@ object Profiles {
         return ProfileInfo(
             o.str("bio").orEmpty(), o.str("banner")?.takeIf { it.isNotBlank() }?.let { Supa.publicUrl("avatars", it) }.orEmpty(), o.str("primary_color"), o.str("accent_color"),
             (o["history_public"] as? JsonPrimitive)?.content != "false", o.bool("verified"), o.str("joined").orEmpty().take(10), (o["streak"] as? JsonPrimitive)?.intOrNull, last?.takeIf { it.title.isNotBlank() }, o.str("banner_video").orEmpty().takeIf(Clips::owns).orEmpty(),
+            o.str("music_url")?.takeIf { it.isNotBlank() }?.let { ProfileSong(it, o.str("music_title").orEmpty(), o.str("music_artist").orEmpty(), o.str("music_artwork").orEmpty(), (o["music_start_ms"] as? JsonPrimitive)?.intOrNull ?: 0) },
         )
     }
 
-    private suspend fun call(fn: String, fail: String, args: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
+    internal suspend fun call(fn: String, fail: String, args: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
         val r = Supa.rpc(fn, buildJsonObject(args)).obj()
         if (r == null || !r.bool("ok")) throw ApiError(r?.str("error") ?: fail)
         return r

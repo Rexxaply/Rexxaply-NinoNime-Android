@@ -85,7 +85,7 @@ fun ProfileWindow() {
     }
 }
 
-/** Dua panel seperti di tablet: kartu di kiri, daftar di kanan, bannernya memudar di belakang keduanya. Jendela sempit memakai satu kolom. */
+/** Dua panel seperti di tablet (tingginya pas untuk efek profil yang utuh): kartu di kiri, daftar di kanan, bannernya memudar di belakang keduanya. Jendela sempit memakai satu kolom. */
 @Composable
 internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched: List<WatchEntry>?, read: List<KomikHistItem>?, nav: Navigator) {
     var tab by remember { mutableStateOf(FeedTab.WATCH) }
@@ -97,17 +97,23 @@ internal fun ProfileView(who: Person, p: ProfileInfo, feed: ProfileFeed, watched
         val rows = @Composable { FeedList(tab, feed, watched, read, !who.mine && !p.historyPublic, nav) }
         if (LocalMetrics.current.width < 900) {
             Box(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    ProfileFront(who, p, last = false) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ProfileMenu(who, nav); BannerIcon("x", "Tutup", onClick = close) } }
-                    Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) { tabs(); rows() }
+                Box(Modifier.verticalScroll(rememberScrollState())) {
+                    Column {
+                        ProfileFront(who, p, last = false)
+                        Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 22.dp), Arrangement.spacedBy(14.dp)) { tabs(); rows() }
+                    }
+                    WornEffect(who, Modifier.matchParentSize())
+                    Row(Modifier.align(Alignment.TopEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) { ProfileMenu(who, nav); BannerIcon("x", "Tutup", onClick = close) }
                 }
             }
-        } else Box(Modifier.widthIn(max = 1080.dp).fillMaxWidth().heightIn(max = 780.dp).fillMaxHeight().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
+        } else Box(Modifier.widthIn(max = 1080.dp).fillMaxWidth().heightIn(max = 792.dp).fillMaxHeight().clip(Shape).background(k.page).border(1.dp, k.line, Shape)) {
             Haze(p.art.ifEmpty { who.avatar })
             Row(Modifier.fillMaxSize().padding(start = 28.dp, top = 28.dp, end = 28.dp), Arrangement.spacedBy(30.dp)) {
                 val card = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
                 Box(Modifier.width(390.dp).fillMaxHeight().shadow(22.dp, card).background(k.page, card).border(1.dp, k.line, card).clip(card)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ProfileFront(who, p, last = false) { ProfileMenu(who, nav) } }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ProfileFront(who, p, last = false) }
+                    WornEffect(who, Modifier.matchParentSize())
+                    Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { ProfileMenu(who, nav) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(Modifier.fillMaxWidth(), Alignment.TopEnd) { SkinIcon("x", "Tutup", onClick = close) }
