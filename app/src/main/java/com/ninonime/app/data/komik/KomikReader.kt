@@ -4,9 +4,11 @@ import com.ninonime.app.data.Supa
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -60,6 +62,17 @@ object KomikReader {
     fun lastChapterId(src: String, id: String): String? = Supa.prefs().getString("nk_last:$src|$id", null)?.takeIf { it.isNotEmpty() }
     fun setLastChapterId(src: String, id: String, ch: String) { Supa.prefs().edit().putString("nk_last:$src|$id", ch).apply() }
 
+    /** Riwayat akun lebih baru daripada catatan perangkat ini (mis. chapter-nya diteruskan di PC): halamannya diikuti. */
+    fun adopt(src: String, id: String, c: KomikChapter) {
+        if (Supa.session == null) return
+        val h = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id && it.chapter == KomikLast.label(c) } ?: return
+        if ((pageFrac(src, id, h.chapter, h.page) ?: 0f) >= 1f) return      // sudah dibaca sampai habis: mulai lagi dari awal
+        savePos(src, id, c.id, h.page, Int.MAX_VALUE)
+    }
+    /** Chapter terakhir di antara [all], menurut riwayat akun lalu catatan perangkat ini. */
+    fun last(src: String, id: String, all: List<KomikChapter>): KomikChapter? =
+        KomikLast.chapter(all, if (Supa.session == null && lastChapterId(src, id) != null) "" else KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty(), lastChapterId(src, id))
+
     // ---- riwayat baca ke akun ----
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pending: KomikHistItem? = null
@@ -77,14 +90,18 @@ object KomikReader {
     }
 
     /** Kirim sekarang (keluar dari pembaca / aplikasi ke latar belakang). */
-    fun flush() {
+    fun flush() { scope.launch { flushWait() } }
+    suspend fun flushWait() {
         val h = synchronized(this) { timer?.cancel(); timer = null; pending.also { pending = null } } ?: return
-        scope.launch {
-            runCatching {
+        withContext(NonCancellable + Dispatchers.IO) {
+            try {
                 Supa.upsert("history", buildJsonObject {
                     put("source", h.src); put("comic_id", h.id); put("title", h.title.take(300)); put("cover", h.cover.take(1000))
                     put("chapter", h.chapter); put("page", h.page); put("read_at", h.readAt)
                 }, "user_id,source,comic_id")
+            } catch (_: Exception) {
+                // sedang tidak ada internet: dikirim lagi lewat pengiriman berikutnya, kecuali sudah lama (perangkat lain mungkin lebih baru)
+                if (System.currentTimeMillis() - (KomikTime.epochMs(h.readAt) ?: 0L) < 10 * 60_000L) synchronized(this@KomikReader) { if (pending == null) pending = h }
             }
         }
     }

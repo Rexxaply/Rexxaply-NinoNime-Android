@@ -81,8 +81,8 @@ internal fun CastCard(modifier: Modifier = Modifier) {
         ) {
             Icon(PIcons.get("cast"), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
-                Text("Cast ke PC", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text(busy ?: CastHost.ready?.let { "${it.name} siap, ketuk untuk memutar di sana" } ?: "Putar video ini di layar PC", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Putar di PC", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
+                Text(busy ?: CastHost.ready?.let { "${it.name} siap, lanjut di sana dari menit ini" } ?: "Lanjutkan video ini di layar PC", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Red, strokeWidth = 2.dp)
         }
@@ -96,7 +96,7 @@ internal fun CastCard(modifier: Modifier = Modifier) {
                 Text(pc.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                "Berhenti", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                "Putar di HP", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Nn.Red).clickable { PlayerHost.castEnd(play = true) }.padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
@@ -190,7 +190,7 @@ internal fun CastSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).imePadding()) {
         val t = target
         if (t != null) CodePage(t) { target = null } else {
-            SheetTitle("Cast ke PC", CastHost.busy ?: "HP dan PC harus di WiFi yang sama")
+            SheetTitle("Putar di PC", CastHost.busy ?: "HP dan PC harus di WiFi yang sama")
             found.forEach { f ->
                 val pc = known.firstOrNull { it.id == f.id }
                 Option(f.name, if (pc != null) "Sudah terhubung, ketuk untuk memutar" else "Ketuk untuk memasangkan", false) {
@@ -229,7 +229,7 @@ private fun CodePage(f: CastFound, onBack: () -> Unit) {
         "Kembali", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy, onClick = onBack).padding(vertical = 6.dp),
     )
-    SheetTitle("Masukkan kode", "Kode 6 angka tampil di layar ${f.name}. Belum tampil? Klik ikon NinoNime di dekat jam, lalu Pasangkan HP.")
+    SheetTitle("Masukkan kode", "Kode 6 angka tampil di layar ${f.name}. Belum tampil? " + if (f.desktop) "Di NinoNime PC buka Akun, lalu Hubungkan HP." else "Klik ikon NinoNime di dekat jam, lalu Pasangkan HP.")
     val shape = RoundedCornerShape(14.dp)
     BasicTextField(
         code,
@@ -247,7 +247,7 @@ private fun CodePage(f: CastFound, onBack: () -> Unit) {
     )
     Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Nn.Red, strokeWidth = 2.dp)
-        Text(err ?: if (busy) "Memasangkan…" else "Cukup sekali. Berikutnya tinggal ketuk Cast ke PC.", fontSize = 12.5.sp, color = if (err != null) Nn.RedT else Nn.Mu)
+        Text(err ?: if (busy) "Memasangkan…" else "Cukup sekali. Berikutnya tinggal ketuk Putar di PC.", fontSize = 12.5.sp, color = if (err != null) Nn.RedT else Nn.Mu)
     }
 }
 

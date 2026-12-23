@@ -22,8 +22,8 @@ private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.b(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
 private fun JsonObject.l(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
 
-/** PC yang menjawab pencarian di WiFi. [id] = awal sidik jari sertifikatnya. */
-data class CastFound(val id: String, val name: String, val host: String, val port: Int) {
+/** PC yang menjawab pencarian di WiFi. [id] = awal sidik jari sertifikatnya, [desktop] = aplikasi NinoNime penuh (bukan penerima Cast saja). */
+data class CastFound(val id: String, val name: String, val host: String, val port: Int, val desktop: Boolean = false) {
     companion object {
         private val ID = Regex("[0-9a-f]{16}")
 
@@ -32,7 +32,7 @@ data class CastFound(val id: String, val name: String, val host: String, val por
             val o = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
             val id = o.s("id"); val port = (o["port"] as? JsonPrimitive)?.intOrNull ?: 0
             if (!ID.matches(id) || port !in 1..65535) return null
-            return CastFound(id, cleanName(o.s("name")), host, port)
+            return CastFound(id, cleanName(o.s("name")), host, port, o.s("app") == "desktop")
         }
 
         fun cleanName(s: String): String = s.filter { it >= ' ' && it != '\u007f' }.trim().take(60).ifEmpty { "PC" }
@@ -40,17 +40,51 @@ data class CastFound(val id: String, val name: String, val host: String, val por
 }
 
 /** PC yang sudah dipasangkan. [fp] = SHA-256 sertifikat (hex), [token] = kunci milik HP ini. */
-data class CastPc(val id: String, val name: String, val host: String, val port: Int, val fp: String, val token: String) {
-    fun json(): JsonObject = buildJsonObject { put("id", id); put("name", name); put("host", host); put("port", port); put("fp", fp); put("token", token) }
+data class CastPc(val id: String, val name: String, val host: String, val port: Int, val fp: String, val token: String, val desktop: Boolean = false,
+    /** Dikenal lewat akun ini (tanpa kode); kosong = dipasangkan dengan kode. */
+    val account: String = "",
+) {
+    fun json(): JsonObject = buildJsonObject { put("id", id); put("name", name); put("host", host); put("port", port); put("fp", fp); put("token", token); if (desktop) put("app", "desktop"); if (account.isNotEmpty()) put("acct", account) }
 
     companion object {
         fun parseList(raw: String?): List<CastPc> =
             (runCatching { Json.parseToJsonElement(raw.orEmpty()) as? JsonArray }.getOrNull()).orEmpty().mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
-                CastPc(o.s("id"), o.s("name"), o.s("host"), o.l("port").toInt(), o.s("fp"), o.s("token"))
+                CastPc(o.s("id"), o.s("name"), o.s("host"), o.l("port").toInt(), o.s("fp"), o.s("token"), o.s("app") == "desktop", o.s("acct"))
                     .takeIf { it.id.isNotEmpty() && it.fp.length == 64 && it.token.isNotEmpty() && it.port in 1..65535 }
             }
+        /** Daftar komputer milik akun dari server (supabase/nn-pc-hubung.sql); alamatnya baru diketahui setelah ditemukan di WiFi. */
+        fun fromAccount(l: JsonArray, uid: String): List<CastPc> = l.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            CastPc(o.s("id"), CastFound.cleanName(o.s("name")), "", 0, o.s("fp"), o.s("token"), true, uid).takeIf { it.fp.length == 64 && it.fp.startsWith(it.id) && it.id.length == 16 && it.token.length == 64 }
+        }
+
         fun toJson(l: List<CastPc>): String = JsonArray(l.map { it.json() }).toString()
+    }
+}
+
+/**
+ * Tontonan yang dikenal kedua sisi (judul, sumber, episode), bukan sekadar alamat video. Dengan ini NinoNime Desktop mencari server dan episode
+ * berikutnya sendiri, dan HP bisa meneruskan apa yang diputar di PC. 18+ tidak pernah ditulis di sini.
+ */
+data class CastWatch(
+    val animeId: Int, val title: String, val cover: String, val category: String, val sourceId: String, val sourceKey: String,
+    val episode: Int, val total: Int = 0, val server: String = "", val quality: String = "",
+) {
+    fun json(): JsonObject = buildJsonObject {
+        put("id", animeId); put("title", title); put("cover", cover); put("category", category); put("source", sourceId); put("key", sourceKey)
+        put("episode", episode); put("total", total); put("server", server); put("quality", quality)
+    }
+    fun session(pcId: String, castId: Long, uid: String, now: Long) =
+        CastSession(pcId, castId, uid, animeId, title, cover, category, sourceId, sourceKey, episode, total, server, quality, now)
+
+    companion object {
+        fun parse(o: JsonObject?): CastWatch? {
+            if (o == null) return null
+            fun t(k: String, max: Int) = o.s(k).filter { it >= ' ' && it != '\u007f' }.take(max)
+            return CastWatch(o.l("id").toInt(), t("title", 300), t("cover", 2_000), t("category", 20), t("source", 40), t("key", 2_000), o.l("episode").toInt(), o.l("total").toInt().coerceIn(0, 100_000), t("server", 80), t("quality", 40))
+                .takeIf { it.animeId != 0 && it.title.isNotBlank() && it.episode > 0 && it.category != "MATURE" }
+        }
     }
 }
 
@@ -63,13 +97,17 @@ data class CastState(
     val state: String, val castId: Long, val posMs: Long, val durMs: Long, val volume: Int, val error: String, val http: Int,
     val subs: List<CastTrack> = emptyList(), val audios: List<CastTrack> = emptyList(),
     val muted: Boolean = false, val full: Boolean? = null, val locked: Boolean = false, val ask: Int = 0, val pinned: Boolean? = null,
+    /** Tontonan di NinoNime Desktop; null = penerima Cast, atau video yang hanya dikenal lewat alamatnya. */
+    val watch: CastWatch? = null,
+    /** Tombol "Lanjutkan di HP" baru saja ditekan di PC. */
+    val handoff: Boolean = false,
 ) {
     /** Video masih ada di layar PC. */
     val live: Boolean get() = state == "playing" || state == "paused" || state == "buffering" || state == "loading"
 
     companion object {
         fun parse(o: JsonObject) = CastState(o.s("state"), o.l("cast_id"), o.l("pos_ms"), o.l("dur_ms"), o.l("volume").toInt().coerceIn(0, 100), o.s("error"), o.l("http").toInt(),
-            tracks(o, "subs"), tracks(o, "audios"), o.b("muted") == true, o.b("fullscreen"), o.b("locked") == true, o.l("ask").toInt(), o.b("pinned"))
+            tracks(o, "subs"), tracks(o, "audios"), o.b("muted") == true, o.b("fullscreen"), o.b("locked") == true, o.l("ask").toInt(), o.b("pinned"), CastWatch.parse(o["watch"] as? JsonObject), o.b("handoff") == true)
 
         private fun tracks(o: JsonObject, k: String): List<CastTrack> = (o[k] as? JsonArray).orEmpty().take(60).mapNotNull { e ->
             val t = e as? JsonObject ?: return@mapNotNull null

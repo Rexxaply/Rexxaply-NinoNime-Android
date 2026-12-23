@@ -35,6 +35,20 @@ object KomikReadMarks {
         version++
     }
 
+    private class Log(val at: Long, val labels: Set<String>)
+    private val logs = HashMap<String, Log>()
+    /** Tanda dari perangkat lain: chapter yang tercatat habis dibaca di akun, dan yang terakhir dibuka. Diambil paling sering 5 menit sekali per komik. */
+    suspend fun sync(src: String, id: String, all: List<KomikChapter>) {
+        if (Supa.session == null || all.isEmpty()) return
+        val k = "${Supa.session?.userId}|$src|$id"; val now = System.currentTimeMillis()
+        val log = synchronized(logs) { logs[k] }?.takeIf { now - it.at < 5 * 60_000L } ?: run {
+            fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+            val rows = runCatching { Supa.rest("read_log?select=chapter&source=eq.${enc(src)}&comic_id=eq.${enc(id)}&limit=3000") as? JsonArray }.getOrNull() ?: return
+            Log(now, rows.mapNotNullTo(HashSet()) { (it as? JsonObject)?.get("chapter")?.str()?.takeIf { c -> c.isNotEmpty() } }).also { synchronized(logs) { if (logs.size > 60) logs.clear(); logs[k] = it } }
+        }
+        importAll(mapOf("$src|$id" to KomikLast.read(all, log.labels) + listOfNotNull(KomikReader.last(src, id, all)?.id)))
+    }
+
     /** Ekspor seluruh penanda chapter terbaca di HP ("src|id" -> daftar chapterId) untuk backup. */
     fun exportAll(): Map<String, List<String>> {
         val out = LinkedHashMap<String, List<String>>()
@@ -65,13 +79,5 @@ object KomikReadMarks {
         }
         if (added > 0) { ed.apply(); version++ }
         return added
-    }
-
-    /** chapter_id yang terakhir dibaca di akun (null bila belum pernah / gagal). */
-    suspend fun lastChapter(src: String, id: String): String? {
-        KomikReader.lastChapterId(src, id)?.let { return it }   // tabel history akun tidak menyimpan chapter_id → pakai catatan di HP
-        val q = "history?select=chapter_id&source=eq.${URLEncoder.encode(src, "UTF-8")}&comic_id=eq.${URLEncoder.encode(id, "UTF-8")}&limit=1"
-        val a = Supa.rest(q) as? JsonArray ?: return null
-        return (a.firstOrNull() as? JsonObject)?.get("chapter_id")?.str()?.takeIf { it.isNotEmpty() }
     }
 }

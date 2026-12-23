@@ -52,8 +52,8 @@ object KomikLibrary {
     var grid by mutableStateOf(true)
     var sort by mutableStateOf("update")
     private var prefsRead = false
-    fun readPrefs() {
-        if (prefsRead) return
+    fun readPrefs(again: Boolean = false) {
+        if (prefsRead && !again) return
         prefsRead = true
         val p = Supa.prefs()
         grid = p.getString("nk_fav_view", "grid") != "list"
@@ -203,6 +203,9 @@ object KomikLibrary {
         return true
     }
 
+    /** Aplikasi kembali dipakai: Koleksi dan Riwayat mungkin berubah di perangkat lain, jadi diambil lagi begitu dibutuhkan. */
+    fun expire() { if (System.currentTimeMillis() - at > 15_000L) at = 0L }
+
     suspend fun refresh(force: Boolean = false) {
         if (Supa.session == null) { loadLocalSnapshot(); return }
         if (loading || (!force && !stale())) return
@@ -222,7 +225,10 @@ object KomikLibrary {
                 val id = o["comic_id"].str(); if (id.isEmpty()) null
                 else KomikHistItem(o["source"].str(), id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["chapter"].str(), o["page"].str().toIntOrNull() ?: 1, o["read_at"].str())
             } }
+            // yang baru saja dibaca di sini mungkin belum sampai ke server: jangan dimundurkan
+            val mine = hist.firstOrNull()?.takeIf { h -> hh.none { it.src == h.src && it.id == h.id && (KomikTime.epochMs(it.readAt) ?: 0L) >= (KomikTime.epochMs(h.readAt) ?: 0L) } && System.currentTimeMillis() - (KomikTime.epochMs(h.readAt) ?: 0L) < 120_000L }
             lib.clear(); lib.addAll(ll); hist.clear(); hist.addAll(hh)
+            mine?.let(::putHist)
             loaded = true; at = System.currentTimeMillis()
             saveLocalSnapshot()
         } catch (e: Exception) {

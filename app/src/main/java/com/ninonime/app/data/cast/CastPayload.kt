@@ -57,6 +57,7 @@ object CastPayload {
     fun build(
         title: String, url: String, headers: Map<String, String>, defaultUa: String,
         startMs: Long = 0, speed: Float = 1f, subtitles: List<CastSubtitle> = emptyList(), subOff: Boolean = false, hls: Boolean = false,
+        watch: CastWatch? = null,
     ): JsonObject = buildJsonObject {
         put("v", 1); put("title", title); put("url", url)
         putJsonObject("headers") { headers(headers, defaultUa).forEach { (k, v) -> put(k, v) } }
@@ -65,6 +66,7 @@ object CastPayload {
             subtitles.forEach { s -> addJsonObject { put("url", s.url); put("label", s.label); put("lang", s.lang); put("default", s.default) } }
         }
         put("sub_off", subOff)
+        watch?.let { put("watch", it.json()) }      // NinoNime Desktop membuka judulnya sendiri; penerima Cast mengabaikannya
         put("hls", hls)      // alamat HLS tidak selalu berakhiran .m3u8; tanpa penanda ini PC bisa salah membacanya
     }
 }

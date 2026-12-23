@@ -127,27 +127,23 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val chapters = x?.chapters.orEmpty()
     val first = chapters.lastOrNull()      // chapter paling awal (daftar dari server: terbaru di atas)
     val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
-    var lastCh by remember(src, id) { mutableStateOf(com.ninonime.app.data.komik.KomikReader.lastChapterId(src, id)) }
     val readVer = com.ninonime.app.data.komik.KomikReadMarks.version
-    LaunchedEffect(src, id, readVer) { lastCh = runCatching { com.ninonime.app.data.komik.KomikReadMarks.lastChapter(src, id) }.getOrNull() }
+    LaunchedEffect(d?.id, chapters.size) { com.ninonime.app.data.komik.KomikReadMarks.sync(src, id, chapters) }
     val readIds = com.ninonime.app.data.komik.KomikReadMarks.ids(src, id)
-    // fallback nomor chapter dari tabel history akun (penting untuk riwayat hasil impor BK / web Ninokuu yang belum punya chapter_id lokal)
+    // terakhir dibaca = riwayat akun (HP, PC, dan web Ninokuu); tanpa akun memakai catatan di HP ini
     val histChNum = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty()
-    val effectiveLastCh = remember(chapters, lastCh, histChNum) {
-        lastCh?.takeIf { lc -> chapters.any { it.id == lc } }
-            ?: histChNum.takeIf { it.isNotEmpty() }?.let { num -> chapters.firstOrNull { it.ch == num }?.id }
-            ?: lastCh
-    }
+    val lastCh = remember(chapters, histChNum, readVer) { com.ninonime.app.data.komik.KomikReader.last(src, id, chapters)?.id }
+    val openCh = { c: com.ninonime.app.data.komik.KomikChapter -> com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
     // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
-    val resumeChapter = remember(chapters, effectiveLastCh) { effectiveLastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
+    val resumeChapter = remember(chapters, lastCh) { lastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
     val targetChapter = resumeChapter ?: first
     val isResume = resumeChapter != null
     val readSoon = {
-        val t = targetChapter?.id
-        if (t != null) onRead(t) else NnToast.show("Belum ada chapter untuk dibaca.")
+        val t = targetChapter
+        if (t != null) openCh(t) else NnToast.show("Belum ada chapter untuk dibaca.")
     }
     // pratinjau chapter (menurun: terbaru di atas): 3 terbaru di atas + TERAKHIR DIBACA di paling bawah (tanpa duplikat)
-    val preview = remember(chapters, effectiveLastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, effectiveLastCh) }
+    val preview = remember(chapters, lastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh) }
     // progres scroll kontinu 0f..1f dari puncak sampai melewati area header (halus, tanpa patah boolean)
     val rawTopBarProgress by remember {
         derivedStateOf {
@@ -276,7 +272,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                 }
-                items(preview.size, key = { i -> "${preview[i].id}_$i" }) { idx -> val c = preview[idx]; KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { onRead(c.id) } }
+                items(preview.size, key = { i -> "${preview[i].id}_$i" }) { idx -> val c = preview[idx]; KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { openCh(c) } }
                 if (similar.isNotEmpty()) item(key = "similar") {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
