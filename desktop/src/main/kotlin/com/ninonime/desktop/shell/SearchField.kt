@@ -106,7 +106,7 @@ private fun flowing(): Modifier {
         val w = 2.dp.toPx(); val from = size.width * 2 * at.value
         drawRoundRect(
             Brush.linearGradient(listOf(Nn.Gold, Nn.Red, Nn.Gold), Offset(from, 0f), Offset(from + size.width * 2, 0f), TileMode.Repeated),
-            Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(27.dp.toPx() - w / 2), Stroke(w),
+            Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(27.dp.toPx() - w / 2), style = Stroke(w),
         )
     }
 }

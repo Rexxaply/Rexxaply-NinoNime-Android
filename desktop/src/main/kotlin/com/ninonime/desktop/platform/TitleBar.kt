@@ -48,7 +48,7 @@ object TitleBar {
     /** true = bilahnya hilang dan tombol jendelanya harus digambar aplikasi. */
     fun hide(window: Window): Boolean = isWindows && runCatching {
         val h = handle(window); val id = Pointer.nativeValue(h)
-        if (id in kept) return true
+        if (kept.containsKey(id)) return true
         var prev: Pointer? = null
         val proc = Proc { hh, msg, w, l ->
             val p = prev
