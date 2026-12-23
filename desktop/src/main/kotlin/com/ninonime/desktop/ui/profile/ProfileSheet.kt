@@ -43,6 +43,7 @@ import com.ninonime.app.data.Exp
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileInfo
+import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberClip
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.account.EFFECT_TALL
@@ -103,7 +104,7 @@ internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true) {
                                 Text(who.name.ifBlank { who.username.ifBlank { "Tanpa nama" } }, Modifier.weight(1f, fill = false), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = k.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (p.verified) Box(Modifier.size(19.dp).background(Color(0xFF0A84FF), CircleShape), Alignment.Center) { Ic("check", "Terverifikasi", 12.dp, Color.White) }
                             }
-                            Box(Modifier.height(38.dp), Alignment.CenterStart) { RankLabel(lv, 38f) }
+                            Box(Modifier.height(38.dp), Alignment.CenterStart) { RankLabel(lv, 34f) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (who.username.isNotBlank()) Text("@${who.username}", Modifier.weight(1f, fill = false), fontSize = 14.sp, color = k.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -150,7 +151,7 @@ internal fun ProfileBanner(p: ProfileInfo?, modifier: Modifier) = Box(modifier.b
     val art = p?.art.orEmpty()
     if (art.isNotEmpty()) MovingCover(art, 640f, Looks.moving, Modifier.fillMaxSize())
     val clip by rememberClip(p?.video.orEmpty(), Looks.moving)
-    clip?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
+    clip?.let { Image(edged(it, FilterQuality.Medium), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
 }
 
 private val MONTHS = listOf("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember")

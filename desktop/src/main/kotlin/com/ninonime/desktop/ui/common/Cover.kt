@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.images.ImageStore
+import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberMotion
 import com.ninonime.desktop.theme.Nn
 
@@ -69,7 +70,7 @@ internal fun isGif(url: String) = url.substringBefore('?').endsWith(".gif", true
 internal fun MovingCover(url: String, width: Float, move: Boolean, modifier: Modifier = Modifier) {
     val still by rememberImage(url, width)
     val now by rememberMotion(if (move && isGif(url)) url else "", move)
-    (now ?: still)?.let { Image(it, null, modifier, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
+    (now ?: still)?.let { Image(edged(it, FilterQuality.Medium), null, modifier, contentScale = ContentScale.Crop) }
 }
 
 internal object NearFit : ContentScale {

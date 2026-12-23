@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.StickerConfig
+import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberMotion
 import com.ninonime.desktop.theme.Nn
 
@@ -23,7 +24,7 @@ internal fun StickerArt(key: String, move: Boolean, modifier: Modifier) {
     val art by rememberMotion(url, move); val gone = rememberGone(url)
     Box(modifier, Alignment.Center) {
         val b = art
-        if (b != null) Image(b, "Stiker", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
+        if (b != null) Image(edged(b, FilterQuality.Medium), "Stiker", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         else if (gone) Text("Stiker tidak tersedia", fontSize = 12.sp, lineHeight = 16.sp, color = Nn.Mu, textAlign = TextAlign.Center)
     }
 }

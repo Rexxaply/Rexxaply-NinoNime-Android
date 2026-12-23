@@ -14,10 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import com.ninonime.app.data.CosmeticItem
 import com.ninonime.desktop.account.Looks
+import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberMotion
 import com.ninonime.desktop.theme.Nn
 
@@ -26,7 +26,7 @@ import com.ninonime.desktop.theme.Nn
 internal fun Plate(item: CosmeticItem, modifier: Modifier = Modifier, move: Boolean = Looks.moving) {
     val art by rememberMotion(if (move) item.animatedUrl else item.staticUrl, move)
     Box(modifier.clipToBounds(), Alignment.CenterEnd) {
-        art?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.CenterEnd, contentScale = ContentScale.FillHeight, filterQuality = FilterQuality.High) }
+        art?.let { Image(edged(it), null, Modifier.fillMaxSize(), alignment = Alignment.CenterEnd, contentScale = ContentScale.FillHeight) }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Nn.S1, .45f to Nn.S1.copy(alpha = .8f), 1f to Color.Transparent)))
     }
 }
@@ -40,5 +40,5 @@ internal fun Effect(item: CosmeticItem, modifier: Modifier = Modifier, move: Boo
     val intro = item.introUrl
     var opened by remember(item.id, move) { mutableStateOf(intro == null || !move) }
     val art by rememberMotion(if (!opened && intro != null) intro else if (move) item.animatedUrl else item.staticUrl, move, once = !opened) { opened = true }
-    Box(modifier.clipToBounds()) { art?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.FillWidth, filterQuality = FilterQuality.High) } }
+    Box(modifier.clipToBounds()) { art?.let { Image(edged(it), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.FillWidth) } }
 }

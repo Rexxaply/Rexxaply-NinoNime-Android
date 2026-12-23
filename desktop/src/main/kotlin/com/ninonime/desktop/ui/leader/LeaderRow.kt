@@ -66,7 +66,7 @@ internal fun LeaderRow(e: LeaderEntry, worn: Equipped?, wide: Boolean, plain: Co
                     if (who.mine) Text("Kamu", Modifier.background(Nn.Gold, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A1200), maxLines = 1, softWrap = false)
                 }
                 if (!wide) Text("Lv. ${who.level.lv}, ${number(e.exp)} EXP", fontSize = 12.5.sp, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else if (who.username.isNotBlank()) Text("@${who.username}", fontSize = 12.5.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else Text(listOfNotNull("Lv. ${who.level.lv}", who.username.takeIf { it.isNotBlank() }?.let { "@$it" }).joinToString("   "), fontSize = 12.5.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (wide) {
                 Box(Modifier.width(210.dp), Alignment.CenterStart) { RankLabel(who.level, 34f) }

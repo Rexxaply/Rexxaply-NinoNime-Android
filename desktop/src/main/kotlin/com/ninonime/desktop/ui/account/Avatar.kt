@@ -2,7 +2,9 @@ package com.ninonime.desktop.ui.account
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -16,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,9 +27,11 @@ import com.ninonime.app.data.Level
 import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.screens.LocalFxOn
+import com.ninonime.app.ui.screens.RankEmblem
 import com.ninonime.app.ui.screens.RankPlate
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
+import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberShared
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.MovingCover
@@ -61,7 +64,7 @@ private fun Framed(url: String, name: String, size: Float, deco: CosmeticItem?, 
     Box(modifier.size((size * 1.5f).dp), Alignment.Center) {
         Photo(url, name, size, move)
         val art by rememberShared(if (deco == null) classicFile(classic, tier) else if (move) deco.animatedUrl else deco.staticUrl, move)
-        art?.let { Image(it, null, Modifier.requiredSize((if (deco != null) size * deco.scale else (size - size * .06f) * CLASSIC).dp), filterQuality = FilterQuality.High) }
+        art?.let { Image(edged(it), null, Modifier.requiredSize((if (deco != null) size * deco.scale else (size - size * .06f) * CLASSIC).dp)) }
     }
 }
 
@@ -70,10 +73,14 @@ private fun Photo(url: String, name: String, size: Float, move: Boolean) = Box(M
     if (url.isEmpty()) Text(name.take(1).uppercase().ifEmpty { "?" }, fontSize = (size * .4f).sp, fontWeight = FontWeight.Bold, color = Nn.Gold) else MovingCover(url, size, move, Modifier.fillMaxSize())
 }
 
-/** Label rank bergambar yang sama dengan di HP. */
+/** Emblem rank dengan label bergambar di sebelahnya, terpisah seperti di HP dan tanpa angka level. */
 @Composable
-fun RankLabel(info: LevelInfo, height: Float = 44f, modifier: Modifier = Modifier, withLevel: Boolean = true) = FxScope {
-    RankPlate(info.rank, tierNow(), modifier, animate = true, sub = if (withLevel) "Lv. ${info.lv}" else null, height = height.dp)
+fun RankLabel(info: LevelInfo, height: Float = 44f, modifier: Modifier = Modifier) = FxScope {
+    val tier = remember(info.lv) { Level.ladder.indexOfFirst { info.lv in it.from..it.to }.coerceAtLeast(0) }
+    Row(modifier, Arrangement.spacedBy((height * .12f).dp), Alignment.CenterVertically) {
+        RankEmblem(tier, info.rank, size = (height * .7f).dp, animate = true)
+        RankPlate(info.rank, tier, animate = true, height = height.dp, emblem = false)
+    }
 }
 
 /** Efek label mengikuti sakelar "Animasi dekorasi". */

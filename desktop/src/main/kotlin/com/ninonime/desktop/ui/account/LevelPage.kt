@@ -65,7 +65,7 @@ internal fun LevelContent(onClaim: () -> Unit) = SettingsPage("Level dan rank", 
     Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(lv.color.copy(alpha = .2f), Nn.S1, Nn.S1)), RoundedCornerShape(24.dp)).padding(22.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
         Ring(lv.lv, left?.let { it.first.toFloat() / it.second } ?: 1f, lv.color, if (m.compact) 84f else 116f)
         Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-            RankLabel(lv, if (m.compact) 38f else 50f, withLevel = false)
+            RankLabel(lv, if (m.compact) 38f else 50f)
             Text("${number(exp)} EXP", fontSize = (m.h2 * 1.15f).sp, fontWeight = FontWeight.Bold)
             Text(left?.let { "${number(it.second - it.first)} EXP lagi ke level ${lv.lv + 1}" } ?: "Level tertinggi", fontSize = 14.sp, color = Nn.Mu)
         }
