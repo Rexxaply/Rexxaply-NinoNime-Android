@@ -1,5 +1,7 @@
 package com.ninonime.desktop.pemutar
 
+import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.ui.common.Toasts
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -35,5 +37,8 @@ class VideoServer : AutoCloseable {
 /** Menunggu sampai [ok]; gagal dengan [what] bila lewat waktunya. */
 fun waitFor(what: String, seconds: Int = 30, ok: () -> Boolean) {
     val end = System.nanoTime() + seconds * 1_000_000_000L
-    while (!ok()) { if (System.nanoTime() > end) throw AssertionError("$what tidak terjadi dalam $seconds detik"); Thread.sleep(40) }
+    while (!ok()) { if (System.nanoTime() > end) throw AssertionError("$what tidak terjadi dalam $seconds detik; ${state()}"); Thread.sleep(40) }
 }
+
+/** Keadaan pemutar untuk pesan gagal. */
+private fun state() = with(Player) { "$phase, episode $episode, server $server dari ${streams.size} (gagal $failed), $posMs/$durMs ms, melayang $floating; ${Toasts.last}" }

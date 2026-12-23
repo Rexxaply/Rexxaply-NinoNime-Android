@@ -252,7 +252,7 @@ object Player {
                 withContext(worker) { e.load(media, speed, subOff) }
                 delay(ANSWER_MS)
                 if (server == i) failover("tidak merespons")
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { floating = false; stage(Phase.Failed(if (PlayerFiles.mpv == null) "Berkas pemutarnya tidak ditemukan. Pasang ulang NinoNime." else "Pemutarnya tidak bisa dibuka. Coba lagi.")) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { System.err.println("pemutar tidak bisa dibuka: $e"); floating = false; stage(Phase.Failed(if (PlayerFiles.mpv == null) "Berkas pemutarnya tidak ditemukan. Pasang ulang NinoNime." else "Pemutarnya tidak bisa dibuka. Coba lagi.")) }
         }
     }
 
