@@ -9,7 +9,8 @@ function Installed { [regex]::Match("$(Get-Content "$dir\app\NinoNime.cfg" -Raw 
 
 Start-Process dist\NinoNime-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=" -Wait
 if (Running) { throw "pemasangan senyap biasa tidak boleh membuka aplikasinya" }
-$null = ./desktop/dasar.ps1 -App $old
+$null = ./desktop/dasar.ps1 -App $old -List "$env:RUNNER_TEMP\lama.txt"
+"berbeda antara versi lama dan baru:"; Compare-Object (Get-Content "$env:RUNNER_TEMP\lama.txt") (Get-Content dist\isi.txt) | ForEach-Object { "  $($_.SideIndicator) $($_.InputObject)" }
 robocopy "$old\app" "$dir\app" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ((Installed) -ne "2.1.1") { throw "versi lama tidak siap: $(Installed)" }
 $srv = Start-Process python -ArgumentList "-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", "$PWD\dist" -PassThru -WindowStyle Hidden -RedirectStandardError "$env:RUNNER_TEMP\server.log"
@@ -65,7 +66,7 @@ foreach ($line in Get-Content dist\isi.txt) {
   $f = Join-Path $dir $line.Substring(65)
   if (-not (Test-Path -LiteralPath $f) -or (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $line.Substring(0, 64)) { throw "berkas tidak sama setelah pembaruan kecil: $f" }
 }
-if (@(Get-ChildItem "$dir\app\ninonime-pc*.jar").Count -ne 1) { throw "berkas kode versi lama tertinggal" }
+if (@(Get-ChildItem "$dir\app\ninonime-pc*.jar", "$dir\app\skiko-awt-runtime-*.jar").Count -ne 2) { throw "berkas .jar versi lama tertinggal" }
 "diperbarui dari 2.1.1 ke $(Installed), terbuka lagi sendiri"
 Stop-Process $srv -Force
 exit 0      # robocopy memakai kode 1 untuk "ada berkas yang disalin"

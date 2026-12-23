@@ -54,6 +54,7 @@ Name: desktopicon; Description: "Buat pintasan di desktop"
 ; nama berkas .jar berubah tiap versi: yang lama dibuang supaya tidak menumpuk
 #ifdef Small
 Type: files; Name: "{app}\app\ninonime-pc*.jar"
+Type: files; Name: "{app}\app\skiko-awt-runtime-*.jar"
 #else
 Type: filesandordirs; Name: "{app}\app"; Check: HasOld
 Type: filesandordirs; Name: "{app}\runtime"; Check: HasOld

@@ -4,7 +4,8 @@
 #   -List <berkas>  = menulis daftar "SHA-256 path" seluruh berkasnya
 param([Parameter(Mandatory)][string]$App, [string]$Small, [string]$List)
 $ErrorActionPreference = "Stop"
-$always = '^(NinoNime\.exe|app/(NinoNime\.cfg|\.jpackage\.xml|ninonime-pc[^/]*\.jar|dasar\.txt))$'
+# skiko-awt-runtime dikemas ulang oleh Compose di tiap build, jadi isi dan namanya selalu berbeda (pustaka .dll-nya terpisah dan tetap)
+$always = '^(NinoNime\.exe|app/(NinoNime\.cfg|\.jpackage\.xml|ninonime-pc[^/]*\.jar|skiko-awt-runtime-[^/]*\.jar|dasar\.txt))$'
 $root = (Resolve-Path $App).Path.TrimEnd('\')
 Remove-Item "$root\app\dasar.txt" -ErrorAction SilentlyContinue
 function Lines { Get-ChildItem $root -Recurse -File -Force | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()) $($_.FullName.Substring($root.Length + 1).Replace('\', '/'))" } }
