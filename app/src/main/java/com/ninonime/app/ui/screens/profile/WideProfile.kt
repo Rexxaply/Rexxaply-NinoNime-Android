@@ -30,8 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -88,9 +93,10 @@ internal fun WideProfile(d: ProfileData, me: PublicProfile, onBack: () -> Unit, 
 /** Banner yang sangat diburamkan. Gambarnya dimuat kecil lalu direntangkan, jadi tetap halus di Android lama yang tidak punya efek buram. */
 @Composable
 private fun Haze(image: String) {
-    val top = LocalProfileSkin.current.top
-    Box(Modifier.fillMaxWidth().height(320.dp)) {
-        if (image.isNotBlank()) AsyncImage(ImageRequest.Builder(LocalContext.current).data(image).size(24, 14).build(), null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to top.copy(alpha = .6f), .6f to top.copy(alpha = .9f), 1f to top)))
+    if (image.isBlank()) return
+    // gambarnya sendiri yang memudar sampai habis, jadi menyatu dengan gradasi halaman tanpa garis patah
+    Box(Modifier.fillMaxWidth().height(320.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .6f to Color.Black.copy(alpha = .10f), 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
+        AsyncImage(ImageRequest.Builder(LocalContext.current).data(image).size(24, 14).build(), null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
     }
 }
