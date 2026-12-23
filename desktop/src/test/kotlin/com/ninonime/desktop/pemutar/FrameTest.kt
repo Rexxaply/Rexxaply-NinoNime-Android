@@ -67,7 +67,11 @@ class FrameTest {
             val top = w.contentPane.locationOnScreen.y; println("dimaksimalkan: isi mulai di $top, sela ${w.insets}"); assertEquals(0, top)
             ui { w.placement = WindowPlacement.Fullscreen }; Thread.sleep(1_500)
             assertEquals(Toolkit.getDefaultToolkit().screenSize, w.contentPane.size); shoot(robot, "bingkai-4")
-            ui { w.placement = WindowPlacement.Floating }; Thread.sleep(1_500); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
+            // kembali ke maksimal, seperti keluar dari menonton layar penuh: tepi atasnya tidak boleh terpotong, dan taskbar terlihat lagi
+            ui { w.placement = WindowPlacement.Maximized }; Thread.sleep(1_500); shoot(robot, "bingkai-6")
+            println("kembali: ${w.bounds}, isi ${w.contentPane.locationOnScreen} ${w.contentPane.size}, keadaan ${w.extendedState}")
+            assertEquals(0, w.contentPane.locationOnScreen.y); assertTrue(w.contentPane.height < Toolkit.getDefaultToolkit().screenSize.height, "menutupi taskbar")
+            ui { w.placement = WindowPlacement.Floating }; Thread.sleep(1_500); println("biasa: ${w.bounds}"); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
         } catch (e: Throwable) { shoot(robot, "bingkai-gagal"); println("jendela ${w.bounds}, sela ${w.insets}"); throw e } finally { ui { w.dispose() } }
     }
 

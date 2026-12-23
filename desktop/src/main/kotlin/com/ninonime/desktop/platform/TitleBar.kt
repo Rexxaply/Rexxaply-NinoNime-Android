@@ -60,11 +60,13 @@ object TitleBar {
                 msg == WM_NCCALCSIZE && w != null && l != null && hh != null -> {
                     val asked = l.getIntArray(0, 4)
                     val r = user.CallWindowProcW(p, hh, msg, w, l)
+                    val room = monitor(hh)
                     if (r == null) when {
                         // layar penuh: seukuran monitor, tanpa bingkai di sisi mana pun
-                        fills(hh, asked) -> l.write(0, asked, 0, 4)
-                        // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan
-                        captioned(hh) -> l.setInt(4, asked[1] + if (user.IsZoomed(hh)) border(hh) else 0)
+                        room != null && room.contentEquals(asked) -> l.write(0, asked, 0, 4)
+                        // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan. Dilihat juga dari
+                        // letaknya: sepulang dari layar penuh Windows belum tentu menandainya "dimaksimalkan" lagi
+                        captioned(hh) -> l.setInt(4, asked[1] + if (user.IsZoomed(hh) || room != null && asked[0] < room[0] && asked[1] < room[1] && asked[2] > room[2]) border(hh) else 0)
                     }
                     r
                 }
@@ -85,9 +87,10 @@ object TitleBar {
     /** Dibaca sebelum diganti: pesan bisa datang di antara keduanya. */
     private fun current(h: Pointer) = Native.load("user32", Reader::class.java).GetWindowLongPtrW(h, GWLP_WNDPROC)
 
-    private fun fills(h: Pointer, rect: IntArray): Boolean {
+    /** Batas monitor tempat jendelanya berada: kiri, atas, kanan, bawah. */
+    private fun monitor(h: Pointer): IntArray? {
         val info = Memory(40).apply { clear(); setInt(0, 40) }      // MONITORINFO: ukuran, luas monitor, luas kerja, tanda
-        return user.GetMonitorInfoW(user.MonitorFromWindow(h, 2) ?: return false, info) && info.getIntArray(4, 4).contentEquals(rect)
+        return if (user.GetMonitorInfoW(user.MonitorFromWindow(h, 2) ?: return null, info)) info.getIntArray(4, 4) else null
     }
     private fun captioned(h: Pointer) = user.GetWindowLongW(h, GWL_STYLE) and WS_CAPTION == WS_CAPTION
     private fun border(h: Pointer): Int { val dpi = user.GetDpiForWindow(h); return user.GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + user.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
