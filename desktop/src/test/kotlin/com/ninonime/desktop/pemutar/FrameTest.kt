@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
+import com.ninonime.desktop.platform.NormalSize
 import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowChrome
 import com.ninonime.desktop.platform.isWindows
@@ -63,6 +64,7 @@ class FrameTest {
             // sesudah digeser, tombolnya masih menerima klik
             val b = w.contentPane.locationOnScreen; robot.mouseMove(b.x + w.contentPane.width - 28, b.y + 24); Thread.sleep(400); shoot(robot, "bingkai-2")
             robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(80); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); waitFor("tombol tutup", 5) { closed }
+            val normal = NormalSize(w); val small = w.size
             ui { w.placement = WindowPlacement.Maximized }; Thread.sleep(1_500); shoot(robot, "bingkai-3")
             val top = w.contentPane.locationOnScreen.y; println("dimaksimalkan: isi mulai di $top, sela ${w.insets}"); assertEquals(0, top)
             ui { w.placement = WindowPlacement.Fullscreen }; Thread.sleep(1_500)
@@ -71,7 +73,7 @@ class FrameTest {
             ui { w.placement = WindowPlacement.Maximized }; Thread.sleep(1_500); shoot(robot, "bingkai-6")
             println("kembali: ${w.bounds}, isi ${w.contentPane.locationOnScreen} ${w.contentPane.size}, keadaan ${w.extendedState}")
             assertEquals(0, w.contentPane.locationOnScreen.y); assertTrue(w.contentPane.height < Toolkit.getDefaultToolkit().screenSize.height, "menutupi taskbar")
-            ui { w.placement = WindowPlacement.Floating }; Thread.sleep(1_500); println("biasa: ${w.bounds}"); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
+            ui { w.placement = WindowPlacement.Floating }; Thread.sleep(1_500); ui { normal.restore() }; Thread.sleep(800); println("biasa: ${w.bounds}"); assertEquals(small, w.size); assertTrue(w.contentPane.locationOnScreen.y - w.y <= 2, "bilah judul kembali sesudah layar penuh"); shoot(robot, "bingkai-5")
         } catch (e: Throwable) { shoot(robot, "bingkai-gagal"); println("jendela ${w.bounds}, sela ${w.insets}"); throw e } finally { ui { w.dispose() } }
     }
 

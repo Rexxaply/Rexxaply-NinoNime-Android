@@ -16,6 +16,7 @@ import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.handleKey
 import com.ninonime.desktop.platform.MIN_SIZE
+import com.ninonime.desktop.platform.NormalSize
 import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowChrome
 import com.ninonime.desktop.platform.WindowControl
@@ -50,7 +51,9 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
             if (WindowControl.full) { if (state.placement != WindowPlacement.Fullscreen) before = state.placement; state.placement = WindowPlacement.Fullscreen }
             else if (state.placement == WindowPlacement.Fullscreen) state.placement = before
         }
-        DisposableEffect(Unit) { onDispose { WindowMemory.save(state) } }
+        val normal = remember { NormalSize(window) }
+        LaunchedEffect(state.placement) { if (state.placement == WindowPlacement.Floating) { delay(90); normal.restore() } }
+        DisposableEffect(Unit) { onDispose { normal.stop(); WindowMemory.save(state) } }
         SyncOnFocus(window)
         NinoTheme { CompositionLocalProvider(LocalFrame provides frame) { App(nav) } }
     }
