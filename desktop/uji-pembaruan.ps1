@@ -55,3 +55,4 @@ $list = @(Get-ItemProperty $un -ErrorAction SilentlyContinue | Where-Object { $_
 if ($list.Count -ne 1) { throw "NinoNime terpasang ganda" }
 "diperbarui dari 2.1.1 ke $(Installed), terbuka lagi sendiri"
 Stop-Process $srv -Force
+exit 0      # robocopy memakai kode 1 untuk "ada berkas yang disalin"
