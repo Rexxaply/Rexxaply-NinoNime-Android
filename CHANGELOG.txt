@@ -6,3 +6,5 @@ Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak para
 Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
 Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser
 Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
+Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC dari HP lewat WiFi yang sama
+Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
