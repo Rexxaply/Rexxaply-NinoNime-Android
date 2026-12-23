@@ -20,7 +20,7 @@ data class Release(val version: String, val notes: List<String> = emptyList(), v
 
 /** true bila [a] lebih baru dari [b], dibandingkan angka demi angka. Bentuk yang tidak dikenal dianggap bukan versi baru. */
 fun newer(a: String, b: String): Boolean {
-    fun parts(v: String) = v.split(".").map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
+    fun parts(v: String): List<Int>? = v.split(".").map { it.toIntOrNull() ?: -1 }.takeIf { p -> p.all { it >= 0 } }
     val x = parts(a) ?: return false; val y = parts(b) ?: return false
     for (i in 0 until maxOf(x.size, y.size)) { val p = x.getOrElse(i) { 0 }; val q = y.getOrElse(i) { 0 }; if (p != q) return p > q }
     return false
