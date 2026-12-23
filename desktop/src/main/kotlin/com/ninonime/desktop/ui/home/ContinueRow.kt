@@ -61,7 +61,8 @@ private fun ContinueCard(e: WatchEntry, width: Float, onClick: () -> Unit) {
             Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(e.cover, null, width * .32f, Modifier.fillMaxSize()); PlayMark(src.hovered(), 40f) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(e.title, fontSize = (m.small + 1).sp, lineHeight = (m.small * 1.4f).sp, fontWeight = FontWeight.Bold, color = if (src.hovered()) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(EpCode.label(e.category, e.episode) + remaining(e), fontSize = m.small.sp, color = Nn.Soft, maxLines = 1)
+                val place = EpCode.label(e.category, e.episode) + remaining(e)
+                Text(if (m.compact) place.replace("Episode ", "Ep ").replace("menit", "mnt") else place, fontSize = m.small.sp, color = Nn.Soft, maxLines = 1)
                 if (e.durMs > 0) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = .25f))) {
                     Box(Modifier.fillMaxWidth(e.progress).fillMaxHeight().background(Nn.Red))
                 }

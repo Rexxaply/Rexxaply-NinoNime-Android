@@ -2,8 +2,9 @@ package com.ninonime.desktop.ui.browse
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,9 +29,9 @@ enum class CardGrid {
     @Composable
     fun Row(items: List<Anime>, fit: Fit, accent: Color, onOpen: (Anime) -> Unit) {
         val m = LocalMetrics.current
-        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {
             items.forEach { a ->
-                Box(Modifier.width(fit.width.dp)) {
+                Box(Modifier.weight(1f)) {
                     when (this@CardGrid) {
                         POSTER -> PosterCard(a, fit.width) { onOpen(a) }
                         TILE -> UpdateTile(a, accent) { onOpen(a) }
@@ -40,6 +41,7 @@ enum class CardGrid {
                     }
                 }
             }
+            repeat(fit.count - items.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 

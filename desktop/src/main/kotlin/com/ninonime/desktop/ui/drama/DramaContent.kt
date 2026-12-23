@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.desktop.layout.LocalMetrics
@@ -51,7 +52,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp)) {
             item("tren") {
                 val trend = d.shelves[DramaShelf.TRENDING]
-                when { trend == null -> HeroSkeleton(); trend.isNotEmpty() -> HeroBanner(trend.take(6), scrolled, onPlay, onOpen) }
+                Box { when { trend == null -> HeroSkeleton(); trend.isNotEmpty() -> HeroBanner(trend.take(6), scrolled, onPlay, onOpen) }; BackPill(Modifier.zIndex(80f).padding(start = m.pad.dp, top = 12.dp)) }
             }
             DramaShelf.entries.filter { it != DramaShelf.TRENDING }.forEach { s ->
                 val items = d.shelves[s]
@@ -71,7 +72,6 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
             }
             if (d.genres.isNotEmpty()) item("genre") { GenreCloud(d.genres, look.accent) { onBrowse(DramaShelf.GENRE, it) } }
         }
-        BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
     }
 }

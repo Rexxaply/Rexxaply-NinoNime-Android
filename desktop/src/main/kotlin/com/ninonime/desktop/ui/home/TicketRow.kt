@@ -73,6 +73,7 @@ fun TicketCard(a: Anime, width: Float, accent: Color, onClick: () -> Unit) {
     val over = src.hovered()
     val h = (width * .44f).coerceIn(136f, 230f); val coverW = h * 2 / 3
     val shape = remember(h, m.radius) { TicketShape(coverW, m.radius * 1.2f) }
+    val lines = ((h - 28 - m.small * 4.1f - 12) / (m.small * 1.45f)).toInt().coerceAtLeast(1)     // hanya baris yang muat utuh
     val p by animateFloatAsState(if (over) 1f else 0f, spring(dampingRatio = .5f, stiffness = 280f))
     Row(
         Modifier.fillMaxWidth().height(h.dp).graphicsLayer { rotationZ = -1.1f * p; translationY = -3.dp.toPx() * p }.press(src, shape, onClick = onClick)
@@ -85,7 +86,7 @@ fun TicketCard(a: Anime, width: Float, accent: Color, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 14.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(a.title, fontSize = (m.small + 1.5f).sp, lineHeight = (m.small * 1.4f).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(filmMeta(a).replace("Film   ", ""), fontSize = m.small.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
-            if (a.synopsis.isNotBlank()) Text(a.synopsis, Modifier.weight(1f, fill = false), fontSize = (m.small - .5f).sp, lineHeight = (m.small * 1.45f).sp, color = Nn.Mu, overflow = TextOverflow.Ellipsis)
+            if (a.synopsis.isNotBlank()) Text(a.synopsis, fontSize = (m.small - .5f).sp, lineHeight = (m.small * 1.45f).sp, color = Nn.Mu, maxLines = lines, overflow = TextOverflow.Ellipsis)
             else if (a.genres.isNotEmpty()) Text(a.genres.take(4).joinToString(", "), fontSize = (m.small - .5f).sp, lineHeight = (m.small * 1.45f).sp, color = Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }

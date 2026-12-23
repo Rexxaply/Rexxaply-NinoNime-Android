@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -70,7 +71,7 @@ fun HeroBanner(items: List<Anime>, scrolled: () -> Float, onPlay: (Anime) -> Uni
         HeroText(items[at], layout, pointer, scrolled, onPlay, onOpen)
         if (items.size > 1) HeroDots(
             items.size, at, { fill.value },
-            Modifier.zIndex(60f).align(if (m.compact) Alignment.BottomCenter else Alignment.BottomStart).padding(start = if (m.compact) 0.dp else (m.pad - 4).dp, bottom = if (m.compact) 2.dp else (layout.height * .055f).dp),
+            Modifier.zIndex(60f).graphicsLayer { translationY = (scrolled() * .22f).dp.toPx(); alpha = (1f - scrolled() / 520f).coerceIn(0f, 1f) }.align(if (m.compact) Alignment.BottomCenter else Alignment.BottomStart).padding(start = if (m.compact) 0.dp else (m.pad - 4).dp, bottom = if (m.compact) 2.dp else (layout.height * .055f).dp),
         ) { i -> turn += i - at }
     }
 }

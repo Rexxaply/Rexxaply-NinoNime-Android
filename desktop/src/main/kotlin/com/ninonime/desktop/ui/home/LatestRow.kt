@@ -36,6 +36,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.Ic
+import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -67,15 +68,12 @@ fun UpdateTile(a: Anime, accent: Color, onClick: () -> Unit) {
     val h = (m.tiles.width * .26f).coerceIn(82f, 128f)
     val shape = RoundedCornerShape((m.radius * 1.1f).dp)
     Row(Modifier.fillMaxWidth().press(src, shape, onClick = onClick).background(bg).padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size((h * 2 / 3).dp, h.dp).graphicsLayer { scaleX = 1 + .05f * p; scaleY = scaleX; rotationZ = -1.5f * p }.clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(a.cover, null, h * 2 / 3, Modifier.fillMaxSize()) }
+        Box(Modifier.size((h * 2 / 3).dp, h.dp).graphicsLayer { scaleX = 1 + .05f * p; scaleY = scaleX; rotationZ = -1.5f * p }.clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(a.cover, null, h * 2 / 3, Modifier.fillMaxSize()); PlayMark(over, 32f, accent) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(a.title, fontSize = (m.small + .5f).sp, lineHeight = (m.small * 1.35f).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(episodeText(a), fontSize = m.small.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
             val more = listOfNotNull("Donghua".takeIf { a.category == ContentCategory.DONGHUA }, a.genres.firstOrNull()).joinToString(", ")
             if (more.isNotEmpty()) Text(more, fontSize = (m.small - 1).sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.size(34.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f); translationX = (1 - p) * 14.dp.toPx(); scaleX = .7f + .3f * p; scaleY = scaleX }.background(accent, CircleShape), Alignment.Center) {
-            Ic("play", size = 15.dp, tint = Nn.Bg)
         }
     }
 }

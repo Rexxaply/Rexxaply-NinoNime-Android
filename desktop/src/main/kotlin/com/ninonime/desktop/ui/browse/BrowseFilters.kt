@@ -20,7 +20,6 @@ import com.ninonime.desktop.ui.common.Pill
 fun BrowseFilters(key: BrowseKey, accent: Color, onSort: (String) -> Unit, onGenre: (String) -> Unit, onCat: (String) -> Unit) {
     val sorts = BrowseRules.sorts(key.kind)
     val genres = BrowseRules.genres(key.kind)
-    if (sorts.isEmpty() && genres.isEmpty()) return
     Column(Modifier.padding(horizontal = LocalMetrics.current.pad.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             sorts.forEach { (v, label) -> Pill(label, key.sort == v, accent) { onSort(v) } }

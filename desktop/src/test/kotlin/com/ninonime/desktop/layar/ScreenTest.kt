@@ -54,7 +54,7 @@ class ScreenTest {
     ) { GhostButton("Simpan", icon = "heart") {} }
 
     @Test fun beranda() {
-        screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(30f, 300f).shoot("menu"); it.point(900f, 500f); for (i in 1..4) it.scroll(7f).shoot("$i") }
+        screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(30f, 300f).shoot("menu"); it.point(900f, 500f); it.scroll(14f).shoot("1"); it.scroll(14f); for (i in 2..6) it.scroll(16f).shoot("$i") }
         screen("beranda-1900", 1900, 1000) { home() }.use { it.shoot(); it.scroll(16f).shoot("gulir") }
         screen("beranda-420", 420, 760) { home() }.use { it.shoot(); it.scroll(9f).shoot("gulir"); it.scroll(16f).shoot("bawah") }
         screen("beranda-800", 800, 600) { home() }.use { it.shoot() }
@@ -75,7 +75,7 @@ class ScreenTest {
             val nav = LocalNavigator.current; remember { nav.browse(kind) }
             ShellFrame(nav) { if (kind == "drama") DramaContent(Sample.dramaPage, {}, {}, { _, _ -> }) {} else BrowseContent(BrowseKey(kind), remember { daftar(Sample.related) }, {}, {}, {}) {} }
         }
-        buka("semua-drama", 1440, 900, "drama").use { it.shoot(); it.scroll(9f).shoot("gulir") }
+        buka("semua-drama", 1440, 900, "drama").use { it.shoot(); it.scroll(9f).shoot("gulir"); for (i in 1..3) it.scroll(18f).shoot("$i") }
         for (k in listOf("movie", "end", "anime", "season")) buka("semua-$k", 1300, 860, k).use { it.shoot() }
         buka("semua-movie-420", 420, 760, "movie").use { it.shoot() }
     }

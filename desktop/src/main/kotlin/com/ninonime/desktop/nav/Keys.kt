@@ -26,7 +26,7 @@ val SHORTCUTS = listOf(
     Shortcut(listOf("Ctrl", "4"), "Favorit"),
     Shortcut(listOf("Ctrl", "5"), "Akun"),
     Shortcut(listOf("Esc"), "Kembali"),
-    Shortcut(listOf("Alt", "←"), "Kembali"),
+    Shortcut(listOf("Alt", "←"), "Halaman sebelumnya"),
     Shortcut(listOf("F11"), "Layar penuh"),
     Shortcut(listOf("Tab"), "Pindah pilihan"),
     Shortcut(listOf("Enter"), "Buka yang dipilih"),

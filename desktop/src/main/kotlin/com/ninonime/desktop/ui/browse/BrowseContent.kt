@@ -43,7 +43,7 @@ fun BrowseContent(key: BrowseKey, list: BrowseList, onSort: (String) -> Unit, on
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
             item("kepala") { BrowseHeader(look, list.items.orEmpty().take(6)) }
-            item("saring") { BrowseFilters(key, look.accent, onSort, onGenre, onCat) }
+            if (BrowseRules.filtered(key.kind)) item("saring") { BrowseFilters(key, look.accent, onSort, onGenre, onCat) }
             when {
                 list.items == null && list.failed -> item("galat") { Notice("${look.title} belum bisa dimuat", "Sumbernya tidak menjawab. Coba lagi sebentar lagi.", icon = "refresh", action = "Coba lagi") { list.next() } }
                 list.items == null -> item("tunggu") { Waiting(260) }

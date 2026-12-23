@@ -31,6 +31,7 @@ object BrowseRules {
         else -> listOf("new" to "Terbaru", "pop" to "Populer", "score" to "Skor", "az" to "A–Z")
     }
     fun genres(kind: String): List<String> = if (kind == "anime") GENRE_LIST.map { it.name } else emptyList()
+    fun filtered(kind: String) = sorts(kind).isNotEmpty() || genres(kind).isNotEmpty()
     fun mixed(kind: String) = kind == "movie" || kind == "end"
 }
 

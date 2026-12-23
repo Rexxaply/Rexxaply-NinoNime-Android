@@ -53,8 +53,9 @@ class LayoutTest {
 
     @Test fun `baris yang digeser berhenti di tepi kartu`() {
         assertEquals(200f, settle(230f, 0f, 100f, 20))          // dilepas pelan: kartu terdekat
-        assertEquals(300f, settle(230f, -600f, 100f, 20))       // disentil ke kiri: maju
-        assertEquals(200f, settle(230f, 400f, 100f, 20))        // disentil ke kanan: mundur
+        assertEquals(400f, settle(230f, -600f, 100f, 20))       // disentil ke kiri: maju, terbawa kecepatannya
+        assertEquals(100f, settle(230f, 400f, 100f, 20))        // disentil ke kanan: mundur
+        assertEquals(400f, settle(30f, -400f, 400f, 20))        // sentilan pendek tetap berpindah satu kartu
         assertEquals(0f, settle(40f, 5000f, 100f, 20)); assertEquals(1900f, settle(1500f, -90000f, 100f, 20))
     }
 }
