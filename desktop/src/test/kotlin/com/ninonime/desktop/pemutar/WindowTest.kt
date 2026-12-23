@@ -18,6 +18,7 @@ import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.handleKey
 import com.ninonime.desktop.platform.WindowControl
+import com.ninonime.desktop.platform.WindowFocus
 import com.ninonime.desktop.player.Phase
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.player.StreamSource
@@ -83,7 +84,7 @@ class WindowTest {
                 val screen = Toolkit.getDefaultToolkit().screenSize; Thread.sleep(1_200); shoot("melayang", Rectangle(screen))
                 assertTrue(moving(screen.width - 160, screen.height - 190), "video melayangnya tidak terlihat di sudut kanan bawah")
                 ui { Player.toggleFloat() }; waitFor("kembali ke dalam aplikasi", 30) { !Player.floating && Player.phase is Phase.Playing }
-                ui { w.toFront(); w.requestFocus() }; robot.mouseMove(at.x + 300, at.y + 300); Thread.sleep(600); shoot("putar-3", w)
+                ui { WindowFocus.claim(w) }; robot.mouseMove(at.x + 300, at.y + 300); Thread.sleep(600); shoot("putar-3", w)
                 press(KeyEvent.VK_ESCAPE); waitFor("Esc menutup pemutar", 5) { !Player.open }
                 Thread.sleep(1_500); press(KeyEvent.VK_F1); waitFor("papan ketik kembali ke aplikasi", 5) { nav.help }
                 waitFor("mpv tertutup", 10) { ProcessHandle.allProcesses().noneMatch { p -> p.info().command().orElse("").let { it == System.getenv("NINO_MPV") } } }

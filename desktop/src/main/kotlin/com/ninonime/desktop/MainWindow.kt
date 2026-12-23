@@ -16,6 +16,7 @@ import com.ninonime.desktop.nav.handleKey
 import com.ninonime.desktop.platform.MIN_SIZE
 import com.ninonime.desktop.platform.WindowChrome
 import com.ninonime.desktop.platform.WindowControl
+import com.ninonime.desktop.platform.WindowFocus
 import com.ninonime.desktop.platform.WindowMemory
 import com.ninonime.desktop.theme.Art
 import com.ninonime.desktop.theme.NinoTheme
@@ -36,7 +37,7 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
             WindowChrome.dark(window)
         }
         // Windows menahan jendela program yang bukan sedang dipakai; dijadikan paling atas sekejap supaya benar-benar muncul
-        LaunchedEffect(WindowControl.raise) { if (WindowControl.raise > 0) { state.isMinimized = false; window.isAlwaysOnTop = true; window.toFront(); window.requestFocus(); delay(120); window.isAlwaysOnTop = WindowControl.pinned && !WindowControl.full } }
+        LaunchedEffect(WindowControl.raise) { if (WindowControl.raise > 0) { state.isMinimized = false; window.isAlwaysOnTop = true; WindowFocus.claim(window); delay(120); window.isAlwaysOnTop = WindowControl.pinned && !WindowControl.full } }
         LaunchedEffect(WindowControl.full) {
             if (WindowControl.full) { if (state.placement != WindowPlacement.Fullscreen) before = state.placement; state.placement = WindowPlacement.Fullscreen }
             else if (state.placement == WindowPlacement.Fullscreen) state.placement = before
