@@ -36,8 +36,7 @@ object TitleBar {
         fun SetWindowPos(h: Pointer, after: Pointer?, x: Int, y: Int, w: Int, hh: Int, flags: Int): Boolean
         fun PostMessageW(h: Pointer, msg: Int, w: Pointer?, l: Pointer?): Boolean
         fun ReleaseCapture(): Boolean
-        fun IsZoomed(h: Pointer): Boolean
-        fun MonitorFromWindow(h: Pointer, flags: Int): Pointer?
+        fun MonitorFromRect(rect: Pointer, flags: Int): Pointer?
         fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
         fun GetDpiForWindow(h: Pointer): Int
         fun GetSystemMetricsForDpi(index: Int, dpi: Int): Int
@@ -59,14 +58,14 @@ object TitleBar {
                 p == null -> null
                 msg == WM_NCCALCSIZE && w != null && l != null && hh != null -> {
                     val asked = l.getIntArray(0, 4)
+                    val screen = Screen.at(l)
                     val r = user.CallWindowProcW(p, hh, msg, w, l)
-                    val room = monitor(hh)
                     if (r == null) when {
                         // layar penuh: seukuran monitor, tanpa bingkai di sisi mana pun
-                        room != null && room.contentEquals(asked) -> l.write(0, asked, 0, 4)
-                        // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan. Dilihat juga dari
-                        // letaknya: sepulang dari layar penuh Windows belum tentu menandainya "dimaksimalkan" lagi
-                        captioned(hh) -> l.setInt(4, asked[1] + if (user.IsZoomed(hh) || room != null && asked[0] < room[0] && asked[1] < room[1] && asked[2] > room[2]) border(hh) else 0)
+                        screen != null && screen.all.contentEquals(asked) -> l.write(0, asked, 0, 4)
+                        // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan. Dilihat dari letaknya:
+                        // di sekitar layar penuh dan saat ukurannya dipulihkan, tanda "dimaksimalkan" dari Windows belum tentu cocok
+                        captioned(hh) -> l.setInt(4, asked[1] + if (screen != null && asked[0] < screen.work[0] && asked[1] < screen.work[1] && asked[2] > screen.work[2]) border(hh) else 0)
                     }
                     r
                 }
@@ -87,10 +86,15 @@ object TitleBar {
     /** Dibaca sebelum diganti: pesan bisa datang di antara keduanya. */
     private fun current(h: Pointer) = Native.load("user32", Reader::class.java).GetWindowLongPtrW(h, GWLP_WNDPROC)
 
-    /** Batas monitor tempat jendelanya berada: kiri, atas, kanan, bawah. */
-    private fun monitor(h: Pointer): IntArray? {
-        val info = Memory(40).apply { clear(); setInt(0, 40) }      // MONITORINFO: ukuran, luas monitor, luas kerja, tanda
-        return if (user.GetMonitorInfoW(user.MonitorFromWindow(h, 2) ?: return null, info)) info.getIntArray(4, 4) else null
+    /** Batas monitor dan bagiannya di luar taskbar: kiri, atas, kanan, bawah. */
+    private class Screen(val all: IntArray, val work: IntArray) {
+        companion object {
+            /** Monitor yang paling banyak ditempati [rect]. */
+            fun at(rect: Pointer): Screen? {
+                val info = Memory(40).apply { clear(); setInt(0, 40) }      // MONITORINFO: ukuran, luas monitor, luas kerja, tanda
+                return if (user.GetMonitorInfoW(user.MonitorFromRect(rect, 2) ?: return null, info)) Screen(info.getIntArray(4, 4), info.getIntArray(20, 4)) else null
+            }
+        }
     }
     private fun captioned(h: Pointer) = user.GetWindowLongW(h, GWL_STYLE) and WS_CAPTION == WS_CAPTION
     private fun border(h: Pointer): Int { val dpi = user.GetDpiForWindow(h); return user.GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + user.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
