@@ -1,6 +1,7 @@
 package com.ninonime.app.ui.komik
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
@@ -80,11 +81,12 @@ fun scoreText(score: String, src: String): String {
 fun typeName(t: String): String = when (t.lowercase()) { "manga" -> "Manga"; "manhwa" -> "Manhwa"; "manhua" -> "Manhua"; else -> t.replaceFirstChar { it.uppercase() } }
 fun srcName(id: String): String = KOMIK_SOURCES.firstOrNull { it.id == id }?.name ?: id
 
-/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). */
+/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). [onReady] = gambarnya tampil atau gagal. */
 @Composable
-fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier) {
+fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier, onReady: () -> Unit = {}) {
     val real = KomikImg.direct(url)
     if (real.isEmpty()) {
+        LaunchedEffect(url) { onReady() }
         Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
             Text(title.trim().take(1).uppercase().ifEmpty { "?" }, color = Nn.Mu, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -101,7 +103,7 @@ fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Mod
             })
         }
     }.crossfade(true).build()
-    AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+    AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop, onSuccess = { onReady() }, onError = { onReady() })
 }
 
 /** Lencana skor "★ 7,0" di pojok poster. */
