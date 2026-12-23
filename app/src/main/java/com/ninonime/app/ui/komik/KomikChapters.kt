@@ -95,7 +95,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
     val saved = remember(src, id, KomikDownloads.saved.size) { KomikDownloads.savedChapters(src, id) }
     val key = q.trim()
     val ordered = if (newest) chapters else chapters.asReversed()
-    val shown = if (key.isEmpty()) ordered else ordered.filter { it.ch == key || it.ch.startsWith("$key.") || (key.length > 1 && it.ch.contains(key)) || it.title.contains(key, true) }
+    val shown = com.ninonime.app.data.komik.ChapterFind.filter(ordered, q)
     // tanda baca: hanya chapter yang dibuka (bukan semua di bawahnya); bookmark = terakhir dibaca di akun (sinkron dengan Ninokuu)
     LaunchedEffect(src, id, chapters.size) { KomikReadMarks.sync(src, id, chapters) }
     val readIds = KomikReadMarks.ids(src, id)

@@ -48,6 +48,14 @@ class SearchFilterTest {
         assertTrue(run("ntr", Item("Entrance Exam")).isEmpty())
     }
 
+    @Test fun shortWordsMustMatchWhole() {
+        assertEquals(listOf("Ore no Imouto"), run("ore no", Item("Orenji Nobita"), Item("Ore no Imouto"), Item("Ore wa Norowareta")).take(1))
+        assertTrue(run("ore no", Item("Orenji Nobita")).isEmpty())
+        assertTrue(run("solo leveling 2", Item("Solo Leveling 20")).isEmpty())
+        assertTrue(run("hero", Item("The Road")).isEmpty())
+        assertEquals(listOf("Solo Leveling"), run("solo lev", Item("Solo Leveling"), Item("Solo Max")))
+    }
+
     @Test fun blankQueryKeepsEverything() {
         assertEquals(listOf("A", "B"), run("  ?! ", Item("A"), Item("B")))
     }

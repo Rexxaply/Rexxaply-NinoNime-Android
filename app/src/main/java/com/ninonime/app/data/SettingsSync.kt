@@ -29,7 +29,7 @@ object SettingsRules {
         text("nk_set_mode", "scroll", "slide"), text("nk_read_dir", "ltr", "rtl"), flag("nk_set_autohide"), flag("nk_set_longshare"), flag("nk_set_saver"),
         text("nk_set_autoscroll", "off", "1", "2", "3"), text("nk_set_screen", "std", "full"), text("nk_set_autonext", "off", "1", "2", "3", "5"), text("nk_set_avatar", "lite", "normal"),
         // daftar
-        text("nk_fav_view", "grid", "list"), text("nk_fav_sort", "update", "added", "az", "za"), Key("nk_home_src", Kind.TEXT) { Regex("[a-z0-9]{1,30}").matches(it) },
+        text("nk_fav_view", "grid", "list"), text("nk_fav_sort", "update", "read", "added", "az", "za"), Key("nk_home_src", Kind.TEXT) { Regex("[a-z0-9]{1,30}").matches(it) },
         flag("cari_grid"), flag("cat_grid"),
     ).associateBy { it.name }
 

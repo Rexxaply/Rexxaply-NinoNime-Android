@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 
 private const val ALL = "all"
 private const val NEW = "new"
-private val SORTS = listOf("update" to "Update terbaru", "added" to "Terakhir ditambah", "az" to "Judul A-Z", "za" to "Judul Z-A")
+private val SORTS = listOf("update" to "Update terbaru", "read" to "Terakhir dibaca", "added" to "Terakhir ditambah", "az" to "Judul A-Z", "za" to "Judul Z-A")
 
 private fun srcColor(id: String) = when (id) {
     "komiku" -> Color(0xFFFF6B70); "kiryuu" -> Color(0xFF5AA9FF); "shinigami" -> Color(0xFFB08AFF)
@@ -377,6 +377,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     val tsOf = { s: String? -> s?.let { KomikTime.epochMs(it) } ?: 0L }
     val byTitle = Comparator<KomikLibItem> { a, b -> a.title.compareTo(b.title, ignoreCase = true) }
     val sorted = when (KomikLibrary.sort) {
+        "read" -> all.sortedByDescending { tsOf(readOf(it)?.readAt) }
         "added" -> all.sortedByDescending { tsOf(it.addedAt) }
         "az" -> all.sortedWith(byTitle)
         "za" -> all.sortedWith(byTitle.reversed())
