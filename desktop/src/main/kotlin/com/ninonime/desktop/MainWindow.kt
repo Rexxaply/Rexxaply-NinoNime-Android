@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
@@ -52,7 +53,11 @@ fun MainWindow(nav: Navigator, onClose: () -> Unit) {
             else if (state.placement == WindowPlacement.Fullscreen) state.placement = before
         }
         val normal = remember { NormalSize(window) }
-        LaunchedEffect(state.placement) { if (state.placement == WindowPlacement.Floating) { delay(90); normal.restore() } }
+        // hanya sepulang dari maksimal atau layar penuh; ukuran saat aplikasi baru dibuka tidak diutak-atik
+        LaunchedEffect(Unit) {
+            var old = state.placement
+            snapshotFlow { state.placement }.collect { now -> if (now == WindowPlacement.Floating && old != now) { delay(90); normal.restore() }; old = now }
+        }
         DisposableEffect(Unit) { onDispose { normal.stop(); WindowMemory.save(state) } }
         SyncOnFocus(window)
         NinoTheme { CompositionLocalProvider(LocalFrame provides frame) { App(nav) } }

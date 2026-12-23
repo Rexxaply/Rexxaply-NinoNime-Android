@@ -18,7 +18,8 @@ class NormalSize(private val window: Frame) {
     }
     init { note(); window.addComponentListener(watch) }
 
-    private fun note() { val b = window.bounds; if (window.extendedState == Frame.NORMAL && !filling(b)) last = b }
+    /** Ukuran sebelum jendelanya tampil bukan pilihan siapa pun, jadi tidak dicatat. */
+    private fun note() { val b = window.bounds; if (window.isShowing && window.extendedState == Frame.NORMAL && !filling(b)) last = b }
     fun stop() = window.removeComponentListener(watch)
 
     /** Dipanggil sesudah jendelanya kembali ke keadaan biasa. */
