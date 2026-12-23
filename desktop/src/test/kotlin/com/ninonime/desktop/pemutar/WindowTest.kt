@@ -29,6 +29,7 @@ import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.file.Files
 import java.util.Base64
 import javax.imageio.ImageIO
@@ -46,7 +47,8 @@ class WindowTest {
         assumeTrue("hanya di Windows dengan layar", System.getenv("NINO_LAYAR") == "1")
         val d = Files.createTempDirectory("nn").toFile(); Supa.init(Context(d, d)); ImageStore.fetch = Sample.images
         VideoServer().use { s ->
-            Player.extraArgs = listOf("--ao=null", "--http-proxy=")
+            val log = File(d, "mpv.log")
+            Player.extraArgs = listOf("--ao=null", "--http-proxy=", "--log-file=${log.path}", "--msg-level=input=trace")
             Player.source = object : StreamSource {
                 override suspend fun streams(a: Anime, n: Int, info: EpInfo?) = listOf(VideoStream("PixelDrain", "720p", "${s.base}/contoh.mp4", subtitles = listOf(com.ninonime.app.data.source.VideoSubtitle("Indonesia", "${s.base}/sub.srt", "id"))), VideoStream("Kedua", "480p", "${s.base}/contoh.mp4"))
             }
@@ -77,7 +79,11 @@ class WindowTest {
                 press(KeyEvent.VK_ESCAPE); waitFor("Esc menutup pemutar", 5) { !Player.open }
                 Thread.sleep(1_500); press(KeyEvent.VK_F1); waitFor("papan ketik kembali ke aplikasi", 5) { nav.help }
                 waitFor("mpv tertutup", 10) { ProcessHandle.allProcesses().noneMatch { p -> p.info().command().orElse("").let { it == System.getenv("NINO_MPV") } } }
-            } catch (e: Throwable) { shoot("putar-gagal", w); throw e } finally { ui { Player.close(); w.dispose() }; Player.extraArgs = emptyList() }
+            } catch (e: Throwable) {
+                shoot("putar-gagal", w); println("video di ${Player.posMs} ms, panel ${Player.panel}, penuh ${WindowControl.full}, fokus ${w.isFocused} ${w.focusOwner}")
+                log.readLines().filter { "[input]" in it || "win32" in it || "[pemutar" in it }.takeLast(140).forEach { println("mpv " + it.take(200)) }
+                throw e
+            } finally { ui { Player.close(); w.dispose() }; Player.extraArgs = emptyList() }
         }
     }
 

@@ -42,7 +42,6 @@ jobs:
           if-no-files-found: ignore
 
   build:
-    needs: uji
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
@@ -192,7 +191,7 @@ jobs:
         run: ./desktop/uji-pembaruan.ps1 -Version "2.1.${{ github.run_number }}"
 
   rilis:
-    needs: build
+    needs: [uji, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
