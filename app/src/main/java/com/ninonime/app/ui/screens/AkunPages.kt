@@ -89,7 +89,7 @@ private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ()
 
 /** Halaman dalam dengan judul tetap di atas (isi menggulir di bawahnya); dipakai Level & Rank dan Rekap, bilah bawah disembunyikan. */
 @Composable
-internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, scroll: Boolean = true, content: @Composable () -> Unit) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +100,9 @@ internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Compo
             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { trailing?.invoke() }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp)) {
+        // [scroll] false: isinya mengatur gulirannya sendiri (mis. dua kolom di tablet)
+        if (!scroll) Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp)) { content() }
+        else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp)) {
             content()
             Spacer(Modifier.height(32.dp))
             Spacer(Modifier.navigationBarsPadding())

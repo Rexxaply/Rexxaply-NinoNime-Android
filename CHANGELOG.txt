@@ -1,3 +1,5 @@
+Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
+Baru: Top Leaderboard tampil baru, nameplate kelihatan jelas di podium, daftar, dan Beranda. Di tablet jadi beberapa kartu
 Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
 Baru: Atur ukuran, warna, latar, dan posisi subtitle
 Baru: Mode hemat data saat memakai data seluler

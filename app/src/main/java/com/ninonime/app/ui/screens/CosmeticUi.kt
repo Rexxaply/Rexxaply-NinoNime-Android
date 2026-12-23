@@ -21,11 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +69,9 @@ import com.ninonime.app.data.CosmeticItem
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Level
 import com.ninonime.app.ui.common.AvatarImage
+import com.ninonime.app.ui.screens.profile.PreviewData
+import com.ninonime.app.ui.screens.profile.ProfilePreviewCard
+import com.ninonime.app.ui.screens.profile.StatBar
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
@@ -201,18 +202,24 @@ internal fun rememberNameplateInfo(url: String): NpInfo {
     return info
 }
 
+/** Warna nameplate [item]: pilihan admin bila ada, selain itu warna dominan gambarnya. null = belum diketahui. */
+@Composable
+internal fun rememberPlateTint(item: CosmeticItem): Color? {
+    val auto = rememberNameplateInfo(item.staticUrl).tint
+    // warna dari admin (bila ada) menimpa warna otomatis dari gambar
+    val manual by produceState<Color?>(null, item.id) {
+        value = runCatching { Cosmetics.nameplateColors()[item.id]?.let { Color(android.graphics.Color.parseColor(it)) } }.getOrNull()
+    }
+    return manual ?: auto
+}
+
 /**
  * Latar kartu stat dari nameplate (rasio ±4,8:1). Seperti Discord: warna latar otomatis mengikuti nameplate (dominan warna gambarnya,
  * hampir hitam di kiri tempat teks, plum/warna gelap makin pekat ke kanan tempat ilustrasi), lalu gambar transparan ditumpuk di atasnya + scrim tipis.
  */
 @Composable
 internal fun NameplateBg(item: CosmeticItem, modifier: Modifier = Modifier, animated: Boolean = true, cover: Boolean = false) {
-    val auto = rememberNameplateInfo(item.staticUrl).tint
-    // warna dari admin (bila ada) menimpa warna otomatis dari gambar
-    val manual by produceState<Color?>(null, item.id) {
-        value = runCatching { Cosmetics.nameplateColors()[item.id]?.let { Color(android.graphics.Color.parseColor(it)) } }.getOrNull()
-    }
-    val tint = manual ?: auto
+    val tint = rememberPlateTint(item)
     val bg = remember(tint) {
         tint?.let {
             val hsv = FloatArray(3); android.graphics.Color.colorToHSV(it.toArgb(), hsv)
@@ -258,54 +265,6 @@ internal fun EffectLayer(item: CosmeticItem, modifier: Modifier = Modifier) {
         // aset efek berbentuk potret (±280x548): diisi penuh selebar kartu (crop) seperti efek profil Discord, bukan diperkecil muat di tengah
         if (loop) AnimWebp(item.animatedUrl, Modifier.fillMaxSize(), topCrop = true)
         else AnimWebp(item.introUrl!!, Modifier.fillMaxSize(), once = true, topCrop = true, onEnd = { loop = true })
-    }
-}
-
-/** Data pratinjau kartu profil (dari form Edit Profil yang sedang dibuka). */
-internal class PreviewData(val name: String, val avatar: String, val banner: String, val exp: Long, val role: String, val theme: ProfileTheme?, val oldFrame: String, val streak: Int? = null, val bannerVideo: String = "")
-
-/** Live Preview kartu profil: banner, avatar + bingkai, nama, label rank, tema warna, kartu stat (nameplate) dan efek profil. */
-@Composable
-internal fun ProfilePreviewCard(d: PreviewData, eq: com.ninonime.app.data.Equipped, modifier: Modifier = Modifier, bannerHint: String? = null, onBanner: (() -> Unit)? = null) {
-    val lvi = Level.of(d.exp, d.role)
-    val shape = RoundedCornerShape(22.dp)
-    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(if (d.theme != null) 1.5.dp else 1.dp, d.theme?.accent ?: Nn.Line, shape)) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(110.dp).background(d.theme?.brush ?: Brush.linearGradient(listOf(Color(0xFF3A1217), Color(0xFF141B27))))) {
-                if (d.banner.isNotBlank()) AsyncImage(d.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (d.bannerVideo.isNotBlank()) com.ninonime.app.ui.screens.BannerVideoGate(d.bannerVideo, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Nn.S1)))
-                // area banner bisa diketuk untuk mengganti (di Edit Profil); petunjuknya di atas-tengah supaya tidak tertutup avatar
-                if (onBanner != null) Box(Modifier.matchParentSize().clickable(onClick = onBanner))
-                if (bannerHint != null) Text(bannerHint, color = Color.White, fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-            Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.offset(y = (-26).dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CosmeticAvatar(d.name, d.avatar, d.oldFrame, d.exp, d.role, eq.frame, 64.dp)
-                }
-                Column(Modifier.offset(y = (-26).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(d.name.ifBlank { "Nama tampilan" }, color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        RankEmblem(Frames.tierOf(lvi.lv), lvi.rank, size = 24.dp, animate = true)
-                        RankPill(lvi.rank, lvi.color, own = true, animate = true, height = 34.dp, emblem = false)
-                    }
-                    StatBar(lvi.lv, d.exp, d.theme, eq.nameplate, d.streak, role = d.role)
-                }
-            }
-        }
-        eq.effect?.let { EffectLayer(it, Modifier.matchParentSize()) }
-    }
-}
-
-/** Baris statistik dengan latar tema atau nameplate; dipakai di pratinjau kartu dan sheet Dekorasi. */
-@Composable
-internal fun StatBar(lv: Int, exp: Long, theme: ProfileTheme?, nameplate: CosmeticItem?, streak: Int? = null, animated: Boolean = true, modifier: Modifier = Modifier, role: String = "user") {
-    val shape = RoundedCornerShape(18.dp)
-    Box(modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, theme?.accent ?: Nn.Line, shape)) {
-        // warna tema jadi dasar; isi kartu ada di StatCardBody
-        if (theme != null) Box(Modifier.matchParentSize().background(theme.brush))
-        StatCardBody(lv, exp, theme?.accent ?: Nn.Gold, streak, nameplate, role, animated)
     }
 }
 
@@ -358,13 +317,14 @@ internal fun joinDateText(days: Long): String {
 /** Isi kartu statistik, dipakai profil, pratinjau Edit Profil, dan sheet Dekorasi: 3 kolom sejajar (Level, EXP, Streak) dengan ikon berwarna; dengan nameplate level pindah ke pita sehingga tinggal EXP dan Streak. */
 @Composable
 internal fun StatGrid(lv: Int, exp: Long, accent: Color, streak: Int?, showLevel: Boolean, modifier: Modifier = Modifier) {
+    val line = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current.line
     Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
         if (showLevel) {
             StatCell("stat:level", accent, "$lv", "LEVEL", Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(40.dp).background(Nn.Line))
+            Box(Modifier.width(1.dp).height(40.dp).background(line))
         }
         StatCell("stat:exp", Color(0xFFA78BFA), fmtExp(exp), "EXP", Modifier.weight(1f))
-        Box(Modifier.width(1.dp).height(40.dp).background(Nn.Line))
+        Box(Modifier.width(1.dp).height(40.dp).background(line))
         StatCell("stat:streak", Color(0xFFFF8A3D), if (streak != null) "$streak" else "—", "STREAK", Modifier.weight(1f))
     }
 }
@@ -410,13 +370,13 @@ internal fun CosmeticSheet(
                     // sama persis dengan baris di papan peringkat (MemberRow), diapit baris kerangka seperti daftar anggota
                     val lvi = Level.of(preview.exp, preview.role)
                     Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { SkelRow() }
-                    MemberRow(null, preview.name.ifBlank { "Kamu" }, false, lvi, preview.exp, tryEq.nameplate) {
+                    MemberRow(null, preview.name.ifBlank { "Kamu" }, false, lvi, preview.exp, tryEq.nameplate, Modifier.padding(horizontal = 10.dp)) {
                         CosmeticAvatar(preview.name, preview.avatar, preview.oldFrame, preview.exp, preview.role, tryEq.frame, 38.dp, animated = false)
                     }
                     Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { SkelRow() }
                     // nameplate yang sama juga jadi latar kartu statistik di profil
                     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) {
-                        StatBar(lvi.lv, preview.exp, preview.theme, tryEq.nameplate, preview.streak, role = preview.role)
+                        StatBar(preview, tryEq)
                     }
                 }
             }

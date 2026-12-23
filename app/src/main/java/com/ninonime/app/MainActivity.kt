@@ -544,17 +544,17 @@ fun App() {
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
-            ) { com.ninonime.app.ui.screens.LeaderScreen(onBack = { nav.popBackStack() }) }
+            ) { com.ninonime.app.ui.screens.leader.LeaderScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "profile/{uid}", arguments = listOf(navArgument("uid") { type = NavType.StringType }),
-                // hanya panel profil yang bergerak (geser dari/ke kanan); halaman di bawahnya diam
-                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
-                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } },
+                // kartu profil naik dari bawah dan turun lagi saat ditutup; halaman di bawahnya diam
+                enterTransition = { slideInVertically(tween(PAGE_MS, easing = PageEase)) { it } },
+                popExitTransition = { slideOutVertically(tween(PAGE_MS, easing = PageEase)) { it } },
                 exitTransition = { stayUnder }, popEnterTransition = { EnterTransition.None },
             ) { e ->
                 // "me" = profil sendiri; selain itu uid pengguna (profil publik). Membuka uid sendiri juga ditampilkan sebagai profil sendiri.
                 val id = e.arguments?.getString("uid")?.takeIf { it != "me" && it != com.ninonime.app.data.Supa.session?.userId }
-                com.ninonime.app.ui.screens.ProfileScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("profile-edit") })
+                com.ninonime.app.ui.screens.profile.ProfileScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("profile-edit") })
             }
             composable(
                 "profile-edit",
