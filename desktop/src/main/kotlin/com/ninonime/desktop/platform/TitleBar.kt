@@ -1,5 +1,6 @@
 package com.ninonime.desktop.platform
 
+import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.win32.StdCallLibrary
@@ -36,6 +37,8 @@ object TitleBar {
         fun PostMessageW(h: Pointer, msg: Int, w: Pointer?, l: Pointer?): Boolean
         fun ReleaseCapture(): Boolean
         fun IsZoomed(h: Pointer): Boolean
+        fun MonitorFromWindow(h: Pointer, flags: Int): Pointer?
+        fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
         fun GetDpiForWindow(h: Pointer): Int
         fun GetSystemMetricsForDpi(index: Int, dpi: Int): Int
     }
@@ -54,11 +57,15 @@ object TitleBar {
             val p = prev
             when {
                 p == null -> null
-                msg == WM_NCCALCSIZE && w != null && l != null && hh != null && captioned(hh) -> {
-                    val top = l.getInt(4)
+                msg == WM_NCCALCSIZE && w != null && l != null && hh != null -> {
+                    val asked = l.getIntArray(0, 4)
                     val r = user.CallWindowProcW(p, hh, msg, w, l)
-                    // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan
-                    if (r == null) l.setInt(4, top + if (user.IsZoomed(hh)) border(hh) else 0)
+                    if (r == null) when {
+                        // layar penuh: seukuran monitor, tanpa bingkai di sisi mana pun
+                        fills(hh, asked) -> l.write(0, asked, 0, 4)
+                        // jendela yang dimaksimalkan melewati tepi layar setebal bingkainya, jadi bagian itu tetap disisihkan
+                        captioned(hh) -> l.setInt(4, asked[1] + if (user.IsZoomed(hh)) border(hh) else 0)
+                    }
                     r
                 }
                 msg == WM_FRAME -> { user.ReleaseCapture(); user.CallWindowProcW(p, hh, WM_SYSCOMMAND, w, null) }
@@ -78,7 +85,10 @@ object TitleBar {
     /** Dibaca sebelum diganti: pesan bisa datang di antara keduanya. */
     private fun current(h: Pointer) = Native.load("user32", Reader::class.java).GetWindowLongPtrW(h, GWLP_WNDPROC)
 
-    /** Layar penuh memakai jendela tanpa bingkai sama sekali; hitungan di atas tidak berlaku di sana. */
+    private fun fills(h: Pointer, rect: IntArray): Boolean {
+        val info = Memory(40).apply { clear(); setInt(0, 40) }      // MONITORINFO: ukuran, luas monitor, luas kerja, tanda
+        return user.GetMonitorInfoW(user.MonitorFromWindow(h, 2) ?: return false, info) && info.getIntArray(4, 4).contentEquals(rect)
+    }
     private fun captioned(h: Pointer) = user.GetWindowLongW(h, GWL_STYLE) and WS_CAPTION == WS_CAPTION
     private fun border(h: Pointer): Int { val dpi = user.GetDpiForWindow(h); return user.GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + user.GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
 
