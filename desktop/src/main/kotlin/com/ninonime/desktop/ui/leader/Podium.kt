@@ -58,7 +58,7 @@ internal fun Podium(items: List<LeaderEntry>, worn: Map<String, Equipped>, big: 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.spotlight() {
     val w = size.width; val h = size.height
     val cone = Path().apply { moveTo(w * .45f, 0f); lineTo(w * .55f, 0f); lineTo(w * .76f, h); lineTo(w * .24f, h); close() }
-    drawPath(cone, Brush.verticalGradient(listOf(Teal.copy(alpha = .30f), Teal.copy(alpha = .10f), Color.Transparent), 0f, h * .95f))
+    drawPath(cone, Brush.verticalGradient(0f to Color.Transparent, .22f to Teal.copy(alpha = .30f), .6f to Teal.copy(alpha = .10f), 1f to Color.Transparent, startY = 0f, endY = h * .95f))
     drawCircle(Brush.radialGradient(listOf(Color(0xFFF2B33D).copy(alpha = .22f), Color.Transparent), Offset(w / 2, h * .36f), h * .5f), h * .5f, Offset(w / 2, h * .36f))
 }
 

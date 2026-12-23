@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,10 +51,11 @@ fun UpdateHost() {
     }
 }
 
-/** Kepala bergambar, lalu isi yang berganti: penawaran, unduhan, pemasangan, atau galat. */
+/** Kepala bergambar, lalu isi yang berganti: penawaran, unduhan, pemasangan, atau galat. Catatan versi yang panjang digulir sendiri supaya tombolnya selalu kelihatan. */
 @Composable
-fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: () -> Unit, onLater: () -> Unit) {
+fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: () -> Unit, onLater: () -> Unit) = BoxWithConstraints(contentAlignment = Alignment.Center) {
     val shape = RoundedCornerShape(28.dp)
+    val room = (maxHeight - AROUND_NOTES).coerceAtLeast(84.dp)
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).verticalScroll(rememberScrollState())) {
         UpdateHeader(current, release.version, step)
         AnimatedContent(
@@ -62,7 +64,7 @@ fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: (
         ) { s ->
             Column(Modifier.padding(horizontal = 28.dp).padding(top = 20.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 when (s) {
-                    UpdateStep.Offer -> UpdateOffer(release.notes, onInstall, onLater)
+                    UpdateStep.Offer -> UpdateOffer(release.notes, room, onInstall, onLater)
                     is UpdateStep.Downloading -> UpdateDownload(s.part, release.setup.size, onLater)
                     UpdateStep.Installing -> UpdateInstall()
                     is UpdateStep.Failed -> UpdateFailed(s.why, onInstall, onLater)
@@ -71,3 +73,6 @@ fun UpdateCard(release: Release, current: String, step: UpdateStep, onInstall: (
         }
     }
 }
+
+/** Tinggi kepala, keterangan, tombol, dan jarak di antaranya. */
+private val AROUND_NOTES = 308.dp

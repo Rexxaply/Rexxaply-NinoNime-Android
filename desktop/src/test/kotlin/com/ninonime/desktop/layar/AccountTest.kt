@@ -103,7 +103,7 @@ class AccountTest {
         val read = List(4) { KomikHistItem("komiku", "k$it", listOf("Pedang Tanpa Nama", "Kota Hujan", "Garis Finis", "Laut di Atas Awan")[it], "https://contoh/${it + 20}.png", "${it + 8}", 1, "") }
         for ((tag, w, p) in listOf(Triple("auto", 1300, base), Triple("terang", 1300, base.copy(banner = "https://contoh/5001.png", primary = "#FFD6E7", accent = "#A78BFA")), Triple("bawaan", 1000, base.copy(banner = "", bio = "")), Triple("sempit", 420, base)))
             Screen("jendela-profil-$tag", w, 900) { val nav = remember { Navigator() }; CompositionLocalProvider(LocalNavigator provides nav) { Box(Modifier.fillMaxSize().padding(if (w < 640) 10.dp else 28.dp), Alignment.Center) { ProfileView(if (tag == "terang") Sample.people[0] else Person.me(), p, remember { ProfileFeed() }, Sample.history, read, nav) } } }
-                .use { it.run(24).shoot(); if (tag == "auto") it.click(765f, 116f).run(20).shoot("bacaan") }
+                .use { it.run(24).shoot(); if (tag == "auto") it.click(676f, 147f).run(20).shoot("bacaan") }
     }
     @Test fun hubungkanHp() {
         val diam = object : PhoneEvents { override fun enable(on: Boolean) {}; override fun full(on: Boolean) {}; override fun quiet(on: Boolean) {}; override fun startup(on: Boolean) {}; override fun forget(p: LinkPhone) {} }

@@ -64,6 +64,7 @@ import com.ninonime.desktop.ui.detail.EpisodeList
 import com.ninonime.desktop.ui.player.PlayerContent
 import com.ninonime.desktop.ui.player.PlayerEvents
 import com.ninonime.desktop.ui.player.PlayerView
+import kotlin.test.assertTrue
 import org.junit.Before
 import java.nio.file.Files
 import kotlin.test.Test
@@ -159,6 +160,11 @@ class ScreenTest {
             if (w == 420 && name != "tawar") continue
             screen("pembaruan-$name-$w", w, 720) { home(); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .66f)).padding(20.dp), Alignment.Center) { UpdateCard(r, "2.1.19", step, {}, {}) } }.use { it.shoot() }
         }
+        // catatan sepanjang apa pun, tombol Update tetap di dalam layar
+        val long = r.copy(notes = List(8) { "Baru: Catatan nomor $it yang sengaja ditulis panjang sekali supaya memakan beberapa baris di dalam pop-up versi baru" })
+        var pressed = 0
+        screen("pembaruan-panjang", 1024, 712) { home(); Box(Modifier.fillMaxSize().padding(20.dp), Alignment.Center) { UpdateCard(long, "2.1.19", UpdateStep.Offer, { pressed++ }, {}) } }.use { s -> s.shoot(); for (y in 600..680 step 20) s.click(340f, y.toFloat()) }
+        assertTrue(pressed > 0, "tombol Update terdorong keluar layar")
     }
 
     @Test fun menonton() {

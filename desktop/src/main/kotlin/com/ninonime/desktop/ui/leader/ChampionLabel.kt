@@ -16,6 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +60,10 @@ internal fun ChampionLabel(who: Person, fs: Float, move: Boolean) {
                 if (who.verified) Verified((fs * .95f).toInt())
                 if (who.mine) Box(Modifier.size(7.dp).background(Nn.Gold, CircleShape))
             }
-            Text("${who.level.rank.uppercase()} Lv.${who.level.lv}", fontSize = (fs * .66f).sp, lineHeight = (fs * .95f).sp, fontWeight = FontWeight.Bold, color = t.border1, maxLines = 1, overflow = TextOverflow.Ellipsis, style = shade)
+            // nama rank panjang mengecil dulu, baru dipotong
+            val line = "${who.level.rank.uppercase()} Lv.${who.level.lv}"
+            var size by remember(line, fs) { mutableFloatStateOf(fs * .66f) }
+            Text(line, fontSize = size.sp, lineHeight = (fs * .95f).sp, fontWeight = FontWeight.Bold, color = t.border1, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = shade, onTextLayout = { if (it.hasVisualOverflow && size > 6f) size = (size - .4f).coerceAtLeast(6f) })
         }
         Box(Modifier.matchParentSize().border(1.5.dp, Brush.horizontalGradient(listOf(t.border1, t.border2, t.border1)), shape))
     }

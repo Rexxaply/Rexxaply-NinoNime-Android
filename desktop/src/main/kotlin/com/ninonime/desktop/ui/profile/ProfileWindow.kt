@@ -36,10 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -140,10 +144,10 @@ private fun Actions(who: Person, nav: Navigator) = Row(Modifier.fillMaxWidth(), 
 /** Banner versi buram di balik kedua panel, memudar ke warna kartu. */
 @Composable
 private fun Haze(url: String) {
-    val top = LocalSkin.current.top
     val img by rememberSoft(url)
-    Box(Modifier.fillMaxWidth().height(330.dp)) {
+    // gambarnya sendiri yang memudar sampai habis, jadi menyatu dengan gradasi kartu tanpa garis patah
+    Box(Modifier.fillMaxWidth().height(330.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .45f), .6f to Color.Black.copy(alpha = .10f), 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to top.copy(alpha = .55f), .6f to top.copy(alpha = .9f), 1f to top)))
     }
 }

@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.theme.Nn
@@ -35,8 +39,8 @@ import com.ninonime.desktop.ui.common.MainButton
 /** Daftar perubahan dan dua pilihan. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun UpdateOffer(notes: List<String>, onInstall: () -> Unit, onLater: () -> Unit) {
-    if (notes.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun UpdateOffer(notes: List<String>, room: Dp, onInstall: () -> Unit, onLater: () -> Unit) {
+    if (notes.isNotEmpty()) Column(Modifier.heightIn(max = room).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         notes.take(8).forEach { n ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.padding(top = 1.dp).size(20.dp).background(Nn.Gold.copy(alpha = .16f), CircleShape), Alignment.Center) { Ic("check", size = 12.dp, tint = Nn.Gold) }
