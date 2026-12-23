@@ -36,6 +36,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface Phase {
     data object Idle : Phase
@@ -70,6 +71,8 @@ object Player {
     var durMs by mutableLongStateOf(0L); private set
     var autoNext by mutableStateOf(true); private set
     var panel by mutableStateOf(true); private set
+    /** false = kontrol di video sudah hilang, kursornya ikut disembunyikan. */
+    var cursor by mutableStateOf(true); private set
 
     val open get() = model != null
     val episodes: EpisodeList? by derivedStateOf { model?.let { EpisodeList(it.anime, it.episodes.orEmpty()) } }
@@ -258,7 +261,7 @@ object Player {
     }
 
     private fun started() {
-        phase = Phase.Playing
+        phase = Phase.Playing; cursor = true
         chosen?.let { prefs().edit().putString("player_server", it).apply(); chosen = null }
         pushEpisodes()
         val a = model?.anime ?: return
@@ -293,6 +296,7 @@ object Player {
             "semat" -> { WindowControl.pinned = !WindowControl.pinned; pushWindow() }
             "panel" -> togglePanel()
             "lewati" -> skipNow()
+            "kursor" -> cursor = args.getOrNull(2) != "hilang"
             "subtitle" -> { subOff = args.getOrNull(2) == "mati"; prefs().edit().putBoolean("player_sub_off", subOff).apply() }
         }
     }
@@ -306,6 +310,12 @@ object Player {
     fun chooseAuto(on: Boolean) { autoNext = on; prefs().edit().putBoolean("player_autonext", on).apply() }
     /** Tombol papan ketik diteruskan apa adanya; artinya ditentukan di pemutar.lua. */
     fun key(name: String) = talk { tryRun("keypress", name) }
+
+    @Volatile private var spot = 0 to 0
+    private val moving = AtomicBoolean()
+    /** Gerakan yang datang beruntun digabung: hanya letak terakhir yang dikirim. */
+    fun point(x: Int, y: Int) { spot = x to y; if (moving.compareAndSet(false, true)) { val e = engine; if (e == null) moving.set(false) else scope.launch(worker) { moving.set(false); val (a, b) = spot; e.tryRun("mouse", a, b) } } }
+    fun click(x: Int, y: Int, down: Boolean) = talk { tryRun("mouse", x, y); tryRun(if (down) "keydown" else "keyup", "MBTN_LEFT") }
 
     private fun skipNow() {
         val s = skip?.takeIf { skipText.isNotEmpty() } ?: return

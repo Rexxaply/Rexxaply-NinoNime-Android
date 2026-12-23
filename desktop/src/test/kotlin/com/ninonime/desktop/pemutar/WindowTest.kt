@@ -81,7 +81,7 @@ class WindowTest {
                 waitFor("mpv tertutup", 10) { ProcessHandle.allProcesses().noneMatch { p -> p.info().command().orElse("").let { it == System.getenv("NINO_MPV") } } }
             } catch (e: Throwable) {
                 shoot("putar-gagal", w); println("video di ${Player.posMs} ms, panel ${Player.panel}, penuh ${WindowControl.full}, fokus ${w.isFocused} ${w.focusOwner}")
-                log.readLines().filter { "[input]" in it || "win32" in it || "[pemutar" in it }.takeLast(140).forEach { println("mpv " + it.take(200)) }
+                log.readLines().filter { "key" in it && "[input]" in it && "add:" !in it || "win32" in it || "[pemutar" in it }.takeLast(140).forEach { println("mpv " + it.take(200)) }
                 throw e
             } finally { ui { Player.close(); w.dispose() }; Player.extraArgs = emptyList() }
         }

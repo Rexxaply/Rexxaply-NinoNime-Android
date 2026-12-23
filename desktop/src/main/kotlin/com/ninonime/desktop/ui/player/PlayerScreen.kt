@@ -18,7 +18,7 @@ fun PlayerScreen() {
             if (Player.durMs > 0) Player.posMs.toFloat() / Player.durMs else 0f, Player.autoNext, Player.nextEpisode,
         ),
         Player.panel && !WindowControl.full, PlayerActions,
-    ) { modifier -> VideoSurface(modifier, Player::attach) }
+    ) { modifier -> VideoSurface(modifier, Player.cursor, PlayerMouse, Player::attach) }
 }
 
 private val PlayerActions = object : PlayerEvents {
@@ -29,6 +29,14 @@ private val PlayerActions = object : PlayerEvents {
     override fun auto(on: Boolean) = Player.chooseAuto(on)
     override fun retry() = Player.retry()
     override fun replay() = Player.replay()
+}
+
+private val PlayerMouse = object : VideoPointer {
+    override fun move(x: Int, y: Int) = Player.point(x, y)
+    override fun press(x: Int, y: Int, down: Boolean) = Player.click(x, y, down)
+    override fun wheel(up: Boolean) = Player.key(if (up) "WHEEL_UP" else "WHEEL_DOWN")
+    override fun leave() = Player.key("MOUSE_LEAVE")
+    override fun back() { Player.back() }
 }
 
 internal val Phase.showsVideo get() = this is Phase.Playing

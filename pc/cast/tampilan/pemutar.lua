@@ -554,6 +554,7 @@ end
 local function hide()
     idle:kill()
     if drag or press then return end
+    if HOST and show then host("kursor", "hilang") end
     ax, ay = mx, my
     show, menu = false, nil
     wake()
@@ -563,6 +564,7 @@ idle:kill()
 
 local function poke()
     if locked and V["fullscreen"] then return end
+    if HOST and not show then host("kursor", "tampil") end
     show = true
     idle:kill(); idle:resume()
     wake()
