@@ -117,7 +117,11 @@ object CastHost {
                 if (l != null && pc == null && busy == null && (known.isNotEmpty() || account)) {
                     val seen = l.discover()
                     // NinoNime Desktop dengan akun yang sama: tersambung sendiri, tanpa kode
-                    if (account && seen.any { f -> f.desktop && known.none { it.id == f.id } }) { askedAccount = SystemClock.elapsedRealtime(); CastStore.fromAccount(seen)?.let { p -> ready = p; told = p.id; app?.let { CastService.announce(it, p) }; continue } }
+                    if (account && seen.any { f -> f.desktop && known.none { it.id == f.id } }) {
+                        askedAccount = SystemClock.elapsedRealtime()
+                        val p = CastStore.fromAccount(seen)
+                        if (p != null) { ready = p; told = p.id; app?.let { CastService.announce(it, p) }; continue }
+                    }
                     val last = CastStore.last()?.id
                     val now = seen.mapNotNull { f -> known.firstOrNull { it.id == f.id }?.copy(host = f.host, port = f.port, name = f.name, desktop = f.desktop) }
                         .let { p -> p.firstOrNull { it.id == last } ?: p.firstOrNull() }
