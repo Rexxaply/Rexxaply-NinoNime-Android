@@ -63,6 +63,6 @@ class UpdateFileTest {
 
     @Test fun `keterangan rilis`() {
         assertEquals(sha, UpdateFile.validSha(" ${sha.uppercase()} ")); assertEquals("", UpdateFile.validSha("abc")); assertEquals("", UpdateFile.validSha(""))
-        assertEquals("45 MB", UpdateFile.sizeText(44_800_000)); assertEquals("", UpdateFile.sizeText(0))
+        assertEquals("45 MB", UpdateFile.sizeText(44_800_000)); assertEquals("", UpdateFile.sizeText(0)); assertEquals("2,2 MB", UpdateFile.sizeText(2_236_736))
     }
 }

@@ -1,3 +1,4 @@
+Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
 Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
 Baru: Pemilih warna profil baru, bisa ambil warna langsung dari banner
 Baru: Top Leaderboard tampil baru, nameplate kelihatan jelas di podium, daftar, dan Beranda. Di tablet jadi beberapa kartu

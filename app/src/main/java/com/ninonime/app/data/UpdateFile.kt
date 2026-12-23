@@ -15,7 +15,7 @@ object UpdateFile {
 
     private val SHA = Regex("[0-9a-f]{64}")
     fun validSha(s: String): String = s.trim().lowercase().takeIf { SHA.matches(it) }.orEmpty()
-    fun sizeText(bytes: Long): String = if (bytes <= 0) "" else "${(bytes + 500_000) / 1_000_000} MB"
+    fun sizeText(bytes: Long): String = if (bytes <= 0) "" else if (bytes < 9_500_000) "%.1f MB".format(java.util.Locale.forLanguageTag("id-ID"), bytes / 1_000_000f) else "${(bytes + 500_000) / 1_000_000} MB"
 
     /** [open] membuka unduhan mulai byte tertentu; [alive] melempar bila dibatalkan. Berkas versi lain di [dir] dibuang. */
     fun save(dir: File, version: String, sha: String, size: Long, alive: () -> Unit, progress: (Long) -> Unit, open: (Long) -> Body): File {
@@ -52,7 +52,25 @@ object UpdateFile {
         return done
     }
 
-    private fun hash(f: File, alive: () -> Unit): String {
+    /** APK versi itu bila sudah siap dari sebelumnya. */
+    fun have(dir: File, version: String, sha: String, alive: () -> Unit): File? =
+        File(dir, version.filter { it.isLetterOrDigit() || it == '.' || it == '-' } + ".apk").takeIf { it.isFile && hash(it, alive) == sha }
+
+    /** Menyusun APK versi itu sendiri lewat [make] (tambalan); berkasnya diterima hanya bila SHA-256-nya cocok, sama seperti hasil unduhan. Berkas versi lain dibuang. */
+    fun build(dir: File, version: String, sha: String, alive: () -> Unit, make: (File) -> Unit): File {
+        dir.mkdirs()
+        val name = version.filter { it.isLetterOrDigit() || it == '.' || it == '-' }
+        val done = File(dir, "$name.apk"); val part = File(dir, "$name.susun")
+        dir.listFiles()?.forEach { if (it.isFile) it.delete() }
+        try {
+            make(part)
+            if (hash(part, alive) != sha) throw BinaryPatch.Broken("hasilnya tidak sama")
+            if (!part.renameTo(done)) throw IOException("Berkas tidak bisa disimpan")
+            return done
+        } finally { part.delete() }
+    }
+
+    fun hash(f: File, alive: () -> Unit): String {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { s -> val buf = ByteArray(64 * 1024); while (true) { alive(); val r = s.read(buf); if (r < 0) break; md.update(buf, 0, r) } }
         return md.digest().joinToString("") { "%02x".format(it) }

@@ -35,7 +35,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Pembaruan langsung dari dalam aplikasi: APK diunduh diam-diam lewat WiFi, lalu sekali ketuk terpasang. Android 12+ tidak menanyakan
  * apa-apa lagi (aplikasi memperbarui dirinya sendiri); Android lama atau sebagian merek menampilkan satu konfirmasi sistem.
- * APK dengan tanda tangan lain selalu ditolak Android.
+ * APK dengan tanda tangan lain selalu ditolak Android. Yang diunduh cukup tambalannya bila rilisnya punya tambalan untuk versi yang terpasang;
+ * selain itu APK penuh.
  */
 object AppUpdate {
     enum class Stage { DOWNLOAD, PERMISSION, INSTALL, CONFIRM, ERROR }
@@ -50,6 +51,13 @@ object AppUpdate {
     /** Versi yang berkasnya sudah siap / yang harus ditanyakan dulu (data seluler, atau unduhan diam-diam gagal). */
     private var readyFor by mutableStateOf("")
     private var askFor by mutableStateOf("")
+
+    /** Tambalan untuk APK yang terpasang ini, per versi tujuan; null = harus mengunduh penuh. */
+    private var small by mutableStateOf<Pair<String, UpdatePatch?>?>(null)
+    /** Banyaknya yang harus diunduh untuk [u]. */
+    fun load(u: UpdateInfo): Long = small?.takeIf { it.first == u.version }?.second?.size ?: u.size
+    /** SHA-256 APK yang sedang terpasang; dihitung sekali. */
+    private var mine = ""
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -74,9 +82,9 @@ object AppUpdate {
 
     /** Unduh diam-diam lewat WiFi. Aman dipanggil berulang. */
     fun prepare(u: UpdateInfo) {
-        if (u.sha256.isEmpty() || ready(u) || prep?.isActive == true || target != null) return
-        if (metered()) { askFor = u.version; return }
+        if (u.sha256.isEmpty() || ready(u) || prep?.isActive == true || target != null || askFor == u.version && metered()) return
         prep = scope.launch {
+            if (metered()) { runCatching { pick(u) }; askFor = u.version; return@launch }
             try { ensure(u) } catch (e: CancellationException) { throw e } catch (e: Exception) { askFor = u.version }
         }
     }
@@ -107,21 +115,45 @@ object AppUpdate {
 
     private suspend fun ensure(first: UpdateInfo): Pair<UpdateInfo, File> = lock.withLock {
         var u = first
-        var file = runCatching { download(u) }
+        var file = runCatching { download(u, false) }
         if (file.exceptionOrNull() is StaleUpdate) {      // rilis baru sudah menggantikan berkasnya: ambil keterangan terbaru sekali lagi
             u = Updater.refetch() ?: u
-            file = runCatching { download(u) }
+            file = runCatching { download(u, true) }
         }
         val f = file.getOrThrow()
         readyFor = u.version
         u to f
     }
 
-    private suspend fun download(u: UpdateInfo): File = withContext(Dispatchers.IO) {
-        UpdateFile.save(dir(), u.version, u.sha256, u.size, alive = { ensureActive() }, progress = { bytes = it }) { from ->
-            val r = http.newCall(Request.Builder().url(u.apk).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute()
-            UpdateFile.Body(r.code, r.body?.byteStream() ?: throw IOException("kosong"))
-        }
+    private suspend fun pick(u: UpdateInfo): UpdatePatch? = withContext(Dispatchers.IO) {
+        if (u.patches.isEmpty()) return@withContext null
+        if (mine.isEmpty()) mine = UpdateFile.hash(File(app.applicationInfo.sourceDir)) { ensureActive() }
+        u.patches[mine]
+    }.also { small = u.version to it }
+
+    /** Tambalan dulu, lalu APK penuh. [again] = keterangan rilisnya baru saja diambil ulang, jadi tambalan yang tetap gagal dilewati. */
+    private suspend fun download(u: UpdateInfo, again: Boolean): File {
+        val p = runCatching { pick(u) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return whole(u)
+        withContext(Dispatchers.IO) { UpdateFile.have(dir(), u.version, u.sha256) { ensureActive() } }?.let { bytes = it.length(); return it }
+        return try { patched(u, p) } catch (e: BinaryPatch.Broken) { whole(u) } catch (e: StaleUpdate) { if (again) whole(u) else throw e }
+    }
+
+    private suspend fun patched(u: UpdateInfo, p: UpdatePatch): File = withContext(Dispatchers.IO) {
+        val room = File(dir(), "tambalan")
+        val f = UpdateFile.save(room, u.version, p.sha256, p.size, alive = { ensureActive() }, progress = { bytes = it }) { get(p.url, it) }
+        // pemindaian penuh atas hasilnya ada di build: APK yang tidak persis sama tidak pernah dipasang
+        try { UpdateFile.build(dir(), u.version, u.sha256, { ensureActive() }) { BinaryPatch.apply(File(app.applicationInfo.sourceDir), f, it, { ensureActive() }) } } finally { room.deleteRecursively() }
+    }
+
+    private suspend fun whole(u: UpdateInfo): File {
+        small = u.version to null; bytes = 0
+        return withContext(Dispatchers.IO) { UpdateFile.save(dir(), u.version, u.sha256, u.size, alive = { ensureActive() }, progress = { bytes = it }) { get(u.apk, it) } }
+    }
+
+    private fun get(url: String, from: Long): UpdateFile.Body {
+        val r = http.newCall(Request.Builder().url(url).apply { if (from > 0) header("Range", "bytes=$from-") }.build()).execute()
+        if (r.code == 404) { r.close(); throw StaleUpdate() }        // rilisnya sudah digantikan yang lebih baru
+        return UpdateFile.Body(r.code, r.body?.byteStream() ?: throw IOException("kosong"))
     }
 
     fun canInstall(): Boolean = app.packageManager.canRequestPackageInstalls()
