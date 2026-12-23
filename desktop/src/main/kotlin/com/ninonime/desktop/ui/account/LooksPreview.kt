@@ -44,7 +44,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
                 Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.linearGradient(listOf(Color(0xFF4A161C), Color(0xFF1B2438)))))
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Avatar(96f, Modifier.lifted(70f), deco = fit.deco, classic = fit.classic)
-                    Column(Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(Account.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         RankLabel(lv, 46f)
                         Box(Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S2)) {
