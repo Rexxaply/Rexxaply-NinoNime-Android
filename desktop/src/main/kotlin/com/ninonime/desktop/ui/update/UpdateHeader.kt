@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -47,7 +47,7 @@ internal fun UpdateHeader(current: String, next: String, step: UpdateStep) {
         }.padding(horizontal = 28.dp),
         Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(88.dp).background(Nn.Bg.copy(alpha = .55f), RoundedCornerShape(24.dp)), Alignment.Center) { Image(Art.icon, null, Modifier.size(58.dp)) }
+        Image(Art.icon, null, Modifier.size(88.dp).clip(RoundedCornerShape(24.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val title = when (step) { UpdateStep.Offer -> "Versi baru sudah siap"; is UpdateStep.Downloading -> "Mengunduh"; UpdateStep.Installing -> "Memasang"; is UpdateStep.Failed -> "Belum berhasil" }
             Text(title, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)

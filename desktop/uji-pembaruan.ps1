@@ -4,7 +4,8 @@ $ErrorActionPreference = "Stop"
 $dir = "$env:LOCALAPPDATA\Programs\NinoNime"; $exe = "$dir\NinoNime.exe"
 $old = (Resolve-Path "desktop\build\compose\binaries\main\app\NinoNime").Path
 function Running { @(Get-Process NinoNime -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) }
-function Installed { [regex]::Match((Get-Content "$dir\app\NinoNime.cfg" -Raw -ErrorAction SilentlyContinue), "app-version=([\d.]+)").Groups[1].Value }
+# kosong selama berkasnya sedang diganti pemasang
+function Installed { [regex]::Match("$(Get-Content "$dir\app\NinoNime.cfg" -Raw -ErrorAction SilentlyContinue)", "app-version=([\d.]+)").Groups[1].Value }
 
 Start-Process dist\NinoNime-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=" -Wait
 if (Running) { throw "pemasangan senyap biasa tidak boleh membuka aplikasinya" }
