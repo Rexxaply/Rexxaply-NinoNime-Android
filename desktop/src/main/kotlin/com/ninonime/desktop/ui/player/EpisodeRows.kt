@@ -86,7 +86,7 @@ private fun EpisodeRow(v: PlayerView, n: Int, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(title ?: label, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val note = if (on) "sedang diputar" else if (seen) "sudah ditonton" else if (title != null) label else ""
+            val note = if (on) (if (v.phase.showsVideo) "sedang diputar" else "sedang dibuka") else if (seen) "sudah ditonton" else if (title != null) label else ""
             if (note.isNotEmpty()) Text(note, fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1)
         }
     }

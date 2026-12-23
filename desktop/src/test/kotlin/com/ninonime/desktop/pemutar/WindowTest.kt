@@ -65,7 +65,7 @@ class WindowTest {
                 val at = w.contentPane.locationOnScreen; val k = w.graphicsConfiguration.defaultTransform.scaleX
                 println("jendela di $at skala $k, panel ${Player.panel}")
                 robot.mouseMove(at.x + 300, at.y + 200); Thread.sleep(200); robot.mouseMove(at.x + 320, at.y + 260); Thread.sleep(900); shoot("putar-1", w)
-                assertTrue(moving(at.x + 60, at.y + 90), "gambarnya tidak bergerak atau tidak terlihat")
+                assertTrue(moving(at.x + 200, at.y + 220), "gambarnya tidak bergerak atau tidak terlihat")
                 val videoW = (w.contentPane.width - (w.contentPane.width * .25f).coerceIn(300f, 460f)).toInt()
                 val before = Player.panel
                 // tombol panel di pojok kanan atas video (lihat corner() di pemutar.lua: 40,38 satuan desain, skala minimal .72)
