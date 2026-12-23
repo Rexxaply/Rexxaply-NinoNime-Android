@@ -89,7 +89,7 @@ class BannerTest {
                 val ready = remember { TrimReady(t, files, 6, List(10) { FrameRing(200).decode(files[it * 12].readBytes()) }) }
                 CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { TrimContent(ready, "", null, {}) {} } } }
             }.use { s ->
-                s.shoot(); assertEquals(0f to 8_000f, t.start to t.end)
+                s.run(24).shoot(); assertEquals(0f to 8_000f, t.start to t.end)
                 if (w == 1300) {
                     val x = t.panX; s.drag(420f, 420f, 380f, 420f); assertTrue(t.panX < x, "kotaknya tidak bisa digeser"); s.shoot("geser")
                 }

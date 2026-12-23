@@ -29,6 +29,7 @@ import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.nav.InputKind
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.player.Player
+import com.ninonime.desktop.social.Talk
 import com.ninonime.desktop.ui.auth.AuthCovers
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.drama.DramaModel
@@ -52,7 +53,7 @@ internal object States {
             ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
             // aplikasi PC
             AuthCovers, ComicCovers, Comics, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, Profiles,
-            ReadWindow, Reader, ScheduleModel, SearchQuery, Toasts, Updates, WindowControl,
+            ReadWindow, Reader, ScheduleModel, SearchQuery, Talk, Toasts, Updates, WindowControl,
         )
     }
 

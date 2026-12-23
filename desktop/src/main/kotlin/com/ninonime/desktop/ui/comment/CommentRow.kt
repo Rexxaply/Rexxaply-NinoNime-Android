@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -62,7 +63,7 @@ internal fun CommentRow(c: Comment, small: Boolean, replying: Boolean, onReply: 
                 buildAnnotatedString { if (tag) withStyle(SpanStyle(Nn.Gold, fontWeight = FontWeight.Bold)) { append("@${c.replyName} ") }; append(c.body) }, fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft,
             )
             c.photo?.let { PhotoArt(it, if (small) 240.dp else 320.dp, Modifier.padding(top = 4.dp)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Small("Balas", replying, onReply); if (c.mine) Small("Hapus", false, onDelete) }
+            Row(Modifier.offset(x = (-7).dp), Arrangement.spacedBy(4.dp)) { Small("Balas", replying, onReply); if (c.mine) Small("Hapus", false, onDelete) }
         }
     }
 }

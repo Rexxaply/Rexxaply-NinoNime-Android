@@ -93,7 +93,7 @@ internal fun TalkBar(
             Row(Modifier.weight(1f).heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp)) {
                 if (prefix != null) Text(prefix, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1)
                 Box(Modifier.weight(1f), Alignment.CenterStart) {
-                    if (value.text.isEmpty()) Text(hint, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.text.isEmpty() && prefix == null) Text(hint, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
                         value, { if (it.text.length <= MAX_TEXT) onValue(it) },
                         Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint }.onPreviewKeyEvent { e ->

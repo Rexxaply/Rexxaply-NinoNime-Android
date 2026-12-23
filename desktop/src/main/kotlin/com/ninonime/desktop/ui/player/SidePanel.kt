@@ -47,7 +47,7 @@ fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
                 if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             }
         }
-        SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp), if (tabs.size > 3) 13f else 14.5f) { picked = it }
+        SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp), if (tabs.size > 3) 12.5f else 14.5f) { picked = it }
         Crossfade(tabs[at], Modifier.fillMaxWidth().weight(1f)) { when (it) { "Episode" -> EpisodeRows(v, on); "Server" -> ServerRows(v, on); "Komentar" -> Talks(v); else -> QualityRows(v, on) } }
     }; PhotoHost() }
 }
