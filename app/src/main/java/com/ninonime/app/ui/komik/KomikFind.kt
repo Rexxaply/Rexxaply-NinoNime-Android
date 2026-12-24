@@ -2,9 +2,6 @@ package com.ninonime.app.ui.komik
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,11 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.MangaAsk
+import com.ninonime.app.ui.common.WordChips
 import com.ninonime.app.ui.theme.Nn
 
 /** Pencarian Ninokuu yang dibuka dari halaman anime: kata kuncinya sudah terisi, dan Kembali menuju halaman anime itu lagi. */
@@ -57,15 +51,7 @@ fun KomikFind(ask: MangaAsk, onBack: () -> Unit, onOpen: (src: String, id: Strin
                 color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f),
             )
         }
-        if (ask.words.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-            ask.words.forEach { w ->
-                val on = KomikCache.searchQ.trim() == w
-                Text(
-                    w, color = if (on) Nn.Tx else Nn.Mu, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    modifier = Modifier.clip(CircleShape).background(if (on) Nn.S2 else Nn.S1).border(1.dp, if (on) Nn.Gold.copy(alpha = .5f) else Nn.Line, CircleShape).clickable { search(w) }.padding(horizontal = 13.dp, vertical = 8.dp),
-                )
-            }
-        }
+        WordChips(ask.words, KomikCache.searchQ) { search(it) }
         if (ready) KomikSearch(onOpen)
     }
 }

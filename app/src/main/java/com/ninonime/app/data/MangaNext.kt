@@ -188,7 +188,7 @@ private object MangaShelf {
 }
 
 /** Catatan kecil di perangkat, satu baris per kunci; yang kedaluwarsa atau terlama dibuang. */
-private class Notes(private val name: String, private val ttl: Long) {
+internal class Notes(private val name: String, private val ttl: Long, private val max: Int = 200) {
     private var rows: LinkedHashMap<String, List<String>>? = null
 
     private fun open(): LinkedHashMap<String, List<String>> = rows ?: LinkedHashMap<String, List<String>>().also { m ->
@@ -199,7 +199,7 @@ private class Notes(private val name: String, private val ttl: Long) {
     @Synchronized fun put(key: String, vararg values: String) {
         val m = open(); m.remove(key)
         m[key] = listOf("${System.currentTimeMillis()}") + values.map { it.replace('\t', ' ').replace('\n', ' ') }
-        while (m.size > 200) m.remove(m.keys.first())
+        while (m.size > max) m.remove(m.keys.first())
         Supa.prefs().edit().putString(name, m.entries.joinToString("\n") { (k, v) -> k + "\t" + v.joinToString("\t") }).apply()
     }
 }

@@ -31,16 +31,20 @@ import kotlinx.coroutines.launch
 /** Buka komik dari halaman anime. Komik null = tidak ada di sumber mana pun: pencarian Ninokuu dibuka dengan bekal di sampingnya. */
 val LocalOpenManga = compositionLocalOf<(MangaTarget?, MangaAsk) -> Unit> { { _, _ -> } }
 
+/** Terisi bila halaman Info ini dibuka dari halaman komiknya sendiri: "Lanjut ke Manga" cukup kembali ke sana, tanpa menumpuk halaman baru. */
+val LocalMangaBelow = compositionLocalOf<(() -> Unit)?> { null }
+
 /** "Lanjut ke Manga" di halaman Info anime; chapternya menyusul tanpa mengubah ukuran tombol. */
 @Composable
 internal fun MangaNextButton(s: MangaNext, modifier: Modifier = Modifier) {
     val go = LocalOpenManga.current
+    val below = LocalMangaBelow.current
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Gold.copy(alpha = .45f), shape)
-                .clickable(enabled = !s.busy) { scope.launch { val t = s.open(); go(t, s.ask()) } }.padding(vertical = 13.dp, horizontal = 12.dp),
+                .clickable(enabled = !s.busy) { below?.invoke() ?: scope.launch { val t = s.open(); go(t, s.ask()) } }.padding(vertical = 13.dp, horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (s.busy) CircularProgressIndicator(Modifier.padding(1.dp).size(18.dp), color = Nn.Gold, strokeWidth = 2.dp)

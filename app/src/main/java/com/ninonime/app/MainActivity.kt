@@ -309,14 +309,19 @@ fun App() {
     val overWatch = remember(entry) { runCatching { nav.getBackStackEntry(Tab.Home.route) }.isSuccess }
     val visit = !readMode && routeRead && isInner(route) && overWatch
     val barTabs = if (barRead) Tab.READ else Tab.WATCH
+    // "Tonton Animenya": halaman NinoNime ditumpuk di atas Ninokuu tanpa mengganti mode; selama di sana layarnya mengikuti aturan Mode Tonton
+    val watching = readMode && (route?.startsWith("detail/") == true || route?.startsWith("a-find/") == true)
+    // pulang ke halaman komik: pemutar kecilnya ditutup, sama seperti saat Beralih
+    LaunchedEffect(route) { if (route?.startsWith("k-detail/") == true && com.ninonime.app.ui.player.PlayerHost.mode != com.ninonime.app.ui.player.PlayerHost.Mode.HIDDEN) com.ninonime.app.ui.player.PlayerHost.close() }
     // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
     val orientCtx = LocalContext.current
-    LaunchedEffect(barRead) {
+    val upright = barRead && !watching
+    LaunchedEffect(upright) {
         var c: android.content.Context? = orientCtx
         while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
         (c as? android.app.Activity)?.let { a ->
-            com.ninonime.app.ui.common.OrientationPolicy.apply(a, barRead)
-            if (barRead && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
+            com.ninonime.app.ui.common.OrientationPolicy.apply(a, upright)
+            if (upright && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
                 com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
         }
     }
@@ -421,7 +426,8 @@ fun App() {
             com.ninonime.app.ui.screens.LocalOpenManga provides { t, ask ->
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
                     com.ninonime.app.ui.player.PlayerHost.close()          // sama dengan saat Beralih: videonya berhenti sebelum membaca
-                    nav.navigate(if (t != null) "k-detail/" + KomikRoute.enc(t.src, t.id) else "k-find/" + KomikRoute.enc(ask.near.joinToString(",").ifEmpty { "-" }, ask.words.joinToString("\n")))
+                    val up = if (nav.currentBackStackEntry?.destination?.route?.startsWith("detail/") == true) "?up=1" else ""
+                    nav.navigate(if (t != null) "k-detail/" + KomikRoute.enc(t.src, t.id) + up else "k-find/" + KomikRoute.enc(ask.near.joinToString(",").ifEmpty { "-" }, ask.words.joinToString("\n")))
                 }
             },
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
@@ -472,7 +478,7 @@ fun App() {
             }
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
-                "k-detail/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                "k-detail/{ref}?up={up}", arguments = listOf(navArgument("ref") { type = NavType.StringType }, navArgument("up") { type = NavType.StringType; defaultValue = "" }),
                 enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
@@ -485,6 +491,18 @@ fun App() {
                         onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
                         onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
                         onRead = { ch -> nav.navigate("k-read/" + KomikRoute.enc(ref.first, ref.second) + "/" + KomikRoute.enc("ch", ch)) },
+                        // Ninokuu bisa dibuka tanpa keypass, NinoNime tidak
+                        watch = if (Account.access != true || Account.needName) null else com.ninonime.app.ui.komik.WatchLink(
+                            back = if (e.arguments?.getString("up") == "1") ({ if (nav.currentBackStackEntry == e) nav.popBackStack() }) else null,
+                            open = { a, ask ->
+                                if (nav.currentBackStackEntry == e) {
+                                    if (a != null) {
+                                        AnimeCache.put(a); val full = AnimeCache.get(a.id) ?: a
+                                        nav.navigate("detail/${a.id}/manga?cat=${full.category.name}&src=${Uri.encode(full.sourceId)}")
+                                    } else if (ask.words.isNotEmpty()) nav.navigate("a-find/" + KomikRoute.enc(ask.category.name, ask.words.joinToString("\n")))
+                                }
+                            },
+                        ),
                     )
                 }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
@@ -498,6 +516,18 @@ fun App() {
                 val ref = e.arguments?.getString("ref").orEmpty()
                 val ask = remember(ref) { KomikRoute.dec(ref)?.let { (near, words) -> com.ninonime.app.data.MangaAsk(words.split('\n'), near.split(',').filter { it != "-" }) } }
                 if (ask != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikFind(ask, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            // pencarian NinoNime dari halaman komik; tab Cari sendiri milik Mode Tonton dan tidak bisa ditumpuk di atas Ninokuu
+            composable(
+                "a-find/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = e.arguments?.getString("ref").orEmpty()
+                val ask = remember(ref) { KomikRoute.dec(ref)?.let { (cat, words) -> com.ninonime.app.data.AnimeAsk(words.split('\n'), runCatching { ContentCategory.valueOf(cat) }.getOrDefault(ContentCategory.ANIME)) } }
+                if (ask != null && Account.access == true) CompositionLocalProvider(LocalAnimScope provides this) { com.ninonime.app.ui.screens.AnimeFind(ask) { nav.popBackStack() } }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -611,7 +641,9 @@ fun App() {
                 enterTransition = { fadeIn(tween(FLY_FADE)) }, exitTransition = { fadeOut(tween(FLY_FADE)) },
                 popEnterTransition = { fadeIn(tween(FLY_FADE)) }, popExitTransition = { fadeOut(tween(FLY_FADE)) },
             ) { e ->
-                CompositionLocalProvider(LocalAnimScope provides this) {
+                // dibuka lewat "Tonton Animenya": halaman komiknya tepat di bawah, jadi "Lanjut ke Manga" cukup kembali
+                val below: (() -> Unit)? = if (e.arguments?.getString("from") == "manga") ({ if (nav.currentBackStackEntry == e) nav.popBackStack() }) else null
+                CompositionLocalProvider(LocalAnimScope provides this, com.ninonime.app.ui.screens.LocalMangaBelow provides below) {
                     DetailScreen(
                         e.arguments?.getInt("id") ?: 0, e.arguments?.getString("from").orEmpty(),
                         runCatching { ContentCategory.valueOf(e.arguments?.getString("cat").orEmpty()) }.getOrDefault(ContentCategory.ANIME),
@@ -734,7 +766,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("a-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 
