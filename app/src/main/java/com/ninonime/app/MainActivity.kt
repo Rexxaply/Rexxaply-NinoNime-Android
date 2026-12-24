@@ -418,10 +418,10 @@ fun App() {
                 }
             },
             // "Lanjut ke Manga": komiknya ditumpuk di atas halaman anime tanpa mengganti mode, jadi Kembali selalu pulang ke anime itu di NinoNime
-            com.ninonime.app.ui.screens.LocalOpenManga provides { t, title ->
+            com.ninonime.app.ui.screens.LocalOpenManga provides { t, ask ->
                 if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
                     com.ninonime.app.ui.player.PlayerHost.close()          // sama dengan saat Beralih: videonya berhenti sebelum membaca
-                    nav.navigate(if (t != null) "k-detail/" + KomikRoute.enc(t.src, t.id) else "k-find/" + KomikRoute.enc("q", title))
+                    nav.navigate(if (t != null) "k-detail/" + KomikRoute.enc(t.src, t.id) else "k-find/" + KomikRoute.enc(ask.near.joinToString(",").ifEmpty { "-" }, ask.words.joinToString("\n")))
                 }
             },
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
@@ -495,8 +495,9 @@ fun App() {
                 popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
-                val title = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())?.second
-                if (title != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikFind(title, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                val ref = e.arguments?.getString("ref").orEmpty()
+                val ask = remember(ref) { KomikRoute.dec(ref)?.let { (near, words) -> com.ninonime.app.data.MangaAsk(words.split('\n'), near.split(',').filter { it != "-" }) } }
+                if (ask != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikFind(ask, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(

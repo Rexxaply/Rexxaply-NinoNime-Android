@@ -21,14 +21,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.MangaAsk
 import com.ninonime.app.data.MangaNext
 import com.ninonime.app.data.MangaTarget
 import com.ninonime.app.ui.common.Glyph
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-/** Buka komik dari halaman anime. Komik null = tidak ada judul yang persis sama: pencarian Ninokuu dibuka dengan judul di sampingnya. */
-val LocalOpenManga = compositionLocalOf<(MangaTarget?, String) -> Unit> { { _, _ -> } }
+/** Buka komik dari halaman anime. Komik null = tidak ada di sumber mana pun: pencarian Ninokuu dibuka dengan bekal di sampingnya. */
+val LocalOpenManga = compositionLocalOf<(MangaTarget?, MangaAsk) -> Unit> { { _, _ -> } }
 
 /** "Lanjut ke Manga" di halaman Info anime; chapternya menyusul tanpa mengubah ukuran tombol. */
 @Composable
@@ -39,7 +40,7 @@ internal fun MangaNextButton(s: MangaNext, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Gold.copy(alpha = .45f), shape)
-                .clickable(enabled = !s.busy) { scope.launch { val t = s.open(); go(t, s.rel?.titles?.firstOrNull().orEmpty()) } }.padding(vertical = 13.dp, horizontal = 12.dp),
+                .clickable(enabled = !s.busy) { scope.launch { val t = s.open(); go(t, s.ask()) } }.padding(vertical = 13.dp, horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (s.busy) CircularProgressIndicator(Modifier.padding(1.dp).size(18.dp), color = Nn.Gold, strokeWidth = 2.dp)

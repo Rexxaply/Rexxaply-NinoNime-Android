@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Manga di balik sebuah anime. [titles] = judul yang dipakai mencocokkan ke sumber Ninokuu (romaji lalu Inggris). */
-data class MangaRel(val id: Int, val titles: List<String>, val cover: String = "")
+/** Manga di balik sebuah anime, dengan judul entri manganya sendiri: [titles] = romaji lalu Inggris, [more] = judul aslinya dan sinonim (hanya untuk mencocokkan). */
+data class MangaRel(val id: Int, val titles: List<String>, val cover: String = "", val more: List<String> = emptyList())
 
 /** Chapter [ch] = lanjutan setelah animenya; [jumps] = animenya melompati sebagian chapter sebelum itu. */
 data class MangaFrom(val ch: String, val jumps: Boolean)
@@ -32,14 +32,9 @@ object MangaNextLogic {
             if (rank < 0 || n.s("type") != "MANGA" || n.s("format") !in setOf("MANGA", "ONE_SHOT") || n.s("isAdult") == "true") return@mapNotNull null
             val id = n.s("id")?.toIntOrNull() ?: return@mapNotNull null
             val titles = listOf("romaji", "english").mapNotNull { n.o("title")?.s(it)?.trim()?.ifEmpty { null } }.distinctBy(KomikBackup::normQ)
-            if (titles.isEmpty()) null else rank to MangaRel(id, titles, n.o("coverImage")?.s("large").orEmpty())
+            val more = listOfNotNull(n.o("title")?.s("native")) + (n["synonyms"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            if (titles.isEmpty()) null else rank to MangaRel(id, titles, n.o("coverImage")?.s("large").orEmpty(), more.filter { it.isNotBlank() })
         }.minByOrNull { it.first }?.second
-    }
-
-    /** Judul di sumber benar-benar judul yang sama: seluruhnya, atau salah satu judul lainnya. "X Anthology" bukan "X". */
-    fun same(titles: List<String>, title: String, alt: String = ""): Boolean {
-        val want = titles.map(KomikBackup::normQ).filter { it.isNotEmpty() }
-        return (listOf(title) + alt.split(',', ';', '/', '|', '\n')).any { KomikBackup.normQ(it) in want }
     }
 
     private val PART = Regex("""\b(?:part|cour)\s*(\d)\b|\b(\d)(?:st|nd|rd|th)\s+cour\b""", RegexOption.IGNORE_CASE)
