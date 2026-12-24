@@ -33,6 +33,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Build `dev` (`BuildConfig.DEV`): Mode Baca penuh. Build `main` dengan `RELEASED=false`: tombol "Beralih ke Ninokuu" hanya memunculkan dialog "Segera hadir" (tanpa splash, tanpa layar komik),
   `AppMode` dipaksa Tonton, dan rute `k-*` diblokir (dialihkan ke Beranda Tonton). Logikanya murni di `KomikGate` (uji: `KomikGateTest`).
 - Bila `RELEASED` diset `false` lagi: build `main` kembali menampilkan "Segera hadir".
+- Tablet boleh miring di kedua mode (`ui/common/OrientationPolicy.kt`), HP selalu tegak. Susunan miring Ninokuu hanya berlaku bila `isWideWindow()`; tegak = desain HP. Kepala Info komik `KomikDetailWide.kt`, bilah pembaca `ReaderDock.kt`, pasangan halaman Slide `data/komik/PageSpread.kt` (uji `PageSpreadTest`), rak Beranda `KomikShelf.kt` (tiap rak baru memuat saat hampir terlihat).
 - Data komik lewat Edge Function `ninokuu-api` (global; Komiku/Kiryuu/BacaKomik) dan jaringan HP untuk Shinigami; Komiku pindah ke jaringan HP (`KomikuDirect`) selama 30 menit bila server ditolak Cloudflare. Gambar langsung dari situs asal (tidak lewat Supabase).
 
 ## Build

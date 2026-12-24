@@ -432,7 +432,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     Box(Modifier.fillMaxSize()) {
     if (KomikLibrary.grid) {
         LazyVerticalGrid(
-            GridCells.Fixed(3), Modifier.fillMaxSize(), state = gridState,
+            GridCells.Fixed(komikCols()), Modifier.fillMaxSize(), state = gridState,
             contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }

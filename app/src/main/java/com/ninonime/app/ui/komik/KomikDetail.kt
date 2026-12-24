@@ -145,7 +145,9 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         if (t != null) openCh(t) else NnToast.show("Belum ada chapter untuk dibaca.")
     }
     // pratinjau chapter (menurun: terbaru di atas): 3 terbaru di atas + TERAKHIR DIBACA di paling bawah (tanpa duplikat)
-    val preview = remember(chapters, lastCh) { com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh) }
+    // tablet miring: 12 chapter dalam tiga kolom
+    val wide = com.ninonime.app.ui.screens.isWideWindow()
+    val rows = remember(chapters, lastCh, wide) { if (wide) widePreview(chapters, lastCh).chunked(WIDE_CHAPTERS) else com.ninonime.app.data.komik.KomikModels.previewChapters(chapters, lastCh).chunked(1) }
     // progres scroll kontinu 0f..1f dari puncak sampai melewati area header (halus, tanpa patah boolean)
     val rawTopBarProgress by remember {
         derivedStateOf {
@@ -174,8 +176,83 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         when {
             err != null -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { KomikMessage(err!!, retry = { tick++ }) }
             x == null -> DetailSkeleton()
-            else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
-                item(key = "top") {
+            else -> {
+            val upd = chapters.firstOrNull()?.at?.let { KomikTime.ago(it, now) }.orEmpty()
+            val actions: @Composable () -> Unit = {
+                Column {
+                    // baris aksi: [Mulai baca] [Favorit] [Lonceng] [Like]
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).clickable(onClick = readSoon),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
+                            if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
+                            favScope.launch {
+                                if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                                else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess {
+                                    NnToast.show("Ditambahkan ke Favorit")
+                                    // EXP simpan-ke-koleksi dicatat server; muat ulang profil supaya pil "+EXP" langsung muncul (seperti like)
+                                    launch { runCatching { com.ninonime.app.data.Account.refreshProfile() } }
+                                }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                            }
+                        }
+                        RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell, fx = com.ninonime.app.ui.common.ReactKind.BELL) {
+                            if (!fav) { NnToast.show("Simpan ke Favorit dulu untuk menyalakan notifikasi."); return@RoundBtn }
+                            favScope.launch {
+                                runCatching { KomikLibrary.setNotify(src, id, !bell) }
+                                    .onSuccess { NnToast.show(if (!bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
+                                    .onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
+                            }
+                        }
+                        LikeBtn(on = like, count = likeCount) {
+                            if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu untuk memberi like."); return@LikeBtn }
+                            if (likeBusy) return@LikeBtn
+                            val oldLiked = like
+                            val oldCount = likeCount
+                            val next = !oldLiked
+                            likeBusy = true
+                            like = next
+                            likeCount = (oldCount + if (next) 1 else -1).coerceAtLeast(0)
+                            favScope.launch {
+                                try {
+                                    KomikApi.setLike(src, id, "", x.title, next)
+                                    if (next) {
+                                        NnToast.show("Kamu menyukai komik ini")
+                                        launch {
+                                            runCatching { com.ninonime.app.data.Account.refreshProfile() }
+                                            runCatching { com.ninonime.app.data.Exp.refresh() }
+                                        }
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    like = oldLiked
+                                    likeCount = oldCount
+                                    NnToast.show(e.message ?: "Gagal menyimpan like. Coba lagi.")
+                                } finally {
+                                    likeBusy = false
+                                }
+                            }
+                        }
+                    }
+                    if (watch != null) AnimeNextButton(src, x.title, watch)
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) { Icon(NnIcons.get("updown", 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  Cari di sumber lain", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
+                if (wide) item(key = "top") {
+                    Column {
+                        WideHead(x, chapters.size, upd, actions)
+                        ChapterTitle(chapters.size, onChapters)
+                    }
+                } else item(key = "top") {
                     Column(Modifier.statusBarsPadding().padding(top = 66.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             KomikCover(x.cover, x.src, x.title, Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(Nn.S2))
@@ -188,7 +265,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val sc = scoreText(x.score, src)
                                     if (sc.isNotEmpty()) Text("★ $sc", color = Nn.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    val (st, col) = when (x.status) { "ongoing" -> "Berlangsung" to Nn.Ok; "completed" -> "Tamat" to Nn.Mu; "hiatus" -> "Hiatus" to Nn.Gold; else -> x.status.replaceFirstChar { it.uppercase() } to Nn.Mu }
+                                    val (st, col) = statusLook(x.status)
                                     if (st.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Box(Modifier.size(7.dp).clip(CircleShape).background(col)); Text(st, color = col, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -196,86 +273,19 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 if (x.views.isNotEmpty()) InfoLine("eye", fmtViews(x.views))
                                 if (x.publisher.isNotEmpty()) InfoLine("building", x.publisher)
                                 if (x.author.isNotEmpty()) InfoLine("user", x.author)
-                                val upd = chapters.firstOrNull()?.at?.let { KomikTime.ago(it, now) }.orEmpty()
                                 Text("${chapters.size} chapter" + if (upd.isNotEmpty()) " · update $upd" else "", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
-                        // baris aksi: [Mulai baca] [Favorit] [Lonceng] [Like]
-                        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).clickable(onClick = readSoon),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                            }
-                            RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
-                                if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
-                                favScope.launch {
-                                    if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
-                                    else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess {
-                                        NnToast.show("Ditambahkan ke Favorit")
-                                        // EXP simpan-ke-koleksi dicatat server; muat ulang profil supaya pil "+EXP" langsung muncul (seperti like)
-                                        launch { runCatching { com.ninonime.app.data.Account.refreshProfile() } }
-                                    }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
-                                }
-                            }
-                            RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell, fx = com.ninonime.app.ui.common.ReactKind.BELL) {
-                                if (!fav) { NnToast.show("Simpan ke Favorit dulu untuk menyalakan notifikasi."); return@RoundBtn }
-                                favScope.launch {
-                                    runCatching { KomikLibrary.setNotify(src, id, !bell) }
-                                        .onSuccess { NnToast.show(if (!bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
-                                        .onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
-                                }
-                            }
-                            LikeBtn(on = like, count = likeCount) {
-                                if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu untuk memberi like."); return@LikeBtn }
-                                if (likeBusy) return@LikeBtn
-                                val oldLiked = like
-                                val oldCount = likeCount
-                                val next = !oldLiked
-                                likeBusy = true
-                                like = next
-                                likeCount = (oldCount + if (next) 1 else -1).coerceAtLeast(0)
-                                favScope.launch {
-                                    try {
-                                        KomikApi.setLike(src, id, "", x.title, next)
-                                        if (next) {
-                                            NnToast.show("Kamu menyukai komik ini")
-                                            launch {
-                                                runCatching { com.ninonime.app.data.Account.refreshProfile() }
-                                                runCatching { com.ninonime.app.data.Exp.refresh() }
-                                            }
-                                        }
-                                    } catch (e: kotlinx.coroutines.CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        like = oldLiked
-                                        likeCount = oldCount
-                                        NnToast.show(e.message ?: "Gagal menyimpan like. Coba lagi.")
-                                    } finally {
-                                        likeBusy = false
-                                    }
-                                }
-                            }
-                        }
-                        if (watch != null) AnimeNextButton(src, x.title, watch)
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                        ) { Icon(NnIcons.get("updown", 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  Cari di sumber lain", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                        actions()
                         if (x.tags.isNotEmpty()) FlowChips(x.tags, Modifier.padding(top = 14.dp))
                         if (x.desc.isNotEmpty()) Text(
                             buildAnn("Sinopsis ", x.title, x.desc), color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 14.dp).clickable { expanded = !expanded },
                         )
-                        Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            SectionTitle("Chapter")
-                            Text("Lihat semua (${chapters.size})  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onChapters).padding(4.dp))
-                        }
+                        ChapterTitle(chapters.size, onChapters)
                     }
                 }
-                items(preview.size, key = { i -> "${preview[i].id}_$i" }) { idx -> val c = preview[idx]; KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { openCh(c) } }
+                items(rows.size, key = { i -> "${rows[i][0].id}_$i" }) { i -> ChapterCells(rows[i], if (wide) WIDE_CHAPTERS else 1) { c -> KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { openCh(c) } } }
                 if (similar.isNotEmpty()) item(key = "similar") {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -305,6 +315,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                 }
+            }
             }
         }
         // bilah atas lengket: morph alpha kontinu 0f..1f mencakup status bar penuh + hairline tipis bawah + judul meluncur halus saat > 0.75f
@@ -346,7 +357,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
         // bar "Mulai baca" (Ninokuu .rfab): meluncur naik dari bawah sekali saat isi siap, kurva iOS (0.32, 0.72, 0, 1) 460 ms + jeda 120 ms;
         // saat kembali ke Beranda/tab ikut meluncur turun bersama halaman
         val barIn = remember { androidx.compose.animation.core.MutableTransitionState(false) }
-        barIn.targetState = x != null
+        barIn.targetState = x != null && (!wide || topBarProgress > 0.75f)      // di layar miring tombolnya sudah ada di kepala halaman
         val anim = com.ninonime.app.ui.common.LocalAnimScope.current
         androidx.compose.animation.AnimatedVisibility(
             barIn, Modifier.align(Alignment.BottomCenter).then(
@@ -358,6 +369,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
             ReadFab(
                 label = if (isResume) "Lanjut baca" else "Mulai baca",
                 ch = targetChapter?.ch.orEmpty().ifEmpty { "1" },
+                wide = wide,
                 onClick = readSoon,
             )
         }
@@ -366,18 +378,26 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     if (otherSheet && x != null) OtherSourcesSheet(x, onClose = { otherSheet = false }, onOpen = { s, i -> otherSheet = false; onOpen(s, i) })
 }
 
+internal fun statusLook(s: String): Pair<String, Color> = when (s) { "ongoing" -> "Berlangsung" to Nn.Ok; "completed" -> "Tamat" to Nn.Mu; "hiatus" -> "Hiatus" to Nn.Gold; else -> s.replaceFirstChar { it.uppercase() } to Nn.Mu }
+
+@Composable
+private fun ChapterTitle(count: Int, onAll: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    SectionTitle("Chapter")
+    Text("Lihat semua ($count)  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAll).padding(4.dp))
+}
+
 private val RfabEase = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** Bar lengket "Mulai/Lanjut baca · Chapter N" (Ninokuu .rfab-wrap): kapsul kaca 64 dp + gradasi gelap di belakangnya, ditekan mengecil 96%. */
 @Composable
-private fun ReadFab(label: String, ch: String, onClick: () -> Unit) {
+private fun ReadFab(label: String, ch: String, wide: Boolean, onClick: () -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val k by androidx.compose.animation.core.animateFloatAsState(if (pressed) .96f else 1f, androidx.compose.animation.core.spring(.6f, 700f), label = "rfabPress")
     val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD90B1018), Nn.Bg)))) {
         Row(
-            Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 26.dp, bottom = 14.dp).fillMaxWidth().height(64.dp)
+            Modifier.align(Alignment.Center).navigationBarsPadding().padding(horizontal = 14.dp).padding(top = 26.dp, bottom = 14.dp).then(if (wide) Modifier.widthIn(max = 520.dp) else Modifier).fillMaxWidth().height(64.dp)
                 .graphicsLayer { scaleX = k; scaleY = k }
                 .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape).background(Color(0xEB161C2A))
@@ -478,7 +498,7 @@ private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowChips(tags: List<String>, modifier: Modifier) {
+internal fun FlowChips(tags: List<String>, modifier: Modifier) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tags.forEach { Text(it, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp)) }
     }

@@ -129,6 +129,10 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Divider()
             MoreRow("sliders", "Pengaturan", "Mode baca · gulir otomatis · tampilan layar · efek avatar") { AkunStore.page = "k-settings" }
         }
+        if (com.ninonime.app.ui.nav.isTablet()) {
+            MoreSection("Tampilan")
+            com.ninonime.app.ui.screens.NavPosCard()
+        }
         MoreSection("Data & penyimpanan")
         Group {
             MoreRow("cloud", "Backup data offline", "Simpan koleksi, riwayat, dan pengaturan ke file") { AkunStore.page = "k-backup" }

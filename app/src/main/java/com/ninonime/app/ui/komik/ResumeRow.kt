@@ -40,10 +40,10 @@ import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 
-/** Baris Lanjut baca: isinya sama dengan di PC. Satu komik memenuhi lebar layar; lebih dari satu bisa digeser dan kartu berikutnya mengintip. */
+/** Baris Lanjut baca: isinya sama dengan di PC. Satu komik memenuhi lebar layar (kecuali di tablet miring); lebih dari satu bisa digeser dan kartu berikutnya mengintip. */
 @Composable
 internal fun ResumeRow(items: List<KomikHistItem>, onOpen: (KomikHistItem) -> Unit, onRead: (KomikHistItem) -> Unit) {
-    if (items.size == 1) { ResumeCard(items[0], Modifier.fillMaxWidth(), { onOpen(items[0]) }) { onRead(items[0]) }; return }
+    if (items.size == 1) { ResumeCard(items[0], if (com.ninonime.app.ui.screens.isWideWindow()) Modifier.width(460.dp) else Modifier.fillMaxWidth(), { onOpen(items[0]) }) { onRead(items[0]) }; return }
     val list = rememberLazyListState()
     val width = ((LocalConfiguration.current.screenWidthDp - 40) * .86f).coerceIn(250f, 350f).dp
     LazyRow(Modifier.edgeToEdge(20.dp), list, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), flingBehavior = rememberSnapFlingBehavior(list)) {

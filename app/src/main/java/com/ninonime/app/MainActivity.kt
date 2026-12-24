@@ -156,8 +156,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         // HP tetap tegak; tablet (lebar terkecil >= 600dp) boleh diputar miring
-        // (tablet diukur dari layar fisik, bukan jendela; lihat OrientationPolicy). Mode Baca dipasang lagi oleh efek di bawah.
-        com.ninonime.app.ui.common.OrientationPolicy.apply(this, readMode = false)
+        // (tablet diukur dari layar fisik, bukan jendela; lihat OrientationPolicy).
+        com.ninonime.app.ui.common.OrientationPolicy.apply(this)
         Supa.init(applicationContext)
         com.ninonime.app.data.ErrorLog.install(applicationContext)
         // Gambar disimpan permanen di HP (abaikan header cache server): avatar/stiker/sampul tidak diunduh ulang → hemat egress server
@@ -309,22 +309,8 @@ fun App() {
     val overWatch = remember(entry) { runCatching { nav.getBackStackEntry(Tab.Home.route) }.isSuccess }
     val visit = !readMode && routeRead && isInner(route) && overWatch
     val barTabs = if (barRead) Tab.READ else Tab.WATCH
-    // "Tonton Animenya": halaman NinoNime ditumpuk di atas Ninokuu tanpa mengganti mode; selama di sana layarnya mengikuti aturan Mode Tonton
-    val watching = readMode && (route?.startsWith("detail/") == true || route?.startsWith("a-find/") == true)
     // pulang ke halaman komik: pemutar kecilnya ditutup, sama seperti saat Beralih
     LaunchedEffect(route) { if (route?.startsWith("k-detail/") == true && com.ninonime.app.ui.player.PlayerHost.mode != com.ninonime.app.ui.player.PlayerHost.Mode.HIDDEN) com.ninonime.app.ui.player.PlayerHost.close() }
-    // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
-    val orientCtx = LocalContext.current
-    val upright = barRead && !watching
-    LaunchedEffect(upright) {
-        var c: android.content.Context? = orientCtx
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        (c as? android.app.Activity)?.let { a ->
-            com.ninonime.app.ui.common.OrientationPolicy.apply(a, upright)
-            if (upright && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
-                com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
-        }
-    }
     val inDetail = isInner(route)     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),

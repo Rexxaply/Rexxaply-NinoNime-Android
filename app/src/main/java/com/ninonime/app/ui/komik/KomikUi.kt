@@ -284,7 +284,6 @@ object KomikBrowseState {
     /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
     var pendingType by mutableStateOf<String?>(null)
     var pendingSrc by mutableStateOf<String?>(null)
-    var pendingFocus by mutableStateOf(false)
 }
 
 /** Kilau kerangka (shimmer) untuk muatan: satu nilai bersama, digambar sebagai gradien bergeser. */

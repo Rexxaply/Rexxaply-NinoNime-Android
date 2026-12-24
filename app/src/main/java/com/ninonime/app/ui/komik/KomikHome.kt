@@ -2,6 +2,9 @@ package com.ninonime.app.ui.komik
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import com.ninonime.app.ui.common.BANNER_COUNT
@@ -14,8 +17,6 @@ import com.ninonime.app.ui.common.StatusBarShade
 import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.common.homeBannerHeight
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.ninonime.app.ui.common.NnMenu
@@ -24,13 +25,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,19 +38,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.komik.KomikApi
+import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikTime
 import com.ninonime.app.data.komik.readingRow
 import com.ninonime.app.ui.quotes.QuoteLine
 import com.ninonime.app.ui.screens.greeting
 import com.ninonime.app.ui.theme.Nn
-import com.ninonime.app.ui.theme.NnIcons
 
 /** Kutipan Beranda Ninokuu (assets.js QUOTES). Ketuk untuk kutipan lain. */
 private val QUOTES = listOf(
@@ -104,7 +100,6 @@ internal val SRC_SORTS = mapOf(
     "shinigami" to listOf("update", "popular", "rating"), "westmanga" to listOf("update", "popular", "az", "za"),
     "bacakomik" to listOf("update", "popular", "az", "za"),
 )
-private val CATS = listOf(Triple("manga", "Manga" to "Jepang", "🇯🇵"), Triple("manhwa", "Manhwa" to "Korea", "🇰🇷"), Triple("manhua", "Manhua" to "Tiongkok", "🇨🇳"), Triple("", "Semua" to "Cari judul", ""))
 
 /** Pilihan Beranda yang bertahan selama aplikasi terbuka (sumber & urutan per sumber). */
 object KomikHomeState {
@@ -120,16 +115,13 @@ object KomikHomeState {
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
-/** Beranda Mode Baca (susunan Ninokuu): logo + sapaan, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, Jelajah kategori, Update terbaru. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, lalu rak New Update, Manga, Manhwa, Manhua. */
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
     val sort = KomikHomeState.sortFor(src)?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
-    var sortSheet by remember { mutableStateOf(false) }
     // isi & posisi gulir disimpan di KomikCache: pindah tab lalu kembali tidak memuat ulang dan tidak melompat ke atas
-    val st = KomikCache.homeList(src, sort)
-    val grid = KomikCache.homeGrid
+    val list = KomikCache.homeScroll
     val top = KomikCache.homeTop[src].orEmpty()
     val topErr = KomikCache.homeTopErr[src]
     // yang baru dibaca di sini mungkin belum sampai ke server, jadi riwayat di HP ikut digabung
@@ -141,11 +133,6 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
         KomikCache.homeTopErr.remove(src)
         runCatching { KomikApi.browse(src, sort = "popular", limit = 15).items.take(15) }
             .onSuccess { KomikCache.putTop(src, it) }.onFailure { if (KomikCache.homeTop[src] == null) KomikCache.homeTopErr[src] = it.message.orEmpty() }
-    }
-    fun load() = st.more(KomikCache.scope) { p -> KomikApi.browse(src, sort = sort, page = p, limit = 15) }
-    LaunchedEffect(src, sort) {
-        if (KomikCache.stale(st) || (st.error != null && st.items.isEmpty())) st.reset()
-        if (!st.warm) load()
     }
     // banner: peringkat 11-15 supaya tidak dobel dengan Top 10; sumber yang halamannya pendek memakai peringkat terbawah
     val picks = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT)
@@ -161,87 +148,59 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     val bannerH = homeBannerHeight()
     val noBanner = banner.isEmpty() && (topErr != null || KomikCache.homeTop[src] != null)
     val bannerPx = if (noBanner) 0f else with(LocalDensity.current) { (bannerH * 0.8f).toPx() }
-    val shade by remember(grid, bannerPx) { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > bannerPx } }
+    val shade by remember(list, bannerPx) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > bannerPx } }
     val brand: @Composable () -> Unit = { Column { KomikHeader(); GreetingLine(greeting(), Account.displayName) } }
+    val open = { c: KomikItem -> onOpen(c.src, c.id) }
+    val all = { type: String -> KomikBrowseState.pendingSrc = src; KomikBrowseState.pendingType = type; onSearch() }
     Box(Modifier.fillMaxSize()) {
-    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout, edge = true) {
-        Column {
-            when {
-                banner.isNotEmpty() -> HomeBanner(banner, BANNER_READ, Modifier.edgeToEdge(20.dp)) { brand() }
-                noBanner -> Box(Modifier.statusBarsPadding()) { brand() }
-                else -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
+        LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
+            item("banner") {
+                when {
+                    banner.isNotEmpty() -> HomeBanner(banner, BANNER_READ, Modifier.edgeToEdge(20.dp)) { brand() }
+                    noBanner -> Box(Modifier.statusBarsPadding()) { brand() }
+                    else -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
+                }
             }
-            QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it }
-            if (reads.isNotEmpty()) {
-                Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
-                ResumeRow(reads, { onOpen(it.src, it.id) }) { l -> KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
+            item("kutipan") { QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it } }
+            if (reads.isNotEmpty()) item("lanjut") {
+                Column {
+                    Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
+                    ResumeRow(reads, { onOpen(it.src, it.id) }) { l -> KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
+                }
             }
             // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
-            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) }
-            Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)
-            }
-            when {
-                top.isNotEmpty() -> KomikTop10(top.take(10)) { onOpen(it.src, it.id) }
-                topErr != null -> Text(topErr.orEmpty(), color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 14.dp))
-                else -> { val b = shimmerBrush(); Row(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalArrangement = Arrangement.Center) { Box(Modifier.size(width = 200.dp, height = 285.dp).clip(RoundedCornerShape(22.dp)).background(b)) } }
-            }
-            SectionTitle("Jelajah kategori", Modifier.padding(top = 4.dp, bottom = 10.dp))
-            CATS.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { (type, name, flag) ->
-                        CategoryCard(name.first, name.second, flag, Modifier.weight(1f)) {
-                            KomikBrowseState.pendingType = type; KomikBrowseState.pendingSrc = src; KomikBrowseState.pendingFocus = type.isEmpty(); onSearch()
-                        }
+            item("peringkat") { Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) } }
+            // semua yang di bawahnya mengikuti sumber ini
+            item("sumber") { SourceSegmented(src, Modifier.padding(top = 24.dp)) { KomikHomeState.src = it } }
+            item("top10") {
+                Column {
+                    SectionTitle("Top 10 populer", Modifier.padding(top = 20.dp))
+                    when {
+                        top.isNotEmpty() -> KomikTop10(top.take(10)) { onOpen(it.src, it.id) }
+                        topErr != null -> Text(topErr.orEmpty(), color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 14.dp))
+                        else -> { val b = shimmerBrush(); Row(Modifier.fillMaxWidth().padding(vertical = 34.dp), horizontalArrangement = Arrangement.Center) { Box(Modifier.size(width = 200.dp, height = 285.dp).clip(RoundedCornerShape(22.dp)).background(b)) } }
                     }
                 }
             }
-            if (com.ninonime.app.data.MatureMode.show) {
-                KomikMatureFolderCard(onOpen = onOpenMature, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            if (com.ninonime.app.data.MatureMode.show) item("dewasa") { KomikMatureFolderCard(onOpen = onOpenMature, modifier = Modifier.padding(top = 10.dp)) }
+            item("baru") {
+                KomikShelf(if (sort == "update") "New Update" else SORT_NAME[sort] ?: "New Update", src, "", sort, { all("") }, open) { SortButton(src, sort) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle(SORT_NAME[sort] ?: "Update terbaru")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Lihat semua", color = Nn.Red, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { KomikBrowseState.pendingSrc = src; KomikBrowseState.pendingType = ""; onSearch() }.padding(horizontal = 6.dp, vertical = 6.dp),
-                    )
-                    Box {
-                        KomikIconBtn("sort", "Urutkan") { sortSheet = true }
-                        // sama dengan menu Urutkan di Favorit NinoNime: kartu tarik-turun, sorotan berpindah dengan pegas, centang emas
-                        NnMenu(sortSheet, { sortSheet = false }) {
-                            for (k in SRC_SORTS[src].orEmpty()) NnMenuItem(SORT_NAME[k] ?: k, { KomikHomeState.setSort(src, k) }, icon = "sort", selected = k == sort)
-                        }
-                    }
-                    KomikIconBtn(if (KomikBrowseState.listLayout) "grid" else "list", "Tata letak") { KomikBrowseState.listLayout = !KomikBrowseState.listLayout }
-                }
-            }
-            SourceSegmented(src, Modifier.padding(top = 12.dp, bottom = 14.dp)) { KomikHomeState.src = it }
+            items(HOME_KINDS, { it.first }) { (type, name) -> KomikShelf(name, src, type, "update", { all(type) }, open) }
         }
-    }
-    StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
+        StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
     }
     com.ninonime.app.ui.screens.MatureGate()
 }
 
-/** Lembar pilihan tunggal (Urutkan): baris dengan centang merah di pilihan aktif. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Urutan rak New Update, menurut pilihan yang dimiliki sumbernya. */
 @Composable
-internal fun PickSheet(title: String, options: List<Pair<String, String>>, cur: String, onClose: () -> Unit, onPick: (String) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = Color(0xFF121826), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-            Text(title, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
-            options.forEach { (k, n) ->
-                val on = k == cur
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Color(0x14FFFFFF) else Color.Transparent).clickable { onPick(k) }.padding(horizontal = 12.dp, vertical = 15.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(n, color = if (on) Nn.Tx else Nn.Soft, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
-                    if (on) Icon(NnIcons.get("check", 2.4f), null, tint = Nn.Red, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
+private fun SortButton(src: String, sort: String) = Box {
+    var open by remember { mutableStateOf(false) }
+    KomikIconBtn("sort", "Urutkan") { open = true }
+    // sama dengan menu Urutkan di Favorit NinoNime: kartu tarik-turun, sorotan berpindah dengan pegas, centang emas
+    NnMenu(open, { open = false }) {
+        for (k in SRC_SORTS[src].orEmpty()) NnMenuItem(SORT_NAME[k] ?: k, { KomikHomeState.setSort(src, k) }, icon = "sort", selected = k == sort)
     }
 }
 
@@ -253,21 +212,4 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Cap(text: String, modifier: Modifier = Modifier) {
     Text(text, color = Nn.Mu, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = modifier)
-}
-
-@Composable
-private fun CategoryCard(title: String, sub: String, flag: String, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier.clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-            if (flag.isNotEmpty()) Text(flag, fontSize = 20.sp) else Icon(NnIcons.get("search", 2f), null, tint = Nn.Gold, modifier = Modifier.size(18.dp))
-        }
-        Column {
-            Text(title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(sub, color = Nn.Mu, fontSize = 11.sp, maxLines = 1)
-        }
-    }
 }

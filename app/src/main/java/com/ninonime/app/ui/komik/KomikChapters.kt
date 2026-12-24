@@ -118,7 +118,8 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
             err != null -> KomikMessage(err.orEmpty(), retry = { tick++ })
             x == null -> KomikLoading()
             else -> {
-                val visible = shown.take(limit)
+                val cols = if (com.ninonime.app.ui.screens.isWideWindow()) WIDE_CHAPTERS else 1
+                val rows = shown.take(limit).chunked(cols)
                 val curIdx = shown.indexOfFirst { it.id == lastCh }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                     item(key = "head") {
@@ -131,7 +132,7 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                                 val lc = shown[curIdx]
                                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("Terakhir dibuka · Chapter ${lc.ch}", color = Nn.RedT, fontSize = 13.sp)
-                                    Text("Temukan ↓", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { limit = maxOf(limit, curIdx + 12); scope.launch { listState.animateScrollToItem(curIdx + 1) } }.padding(4.dp))
+                                    Text("Temukan ↓", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { limit = maxOf(limit, curIdx + 12); scope.launch { listState.animateScrollToItem(curIdx / cols + 1) } }.padding(4.dp))
                                 }
                             }
                             Text(
@@ -141,10 +142,9 @@ fun KomikChapterList(src: String, id: String, onBack: () -> Unit, onDownload: ()
                             )
                         }
                     }
-                    items(visible.size, key = { i -> "${visible[i].id}_$i" }) { idx ->
-                        val c = visible[idx]
+                    items(rows.size, key = { i -> "${rows[i][0].id}_$i" }) { i -> ChapterCells(rows[i], cols) { c ->
                         KomikChapterRow(c, chState(c, now, lastCh, readIds), c.ch in saved, KomikTime.ago(c.at, now)) { com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
-                    }
+                    } }
                     if (shown.size > limit) item(key = "more") { LaunchedEffect(limit) { limit += 60 }; Box(Modifier.fillMaxWidth().height(1.dp)) }
                     if (shown.isEmpty()) item { KomikMessage("Chapter $key tidak ditemukan.") }
                 }

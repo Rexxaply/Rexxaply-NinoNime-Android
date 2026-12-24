@@ -547,7 +547,7 @@ private fun FullscreenEffect(act: Activity?) {
         if (act == null) return@DisposableEffect onDispose { }
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         fun restore() {
-            com.ninonime.app.ui.common.OrientationPolicy.apply(act, readMode = false)
+            com.ninonime.app.ui.common.OrientationPolicy.apply(act)
             ctl.show(WindowInsetsCompat.Type.systemBars())
         }
         if (fs) {

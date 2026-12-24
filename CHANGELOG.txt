@@ -1,3 +1,5 @@
+Baru: Ninokuu di tablet bisa dipakai miring, layarnya terpakai penuh. Halaman baca Scroll tampil di tengah, Slide dua halaman berdampingan
+Baru: Beranda Ninokuu punya rak New Update, Manga, Manhwa, dan Manhua
 Baru: Banner Beranda beranimasi selagi sampulnya dimuat, dan muncul dengan gerakan baru saat dibuka atau pindah antara NinoNime dan Ninokuu
 Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
 Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
