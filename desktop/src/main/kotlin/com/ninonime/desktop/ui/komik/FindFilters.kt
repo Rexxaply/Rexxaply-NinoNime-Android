@@ -51,6 +51,9 @@ internal fun FindFilters(q: ComicQuery, filters: KomikFilterData?) {
     fun set(n: ComicQuery) { Comics.query = n }
     Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(14.dp)) {
         if (m.compact) FindField(q.q, "Cari manga, manhwa, atau manhua", Modifier.fillMaxWidth()) { set(Comics.query.copy(q = it)) }
+        if (Comics.hints.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Comics.hints.forEach { w -> GenreChip(w, q.q.trim() == w) { set(Comics.query.copy(q = w)) } }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Comics.types.forEach { (id, name) -> Pill(name, q.type == id, Nn.RedT) { set(q.copy(type = id)) } }
             PickMenu("sort", q.sort, Comics.sortsOf(q.src).map { it to (Comics.sorts[it] ?: it) }) { set(q.copy(sort = it)) }

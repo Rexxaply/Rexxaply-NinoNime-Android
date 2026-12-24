@@ -104,7 +104,7 @@ object AnimeExtras {
             "staff(sort:[RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}}}}}}"
     private const val Q_RELATIONS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){title{romaji english native} season seasonYear source duration format studios(isMain:true){nodes{name}} " +
-            "relations{edges{relationType(version:2) node{id idMal type format isAdult seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
+            "relations{edges{relationType(version:2) node{id idMal type format isAdult seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native} synonyms}}}}}"
     private const val Q_COVERS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){coverImage{extraLarge large} bannerImage}}"
 

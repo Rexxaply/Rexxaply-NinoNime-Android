@@ -18,6 +18,8 @@ import com.ninonime.app.data.komik.KomikLatest
 import com.ninonime.app.data.komik.KomikLibItem
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoVariant
+import com.ninonime.app.data.MangaAsk
+import com.ninonime.desktop.komik.ComicQuery
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.ShelfLogic
@@ -100,8 +102,13 @@ class LogicTest {
     }
     @Test fun `mencari manga dari halaman anime pulang ke anime itu`() {
         val nav = Navigator(); val a = Anime(7, "Uji")
-        nav.open(a); nav.findComic("Uji Manga"); assertEquals("Uji Manga", Comics.query.q)
-        nav.comic("komiku", "x"); nav.back(); nav.back(); assertEquals(Route.Detail(a), nav.current); assertFalse(nav.inComics)
+        Comics.seek(MangaAsk(listOf("x"), emptyList())); Comics.settle(back = true)          // sumber tersimpan hanya dibaca sekali, di awal
+        Comics.query = ComicQuery("westmanga", q = "lama", type = "manhwa")
+        nav.open(a); nav.findComic(MangaAsk(listOf("Uji Manga", "Uji Manga Panjang"), listOf("bacakomik", "komiku")))
+        assertEquals(ComicQuery("bacakomik", "Uji Manga"), Comics.query); assertEquals(2, Comics.hints.size)
+        nav.comic("komiku", "x"); nav.back(); assertEquals("bacakomik", Comics.query.src); nav.back(); assertEquals(Route.Detail(a), nav.current); assertFalse(nav.inComics)
+        // sumber dan saringan milik pemakainya sendiri tidak ikut berubah
+        assertEquals(ComicQuery("westmanga", q = "lama", type = "manhwa"), Comics.query); assertTrue(Comics.hints.isEmpty()); Comics.query = ComicQuery("komiku")
         nav.comic("komiku", "x"); nav.back(); assertEquals(Route.Detail(a), nav.current)
     }
 

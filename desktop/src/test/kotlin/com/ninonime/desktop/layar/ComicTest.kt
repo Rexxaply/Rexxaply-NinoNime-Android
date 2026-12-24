@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ninonime.app.data.MangaAsk
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikPageList
@@ -70,6 +71,11 @@ class ComicTest {
     @Test fun jelajahKoleksiRiwayat() {
         for (w in listOf(1440, 420)) {
             screen("komik-cari-$w", w, 860, ComicTab.FIND) { FindResults(ComicQuery("komiku", type = "manga", genres = listOf("isekai")), remember { ComicSample.list() }, ComicSample.filters) {} }.use { it.shoot() }
+            screen("komik-cari-anime-$w", w, 860, ComicTab.FIND) {
+                remember { Comics.seek(MangaAsk(listOf("Tensei Goblin", "Tensei Goblin Dakedo Shitsumon Aru", "What's Wrong with Getting"), listOf("bacakomik"))) }
+                FindResults(Comics.query, remember { ComicSample.list() }, ComicSample.filters) {}
+            }.use { it.shoot() }
+            Comics.settle(back = true)
             screen("komik-koleksi-$w", w, 860, ComicTab.SHELF) { ShelfGrid(ComicSample.lib, ComicSample.hist, ComicSample.latest, true, null, {}) {} }.use { it.shoot() }
             screen("komik-riwayat-$w", w, 860, ComicTab.PAST) { PastList(ComicSample.hist, true, null, {}, {}) {} }.use { it.shoot() }
         }

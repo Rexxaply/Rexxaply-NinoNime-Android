@@ -10,11 +10,15 @@ import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikBackup
 import com.ninonime.app.data.komik.KomikChapter
 import com.ninonime.app.data.komik.KomikHistItem
+import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.source.SourceHttp
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -53,7 +57,8 @@ class MangaNext {
         val m = x.manga ?: return
         rel = m
         if (!KomikLibrary.loaded) KomikLibrary.loadLocalSnapshot()          // salinan di perangkat; tidak mengambil apa pun dari server
-        read = KomikLibrary.hist.firstOrNull { MangaNextLogic.same(m.titles, it.title) }
+        val match = MangaMatch(m)
+        read = KomikLibrary.hist.filter { h -> KOMIK_SOURCES.any { it.id == h.src } }.map { it to match.grade(it.title) }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
         // batas adaptasi baru berarti setelah semua episodenya tayang
         if (read != null || from != null || statusName(a).let { it != "Tamat" && !it.equals("Completed", true) }) return
         try {
@@ -69,27 +74,64 @@ class MangaNext {
         } catch (e: CancellationException) { throw e } catch (_: Exception) { /* tanpa chapter; tombolnya tetap bisa dipakai */ }
     }
 
-    /** Tombol diketuk: komik yang dibuka, atau null bila tidak ada judul yang persis sama (dibuka pencarian). */
+    /** Tombol diketuk: komik yang dibuka, atau null bila tidak ada di sumber mana pun (dibuka pencarian dengan [ask]). */
     suspend fun open(): MangaTarget? {
         val m = rel ?: return null
         read?.let { return MangaTarget(it.src, it.id, it.title, it.cover) }
         busy = true
         return try {
-            withTimeoutOrNull(12_000) { find(m) }?.also { t -> from?.let { MangaStart.at[t.src + "|" + t.id] = it.ch } }
+            withTimeoutOrNull(18_000) { find(m) }?.also { t -> from?.let { MangaStart.at[t.src + "|" + t.id] = it.ch } }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { busy = false }
     }
 
-    private suspend fun find(m: MangaRel): MangaTarget? {
-        MangaShelf.known(m.id)?.let { return it }
-        if (MangaShelf.missing(m.id)) return null
-        val ready = KOMIK_SOURCES.filter { it.ready }.map { it.id }
-        var failed = false
-        for (src in ready.sortedBy { s -> KomikBackup.BK_SOURCE_PRIORITY.indexOf(s).let { if (it < 0) 99 else it } }) for (t in m.titles) {
-            val items = try { KomikApi.browse(src, q = KomikBackup.titleQ(t), limit = 12).items } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true; break }
-            items.firstOrNull { MangaNextLogic.same(m.titles, it.title, it.alt) }?.let { hit -> return MangaTarget(hit.src, hit.id, hit.title, hit.cover).also { MangaShelf.keep(m.id, it, "") } }
+    /** Isi halaman pencarian setelah [open] tidak menemukan komiknya. */
+    fun ask(): MangaAsk {
+        val m = rel ?: return MangaAsk(emptyList(), emptyList()); val miss = MangaShelf.missing(m.id)
+        return MangaAsk(MangaMatch.words(m.titles).all.sortedByDescending { it == miss?.word }, miss?.near.orEmpty())
+    }
+
+    /** BacaKomik dulu, lalu sisanya dua-dua bersamaan; berhenti begitu judulnya pasti. */
+    private suspend fun find(m: MangaRel): MangaTarget? = coroutineScope {
+        MangaShelf.known(m.id)?.let { return@coroutineScope it }
+        if (MangaShelf.missing(m.id) != null) return@coroutineScope null
+        val ready = KOMIK_SOURCES.filter { it.ready }.map { it.id }.sortedBy { s -> KomikBackup.BK_SOURCE_PRIORITY.indexOf(s).let { if (it < 0) 99 else it } }
+        val looks = ArrayList<MangaLook>()
+        for (pair in listOf(ready.take(1)) + ready.drop(1).chunked(2)) {
+            looks += pair.map { src -> async { withTimeoutOrNull(7_000) { MangaLook.at(src, m) } ?: MangaLook(src, failed = true) } }.awaitAll()
+            if (looks.any { it.grade >= MangaMatch.CUT }) break
         }
-        if (!failed) MangaShelf.miss(m.id)
-        return null
+        looks.maxByOrNull { it.grade }?.hit?.let { hit -> return@coroutineScope MangaTarget(hit.src, hit.id, hit.title, hit.cover).also { MangaShelf.keep(m.id, it, "") } }
+        if (looks.any { !it.failed }) {
+            val word = MangaMatch.words(m.titles).all.firstOrNull { w -> looks.any { it.word == w } }.orEmpty()
+            MangaShelf.miss(m.id, MangaMiss(word, looks.filter { word.isNotEmpty() && it.word == word }.map { it.src }), sure = looks.none { it.failed })
+        }
+        null
+    }
+}
+
+/** Hasil mencari satu manga di satu sumber; [word] = kata kunci pendek yang punya hasil lain di sana. */
+private class MangaLook(val src: String, val hit: KomikItem? = null, val grade: Int = 0, val word: String = "", val failed: Boolean = false) {
+    companion object {
+        private const val PAGE = 24
+
+        /** Judul lengkap dulu, lalu yang pendek: "dakedo" tidak pernah menemukan "da kedo", tetapi dua kata pertamanya menemukan. */
+        suspend fun at(src: String, m: MangaRel): MangaLook {
+            val match = MangaMatch(m); val w = MangaMatch.words(m.titles); val asked = HashSet<String>()
+            var best: KomikItem? = null; var top = 0; var word = ""
+            suspend fun ask(q: String): Int {
+                if (q.isEmpty() || !asked.add(q.lowercase())) return 0
+                val items = KomikApi.browse(src, q = MangaMatch.plain(q), limit = PAGE, strict = false).items
+                for (i in items) { val g = match.grade(i.title, i.alt); if (g > top) { top = g; best = i } }
+                if (items.isNotEmpty() && (q == w.short || word.isEmpty() && q in w.all)) word = q
+                return items.size
+            }
+            try {
+                ask(w.long)
+                if (top < MangaMatch.CUT && ask(w.short) >= PAGE && top < MangaMatch.CUT) ask(w.mid)
+                if (top < MangaMatch.CUT) ask(w.other)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { return MangaLook(src, best, top, word, failed = true) }
+            return MangaLook(src, best, top, word)
+        }
     }
 }
 
@@ -129,15 +171,20 @@ private object MangaBaka {
     }
 }
 
-/** Komik yang sudah ditemukan untuk sebuah manga AniList (7 hari), dan yang memang tidak ada (1 hari), supaya tidak dicari berulang kali. */
+/** Tidak ada di sumber mana pun: [near] = sumber yang punya hasil mirip untuk [word]. */
+private class MangaMiss(val word: String, val near: List<String>)
+
+/** Komik yang sudah ditemukan untuk sebuah manga AniList (7 hari), dan yang memang tidak ada (1 hari; 10 menit bila ada sumber yang gagal menjawab). */
 private object MangaShelf {
     private val found = Notes("nn_manga_found", 7 * 86_400_000L)
-    private val none = Notes("nn_manga_none", 86_400_000L)
+    private val none = Notes("nn_manga_absent", 86_400_000L)
+    private val rest = HashMap<Int, Pair<Long, MangaMiss>>()
     fun known(id: Int): MangaTarget? = found.get("$id")?.takeIf { it.size >= 4 }?.let { MangaTarget(it[0], it[1], it[2], it[3]) }?.takeIf { t -> KOMIK_SOURCES.any { it.id == t.src && it.ready } }
     fun confirmed(id: Int): String = found.get("$id")?.getOrNull(4).orEmpty()
     fun keep(id: Int, t: MangaTarget, ch: String) = found.put("$id", t.src, t.id, t.title, t.cover, ch)
-    fun missing(id: Int) = none.get("$id") != null
-    fun miss(id: Int) = none.put("$id", "")
+    fun missing(id: Int): MangaMiss? = none.get("$id")?.takeIf { it.size >= 2 }?.let { MangaMiss(it[0], it[1].split(',').filter { s -> s.isNotEmpty() }) }
+        ?: synchronized(rest) { rest[id] }?.takeIf { System.currentTimeMillis() - it.first < 600_000L }?.second
+    fun miss(id: Int, m: MangaMiss, sure: Boolean) { if (sure) none.put("$id", m.word, m.near.joinToString(",")) else synchronized(rest) { rest[id] = System.currentTimeMillis() to m } }
 }
 
 /** Catatan kecil di perangkat, satu baris per kunci; yang kedaluwarsa atau terlama dibuang. */

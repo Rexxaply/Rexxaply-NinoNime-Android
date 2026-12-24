@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ninonime.app.data.MangaAsk
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikApi
@@ -38,6 +39,19 @@ object Comics {
     var tab by mutableStateOf(ComicTab.HOME)
     var query by mutableStateOf(ComicQuery("komiku"))
     private var ready = false
+    /** Pilihan kata kunci di atas hasil, hanya selama pencarian dibuka dari halaman anime. */
+    var hints by mutableStateOf<List<String>>(emptyList()); private set
+    private var before: ComicQuery? = null
+
+    /** Pencarian dari halaman anime. Sumbernya hanya dipinjam: tidak disimpan, dan [settle] mengembalikan yang semula. */
+    fun seek(ask: MangaAsk) {
+        if (!ready) { ready = true; runCatching { loadSource() } }
+        if (before == null) before = query
+        val src = ask.source(query.src)
+        query = ComicQuery(src, ask.words.firstOrNull().orEmpty(), sort = query.sort.takeIf { it in sortsOf(src) } ?: "update"); hints = ask.words; tab = ComicTab.FIND
+    }
+    /** Selesai mencari. [back] = pulang ke animenya, jadi sumber dan saringan sebelumnya dipasang lagi. */
+    fun settle(back: Boolean) { val q = before ?: return; before = null; hints = emptyList(); if (back) query = q }
 
     fun loadSource() { val s = prefs().getString("nk_home_src", null)?.takeIf { s -> sources.any { it.id == s } } ?: "komiku"; if (s != query.src) query = query.copy(src = s, genres = emptyList()) }
     fun start() {

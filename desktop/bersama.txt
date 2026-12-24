@@ -6,6 +6,7 @@ data/Anime.kt
 data/AnimeExtras.kt
 data/AnimeExtrasLogic.kt
 data/DetailExtras.kt
+data/MangaMatch.kt
 data/MangaNext.kt
 data/MangaNextLogic.kt
 data/BannerRules.kt

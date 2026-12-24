@@ -63,14 +63,10 @@ class MangaNextLogicTest {
         assertEquals(5, MangaNextLogic.parseManga(root(edge("SOURCE", 3, "MANGA", "NOVEL", "A"), edge("SPIN_OFF", 4, "MANGA", "MANGA", "A Mini"), edge("ALTERNATIVE", 5, "MANGA", "MANGA", "A")))?.id)
         assertNull(MangaNextLogic.parseManga(root(edge("SOURCE", 6, "MANGA", "MANGA", "A", adult = true))))
         assertNull(MangaNextLogic.parseManga(root()))
-    }
-
-    @Test fun `judul harus sama utuh`() {
-        val t = listOf("Sousou no Frieren", "Frieren: Beyond Journey's End")
-        assertTrue(MangaNextLogic.same(t, "Sousou no Frieren"))
-        assertTrue(MangaNextLogic.same(t, "Frieren", "Frieren - Beyond Journeys End, Sousou no Frieren"))
-        assertFalse(MangaNextLogic.same(t, "Sousou no Frieren Anthology"))
-        assertFalse(MangaNextLogic.same(t, "Frieren"))
+        // judul entri manganya, bukan judul animenya
+        val r = MangaNextLogic.parseManga(root("""{"relationType":"SOURCE","node":{"id":120236,"type":"MANGA","format":"MANGA","isAdult":false,"title":{"romaji":"Tensei Goblin Dakedo Shitsumon Aru?","english":"So What's Wrong with Getting Reborn as a Goblin?","native":"転生ゴブリンだけど質問ある？"},"synonyms":["Tengobu","転ゴブ"]}}"""))
+        assertEquals(listOf("Tensei Goblin Dakedo Shitsumon Aru?", "So What's Wrong with Getting Reborn as a Goblin?"), r?.titles)
+        assertEquals(listOf("転生ゴブリンだけど質問ある？", "Tengobu", "転ゴブ"), r?.more)
     }
 
     @Test fun `chapter benar-benar ada di sumber`() {

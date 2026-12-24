@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.MangaAsk
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.komik.Comics
 
@@ -47,15 +48,15 @@ class Navigator {
 
     /** Pindah antara NinoNime dan Ninokuu; masing-masing kembali ke halaman yang terakhir dibuka. */
     fun swap() { if (inComics) { reading = stack; stack = watching } else { watching = stack; stack = reading } }
-    fun comics(tab: ComicTab) { if (!inComics) watching = stack; Comics.tab = tab; stack = listOf(Route.Home, Route.Comics) }
+    fun comics(tab: ComicTab) { if (!inComics) watching = stack; Comics.settle(back = false); Comics.tab = tab; stack = listOf(Route.Home, Route.Comics) }
     fun comic(src: String, id: String, title: String = "", cover: String = "") {
         val now = current
         if (!(now is Route.Comic && now.src == src && now.id == id)) push(Route.Comic(src, id, title, cover))
     }
     /** Pencarian komik ditumpuk di atas halaman sekarang, jadi Kembali pulang ke halaman itu. */
-    fun findComic(title: String) {
+    fun findComic(ask: MangaAsk) {
         if (!inComics) watching = stack
-        Comics.tab = ComicTab.FIND; Comics.query = Comics.query.copy(q = title, type = "", status = "", genres = emptyList())
+        Comics.seek(ask)
         go(Route.Comics)
     }
     private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) it.take(2) + it.takeLast(MAX - 2) else it } }
@@ -67,6 +68,7 @@ class Navigator {
     fun back(): Boolean {
         over?.let { it(); return true }
         if (!canBack) return false
+        if (current == Route.Comics) Comics.settle(back = true)
         stack = if (stack.size > 1) stack.dropLast(1) else listOf(Route.Home)
         return true
     }

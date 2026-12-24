@@ -13,7 +13,6 @@ import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DetailTab
 import com.ninonime.app.data.WatchHistory
-import com.ninonime.app.data.komik.KomikBackup
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.ui.comment.CommentSection
@@ -54,7 +53,7 @@ fun DetailScreen(start: Anime) {
             scope.launch {
                 val t = manga.open()
                 if (t != null) nav.comic(t.src, t.id, t.title, t.cover)
-                else { nav.findComic(manga.rel?.titles?.firstOrNull().orEmpty().let { KomikBackup.titleQ(it).ifBlank { it } }); Toasts.show("Tidak ada judul yang persis sama. Coba pilih dari hasil ini.") }
+                else { val ask = manga.ask(); nav.findComic(ask); Toasts.show(if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Tidak ada judul yang persis sama. Coba pilih dari hasil ini.") }
             }
         },
         need = { t -> scope.launch { need(t) } },
