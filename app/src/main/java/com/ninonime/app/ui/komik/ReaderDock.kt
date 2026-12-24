@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +67,7 @@ internal fun RowScope.ReaderTitle(title: String, label: String, onClick: () -> U
  * Bilah bawah mode Scroll: posisi halaman, chapter sebelumnya, lanjut, suka, berikutnya. Di tablet miring semuanya satu baris supaya tidak menutupi
  * gambar. [nextCh] null = chapter terakhir; [like] null = chapter ini tidak bisa disukai.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderDock(page: Int, total: Int, hasPrev: Boolean, nextCh: String?, onSeek: (Int) -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onHome: () -> Unit, like: (@Composable () -> Unit)?) {
     val wide = isWideWindow()
