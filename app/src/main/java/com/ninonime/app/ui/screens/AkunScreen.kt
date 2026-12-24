@@ -74,9 +74,7 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         LaunchedEffect(Unit) { runCatching { com.ninonime.app.data.ShopNews.refresh() } }
         Section("Akun")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1)) {
-            KpRow("user", Nn.Gold, "Akun", "Email · password · keypass · konten 18+") { AkunStore.page = "akun" }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-            KpRow("tv", Nn.Gold, "Masuk di PC", "Pindai kode QR di NinoNime PC, tanpa password") { AkunStore.openPc() }
+            KpRow("user", Nn.Gold, "Akun", "Email · password · masuk di PC · konten 18+") { AkunStore.page = "akun" }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             KpRow("star", Nn.Gold, "Store", "Bundle · dekorasi profil · bingkai · ${com.ninonime.app.data.Wallet.coins} koin", tag = if (com.ninonime.app.data.ShopNews.hasNew) "NEW" else null) { AkunStore.page = "store" }
         }

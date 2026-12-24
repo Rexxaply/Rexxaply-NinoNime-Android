@@ -143,6 +143,20 @@ object Updater {
     /** Dipanggil saat aplikasi kembali ke depan. */
     fun onForeground() { scope.launch { check() } }
 
+    /** Pembaruan diminta sendiri lewat ketukan notifikasi: penawarannya langsung tampil, tidak menunggu unduhan diam-diam selesai. */
+    var asked by mutableStateOf(false)
+        private set
+
+    /** Dari ketukan notifikasi "versi baru tersedia". Sudah versi terbaru / tidak ada internet → cukup diberi tahu. */
+    fun ask() {
+        asked = true
+        scope.launch {
+            val msg = check(manual = true)
+            val u = latest
+            if (u != null) offer = u else { asked = false; if (msg != null) com.ninonime.app.ui.common.NnToast.show(msg) }
+        }
+    }
+
     /** "Nanti": tutup sampai aplikasi dibuka lagi (seperti versi web: tiap versi diumumkan sekali per sesi). */
-    fun dismiss() { later = offer?.version ?: later; offer = null }
+    fun dismiss() { later = offer?.version ?: later; offer = null; asked = false }
 }

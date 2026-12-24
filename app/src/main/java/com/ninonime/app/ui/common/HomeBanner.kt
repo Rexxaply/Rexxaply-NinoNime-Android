@@ -90,12 +90,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** Satu halaman banner Beranda. [art] menggambar sampul (NinoNime & Ninokuu memuat gambar dengan cara berbeda). */
+/**
+ * Satu halaman banner Beranda. [art] menggambar sampul (NinoNime & Ninokuu memuat gambar dengan cara berbeda) dan memanggil fungsi yang
+ * diterimanya begitu gambarnya siap; [cover] = alamat gambarnya.
+ */
 class BannerItem(
     val key: String,
+    val cover: String,
     val title: String,
     val info: String,
-    val art: @Composable (Modifier) -> Unit,
+    val art: @Composable (Modifier, () -> Unit) -> Unit,
     val onOpen: () -> Unit,
     val onAction: () -> Unit,
     /** Keterangan pendek di banner lebar (tablet), mis. "Sedang tayang". */
@@ -122,7 +126,7 @@ private fun PagerState.far(p: Int): Float = p - currentPage - currentPageOffsetF
 private fun PagerState.near(): IntRange = (currentPage - 1).coerceAtLeast(0)..(currentPage + 1).coerceAtMost(pageCount - 1)
 
 /** Mulai lebar ini (tablet, atau HP miring) banner memakai susunan etalase [WideBanner]. */
-private val WIDE = 600.dp
+internal val WIDE = 600.dp
 /** Sampul yang belum giliran tampil lebih kecil. */
 private const val SIDE = .82f
 
@@ -174,9 +178,13 @@ private fun bannerClock(pager: PagerState, n: Int): BannerClock {
 @Composable
 fun HomeBanner(items: List<BannerItem>, action: String, modifier: Modifier = Modifier, top: @Composable () -> Unit) {
     var gone by remember { mutableFloatStateOf(0f) }      // px banner yang sudah tergulir ke atas layar
+    val entry = remember { BannerEntry.of(action) }
+    val covers = remember { BannerCovers() }
+    LaunchedEffect(entry) { entry.play() }
     // lebar yang benar-benar tersedia: di tablet Beranda menyempit saat panel Info terbuka
     BoxWithConstraints(modifier.fillMaxWidth().height(homeBannerHeight()).onGloballyPositioned { gone = (-it.positionInRoot().y).coerceAtLeast(0f) }.background(Nn.Bg).clipToBounds()) {
-        if (maxWidth >= WIDE) WideBanner(items, action, maxWidth, maxHeight) { gone } else TallBanner(items, action) { gone }
+        if (maxWidth >= WIDE) WideBanner(items, action, entry, covers, maxWidth, maxHeight) { gone } else TallBanner(items, action, entry, covers) { gone }
+        Box(Modifier.matchParentSize().entryShine(entry))
         Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp)) { top() }
     }
 }
@@ -199,7 +207,7 @@ private fun Modifier.meltIn(far: () -> Float): Modifier = graphicsLayer {
 /** HP tegak: satu sampul memenuhi banner. Sampul bergeser setengah kecepatan, tulisannya lebih cepat. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, gone: () -> Float) {
+private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, entry: BannerEntry, covers: BannerCovers, gone: () -> Float) {
     val n = items.size
     if (n == 0) return
     val pager = loopPager(n, n > 1)
@@ -208,11 +216,14 @@ private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, gone: (
         val item = items[p % n]
         Box(Modifier.fillMaxSize().clickable(onClick = item.onOpen)) {
             Box(Modifier.fillMaxSize().meltIn { pager.far(p) }) {
-                item.art(Modifier.fillMaxSize().graphicsLayer {
+                BannerArt(item, covers, Modifier.fillMaxSize().graphicsLayer {
                     val d = pager.far(p).coerceIn(-1f, 1f)
-                    translationX = -d * size.width * .5f
+                    val s = entry.at()
+                    // saat muncul gambarnya diperbesar dulu, jadi geserannya tidak pernah menampakkan tepi kosong
+                    translationX = -d * size.width * .5f + entry.side() * size.width * .09f
                     translationY = gone() * .4f
-                    val k = 1f + .08f * abs(d); scaleX = k; scaleY = k
+                    val k = (1f + .08f * abs(d)) * (1.2f - .2f * s); scaleX = k; scaleY = k
+                    alpha = (s * 1.5f).coerceAtMost(1f)
                 })
             }
             // menggelapkan bilah status, logo, dan baris salam supaya terbaca di sampul terang
@@ -230,15 +241,15 @@ private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, gone: (
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    item.title, color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold,
+                    item.title, Modifier.rise(entry, 1), color = Color.White, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                if (item.info.isNotEmpty()) Text(item.info, color = Color(0xE6FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                PlayPill(action, 11.dp, item.onAction)
+                if (item.info.isNotEmpty()) Text(item.info, Modifier.rise(entry, 2), color = Color(0xE6FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.rise(entry, 3)) { PlayPill(action, 11.dp, item.onAction) }
             }
         }
     }
-    if (n > 1) BannerDots(n, pager, clock::of, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
+    if (n > 1) BannerDots(n, pager, clock::of, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).rise(entry, 4))
 }
 
 /**
@@ -247,7 +258,7 @@ private fun BoxScope.TallBanner(items: List<BannerItem>, action: String, gone: (
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, w: Dp, h: Dp, gone: () -> Float) {
+private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, entry: BannerEntry, covers: BannerCovers, w: Dp, h: Dp, gone: () -> Float) {
     val n = items.size
     if (n == 0) return
     val pager = loopPager(n, n > 3)      // kurang dari itu sampul yang sama akan terlihat dua kali
@@ -264,14 +275,14 @@ private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, w: Dp, 
 
     // latar: sampul berikutnya menyusup di atas yang lama seiring geseran, sambil bergerak jauh lebih lambat dari sampulnya
     for (p in pager.near()) key(p) {
-        items[p % n].art(
-            Modifier.matchParentSize().graphicsLayer {
+        BannerArt(
+            items[p % n], covers, Modifier.matchParentSize().graphicsLayer {
                 val d = pager.far(p)
-                alpha = if (d <= -1f) 0f else (1f - d).coerceIn(0f, 1f)
+                alpha = (if (d <= -1f) 0f else (1f - d).coerceIn(0f, 1f)) * entry.at()
                 scaleX = 1.3f; scaleY = 1.3f
                 translationX = d * size.width * .12f
                 translationY = gone() * .45f
-            }.blur(34.dp),
+            }.blur(34.dp), ring = false,
         )
     }
     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xF20B1018), .45f to Color(0xB80B1018), 1f to Color(0x8C0B1018))))
@@ -290,14 +301,17 @@ private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, w: Dp, 
                 val d = pager.far(p)
                 val k = 1f - (1f - SIDE) * abs(d).coerceAtMost(1f)
                 scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, .5f)
-                if (d > 1f) translationX = -(d - 1f) * (1f - SIDE) * size.width      // jarak antar sampul kecil tetap rapat
-                alpha = if (d < 0f) (1f + d * 1.7f).coerceIn(0f, 1f) else 1f
+                val i = 1 + d.toInt().coerceIn(0, 3); val s = entry.at(i)      // saat muncul, sampulnya datang satu per satu
+                translationX = (if (d > 1f) -(d - 1f) * (1f - SIDE) * size.width else 0f) +      // jarak antar sampul kecil tetap rapat
+                    (1f - s) * 90.dp.toPx() + entry.side(i) * 60.dp.toPx()
+                translationY = (1f - s) * 26.dp.toPx()
+                alpha = (if (d < 0f) (1f + d * 1.7f).coerceIn(0f, 1f) else 1f) * s
             }.clip(shape).border(1.dp, Color(0x2EFFFFFF), shape)
                 .drawWithContent { drawContent(); drawRect(Nn.Bg.copy(alpha = .4f * pager.far(p).coerceIn(0f, 1f))) }
                 .clickable(enabled = p >= pager.currentPage) { if (p == pager.currentPage) item.onOpen() else scope.launch { pager.animateScrollToPage(p, animationSpec = GLIDE) } },
         ) {
             // gambar bergeser di dalam bingkainya; saat aktif tampil utuh
-            item.art(Modifier.fillMaxSize().graphicsLayer {
+            BannerArt(item, covers, Modifier.fillMaxSize().graphicsLayer {
                 val d = pager.far(p).coerceIn(-1f, 1f)
                 val k = 1f + .2f * abs(d); scaleX = k; scaleY = k
                 translationX = -d * size.width * .1f
@@ -319,14 +333,14 @@ private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, w: Dp, 
                 },
                 verticalArrangement = Arrangement.spacedBy(if (low) 7.dp else 13.dp),
             ) {
-                Text(item.title, color = Color.White, fontSize = titleSize, lineHeight = titleSize * 1.14f, fontWeight = FontWeight.ExtraBold, maxLines = if (low) 2 else 3, overflow = TextOverflow.Ellipsis)
-                if (item.info.isNotEmpty()) Text(item.info, color = Color(0xE6FFFFFF), fontSize = if (low) 13.sp else 15.sp, maxLines = if (low) 1 else 2, overflow = TextOverflow.Ellipsis)
-                if (!low && item.chips.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(item.title, Modifier.rise(entry, 1), color = Color.White, fontSize = titleSize, lineHeight = titleSize * 1.14f, fontWeight = FontWeight.ExtraBold, maxLines = if (low) 2 else 3, overflow = TextOverflow.Ellipsis)
+                if (item.info.isNotEmpty()) Text(item.info, Modifier.rise(entry, 2), color = Color(0xE6FFFFFF), fontSize = if (low) 13.sp else 15.sp, maxLines = if (low) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (!low && item.chips.isNotEmpty()) Row(Modifier.rise(entry, 3), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item.chips.take(if (roomy) 3 else 1).forEach {
                         Text(it, color = Nn.Soft, fontSize = 12.5.sp, maxLines = 1, modifier = Modifier.clip(CircleShape).background(Color(0x1AFFFFFF)).padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                 }
-                Row(Modifier.padding(top = if (low) 0.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.rise(entry, 4).padding(top = if (low) 0.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlayPill(action, if (low) 9.dp else 14.dp, item.onAction, on)
                     if (item.detail && roomy) Text(
                         "Detail", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
@@ -336,7 +350,7 @@ private fun BoxScope.WideBanner(items: List<BannerItem>, action: String, w: Dp, 
                 }
             }
         }
-        if (n > 1) BannerDots(n, pager, clock::of, Modifier.align(Alignment.BottomStart))
+        if (n > 1) BannerDots(n, pager, clock::of, Modifier.align(Alignment.BottomStart).rise(entry, 5))
     }
 }
 

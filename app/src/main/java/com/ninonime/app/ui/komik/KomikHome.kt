@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import com.ninonime.app.ui.common.BANNER_COUNT
+import com.ninonime.app.ui.common.BANNER_READ
 import com.ninonime.app.ui.common.BannerItem
+import com.ninonime.app.ui.common.BannerLoading
 import com.ninonime.app.ui.common.GreetingLine
 import com.ninonime.app.ui.common.HomeBanner
 import com.ninonime.app.ui.common.StatusBarShade
@@ -20,18 +22,15 @@ import com.ninonime.app.ui.common.NnMenu
 import com.ninonime.app.ui.common.NnMenuItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,8 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.komik.KomikApi
-import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.ui.quotes.QuoteLine
 import com.ninonime.app.ui.screens.greeting
 import com.ninonime.app.ui.theme.Nn
@@ -149,11 +145,13 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
         if (!st.warm) load()
     }
     // banner: peringkat 11-15 supaya tidak dobel dengan Top 10; sumber yang halamannya pendek memakai peringkat terbawah
-    val banner = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT).map { c ->
+    val picks = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT)
+    LaunchedEffect(picks) { if (picks.isNotEmpty()) com.ninonime.app.data.komik.KomikPoster.prepare(picks) }
+    val banner = picks.map { c ->
         BannerItem(
-            key = "${c.src}|${c.id}", title = c.title,
+            key = "${c.src}|${c.id}", cover = c.cover, title = c.title,
             info = listOfNotNull(c.type.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, c.score.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }, srcName(c.src)).joinToString(" · "),
-            art = { m -> KomikCover(c.cover, c.src, c.title, m) },
+            art = { m, ready -> KomikBannerImage(c, m, ready) },
             onOpen = { onOpen(c.src, c.id) }, onAction = { onOpen(c.src, c.id) },
         )
     }
@@ -166,11 +164,9 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = "Belum ada komik", list = KomikBrowseState.listLayout, edge = true) {
         Column {
             when {
-                banner.isNotEmpty() -> HomeBanner(banner, "Baca", Modifier.edgeToEdge(20.dp)) { brand() }
+                banner.isNotEmpty() -> HomeBanner(banner, BANNER_READ, Modifier.edgeToEdge(20.dp)) { brand() }
                 noBanner -> Box(Modifier.statusBarsPadding()) { brand() }
-                else -> Box(Modifier.edgeToEdge(20.dp).fillMaxWidth().height(bannerH).background(Nn.S1)) {
-                    Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { brand() }
-                }
+                else -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
             }
             QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it }
             last?.let { l ->
@@ -178,7 +174,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 ResumeCard(l) { KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
             }
             // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
-            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.TopLeaderCard() }
+            Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) }
             Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Top 10 populer"); Text(srcName(src), color = Nn.Mu, fontSize = 12.sp)
             }

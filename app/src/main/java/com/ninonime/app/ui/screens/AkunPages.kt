@@ -65,9 +65,6 @@ internal object AkunStore {
     var page by mutableStateOf<String?>(null)
     /** Halaman tujuan saat Kembali dari Rekap: "level" bila dibuka dari Level & Rank, null (Akun) bila dari panel Tontonanmu. */
     var recapBack: String? = "level"
-    /** Halaman tujuan saat Kembali dari Masuk di PC: "akun" bila dibuka dari halaman Akun (jalan masuknya di Mode Baca), null (daftar) bila dari baris di Mode Tonton. */
-    var pcBack: String? = null
-    fun openPc(from: String? = null) { pcBack = from; page = "pc" }
 }
 
 /** Kerangka halaman turunan: judul + tombol kembali; tombol kembali sistem juga menutupnya. */
@@ -89,7 +86,7 @@ private fun PageFrame(title: String, onBack: () -> Unit, content: @Composable ()
 
 /** Halaman dalam dengan judul tetap di atas (isi menggulir di bawahnya); dipakai Level & Rank dan Rekap, bilah bawah disembunyikan. */
 @Composable
-internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null, scroll: Boolean = true, content: @Composable () -> Unit) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +97,9 @@ internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Compo
             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { trailing?.invoke() }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp)) {
+        // [scroll] false: isinya mengatur gulirannya sendiri (mis. dua kolom di tablet)
+        if (!scroll) Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp)) { content() }
+        else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 14.dp)) {
             content()
             Spacer(Modifier.height(32.dp))
             Spacer(Modifier.navigationBarsPadding())
@@ -110,7 +109,7 @@ internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Compo
 
 @Composable
 internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
-    val back = { AkunStore.page = when (name) { "pass" -> "akun"; "pc" -> AkunStore.pcBack; else -> null } }
+    val back = { AkunStore.page = when (name) { "pass", "pc" -> "akun"; else -> null } }
     when (name) {
         "level" -> PageFrameFixed("Level & Rank", back) { LevelPage() }
         "recap" -> RecapPage { AkunStore.page = AkunStore.recapBack }
@@ -189,7 +188,7 @@ private fun AkunInfoPage(onKeypass: () -> Unit) {
     GoogleLinkCard()
     KeypassSection(onKeypass)
     Text("PERANGKAT", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
-    Group { InfoRow("tv", "Masuk di PC", "Pindai kode QR di NinoNime PC, tanpa password") { AkunStore.openPc(from = "akun") } }
+    Group { InfoRow("tv", "Masuk di PC", "Lihat PC yang tersambung, atau masuk dengan kode QR") { AkunStore.page = "pc" } }
     Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     MatureToggleRow()
 }
@@ -300,7 +299,7 @@ private val PRIVACY = listOf(
     "Keypass" to "Keypass terikat ke akunmu. Saat meminta keypass lewat bot WhatsApp, nomor WhatsApp pengirim dicatat untuk membatasi permintaan (maks. 3 per 24 jam).",
     "Favorit dan riwayat" to "Daftar anime yang kamu simpan tersimpan di akunmu (server), sedangkan riwayat tontonan hanya disimpan di HP ini. Riwayat bisa dicadangkan lewat Akun → Cadangkan data.",
     "Level & Rank" to "Level dan rank dibaca dari profil Ninokuu Manga (nama, EXP, foto profil). NinoNime tidak mengubah data tersebut.",
-    "Pihak ketiga" to "Info anime diambil dari MyAnimeList lewat Jikan. Tombol tonton membuka layanan resmi; aturan privasi layanan itu berlaku di sana.",
+    "Pihak ketiga" to "Info anime diambil dari situs sumbernya, dan data tambahan seperti karakter, season, dan sampul dari AniList. Tombol tonton membuka layanan resmi; aturan privasi layanan itu berlaku di sana.",
 )
 private const val TERMS_INTRO = "Dengan memakai NinoNime, kamu setuju dengan ketentuan berikut."
 private val TERMS = listOf(

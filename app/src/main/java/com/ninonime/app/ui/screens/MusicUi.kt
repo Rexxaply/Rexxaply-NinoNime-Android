@@ -4,7 +4,6 @@ import androidx.compose.ui.draw.clipToBounds
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -53,11 +51,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.ItunesTrack
 import com.ninonime.app.data.PickedAudio
@@ -113,8 +109,9 @@ private fun rememberIsPlaying(p: ExoPlayer?): Boolean {
 
 @Composable
 private fun PlayDot(playing: Boolean, size: androidx.compose.ui.unit.Dp = 38.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(Nn.Gold).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(NnIcons.get(if (playing) "pause" else "play", 2f), if (playing) "Jeda" else "Putar", tint = Color(0xFF0B1018), modifier = Modifier.size(size * .5f))
+    val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
+    Box(Modifier.size(size).clip(CircleShape).background(k.button).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(NnIcons.get(if (playing) "pause" else "play", 2f), if (playing) "Jeda" else "Putar", tint = k.onButton, modifier = Modifier.size(size * .5f))
     }
 }
 
@@ -134,7 +131,9 @@ internal fun EqualizerBars(
     val n = 9
     val disp = remember { FloatArray(n) }
     val amp by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0.12f, androidx.compose.animation.core.tween(400), label = "eqAmp")
-    val tint by androidx.compose.animation.animateColorAsState(if (active) Color(0xFFC3C8D2) else Color(0xFF6B7280), androidx.compose.animation.core.tween(400), label = "eqTint")
+    val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
+    val plain = k === com.ninonime.app.ui.screens.profile.ProfileSkin.Plain
+    val tint by androidx.compose.animation.animateColorAsState(if (active) (if (plain) Color(0xFFC3C8D2) else k.soft) else (if (plain) Color(0xFF6B7280) else k.mute.copy(alpha = .6f)), androidx.compose.animation.core.tween(400), label = "eqTint")
     androidx.compose.foundation.Canvas(modifier.width(width).height(height)) {
         val t = ((frame / 1e9f) / 2.4f) % 1f
         val gap = 3.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
@@ -160,7 +159,7 @@ internal fun EqualizerBars(
             val h = size.height * (0.10f + 0.90f * v).coerceIn(0.10f, 1f)
             val x = i * (bw + gap); val y = (size.height - h) / 2
             // bar yang tinggi menyala keemasan (tanpa outline/cahaya di belakang)
-            val hot = androidx.compose.ui.graphics.lerp(tint, Color(0xFFF2B33D), (v * v).coerceIn(0f, 1f))
+            val hot = androidx.compose.ui.graphics.lerp(tint, k.tint, (v * v).coerceIn(0f, 1f))
             drawRoundRect(hot, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, h), androidx.compose.ui.geometry.CornerRadius(bw / 2))
         }
     }
@@ -169,17 +168,19 @@ internal fun EqualizerBars(
 /** Baris hari bergabung: ikon kalender + tanggal + jumlah hari. Dipakai di kartu Musik Profil dan kartu sendiri bila belum ada lagu. */
 @Composable
 private fun JoinRow(days: Long, modifier: Modifier = Modifier) {
+    val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatIcon("join", 16.dp)
-        Text("Bergabung ${joinDateText(days)}", color = Nn.Soft, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-        Text("· $days hari", color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Text("Bergabung ${joinDateText(days)}", color = k.soft, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        Text("· $days hari", color = k.soft, fontSize = 12.sp, maxLines = 1, softWrap = false)
     }
 }
 
 /** Kartu hari bergabung tersendiri (dipakai di profil yang belum punya Musik Profil). */
 @Composable
 fun JoinCard(days: Long, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(horizontal = 14.dp, vertical = 12.dp)) { JoinRow(days) }
+    val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(k.panel).padding(horizontal = 14.dp, vertical = 12.dp)) { JoinRow(days) }
 }
 
 /** Kartu Musik Profil di halaman profil: otomatis diputar berulang (maks 30 dtk) selama halaman terlihat; bisa dijeda. */
@@ -208,23 +209,23 @@ fun ProfileMusicCardStatic(song: ProfileSong, modifier: Modifier = Modifier, day
 
 @Composable
 private fun MusicCardBody(song: ProfileSong, modifier: Modifier, days: Long?, trailing: @Composable () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(18.dp))) {
+    val k = com.ninonime.app.ui.screens.profile.LocalProfileSkin.current
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(k.panel).then(if (k === com.ninonime.app.ui.screens.profile.ProfileSkin.Plain) Modifier.border(1.dp, Nn.Line, RoundedCornerShape(18.dp)) else Modifier)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Nn.S2), contentAlignment = Alignment.Center) {
-                    Icon(NnIcons.get("play", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(k.panel), contentAlignment = Alignment.Center) {
+                    Icon(NnIcons.get("play", 1.8f), null, tint = k.mute, modifier = Modifier.size(20.dp))
                     if (song.artwork.isNotBlank()) AsyncImage(song.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Musik Profil", color = Nn.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(song.title.ifBlank { "Lagu tanpa judul" }, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (song.artist.isNotBlank()) Text(song.artist, color = Color(0xFFCDD3E0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Musik Profil", color = k.tint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(song.title.ifBlank { "Lagu tanpa judul" }, color = k.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (song.artist.isNotBlank()) Text(song.artist, color = k.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 trailing()
             }
             if (days != null) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(k.line))
                 JoinRow(days)
             }
         }

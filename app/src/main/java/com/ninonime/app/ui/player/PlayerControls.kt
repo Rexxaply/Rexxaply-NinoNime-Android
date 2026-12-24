@@ -658,20 +658,21 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     }
 }
 
-/** Resolusi: varian resolusi server aktif (mis. NinoNime 1), atau pilihan adaptif HLS untuk stream multi-varian. */
+/** Resolusi: varian resolusi server aktif (mis. NinoNime 1), atau satu daftar dari [resolutionRows] (entri server / pilihan HLS adaptif). */
 @Composable
 internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
     // manifest adaptif bisa baru melaporkan semua variannya setelah READY; baca ulang saat lembar dibuka
     LaunchedEffect(Unit) { PlayerHost.refreshQualities() }
-    SheetTitle("Pilih Resolusi", currentGroup()?.name ?: "Server aktif")
     val g = currentGroup()
+    SheetTitle("Pilih Resolusi", g?.name ?: "Server aktif")
     // server dengan daftar varian MP4 per resolusi (mis. NinoNime 1): tampilkan langsung, tanpa baris server per resolusi
     val variants = if (PlayerHost.isEmbed || PlayerHost.isLocal) emptyList() else PlayerHost.variants
-    val hls = if (PlayerHost.isEmbed || variants.isNotEmpty()) emptyList() else PlayerHost.qualities
-    val allRows = if (g == null || variants.isNotEmpty()) emptyList() else g.indices.filter { it !in PlayerHost.failed || it == PlayerHost.current }
-    // satu stream HLS adaptif: daftar adaptifnya sudah memuat "Otomatis" + tiap resolusi, jadi baris stream itu sendiri disembunyikan (bukan "Otomatis" ganda)
-    val rows = if (hls.isNotEmpty() && allRows.size <= 1) emptyList() else allRows
-    val count = (if (variants.isNotEmpty()) variants.size else rows.size + hls.size).coerceAtLeast(1)
+    val tracks = if (PlayerHost.isEmbed) emptyList() else PlayerHost.qualities
+    val rows = resolutionRows(
+        g?.indices.orEmpty().filter { it !in PlayerHost.failed || it == PlayerHost.current },
+        { PlayerHost.streams[it].quality }, PlayerHost.current, tracks.map { it.height },
+    )
+    val count = (if (variants.isNotEmpty()) variants.size else rows.size).coerceAtLeast(1)
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((count * 64 + 20).coerceAtMost(460).dp)) {
         if (variants.isNotEmpty()) {
             itemsIndexed(variants, key = { idx, v -> "${v.url}_$idx" }) { i, v ->
@@ -679,14 +680,16 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
                     if (i != PlayerHost.variantIndex) PlayerHost.playVariant(i); onDismiss()
                 }
             }
-        } else {
-            itemsIndexed(rows, key = { idx, i -> "${i}_$idx" }) { _, i ->
-                val s = PlayerHost.streams[i]
-                Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, i == PlayerHost.current) { if (i != PlayerHost.current) PlayerHost.play(i); onDismiss() }
-            }
-            if (hls.isNotEmpty()) {
-                if (rows.size > 1) item { Text("Adaptif", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)) }
-                itemsIndexed(hls) { _, q -> Option(q.label, null, q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() } }
+        } else itemsIndexed(rows) { _, r ->
+            when (r) {
+                is ResRow.Stream -> {
+                    val s = PlayerHost.streams[r.index]
+                    Option(if (s.isEmbed) "Web" else s.quality.ifBlank { "Auto" }, null, r.index == PlayerHost.current) { if (r.index != PlayerHost.current) PlayerHost.play(r.index); onDismiss() }
+                }
+                is ResRow.Track -> {
+                    val q = tracks[r.index]
+                    Option(q.label, null, rows.size == 1 || q.height == PlayerHost.quality) { PlayerHost.setQuality(q); onDismiss() }
+                }
             }
         }
     }

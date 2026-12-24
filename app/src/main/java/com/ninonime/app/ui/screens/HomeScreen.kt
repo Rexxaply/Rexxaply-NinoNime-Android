@@ -1,10 +1,10 @@
 package com.ninonime.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import com.ninonime.app.ui.common.BannerLoading
 import com.ninonime.app.ui.common.GreetingLine
 import com.ninonime.app.ui.common.StatusBarShade
 import com.ninonime.app.ui.common.edgeToEdge
@@ -37,7 +37,6 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.ui.quotes.ANIME_QUOTES
 import com.ninonime.app.ui.quotes.AnimeQuoteState
 import com.ninonime.app.ui.quotes.QuoteLine
-import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -85,9 +84,7 @@ fun HomeScreen() {
             item(key = "head", contentType = "head") {
                 Column(Modifier.padding(bottom = 10.dp)) {
                     when {
-                        banner == null -> Box(Modifier.edgeToEdge(20.dp).fillMaxWidth().height(bannerH).background(Nn.S1)) {
-                            Box(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) { brand() }
-                        }
+                        banner == null -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
                         banner.isEmpty() -> Box(Modifier.statusBarsPadding()) { brand() }
                         else -> AnimeBanner(banner, Modifier.edgeToEdge(20.dp), brand)
                     }

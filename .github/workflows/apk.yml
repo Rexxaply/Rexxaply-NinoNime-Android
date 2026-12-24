@@ -152,7 +152,7 @@ jobs:
           gh release upload "$A" "$CODE.apk" --clobber
           gh release view "$A" --json assets -q '.assets[].name' | grep -E '^[0-9]+\.apk$' | sort -n | head -n -6 | while read -r f; do gh release delete-asset "$A" "$f" --yes; done
 
-      # Push pembaruan ke semua perangkat lewat FCM topic (hanya rilis main). Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
+      # Push pembaruan ke semua perangkat lewat FCM topic (rilis main; yang dev di langkah sesudahnya). Aplikasi lama membuka halaman unduhan, yang baru membuka penawaran di dalam aplikasi. Secret FCM_SERVICE_ACCOUNT_JSON kosong → dilewati dengan peringatan, rilis tidak gagal.
       - name: Push pembaruan (FCM)
         if: ${{ env.TAG == 'apk-terbaru' }}
         continue-on-error: true
@@ -164,4 +164,20 @@ jobs:
           export NOTIFY_VERSION="$VER"
           export NOTIFY_SUFFIX="Klik untuk update"
           export NOTIFY_BODY="$(sed 's/\r$//; /^[[:space:]]*$/d' CHANGELOG.txt 2>/dev/null | head -2 | tr '\n' ' ')"
+          node tools/fcm-notify.mjs
+
+      # NinoNime Dev: topic sendiri dan tanpa tautan web, jadi ketukannya selalu membuka penawaran di dalam aplikasi. Build berikutnya menggantikan
+      # notifikasi yang belum dibuka. Tulis [senyap] di pesan commit untuk build yang tidak perlu diumumkan.
+      - name: Push pembaruan dev (FCM)
+        if: ${{ env.TAG == 'apk-dev' && !contains(github.event.head_commit.message, '[senyap]') }}
+        continue-on-error: true
+        env:
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+          FCM_TOPIC: ninonime_dev_updates
+          NOTIFY_NAME: NinoNime Dev
+          NOTIFY_URL: ''
+          NOTIFY_SUFFIX: Ketuk untuk memperbarui
+        run: |
+          export NOTIFY_VERSION="$VER"
+          export NOTIFY_BODY="$(git log -1 --pretty=%s)"
           node tools/fcm-notify.mjs

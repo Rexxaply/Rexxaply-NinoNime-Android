@@ -59,9 +59,9 @@ internal fun AnimeBanner(raw: List<Anime>, modifier: Modifier = Modifier, top: @
         shown.map { a ->
             val score = a.score?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
             BannerItem(
-                key = "${a.id}", title = a.title,
+                key = "${a.id}", cover = a.cover, title = a.title,
                 info = (listOfNotNull(score) + a.genres.take(3)).joinToString(" · "),
-                art = { m -> HdCoverImage(a.cover, a.title, m) },
+                art = { m, ready -> HdCoverImage(a.cover, a.title, m, onReady = ready) },
                 onOpen = { open(a, "hb") },
                 onAction = {
                     if (!opening) { opening = true; scope.launch { try { playFirst(a, resume = true) } finally { opening = false } } }

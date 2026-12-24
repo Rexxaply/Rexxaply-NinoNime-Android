@@ -31,12 +31,14 @@ import kotlinx.serialization.json.put
 
 /**
  * Notifikasi push (FCM). Server (Rexxa Bot, supabase/nn-bot-notif.sql) membaca nn_notifications yang belum terkirim lalu mengirim pesan data:
- * { title, body, kind, anime_id, episode }. Aplikasi menampilkan notifikasinya sendiri, jadi tampil sama baik saat aplikasi terbuka maupun tertutup.
+ * { title, body, kind, anime_id, episode, cover }. Aplikasi menampilkan notifikasinya sendiri, jadi tampil sama baik saat aplikasi terbuka maupun tertutup.
  * Token perangkat disimpan di nn_push_tokens (supabase/nn-push.sql). Nilai Firebase kosong → semua fungsi di sini diam (push mati).
  */
 /** Anime yang dibuka dari ketukan notifikasi (0 = tidak ada). MainActivity mengisinya, App membukanya sekali lalu mengosongkan. */
 object PushOpen {
     val anime = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Judul di notifikasi [anime]: dipakai mencari halamannya di sumbernya bila judul itu tidak ada di riwayat/favorit HP ini. */
+    var animeTitle = ""
     /** Kode bagikan profil dari tautan (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
     val profile = androidx.compose.runtime.mutableStateOf("")
     /** true = ketukan notifikasi Ninokuu: Beranda membuka kotak lonceng (bukan halaman anime). */
@@ -111,24 +113,46 @@ object Push {
         }
     }
 
-    /** Hanya tautan https ke ninokuu.site (host persis, tanpa userinfo/port lain) yang boleh dibuka dari notifikasi. */
-    internal fun safeUrl(raw: String): android.net.Uri? {
-        val u = runCatching { android.net.Uri.parse(raw.trim()) }.getOrNull() ?: return null
-        val ok = u.scheme == "https" && u.host == "ninokuu.site" && u.userInfo == null && (u.port == -1 || u.port == 443) && (u.path ?: "").startsWith("/")
-        return if (ok) u else null
-    }
+    /** Pemberitahuan pembaruan memakai id tetap: rilis berikutnya menggantikan yang lama, dan hilang sendiri setelah aplikasi dibuka. */
+    const val UPDATE_ID = 7_310_002
 
-    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, url: String = "", notifyId: Int? = null) {
+    /**
+     * Tampilkan notifikasi. [cover] = alamat sampul: teksnya tampil dulu, lalu notifikasi yang sama dilengkapi gambarnya, jadi unduhan yang
+     * lambat atau gagal tidak pernah menahan pemberitahuannya. Dengan [cover], panggil bukan dari utas utama (menunggu gambarnya sebentar).
+     */
+    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, notifyId: Int? = null, cover: String = "") {
         if (!canPost(ctx)) return
         channel(ctx)
-        val link = if (url.isNotBlank()) safeUrl(url) else null
-        if (kind == "update" && link == null) return                       // pembaruan tanpa tautan sah: abaikan
-        val open = if (link != null) Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_kind", kind) }
+        val open = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("push_anime", animeId); putExtra("push_title", title); putExtra("push_kind", kind)
+        }
         val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(ctx, if (link != null) CHANNEL_UPDATE else CHANNEL)
+        val id = notifyId ?: System.currentTimeMillis().toInt()
+        val b = NotificationCompat.Builder(ctx, if (kind == "update") CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH).build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(notifyId ?: System.currentTimeMillis().toInt(), n) }
+            .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH)
+        runCatching { NotificationManagerCompat.from(ctx).notify(id, b.build()) }
+        if (cover.isBlank()) return
+        val job = art.submit { addCover(ctx, b, id, kind, body, cover) }
+        // pesan push diproses satu per satu: cukup menunggu sebentar supaya episode berikutnya tidak tertahan gambar yang lambat
+        runCatching { job.get(2500, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
+    private val art by lazy { java.util.concurrent.Executors.newFixedThreadPool(3) }
+
+    private fun addCover(ctx: Context, b: NotificationCompat.Builder, id: Int, kind: String, body: String, cover: String) {
+        runCatching {
+            val nm = NotificationManagerCompat.from(ctx)
+            val art = PushImage.load(cover) ?: return
+            // sudah digeser atau diketuk selagi gambarnya diunduh: jangan dimunculkan lagi (diperiksa dua kali, pencatatannya bisa terlambat sedikit)
+            val sys = ctx.getSystemService(NotificationManager::class.java)
+            fun shown() = sys.activeNotifications.any { it.id == id }
+            if (!shown()) { Thread.sleep(400); if (!shown()) return }
+            b.setLargeIcon(PushImage.square(art)).setOnlyAlertOnce(true)
+            if (kind == "episode" || kind == "ninokuu") b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(PushImage.wide(art)).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(body))
+            nm.notify(id, b.build())
+        }
     }
 }
 
@@ -141,20 +165,22 @@ class PushService : FirebaseMessagingService() {
         val title = d["title"] ?: m.notification?.title ?: return
         val body = d["body"] ?: m.notification?.body.orEmpty()
         val kind = d["kind"].orEmpty()
+        val cover = d["cover"].orEmpty()
         if (kind == "update") {
             // hanya jika versi di pesan LEBIH BARU dari yang terpasang (perbandingan angka, bukan string)
             val v = d["version"].orEmpty()
             if (v.isBlank() || !Updater.newer(v, BuildConfig.VERSION_NAME)) return
-            Push.show(applicationContext, title, body, 0, kind, d["url"].orEmpty())
+            // `url` (halaman web) hanya dibaca versi lama yang belum bisa memperbarui dirinya; versi ini membuka penawaran pembaruannya sendiri
+            Push.show(applicationContext, title, body, 0, kind, notifyId = Push.UPDATE_ID)
             return
         }
         if (kind == "ninokuu") {
             // notifikasi Ninokuu (id server negatif): id sistem sendiri; tidak membawa anime_id → ketukan membuka kotak lonceng
             val sid = d["id"]?.toLongOrNull() ?: d["notif_id"]?.toLongOrNull()
             val t = if (title.startsWith("Ninokuu", ignoreCase = true)) title else "Ninokuu · $title"
-            Push.show(applicationContext, t, body, 0, kind, notifyId = sid?.let { NotifLogic.systemId(it) })
+            Push.show(applicationContext, t, body, 0, kind, notifyId = sid?.let { NotifLogic.systemId(it) }, cover = cover)
             return
         }
-        Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, kind)
+        Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, kind, cover = cover)
     }
 }

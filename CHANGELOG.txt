@@ -1,4 +1,8 @@
+Baru: Banner Beranda beranimasi selagi sampulnya dimuat, dan muncul dengan gerakan baru saat dibuka atau pindah antara NinoNime dan Ninokuu
 Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
+Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
+Baru: Pemilih warna profil baru, bisa ambil warna langsung dari banner
+Baru: Top Leaderboard tampil baru, nameplate kelihatan jelas di podium, daftar, dan Beranda. Di tablet jadi beberapa kartu
 Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
 Baru: Atur ukuran, warna, latar, dan posisi subtitle
 Baru: Mode hemat data saat memakai data seluler
@@ -7,3 +11,14 @@ Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak para
 Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
 Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser
 Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
+Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC dari HP lewat WiFi yang sama
+Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
+Baru: Notifikasi episode dan chapter baru tampil dengan sampulnya
+Baru: Ketuk notifikasi pembaruan langsung membuka pembaruannya di dalam aplikasi
+Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
+Perbaikan: Sampul anime yang disukai di profil muncul lagi
+Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
+Perbaikan: Banner dan Top 10 di Beranda Ninokuu tidak lagi pecah, terutama untuk komik dari Komiku
+Perbaikan: Lagu di tab Soundtrack diputar penuh. Bila audionya ditolak YouTube, videonya tampil langsung di kartu lagu
+Perbaikan: Lagu yang dinyanyikan pengisi suara karakter lebih mudah ditemukan, dan alasannya disebut bila tidak bisa diputar
+Perbaikan: Halaman Masuk di PC menampilkan PC yang sudah tersambung, lengkap dengan tombol putuskan

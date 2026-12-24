@@ -139,7 +139,7 @@ private fun TopCard(page: Int, rank: Int, it: KomikItem, cw: Dp, dist: () -> Flo
                 KomikCover(it.cover, it.src, it.title, Modifier.fillMaxSize().graphicsLayer {
                     translationX = -dist().coerceIn(-1.3f, 1.3f) * 0.08f * stepPx
                     scaleX = 1.18f; scaleY = 1.18f
-                })
+                }, w = 600)
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x47000000), 0.26f to Color.Transparent, 0.46f to Color.Transparent, 0.76f to Color(0xC705080E), 1f to Color(0xF005080E))))
             Box(

@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,10 +65,11 @@ fun CoverImage(url: String, title: String, modifier: Modifier = Modifier) {
 /**
  * Sampul resolusi tinggi untuk kartu besar: mencoba versi asli/besar ([hdCoverUrl]) dengan ukuran decode sampai 900×1280 dan
  * filter kualitas tinggi (sampul diperbesar/zoom di carousel). Bila versi besar gagal dimuat, otomatis kembali ke URL asli.
+ * [onReady] dipanggil saat gambarnya tampil, atau saat semuanya gagal.
  */
 @Composable
-fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier, maxW: Int = 900) {
-    if (BuildConfig.DEMO_DATA || url.isBlank()) { CoverImage(url, title, modifier); return }
+fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier, maxW: Int = 900, onReady: () -> Unit = {}) {
+    if (BuildConfig.DEMO_DATA || url.isBlank()) { LaunchedEffect(url) { onReady() }; CoverImage(url, title, modifier); return }
     val hd = remember(url) { com.ninonime.app.data.source.hdCoverUrl(url) }
     var useHd by remember(url) { mutableStateOf(hd != url) }
     val req = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
@@ -75,7 +77,7 @@ fun HdCoverImage(url: String, title: String, modifier: Modifier = Modifier, maxW
     AsyncImage(
         req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
         filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-        onError = { if (useHd) useHd = false },
+        onSuccess = { onReady() }, onError = { if (useHd) useHd = false else onReady() },
     )
 }
 
