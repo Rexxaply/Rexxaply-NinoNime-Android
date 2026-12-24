@@ -37,6 +37,8 @@ import kotlinx.serialization.json.put
 /** Anime yang dibuka dari ketukan notifikasi (0 = tidak ada). MainActivity mengisinya, App membukanya sekali lalu mengosongkan. */
 object PushOpen {
     val anime = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Judul di notifikasi [anime]: dipakai mencari halamannya di sumbernya bila judul itu tidak ada di riwayat/favorit HP ini. */
+    var animeTitle = ""
     /** Kode bagikan profil dari tautan (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
     val profile = androidx.compose.runtime.mutableStateOf("")
     /** true = ketukan notifikasi Ninokuu: Beranda membuka kotak lonceng (bukan halaman anime). */
@@ -123,7 +125,7 @@ object Push {
         channel(ctx)
         val link = if (url.isNotBlank()) safeUrl(url) else null
         if (kind == "update" && link == null) return                       // pembaruan tanpa tautan sah: abaikan
-        val open = if (link != null) Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_kind", kind) }
+        val open = if (link != null) Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else Intent(ctx, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP; putExtra("push_anime", animeId); putExtra("push_title", title); putExtra("push_kind", kind) }
         val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, if (link != null) CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -219,15 +219,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
     private fun takePush(i: android.content.Intent?) {
-        // MainActivity bisa dipanggil aplikasi lain: terima HANYA bilangan bulat positif 1..999999999 (ID anime berformat
-        // sama dengan regex SQL ^[0-9]{1,9}$); tipe lain (string/URL/Parcelable), nol, negatif, atau Bundle rusak diabaikan.
+        // MainActivity bisa dipanggil aplikasi lain: terima HANYA Int positif. Id judul Samehadaku/Kuronime/dst. mulai dari 1 miliar
+        // (SourceRanges), jadi batasnya seluruh rentang Int; tipe lain (string/URL/Parcelable), nol, negatif, atau Bundle rusak diabaikan.
         val id = runCatching {
             val v = i?.getIntExtra("push_anime", 0) ?: 0      // bukan Int / hilang → 0 (tanpa API deprecated)
-            if (v in 1..999_999_999) v else 0
+            if (v > 0) v else 0
         }.getOrDefault(0)
+        val title = runCatching { i?.getStringExtra("push_title") }.getOrNull().orEmpty().trim().take(200)      // hanya kata kunci pencarian
         if (runCatching { i?.getStringExtra("push_kind") }.getOrNull() == "ninokuu") com.ninonime.app.data.PushOpen.notifs.value = true
-        runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_kind") }
-        if (id != 0) com.ninonime.app.data.PushOpen.anime.intValue = id
+        runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_title"); i?.removeExtra("push_kind") }
+        if (id != 0) { com.ninonime.app.data.PushOpen.animeTitle = title; com.ninonime.app.data.PushOpen.anime.intValue = id }
         // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)
         val cb = i?.data?.takeIf { it.scheme == com.ninonime.app.BuildConfig.AUTH_SCHEME && it.host == "auth-callback" }
         if (cb != null) {
@@ -386,7 +387,14 @@ fun App() {
                     if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
                 }
             }
-            LaunchedEffect(pushId) { if (pushId != 0) { com.ninonime.app.data.PushOpen.anime.intValue = 0; nav.navigate("detail/$pushId/push?cat=ANIME&src=") } }
+            LaunchedEffect(pushId) {
+                if (pushId == 0) return@LaunchedEffect
+                val title = com.ninonime.app.data.PushOpen.animeTitle
+                com.ninonime.app.data.PushOpen.anime.intValue = 0
+                // notifikasi "siapa cepat" bisa menunjuk judul di sumber lain yang belum pernah dibuka: halaman Info mencarinya lewat judul ini
+                if (AnimeCache.get(pushId) == null) (com.ninonime.app.data.storedAnime(pushId) ?: title.takeIf { it.isNotEmpty() }?.let { Anime(id = pushId, title = it) })?.let { AnimeCache.put(it) }
+                nav.navigate("detail/$pushId/push?cat=ANIME&src=")
+            }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
         CompositionLocalProvider(

@@ -15,3 +15,4 @@ Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC 
 Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
 Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
 Perbaikan: Sampul anime yang disukai di profil muncul lagi
+Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
