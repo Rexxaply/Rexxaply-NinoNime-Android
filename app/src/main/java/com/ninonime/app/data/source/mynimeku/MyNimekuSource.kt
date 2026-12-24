@@ -18,7 +18,6 @@ import com.ninonime.app.data.source.stableId
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 import java.time.DayOfWeek
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -74,7 +73,10 @@ object MyNimekuSource : VideoSource {
         MyNimekuParser.parseCards(doc, baseUrl).map { toAnime(it) }.distinctBy { it.id }
 
     private fun hasNext(doc: org.jsoup.nodes.Document): Boolean =
-        doc.selectFirst("link[rel=next], a[rel=next], a.next.page-numbers") != null
+        doc.selectFirst("link[rel=next], a[rel=next], a.next.page-numbers") != null ||
+            doc.select("a.mynimeku-mix-feed__page-link").any {
+                it.text().trim().equals("Next", ignoreCase = true) || it.attr("rel").equals("next", ignoreCase = true)
+            }
 
     override suspend fun getHot(): List<Anime> = getLatest(1).take(10)
 
@@ -97,8 +99,18 @@ object MyNimekuSource : VideoSource {
 
     override suspend fun getSchedule(): Map<DayOfWeek, List<ScheduleItem>> = emptyMap()
 
+    /** Katalog BD NinoNime 4: `/full-list/mix/t:BD/` (+ `/page/<n>/`). Dipakai chip filter BD saat kolom cari kosong. */
+    suspend fun bdCatalogPage(page: Int): AnimePage {
+        val p = page.coerceAtLeast(1)
+        val url = if (p <= 1) "$baseUrl/full-list/mix/t:BD/" else "$baseUrl/full-list/mix/t:BD/page/$p/"
+        val doc = fetchDoc(url, SEARCH_TIMEOUT_MS)
+        val items = parseCards(doc).filter { TitleNorm.matchesType("BD", it.type, it.title) }
+        return AnimePage(items, hasNext(doc))
+    }
+
     override suspend fun browse(b: Browse, page: Int): AnimePage = when (b.kind) {
         "end", "movie" -> AnimePage(emptyList(), false)
+        "bd", "BD" -> bdCatalogPage(page)
         else -> latestPage(page)
     }
 
@@ -134,6 +146,7 @@ object MyNimekuSource : VideoSource {
         val doc = fetchDoc("$baseUrl$path")
         val d = MyNimekuParser.parseDetail(doc, baseUrl, path)
         val title = d.title.ifBlank { throw ApiError("Judul anime tidak ditemukan di NinoNime 4.") }
+        if (d.hentai) throw ApiError("Anime Hentai tidak ditampilkan di NinoNime 4.")
         val eps = d.episodes.map { e ->
             val epPath = MyNimekuParser.pathOf(baseUrl, e.href)
             EpInfo(
@@ -192,27 +205,19 @@ object MyNimekuSource : VideoSource {
         return "/$raw"
     }
 
-    private fun qualityRank(q: String): Int = when (q.lowercase(Locale.ROOT)) {
-        "2160p" -> 2160; "1440p" -> 1440; "1080p" -> 1080; "720p" -> 720
-        "480p" -> 480; "360p" -> 360; "240p" -> 240; else -> 0
-    }
-
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         val path = resolveEpisodePath(episodeKey)
         val pageUrl = if (path.startsWith("http://", true) || path.startsWith("https://", true)) path else "$baseUrl$path"
         val doc = fetchDoc(pageUrl)
         val ref = mapOf("Referer" to "$baseUrl/")
-        return MyNimekuParser.parseEpisodeServers(doc, baseUrl).map { s ->
-            val label = MyNimekuParser.hostLabel(s.label.ifEmpty { "Server" })
-            val quality = MyNimekuParser.qualityOfLabel(s.label).ifEmpty { "Auto" }
+        return MyNimekuParser.parseStreamServers(doc, baseUrl).map { s ->
             VideoStream(
-                serverName = "NinoNime 4 - $label",
-                quality = quality,
+                serverName = s.serverName,
+                quality = s.quality,
                 url = s.url,
                 headers = ref,
                 isEmbed = false,
             )
         }.distinctBy { it.url }
-            .sortedByDescending { s -> qualityRank(s.quality) }
     }
 }

@@ -178,11 +178,6 @@ object AnimeIndoSource : VideoSource {
         return "/$raw"
     }
 
-    private fun qualityRank(q: String): Int = when (q.lowercase(java.util.Locale.ROOT)) {
-        "2160p" -> 2160; "1440p" -> 1440; "1080p" -> 1080; "720p" -> 720
-        "480p" -> 480; "360p" -> 360; "240p" -> 240; else -> 0
-    }
-
     private suspend fun extractServer(server: AnimeIndoParser.Server): List<VideoStream> {
         val serverName = AnimeIndoParser.displayLabel(server.label)
         val url = server.url
@@ -203,9 +198,11 @@ object AnimeIndoSource : VideoSource {
         }
         val mp4 = AnimeIndoParser.xtwapMp4(html)
         if (mp4 != null) {
-            return listOf(
-                VideoStream(serverName, AnimeIndoParser.qualityFromItag(mp4), mp4, streamHeaders, isEmbed = false),
-            )
+            val itag = AnimeIndoParser.qualityFromItag(mp4)
+            val quality = if (itag == "Direct") {
+                AnimeIndoParser.qualityFromLabel(server.label).ifEmpty { itag }
+            } else itag
+            return listOf(VideoStream(serverName, quality, mp4, streamHeaders, isEmbed = false))
         }
         return listOf(VideoStream(serverName, "Web", url, mapOf("Referer" to "$baseUrl/"), isEmbed = true))
     }
@@ -223,7 +220,6 @@ object AnimeIndoSource : VideoSource {
         val list = coroutineScope {
             servers.map { s -> async { extractServer(s) } }.awaitAll().flatten()
         }
-        return list.distinctBy { it.url }
-            .sortedWith(compareBy({ it.isEmbed }, { -qualityRank(it.quality) }))
+        return list.distinctBy { it.url }.sortedBy { it.isEmbed }
     }
 }

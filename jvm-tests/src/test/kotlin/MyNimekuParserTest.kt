@@ -86,6 +86,83 @@ class MyNimekuParserTest {
         assertEquals("", MyNimekuParser.qualityOfLabel("Server"))
     }
 
+    @Test fun bdCatalogMixFeedStripsMangaAndKeepsBdType() {
+        val cards = MyNimekuParser.parseCards(Jsoup.parse(html("mynimeku-full-list-bd.html")), base)
+        assertEquals(listOf("/series/oshi-no-ko-bd/", "/series/2-5-jigen-no-ririsa-bd/"), cards.map { it.path })
+        assertEquals(listOf("BD", "BD"), cards.map { it.type })
+        assertEquals("[Oshi no Ko] BD", cards[0].title)
+        assertEquals("Finished Airing", cards[0].status)
+        assertEquals("https://www.mynimeku.com/wp-content/uploads/2026/01/oshi.jpg", cards[0].cover)
+        assertEquals("Currently Airing", cards[1].status)
+        assertEquals("https://www.mynimeku.com/uploads/ririsa.jpg", cards[1].cover)
+        assertTrue(cards.none { it.path.startsWith("/komik/") })
+    }
+
+    @Test fun streamServersGroupedByHostOrderAndQuality() {
+        val eps = Jsoup.parse(html("mynimeku-episode.html"))
+        val streams = MyNimekuParser.parseStreamServers(eps, base)
+        assertEquals(
+            listOf("NinoNime 4 - Drive", "NinoNime 4 - Proxy", "NinoNime 4 - Cloud"),
+            streams.map { it.serverName },
+        )
+        assertEquals(listOf("720p", "480p", "360p"), streams.map { it.quality })
+        assertEquals("https://players.myplayerku.my.id/drive/def456==", streams[0].url)
+        assertEquals("https://players.myplayerku.my.id/proxy/ghi789==", streams[1].url)
+        assertEquals("https://players.myplayerku.my.id/public/abc123==", streams[2].url)
+        assertEquals("public", streams[2].type)
+    }
+
+    @Test fun streamServersMergeCloudPublicAndPrivateAndGroupQuality() {
+        val page = Jsoup.parse(
+            """
+            <div class="mynimeku-episode-server-list">
+              <button data-player-url="https://players.myplayerku.my.id/private/c1" data-player-host="CLOUD 720P" data-player-type="private">x</button>
+              <button data-player-url="https://players.myplayerku.my.id/public/c2" data-player-host="CLOUD 720P" data-player-type="public">x</button>
+              <button data-player-url="https://players.myplayerku.my.id/public/c3" data-player-host="CLOUD 480P" data-player-type="public">x</button>
+              <button data-player-url="https://players.myplayerku.my.id/drive/d1" data-player-host="DRIVE 720P" data-player-type="public">x</button>
+              <button data-player-url="https://players.myplayerku.my.id/drive/d2" data-player-host="DRIVE 480P" data-player-type="public">x</button>
+              <button data-player-url="https://players.myplayerku.my.id/proxy/p1" data-player-host="PROXY 360P" data-player-type="private">x</button>
+            </div>
+            """.trimIndent(),
+        )
+        val streams = MyNimekuParser.parseStreamServers(page, base)
+        assertEquals(
+            listOf(
+                "NinoNime 4 - Drive" to "720p",
+                "NinoNime 4 - Drive" to "480p",
+                "NinoNime 4 - Proxy" to "360p",
+                "NinoNime 4 - Cloud" to "720p",
+                "NinoNime 4 - Cloud" to "480p",
+            ),
+            streams.map { it.serverName to it.quality },
+        )
+        // Cloud 720p private & public digabung: yang dipakai public
+        assertEquals("https://players.myplayerku.my.id/public/c2", streams[3].url)
+        assertEquals("public", streams[3].type)
+    }
+
+    @Test fun hentaiCardsAreFilteredOutButTitleWordAndBdStay() {
+        val cards = MyNimekuParser.parseCards(Jsoup.parse(html("mynimeku-hentai-filter.html")), base)
+        // semua kartu bergenre/kelas/atribut Hentai dibuang, termasuk kartu beranda
+        assertEquals(listOf("/series/dokyuu-hentai-hxeros-bd/", "/series/frieren/"), cards.map { it.path })
+        // kata "Hentai" di judul saja (genrenya Action/Ecchi) tetap lolos
+        assertEquals("Dokyuu Hentai HxEros BD", cards[0].title)
+        assertEquals("BD", cards[0].type)
+        assertTrue(cards.none { it.path.contains("helter") || it.path.contains("gibo") || it.path.contains("lingeries") })
+        assertTrue(cards.none { it.path.contains("tsuma") || it.path.contains("update-hentai") })
+    }
+
+    @Test fun detailFlagsHentaiGenre() {
+        val hentai = MyNimekuParser.parseDetail(Jsoup.parse(html("mynimeku-detail-hentai.html")), base, "/series/helter-skelter-hakudaku-no-mura/")
+        assertTrue(hentai.hentai)
+        assertEquals(listOf("Hentai"), hentai.genres)
+        assertEquals("Helter Skelter: Hakudaku no Mura", hentai.title)
+
+        val normal = MyNimekuParser.parseDetail(Jsoup.parse(html("mynimeku-detail.html")), base, "/series/frieren/")
+        assertEquals(false, normal.hentai)
+        assertEquals(listOf("Fantasy", "Adventure"), normal.genres)
+    }
+
     @Test fun typeAndPathHelpers() {
         assertEquals("BD", MyNimekuParser.normalizeType("bd"))
         assertEquals("BD", MyNimekuParser.normalizeType("Blu-ray"))
