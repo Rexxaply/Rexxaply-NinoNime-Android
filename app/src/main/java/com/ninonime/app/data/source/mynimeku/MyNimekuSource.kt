@@ -100,12 +100,15 @@ object MyNimekuSource : VideoSource {
     override suspend fun getSchedule(): Map<DayOfWeek, List<ScheduleItem>> = emptyMap()
 
     /** Katalog BD NinoNime 4: `/full-list/mix/t:BD/` (+ `/page/<n>/`). Dipakai chip filter BD saat kolom cari kosong. */
-    suspend fun bdCatalogPage(page: Int): AnimePage {
+    suspend fun bdCatalogPage(page: Int): AnimePage = typePage("BD", "", "", page)
+
+    /** Katalog satu jenis: `/full-list/mix/t:OVA~s:completed~o:popular/`. Judul bergenre Hentai di sana (cukup banyak di OVA) tidak diikutkan. */
+    suspend fun typePage(type: String, status: String, sort: String, page: Int): AnimePage {
         val p = page.coerceAtLeast(1)
-        val url = if (p <= 1) "$baseUrl/full-list/mix/t:BD/" else "$baseUrl/full-list/mix/t:BD/page/$p/"
-        val doc = fetchDoc(url, SEARCH_TIMEOUT_MS)
-        val items = parseCards(doc).filter { TitleNorm.matchesType("BD", it.type, it.title) }
-        return AnimePage(items, hasNext(doc))
+        val url = "$baseUrl/full-list/mix/${MyNimekuParser.mixPath(type, status, sort)}/" + if (p <= 1) "" else "page/$p/"
+        val doc = try { fetchDoc(url, SEARCH_TIMEOUT_MS) } catch (e: ApiError) { if (e.status == 404) return AnimePage(emptyList(), false) else throw e }
+        val items = MyNimekuParser.parseCards(doc, baseUrl).map { toAnime(it) }.distinctBy { it.id }
+        return AnimePage(items.filter { TitleNorm.matchesType(type, it.type, it.title) }, hasNext(doc))
     }
 
     override suspend fun browse(b: Browse, page: Int): AnimePage = when (b.kind) {

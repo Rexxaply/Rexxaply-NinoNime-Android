@@ -28,11 +28,17 @@ class SearchResult(val key: SearchKey) {
         loading = true; failed = false
         return Boot.scope.launch {
             try {
-                val r = SourceRegistry.searchGenres(key.category, key.text, key.type, "", "popular", emptyList(), page + 1)
-                val old = items.orEmpty()
                 val source = SourceRegistry.forCategory(key.category)
-                val merged = SearchLogic.mergePages(old, r.items, { it.title }, { it.id }, { source?.searchRank(it) ?: 0 }).distinctBy { it.id }
-                page++; more = r.next && merged.size > old.size; items = merged
+                val old = items.orEmpty(); var merged = old
+                // daftar satu jenis: halaman yang tidak menambah judul baru dilewati, dan daftarnya baru habis bila katalognya memang habis
+                val listed = SourceRegistry.typeListed(key.category, key.text, key.type)
+                var tries = if (listed) 4 else 1
+                do {
+                    val r = SourceRegistry.searchGenres(key.category, key.text, key.type, "", "popular", emptyList(), page + 1)
+                    merged = SearchLogic.mergePages(merged, r.items, { it.title }, { it.id }, { source?.searchRank(it) ?: 0 }).distinctBy { it.id }
+                    page++; more = r.next
+                } while (r.next && merged.size == old.size && --tries > 0)
+                more = more && (listed || merged.size > old.size); items = merged
             } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true } finally { loading = false }
         }
     }

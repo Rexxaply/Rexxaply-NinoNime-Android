@@ -123,6 +123,13 @@ object MyNimekuParser {
         return false
     }
 
+    /** Potongan alamat katalog full-list untuk satu jenis, mis. `t:OVA~s:completed~o:popular`. */
+    fun mixPath(type: String, status: String, sort: String): String = listOfNotNull(
+        "t:" + type.uppercase(Locale.ROOT),
+        when (status) { "on" -> "s:on-going"; "done" -> "s:completed"; else -> null },
+        when (sort) { "popular" -> "o:popular"; "update" -> "o:modified"; "latest" -> "o:date"; "title" -> "o:az"; "titlereverse" -> "o:za"; else -> null },
+    ).joinToString("~")
+
     /** Kartu seri dari widget beranda / hasil pencarian / katalog full-list. */
     fun parseCards(doc: Document, baseUrl: String): List<Card> {
         val out = ArrayList<Card>()

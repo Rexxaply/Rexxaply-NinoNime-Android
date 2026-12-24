@@ -173,4 +173,18 @@ class MyNimekuParserTest {
         assertEquals("/series/frieren/", MyNimekuParser.pathOf(base, "https://www.mynimeku.com/series/frieren/?x=1#top"))
         assertEquals("/series/frieren/", MyNimekuParser.pathOf(base, "/series/frieren"))
     }
+
+    /** Kartu disalin dari `/full-list/mix/t:OVA/`: di sana judul Hentai bercampur dengan OVA biasa. */
+    @Test fun katalogJenisHanyaMembuangGenreHentai() {
+        fun card(slug: String, title: String, genre: String) = """<article class="mynimeku-mix-feed__item"><a class="mynimeku-mix-feed__cover" href="$base/series/$slug/"><img src="$base/x.jpg" alt="$title"></a>
+            <span class="mynimeku-mix-feed__type">OVA</span><span class="mynimeku-mix-feed__status">Completed</span><a class="mynimeku-mix-feed__series-title" href="$base/series/$slug/">$title</a>
+            <div class="mynimeku-mix-feed__genres"><a class="mynimeku-mix-feed__genre" href="$base/genre/${genre.lowercase()}/">$genre</a></div></article>"""
+        val doc = Jsoup.parse(card("a", "Judul A", "Hentai") + card("b", "Judul B", "Erotica") + card("c", "High School DxD OVA BD", "Ecchi") + card("d", "Dokyuu Hentai HxEros OVA BD", "Comedy") + card("e", "Azur Lane OVA", "Sci-fi") + card("aki-sora-bd", "Aki-Sora BD", "Seinen"))
+        assertEquals(listOf("/series/b/", "/series/c/", "/series/d/", "/series/e/", "/series/aki-sora-bd/"), MyNimekuParser.parseCards(doc, base).map { it.path })
+    }
+
+    @Test fun alamatKatalogJenis() {
+        assertEquals("t:SPECIAL~o:popular", MyNimekuParser.mixPath("Special", "", "popular")); assertEquals("t:BD", MyNimekuParser.mixPath("BD", "", ""))
+        assertEquals("t:OVA~s:completed~o:za", MyNimekuParser.mixPath("OVA", "done", "titlereverse")); assertEquals("t:ONA~s:on-going~o:modified", MyNimekuParser.mixPath("ONA", "on", "update"))
+    }
 }

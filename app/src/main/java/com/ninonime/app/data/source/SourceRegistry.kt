@@ -22,6 +22,9 @@ import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.app.ui.player.ServerPolicy
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -235,7 +238,37 @@ object SourceRegistry {
                 page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type),
                 graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
             )
+        else if (typeListed(cat, q, type)) typeList(type, status, sort).let { c ->
+            val (l, next) = c.page(page)
+            AnimePage(when (sort) {
+                "title" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+                "titlereverse" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+                else -> l
+            }, next)
+        }
         else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
+
+    private val TYPES = setOf("TV", "Movie", "OVA", "ONA", "Special")
+    /** Daftar satu jenis Anime tanpa kata kunci: halamannya diteruskan dari katalog lain, jadi satu halaman bisa saja tidak menambah judul baru. */
+    fun typeListed(cat: ContentCategory, q: String, type: String): Boolean = cat == ContentCategory.ANIME && q.isBlank() && type in TYPES
+
+    private val typeLists = object : LinkedHashMap<String, TypeCatalog<Anime>>(8, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, TypeCatalog<Anime>>?) = size > 12
+    }
+    /** Samehadaku hanya menandai belasan judul sebagai Special/OVA/ONA; sisanya ada di Kuronime dan NinoNime 4. */
+    private fun typeList(type: String, status: String, sort: String): TypeCatalog<Anime> = synchronized(typeLists) {
+        typeLists.getOrPut("$type|$status|$sort") {
+            TypeCatalog(
+                { p -> pagePair { anime.searchFiltered("", type, status, sort, p) } },
+                listOf<suspend (Int) -> Pair<List<Anime>, Boolean>>(
+                    { p -> pagePair { KuronimeSource.typePage(type, status, sort, p) } },
+                    // dua halaman sekaligus: banyak kartunya tersaring karena bergenre Hentai
+                    { p -> coroutineScope { val (a, b) = listOf(2 * p - 1, 2 * p).map { n -> async { MyNimekuSource.typePage(type, status, sort, n) } }.awaitAll(); a.items + b.items to (a.next && b.next) } },
+                ),
+                { it.title }, { it.type },
+            )
+        }
+    }
 
     /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
     suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
