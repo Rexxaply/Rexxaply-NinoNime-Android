@@ -10,6 +10,7 @@ import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.mixEven
 import com.ninonime.app.data.source.anichin.AnichinSource
+import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.drama.BlurayUfrSource
 import com.ninonime.app.data.source.drama.DramaShelf
@@ -17,9 +18,11 @@ import com.ninonime.app.data.source.drama.DramaSource
 import com.ninonime.app.data.source.drama.KissKhSource
 import com.ninonime.app.data.source.drama.VipDramaSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
+import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.app.ui.player.ServerPolicy
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Pintu tunggal semua layar ke data katalog & stream. Menambah penyedia baru = buat kelas [VideoSource] baru di folder ini lalu
@@ -33,8 +36,11 @@ object SourceRegistry {
     // yang hasilnya digabung ke facade DramaSource, tetapi Detail/Pemutar item-nya tetap lewat sourceId "blurayufr".
     private val sources: List<VideoSource> = listOf(
         SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource, BlurayUfrSource,
-        KissKhSource, VipDramaSource,
+        KissKhSource, VipDramaSource, MyNimekuSource, AnimeIndoSource,
     )
+
+    /** Empat sumber Anime yang saling menjadi cadangan pencarian, episode, dan stream. */
+    private val ANIME_FOUR: List<VideoSource> = listOf(SamehadakuSource, KuronimeSource, MyNimekuSource, AnimeIndoSource)
 
     /** 18+ hanya bila sakelarnya menyala; DRAMA hanya bila [DramaSource.visible] (build DEV atau sumber nyata terpasang). */
     private fun allowed(s: VideoSource) = when (s.category) {
@@ -83,12 +89,32 @@ object SourceRegistry {
      * Gabung sumber utama + pelengkap ([AnimeComplement]): paralel, judul yang sama (dinormalisasi, lihat [TitleNorm]) tampil dari sumber
      * utama saja; pelengkap hanya di halaman 1 (halaman berikutnya murni sumber utama) dan hanya menutupi sumber utama yang gagal.
      */
-    private suspend fun animeMerged(useComplement: Boolean, primary: suspend () -> AnimePage, complement: suspend () -> AnimePage): AnimePage {
-        val (items, next) = AnimeComplement.combine(useComplement, { primary().let { it.items to it.next } }, { complement().let { it.items to it.next } }, { it.title }, { it.type })
+    private suspend fun pagePair(block: suspend () -> AnimePage): Pair<List<Anime>, Boolean> =
+        block().let { it.items to it.next }
+
+    /** Gabung sumber utama + semua pelengkap Anime (Kuronime, NinoNime 4, NinoNime 3); urutan & dedupe judul lewat [AnimeMerge]. */
+    private suspend fun animeMergedMany(useComplement: Boolean, primary: suspend () -> AnimePage, complements: List<suspend () -> AnimePage>): AnimePage {
+        val wrapped: List<suspend () -> Pair<List<Anime>, Boolean>> = complements.map { c ->
+            val fn: suspend () -> Pair<List<Anime>, Boolean> = { pagePair(c) }
+            fn
+        }
+        val (items, next) = AnimeComplement.combineMany(useComplement, { pagePair(primary) }, wrapped, { it.title }, { it.type })
         return AnimePage(items, next)
     }
+
+    private fun animeComplements(): List<suspend () -> AnimePage> = listOf(
+        { animeComplement.latestPage(1) },
+        { MyNimekuSource.latestPage(1) },
+        { AnimeIndoSource.latestPage(1) },
+    )
+    private fun animeSearchComplements(q: String, type: String): List<suspend () -> AnimePage> = listOf(
+        { animeComplement.searchPage(q, type, 1) },
+        { MyNimekuSource.searchPage(q, type, 1) },
+        { AnimeIndoSource.searchPage(q, type, 1) },
+    )
+
     /** "Musim ini" / New Update (Anime), berhalaman. */
-    suspend fun season(page: Int): AnimePage = animeMerged(page <= 1, { anime.latestPage(page) }, { animeComplement.latestPage(1) })
+    suspend fun season(page: Int): AnimePage = animeMergedMany(page <= 1, { anime.latestPage(page) }, animeComplements())
     /** Donghua yang sedang tayang (New Update). */
     suspend fun donghuaLatest(): List<Anime> = donghua.getLatest(1)
     /** Rilis 18+ terbaru (New Update & Folder 18+); kosong TANPA memanggil sumber bila sakelar mati. */
@@ -117,7 +143,11 @@ object SourceRegistry {
 
     /** Rak Beranda: "anime", "donghua", "drama", "end" (Tamat: Anime + Donghua selang-seling), "movie" (sama; tanpa Drama). */
     suspend fun shelf(kind: String): List<Anime> = when (kind) {
-        "anime" -> animeMerged(true, { AnimePage(anime.shelf(), false) }, { AnimePage(animeComplement.shelf(), false) }).items.take(10)
+        "anime" -> animeMergedMany(true, { AnimePage(anime.shelf(), false) }, listOf(
+            { AnimePage(animeComplement.shelf(), false) },
+            { AnimePage(MyNimekuSource.shelf(), false) },
+            { AnimePage(AnimeIndoSource.shelf(), false) },
+        )).items.take(10)
         "donghua" -> donghua.shelf()
         "end" -> mixEven(anime.getCompleted(1).take(10), donghua.getCompleted(1).take(10)).take(10)
         "movie" -> mixEven(anime.getMovies(1).take(10), donghua.getMovies(1).take(10)).take(10)
@@ -164,7 +194,7 @@ object SourceRegistry {
 
     private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
-        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMerged(page <= 1, { anime.searchPage(q, type, page) }, { animeComplement.searchPage(q, type, 1) })
+        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMergedMany(page <= 1, { anime.searchPage(q, type, page) }, animeSearchComplements(q, type))
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
@@ -174,7 +204,7 @@ object SourceRegistry {
     private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
-            animeMerged(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, { animeComplement.searchPage(q, type, 1) })
+            animeMergedMany(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type))
         else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
 
     /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
@@ -221,13 +251,67 @@ object SourceRegistry {
     }
     /** Kunci [key] memang menghasilkan [id] lewat rumus `stableId` sumbernya (pagar terhadap kunci dari server yang tidak cocok). */
     fun keyMatches(id: Int, key: String): Boolean {
-        val start = SourceRanges.of(id)?.let { SourceRanges.startOf(it.sourceId) } ?: return false
-        return key.isNotBlank() && stableId(start, key) == id
+        val hit = SourceRanges.of(id) ?: return false
+        val start = SourceRanges.startOf(hit.sourceId) ?: return false
+        return key.isNotBlank() && stableId(start, key, SourceRanges.spanOf(hit.sourceId)) == id
     }
     const val NOT_FOUND_MSG = "Judul ini belum ditemukan di sumbernya. Ketuk untuk coba lagi."
 
+    /** Satu kelompok episode dari satu sumber (dipakai penggabungan first-available lintas sumber Anime). */
+    private data class EpSourceGroup(val sourceId: String, val sourceKey: String, val title: String, val type: String, val eps: List<EpInfo>)
+
+    /** Baca episode utama + episode cadangan (paralel, batas waktu per sumber), lalu gabung per nomor episode. */
+    private suspend fun mergedEpisodes(a: Anime, primary: VideoSource): List<EpInfo> {
+        val primaryKey = keyOf(a)
+        val backups = ANIME_FOUR.filter { it.sourceId != primary.sourceId }
+        val comps: List<suspend () -> Pair<List<EpSourceGroup>, Boolean>> = backups.map { t ->
+            val fn: suspend () -> Pair<List<EpSourceGroup>, Boolean> = {
+                val g = backupEpisodeGroup(a, t)
+                (if (g == null) emptyList() else listOf(g)) to false
+            }
+            fn
+        }
+        val (groups, _) = AnimeComplement.combineManyWith(
+            true,
+            { listOf(EpSourceGroup(primary.sourceId, primaryKey, a.title, a.type, primary.getEpisodes(primaryKey))) to false },
+            comps,
+            graceMs = EPISODE_GRACE_MS,
+            fallbackWaitMs = EPISODE_FALLBACK_MS,
+        ) { primaryList, extra -> primaryList + extra.flatten() }
+        if (groups.isEmpty()) return emptyList()
+        val merged = EpisodeMerge.merge(a.title, a.type, groups.map { g ->
+            EpisodeMerge.Group(g.sourceId, g.title, g.type, g.eps.map { ep ->
+                val rawKey = ep.key
+                val key = if (g.sourceId == primary.sourceId) rawKey else "${g.sourceId}|ep|$rawKey"
+                EpRow(
+                    n = ep.n, title = ep.title, aired = ep.aired, filler = ep.filler,
+                    key = key, noText = ep.noText.ifEmpty { ep.n.toString() }, sourceId = g.sourceId,
+                )
+            })
+        })
+        val keyBySource = groups.associate { it.sourceId to it.sourceKey }
+        return merged.map { row ->
+            val n = row.noText.substringBefore('.').toIntOrNull() ?: row.n
+            val origin = if (row.sourceId != primary.sourceId) row.sourceId else ""
+            EpInfo(
+                n = n, title = row.title, aired = row.aired, filler = row.filler, key = row.key,
+                noText = row.noText,
+                originSourceId = origin,
+                originSourceKey = if (origin.isNotEmpty()) keyBySource[origin].orEmpty() else "",
+            )
+        }
+    }
+
+    private suspend fun backupEpisodeGroup(a: Anime, target: VideoSource): EpSourceGroup? {
+        val ref = backupRefFor(target, a) ?: return null
+        val eps = withTimeoutOrNull(SOURCE_TIMEOUT_MS) { target.getEpisodes(ref.key) } ?: return null
+        if (eps.isEmpty()) return null
+        return EpSourceGroup(target.sourceId, ref.key, a.title, a.type, eps)
+    }
+
     suspend fun episodes(a: Anime): List<EpInfo> {
-        val eps = sourceFor(a.id, a.category, a.sourceId).getEpisodes(keyOf(a))
+        val s = sourceFor(a.id, a.category, a.sourceId)
+        val eps = if (a.category == ContentCategory.ANIME && s in ANIME_FOUR) mergedEpisodes(a, s) else s.getEpisodes(keyOf(a))
         // label episode "END/TAMAT/[FINAL]" lebih dipercaya daripada status Ongoing dari sumber; diperbarui di cache tanpa request tambahan
         if (hasEndEpisodeMarker(eps) && (a.category != ContentCategory.MATURE || MatureMode.show)) {
             val base = MetadataCache.get(a.id) ?: a
@@ -238,24 +322,124 @@ object SourceRegistry {
     suspend fun thumbs(a: Anime): Map<Int, String> = sourceFor(a.id, a.category, a.sourceId).episodeThumbs(keyOf(a))
     suspend fun related(a: Anime): List<Anime> = sourceFor(a.id, a.category, a.sourceId).related(keyOf(a))
 
-    /** Stream episode [n] judul [a]: alamat langsung (ExoPlayer) lebih dulu, embed (WebView) di belakang. */
+    /** Satu sumber asal daftar stream di penggabungan (supaya urutan VIP/kuronime tetap bisa dipisah). */
+    private data class StreamPack(val sourceId: String, val streams: List<VideoStream>)
+
+    /**
+     * Stream episode [n] judul [a]: alamat langsung (ExoPlayer) lebih dulu, embed (WebView) di belakang.
+     * Episode cadangan (key berawalan `<sumber>|ep|`) diarahkan ke sumber asalnya; sumber Anime lain (Samehadaku,
+     * Kuronime, NinoNime 4, NinoNime 3) dicari paralel sebagai cadangan server. NinoNime VIP tetap di depan untuk Samehadaku.
+     */
     suspend fun streams(a: Anime, n: Int, info: EpInfo?, extras: Boolean = true): List<VideoStream> {
-        val s = sourceFor(a.id, a.category, a.sourceId)
-        val key = episodeKey(a, n, info)
-        if (!extras || s !== SamehadakuSource || a.category != ContentCategory.ANIME) return s.getStreams(key).sortedBy { it.isEmbed }
-        // Samehadaku: server NinoNime VIP (Kuronime) disisipkan di DEPAN daftar Direct. Dicari paralel dengan server utama; keterlambatan
-        // atau galatnya tidak pernah menggagalkan/menunda server utama lebih dari STREAM_GRACE_MS. Bila Samehadaku gagal, VIP jadi cadangan.
-        val (list, _) = AnimeComplement.combineWith(
-            true, { s.getStreams(key) to false }, { kuronimeStreams(a, n) to false }, graceMs = STREAM_GRACE_MS,
-        ) { primary, extra ->
-            // urutan: NinoNime VIP, lalu server Samehadaku, lalu cadangan Kuronime lain (NinoNime Lokalan)
-            val (vip, backup) = extra.partition { it.serverName == KuronimeSource.NAME_VIP }
-            vip + primary + backup
+        var s = sourceFor(a.id, a.category, a.sourceId)
+        var key = episodeKey(a, n, info)
+        val pref = splitOriginKey(key)
+        var originId = pref?.first
+        if (pref != null) key = pref.second
+        if (originId.isNullOrEmpty()) originId = info?.originSourceId?.takeIf { it.isNotEmpty() }
+        if (!originId.isNullOrEmpty() && originId != s.sourceId) byId(originId)?.let { s = it }
+        if (!extras || a.category != ContentCategory.ANIME || s !in ANIME_FOUR) return s.getStreams(key).sortedBy { it.isEmbed }
+        val primaryIsSame = s === SamehadakuSource
+        val backups = ANIME_FOUR.filter { it.sourceId != s.sourceId }
+        val comps: List<suspend () -> Pair<List<StreamPack>, Boolean>> = backups.map { t ->
+            val fn: suspend () -> Pair<List<StreamPack>, Boolean> = {
+                val list = backupStreamsFor(a, n, info, t)
+                (if (list.isEmpty()) emptyList() else listOf(StreamPack(t.sourceId, list))) to false
+            }
+            fn
         }
-        return list.sortedBy { it.isEmbed }
+        val (list, _) = AnimeComplement.combineManyWith(
+            true,
+            { listOf(StreamPack(s.sourceId, s.getStreams(key))) to false },
+            comps,
+            graceMs = STREAM_GRACE_MS,
+        ) { primary, extra ->
+            val prim = primary.flatMap { it.streams }
+            val ex = extra.flatten().flatMap { it.streams }
+            val ordered = if (primaryIsSame) {
+                // urutan: NinoNime VIP, lalu server Samehadaku, lalu cadangan sumber lain (Kuronime, NinoNime 4, NinoNime 3)
+                val (vip, backup) = ex.partition { it.serverName == KuronimeSource.NAME_VIP }
+                vip + prim + backup
+            } else {
+                prim + ex
+            }
+            listOf(StreamPack("", ordered))
+        }
+        return list.flatMap { it.streams }.sortedBy { it.isEmbed }
     }
 
     private const val STREAM_GRACE_MS = 4000L
+    private const val EPISODE_GRACE_MS = 2500L
+    private const val EPISODE_FALLBACK_MS = 8000L
+    private const val SOURCE_TIMEOUT_MS = 7000L
+    private const val SEARCH_TIMEOUT_MS = 3500L
+
+    /** Kunci episode ber-prefix sumber (`<sourceId>|ep|<keyAsli>`) → (sourceId, keyAsli); null bila bukan. */
+    private fun splitOriginKey(key: String): Pair<String, String>? {
+        val i = key.indexOf("|ep|")
+        if (i <= 0) return null
+        val src = key.substring(0, i)
+        if (byId(src) == null) return null
+        return src to key.substring(i + 4)
+    }
+
+    private fun normEpNo(raw: String): String = EpisodeMerge.normNumber(raw) ?: raw.trim()
+    private fun epNoOf(ep: EpInfo): String = normEpNo(ep.noText.ifEmpty { ep.n.toString() })
+    private fun wantedNo(n: Int, info: EpInfo?): String =
+        normEpNo(info?.noText?.takeIf { it.isNotBlank() } ?: n.toString())
+
+    /** Rujukan judul di sumber cadangan (kunci seri + judul/tipe yang cocok); sentinel [NO_BACKUP] tidak pernah dikembalikan. */
+    private data class BackupRef(val key: String, val title: String, val type: String)
+    private val NO_BACKUP = BackupRef("", "", "")
+    private val backupRefs = java.util.concurrent.ConcurrentHashMap<String, BackupRef>()
+
+    /**
+     * Cari kunci judul [a] di [target] lewat [TitleNorm] (persis atau judul dipotong). Hasil pencarian yang sukses
+     * disimpan di cache (termasuk "tidak ada"); bila semua pencarian gagal, tidak di-cache supaya dicoba lagi nanti.
+     */
+    private suspend fun backupRefFor(target: VideoSource, a: Anime): BackupRef? {
+        if (a.sourceId == target.sourceId && a.sourceKey.isNotEmpty()) return BackupRef(a.sourceKey, a.title, a.type)
+        val ck = "${target.sourceId}|${a.id}"
+        val cached = backupRefs[ck]
+        if (cached != null) return if (cached.key.isEmpty()) null else cached
+        val want = TitleNorm.dedupeKey(a.title, a.type)
+        if (want.isEmpty()) return null
+        val seen = ArrayList<Anime>()
+        var anyOk = false
+        var exact: Anime? = null
+        for (q in SourceRanges.searchQueries(a.title).take(2)) {
+            val res = runCatching { withTimeoutOrNull(SEARCH_TIMEOUT_MS) { target.search(q, 1) } }.getOrNull()
+            if (res != null) {
+                anyOk = true
+                seen += res
+                exact = seen.firstOrNull { TitleNorm.dedupeKey(it.title, it.type) == want }
+                if (exact != null) break
+            }
+        }
+        // judul sumber kadang dipotong: baru dicocokkan sebagai awalan setelah semua kata kunci tak memberi yang persis
+        val found = exact ?: TitleNorm.pick(a.title, a.type, seen, { it.title }, { it.type })
+        if (found != null) {
+            val key = found.sourceKey
+            if (key.isNotEmpty()) {
+                val ref = BackupRef(key, found.title, found.type)
+                backupRefs[ck] = ref
+                return ref
+            }
+        }
+        if (anyOk) backupRefs[ck] = NO_BACKUP
+        return null
+    }
+
+    /** Episode [n] dari sumber cadangan [target]: cari judulnya lalu nomor episode yang sama (bukan URL). */
+    private suspend fun backupStreamsFor(a: Anime, n: Int, info: EpInfo?, target: VideoSource): List<VideoStream> {
+        val wantNo = wantedNo(n, info)
+        return withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+            val ref = backupRefFor(target, a) ?: return@withTimeoutOrNull emptyList()
+            val eps = target.getEpisodes(ref.key)
+            val ep = eps.firstOrNull { epNoOf(it) == wantNo } ?: return@withTimeoutOrNull emptyList()
+            target.getStreams(ep.key).filter { !it.isEmbed }
+        }.orEmpty()
+    }
 
     /**
      * Server susulan untuk episode [n] judul [a] (Drama: NinoNime HD dari BlurayUFR, NinoNime VIP, NinoNime DK), dimuat pemutar
@@ -280,28 +464,5 @@ object SourceRegistry {
                 else -> 2
             }
         } else backups
-    }
-    /** id judul Samehadaku → kunci judulnya di Kuronime ("" = dicari dan tidak ada); hanya hasil pencarian yang sukses disimpan. */
-    private val kuroKeys = java.util.concurrent.ConcurrentHashMap<Int, String>()
-
-    /** Stream Direct Kuronime untuk episode [n] judul [a] (cocok lewat [TitleNorm] + nomor episode); kosong bila tidak ada kecocokan. */
-    private suspend fun kuronimeStreams(a: Anime, n: Int): List<VideoStream> {
-        var key = kuroKeys[a.id]
-        if (key == null) {
-            val want = TitleNorm.dedupeKey(a.title, a.type)
-            val seen = ArrayList<Anime>()
-            var exact: Anime? = null
-            if (want.isNotEmpty()) for (q in SourceRanges.searchQueries(a.title).take(2)) {
-                seen += animeComplement.search(q, 1)
-                exact = seen.firstOrNull { TitleNorm.dedupeKey(it.title, it.type) == want }
-                if (exact != null) break
-            }
-            // judul Samehadaku kadang dipotong: baru dicocokkan sebagai awalan setelah semua kata kunci tak memberi yang persis
-            val found = (exact ?: TitleNorm.pick(a.title, a.type, seen, { it.title }, { it.type }))?.sourceKey.orEmpty()
-            kuroKeys[a.id] = found; key = found
-        }
-        if (key.isEmpty()) return emptyList()
-        val ep = animeComplement.getEpisodes(key).firstOrNull { it.n == n } ?: return emptyList()
-        return animeComplement.getStreams(ep.key).filter { !it.isEmbed }
     }
 }

@@ -93,7 +93,13 @@ data class Browse(val kind: String, val genre: Int = 0, val sort: String = "new"
  * DRAMA: [EpCode.code] (season × 1000 + nomor; film/tanpa season = nomor biasa). [season] 0 = tanpa season (daftar lurus), [no] = nomor
  * di dalam season. Tampilkan nomor lewat [EpCode.label], jangan mencetak [n] mentah.
  */
-data class EpInfo(val n: Int, val title: String, val aired: String, val filler: Boolean, val key: String = "", val season: Int = 0, val no: Int = n)
+data class EpInfo(
+    val n: Int, val title: String, val aired: String, val filler: Boolean, val key: String = "", val season: Int = 0, val no: Int = n,
+    /** Nomor episode apa adanya (mis. "12.5" atau "12"); kosong = pakai [n]. */
+    val noText: String = "",
+    /** Sumber asal episode backup (non-primer): id sumber + kunci seri di sumber itu; kosong = episode sumber utama. */
+    val originSourceId: String = "", val originSourceKey: String = "",
+)
 
 
 /** Anime yang sudah pernah dimuat di daftar: halaman Info langsung menampilkan sampul & judul sambil data lengkap dimuat. */

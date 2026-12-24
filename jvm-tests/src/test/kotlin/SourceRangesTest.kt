@@ -27,9 +27,13 @@ class SourceRangesTest {
         assertEquals(SourceRanges.Hit("animasu", ContentCategory.ANIME), hit(1_600_000_000))
         assertEquals(SourceRanges.Hit("samehadaku", ContentCategory.ANIME), hit(1_800_000_000))
         assertEquals(SourceRanges.Hit("samehadaku", ContentCategory.ANIME), hit(1_999_999_999))
+        assertEquals(SourceRanges.Hit("nino3", ContentCategory.ANIME), hit(2_000_000_000))
+        assertEquals(SourceRanges.Hit("nino3", ContentCategory.ANIME), hit(2_049_999_999))
+        assertEquals(SourceRanges.Hit("nino4", ContentCategory.ANIME), hit(2_050_000_000))
+        assertEquals(SourceRanges.Hit("nino4", ContentCategory.ANIME), hit(2_099_999_999))
     }
     @Test fun aboveAllRangesIsUnknown() {
-        assertNull(hit(2_000_000_000)); assertNull(hit(Int.MAX_VALUE))
+        assertNull(hit(2_100_000_000)); assertNull(hit(Int.MAX_VALUE))
     }
     @Test fun stableIdFormulaStaysInsideItsRange() {
         // stableId = offset + (crc % 200 juta): nilai terendah & tertinggi tetap di rentang sumbernya
@@ -37,6 +41,26 @@ class SourceRangesTest {
             val lo = hit(off); val hi = hit(off + SourceRanges.SPAN - 1)
             assertEquals(lo, hi)
         }
+        for (off in listOf(SourceRanges.NINO3, SourceRanges.NINO4)) {
+            val lo = hit(off); val hi = hit(off + SourceRanges.NINO_SPAN - 1)
+            assertEquals(lo, hi)
+        }
+    }
+    @Test fun ninoSpansAndStableIdStayInOwnRange() {
+        assertEquals(SourceRanges.NINO_SPAN, SourceRanges.spanOf("nino3"))
+        assertEquals(SourceRanges.NINO_SPAN, SourceRanges.spanOf("nino4"))
+        assertEquals(SourceRanges.SPAN, SourceRanges.spanOf("samehadaku"))
+        // id hasil stableId dengan span sempit tidak pernah jatuh ke rentang nino lain atau di atas Int.MAX_VALUE
+        for (slug in listOf("/series/frieren/", "/anime/frieren/", "/series/solo-leveling/", "")) {
+            val a = com.ninonime.app.data.source.stableId(SourceRanges.NINO3, slug, SourceRanges.spanOf("nino3"))
+            val b = com.ninonime.app.data.source.stableId(SourceRanges.NINO4, slug, SourceRanges.spanOf("nino4"))
+            assertEquals("nino3", SourceRanges.of(a)!!.sourceId)
+            assertEquals("nino4", SourceRanges.of(b)!!.sourceId)
+            assertEquals(a, com.ninonime.app.data.source.stableId(SourceRanges.NINO3, slug, SourceRanges.spanOf("nino3")))
+        }
+        // id lama (span 200 juta) tidak bergeser
+        val crc = java.util.zip.CRC32().apply { update("abc".toByteArray(Charsets.UTF_8)) }.value
+        assertEquals(1_800_000_000 + (crc % 200_000_000L).toInt(), com.ninonime.app.data.source.stableId(1_800_000_000, "abc"))
     }
     @Test fun searchQueries() {
         assertEquals(listOf("The Odyssey"), SourceRanges.searchQueries("  The   Odyssey "))
@@ -53,9 +77,10 @@ class SourceRangesTest {
         assertEquals(false, SourceRanges.consistent(52991, ContentCategory.ANIME, "jikan"))              // id MAL tidak punya rentang
     }
     @Test fun startOfMatchesRanges() {
-        for (src in listOf("kisskh", "vip", "blurayufr", "drama", "kuronime", "anichin", "animasu", "samehadaku")) {
+        for (src in listOf("kisskh", "vip", "blurayufr", "drama", "kuronime", "anichin", "animasu", "samehadaku", "nino3", "nino4")) {
             val start = SourceRanges.startOf(src)!!
             assertEquals(src, SourceRanges.of(start)!!.sourceId)
+            assertEquals(src, SourceRanges.of(start + SourceRanges.spanOf(src) - 1)!!.sourceId)
         }
         assertNull(SourceRanges.startOf("jikan"))
     }

@@ -56,4 +56,58 @@ class AnimeComplementTest {
         // utama gagal: pelengkap menjadi satu-satunya
         assertEquals(listOf("NinoNime VIP"), AnimeComplement.combineWith(true, fail("down"), ok("NinoNime VIP"), 200, 400) { p, c -> c + p }.first)
     }
+
+    @Test fun combineManyKeepsOrderAndDedupesAcrossAllComplements() = runBlocking<Unit> {
+        val r = AnimeComplement.combineMany(
+            true,
+            ok("Frieren", "Solo Leveling", next = false),
+            listOf(ok("Frieren Sub Indo", "Kuronime Only"), ok("Solo Leveling", "NinoNime 4 Only"), ok("NinoNime 3 Only")),
+            { it }, { "TV" }, graceMs = 200, fallbackWaitMs = 400,
+        )
+        assertEquals(listOf("Frieren", "Solo Leveling", "Kuronime Only", "NinoNime 4 Only", "NinoNime 3 Only"), r.first)
+        assertEquals(false, r.second)
+    }
+
+    @Test fun combineManyPartialAndSlowComplementsAreDropped() = runBlocking<Unit> {
+        val t0 = System.nanoTime()
+        val r = AnimeComplement.combineMany(
+            true, ok("A"),
+            listOf(ok("B"), { delay(5_000); listOf("C") to false }, fail("nino3 down")),
+            { it }, { "TV" }, graceMs = 150, fallbackWaitMs = 400,
+        )
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(listOf("A", "B"), r.first)
+        assertTrue(ms < 1_500, "tidak boleh menunggu pelengkap lambat: $ms ms")
+    }
+
+    @Test fun combineManyDisabledAndFallback() = runBlocking<Unit> {
+        var called = false
+        val r = AnimeComplement.combineMany(
+            false, ok("A"),
+            listOf({ called = true; listOf("B") to false }),
+            { it }, { "TV" }, 100, 200,
+        )
+        assertEquals(listOf("A"), r.first); assertEquals(false, called)
+        // utama gagal: pelengkap pertama yang berisi dipakai; penanda halaman mengikutinya
+        val r2 = AnimeComplement.combineMany(
+            true, fail("samehadaku down"),
+            listOf(ok(next = false), ok("B", next = true), fail("nino3 down")),
+            { it }, { "TV" }, 100, 400,
+        )
+        assertEquals(listOf("B"), r2.first); assertEquals(true, r2.second)
+        // semua gagal/kosong: galat utama dilempar
+        val e = assertFailsWith<java.io.IOException> {
+            AnimeComplement.combineMany(true, fail("samehadaku down"), listOf(fail("x"), fail("y")), { it }, { "TV" }, 100, 300)
+        }
+        assertEquals("samehadaku down", e.message)
+    }
+
+    @Test fun combineManyWithCustomJoinSeesSlotsInOrder() = runBlocking<Unit> {
+        val r = AnimeComplement.combineManyWith(
+            true, ok("Prim"),
+            listOf(ok("C1"), ok("C2"), ok("C1")),
+            graceMs = 200, fallbackWaitMs = 400,
+        ) { p, cs -> p + cs.flatten().distinct() }
+        assertEquals(listOf("Prim", "C1", "C2"), r.first)
+    }
 }
