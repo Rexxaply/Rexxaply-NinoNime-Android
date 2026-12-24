@@ -68,6 +68,7 @@ data/source/AnimeComplement.kt
 data/source/AnimeMerge.kt
 data/source/CoverHd.kt
 data/source/DemoSources.kt
+data/source/EpisodeMerge.kt
 data/source/GenreLogic.kt
 data/source/MetadataCache.kt
 data/source/SearchFilter.kt
@@ -78,6 +79,8 @@ data/source/SourceUtils.kt
 data/source/TitleNorm.kt
 data/source/VideoSource.kt
 data/source/anichin/AnichinSource.kt
+data/source/animeindo/AnimeIndoParser.kt
+data/source/animeindo/AnimeIndoSource.kt
 data/source/animasu/AnimasuSource.kt
 data/source/drama/BlurayUfrSource.kt
 data/source/drama/DramaAnimeSet.kt
@@ -107,6 +110,8 @@ data/source/drama/VipKeys.kt
 data/source/kuronime/KuronimeCrypto.kt
 data/source/kuronime/KuronimeJson.kt
 data/source/kuronime/KuronimeSource.kt
+data/source/mynimeku/MyNimekuParser.kt
+data/source/mynimeku/MyNimekuSource.kt
 data/source/samehadaku/DirectHosts.kt
 data/source/samehadaku/MediaFire.kt
 data/source/samehadaku/SameTv.kt
