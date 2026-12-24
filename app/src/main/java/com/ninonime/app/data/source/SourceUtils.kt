@@ -10,7 +10,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
-import java.util.zip.CRC32
 
 private val SCHEME_HOST_RE = Regex("^https?://[^/]+", RegexOption.IGNORE_CASE)
 private val PROTO_REL_HOST_RE = Regex("^//[^/]+")
@@ -20,15 +19,6 @@ private val PACKER_HEAD_RE = Regex(
 )
 private val WORD_TOKEN_RE = Regex("""\b[0-9a-zA-Z]+\b""")
 private val CLOCK_RE = Regex("""^\s*~?\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:WIB)?\s*$""", RegexOption.IGNORE_CASE)
-
-/** Slug kanonis: lowercase, tanpa skema/domain/query/fragment, tanpa garis miring awal/akhir. */
-fun canonicalSlug(raw: String): String = raw.trim()
-    .substringBefore('#')
-    .substringBefore('?')
-    .replace(SCHEME_HOST_RE, "")
-    .replace(PROTO_REL_HOST_RE, "")
-    .trim('/')
-    .lowercase(Locale.ROOT)
 
 /** Path kanonis dengan garis miring di awal dan akhir (mis. "/anime/one-piece/"). */
 fun canonicalPath(raw: String): String {
@@ -40,14 +30,6 @@ fun canonicalPath(raw: String): String {
         .trim()
         .trim('/')
     return if (clean.isEmpty()) "/" else "/$clean/"
-}
-
-/** ID integer stabil berbasis CRC32 atas slug kanonis: `offset + ((crc32 % 200_000_000L).toInt())`. */
-fun stableId(offset: Int, slug: String): Int {
-    val clean = canonicalSlug(slug)
-    val crc = CRC32()
-    crc.update(clean.toByteArray(Charsets.UTF_8))
-    return offset + ((crc.value % 200_000_000L).toInt())
 }
 
 /** Origin `https://domain` dari alamat penuh. */

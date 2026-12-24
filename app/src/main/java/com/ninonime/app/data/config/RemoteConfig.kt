@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.source.anichin.AnichinSource
+import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
+import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +35,7 @@ import kotlinx.coroutines.coroutineScope
  */
 object RemoteConfig {
     /** Sumber katalog yang boleh diatur domainnya. Sumber 18+ sengaja tidak ada di sini. */
-    val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu")
+    val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4")
     /** Sumber Drama & Film yang juga bisa diatur dari panel (kunci datar `idlix_base_url`, `moviebox_base_url`). Sumber 18+ tidak ada di sini. */
     val DRAMA = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
     /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
@@ -48,6 +50,8 @@ object RemoteConfig {
         "kuronime" to "https://kuronime.sbs",
         "anichin" to "https://anichin.moe",
         "animasu" to AnimasuSource.BASE_URL,
+        "nino3" to AnimeIndoSource.BASE_URL,
+        "nino4" to MyNimekuSource.BASE_URL,
         "idlix" to com.ninonime.app.data.source.drama.DramaConfig.DEFAULT_BASE_URL,
         "moviebox" to com.ninonime.app.data.source.drama.MovieBoxFetch.DEFAULT_WEB,
         "kisskh" to com.ninonime.app.data.source.drama.KissKhSource.DEFAULT_BASE_URL,
@@ -86,7 +90,7 @@ object RemoteConfig {
     fun getUrl(key: String, fallback: String): String {
         // IDLIX & MovieBox: nilai dari panel developer (`app_config.domains`) menang atas kunci datar
         val id = key.removeSuffix("_base_url")
-        val panel = if (id != key && id in DRAMA) domains[id] else null
+        val panel = if (id != key && (id in DRAMA || id in PANEL)) domains[id] else null
         return panel ?: RemoteUrl.pick(kv, key, fallback)
     }
 
@@ -96,7 +100,7 @@ object RemoteConfig {
      */
     fun hasUrl(key: String): Boolean {
         val id = key.removeSuffix("_base_url")
-        if (id != key && id in DRAMA && domains[id] != null) return true
+        if (id != key && (id in DRAMA || id in PANEL) && domains[id] != null) return true
         return kv[key] != null
     }
 
@@ -160,6 +164,8 @@ object RemoteConfig {
         KuronimeSource.useBaseUrl(pick("kuronime"))
         AnichinSource.useBaseUrl(pick("anichin"))
         AnimasuSource.useBaseUrl(pick("animasu"))
+        AnimeIndoSource.useBaseUrl(pick("nino3"))
+        MyNimekuSource.useBaseUrl(pick("nino4"))
     }
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {

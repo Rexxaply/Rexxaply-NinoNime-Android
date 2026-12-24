@@ -45,6 +45,56 @@ object AnimeComplement {
         }
     }
 
+    /**
+     * Seperti [combine] untuk BANYAK pelengkap sekaligus (mis. Kuronime + NinoNime 4 + NinoNime 3).
+     * Urutan pelengkap dipertahankan; hasil yang selesai sebelum batas waktu dipakai (parsial pun boleh).
+     */
+    suspend fun <T> combineMany(
+        useComplements: Boolean,
+        primary: suspend () -> Pair<List<T>, Boolean>,
+        complements: List<suspend () -> Pair<List<T>, Boolean>>,
+        title: (T) -> String, type: (T) -> String,
+        graceMs: Long = GRACE_MS, fallbackWaitMs: Long = FALLBACK_WAIT_MS,
+    ): Pair<List<T>, Boolean> = combineManyWith(useComplements, primary, complements, graceMs, fallbackWaitMs) { p, cs ->
+        cs.fold(p) { acc, c -> AnimeMerge.merge(acc, c, title, type) }
+    }
+
+    /** Seperti [combineMany] dengan cara menggabung sendiri ([join]: utama, daftar pelengkap non-kosong → hasil). */
+    suspend fun <T> combineManyWith(
+        useComplements: Boolean,
+        primary: suspend () -> Pair<List<T>, Boolean>,
+        complements: List<suspend () -> Pair<List<T>, Boolean>>,
+        graceMs: Long = GRACE_MS, fallbackWaitMs: Long = FALLBACK_WAIT_MS,
+        join: (List<T>, List<List<T>>) -> List<T>,
+    ): Pair<List<T>, Boolean> = coroutineScope {
+        val p = async { attempt(primary) }
+        val slots = arrayOfNulls<Pair<List<T>, Boolean>>(complements.size)
+        val jobs = if (useComplements) complements.mapIndexed { i, fn ->
+            async {
+                val r = attempt(fn)
+                r.getOrNull()?.let { slots[i] = it }
+                r
+            }
+        } else emptyList()
+        val pr = p.await()
+        suspend fun collect(waitMs: Long): List<Pair<List<T>, Boolean>> {
+            if (jobs.isEmpty()) return emptyList()
+            withTimeoutOrNull(waitMs) { jobs.forEach { it.await() } }
+            jobs.forEach { it.cancel() }
+            return slots.filterNotNull()
+        }
+        if (pr.isSuccess) {
+            val base = pr.getOrThrow()
+            val extra = collect(graceMs).map { it.first }.filter { it.isNotEmpty() }
+            if (extra.isEmpty()) base else join(base.first, extra) to base.second
+        } else {
+            val got = collect(fallbackWaitMs)
+            if (got.isEmpty()) throw pr.exceptionOrNull()!!
+            val next = got.firstOrNull { it.first.isNotEmpty() }?.second ?: got.first().second
+            join(emptyList(), got.map { it.first }) to next
+        }
+    }
+
     private suspend fun <R> attempt(block: suspend () -> R): Result<R> =
         try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
 }

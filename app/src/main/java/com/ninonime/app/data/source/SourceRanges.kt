@@ -1,6 +1,28 @@
 package com.ninonime.app.data.source
 
 import com.ninonime.app.data.ContentCategory
+import java.util.Locale
+import java.util.zip.CRC32
+
+/** Slug kanonis: lowercase, tanpa skema/domain/query/fragment, tanpa garis miring awal/akhir. */
+private val SCHEME_HOST_RE = Regex("^https?://[^/]+", RegexOption.IGNORE_CASE)
+private val PROTO_REL_HOST_RE = Regex("^//[^/]+")
+
+fun canonicalSlug(raw: String): String = raw.trim()
+    .substringBefore('#')
+    .substringBefore('?')
+    .replace(SCHEME_HOST_RE, "")
+    .replace(PROTO_REL_HOST_RE, "")
+    .trim('/')
+    .lowercase(Locale.ROOT)
+
+/** ID integer stabil berbasis CRC32 atas slug kanonis: `offset + ((crc32 % span).toInt())` (span bawaan 200 juta). */
+fun stableId(offset: Int, slug: String, span: Int = 200_000_000): Int {
+    val clean = canonicalSlug(slug)
+    val crc = CRC32()
+    crc.update(clean.toByteArray(Charsets.UTF_8))
+    return offset + ((crc.value % span.toLong()).toInt())
+}
 
 /**
  * Rentang id per sumber (logika murni, diuji di jvm-tests). Id judul sumber nyata = `stableId(offset, slug)` = offset + (CRC32 % 200 juta),
@@ -20,6 +42,10 @@ object SourceRanges {
     const val NEKOPOI = 1_400_000_000
     const val ANIMASU = 1_600_000_000
     const val SAMEHADAKU = 1_800_000_000
+    /** Rentang sempit untuk sumber Anime cadangan NinoNime 3 (AnimeIndo) & NinoNime 4 (MyNimeku). */
+    const val NINO_SPAN = 50_000_000
+    const val NINO3 = 2_000_000_000
+    const val NINO4 = 2_050_000_000
 
     class Hit(val sourceId: String, val category: ContentCategory) {
         override fun equals(other: Any?) = other is Hit && other.sourceId == sourceId && other.category == category
@@ -42,6 +68,8 @@ object SourceRanges {
         id < NEKOPOI + SPAN -> if (id >= NEKOPOI) Hit("nekopoi", ContentCategory.MATURE) else null
         id < ANIMASU + SPAN -> if (id >= ANIMASU) Hit("animasu", ContentCategory.ANIME) else null
         id < SAMEHADAKU + SPAN -> if (id >= SAMEHADAKU) Hit("samehadaku", ContentCategory.ANIME) else null
+        id < NINO3 + NINO_SPAN -> if (id >= NINO3) Hit("nino3", ContentCategory.ANIME) else null
+        id < NINO4 + NINO_SPAN -> if (id >= NINO4) Hit("nino4", ContentCategory.ANIME) else null
         else -> null
     }
 
@@ -55,8 +83,12 @@ object SourceRanges {
     /** Awal rentang id sumber [sourceId] (offset `stableId`), atau null bila tidak dikenal. */
     fun startOf(sourceId: String): Int? = when (sourceId) {
         "kisskh" -> KISSKH; "vip" -> VIP; "blurayufr" -> BLURAYUFR; "drama" -> DRAMA; "kuronime" -> KURONIME; "anichin" -> ANICHIN; "nekopoi" -> NEKOPOI; "animasu" -> ANIMASU; "samehadaku" -> SAMEHADAKU
+        "nino3" -> NINO3; "nino4" -> NINO4
         else -> null
     }
+
+    /** Lebar rentang id sumber [sourceId] (sumber NinoNime memakai NINO_SPAN). */
+    fun spanOf(sourceId: String): Int = if (sourceId == "nino3" || sourceId == "nino4") NINO_SPAN else SPAN
 
     private val BRACKET_RE = Regex("""\s*[\[(][^\])]*[\])]\s*""")
 
