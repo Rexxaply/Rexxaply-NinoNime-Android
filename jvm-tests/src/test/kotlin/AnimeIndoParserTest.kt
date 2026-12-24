@@ -59,9 +59,11 @@ class AnimeIndoParserTest {
         val servers = AnimeIndoParser.parseServers(doc, base)
         assertEquals(3, servers.size)
         assertEquals(
-            listOf("NinoNime 3 - Gdrive", "NinoNime 3 - MP4", "NinoNime 3 - MP4 HD"),
+            listOf("NinoNime 3 - Gdrive", "NinoNime 3 - MP4", "NinoNime 3 - MP4"),
             servers.map { AnimeIndoParser.displayLabel(it.label) },
         )
+        // MP4 HD & MP4 digabung jadi satu kartu "NinoNime 3 - MP4" dengan kualitas berbeda
+        assertEquals(listOf("", "480p", "720p"), servers.map { AnimeIndoParser.qualityFromLabel(it.label) })
         assertTrue(AnimeIndoParser.isXtwap(servers[0].url))
         assertTrue(AnimeIndoParser.isMp4Upload(servers[1].url))
         assertTrue(AnimeIndoParser.isMp4Upload(servers[2].url))

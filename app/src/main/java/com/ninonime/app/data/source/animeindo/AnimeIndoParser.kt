@@ -176,6 +176,20 @@ object AnimeIndoParser {
             .replace(titled) { it.value.uppercase(Locale.ROOT) }
     }
 
-    /** Nama server di "Pilih Server": `NinoNime 3 - Gdrive`, `NinoNime 3 - MP4 HD`, dst. */
-    fun displayLabel(label: String): String = "NinoNime 3 - ${prettyLabel(label)}"
+    /** Kualitas dari label server AnimeIndo: `MP4 HD`/`HD` -> 720p, `MP4`/`SD` -> 480p. */
+    fun qualityFromLabel(label: String): String {
+        val l = label.trim().lowercase(Locale.ROOT)
+        return when {
+            Regex("""\b(hd|720p)\b""").containsMatchIn(l) -> "720p"
+            Regex("""\b(sd|480p)\b""").containsMatchIn(l) || l == "mp4" -> "480p"
+            else -> ""
+        }
+    }
+
+    /** Nama server di "Pilih Server": `NinoNime 3 - Gdrive`, `NinoNime 3 - MP4` (`MP4 HD` digabung ke MP4). */
+    fun displayLabel(label: String): String {
+        val l = label.trim().lowercase(Locale.ROOT)
+        val name = if (Regex("""\bmp4\b""").containsMatchIn(l)) "MP4" else prettyLabel(label)
+        return "NinoNime 3 - $name"
+    }
 }

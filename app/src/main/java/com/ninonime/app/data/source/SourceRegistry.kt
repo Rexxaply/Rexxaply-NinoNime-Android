@@ -200,8 +200,23 @@ object SourceRegistry {
     /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
     suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage = strict(q, searchInRaw(cat, q, type, page))
 
+    /** Chip BD tanpa kata kunci: katalog BD NinoNime 4 (`/full-list/mix/t:BD/`), disaring status/urutan di aplikasi. */
+    private suspend fun bdBrowse(status: String, sort: String, page: Int): AnimePage {
+        val res = MyNimekuSource.bdCatalogPage(page)
+        var l = res.items
+        if (status == "on") l = l.filter { it.airing }
+        if (status == "done") l = l.filter { !it.airing }
+        l = when (sort) {
+            "title" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "titlereverse" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> l
+        }
+        return AnimePage(l, res.next)
+    }
+
     private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else if (cat == ContentCategory.ANIME && q.isBlank() && type.equals("BD", true)) bdBrowse("", "popular", page)
         else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMergedMany(
             page <= 1, { anime.searchPage(q, type, page) }, animeSearchComplements(q, type),
             graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
@@ -214,6 +229,7 @@ object SourceRegistry {
 
     private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
+        else if (cat == ContentCategory.ANIME && q.isBlank() && type.equals("BD", true)) bdBrowse(status, sort, page)
         else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
             animeMergedMany(
                 page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type),
