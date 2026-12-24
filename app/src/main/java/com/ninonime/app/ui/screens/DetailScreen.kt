@@ -100,6 +100,9 @@ import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.AnimeExtras
+import com.ninonime.app.data.DetailExtras
+import com.ninonime.app.data.DetailTab
+import com.ninonime.app.data.MangaNext
 import com.ninonime.app.data.RelatedAnime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.DAYS_ID
@@ -257,6 +260,11 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 var tab by rememberSaveable(id) { mutableStateOf(DetailTab.EPISODE) }
                 val extras = remember(id) { DetailExtras() }
                 val tabScope = rememberCoroutineScope()
+                // "Lanjut ke Manga": dicari setelah halamannya tampil, dan tidak pernah menahan info maupun daftar episode
+                val manga = remember(id) { MangaNext() }
+                val mangaOn = tabsOn && full && com.ninonime.app.data.komik.KomikConfig.open
+                LaunchedEffect(mangaOn, cur.id) { if (mangaOn) { delay(700); extras.loadRelations(cur) } }
+                LaunchedEffect(mangaOn, extras.manga) { if (mangaOn) manga.load(cur, extras) }
                 // data tab lain dimuat saat tabnya dibuka (lazy), jadi tab EPISODE tetap instan
                 LaunchedEffect(tab, tabsOn, cur.id) {
                     if (!tabsOn) return@LaunchedEffect
@@ -316,6 +324,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                                 if (isDrama) ({ BatchButton(batch, Modifier.weight(1f), compact = true, enabled = total > 0 || batch) { batch = !batch; sel = emptySet() } }) else null
                             // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
                             if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro), extra = dramaBatch)
+                            if (manga.rel != null) MangaNextButton(manga)
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }

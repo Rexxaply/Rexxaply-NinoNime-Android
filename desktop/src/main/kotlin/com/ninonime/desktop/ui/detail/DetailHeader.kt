@@ -44,7 +44,7 @@ import com.ninonime.desktop.ui.common.tilt
 
 /** Sampul utuh, judul, keterangan, tombol, dan sinopsis di atas latar buram yang ikut bergerak saat digulir. */
 @Composable
-fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, onPlay: (Int) -> Unit, onRetry: () -> Unit, save: @Composable () -> Unit) {
+fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, act: DetailActions, manga: MangaView?, save: @Composable () -> Unit) {
     val m = LocalMetrics.current
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         SoftBackdrop(d.anime.backdrop.ifEmpty { d.anime.cover }, Modifier.matchParentSize().graphicsLayer { scaleX = 1.15f; scaleY = 1.15f; translationY = (scrolled() * .4f).dp.toPx() })
@@ -53,16 +53,16 @@ fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, onPlay:
         val poster = @Composable { Box(Modifier.width(m.detailPoster.dp).aspectRatio(2f / 3f).tilt(shape, 4f)) { Cover(d.anime.cover, "Sampul ${d.anime.title}", m.detailPoster, Modifier.fillMaxSize()) } }
         BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
         if (m.compact) Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 60.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            poster(); DetailText(d, eps, onPlay, onRetry, save)
+            poster(); DetailText(d, eps, act, manga, save)
         } else Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 68.dp, bottom = 16.dp), Arrangement.spacedBy((m.pad * 1.2f).dp), Alignment.CenterVertically) {
-            poster(); DetailText(d, eps, onPlay, onRetry, save)
+            poster(); DetailText(d, eps, act, manga, save)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailText(d: DetailData, eps: EpisodeList, onPlay: (Int) -> Unit, onRetry: () -> Unit, save: @Composable () -> Unit) {
+private fun DetailText(d: DetailData, eps: EpisodeList, act: DetailActions, manga: MangaView?, save: @Composable () -> Unit) {
     val m = LocalMetrics.current
     val a = d.anime
     val align = if (m.compact) TextAlign.Center else TextAlign.Start
@@ -70,11 +70,13 @@ private fun DetailText(d: DetailData, eps: EpisodeList, onPlay: (Int) -> Unit, o
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = side) {
         Text(a.title, fontSize = m.detailTitle.sp, lineHeight = (m.detailTitle * 1.12f).sp, letterSpacing = (-.3).sp, fontWeight = FontWeight.Bold, textAlign = align, maxLines = 4, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
         MetaLine(a, m.small)
-        if (d.error != null) LinkText("${d.error} Coba lagi", icon = "refresh", onClick = onRetry)
+        if (d.error != null) LinkText("${d.error} Coba lagi", icon = "refresh", onClick = act.retry)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, side), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MainButton(eps.playLabel(d.last?.episode), icon = "play") { onPlay(d.last?.episode?.takeIf { it in eps.all } ?: eps.all.firstOrNull() ?: 1) }
+            MainButton(eps.playLabel(d.last?.episode), icon = "play") { act.play(d.last?.episode?.takeIf { it in eps.all } ?: eps.all.firstOrNull() ?: 1) }
             save()
+            if (manga != null) MangaButton(manga, act.manga)
         }
+        manga?.note?.let { Text(it, fontSize = m.small.sp, color = Nn.Mu, textAlign = align) }
         if (a.synopsis.isNotBlank()) Synopsis(a.synopsis)
     }
 }

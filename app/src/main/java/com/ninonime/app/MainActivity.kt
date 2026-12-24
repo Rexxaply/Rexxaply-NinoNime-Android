@@ -280,17 +280,6 @@ fun App() {
     remember(session.userId) { AppMode.load() }
     val readMode = AppMode.read
     val homeTab = if (readMode) Tab.KHome else Tab.Home
-    // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
-    val orientCtx = LocalContext.current
-    LaunchedEffect(readMode) {
-        var c: android.content.Context? = orientCtx
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        (c as? android.app.Activity)?.let { a ->
-            com.ninonime.app.ui.common.OrientationPolicy.apply(a, readMode)
-            if (readMode && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
-                com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
-        }
-    }
     // online realtime (Supabase Realtime Presence): selagi aplikasi terlihat dan sudah masuk akun, seperti Ninokuu; ke latar → untrack + soket ditutup
     val presenceOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(presenceOwner, session.userId) {
@@ -315,7 +304,22 @@ fun App() {
     // rute tab komik (k-*) selalu berarti Mode Baca: bilah bawah mengikuti rute aktif, jadi isi & tab tidak pernah tidak sinkron
     val routeRead = route?.startsWith("k-") == true
     val barRead = readMode || (routeRead && KomikConfig.open)
+    // komik yang dibuka dari halaman anime ("Lanjut ke Manga") ditumpuk di atas NinoNime: mode tersimpan tidak pernah berubah, jadi saat Kembali
+    // tidak ada yang bisa tertinggal di Ninokuu. Beranda NinoNime di dasar tumpukan membedakannya dari sisa mode lain.
+    val overWatch = remember(entry) { runCatching { nav.getBackStackEntry(Tab.Home.route) }.isSuccess }
+    val visit = !readMode && routeRead && isInner(route) && overWatch
     val barTabs = if (barRead) Tab.READ else Tab.WATCH
+    // Mode Baca (Ninokuu) di tablet: wajib tegak, tetapi boleh terbalik atas-bawah mengikuti sensor; Mode Tonton: bebas (termasuk miring)
+    val orientCtx = LocalContext.current
+    LaunchedEffect(barRead) {
+        var c: android.content.Context? = orientCtx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        (c as? android.app.Activity)?.let { a ->
+            com.ninonime.app.ui.common.OrientationPolicy.apply(a, barRead)
+            if (barRead && com.ninonime.app.ui.common.OrientationPolicy.needsPortraitNotice(a))
+                com.ninonime.app.ui.common.NnToast.show("Mode Baca (Ninokuu) tampil tegak. Putar tablet ke potret agar layar penuh.")
+        }
+    }
     val inDetail = isInner(route)     // Info anime: bilah bawah meluncur keluar seperti di Panel developer
 
     // Tombol kembali (aturan sama dengan versi web): halaman dalam → mundur ke asalnya (diurus NavHost),
@@ -368,7 +372,7 @@ fun App() {
         if (AppMode.switchingTo != null || route == null) return@LaunchedEffect
         val watchOnly = Tab.WATCH.any { it.route == route } && Tab.READ.none { it.route == route }
         if (readMode && watchOnly) resetHome(nav, Tab.KHome)
-        else if (!readMode && routeRead && KomikConfig.open) resetHome(nav, Tab.Home)
+        else if (!readMode && routeRead && KomikConfig.open && !visit) resetHome(nav, Tab.Home)
     }
     // gerbang tertutup: rute komik tidak pernah boleh terbuka (mis. sisa rute dari tautan/pemulihan state) → Beranda Tonton
     LaunchedEffect(route) { if (!KomikGate.routeAllowed(route, KomikConfig.open)) goTab(nav, Tab.Home) }
@@ -411,6 +415,13 @@ fun App() {
                     // kategori & sumber ikut dibawa ke Info (item rintisan dari komentar/chat dilengkapi AnimeCache.put di atas)
                     val full = AnimeCache.get(a.id) ?: a
                     nav.navigate("detail/${a.id}/$from?cat=${full.category.name}&src=${Uri.encode(full.sourceId)}")
+                }
+            },
+            // "Lanjut ke Manga": komiknya ditumpuk di atas halaman anime tanpa mengganti mode, jadi Kembali selalu pulang ke anime itu di NinoNime
+            com.ninonime.app.ui.screens.LocalOpenManga provides { t, title ->
+                if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+                    com.ninonime.app.ui.player.PlayerHost.close()          // sama dengan saat Beralih: videonya berhenti sebelum membaca
+                    nav.navigate(if (t != null) "k-detail/" + KomikRoute.enc(t.src, t.id) else "k-find/" + KomikRoute.enc("q", title))
                 }
             },
             LocalOpenCategory provides { kind: String, genre: Int, name: String ->
@@ -476,6 +487,16 @@ fun App() {
                         onRead = { ch -> nav.navigate("k-read/" + KomikRoute.enc(ref.first, ref.second) + "/" + KomikRoute.enc("ch", ch)) },
                     )
                 }
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            composable(
+                "k-find/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val title = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())?.second
+                if (title != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikFind(title, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -632,7 +653,7 @@ fun App() {
         )
         }
         // kapsul unduhan komik (Mode Baca): mengikuti pindah layar, di atas bilah bawah atau di atas layar Detail/Unduh
-        if (AppMode.read && KomikConfig.open) DownloadBanner(top = barHide >= 0.5f)
+        if (barRead && KomikConfig.open) DownloadBanner(top = barHide >= 0.5f)
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
@@ -712,7 +733,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 

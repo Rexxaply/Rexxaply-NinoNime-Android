@@ -14,10 +14,7 @@ object ShelfLogic {
     val sorts = listOf("update" to "New Update", "read" to "Terakhir dibaca", "added" to "Terakhir ditambah", "az" to "Judul A–Z", "za" to "Judul Z–A")
 
     /** Selisih nomor chapter; 0 bila salah satunya bukan angka. */
-    fun unread(latest: String?, read: String?): Int {
-        val a = latest?.trim()?.toDoubleOrNull() ?: return 0; val b = read?.trim()?.toDoubleOrNull() ?: return 0
-        return (a - b).let { if (it <= 0) 0 else kotlin.math.ceil(it).toInt() }
-    }
+    fun unread(latest: String?, read: String?): Int = com.ninonime.app.data.komik.newChapters(latest, read)
 
     /** [shelf] null = semua rak. */
     fun rows(lib: List<KomikLibItem>, hist: List<KomikHistItem>, latest: Map<String, KomikLatest>, shelf: String?, sort: String, find: String): List<ShelfItem> {

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,11 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.komik.KomikApi
+import com.ninonime.app.data.komik.KomikLibrary
+import com.ninonime.app.data.komik.KomikTime
+import com.ninonime.app.data.komik.readingRow
 import com.ninonime.app.ui.quotes.QuoteLine
 import com.ninonime.app.ui.screens.greeting
 import com.ninonime.app.ui.theme.Nn
@@ -131,8 +132,10 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     val grid = KomikCache.homeGrid
     val top = KomikCache.homeTop[src].orEmpty()
     val topErr = KomikCache.homeTopErr[src]
-    val last = KomikCache.lastRead
-    LaunchedEffect(Unit) { runCatching { KomikApi.lastRead() }.onSuccess { KomikCache.lastRead = it } }
+    // yang baru dibaca di sini mungkin belum sampai ke server, jadi riwayat di HP ikut digabung
+    val mine = KomikLibrary.hist.take(3)
+    val reads = remember(KomikCache.reads, mine) { readingRow((mine + KomikCache.reads).sortedByDescending { KomikTime.epochMs(it.readAt) ?: 0L }) }
+    LaunchedEffect(Unit) { KomikLibrary.readLatest(); runCatching { KomikApi.lastReads(14) }.onSuccess { KomikCache.reads = it } }
     LaunchedEffect(src) {
         if (!KomikCache.topStale(src)) return@LaunchedEffect
         KomikCache.homeTopErr.remove(src)
@@ -169,9 +172,9 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 else -> BannerLoading(Modifier.edgeToEdge(20.dp)) { brand() }
             }
             QuoteLine(QUOTES, KomikHomeState.quote, Modifier.padding(top = 16.dp)) { KomikHomeState.quote = it }
-            last?.let { l ->
+            if (reads.isNotEmpty()) {
                 Cap("LANJUT BACA", Modifier.padding(top = 18.dp, bottom = 8.dp))
-                ResumeCard(l) { KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
+                ResumeRow(reads, { onOpen(it.src, it.id) }) { l -> KomikResume.hintTitle(l.src, l.id, l.title); onRead(l.src, l.id, l.chapter, l.page) }
             }
             // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
             Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) }
@@ -250,28 +253,6 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Cap(text: String, modifier: Modifier = Modifier) {
     Text(text, color = Nn.Mu, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = modifier)
-}
-
-/** Kartu Lanjut baca (Ninokuu .resume): sampul, sumber, judul, chapter & halaman, bilah merah, tombol putar merah. */
-@Composable
-private fun ResumeCard(l: KomikApi.LastRead, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        KomikCover(l.cover, l.src, l.title, Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
-        Column(Modifier.weight(1f)) {
-            Text(srcName(l.src), color = Nn.Mu, fontSize = 10.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
-            Text(l.title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            Text("Chapter ${l.chapter} · halaman ${l.page}", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            // posisi halaman dalam chapter (jumlah halaman dicatat di HP saat membaca); belum tercatat → bilah kecil seperti Ninokuu
-            ProgressBar(com.ninonime.app.data.komik.KomikReader.pageFrac(l.src, l.id, l.chapter, l.page) ?: 0.04f, Nn.Red, Modifier.padding(top = 8.dp))
-        }
-        Box(Modifier.size(42.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("play", 2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(18.dp))
-        }
-    }
 }
 
 @Composable

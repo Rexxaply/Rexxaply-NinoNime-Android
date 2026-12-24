@@ -69,7 +69,7 @@ private fun ComicText(info: Comics.Info, onRead: () -> Unit, actions: @Composabl
         info.error?.let { LinkText("$it Coba lagi", icon = "refresh") { info.load() } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, side), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val resume = Reader.resume(info)
-            MainButton(if (resume != null) "Lanjut ${chapterName(resume.ch).replaceFirstChar { it.lowercase() }}" else "Mulai baca", icon = "read", enabled = d == null || d.chapters.isNotEmpty(), onClick = onRead)
+            MainButton(if (resume != null) "Lanjut ${chapterName(resume.ch).replaceFirstChar { it.lowercase() }}" else Reader.start(info)?.let { "Mulai chapter ${it.ch}" } ?: "Mulai baca", icon = "read", enabled = d == null || d.chapters.isNotEmpty(), onClick = onRead)
             actions()
         }
         val tags = d?.tags.orEmpty()

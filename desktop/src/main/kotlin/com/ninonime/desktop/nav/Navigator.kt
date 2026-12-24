@@ -52,6 +52,12 @@ class Navigator {
         val now = current
         if (!(now is Route.Comic && now.src == src && now.id == id)) push(Route.Comic(src, id, title, cover))
     }
+    /** Pencarian komik ditumpuk di atas halaman sekarang, jadi Kembali pulang ke halaman itu. */
+    fun findComic(title: String) {
+        if (!inComics) watching = stack
+        Comics.tab = ComicTab.FIND; Comics.query = Comics.query.copy(q = title, type = "", status = "", genres = emptyList())
+        go(Route.Comics)
+    }
     private fun push(r: Route) { stack = (stack + r).let { if (it.size > MAX) it.take(2) + it.takeLast(MAX - 2) else it } }
 
     /** Tampilan sementara di dalam halaman (memangkas video): Kembali dan Esc menutupnya dulu. */

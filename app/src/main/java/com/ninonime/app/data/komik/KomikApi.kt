@@ -183,12 +183,12 @@ object KomikApi {
     }
 
     /** Bacaan terakhir (tabel history Ninokuu; hanya baca). */
-    data class LastRead(val src: String, val id: String, val title: String, val cover: String, val chapter: String, val page: Int)
-    suspend fun lastRead(): LastRead? {
-        val a = Supa.rest("history?select=source,comic_id,title,cover,chapter,page&order=read_at.desc&limit=1") as? JsonArray ?: return null
-        val o = a.firstOrNull() as? JsonObject ?: return null
-        val id = o["comic_id"].str(); if (id.isEmpty()) return null
-        return LastRead(o["source"].str(), id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["chapter"].str(), o["page"].str().toIntOrNull() ?: 1)
+    suspend fun lastReads(limit: Int): List<KomikHistItem> {
+        val a = Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=$limit") as? JsonArray ?: return emptyList()
+        return a.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            KomikHistItem(o["source"].str(), o["comic_id"].str(), o["title"].str(), KomikImg.direct(o["cover"].str()), o["chapter"].str(), o["page"].str().toIntOrNull() ?: 1, o["read_at"].str())
+        }
     }
 
     /** Waktu baca chapter (read_log Ninokuu; hanya baca) sejak [sinceIso], untuk Rekap bacaan. */

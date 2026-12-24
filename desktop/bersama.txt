@@ -5,6 +5,9 @@ data/AniSkipClient.kt
 data/Anime.kt
 data/AnimeExtras.kt
 data/AnimeExtrasLogic.kt
+data/DetailExtras.kt
+data/MangaNext.kt
+data/MangaNextLogic.kt
 data/BannerRules.kt
 data/BotTrigger.kt
 data/Chat.kt
@@ -127,5 +130,6 @@ ui/screens/FxClock.kt
 ui/screens/RankBadgeV2.kt
 ui/screens/RankFrame.kt
 ui/screens/RankPlate.kt
+ui/screens/StatIcons.kt
 ui/screens/SovTheme.kt
 ui/theme/NnIcons.kt

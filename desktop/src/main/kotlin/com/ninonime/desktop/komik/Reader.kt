@@ -107,8 +107,10 @@ object Reader {
     /** Chapter untuk tombol Lanjut baca: yang terakhir dibuka di sini atau di HP, selain itu yang paling awal. */
     fun target(i: Comics.Info): KomikChapter? {
         val l = i.detail?.chapters.orEmpty()
-        return resume(i) ?: l.lastOrNull()
+        return resume(i) ?: start(i) ?: l.lastOrNull()
     }
+    /** Dibuka lewat "Lanjut ke Manga": chapter lanjutan animenya. */
+    fun start(i: Comics.Info): KomikChapter? = com.ninonime.app.data.MangaStart.of(i.src, i.id, i.detail?.chapters.orEmpty())
     fun resume(i: Comics.Info): KomikChapter? = KomikReader.last(i.src, i.id, i.detail?.chapters.orEmpty())
 
     fun retry() = go(chapterId.ifEmpty { null })

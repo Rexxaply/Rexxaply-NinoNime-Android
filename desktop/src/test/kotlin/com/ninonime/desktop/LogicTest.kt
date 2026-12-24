@@ -1,5 +1,7 @@
 package com.ninonime.desktop
 
+import com.ninonime.desktop.ui.detail.InfoTab
+import com.ninonime.app.data.komik.readingRow
 import android.content.Context
 import com.ninonime.app.data.AirState
 import com.ninonime.app.data.Anime
@@ -93,6 +95,24 @@ class LogicTest {
         n.search(); assertEquals(Route.Comics, n.current); assertEquals(ComicTab.FIND, Comics.tab); Comics.tab = ComicTab.HOME
         n.back(); assertEquals(Route.Home, n.current)
     }
+    @Test fun `mencari manga dari halaman anime pulang ke anime itu`() {
+        val nav = Navigator(); val a = Anime(7, "Uji")
+        nav.open(a); nav.findComic("Uji Manga"); assertEquals("Uji Manga", Comics.query.q)
+        nav.comic("komiku", "x"); nav.back(); nav.back(); assertEquals(Route.Detail(a), nav.current); assertFalse(nav.inComics)
+        nav.comic("komiku", "x"); nav.back(); assertEquals(Route.Detail(a), nav.current)
+    }
+
+    @Test fun `baris lanjut baca tanpa 18+ dan tanpa kembar`() {
+        fun h(src: String, id: String) = KomikHistItem(src, id, id, "", "1", 1, "2026-12-24T00:00:00Z")
+        assertEquals(listOf("a", "b"), readingRow(listOf(h("komiku", "a"), h("doujindesu", "x"), h("komiku", "a"), h("kiryuu", "b"), h("", "c"))).map { it.id })
+        assertEquals(12, readingRow(List(30) { h("komiku", "$it") }).size)
+    }
+
+    @Test fun `tab info mengikuti jenis judulnya`() {
+        assertEquals(InfoTab.entries.toList(), InfoTab.of(ContentCategory.ANIME, false))
+        assertEquals(listOf(InfoTab.EPISODE, InfoTab.COMMENTS), InfoTab.of(ContentCategory.DRAMA, false)); assertEquals(listOf(InfoTab.COMMENTS), InfoTab.of(ContentCategory.DRAMA, true))
+    }
+
     @Test fun `chapter baru di koleksi komik`() {
         assertEquals(3, ShelfLogic.unread("15", "12")); assertEquals(1, ShelfLogic.unread("12.5", "12")); assertEquals(0, ShelfLogic.unread("10", "12")); assertEquals(0, ShelfLogic.unread("Tamat", "12")); assertEquals(0, ShelfLogic.unread("3", null))
         fun k(id: String, title: String, shelf: String, at: String) = KomikLibItem("komiku", id, title, "", false, shelf, at)

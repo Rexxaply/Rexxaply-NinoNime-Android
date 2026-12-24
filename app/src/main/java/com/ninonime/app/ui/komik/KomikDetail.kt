@@ -136,7 +136,9 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     val openCh = { c: com.ninonime.app.data.komik.KomikChapter -> com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
     // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
     val resumeChapter = remember(chapters, lastCh) { lastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
-    val targetChapter = resumeChapter ?: first
+    // dibuka lewat "Lanjut ke Manga": mulai dari chapter lanjutan animenya, selama belum pernah dibaca
+    val startChapter = remember(chapters) { com.ninonime.app.data.MangaStart.of(src, id, chapters) }
+    val targetChapter = resumeChapter ?: startChapter ?: first
     val isResume = resumeChapter != null
     val readSoon = {
         val t = targetChapter
@@ -205,7 +207,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                             ) {
                                 Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Text(if (isResume) "  Lanjut baca" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                             RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
                                 if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }

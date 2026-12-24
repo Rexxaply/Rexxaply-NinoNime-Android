@@ -27,7 +27,13 @@ import com.ninonime.desktop.ui.auth.scan.ScanContent
 import com.ninonime.desktop.ui.auth.scan.ScanState
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.detail.DetailContent
+import androidx.compose.material3.Text
+import com.ninonime.app.data.Load
+import com.ninonime.desktop.ui.detail.DetailActions
 import com.ninonime.desktop.ui.detail.DetailData
+import com.ninonime.desktop.ui.detail.DetailMore
+import com.ninonime.desktop.ui.detail.InfoTab
+import com.ninonime.desktop.ui.detail.Piece
 import com.ninonime.desktop.ui.favorites.FavoritesView
 import com.ninonime.desktop.ui.favorites.SavedRow
 import com.ninonime.desktop.ui.home.HomeContent
@@ -79,9 +85,9 @@ class ScreenTest {
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav) { PageRoom(nav.current, body) } } }.run()
 
     @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {}, { DiscussRow(TalkSample.talks, {}) {} }) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} }
-    @Composable private fun infoPage(drama: Boolean = false) = DetailContent(
+    @Composable private fun infoPage(drama: Boolean = false, tab: InfoTab? = null, more: DetailMore = Sample.more) = DetailContent(
         if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
-        {}, {}, {},
+        {}, DetailActions(), if (drama) DetailMore() else more, tab, comments = { Text("Komentar", Modifier.padding(20.dp)) },
     ) { GhostButton("Simpan", icon = "heart") {} }
 
     @Test fun beranda() {
@@ -136,6 +142,11 @@ class ScreenTest {
         screen("info-1440", 1440, 900) { infoPage() }.use { it.shoot(); it.scroll(6f).shoot("gulir") }
         screen("info-420", 420, 760) { infoPage() }.use { it.shoot() }
         screen("info-drama-1100", 1100, 800) { infoPage(true) }.use { it.scroll(4f).shoot() }
+        for (t in listOf(InfoTab.CAST, InfoTab.SEASON, InfoTab.GALLERY)) screen("info-${t.name.lowercase()}", 1440, 900) { infoPage(tab = t) }.use { it.shoot() }
+        screen("info-karakter-900", 900, 700) { infoPage(tab = InfoTab.CAST) }.use { it.shoot() }; screen("info-season-420", 420, 760) { infoPage(tab = InfoTab.SEASON) }.use { it.shoot() }
+        screen("info-1900", 1900, 1000) { infoPage() }.use { it.shoot() }
+        // gagal memuat: hanya tabnya yang memberi tahu, halamannya tetap utuh
+        screen("info-galat", 1200, 800) { infoPage(tab = InfoTab.SEASON, more = DetailMore(relations = Piece(Load.ERROR, error = "Network: timeout"))) }.use { it.shoot() }
     }
 
     @Test fun cari() {

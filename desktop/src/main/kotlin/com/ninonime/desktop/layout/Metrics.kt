@@ -67,6 +67,10 @@ data class Metrics(val width: Float, val height: Float) {
         /** Lebar menu samping yang terbuka penuh. */
         const val SIDE_FULL = 236f
         fun of(width: Float, height: Float) = Metrics(width, height)
+
+        /** Ukuran untuk panel selebar [content] di dalam halaman: kartunya dihitung dari lebar panel itu, bukan dari jendelanya. */
+        fun inside(content: Float, height: Float): Metrics =
+            listOf(0f, 72f, 80f, SIDE_FULL).map { side -> side to of(content + side, height) }.first { (side, m) -> m.sideNav == side }.second
     }
 }
 

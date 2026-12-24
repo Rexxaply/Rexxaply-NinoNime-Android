@@ -1,5 +1,6 @@
 package com.ninonime.desktop
 
+import com.ninonime.desktop.ui.detail.DetailPane
 import com.ninonime.desktop.layout.AuthLayout
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
@@ -22,6 +23,11 @@ class LayoutTest {
             assertTrue(abs(used - (m.content - 2 * m.pad)) < .5f, "$m memakai $used")
             assertTrue(f.width >= 80, "$m kartu ${f.width}")
         }
+    }
+
+    @Test fun `panel info selebar yang diminta`() = sizes.forEach { m ->
+        val p = DetailPane.of(m); val left = if (DetailPane.wide(m)) m.pad + DetailPane.side(m) else 0f
+        assertEquals(m.content - left, p.m.content, .1f); assertTrue(p.m.episodes.count >= 2 && p.m.episodes.width > 80f, "episode di ${m.width}")
     }
 
     @Test fun `sampul banner utuh di dalam jendela`() = sizes.forEach { m ->

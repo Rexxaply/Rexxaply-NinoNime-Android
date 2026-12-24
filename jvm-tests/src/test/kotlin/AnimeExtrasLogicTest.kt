@@ -1,5 +1,6 @@
 package com.ninonime.app.data
 
+import com.ninonime.app.data.AnimeAbout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -492,5 +493,14 @@ class AnimeExtrasLogicTest {
         assertEquals("Cgs123%3D%3D", AnimeExtrasLogic.youTubeVisitorData(obj("""{"responseContext":{"visitorData":"Cgs123%3D%3D"}}""")))
         assertNull(AnimeExtrasLogic.youTubeVisitorData(obj("""{"responseContext":{}}""")))
         assertNull(AnimeExtrasLogic.youTubeVisitorData(obj("{}")))
+    }
+
+    @Test fun about_studioMusimAsalDanJudulLain() {
+        val a = AnimeExtrasLogic.parseAbout(obj("""{"data":{"Media":{"title":{"romaji":"Sousou no Frieren","english":"Frieren","native":"葬送のフリーレン"},"season":"FALL","seasonYear":2023,"source":"MANGA","duration":24,"studios":{"nodes":[{"name":"MADHOUSE"}]}}}}"""))!!
+        assertEquals(listOf("MADHOUSE"), a.studios); assertEquals("Musim Gugur 2023", a.season); assertEquals("Manga", a.source); assertEquals(24, a.minutes); assertEquals(3, a.titles.size)
+        // yang belum diketahui kosong, bukan galat
+        val b = AnimeExtrasLogic.parseAbout(obj("""{"data":{"Media":{"title":{"romaji":"X","english":"x","native":null},"season":null,"seasonYear":2027,"source":null,"duration":null,"studios":{"nodes":[]}}}}"""))!!
+        assertEquals(AnimeAbout(emptyList(), "2027", "", 0, listOf("X")), b)
+        assertNull(AnimeExtrasLogic.parseAbout(obj("""{"data":{"Media":null}}""")))
     }
 }

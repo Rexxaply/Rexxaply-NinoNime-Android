@@ -23,18 +23,21 @@ import com.ninonime.desktop.ui.common.SectionHead
 /**
  * Episode sebagai baris-baris LazyColumn: judul dengan ribuan episode (One Piece) tetap ringan karena hanya baris yang terlihat yang dibuat.
  */
-fun LazyListScope.episodeSection(d: DetailData, eps: EpisodeList, season: Int, m: Metrics, onSeason: (Int) -> Unit, onPlay: (Int) -> Unit) {
+fun LazyListScope.episodeSection(d: DetailData, eps: EpisodeList, season: Int, pane: DetailPane, onSeason: (Int) -> Unit, onPlay: (Int) -> Unit) {
+    val m = pane.m
     val shown = eps.inSeason(season)
-    item("ep-judul") { EpisodeHead(eps, season, shown.size, d.episodes == null, m, onSeason) }
+    item("ep-judul") { pane.Room { EpisodeHead(eps, season, shown.size, d.episodes == null, m, onSeason) } }
     if (shown.isEmpty()) return
     val fit = m.episodes
     val rows = shown.asReversed().chunked(fit.count)      // terbaru di atas, seperti bawaan HP
     // baris digabung per beberapa supaya jaraknya mengikuti kartu, bukan jarak antarseksi
     val packs = rows.chunked(4)
     items(packs.size, key = { "ep-$season-$it" }) { p ->
-        Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(m.gap.dp)) {
-            packs[p].forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(m.gap.dp)) { row.forEach { n -> Box(Modifier.width(fit.width.dp)) { EpisodeCard(d, eps, n, fit.width) { onPlay(n) } } } }
+        pane.Room {
+            Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(m.gap.dp)) {
+                packs[p].forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(m.gap.dp)) { row.forEach { n -> Box(Modifier.width(fit.width.dp)) { EpisodeCard(d, eps, n, fit.width) { onPlay(n) } } } }
+                }
             }
         }
     }

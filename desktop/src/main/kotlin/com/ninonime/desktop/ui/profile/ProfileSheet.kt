@@ -38,20 +38,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.CosmeticItem
 import com.ninonime.app.data.Exp
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileInfo
 import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberClip
-import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.account.EFFECT_TALL
 import com.ninonime.desktop.ui.account.Effect
 import com.ninonime.desktop.ui.account.Face
-import com.ninonime.desktop.ui.account.Plate
 import com.ninonime.desktop.ui.account.RankLabel
-import com.ninonime.desktop.ui.account.number
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.MovingCover
 import com.ninonime.desktop.ui.music.SongCard
@@ -114,7 +110,7 @@ internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true) {
                     if (p.bio.isNotBlank()) Text(p.bio.trim(), fontSize = 14.sp, lineHeight = 21.sp, color = k.text)
                 }
                 if (last) p.last?.takeIf { p.historyPublic }?.let { w -> RowPanel { CoverLine(w.cover, w.title, listOf("Terakhir ditonton", if (w.episode in 1..9_999) "Episode ${w.episode}" else "").filter { it.isNotEmpty() }) } }
-                Stats(lv.lv, who.exp, p.streak ?: if (who.mine) Exp.daily?.streak ?: 0 else 0, who.worn.nameplate)
+                StatCard(lv.lv, who.exp, p.streak ?: if (who.mine) Exp.daily?.streak else null, who.worn.nameplate)
                 p.song?.let { SongCard(it, auto = !last) }
                 since(p.joined)?.let { Entry("Gabung sejak") { Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Ic("cal", size = 16.dp, tint = k.soft); Text(it, fontSize = 14.sp, color = k.text) } } }
             }
@@ -131,19 +127,6 @@ private fun Modifier.softEnd() = graphicsLayer { compositingStrategy = Compositi
 @Composable
 private fun Badge(text: String) =
     Text(text, Modifier.background(LocalSkin.current.panel, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LocalSkin.current.tint)
-
-/** Level, EXP, dan streak. Nameplate berlatar gelap, jadi tulisannya terang di sana walau kartunya terang. */
-@Composable
-private fun Stats(level: Int, exp: Long, streak: Int, plate: CosmeticItem?) {
-    val k = LocalSkin.current
-    val big = if (plate != null) Nn.Tx else k.text; val small = if (plate != null) Nn.Soft else k.soft
-    Box(Modifier.fillMaxWidth().height(68.dp).clip(PanelShape).background(if (plate != null) Nn.S1 else k.panel)) {
-        plate?.let { Plate(it, Modifier.matchParentSize()) }
-        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            for ((v, t) in listOf("$level" to "Level", number(exp) to "EXP", "$streak" to "Streak")) Column { Text(v, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = big, maxLines = 1); Text(t, fontSize = 12.sp, color = small) }
-        }
-    }
-}
 
 /** Banner memenuhi tempatnya: video, GIF, atau gambar; tanpa ketiganya memakai warna NinoNime. Berhenti bergerak bila animasi dekorasi dimatikan. */
 @Composable

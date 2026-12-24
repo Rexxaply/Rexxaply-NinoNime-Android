@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.DetailExtras
 import com.ninonime.app.data.EpInfo
+import com.ninonime.app.data.MangaNext
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.desktop.boot.Boot
@@ -20,6 +22,9 @@ class DetailModel(start: Anime) {
     var related by mutableStateOf<List<Anime>>(emptyList()); private set
     var error by mutableStateOf<String?>(null); private set
     var full by mutableStateOf(false); private set
+    /** Karakter, relasi, galeri, dan manganya; disimpan bersama judulnya supaya kembali ke halaman ini tidak memuat ulang. */
+    val extras = DetailExtras()
+    val manga = MangaNext()
     private var busy = false
 
     fun load() {

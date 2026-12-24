@@ -31,7 +31,8 @@ object KomikCache {
     private val homeTopAt = HashMap<String, Long>()
     fun topStale(src: String) = homeTop[src] == null || System.currentTimeMillis() - (homeTopAt[src] ?: 0L) > STALE_MS
     fun putTop(src: String, v: List<KomikItem>) { homeTop[src] = v; homeTopAt[src] = System.currentTimeMillis(); homeTopErr.remove(src) }
-    var lastRead by mutableStateOf<KomikApi.LastRead?>(null)
+    /** Baris Lanjut baca di Beranda (dari akun). */
+    var reads by mutableStateOf<List<com.ninonime.app.data.komik.KomikHistItem>>(emptyList())
     val homeGrid = LazyGridState()
 
     // ---- Cari ----
@@ -59,7 +60,7 @@ object KomikCache {
 
     /** Keluar akun / ganti akun: semua simpanan dibuang. */
     fun clear() {
-        homeLists.values.forEach { it.reset() }; homeLists.clear(); homeTop.clear(); homeTopErr.clear(); homeTopAt.clear(); lastRead = null
+        homeLists.values.forEach { it.reset() }; homeLists.clear(); homeTop.clear(); homeTopErr.clear(); homeTopAt.clear(); reads = emptyList()
         searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); favGrids.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
     }
 }

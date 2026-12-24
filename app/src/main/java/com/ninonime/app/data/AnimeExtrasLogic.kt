@@ -40,6 +40,9 @@ data class RelatedAnime(
     val meta: String get() = listOfNotNull(format.takeIf { it.isNotEmpty() }, year?.toString(), eps?.takeIf { it > 0 }?.let { "$it eps" }).joinToString(" · ")
 }
 
+/** Keterangan judul dari AniList untuk kolom info. Yang tidak diketahui kosong. */
+data class AnimeAbout(val studios: List<String>, val season: String, val source: String, val minutes: Int, val titles: List<String>)
+
 /** Cover album kotak 300x300 dan cuplikan 30 detik dari iTunes Search API untuk satu lagu (salah satunya boleh kosong). */
 data class ThemeMeta(val cover: String, val preview: String)
 
@@ -297,6 +300,22 @@ object AnimeExtrasLogic {
                 n.i("idMal") ?: 0, n.o("title")?.s("english")?.takeIf { it.isNotBlank() && !it.equals(titleOf(n), true) }.orEmpty(),
             )
         }.distinctBy { it.second.id }.sortedBy { relationRank(it.first) }.map { it.second }
+    }
+
+    private val SEASONS = mapOf("WINTER" to "Musim Dingin", "SPRING" to "Musim Semi", "SUMMER" to "Musim Panas", "FALL" to "Musim Gugur")
+    private val SOURCES = mapOf("ORIGINAL" to "Orisinal", "MANGA" to "Manga", "LIGHT_NOVEL" to "Light novel", "WEB_NOVEL" to "Web novel", "NOVEL" to "Novel", "VISUAL_NOVEL" to "Visual novel",
+        "VIDEO_GAME" to "Gim", "GAME" to "Gim", "WEB_MANGA" to "Web manga", "ONE_SHOT" to "One-shot", "FOUR_KOMA_MANGA" to "Manga 4 panel", "DOUJINSHI" to "Doujinshi", "COMIC" to "Komik")
+
+    /** `Media` → studio utama, "Musim Gugur 2026", bahan asal, menit per episode, dan semua judulnya (romaji, Inggris, asli). */
+    fun parseAbout(root: JsonObject): AnimeAbout? {
+        val m = media(root) ?: return null
+        val year = m.i("seasonYear")?.toString().orEmpty()
+        return AnimeAbout(
+            m.o("studios")?.a("nodes")?.objs().orEmpty().mapNotNull { it.s("name") }.distinct(),
+            listOf(SEASONS[m.s("season").orEmpty()].orEmpty(), year).filter { it.isNotEmpty() }.joinToString(" "),
+            SOURCES[m.s("source").orEmpty()].orEmpty(), m.i("duration") ?: 0,
+            listOf("romaji", "english", "native").mapNotNull { m.o("title")?.s(it)?.trim()?.ifEmpty { null } }.distinctBy { it.lowercase() },
+        )
     }
 
     /** Format AniList (TV, TV_SHORT, MOVIE, OVA, ONA, SPECIAL, MUSIC) → label singkat. */

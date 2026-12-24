@@ -103,7 +103,8 @@ object AnimeExtras {
             "characters(sort:[ROLE,RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}} voiceActors{id name{full} languageV2 image{large}}}} " +
             "staff(sort:[RELEVANCE,ID],perPage:25){edges{role node{id name{full native} image{large}}}}}}"
     private const val Q_RELATIONS =
-        "query(\$id:Int){Media(id:\$id,type:ANIME){relations{edges{relationType(version:2) node{id idMal type format seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
+        "query(\$id:Int){Media(id:\$id,type:ANIME){title{romaji english native} season seasonYear source duration format studios(isMain:true){nodes{name}} " +
+            "relations{edges{relationType(version:2) node{id idMal type format isAdult seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native}}}}}}"
     private const val Q_COVERS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){coverImage{extraLarge large} bannerImage}}"
 
@@ -152,6 +153,12 @@ object AnimeExtras {
 
     suspend fun relations(anilistId: Int, force: Boolean = false): List<RelatedAnime> =
         AnimeExtrasLogic.parseRelations(gql(Q_RELATIONS, vars(anilistId), force))
+
+    /** Manga di balik anime ini (kueri yang sama dengan [relations], jadi tanpa permintaan tambahan). */
+    suspend fun manga(anilistId: Int): MangaRel? = MangaNextLogic.parseManga(gql(Q_RELATIONS, vars(anilistId)))
+
+    /** Studio, musim tayang, bahan asal, dan judul lain (kueri yang sama dengan [relations]). */
+    suspend fun about(anilistId: Int): AnimeAbout? = AnimeExtrasLogic.parseAbout(gql(Q_RELATIONS, vars(anilistId)))
 
     /** Sampul + banner AniList, ditambah poster lokal [local] bila beda. */
     suspend fun covers(anilistId: Int, local: String, force: Boolean = false): List<CoverImage> =

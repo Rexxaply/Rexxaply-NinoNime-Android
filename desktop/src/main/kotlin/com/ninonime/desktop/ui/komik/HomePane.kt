@@ -46,7 +46,7 @@ internal fun HomePane() {
     val fresh = remember(src) { Comics.list(ComicQuery(src)) }
     val kinds = remember(src) { Comics.types.drop(1).map { (id, name) -> Triple(id, name, Comics.list(ComicQuery(src, type = id))) } }
     LaunchedEffect(src) { (listOf(popular, fresh) + kinds.map { it.third }).forEach { if (it.items == null) it.next() } }
-    HomeRows(KomikLibrary.hist.distinctBy { it.src + it.id }.take(12), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) }) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }
+    HomeRows(com.ninonime.app.data.komik.readingRow(KomikLibrary.hist), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) }) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }
 }
 
 @Composable

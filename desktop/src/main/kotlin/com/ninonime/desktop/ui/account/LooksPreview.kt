@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
@@ -33,6 +30,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.profile.ProfileBanner
+import com.ninonime.desktop.ui.profile.StatCard
 
 /** Kartu profil dengan dekorasi yang sedang dicoba, dan satu tombol: pakai, beli, atau lepas. */
 @Composable
@@ -52,10 +50,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(Account.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         RankLabel(lv, 46f)
-                        Box(Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S2)) {
-                            fit.plate?.let { Plate(it, Modifier.matchParentSize()) }
-                            Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) { Stat("${lv.lv}", "Level"); Stat(number(p?.exp ?: 0), "EXP"); Stat("${Exp.daily?.streak ?: 0}", "Streak") }
-                        }
+                        StatCard(lv.lv, p?.exp ?: 0, Exp.daily?.streak ?: 0, fit.plate, base = Nn.S2)
                     }
                 }
             }
@@ -67,9 +62,6 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
 
 /** Naik menimpa latar di atasnya, dan yang di bawahnya ikut naik. */
 private fun Modifier.lifted(up: Float) = layout { x, c -> val y = up.dp.roundToPx(); val p = x.measure(c); layout(p.width, p.height - y) { p.place(0, -y) } }
-
-@Composable
-private fun Stat(value: String, label: String) = Column { Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(label, fontSize = 12.sp, color = Nn.Soft) }
 
 @Composable
 private fun Action(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
