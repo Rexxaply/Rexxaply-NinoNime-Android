@@ -24,6 +24,10 @@ import java.util.concurrent.TimeUnit
  * sesi itu; terukur ±1 dari 4 sesi di VISIONOS 1.02, 0 dari 60 di VISIONOS 0.1, dan SELALU di klien IOS/ANDROID/ANDROID_VR (karena itu tidak
  * dipakai). Maka yang diperiksa adalah AKHIR berkasnya: memeriksa awalnya saja meloloskan tautan yang pasti gagal diputar.
  *
+ * Jaringan sebagian HP ditolak di jalur ini apa pun kliennya. Karena itu setelah satu lagu ditolak total, jalur langsung diistirahatkan
+ * [REST_MS] dan pemutar resmi YouTube (ui/player/YtFrame) yang dipakai, dengan video dari pencarian yang sama ([video]). Jejak penolakannya
+ * dikirim ke catatan galat (kode HTTP dan status saja) supaya sebab di HP bisa dilihat dari Panel developer.
+ *
  * - Klien OkHttp bersih: hanya `Content-Type`/`Accept`/`User-Agent` YouTube; tanpa header situs streaming, tanpa dependency baru.
  * - Hasil [Stream] membawa User-Agent klien yang menerbitkan URL, supaya ExoPlayer memakai UA yang sama ke `googlevideo.com`.
  * - Cache memori daftar video dan [Stream] per lagu selama 45 menit (URL googlevideo punya `expire`); yang gagal diputar dibuang lewat [failed].
@@ -41,10 +45,30 @@ object YouTubeAudio {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
+    @Volatile private var v6 = false
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        // tautannya terikat ke alamat IP yang memintanya: IPv4 dulu untuk semuanya, supaya permintaan dan pemutarannya tidak beda jalur
+        .dns(object : okhttp3.Dns { override fun lookup(hostname: String) = okhttp3.Dns.SYSTEM.lookup(hostname).sortedBy { it is java.net.Inet6Address } })
+        .addNetworkInterceptor { c -> if (c.connection()?.route()?.socketAddress?.address is java.net.Inet6Address) v6 = true; c.proceed(c.request()) }
         .build()
+
+    /** Klien untuk ExoPlayer: sambungan yang sama dengan [http]. Tanpa Range, googlevideo mengirim berkasnya selambat kecepatan putar. */
+    val media: OkHttpClient by lazy {
+        http.newBuilder().addInterceptor { c -> val r = c.request(); c.proceed(if (r.header("Range") == null && !r.url.encodedPath.contains(".m3u8") && "manifest" !in r.url.host) r.newBuilder().header("Range", "bytes=0-").build() else r) }.build()
+    }
+
+    private val trail = StringBuilder()
+    private fun note(s: String) { Log.d(TAG, s); synchronized(trail) { if (trail.length < 400) trail.append(s).append(" · ") } }
+    private fun sendTrail(what: String) { val t = synchronized(trail) { trail.toString() }; report?.invoke("$what ${if (v6) "v6" else "v4"} · $t".take(295)) }
+    /** Penerima jejak penolakan (HP: catatan galat). Berkas ini dipakai bersama NinoNime PC, yang tidak punya catatan itu. */
+    @Volatile var report: ((String) -> Unit)? = null
+
+    private const val REST_MS = 12L * 3600_000
+    private const val REST_KEY = "yt_langsung_istirahat"
+    private fun resting() = Supa.prefs().getLong(REST_KEY, 0L) > System.currentTimeMillis()
+    private fun rest() = Supa.prefs().edit().putLong(REST_KEY, System.currentTimeMillis() + REST_MS).apply()
 
     /** URL audio (langsung atau HLS) dari video [id] + User-Agent klien InnerTube yang menerbitkannya (dipakai juga oleh ExoPlayer). */
     data class Stream(val url: String, val userAgent: String, val isHls: Boolean = false, val id: String = "")
@@ -104,7 +128,7 @@ object YouTubeAudio {
         for ((k, v) in headers) b.header(k, v)
         http.newCall(b.post(body.toRequestBody(JSON)).build()).execute().use { r ->
             if (!r.isSuccessful) {
-                Log.d(TAG, "HTTP ${r.code} dari ${if (url == SEARCH_URL) "search" else "player"}")
+                note("${if (url == SEARCH_URL) "cari" else "player"} HTTP ${r.code}")
                 return@withContext null
             }
             val text = r.body?.string().orEmpty()
@@ -122,13 +146,13 @@ object YouTubeAudio {
         val range = if (!m.isHls && m.size > 2) "bytes=${m.size - 2}-${m.size - 1}" else "bytes=0-1"
         try {
             http.newCall(Request.Builder().url(m.url).header("User-Agent", ua).header("Range", range).get().build()).execute().use { r ->
-                if (!r.isSuccessful) Log.d(TAG, "cek $range: HTTP ${r.code}")
+                if (!r.isSuccessful) note("cek ${if (m.isHls) "hls" else "akhir"} ${r.code}")
                 r.isSuccessful
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, "cek $range gagal: ${e.javaClass.simpleName}: ${e.message}")
+            note("cek ${e.javaClass.simpleName}")
             false
         }
     }
@@ -138,6 +162,8 @@ object YouTubeAudio {
         AnimeExtrasLogic.youTubeVisitorData(root)?.takeIf { it.isNotEmpty() }?.let { visitorData = it }
     }
 
+    @Volatile private var lastStatus = ""
+
     /** Audio video [id] dari satu klien: (langsung, HLS); hanya yang lolos [probe]. */
     private suspend fun ask(id: String, c: Client): Pair<Stream?, Stream?> {
         if (visitorData.isNullOrEmpty()) search("music")          // tanpa sesi selalu dijawab LOGIN_REQUIRED
@@ -146,10 +172,10 @@ object YouTubeAudio {
         if (!v.isNullOrEmpty()) headers["X-Goog-Visitor-Id"] = v
         val root = post(PLAYER_URL, playerBody(id, c, v), VISIONOS_UA, headers) ?: return null to null
         val status = AnimeExtrasLogic.youTubeStatus(root)
-        if (status != "OK") { Log.d(TAG, "$id ${c.label}: status=${status ?: "(kosong)"}"); return null to null }
+        if (status != "OK") { lastStatus = status.orEmpty(); note("$id ${c.version} ${status ?: "kosong"}"); return null to null }
         val options = AnimeExtrasLogic.parseYouTubeAudios(root)
+        lastStatus = "OK"; note("$id ${c.version} OK ${options.count { !it.isHls }}+${options.count { it.isHls }}")
         for (m in options.filter { !it.isHls }) if (probe(m, VISIONOS_UA)) return Stream(m.url, VISIONOS_UA, false, id) to null
-        Log.d(TAG, "$id ${c.label}: tautan langsung terpotong atau ditolak")
         return null to options.firstOrNull { it.isHls }?.takeIf { probe(it, VISIONOS_UA) }?.let { Stream(it.url, VISIONOS_UA, true, id) }
     }
 
@@ -179,24 +205,36 @@ object YouTubeAudio {
         return if (!answered) null else best.entries.sortedByDescending { it.value }.take(MAX_VIDEOS).map { it.key }
     }
 
+    private suspend fun idsOf(t: String, artist: String): List<String>? {
+        val key = AnimeExtrasLogic.songQuery(t).lowercase() + "|" + artist.trim().lowercase()
+        val now = System.currentTimeMillis()
+        return videoMem[key]?.takeIf { now - it.at < TTL_MS }?.value ?: videos(t, artist)?.also { if (it.isNotEmpty()) videoMem[key] = Hit(it, now) }
+    }
+
+    /** Video ke-[n] untuk pemutar resmi YouTube; null = tidak ada lagi. */
+    suspend fun video(title: String, artist: String, n: Int): String? =
+        try { idsOf(title.trim(), artist)?.getOrNull(n) } catch (e: java.io.IOException) { null }
+
     /** Audio untuk lagu [title] oleh [artist]. Video yang tidak bisa diputar (dihapus, dibatasi negara, ditolak) diganti calon berikutnya. */
     suspend fun resolve(title: String, artist: String): Result {
         val t = title.trim()
         if (t.isEmpty()) return Missing(Why.NOT_FOUND)
         return try {
             val now = System.currentTimeMillis()
-            val key = AnimeExtrasLogic.songQuery(t).lowercase() + "|" + artist.trim().lowercase()
-            val ids = videoMem[key]?.takeIf { now - it.at < TTL_MS }?.value
-                ?: (videos(t, artist) ?: return Missing(Why.REFUSED)).also { if (it.isNotEmpty()) videoMem[key] = Hit(it, now) }
+            synchronized(trail) { trail.setLength(0) }
+            val ids = idsOf(t, artist) ?: run { sendTrail("cari ditolak"); return Missing(Why.REFUSED) }
             if (ids.isEmpty()) return Missing(Why.NOT_FOUND)
+            if (resting()) return Missing(Why.REFUSED)
             for (id in ids) {
                 if (fails[id]?.let { it.value >= 2 && now - it.at < 10 * 60_000L } == true) continue
                 urlMem[id]?.takeIf { now - it.at < TTL_MS }?.let { return Found(it.value) }
-                val s = stream(id) ?: continue
+                val s = stream(id)
+                // hanya video yang memang tidak tersedia yang pantas diganti calon lain; penolakan lain berlaku untuk semua video
+                if (s == null) { if (lastStatus == "UNPLAYABLE" || lastStatus == "ERROR") continue else break }
                 urlMem[id] = Hit(s, now)
                 return Found(s)
             }
-            Log.w(TAG, "'$t' - $artist: ${ids.size} video ditolak semua")
+            rest(); sendTrail("ditolak")
             Missing(Why.REFUSED)
         } catch (e: CancellationException) {
             throw e
@@ -214,6 +252,8 @@ object YouTubeAudio {
         urlMem.remove(s.id); visitorData = null
         val old = fails[s.id]?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }?.value ?: 0
         fails[s.id] = Hit(old + 1, System.currentTimeMillis())
+        note("gagal diputar ${s.id} ${if (s.isHls) "hls" else "langsung"}")
+        if (old >= 1) { rest(); sendTrail("gagal putar") }
     }
 
     fun clear() { videoMem.clear(); urlMem.clear(); fails.clear(); visitorData = null }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,10 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,21 +37,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.PcLogin
 import com.ninonime.app.data.PcLoginCode
+import com.ninonime.app.data.agoText
+import com.ninonime.app.data.cast.CastLink
+import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
+import com.ninonime.app.ui.common.NnTextButton
+import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface Step { data object Scan : Step; data class Ask(val code: String, val device: String) : Step; data class Done(val device: String, val ok: Boolean) : Step }
 
-/** Halaman Akun → Masuk di PC: pindai (atau tulis) kode dari layar PC, lalu setujui. */
+/** Halaman Akun → Masuk di PC: PC yang sudah tersambung; bila belum ada (atau menambah PC lain), pindai atau tulis kode dari layar PC lalu setujui. */
 @Composable
 internal fun PcLoginPage(onDone: () -> Unit) {
     val ctx = LocalContext.current
@@ -64,11 +74,34 @@ internal fun PcLoginPage(onDone: () -> Unit) {
             try { block() } catch (e: CancellationException) { throw e } catch (e: ApiError) { err = e.message } catch (e: Exception) { err = "Belum berhasil. Periksa koneksi internetmu." } finally { busy = false }
         }
     }
+    // null = sedang dimuat. Gagal dimuat → langsung layar pindai seperti biasa, supaya masuk di PC tidak pernah terhalang.
+    var pcs by remember { mutableStateOf<List<PcLogin.Pc>?>(null) }
+    var here by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var adding by remember { mutableStateOf(false) }
+    var fresh by remember { mutableStateOf(false) }
+    LaunchedEffect(step == Step.Scan) {
+        if (step != Step.Scan) return@LaunchedEffect
+        for (i in 0 until if (fresh) 6 else 1) {      // baru disetujui: tunggu PC-nya mendaftar
+            if (i > 0) delay(2_000)
+            val l = try { PcLogin.linked() } catch (e: CancellationException) { throw e } catch (e: Exception) { pcs ?: emptyList() }
+            if (l.isNotEmpty() || i == 5 || !fresh) { pcs = l; break }
+        }
+        fresh = false
+        if (!pcs.isNullOrEmpty()) here = CastLink(ctx).discover().map { it.id }.toSet()
+    }
     suspend fun look(code: String) { step = Step.Ask(code, PcLogin.look(code)) }
 
     AnimatedContent(step, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(110)) }, label = "pc") { s ->
         when (s) {
-            Step.Scan -> ScanStep(busy, err, onScan = {
+            Step.Scan -> if (pcs == null) PcCard { CircularProgressIndicator(Modifier.size(28.dp), color = Nn.Red, strokeWidth = 2.5.dp); Text("Memeriksa PC yang tersambung…", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu) }
+            else if (!adding && !pcs.isNullOrEmpty()) LinkedStep(pcs.orEmpty(), here, busy, err, onAdd = { err = null; adding = true }) { pc ->
+                run {
+                    val ended = PcLogin.out(pc.id)
+                    pcs = pcs.orEmpty().filter { it.id != pc.id }
+                    NnToast.show(if (ended) "${pc.name} diputuskan. Akunmu keluar di sana paling lama 1 jam lagi." else "Sambungan ${pc.name} dilepas. Untuk keluar dari akunnya, pilih Keluar di PC itu.")
+                }
+            }
+            else ScanStep(busy, err, onBack = if (pcs.isNullOrEmpty()) null else ({ err = null; adding = false }), onScan = {
                 run {
                     when (val r = PcLogin.scan(ctx)) {
                         is PcLogin.Scan.Found -> look(r.code)
@@ -79,13 +112,14 @@ internal fun PcLoginPage(onDone: () -> Unit) {
                 }
             }, onCode = { code -> run { look(code) } })
             is Step.Ask -> AskStep(s.device, busy, err) { ok -> run { try { PcLogin.answer(s.code, ok); step = Step.Done(s.device, ok) } catch (e: ApiError) { step = Step.Scan; throw e } } }
-            is Step.Done -> DoneStep(s, onDone)
+            // setelah disetujui, PC butuh beberapa detik untuk mendaftar: halaman ini lalu menampilkan statusnya
+            is Step.Done -> DoneStep(s) { adding = false; if (s.ok) { pcs = null; fresh = true; step = Step.Scan } else onDone() }
         }
     }
 }
 
 @Composable
-private fun ScanStep(busy: Boolean, err: String?, onScan: () -> Unit, onCode: (String) -> Unit) {
+private fun ScanStep(busy: Boolean, err: String?, onBack: (() -> Unit)?, onScan: () -> Unit, onCode: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     val code = PcLoginCode.parse(text)
     PcCard {
@@ -99,8 +133,47 @@ private fun ScanStep(busy: Boolean, err: String?, onScan: () -> Unit, onCode: (S
             actions = KeyboardActions(onDone = { code?.let(onCode) }),
         )
         if (code != null) NnButton("Lanjut", { onCode(code) }, primary = false, busy = busy)
+        if (onBack != null) NnTextButton(onBack) { Text("Lihat PC yang tersambung") }
         PcError(err)
     }
+}
+
+/** PC yang sudah masuk ke akun ini. [here] = yang NinoNime-nya sedang terbuka di WiFi yang sama. */
+@Composable
+private fun LinkedStep(pcs: List<PcLogin.Pc>, here: Set<String>, busy: Boolean, err: String?, onAdd: () -> Unit, onOut: (PcLogin.Pc) -> Unit) = PcCard {
+    var ask by remember { mutableStateOf<PcLogin.Pc?>(null) }
+    Badge("check", Nn.Ok)
+    Text("Tersambung", style = MaterialTheme.typography.titleLarge)
+    Text("Akun ${Account.displayName} sudah masuk di ${if (pcs.size == 1) "PC ini" else "${pcs.size} PC"}. Favorit dan riwayatmu sama di kedua perangkat.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
+    pcs.forEach { pc ->
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S2).padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val on = pc.id in here
+            Icon(NnIcons.get("tv", 2f), null, tint = if (on) Nn.Ok else Nn.Gold, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f)) {
+                Text(pc.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (on) "Sedang terbuka di WiFi ini" else pc.seenAt?.let { "Terakhir dibuka ${seenText(it)}" } ?: "Tersambung", style = MaterialTheme.typography.bodySmall, color = if (on) Nn.Ok else Nn.Mu)
+            }
+            NnTextButton({ ask = pc }, enabled = !busy) { Text("Putuskan", color = Nn.RedT) }
+        }
+    }
+    PcError(err)
+    NnButton("Masuk di PC lain", onAdd, primary = false, enabled = !busy)
+    ask?.let { pc ->
+        NnAlert(
+            onDismissRequest = { ask = null }, danger = true, iconName = "tv", title = { Text("Putuskan ${pc.name}?") },
+            text = { Text("Akunmu keluar dari NinoNime di PC itu, dan HP ini tidak bisa lagi memutar atau mengendalikannya. Kamu bisa masuk lagi kapan saja dengan kode QR.") },
+            confirmButton = { NnTextButton({ ask = null; onOut(pc) }) { Text("Putuskan", color = Nn.RedT) } },
+            dismissButton = { NnTextButton({ ask = null }) { Text("Batal") } },
+        )
+    }
+}
+
+private fun seenText(at: Long): String {
+    val m = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
+    return if (m < 2) "baru saja" else if (m < 60) "$m menit lalu" else agoText(m / 60) + " lalu"
 }
 
 /** Nama PC ditampilkan supaya pengguna tahu apa yang disetujui: QR kiriman orang lain akan membuka akunnya di PC orang itu. */

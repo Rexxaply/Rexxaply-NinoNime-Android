@@ -165,6 +165,27 @@ class AnimeExtrasLogicTest {
         assertEquals(1, l[1].no); assertEquals("", l[1].audio)
     }
 
+    // jawaban GraphQL nyata untuk Tsuihou Sareta Cheat Fuyo Majutsushi (AniList 207329)
+    private val clips = obj("""{"data":{"findAnimeByExternalSite":[{"animethemes":[
+      {"type":"OP","sequence":null,"song":{"title":{"romaji":"Ember Torch","native":"エンバートーチ"},"performances":[{"alias":null,"artist":{"name":{"main":"sumika"}}}]},
+       "animethemeentries":[{"episodes":"1-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1v2.ogg"}}]}}]},
+      {"type":"ED","sequence":null,"song":{"title":{"romaji":"Role Playing Life","native":"ロールプレイングライフ"},"performances":[{"alias":null,"artist":{"name":{"main":"Luov"}}}]},
+       "animethemeentries":[{"episodes":"2-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1v2.ogg"}}]}}]}]}]}}""")
+
+    @Test fun animeThemes_graphql_audioDipasangkanKeDaftarMal() {
+        val c = AnimeExtrasLogic.parseThemeClips(clips); assertEquals(4, c.size)
+        val mal = listOf(
+            ThemeSong(ThemeKind.OP, 1, "Ember Torch (エンバートーチ)", "sumika", "eps 2-12"),
+            ThemeSong(ThemeKind.ED, 1, "Ember Torch (エンバートーチ)", "sumika", "eps 1"),
+            ThemeSong(ThemeKind.ED, 2, "Role-Playing Life (ロールプレイングライフ)", "Luov", "eps 2-10"),
+            ThemeSong(ThemeKind.ED, 3, "Role-Playing Life", "Lily Flambert (CV: Lynn)", "eps 11"),
+            ThemeSong(ThemeKind.ED, 4, "Lagu Lain", "X", ""),
+        )
+        assertEquals(listOf("OP1", "OP1", "ED1", "ED1v2", ""), AnimeExtrasLogic.attachClips(mal, c).map { it.audio.substringAfterLast('/').removeSuffix(".ogg") })
+        assertEquals(listOf("Ember Torch (エンバートーチ)" to "sumika", "Role Playing Life (ロールプレイングライフ)" to "Luov"), AnimeExtrasLogic.songsOf(c).map { it.title to it.artist })
+        assertTrue(AnimeExtrasLogic.parseThemeClips(obj("{}")).isEmpty()); assertTrue(AnimeExtrasLogic.parseThemeClips(obj("""{"data":{"findAnimeByExternalSite":[]}}""")).isEmpty())
+    }
+
     @Test fun animeThemes_linkBukanHttpsDitolak_dataKosongAman() {
         val l = AnimeExtrasLogic.parseAnimeThemes(obj("""{"anime":[{"animethemes":[{"type":"OP","sequence":1,"song":{"title":"A"},
           "animethemeentries":[{"videos":[{"audio":{"link":"http://x/a.ogg"}}]}]}]}]}"""))

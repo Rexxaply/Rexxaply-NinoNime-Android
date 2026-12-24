@@ -65,9 +65,6 @@ internal object AkunStore {
     var page by mutableStateOf<String?>(null)
     /** Halaman tujuan saat Kembali dari Rekap: "level" bila dibuka dari Level & Rank, null (Akun) bila dari panel Tontonanmu. */
     var recapBack: String? = "level"
-    /** Halaman tujuan saat Kembali dari Masuk di PC: "akun" bila dibuka dari halaman Akun (jalan masuknya di Mode Baca), null (daftar) bila dari baris di Mode Tonton. */
-    var pcBack: String? = null
-    fun openPc(from: String? = null) { pcBack = from; page = "pc" }
 }
 
 /** Kerangka halaman turunan: judul + tombol kembali; tombol kembali sistem juga menutupnya. */
@@ -112,7 +109,7 @@ internal fun PageFrameFixed(title: String, onBack: () -> Unit, trailing: (@Compo
 
 @Composable
 internal fun AkunPage(name: String, onKeypass: () -> Unit = {}) {
-    val back = { AkunStore.page = when (name) { "pass" -> "akun"; "pc" -> AkunStore.pcBack; else -> null } }
+    val back = { AkunStore.page = when (name) { "pass", "pc" -> "akun"; else -> null } }
     when (name) {
         "level" -> PageFrameFixed("Level & Rank", back) { LevelPage() }
         "recap" -> RecapPage { AkunStore.page = AkunStore.recapBack }
@@ -191,7 +188,7 @@ private fun AkunInfoPage(onKeypass: () -> Unit) {
     GoogleLinkCard()
     KeypassSection(onKeypass)
     Text("PERANGKAT", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
-    Group { InfoRow("tv", "Masuk di PC", "Pindai kode QR di NinoNime PC, tanpa password") { AkunStore.openPc(from = "akun") } }
+    Group { InfoRow("tv", "Masuk di PC", "Lihat PC yang tersambung, atau masuk dengan kode QR") { AkunStore.page = "pc" } }
     Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     MatureToggleRow()
 }

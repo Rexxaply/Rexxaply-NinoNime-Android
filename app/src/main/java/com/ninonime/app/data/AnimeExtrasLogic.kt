@@ -221,6 +221,52 @@ object AnimeExtrasLogic {
         } ?: emptyList()
     }
 
+    /** Satu rekaman AnimeThemes (versi TV, ±1:30). Lagu yang sama bisa punya beberapa, mis. dinyanyikan karakter lain di satu episode. */
+    data class ThemeClip(val kind: ThemeKind, val no: Int, val titles: List<String>, val artist: String, val eps: String, val audio: String)
+
+    /** Respons GraphQL AnimeThemes `findAnimeByExternalSite` → semua rekamannya. */
+    fun parseThemeClips(root: JsonObject): List<ThemeClip> {
+        val anime = root.o("data")?.a("findAnimeByExternalSite")?.objs()?.firstOrNull() ?: return emptyList()
+        val count = HashMap<ThemeKind, Int>()
+        return anime.a("animethemes")?.objs().orEmpty().flatMap { t ->
+            val kind = when (t.s("type")?.uppercase()) { "OP" -> ThemeKind.OP; "ED" -> ThemeKind.ED; else -> return@flatMap emptyList() }
+            val order = (count[kind] ?: 0) + 1; count[kind] = order
+            val song = t.o("song")
+            val titles = listOfNotNull(song?.o("title")?.s("romaji"), song?.o("title")?.s("native")).filter { it.isNotBlank() }.distinct()
+            val artist = song?.a("performances")?.objs().orEmpty().mapNotNull { p -> p.s("alias") ?: p.o("artist")?.o("name")?.s("main") }.distinct().joinToString(", ")
+            t.a("animethemeentries")?.objs().orEmpty().map { e ->
+                val audio = e.o("videos")?.a("nodes")?.objs().orEmpty().mapNotNull { it.o("audio")?.s("link") }.firstOrNull { it.startsWith("https://") }.orEmpty()
+                ThemeClip(kind, t.i("sequence") ?: order, titles, artist, e.s("episodes").orEmpty().trim(), audio)
+            }
+        }
+    }
+
+    /** Daftar lagu dari [clips] saja (halaman MyAnimeList tidak terjangkau): satu baris per lagu, rekaman pertamanya. */
+    fun songsOf(clips: List<ThemeClip>): List<ThemeSong> = clips.groupBy { it.kind to it.no }.map { (k, l) ->
+        val c = l.first(); val t = c.titles
+        ThemeSong(k.first, k.second, if (t.size > 1) "${t[0]} (${t[1]})" else t.firstOrNull().orEmpty(), c.artist, c.eps, l.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty())
+    }
+
+    /** "eps 1-12, 15", "2-", "11" → rentang episode; kosong / tak dikenal → semua episode. */
+    private fun epRanges(raw: String): List<IntRange> = Regex("""(\d+)\s*(?:([-–~])\s*(\d+)?)?""").findAll(raw).map { m ->
+        val a = m.groupValues[1].toIntOrNull() ?: 0
+        a..(if (m.groupValues[2].isEmpty()) a else m.groupValues[3].toIntOrNull() ?: Int.MAX_VALUE)
+    }.toList().ifEmpty { listOf(0..Int.MAX_VALUE) }
+
+    /**
+     * Pasangkan audio [clips] ke daftar [songs] (MyAnimeList, tanpa audio) lewat judulnya. Lagu yang sama dengan penyanyi lain dibedakan lewat
+     * episodenya: yang dipilih rekaman yang memuat episode pertama lagu itu, lalu yang cakupannya paling sempit ("11" menang dari "2-").
+     */
+    fun attachClips(songs: List<ThemeSong>, clips: List<ThemeClip>): List<ThemeSong> = songs.map { s ->
+        if (s.audio.isNotEmpty()) return@map s
+        val names = titleVariants(s.title).map { plain(it) }.filter { it.isNotEmpty() }.toSet()
+        val first = epRanges(s.eps).minOf { it.first }
+        fun width(c: ThemeClip) = epRanges(c.eps).sumOf { it.last.toLong() - it.first + 1 }
+        val c = clips.filter { c -> c.audio.isNotEmpty() && c.titles.any { plain(it) in names } }
+            .minWithOrNull(compareBy({ c -> if (epRanges(c.eps).any { first in it }) 0 else 1 }, { if (it.kind == s.kind) 0 else 1 }, { width(it) }))
+        if (c == null) s else s.copy(audio = c.audio)
+    }
+
     // ---------------------------------------------------------------- relasi musim (SEASON)
     private val RELATION_ORDER = listOf("PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE", "SUMMARY")
     private fun relationRank(r: String): Int = RELATION_ORDER.indexOf(r.uppercase()).let { if (it < 0) RELATION_ORDER.size else it }

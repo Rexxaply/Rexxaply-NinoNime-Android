@@ -5,7 +5,11 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlin.coroutines.resume
 
@@ -32,6 +36,23 @@ object PcLogin {
     suspend fun look(code: String): String {
         val r = call("nn_pc_login_look") { put("p_code", code) }
         return r.str("device") ?: "PC Windows"
+    }
+
+    /** PC yang sedang masuk ke akun ini. [seenAt] = terakhir NinoNime dibuka di sana. */
+    class Pc(val id: String, val name: String, val seenAt: Long?)
+
+    /** Daftar PC yang tersambung (supabase/nn-pc-hubung.sql + nn-pc-status.sql). */
+    suspend fun linked(): List<Pc> = (Supa.rpc("nn_pc_list") as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        Pc(s("id"), s("name").ifBlank { "PC" }, isoMs(s("seen_at"))).takeIf { it.id.isNotEmpty() }
+    }
+
+    /** Putuskan PC. true = akunnya juga keluar di sana; false = hanya sambungannya yang dilepas. */
+    suspend fun out(id: String): Boolean {
+        val r = call("nn_pc_out") { put("p_id", id) }
+        com.ninonime.app.data.cast.CastStore.remove(id)
+        return (r["ended"] as? JsonPrimitive)?.contentOrNull == "true"
     }
 
     suspend fun answer(code: String, ok: Boolean) { call("nn_pc_login_answer") { put("p_code", code); put("p_ok", ok) } }

@@ -613,7 +613,8 @@ private fun ThemeProgress(frac: Float, enabled: Boolean, onSeek: (Float) -> Unit
 /**
  * Kartu lagu: cover album 56dp (iTunes, cadangan poster anime) · badge OP1/ED1 + keterangan episode · judul (merah saat aktif) · artis · tombol
  * Play/Pause 40dp. Saat lagu aktif (diputar/dijeda) muncul seekbar merah yang bisa digeser dengan waktu `mm:ss / mm:ss`.
- * Audio berurutan saat Play: (1) lagu penuh YouTube (dicari malas, spinner selama menyiapkan), (2) AnimeThemes, (3) cuplikan 30 dtk iTunes.
+ * Audio berurutan saat Play: (1) lagu penuh YouTube, (2) video yang sama lewat pemutar resmi YouTube yang tampil di kartu ini, (3) versi TV dari
+ * AnimeThemes, (4) cuplikan 30 dtk iTunes.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -679,7 +680,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                             // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; tidak ada → sumber berikutnya)
                             ThemeAudio.TrackSource {
                                 when (val r = YouTubeAudio.resolve(t.title, t.artist)) {
-                                    is YouTubeAudio.Found -> r.stream.let { s -> ThemeAudio.Audio(s.url, s.userAgent, s.isHls, s.id) { YouTubeAudio.failed(s) } }
+                                    is YouTubeAudio.Found -> r.stream.let { s -> ThemeAudio.Audio(s.url, s.userAgent, s.isHls, s.id, onFail = { YouTubeAudio.failed(s) }) }
                                     is YouTubeAudio.Missing -> throw ThemeAudio.NoAudio(
                                         when (r.why) {
                                             YouTubeAudio.Why.NOT_FOUND -> "Lagu ini belum ada di YouTube maupun iTunes."
@@ -689,10 +690,13 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                                     )
                                 }
                             },
-                            // 2) audio AnimeThemes bila tersedia
-                            ThemeAudio.TrackSource { t.audio.takeIf { it.isNotBlank() }?.let { ThemeAudio.Audio(it) } },
-                            // 3) cuplikan 30 dtk iTunes (satu-satunya sumber berlabel "Cuplikan 30 dtk")
-                            ThemeAudio.TrackSource(preview = true) {
+                            // 2) pemutar resmi YouTube: calon berikutnya hanya bila videonya tidak bisa diputar di aplikasi
+                            ThemeAudio.TrackSource { YouTubeAudio.video(t.title, t.artist, 0)?.let { ThemeAudio.Audio("yt", id = it, embed = true) } },
+                            ThemeAudio.TrackSource { YouTubeAudio.video(t.title, t.artist, 1)?.let { ThemeAudio.Audio("yt", id = it, embed = true) } },
+                            // 3) versi TV dari AnimeThemes
+                            ThemeAudio.TrackSource("Versi TV") { t.audio.takeIf { it.isNotBlank() }?.let { ThemeAudio.Audio(it) } },
+                            // 4) cuplikan 30 dtk iTunes
+                            ThemeAudio.TrackSource("Cuplikan 30 dtk") {
                                 (meta?.preview?.takeIf { it.isNotEmpty() }
                                     ?: AnimeExtras.themeMeta(t.title, t.artist)?.preview?.takeIf { it.isNotEmpty() })
                                     ?.let { ThemeAudio.Audio(it) }
@@ -708,6 +712,9 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                 )
             }
         }
+        if (active) ThemeAudio.embed?.let { id ->
+            com.ninonime.app.ui.player.YtFrame(id, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+        }
         AnimatedVisibility(active, enter = fadeIn(tween(200)) + expandVertically(tween(220)), exit = fadeOut(tween(120)) + shrinkVertically(tween(160))) {
             Crossfade(loadingNow, animationSpec = tween(250), label = "audioState") { loading ->
                 if (loading) LoadingAudioBar()
@@ -718,7 +725,7 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                         onDone = { if (drag >= 0f && dur > 0) ThemeAudio.seekTo((drag * dur).toLong()); drag = -1f },
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (ThemeAudio.preview) "Cuplikan 30 dtk" else "", fontSize = 11.sp, color = Nn.Mu)
+                        Text(ThemeAudio.note, fontSize = 11.sp, color = Nn.Mu)
                         Text("${clock(pos)} / ${clock(dur)}", fontSize = 11.sp, color = Nn.Mu)
                     }
                 }

@@ -19,5 +19,6 @@ Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang 
 Perbaikan: Sampul anime yang disukai di profil muncul lagi
 Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
 Perbaikan: Banner dan Top 10 di Beranda Ninokuu tidak lagi pecah, terutama untuk komik dari Komiku
-Perbaikan: Lagu di tab Soundtrack kembali diputar penuh, tidak mendadak jadi cuplikan 30 detik
+Perbaikan: Lagu di tab Soundtrack diputar penuh. Bila audionya ditolak YouTube, videonya tampil langsung di kartu lagu
 Perbaikan: Lagu yang dinyanyikan pengisi suara karakter lebih mudah ditemukan, dan alasannya disebut bila tidak bisa diputar
+Perbaikan: Halaman Masuk di PC menampilkan PC yang sudah tersambung, lengkap dengan tombol putuskan
