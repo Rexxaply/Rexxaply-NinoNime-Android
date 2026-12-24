@@ -1,6 +1,6 @@
 # Menguji dan membangun aplikasi NinoNime PC penuh (Kotlin + Compose Desktop). Hanya cabang `desktop`.
 # Bila semuanya lolos, hasilnya terbit sebagai pra-rilis `desktop-dev`; dari situ aplikasi yang terpasang memperbarui diri (update.json).
-# Hasil (tab Actions → run → Artifacts): gambar tiap layar, installer .exe, dan zip portabel (langsung jalan tanpa pasang).
+# Hasil (tab Actions → run → Artifacts): gambar tiap layar, NinoNime-Setup.exe (tanpa zip), dan zip portabel (langsung jalan tanpa pasang).
 name: Build Desktop
 on:
   push:
@@ -180,10 +180,11 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path "desktop/build/compose/binaries/main/app/NinoNime" -DestinationPath "NinoNime-portable-win.zip"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      # tanpa zip: berkasnya langsung .exe begitu diunduh dari tab Actions (namanya mengikuti nama berkas)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NinoNime-installer-windows
           path: dist/NinoNime-Setup.exe
+          archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
