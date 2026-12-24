@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path class="main" fill="#F2F4F8" fill-rule="evenodd" d="M11.2 1.4h1.6v1.700h1.7a.9.9 0 0 1 .9.9v.8H8.600V4a.9.9 0 0 1 .9-.9h1.700z"/>
+  <path class="main" fill="#F2F4F8" fill-rule="evenodd" d="M3.1 11a8.9 5.4 0 1 0 17.8 0a8.9 5.4 0 1 0-17.8 0zM7.1 11a4.9 5.4 0 1 0 9.8 0a4.9 5.4 0 1 0-9.8 0z"/>
+  <path class="main" fill="#F2F4F8" fill-rule="evenodd" d="M8.6 17.200h6.800v.8a.9.9 0 0 1-.9.9h-5a.9.9 0 0 1-.9-.9z"/>
+  <path class="accent" fill="#F2B33D" fill-rule="evenodd" d="M8.5 11a3.5 5.4 0 1 0 7 0a3.5 5.4 0 1 0-7 0zM9.700 19.700h1.500v2.400a.75.75 0 0 1-1.500 0zM12.800 19.700h1.500v2.400a.75.75 0 0 1-1.500 0z"/>
+</svg>

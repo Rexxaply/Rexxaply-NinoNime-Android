@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -59,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Browse
-import com.ninonime.app.data.GENRE_LIST
 import com.ninonime.app.data.fmtDate
 import com.ninonime.app.data.fmtScore
 import com.ninonime.app.data.statusName
@@ -95,23 +93,24 @@ private object CatStore {
     val mem = HashMap<String, Mem>()
 }
 
-/** Warna, ikon, dan keterangan kepala halaman per jenis kategori. */
-private class CatLook(val a: Color, val b: Color, val icon: String, val sub: String)
+/**
+ * Warna khas, ikon, ornamen, dan keterangan kepala halaman per jenis kategori; ikon, ornamen, dan warnanya sama dengan NinoNime PC (theme/Look.kt).
+ * [shift] = bagian kiri ornamen yang dilewati di layar sempit.
+ */
+private class CatLook(val accent: Color, val icon: String, val ornament: String, val sub: String, val shift: Float = 0f)
+private val Purple = Color(0xFFA78BFA)
 private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
-    "movie" -> CatLook(Color(0xFFE5484D), Color(0xFFF2963D), "film", "Film layar lebar anime & donghua, dari klasik sampai rilis terbaru.")
-    "end" -> CatLook(Color(0xFF1F9D6B), Color(0xFF5DD39E), "done", "Seri anime & donghua yang sudah tamat, tinggal maraton sampai habis.")
-    "anime" -> CatLook(Color(0xFFB4232A), Color(0xFFE5484D), "play", "Seri anime pilihan, update terbaru dulu.")
-    "donghua" -> CatLook(Color(0xFFB8791A), Color(0xFFF2B33D), "sparkle", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.")
-    "season" -> CatLook(Color(0xFFB4232A), Color(0xFFF2B33D), "flame", "Anime yang sedang tayang, episode terbaru dulu.")
-    "drama" -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
-    DramaShelf.GENRE -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "tag", "Drama dan film bergenre $name.")
-    DramaShelf.COUNTRY -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", "Drama dan film asal ${com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.name ?: name}.")
-    DramaShelf.SEARCH -> CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "search", "Drama dan film yang cocok dengan pencarianmu.")
-    else -> DramaShelf.fromKind(kind)?.let { CatLook(Color(0xFF5B3FD0), Color(0xFF8B5CF6), "film", it.sub + ".") } ?: run {
-        val g = GENRE_LIST.firstOrNull { it.id == genre }
-        val c = Color(0xFFB4232A)       // satu warna untuk semua genre: merah aplikasi
-        CatLook(c, c.copy(alpha = 0.55f), g?.icon ?: "tag", "Anime bergenre $name pilihan dari MyAnimeList.")
-    }
+    "movie" -> CatLook(Color(0xFF60A5FA), "movie", "movie", "Film layar lebar anime & donghua, dari klasik sampai rilis terbaru.")
+    "end" -> CatLook(Nn.Ok, "end", "end", "Seri anime & donghua yang sudah tamat, tinggal maraton sampai habis.")
+    "anime" -> CatLook(Nn.RedT, "anime", "anime", "Seri anime pilihan, update terbaru dulu.")
+    "donghua" -> CatLook(Color(0xFF4FD1C5), "donghua", "donghua", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.", .27f)
+    "season" -> CatLook(Color(0xFFFF8A4C), "update", "season", "Anime yang sedang tayang, episode terbaru dulu.")
+    "drama" -> CatLook(Purple, "drama", "drama", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
+    DramaShelf.GENRE -> CatLook(Purple, "genre", "genre", "Drama dan film bergenre $name.")
+    DramaShelf.COUNTRY -> CatLook(Purple, "country", "country", "Drama dan film asal ${com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.name ?: name}.")
+    DramaShelf.SEARCH -> CatLook(Purple, "search", "series", "Drama dan film yang cocok dengan pencarianmu.")
+    else -> DramaShelf.fromKind(kind)?.let { d -> (if (d.moviesOnly) "movie" else if (d == DramaShelf.LATEST_SERIES) "series" else "hot").let { CatLook(Purple, it, it, d.sub + ".") } }
+        ?: CatLook(Nn.RedT, "genre", "genre", "Anime bergenre $name pilihan dari MyAnimeList.")
 }
 
 /** Jenis konten bawaan tiap halaman: Movie & Tamat campur Anime + Donghua (""), Donghua, selain itu Anime. */
@@ -277,16 +276,9 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
 
 @Composable
 private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit, sub: String = look.sub) {
-    Box(
-        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(look.a, look.b)))
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Nn.Bg)),
-    ) {
-        // lingkaran hiasan kiri atas & ikon besar samar di kanan (seperti referensi)
-        Box(Modifier.offset((-70).dp, (-70).dp).size(240.dp).clip(CircleShape).background(Color(0x1FFFFFFF)))
-        Icon(
-            NnIcons.get(look.icon, 1.6f), null, tint = Color(0x24FFFFFF),
-            modifier = Modifier.align(Alignment.CenterEnd).offset(x = 40.dp, y = 10.dp).size(210.dp).graphicsLayer { rotationZ = -10f },
-        )
+    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(look.accent.copy(alpha = .34f), look.accent.copy(alpha = .12f), Color.Transparent)))) {
+        com.ninonime.app.ui.common.Ornament(look.ornament, look.accent, Modifier.matchParentSize(), look.shift)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(.35f to Color.Transparent, 1f to Nn.Bg)))
         Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 34.dp)) {
             Box(
                 Modifier.size(56.dp).clip(CircleShape).background(Color(0x40000000)).clickable(onClick = onBack),
@@ -295,15 +287,13 @@ private fun CatHeader(look: CatLook, name: String, onBack: () -> Unit, sub: Stri
             Spacer(Modifier.height(34.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x33FFFFFF)).border(1.5.dp, Color(0x4DFFFFFF), RoundedCornerShape(20.dp)),
+                    Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Nn.Bg.copy(alpha = .55f)).background(look.accent.copy(alpha = .16f)).border(1.5.dp, look.accent.copy(alpha = .42f), RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
-                ) {
-                    Icon(NnIcons.get(look.icon, 2.2f), null, tint = Color.White, modifier = Modifier.size(30.dp))
-                }
+                ) { com.ninonime.app.ui.common.Glyph(look.icon, look.accent, size = 36.dp) }
                 Column(Modifier.weight(1f).anIn(80)) {
-                    Text("KATEGORI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, color = Color(0xD9FFFFFF))
+                    Text("KATEGORI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, color = look.accent)
                     Text(name, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xE6FFFFFF), modifier = Modifier.padding(top = 2.dp))
+                    Text(sub, fontSize = 12.5.sp, lineHeight = 17.sp, color = Nn.Soft, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
