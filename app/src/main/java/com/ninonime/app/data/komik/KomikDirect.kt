@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonObject
  */
 object KomikDirect {
     private val API get() = KomikSourceConfig.api("shinigami", "https://api.shinigami.io")
-    private val SITE get() = KomikSourceConfig.site("shinigami", "https://s1.shinigami.mx")
+    private val SITE get() = KomikSourceConfig.site("shinigami", "https://s2.shinigami.mx")
     private val H get() = mapOf("Origin" to SITE, "Referer" to "$SITE/")
     private val parser = Json { ignoreUnknownKeys = true; isLenient = true }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

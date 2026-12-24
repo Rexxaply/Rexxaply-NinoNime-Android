@@ -29,7 +29,7 @@ object KomikSourceConfig {
     val DEFS = listOf(
         Def("komiku", "Komiku", "https://komiku.org", "https://api.komiku.org", "https://thumbnail.komiku.to", direct = true),
         Def("kiryuu", "Kiryuu", "https://kiryuu.net"),
-        Def("shinigami", "Shinigami", "https://s1.shinigami.mx", "https://api.shinigami.io", direct = true),
+        Def("shinigami", "Shinigami", "https://s2.shinigami.mx", "https://api.shinigami.io", direct = true),
         Def("westmanga", "WestManga", "https://v1.westmanga.my,https://v1.westmanga.top", direct = true, multi = true),
         Def("bacakomik", "BacaKomik", "https://bacakomik.my"),
     )

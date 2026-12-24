@@ -44,7 +44,10 @@ data class RelatedAnime(
 data class ThemeMeta(val cover: String, val preview: String)
 
 /** URL audio dari `/youtubei/v1/player` YouTube: audio langsung atau manifest HLS ([isHls] = true). */
-data class YouTubeMedia(val url: String, val isHls: Boolean)
+data class YouTubeMedia(val url: String, val isHls: Boolean, val size: Long = 0)
+
+/** Satu calon video lagu dari pencarian YouTube; makin besar [score] makin yakin. */
+data class YouTubePick(val id: String, val score: Double)
 
 /** Gambar tab COVER; [wide] = banner (lebar), selain itu poster. */
 data class CoverImage(val url: String, val wide: Boolean)
@@ -218,6 +221,52 @@ object AnimeExtrasLogic {
         } ?: emptyList()
     }
 
+    /** Satu rekaman AnimeThemes (versi TV, ±1:30). Lagu yang sama bisa punya beberapa, mis. dinyanyikan karakter lain di satu episode. */
+    data class ThemeClip(val kind: ThemeKind, val no: Int, val titles: List<String>, val artist: String, val eps: String, val audio: String)
+
+    /** Respons GraphQL AnimeThemes `findAnimeByExternalSite` → semua rekamannya. */
+    fun parseThemeClips(root: JsonObject): List<ThemeClip> {
+        val anime = root.o("data")?.a("findAnimeByExternalSite")?.objs()?.firstOrNull() ?: return emptyList()
+        val count = HashMap<ThemeKind, Int>()
+        return anime.a("animethemes")?.objs().orEmpty().flatMap { t ->
+            val kind = when (t.s("type")?.uppercase()) { "OP" -> ThemeKind.OP; "ED" -> ThemeKind.ED; else -> return@flatMap emptyList() }
+            val order = (count[kind] ?: 0) + 1; count[kind] = order
+            val song = t.o("song")
+            val titles = listOfNotNull(song?.o("title")?.s("romaji"), song?.o("title")?.s("native")).filter { it.isNotBlank() }.distinct()
+            val artist = song?.a("performances")?.objs().orEmpty().mapNotNull { p -> p.s("alias") ?: p.o("artist")?.o("name")?.s("main") }.distinct().joinToString(", ")
+            t.a("animethemeentries")?.objs().orEmpty().map { e ->
+                val audio = e.o("videos")?.a("nodes")?.objs().orEmpty().mapNotNull { it.o("audio")?.s("link") }.firstOrNull { it.startsWith("https://") }.orEmpty()
+                ThemeClip(kind, t.i("sequence") ?: order, titles, artist, e.s("episodes").orEmpty().trim(), audio)
+            }
+        }
+    }
+
+    /** Daftar lagu dari [clips] saja (halaman MyAnimeList tidak terjangkau): satu baris per lagu, rekaman pertamanya. */
+    fun songsOf(clips: List<ThemeClip>): List<ThemeSong> = clips.groupBy { it.kind to it.no }.map { (k, l) ->
+        val c = l.first(); val t = c.titles
+        ThemeSong(k.first, k.second, if (t.size > 1) "${t[0]} (${t[1]})" else t.firstOrNull().orEmpty(), c.artist, c.eps, l.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty())
+    }
+
+    /** "eps 1-12, 15", "2-", "11" → rentang episode; kosong / tak dikenal → semua episode. */
+    private fun epRanges(raw: String): List<IntRange> = Regex("""(\d+)\s*(?:([-–~])\s*(\d+)?)?""").findAll(raw).map { m ->
+        val a = m.groupValues[1].toIntOrNull() ?: 0
+        a..(if (m.groupValues[2].isEmpty()) a else m.groupValues[3].toIntOrNull() ?: Int.MAX_VALUE)
+    }.toList().ifEmpty { listOf(0..Int.MAX_VALUE) }
+
+    /**
+     * Pasangkan audio [clips] ke daftar [songs] (MyAnimeList, tanpa audio) lewat judulnya. Lagu yang sama dengan penyanyi lain dibedakan lewat
+     * episodenya: yang dipilih rekaman yang memuat episode pertama lagu itu, lalu yang cakupannya paling sempit ("11" menang dari "2-").
+     */
+    fun attachClips(songs: List<ThemeSong>, clips: List<ThemeClip>): List<ThemeSong> = songs.map { s ->
+        if (s.audio.isNotEmpty()) return@map s
+        val names = titleVariants(s.title).map { plain(it) }.filter { it.isNotEmpty() }.toSet()
+        val first = epRanges(s.eps).minOf { it.first }
+        fun width(c: ThemeClip) = epRanges(c.eps).sumOf { it.last.toLong() - it.first + 1 }
+        val c = clips.filter { c -> c.audio.isNotEmpty() && c.titles.any { plain(it) in names } }
+            .minWithOrNull(compareBy({ c -> if (epRanges(c.eps).any { first in it }) 0 else 1 }, { if (it.kind == s.kind) 0 else 1 }, { width(it) }))
+        if (c == null) s else s.copy(audio = c.audio)
+    }
+
     // ---------------------------------------------------------------- relasi musim (SEASON)
     private val RELATION_ORDER = listOf("PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE", "SUMMARY")
     private fun relationRank(r: String): Int = RELATION_ORDER.indexOf(r.uppercase()).let { if (it < 0) RELATION_ORDER.size else it }
@@ -340,6 +389,26 @@ object AnimeExtrasLogic {
     }
 
     // ---------------------------------------------------------------- YouTube InnerTube (lagu penuh)
+    private val CV = Regex("""\bCV\s*[:：.．]?\s*([^()（）\[\]]+)""", RegexOption.IGNORE_CASE)
+
+    /** Pengisi suara di "Lily Flambert (CV: Lynn)" → ["Lynn"]; artis biasa → kosong. */
+    fun voiceNames(artist: String): List<String> =
+        CV.findAll(artist).flatMap { it.groupValues[1].split(',', '、', '&', '/', '・') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+
+    /** Nama penyanyi untuk dicari: lagu karakter dicari lewat pengisi suaranya, karena nama karakter + "(CV: …)" hampir tidak pernah ditulis orang. */
+    fun performer(artist: String): String = voiceNames(artist).take(2).joinToString(" ").ifEmpty { artist.trim() }
+
+    /**
+     * Kueri pencarian berurutan; yang berikutnya hanya dipakai bila hasil sebelumnya belum meyakinkan. Lagu karakter TANPA "official audio":
+     * kata itu mendorong lagu populer lain naik dan versi pengisi suaranya hilang dari hasil.
+     */
+    fun youTubeQueries(title: String, artist: String): List<String> {
+        val who = performer(artist)
+        val plain = listOf(songQuery(title), who).filter { it.isNotEmpty() }.joinToString(" ")
+        val native = songNative(title)?.let { listOf(it, who).filter { x -> x.isNotEmpty() }.joinToString(" ") }
+        return (if (voiceNames(artist).isEmpty()) listOf(youTubeQuery(title, artist), native ?: plain) else listOfNotNull(plain, native)).distinct()
+    }
+
     /** Kueri pencarian lagu penuh: judul bersih (tanpa kurung Latin/Jepang) + artis + "official audio". */
     fun youTubeQuery(title: String, artist: String): String =
         listOf(songQuery(title), artist.trim(), "official audio").filter { it.isNotEmpty() }.joinToString(" ")
@@ -398,23 +467,39 @@ object AnimeExtrasLogic {
     private fun hasPhrase(text: String, phrase: String): Boolean =
         Regex("(?:^|[^\\p{L}\\p{N}])" + Regex.escape(phrase) + "(?:$|[^\\p{L}\\p{N}])").containsMatchIn(text)
 
+    /** Versi lain dari lagunya (bukan yang dinyanyikan artisnya) dan besarnya hukuman; tidak berlaku bila kata itu memang ada di judul/artisnya. */
+    private val OTHER_VERSION = listOf(
+        "live" to 4.0, "cover" to 4.0, "karaoke" to 3.0, "instrumental" to 3.0, "nightcore" to 3.0,
+        "loop" to 4.0, "1 hour" to 4.0, "slowed" to 2.0, "reverb" to 2.0, "remix" to 2.0, "sped up" to 2.0,
+        "violin" to 3.0, "piano" to 3.0, "guitar" to 3.0, "drum" to 3.0, "acoustic" to 3.0, "arrange" to 3.0, "arrangement" to 3.0, "music box" to 4.0,
+        "tutorial" to 4.0, "reaction" to 4.0, "mashup" to 4.0, "gmv" to 2.0, "8d audio" to 2.0, "ai" to 4.0, "suno" to 4.0,
+        "lyrics" to 1.0, "lyric" to 1.0, "lirik" to 1.0,
+    )
+    /** Sama, untuk tulisan Jepang yang tidak dipisah spasi. */
+    private val OTHER_VERSION_JP = listOf("カラオケ", "ピアノ", "歌ってみた", "弾いてみた", "叩いてみた", "カバー", "オルゴール", "裏側", "できるまで")
+
+    /** `videoId` terbaik dari [rankYouTubeSearch]; null bila tak yakin. */
+    fun parseYouTubeSearch(root: JsonObject, title: String, artist: String): String? = rankYouTubeSearch(root, title, artist).firstOrNull()?.id
+
     /**
-     * Respons pencarian YouTube (`youtubei/v1/search`) → `videoId` lagu terbaik untuk [title] + [artist].
+     * Respons pencarian YouTube (`youtubei/v1/search`) → calon video untuk [title] + [artist], yang paling yakin di depan.
      * Kandidat wajib berdurasi 1:30–7:00 (membuang live/premiere/shorts/1 jam) dan judulnya cocok, termasuk lewat varian
      * dalam kurung Jepang/Latin ("Ember Torch (エンバートーチ)" ≈ "エンバートーチ"); skor mengutamakan channel "Topic" /
-     * "official audio" / artis cocok dan menghukum live/cover/instrumental/loop/lyric. null bila tak yakin.
+     * "official audio" / artis cocok dan menghukum live/cover/instrumental/aransemen/loop/lyric. Kosong bila tak yakin.
      */
-    fun parseYouTubeSearch(root: JsonObject, title: String, artist: String): String? {
+    fun rankYouTubeSearch(root: JsonObject, title: String, artist: String): List<YouTubePick> {
         val wantVars = titleVariants(title)
         val wantPlains = wantVars.map { plain(it) }.filter { it.isNotEmpty() }
-        if (wantPlains.isEmpty()) return null
+        if (wantPlains.isEmpty()) return emptyList()
         val wantWordSets = wantVars.map { words(it) }.filter { it.isNotEmpty() }
-        val artistWords = words(artist).filter { it.length >= 3 }.toSet()
-        val wantAllLower = wantVars.joinToString(" ")
+        // lagu karakter: cukup salah satu nama (pengisi suara atau karakternya) yang cocok
+        val voices = voiceNames(artist)
+        val artistSets = (if (voices.isEmpty()) listOf(artist) else voices + artist.replace(Regex("""[(（\[].*"""), ""))
+            .map { a -> words(a).filter { it.length >= 3 }.toSet() }.filter { it.isNotEmpty() }
+        val wantAllLower = wantVars.joinToString(" ") + " " + artist.lowercase()
+        val picks = ArrayList<YouTubePick>()
         val cands = ArrayList<JsonObject>()
         collectVideoRenderers(root, cands)
-        var bestId: String? = null
-        var bestScore = 0.0
         for (v in cands) {
             val id = v.s("videoId")?.takeIf { it.length >= 6 } ?: continue
             val tt = runsText(v.o("title"))
@@ -424,7 +509,7 @@ object AnimeExtrasLogic {
             if (candPlains.isEmpty()) continue
             val exact = wantPlains.any { wp -> candPlains.any { it == wp } }
             val contains = wantPlains.any { wp ->
-                candPlains.any { cp -> minOf(wp.length, cp.length) >= 3 && (wp.contains(cp) || cp.contains(wp)) }
+                candPlains.any { cp -> wp.length >= 3 && cp.contains(wp) || cp.length >= 3 && cp.length * 5 >= wp.length * 3 && wp.contains(cp) }
             }
             val candWords = candVars.flatMap { words(it) }.toSet()
             val overlap = if (wantWordSets.isEmpty()) 0.0 else
@@ -439,23 +524,20 @@ object AnimeExtrasLogic {
                 .mapNotNull { it.o("metadataBadgeRenderer")?.s("label") }.joinToString(" ")
             val signal = "$tt $owner $badges".lowercase()
             var score = if (exact) 4.0 else if (contains) 3.0 else 2.0 * overlap
-            val artistHit = artistWords.isNotEmpty() &&
-                artistWords.count { hasPhrase(signal, it) } >= maxOf(1, (artistWords.size + 1) / 2)
+            val artistHit = artistSets.any { a -> a.count { hasPhrase(signal, it) } >= maxOf(1, (a.size + 1) / 2) }
             if (artistHit) score += 2.0
+            else if (voices.isNotEmpty()) score -= 2.0          // judul yang sama biasanya juga ada versi penyanyi aslinya
+            if (artistHit && v.a("ownerBadges")?.objs().orEmpty().any { it.o("metadataBadgeRenderer")?.s("style") == "BADGE_STYLE_TYPE_VERIFIED_ARTIST" }) score += 1.0
+            if (sec < 110) score -= 1.5                          // potongan versi TV: dipakai hanya bila tidak ada yang penuh
             if (hasPhrase(signal, "topic")) score += 2.0
             if (hasPhrase(signal, "official audio")) score += 1.5
             else if (hasPhrase(signal, "audio")) score += 0.75
             if (hasPhrase(signal, "music video") || hasPhrase(signal, "official video")) score += 0.5
-            for ((w, pen) in listOf(
-                "live" to 4.0, "cover" to 4.0, "karaoke" to 3.0, "instrumental" to 3.0, "nightcore" to 3.0,
-                "loop" to 4.0, "1 hour" to 4.0, "slowed" to 2.0, "reverb" to 2.0, "remix" to 2.0, "sped up" to 2.0,
-                "lyrics" to 1.0, "lyric" to 1.0, "lirik" to 1.0,
-            )) {
-                if (hasPhrase(signal, w) && !wantAllLower.contains(w)) score -= pen
-            }
-            if (score > bestScore) { bestScore = score; bestId = id }
+            for ((w, pen) in OTHER_VERSION) if (hasPhrase(signal, w) && !wantAllLower.contains(w)) score -= pen
+            if (OTHER_VERSION_JP.any { it in signal && it !in wantAllLower }) score -= 4.0
+            if (score >= 2.0) picks += YouTubePick(id, score)
         }
-        return if (bestScore >= 2.0) bestId else null
+        return picks.distinctBy { it.id }.sortedByDescending { it.score }
     }
 
     /**
@@ -473,10 +555,11 @@ object AnimeExtrasLogic {
             val mime = f.s("mimeType").orEmpty()
             if (!mime.startsWith("audio/", true)) return@mapNotNull null
             val url = f.s("url")?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
-            Triple(url, mime.startsWith("audio/mp4", true), f.i("bitrate") ?: 0)
+            val size = f.s("contentLength")?.toLongOrNull() ?: Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            Triple(YouTubeMedia(url, false, size), mime.startsWith("audio/mp4", true), f.i("bitrate") ?: 0)
         }
-        val mp4 = audio.filter { it.second }.maxByOrNull { it.third }?.let { YouTubeMedia(it.first, false) }
-        val webm = audio.filter { !it.second }.maxByOrNull { it.third }?.let { YouTubeMedia(it.first, false) }
+        val mp4 = audio.filter { it.second }.maxByOrNull { it.third }?.first
+        val webm = audio.filter { !it.second }.maxByOrNull { it.third }?.first
         val hls = sd.s("hlsManifestUrl")?.takeIf { it.startsWith("https://") }?.let { YouTubeMedia(it, true) }
         val direct = listOfNotNull(mp4, webm)
         return if (preferHls) listOfNotNull(hls) + direct else direct + listOfNotNull(hls)

@@ -1,3 +1,5 @@
+Baru: Halaman Hubungkan HP menampilkan status Tersambung dan kapan terakhir dipakai. Kode hanya muncul bila diminta
+Perbaikan: Alamat situs Shinigami mengikuti domain barunya
 Perbaikan: Tidak ada lagi jejak hitam saat kursor berpindah antar baris
 Perbaikan: Menu samping hanya menandai halaman yang sedang dibuka, termasuk Top Leaderboard dan Diskusi
 Perbaikan: Level dan EXP di Top Leaderboard serta halaman Akun ditulis terpisah

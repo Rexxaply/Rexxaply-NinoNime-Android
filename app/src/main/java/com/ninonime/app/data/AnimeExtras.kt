@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,7 +46,7 @@ object AnimeExtras {
     private val atMem = HashMap<String, Pair<Long, List<ThemeSong>>>()
 
     fun init(ctx: Context) { sp = ctx.getSharedPreferences("mal_map", Context.MODE_PRIVATE) }
-    fun clear() { sp?.edit()?.clear()?.apply(); mem.clear(); atMem.clear(); YouTubeAudio.clear() }
+    fun clear() { sp?.edit()?.clear()?.apply(); mem.clear(); atMem.clear(); clipMem.clear(); YouTubeAudio.clear() }
 
     // ------------------------------------------------------------------------------------------------------ AniList GraphQL
     private fun describe(e: IOException) = "Network: ${e.javaClass.simpleName}${e.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}"
@@ -183,31 +184,42 @@ object AnimeExtras {
 
     // ------------------------------------------------------------------------------------------------------ AnimeThemes + MyAnimeList
     /**
-     * Daftar OP/ED. Urutan: AnimeThemes (daftar + audio) lewat id AniList, lalu id MyAnimeList; bila AnimeThemes galat (mis. 503) atau kosong →
-     * teks daftar dari halaman publik MyAnimeList (`idMal`, tanpa audio; cuplikan dicari terpisah saat diputar). Semua gagal → galat pertama yang spesifik.
+     * Daftar OP/ED: halaman publik MyAnimeList (judul Jepang dan penyanyi tiap episode lengkap) + audio versi TV dari AnimeThemes. Salah satunya
+     * tidak terjangkau → yang ada saja. AnimeThemes ditanya lewat GraphQL dulu; API lamanya (REST) sering 503 dan tinggal cadangan.
      */
-    suspend fun themes(m: AniMatch, force: Boolean = false): List<ThemeSong> {
+    suspend fun themes(m: AniMatch, force: Boolean = false): List<ThemeSong> = kotlinx.coroutines.coroutineScope {
         var first: Exception? = null
-        for ((site, id) in listOf("AniList" to m.anilistId, "MyAnimeList" to m.malId)) {
-            if (id <= 0) continue
-            try {
-                val l = animeThemes(site, id, force)
-                if (l.isNotEmpty()) return l
-            } catch (e: Exception) {
-                if (e is kotlin.coroutines.cancellation.CancellationException) throw e
-                if (first == null) first = e
-            }
+        suspend fun <T> soft(block: suspend () -> List<T>): List<T> = try { block() } catch (e: Exception) {
+            if (e is kotlin.coroutines.cancellation.CancellationException) throw e
+            if (first == null) first = e
+            emptyList()
         }
-        if (m.malId > 0) {
-            try {
-                val l = malThemes(m.malId, force)
-                if (l.isNotEmpty()) return l
-            } catch (e: Exception) {
-                if (e is kotlin.coroutines.cancellation.CancellationException) throw e
-                if (first == null) first = e
-            }
+        val clipsJob = async { soft { themeClips(m, force) } }
+        val mal = if (m.malId > 0) soft { malThemes(m.malId, force) } else emptyList()
+        val clips = clipsJob.await()
+        if (mal.isNotEmpty()) return@coroutineScope AnimeExtrasLogic.attachClips(mal, clips)
+        if (clips.isNotEmpty()) return@coroutineScope AnimeExtrasLogic.songsOf(clips)
+        for ((site, id) in listOf("AniList" to m.anilistId, "MyAnimeList" to m.malId)) {
+            if (id > 0) soft { animeThemes(site, id, force) }.takeIf { it.isNotEmpty() }?.let { return@coroutineScope it }
         }
         first?.let { throw it }
+        emptyList()
+    }
+
+    private const val Q_CLIPS = "query(\$s:ResourceSite!,\$id:[Int!]){findAnimeByExternalSite(site:\$s,id:\$id){animethemes{type sequence " +
+        "song{title{romaji native} performances{alias artist{name{main}}}} animethemeentries{episodes videos{nodes{audio{link}}}}}}}"
+    private val clipMem = HashMap<String, Pair<Long, List<AnimeExtrasLogic.ThemeClip>>>()
+
+    private suspend fun themeClips(m: AniMatch, force: Boolean): List<AnimeExtrasLogic.ThemeClip> {
+        for ((site, id) in listOf("ANILIST" to m.anilistId, "MAL" to m.malId)) {
+            if (id <= 0) continue
+            val key = "$site:$id"
+            clipMem[key]?.let { (at, v) -> if (!force && System.currentTimeMillis() - at < AT_TTL_MS) return v }
+            val body = buildJsonObject { put("query", Q_CLIPS); put("variables", buildJsonObject { put("s", site); put("id", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(id)))) }) }.toString()
+            val root = Supa.json.parseToJsonElement(SourceHttp.postJson("https://graphql.animethemes.moe/", body)) as? JsonObject ?: continue
+            val l = AnimeExtrasLogic.parseThemeClips(root)
+            if (l.isNotEmpty()) { clipMem[key] = System.currentTimeMillis() to l; return l }
+        }
         return emptyList()
     }
 
@@ -284,7 +296,7 @@ object AnimeExtras {
                 val wait = metaLastAt + 450 - System.currentTimeMillis(); if (wait > 0) delay(wait)
                 metaLastAt = System.currentTimeMillis()
                 val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
-                    .addQueryParameter("term", "$q $artist".trim()).addQueryParameter("media", "music").addQueryParameter("entity", "song")
+                    .addQueryParameter("term", "$q ${AnimeExtrasLogic.performer(artist)}".trim()).addQueryParameter("media", "music").addQueryParameter("entity", "song")
                     .addQueryParameter("limit", "8").apply { if (country.isNotEmpty()) addQueryParameter("country", country) }.build()
                 val root = try {
                     withContext(Dispatchers.IO) {

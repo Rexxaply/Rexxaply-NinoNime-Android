@@ -42,6 +42,8 @@ object Link {
     private var phones by mutableStateOf<List<LinkPhone>?>(null)
     val known: List<LinkPhone> get() = phones ?: store.phones.also { phones = it }
     private var seenAt by mutableLongStateOf(0L)
+    /** Terakhir kali ada HP yang memakai komputer ini (diingat antar pemakaian; 0 = belum pernah). */
+    val lastSeen: Long get() = maxOf(seenAt, prefs().getLong("hp_terakhir", 0L))
     /** Ada HP yang sedang mengendalikan (membaca keadaan dalam beberapa detik terakhir). */
     fun active(now: Long = System.currentTimeMillis()) = now - seenAt < 6_000
 
@@ -115,7 +117,7 @@ object Link {
         override fun status(): JsonObject = ui { Player.report(handing) }
         override fun control(action: String, value: Double) = ui { if (action != "volume") cancelHandoff(); Player.remote(action, value) }
         override fun paired(phone: String) { phones = null; Toasts.show("${phone.ifBlank { "HP" }} terhubung") }
-        override fun seen(phone: LinkPhone) { val now = System.currentTimeMillis(); if (now - seenAt > 2_000) seenAt = now }
+        override fun seen(phone: LinkPhone) { val now = System.currentTimeMillis(); if (now - seenAt > 60_000) prefs().edit().putLong("hp_terakhir", now).apply(); if (now - seenAt > 2_000) seenAt = now }
     }
 
     private const val HANDOFF_MS = 120_000L

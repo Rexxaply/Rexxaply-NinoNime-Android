@@ -35,7 +35,8 @@ import java.util.Locale
 fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "Pindahkan tontonan antara HP dan PC ini dengan satu tombol, atau kendalikan PC dari HP. Keduanya harus di WiFi yang sama.") {
     ToggleRow("tv", "Terima HP di WiFi ini", status(v), v.state !is Link.State.Off, onChange = on::enable)
     if (v.state is Link.State.On) {
-        CodeCard(v)
+        if (v.phones.isNotEmpty()) LinkedCard(v, on)
+        if (v.phones.isEmpty() || v.adding) CodeCard(v)
         SettingGroup("HP yang terhubung") {
             if (v.phones.isEmpty()) SettingRow("user", "Belum ada", "HP yang masuk dengan akunmu tersambung sendiri. Selain itu, pakai kode di atas.")
             v.phones.forEach { p ->
@@ -51,6 +52,25 @@ fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "
 }
 
 private fun status(v: PhoneView) = when (val s = v.state) { Link.State.Off -> "Sedang dimatikan"; is Link.State.Broken -> s.why; Link.State.On -> if (v.active) "HP sedang mengendalikan ${v.name}" else "Siap dengan nama ${v.name}" }
+
+/** Sudah ada HP yang tersambung: statusnya di depan, kode untuk HP lain hanya bila diminta. */
+@Composable
+private fun LinkedCard(v: PhoneView, on: PhoneEvents) = Column(
+    Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF16302A), Nn.S1)), RoundedCornerShape(24.dp)).padding(horizontal = 24.dp, vertical = 22.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.size(10.dp).background(Nn.Ok, CircleShape)) {}
+        Text("Tersambung", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
+    }
+    val auto = v.phones.any { it.account.isNotEmpty() }
+    Text(
+        if (auto) "HP yang masuk dengan akun ${v.who.ifBlank { "yang sama" }} langsung mengenali ${v.name} di WiFi yang sama, tanpa kode." else "${v.phones.size} HP bisa memutar dan mengendalikan video di ${v.name}.",
+        fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+    Text(if (v.active) "HP sedang mengendalikan PC ini" else if (v.seenAt > 0) "Terakhir dipakai dari HP " + SimpleDateFormat("d MMMM, HH.mm", Locale("id")).format(Date(v.seenAt)) else "Belum pernah dipakai dari HP", fontSize = 13.sp, color = if (v.active) Nn.Ok else Nn.Mu)
+    LinkText(if (v.adding) "Tutup kode" else "Sambungkan HP lain dengan kode") { on.add(!v.adding) }
+}
 
 /** Kode enam angka besar; merah saat hampir berganti. */
 @Composable

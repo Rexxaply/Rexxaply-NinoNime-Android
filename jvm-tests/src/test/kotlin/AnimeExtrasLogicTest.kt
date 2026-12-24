@@ -165,6 +165,27 @@ class AnimeExtrasLogicTest {
         assertEquals(1, l[1].no); assertEquals("", l[1].audio)
     }
 
+    // jawaban GraphQL nyata untuk Tsuihou Sareta Cheat Fuyo Majutsushi (AniList 207329)
+    private val clips = obj("""{"data":{"findAnimeByExternalSite":[{"animethemes":[
+      {"type":"OP","sequence":null,"song":{"title":{"romaji":"Ember Torch","native":"エンバートーチ"},"performances":[{"alias":null,"artist":{"name":{"main":"sumika"}}}]},
+       "animethemeentries":[{"episodes":"1-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/OP1v2.ogg"}}]}}]},
+      {"type":"ED","sequence":null,"song":{"title":{"romaji":"Role Playing Life","native":"ロールプレイングライフ"},"performances":[{"alias":null,"artist":{"name":{"main":"Luov"}}}]},
+       "animethemeentries":[{"episodes":"2-","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1.ogg"}}]}},{"episodes":"11","videos":{"nodes":[{"audio":{"link":"https://a.animethemes.moe/ED1v2.ogg"}}]}}]}]}]}}""")
+
+    @Test fun animeThemes_graphql_audioDipasangkanKeDaftarMal() {
+        val c = AnimeExtrasLogic.parseThemeClips(clips); assertEquals(4, c.size)
+        val mal = listOf(
+            ThemeSong(ThemeKind.OP, 1, "Ember Torch (エンバートーチ)", "sumika", "eps 2-12"),
+            ThemeSong(ThemeKind.ED, 1, "Ember Torch (エンバートーチ)", "sumika", "eps 1"),
+            ThemeSong(ThemeKind.ED, 2, "Role-Playing Life (ロールプレイングライフ)", "Luov", "eps 2-10"),
+            ThemeSong(ThemeKind.ED, 3, "Role-Playing Life", "Lily Flambert (CV: Lynn)", "eps 11"),
+            ThemeSong(ThemeKind.ED, 4, "Lagu Lain", "X", ""),
+        )
+        assertEquals(listOf("OP1", "OP1", "ED1", "ED1v2", ""), AnimeExtrasLogic.attachClips(mal, c).map { it.audio.substringAfterLast('/').removeSuffix(".ogg") })
+        assertEquals(listOf("Ember Torch (エンバートーチ)" to "sumika", "Role Playing Life (ロールプレイングライフ)" to "Luov"), AnimeExtrasLogic.songsOf(c).map { it.title to it.artist })
+        assertTrue(AnimeExtrasLogic.parseThemeClips(obj("{}")).isEmpty()); assertTrue(AnimeExtrasLogic.parseThemeClips(obj("""{"data":{"findAnimeByExternalSite":[]}}""")).isEmpty())
+    }
+
     @Test fun animeThemes_linkBukanHttpsDitolak_dataKosongAman() {
         val l = AnimeExtrasLogic.parseAnimeThemes(obj("""{"anime":[{"animethemes":[{"type":"OP","sequence":1,"song":{"title":"A"},
           "animethemeentries":[{"videos":[{"audio":{"link":"http://x/a.ogg"}}]}]}]}]}"""))
@@ -373,6 +394,37 @@ class AnimeExtrasLogicTest {
             ytVideo("officialMv", "sumika / エンバートーチ【Music Video】", "3:55", "sumika official"),
         )
         assertEquals("officialMv", AnimeExtrasLogic.parseYouTubeSearch(root, "Ember Torch (エンバートーチ)", "sumika"))
+    }
+
+    // hasil pencarian nyata untuk ED Tsuihou Sareta Cheat Fuyo Majutsushi (dipendekkan)
+    @Test fun ytSearch_laguKarakter_pilihVersiPengisiSuaranya() {
+        val cv = "Lily Flambert (CV: Lynn)"
+        assertEquals(listOf("Lynn"), AnimeExtrasLogic.voiceNames(cv)); assertEquals("Lynn", AnimeExtrasLogic.performer(cv)); assertEquals("sumika", AnimeExtrasLogic.performer(" sumika "))
+        assertEquals(listOf("Foo Bar", "Baz"), AnimeExtrasLogic.voiceNames("A (CV：Foo Bar), B (CV: Baz)"))
+        assertEquals(listOf("Role-Playing Life Lynn", "ロールプレイングライフ Lynn"), AnimeExtrasLogic.youTubeQueries("Role-Playing Life (ロールプレイングライフ)", cv))
+        val luov = ytVideo("luovMv", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov")
+        val violin = ytVideo("violin", "The Laid-Off Cheat-Granting Mage ED | “Role-Playing Life” | English Vocal+Violin Arrange", "3:16", "SAKURA Anime Violin")
+        val lynn = ytVideo("lynnTv", "【Lynn】Role-Playing Life / ロールプレイングライフ | Tsuihou sareta Cheat Fuyo Majutsushi ED (Ep 11)", "1:31", "Anigame")
+        for (t in listOf("Role-Playing Life", "Role-Playing Life (ロールプレイングライフ)")) {
+            assertEquals("lynnTv", AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov, lynn), t, cv))
+            assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov), t, cv))          // lebih baik kosong daripada penyanyi lain
+        }
+    }
+
+    @Test fun ytSearch_urutanCalon_buatanAiDanPotonganTvDiBelakang() {
+        val r = AnimeExtrasLogic.rankYouTubeSearch(ytSearch(
+            ytVideo("aiAlice", "Tendou Alice (BA AI) - Role-Playing Life/ロールプレイングライフ) (By Luov)", "3:33", "Airako"),
+            ytVideo("aniOne", "”Role-Playing Life”- Luov |《The Laid-Off Cheat-Granting Mage》Ani-One", "1:35", "Ani-One Asia"),
+            ytVideo("lirik", "Ending Full Roleplaying Life by Luov (Lyrics)", "3:32", "Noyami Music"),
+            ytVideo("mv123456", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov"),
+        ), "Role-Playing Life (ロールプレイングライフ)", "Luov")
+        assertEquals(listOf("mv123456", "aniOne"), r.map { it.id }.filter { it != "lirik" })          // "lirik" (5 huruf) bukan id video yang sah
+    }
+
+    @Test fun ytAudio_ukuranBerkasDibawa_dariContentLengthAtauAlamatnya() {
+        fun size(f: String) = AnimeExtrasLogic.parseYouTubeAudio(obj("""{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":1,$f}]}}"""))?.size
+        assertEquals(3582872L, size(""""contentLength":"3582872","url":"https://example.com/a?x=1""""))
+        assertEquals(77L, size(""""url":"https://example.com/a?x=1&clen=77&y=2"""")); assertEquals(0L, size(""""url":"https://example.com/a""""))
     }
 
     @Test fun ytSearch_salahJudulAtauLiveTanpaDurasi_null() {

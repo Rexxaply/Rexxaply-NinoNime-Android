@@ -136,5 +136,7 @@ class AccountTest {
     @Test fun hubungkanHp() {
         val diam = object : PhoneEvents { override fun enable(on: Boolean) {}; override fun full(on: Boolean) {}; override fun quiet(on: Boolean) {}; override fun startup(on: Boolean) {}; override fun forget(p: LinkPhone) {} }
         for (w in listOf(1300, 420)) page("hp-$w", w, 900, Route.Phone) { PhoneContent(PhoneView("PC-REZA", Link.State.On, "482913", 214, emptyList(), false, true, true, false, true), diam) }.use { it.shoot() }
+        val akun = listOf(LinkPhone("HP dengan akunmu", "0".repeat(64), 1_798_000_000_000, "uid"))
+        for (w in listOf(1300, 420)) page("hp-sambung-$w", w, 900, Route.Phone) { PhoneContent(PhoneView("PC-REZA", Link.State.On, "", 0, akun, false, true, true, false, true, "Reza", 1_798_100_000_000), diam) }.use { it.shoot() }
     }
 }
