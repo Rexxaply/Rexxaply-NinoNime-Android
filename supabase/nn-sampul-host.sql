@@ -10,7 +10,7 @@ insert into public.nn_cover_hosts (host) values
   ('poster.assetsy.de'),                               -- Drama VIP
   ('blurayufr.site'),
   ('images.kuroni.me'),                                -- Kuronime
-  ('samehadaku.si')                                    -- Samehadaku
+  ('samehadaku.si'), ('samehadaku.casa')               -- Samehadaku
 on conflict do nothing;
 
 -- 2. Komentar lama yang sampulnya kosong diisi dari riwayat tonton, lanjut tonton, dan favorit judul yang sama: alamat yang paling banyak
