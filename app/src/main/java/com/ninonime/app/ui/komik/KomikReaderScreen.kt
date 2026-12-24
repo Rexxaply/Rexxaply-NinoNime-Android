@@ -813,7 +813,8 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         // bilah status & navigasi HP disembunyikan lebih dulu saat kontrol ditutup agar tidak tertinggal di atas halaman
-        if (full && !ui && !menu && !chSheet) ctl.hide(WindowInsetsCompat.Type.systemBars()) else ctl.show(WindowInsetsCompat.Type.systemBars())
+        // navigasi usapan: bilah bawah dibiarkan supaya sekali usap langsung pulang ke Home
+        if (full && !ui && !menu && !chSheet) ctl.hide(com.ninonime.app.ui.common.SystemNav.hideable(act)) else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
     val chIdNow by androidx.compose.runtime.rememberUpdatedState(chId)
     DisposableEffect(act, isLocal) {

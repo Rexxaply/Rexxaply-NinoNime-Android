@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -24,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.MangaNext
 import com.ninonime.app.data.MangaTarget
+import com.ninonime.app.ui.common.Glyph
 import com.ninonime.app.ui.theme.Nn
-import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
 
 /** Buka komik dari halaman anime. Komik null = tidak ada judul yang persis sama: pencarian Ninokuu dibuka dengan judul di sampingnya. */
@@ -43,8 +42,8 @@ internal fun MangaNextButton(s: MangaNext, modifier: Modifier = Modifier) {
                 .clickable(enabled = !s.busy) { scope.launch { val t = s.open(); go(t, s.rel?.titles?.firstOrNull().orEmpty()) } }.padding(vertical = 13.dp, horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (s.busy) CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Gold, strokeWidth = 2.dp)
-            else Icon(NnIcons.get("book", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(18.dp))
+            if (s.busy) CircularProgressIndicator(Modifier.padding(1.dp).size(18.dp), color = Nn.Gold, strokeWidth = 2.dp)
+            else Glyph("manga", Nn.Gold, size = 20.dp)
             Text(if (s.busy) "Mencari manganya…" else s.label, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         s.note?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 2.dp)) }
