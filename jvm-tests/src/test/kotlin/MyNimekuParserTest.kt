@@ -16,8 +16,8 @@ class MyNimekuParserTest {
         assertEquals("Currently Airing", cards[0].status)
         assertEquals(12, cards[0].eps)
         assertEquals("https://cdn.mynimeku.com/cover/frieren.webp", cards[0].cover)
-        // BD ikut dinormalkan ke TV; cover relatif diselesaikan ke domain dasar
-        assertEquals("TV", cards[1].type)
+        // BD dibaca sebagai tipe BD (bukan TV); cover relatif diselesaikan ke domain dasar
+        assertEquals("BD", cards[1].type)
         assertEquals("Finished Airing", cards[1].status)
         assertEquals(25, cards[1].eps)
         assertEquals("https://www.mynimeku.com/uploads/solo.jpg", cards[1].cover)
@@ -32,6 +32,20 @@ class MyNimekuParserTest {
         assertEquals("https://www.mynimeku.com/uploads/frieren-movie.jpg", cards[1].cover)
     }
 
+    @Test fun searchIsekaiKeepsBdAndSpecialAndSkipsKomik() {
+        val cards = MyNimekuParser.parseCards(Jsoup.parse(html("mynimeku-search-isekai.html")), base)
+        assertEquals(
+            listOf("/series/isekai-meikyuu-de-harem-wo-specials-bd/", "/series/isekai-meikyuu-de-harem-wo-bd/"),
+            cards.map { it.path },
+        )
+        assertEquals(listOf("Special", "BD"), cards.map { it.type })
+        assertEquals(
+            listOf("Isekai Meikyuu de Harem wo Specials BD", "Isekai Meikyuu de Harem wo BD"),
+            cards.map { it.title },
+        )
+        assertTrue(cards.none { it.path.startsWith("/komik/") })
+    }
+
     @Test fun detailMetadataAndEpisodeNumbers() {
         val d = MyNimekuParser.parseDetail(Jsoup.parse(html("mynimeku-detail.html")), base, "/series/frieren/")
         assertEquals("Frieren", d.title)
@@ -41,7 +55,7 @@ class MyNimekuParserTest {
         assertEquals(listOf("Fantasy", "Adventure"), d.genres)
         assertEquals("Currently Airing", d.status)
         assertTrue(d.airing)
-        assertEquals("TV", d.type)
+        assertEquals("BD", d.type)
         assertEquals(2023, d.year)
         assertEquals("fall", d.season)
         assertEquals("24 min", d.duration)
@@ -73,7 +87,9 @@ class MyNimekuParserTest {
     }
 
     @Test fun typeAndPathHelpers() {
-        assertEquals("TV", MyNimekuParser.normalizeType("bd"))
+        assertEquals("BD", MyNimekuParser.normalizeType("bd"))
+        assertEquals("BD", MyNimekuParser.normalizeType("Blu-ray"))
+        assertEquals("TV", MyNimekuParser.normalizeType("TV"))
         assertEquals("Movie", MyNimekuParser.normalizeType("MOVIE"))
         assertEquals("OVA", MyNimekuParser.normalizeType("OVA"))
         assertEquals("", MyNimekuParser.normalizeType("MANGA"))

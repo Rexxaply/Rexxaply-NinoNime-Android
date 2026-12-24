@@ -163,11 +163,19 @@ object AnimeIndoParser {
 
     fun isXtwap(url: String): Boolean = url.contains("xtwap.top/", ignoreCase = true)
 
+    /** Server MP4 / MP4 HD AnimeIndo memakai halaman embed mp4upload; video langsung ada di tag `<video src>`. */
+    fun isMp4Upload(url: String): Boolean = url.contains("mp4upload.com", ignoreCase = true)
+
     fun originOf(url: String): String = SCHEME_HOST.find(url.trim())?.value.orEmpty()
 
     fun prettyLabel(label: String): String {
         val clean = label.trim().lowercase(Locale.ROOT)
         if (clean.isEmpty()) return "Server"
-        return Regex("""(^|[\s\-_/])(\p{L})""").replace(clean) { m -> m.groupValues[1] + m.groupValues[2].uppercase(Locale.ROOT) }
+        val titled = Regex("""(^|[\s\-_/])(\p{L})""").replace(clean) { m -> m.groupValues[1] + m.groupValues[2].uppercase(Locale.ROOT) }
+        return Regex("""(?<![\p{L}\p{N}])(mp4|hd|fhd|sd|uhd|4k)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+            .replace(titled) { it.value.uppercase(Locale.ROOT) }
     }
+
+    /** Nama server di "Pilih Server": `NinoNime 3 - Gdrive`, `NinoNime 3 - MP4 HD`, dst. */
+    fun displayLabel(label: String): String = "NinoNime 3 - ${prettyLabel(label)}"
 }

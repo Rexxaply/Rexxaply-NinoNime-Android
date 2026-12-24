@@ -2,7 +2,9 @@ import com.ninonime.app.data.source.AnimeMerge
 import com.ninonime.app.data.source.TitleNorm
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class TitleNormTest {
     private fun same(a: String, b: String) = assertEquals(TitleNorm.key(a), TitleNorm.key(b), "$a <> $b")
@@ -35,6 +37,40 @@ class TitleNormTest {
     @Test fun movieIsNotMergedWithSeries() {
         assertNotEquals(TitleNorm.dedupeKey("Kimi no Na wa", "Movie"), TitleNorm.dedupeKey("Kimi no Na wa", "TV"))
         assertEquals(TitleNorm.dedupeKey("Kimi no Na wa", "Movie"), TitleNorm.dedupeKey("Kimi no Na wa.", "movie"))
+    }
+
+    @Test fun bdAndSpecialsBdStayApartFromTv() {
+        val tv = TitleNorm.key("Isekai Meikyuu de Harem wo")
+        val bd = TitleNorm.key("Isekai Meikyuu de Harem wo BD")
+        val specials = TitleNorm.key("Isekai Meikyuu de Harem wo Specials")
+        val specialsBd = TitleNorm.key("Isekai Meikyuu de Harem wo Specials BD")
+        assertEquals(4, setOf(tv, bd, specials, specialsBd).size)
+        assertEquals(bd, TitleNorm.key("Isekai Meikyuu de Harem wo Blu-ray"))
+        assertEquals(bd, TitleNorm.key("Isekai Meikyuu de Harem wo Bluray"))
+        assertEquals(bd, TitleNorm.key("Isekai Meikyuu de Harem wo (BD) Sub Indo"))
+        // tipe BD juga memisahkan judul yang teksnya sama; BD dari tipe = BD dari judul
+        assertEquals(TitleNorm.dedupeKey("Frieren", "BD"), TitleNorm.dedupeKey("Frieren BD", "BD"))
+        assertNotEquals(TitleNorm.dedupeKey("Frieren", "TV"), TitleNorm.dedupeKey("Frieren", "BD"))
+        // judul dipotong tidak menyeberang BD <-> TV
+        assertEquals(null, find(cut, "$full BD"))
+    }
+
+    @Test fun bdFilterMatchesBdTypeOrTitle() {
+        assertTrue(TitleNorm.matchesType("BD", "BD", "Frieren"))
+        assertTrue(TitleNorm.matchesType("BD", "TV", "Frieren BD"))
+        assertTrue(TitleNorm.matchesType("BD", "TV", "Frieren Blu-ray"))
+        assertTrue(TitleNorm.matchesType("BD", "TV", "Frieren Bluray"))
+        assertTrue(TitleNorm.matchesType("BD", "Special", "Isekai Meikyuu de Harem wo Specials BD"))
+        assertFalse(TitleNorm.matchesType("BD", "TV", "Frieren"))
+        assertFalse(TitleNorm.matchesType("BD", "TV", "Kuroko no Basket"))
+        assertTrue(TitleNorm.matchesType("TV", "TV", "Frieren"))
+        assertFalse(TitleNorm.matchesType("TV", "BD", "Frieren BD"))
+        assertTrue(TitleNorm.matchesType("", "TV", "Frieren"))
+    }
+
+    @Test fun mergeDoesNotSwallowBdIntoSeries() {
+        val out = merged(listOf("Isekai Meikyuu de Harem wo"), listOf("Isekai Meikyuu de Harem wo BD", "Isekai Meikyuu de Harem wo Specials BD"))
+        assertEquals(listOf("s:Isekai Meikyuu de Harem wo", "k:Isekai Meikyuu de Harem wo BD", "k:Isekai Meikyuu de Harem wo Specials BD"), out)
     }
 
     private val cut = "Tsuihou sareta Cheat Fuyo Majutsushi"

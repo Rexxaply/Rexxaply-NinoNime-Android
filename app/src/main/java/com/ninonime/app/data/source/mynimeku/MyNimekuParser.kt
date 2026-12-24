@@ -55,7 +55,8 @@ object MyNimekuParser {
         val t = raw.trim().lowercase(Locale.ROOT)
         return when {
             t.contains("movie") || t.contains("film") -> "Movie"
-            t == "tv" || t == "bd" || t.contains("series") || t.contains("tv series") -> "TV"
+            t == "bd" || t.contains("blu-ray") || t.contains("bluray") || t.contains("blu ray") -> "BD"
+            t == "tv" || t.contains("series") || t.contains("tv series") -> "TV"
             t.contains("ova") -> "OVA"
             t.contains("ona") -> "ONA"
             t.contains("special") -> "Special"

@@ -16,6 +16,7 @@ import com.ninonime.app.data.hhmm
 import com.ninonime.app.data.sortSchedule
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.TitleNorm
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.canonicalPath
@@ -189,6 +190,7 @@ object SamehadakuSource : VideoSource {
         val t = raw.trim().lowercase(Locale.ROOT)
         return when {
             t.contains("movie") -> "Movie"
+            t == "bd" || t.contains("blu-ray") || t.contains("bluray") || t.contains("blu ray") -> "BD"
             t == "tv" || t.contains("serial") -> "TV"
             t.contains("ova") || t.contains("oad") -> "OVA"
             t.contains("ona") -> "ONA"
@@ -463,9 +465,10 @@ object SamehadakuSource : VideoSource {
         val statusArg = when (status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
         val plain = q.isNotEmpty() && statusArg.isEmpty() && order == "popular"
         if (!plain) {
-            val res = listPage("/daftar-anime-2/", p, listQuery(statusArg, type, order, q), ranked = order == "popular" && q.isEmpty())
+            val serverType = if (type.equals("BD", true)) "" else type
+            val res = listPage("/daftar-anime-2/", p, listQuery(statusArg, serverType, order, q), ranked = order == "popular" && q.isEmpty())
             val clean = if (q.isEmpty()) res.items.filterNot { deadSeries.contains(it.sourceKey) } else cleanResults(res.items)
-            return if (type.isEmpty()) AnimePage(clean, res.next) else AnimePage(clean.filter { it.type.equals(type, true) }, res.next)
+            return if (type.isEmpty()) AnimePage(clean, res.next) else AnimePage(clean.filter { TitleNorm.matchesType(type, it.type, it.title) }, res.next)
         }
         val enc = URLEncoder.encode(q, "UTF-8")
         val url = if (p <= 1) "$baseUrl/?s=$enc" else "$baseUrl/page/$p/?s=$enc"
@@ -476,13 +479,13 @@ object SamehadakuSource : VideoSource {
         val items = parseCards(doc)
         flushPosters()
         val shown = withPosters(cleanResults(items))
-        return AnimePage(if (type.isEmpty()) shown else shown.filter { it.type.equals(type, true) }, hasNextPage(doc, items.size, p))
+        return AnimePage(if (type.isEmpty()) shown else shown.filter { TitleNorm.matchesType(type, it.type, it.title) }, hasNextPage(doc, items.size, p))
     }
 
     override suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
         val statusArg = when (status) { "on" -> "Currently Airing"; "done" -> "Finished Airing"; else -> "" }
-        val res = genreBrowse(slug, page, statusArg, type, orderOf(sort.ifEmpty { "popular" }))
-        return AnimePage(if (type.isEmpty()) res.items else res.items.filter { it.type.equals(type, true) }, res.next)
+        val res = genreBrowse(slug, page, statusArg, if (type.equals("BD", true)) "" else type, orderOf(sort.ifEmpty { "popular" }))
+        return AnimePage(if (type.isEmpty()) res.items else res.items.filter { TitleNorm.matchesType(type, it.type, it.title) }, res.next)
     }
 
     override fun cleanGenreResults(items: List<Anime>): List<Anime> = cleanResults(items)

@@ -10,6 +10,7 @@ import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRanges
+import com.ninonime.app.data.source.TitleNorm
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.canonicalPath
@@ -116,7 +117,7 @@ object AnimeIndoSource : VideoSource {
         val enc = URLEncoder.encode(q, "UTF-8")
         val doc = fetchDoc("$baseUrl/search.php?q=$enc")
         var items = AnimeIndoParser.parseSearch(doc, baseUrl).map { toAnime(it) }.distinctBy { it.id }
-        if (type.isNotEmpty()) items = items.filter { it.type.equals(type, true) }
+        if (type.isNotEmpty()) items = items.filter { TitleNorm.matchesType(type, it.type, it.title) }
         return AnimePage(items, false)
     }
 
@@ -183,10 +184,10 @@ object AnimeIndoSource : VideoSource {
     }
 
     private suspend fun extractServer(server: AnimeIndoParser.Server): List<VideoStream> {
-        val rawLabel = AnimeIndoParser.prettyLabel(server.label)
-        val serverName = "NinoNime 3 - $rawLabel"
+        val serverName = AnimeIndoParser.displayLabel(server.label)
         val url = server.url
-        if (!AnimeIndoParser.isXtwap(url)) {
+        val directHost = AnimeIndoParser.isXtwap(url) || AnimeIndoParser.isMp4Upload(url)
+        if (!directHost) {
             return listOf(VideoStream(serverName, "Web", url, mapOf("Referer" to "$baseUrl/"), isEmbed = true))
         }
         val html = withTimeoutOrNull(5_000) {
@@ -194,9 +195,11 @@ object AnimeIndoSource : VideoSource {
         }.orEmpty()
         val origin = AnimeIndoParser.originOf(url)
         val streamHeaders = if (origin.isNotEmpty()) mapOf("Referer" to "$origin/") else mapOf("Referer" to "$baseUrl/")
-        val hls = AnimeIndoParser.xtwapHls(html, url)
-        if (hls != null) {
-            return listOf(VideoStream(serverName, "Auto", hls, streamHeaders, isEmbed = false, isHls = true))
+        if (!AnimeIndoParser.isMp4Upload(url)) {
+            val hls = AnimeIndoParser.xtwapHls(html, url)
+            if (hls != null) {
+                return listOf(VideoStream(serverName, "Auto", hls, streamHeaders, isEmbed = false, isHls = true))
+            }
         }
         val mp4 = AnimeIndoParser.xtwapMp4(html)
         if (mp4 != null) {

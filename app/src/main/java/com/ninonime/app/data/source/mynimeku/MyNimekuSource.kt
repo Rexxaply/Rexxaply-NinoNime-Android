@@ -10,6 +10,7 @@ import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRanges
+import com.ninonime.app.data.source.TitleNorm
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.canonicalPath
@@ -47,8 +48,10 @@ object MyNimekuSource : VideoSource {
 
     private fun headers(): Map<String, String> = mapOf("Referer" to "$baseUrl/")
 
-    private suspend fun fetchDoc(url: String): org.jsoup.nodes.Document =
-        withTimeoutOrNull(IO_TIMEOUT_MS) { SourceHttp.doc(url, headers()) }
+    private const val SEARCH_TIMEOUT_MS = 10_000L
+
+    private suspend fun fetchDoc(url: String, timeoutMs: Long = IO_TIMEOUT_MS): org.jsoup.nodes.Document =
+        withTimeoutOrNull(timeoutMs) { SourceHttp.doc(url, headers()) }
             ?: throw ApiError("NinoNime 4 tidak menjawab tepat waktu.")
 
     private fun toAnime(card: MyNimekuParser.Card): Anime {
@@ -106,9 +109,9 @@ object MyNimekuSource : VideoSource {
         val p = page.coerceAtLeast(1)
         val enc = URLEncoder.encode(q, "UTF-8").replace("%20", "+")
         val url = if (p <= 1) "$baseUrl/search/$enc/" else "$baseUrl/search/$enc/page/$p/"
-        val doc = fetchDoc(url)
+        val doc = fetchDoc(url, SEARCH_TIMEOUT_MS)
         var items = parseCards(doc)
-        if (type.isNotEmpty()) items = items.filter { it.type.equals(type, true) }
+        if (type.isNotEmpty()) items = items.filter { TitleNorm.matchesType(type, it.type, it.title) }
         return AnimePage(items, hasNext(doc))
     }
 
