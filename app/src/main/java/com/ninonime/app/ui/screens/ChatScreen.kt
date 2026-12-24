@@ -107,7 +107,7 @@ private fun tokenAt(v: TextFieldValue, tags: List<AnimeTag>): ChatToken? = if (v
  * - Level, rank, DEV/MOD & centang di tiap pengirim.
  * - Geser pesan ke kanan untuk membalas; ketuk kutipan untuk melompat ke pesan aslinya.
  * - Dibagi per hari; garis "N pesan belum dibaca" + langsung dibuka di pesan belum dibaca pertama; tombol turun ke bawah.
- * - @username (saran + notifikasi ke orangnya) dan #judul anime (saran dari MyAnimeList, ketuk → Info anime).
+ * - @username (saran + notifikasi ke orangnya) dan #judul anime (saran dari pencarian sumber Anime, ketuk → Info anime).
  * - Stiker (Semua / Favorit / Buatanku, buat sendiri) — gambar di Cloudflare R2.
  * Pesan baru diambil tiap 4 detik; tanda online tiap 1 menit.
  */

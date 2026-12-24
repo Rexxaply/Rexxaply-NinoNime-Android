@@ -29,15 +29,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.ninonime.app.data.AnimeApi
+import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
+import com.ninonime.app.data.AnimeExtras
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.LikedAnime
 import com.ninonime.app.data.PublicProfile
 import com.ninonime.app.data.ReadItem
+import com.ninonime.app.data.SRC_JIKAN
 import com.ninonime.app.data.UserComment
 import com.ninonime.app.data.WatchItem
+import com.ninonime.app.data.source.SourceRanges
 import com.ninonime.app.ui.screens.fmtExp
 import java.time.Instant
 
@@ -101,10 +105,19 @@ private fun ReadLine(x: ReadItem) = CoverLine(x.cover, x.title) {
     if (x.atMs > 0) Text(dmy(Instant.ofEpochMilli(x.atMs).toString().take(10)), color = k.mute, fontSize = 12.sp)
 }
 
+/** Sampul dari AniList untuk judul yang disukai tanpa sampul tersimpan. Hanya Anime & Donghua: judul 18+ dan Drama tidak dicari di sana. */
+private suspend fun aniListCover(x: LikedAnime): String {
+    if (x.animeId !in 1..Int.MAX_VALUE) return ""
+    val id = x.animeId.toInt(); val hit = SourceRanges.of(id)
+    if (hit != null && hit.category != ContentCategory.ANIME && hit.category != ContentCategory.DONGHUA) return ""
+    val m = AnimeExtras.matchOf(Anime(id = id, title = x.title, sourceId = hit?.sourceId ?: SRC_JIKAN)) ?: return ""
+    return AnimeExtras.covers(m.anilistId, "").firstOrNull { !it.wide }?.url.orEmpty()
+}
+
 @Composable
 private fun LikedLine(x: LikedAnime) {
     var cover by remember(x.animeId) { mutableStateOf(x.cover) }
-    LaunchedEffect(x.animeId) { if (cover.isBlank() && x.animeId in 1..Int.MAX_VALUE) cover = runCatching { AnimeApi.detail(x.animeId.toInt()).cover }.getOrDefault("") }
+    LaunchedEffect(x.animeId) { if (cover.isBlank()) cover = runCatching { aniListCover(x) }.getOrDefault("") }
     CoverLine(cover, x.title.ifBlank { "Anime #${x.animeId}" }) { Text("${x.eps.coerceAtLeast(1)} episode disukai", color = LocalProfileSkin.current.soft, fontSize = 13.sp) }
 }
 

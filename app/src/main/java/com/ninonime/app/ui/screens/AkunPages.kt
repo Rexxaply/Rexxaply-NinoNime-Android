@@ -302,7 +302,7 @@ private val PRIVACY = listOf(
     "Keypass" to "Keypass terikat ke akunmu. Saat meminta keypass lewat bot WhatsApp, nomor WhatsApp pengirim dicatat untuk membatasi permintaan (maks. 3 per 24 jam).",
     "Favorit dan riwayat" to "Daftar anime yang kamu simpan tersimpan di akunmu (server), sedangkan riwayat tontonan hanya disimpan di HP ini. Riwayat bisa dicadangkan lewat Akun → Cadangkan data.",
     "Level & Rank" to "Level dan rank dibaca dari profil Ninokuu Manga (nama, EXP, foto profil). NinoNime tidak mengubah data tersebut.",
-    "Pihak ketiga" to "Info anime diambil dari MyAnimeList lewat Jikan. Tombol tonton membuka layanan resmi; aturan privasi layanan itu berlaku di sana.",
+    "Pihak ketiga" to "Info anime diambil dari situs sumbernya, dan data tambahan seperti karakter, season, dan sampul dari AniList. Tombol tonton membuka layanan resmi; aturan privasi layanan itu berlaku di sana.",
 )
 private const val TERMS_INTRO = "Dengan memakai NinoNime, kamu setuju dengan ketentuan berikut."
 private val TERMS = listOf(

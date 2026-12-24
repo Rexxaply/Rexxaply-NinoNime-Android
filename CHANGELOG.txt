@@ -13,3 +13,5 @@ Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa brows
 Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
 Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC dari HP lewat WiFi yang sama
 Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
+Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
+Perbaikan: Sampul anime yang disukai di profil muncul lagi
