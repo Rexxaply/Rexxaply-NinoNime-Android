@@ -39,6 +39,8 @@ import com.ninonime.desktop.ui.search.SearchResult
 import com.ninonime.app.data.ContentCategory
 import androidx.compose.runtime.remember
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeAsk
+import com.ninonime.desktop.ui.search.SearchQuery
 import com.ninonime.app.data.AnimePage
 import com.ninonime.desktop.ui.browse.BrowseContent
 import com.ninonime.desktop.ui.browse.BrowseKey
@@ -169,6 +171,11 @@ class ScreenTest {
         val all = listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)
         screen("cari-1440", 1440, 900, tab = Tab.SEARCH) { SearchContent(hasil(), all) {} }.use { it.shoot() }
         screen("cari-420", 420, 760, tab = Tab.SEARCH) { SearchContent(hasil(), all) {} }.use { it.shoot() }
+        for (w in listOf(1440, 420)) screen("cari-komik-$w", w, 760, tab = Tab.SEARCH) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { SearchQuery.seek(AnimeAsk(listOf("Tensei Goblin", "Tensei Goblin Dakedo Shitsumon Aru", "So What's Wrong"), ContentCategory.ANIME)) }
+            SearchContent(remember { hasil() }, all) {}
+        }.use { it.shoot() }
+        SearchQuery.settle()
     }
 
     @Composable private fun login(state: ScanState) = AuthScene(List(30) { "https://contoh/$it.png" }) { LoginScreen({ LoginForm("", {}, {}, {}) }) { ScanContent(state) {} } }

@@ -40,7 +40,6 @@ import com.ninonime.desktop.ui.common.PickMenu
 import com.ninonime.desktop.ui.common.Pill
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
-import com.ninonime.desktop.ui.favorites.FindField
 
 /** Jenis, status, urutan, dan genre. Pilihannya mengikuti yang didukung sumbernya. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -50,7 +49,6 @@ internal fun FindFilters(q: ComicQuery, filters: KomikFilterData?) {
     var genres by rememberSaveable { mutableStateOf(false) }
     fun set(n: ComicQuery) { Comics.query = n }
     Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(14.dp)) {
-        if (m.compact) FindField(q.q, "Cari manga, manhwa, atau manhua", Modifier.fillMaxWidth()) { set(Comics.query.copy(q = it)) }
         if (Comics.hints.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Comics.hints.forEach { w -> GenreChip(w, q.q.trim() == w) { set(Comics.query.copy(q = w)) } }
         }

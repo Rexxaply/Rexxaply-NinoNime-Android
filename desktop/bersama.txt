@@ -5,6 +5,8 @@ data/AniSkipClient.kt
 data/Anime.kt
 data/AnimeExtras.kt
 data/AnimeExtrasLogic.kt
+data/AnimeNext.kt
+data/AnimeNextLogic.kt
 data/DetailExtras.kt
 data/MangaMatch.kt
 data/MangaNext.kt

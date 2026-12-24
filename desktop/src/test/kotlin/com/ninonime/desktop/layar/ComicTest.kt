@@ -28,6 +28,7 @@ import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.shell.PageRoom
 import com.ninonime.desktop.shell.ShellFrame
 import com.ninonime.desktop.ui.common.GhostButton
+import com.ninonime.desktop.ui.komik.AnimeButton
 import com.ninonime.desktop.ui.komik.ComicCard
 import com.ninonime.desktop.ui.komik.ComicContent
 import com.ninonime.desktop.ui.komik.ComicPage
@@ -35,6 +36,7 @@ import com.ninonime.desktop.ui.komik.FindResults
 import com.ninonime.desktop.ui.komik.HomeRows
 import com.ninonime.desktop.ui.komik.PastList
 import com.ninonime.desktop.ui.komik.ShelfGrid
+import com.ninonime.desktop.ui.komik.SoonNote
 import com.ninonime.desktop.ui.reader.ReaderScreen
 import com.ninonime.desktop.ui.reader.ReadingScreen
 import java.io.File
@@ -72,7 +74,7 @@ class ComicTest {
         for (w in listOf(1440, 420)) {
             screen("komik-cari-$w", w, 860, ComicTab.FIND) { FindResults(ComicQuery("komiku", type = "manga", genres = listOf("isekai")), remember { ComicSample.list() }, ComicSample.filters) {} }.use { it.shoot() }
             screen("komik-cari-anime-$w", w, 860, ComicTab.FIND) {
-                remember { Comics.seek(MangaAsk(listOf("Tensei Goblin", "Tensei Goblin Dakedo Shitsumon Aru", "What's Wrong with Getting"), listOf("bacakomik"))) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { Comics.seek(MangaAsk(listOf("Tensei Goblin", "Tensei Goblin Dakedo Shitsumon Aru", "What's Wrong with Getting"), listOf("bacakomik"))) }
                 FindResults(Comics.query, remember { ComicSample.list() }, ComicSample.filters) {}
             }.use { it.shoot() }
             Comics.settle(back = true)
@@ -86,8 +88,12 @@ class ComicTest {
     @Test fun halamanKomik() {
         for (w in listOf(1440, 420)) Screen("komik-info-$w", w, 860) {
             val nav = remember { Navigator().apply { swap(); comic("komiku", "k0") } }
-            CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicContent(remember { info() }, {}, {}) { GhostButton("Simpan", icon = "heart") {} } } } }
+            CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicContent(remember { info() }, {}, {}) { AnimeButton("Lanjut nonton · Season 2 ep 5", false) {}; GhostButton("Simpan", icon = "heart") {} } } } }
         }.run().use { it.shoot(); it.scroll(6f).shoot("gulir") }
+        Screen("komik-info-segera", 1024, 700) {
+            val nav = remember { Navigator().apply { swap(); comic("komiku", "k0") } }
+            CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { PageRoom(nav.current) { ComicContent(remember { info() }, {}, {}) { SoonNote("Anime tayang 2027"); GhostButton("Simpan", icon = "heart") {} } } } }
+        }.run().use { it.shoot() }
     }
 
     @Test fun membaca() {

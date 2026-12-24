@@ -8,6 +8,8 @@ import com.ninonime.app.data.komik.readingRow
 import android.content.Context
 import com.ninonime.app.data.AirState
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeAsk
+import com.ninonime.desktop.ui.search.SearchQuery
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.EpRow
@@ -110,6 +112,30 @@ class LogicTest {
         // sumber dan saringan milik pemakainya sendiri tidak ikut berubah
         assertEquals(ComicQuery("westmanga", q = "lama", type = "manhwa"), Comics.query); assertTrue(Comics.hints.isEmpty()); Comics.query = ComicQuery("komiku")
         nav.comic("komiku", "x"); nav.back(); assertEquals(Route.Detail(a), nav.current)
+    }
+
+    @Test fun `anime dan komiknya bolak-balik tanpa menumpuk halaman`() {
+        val nav = Navigator(); val a = Anime(7, "Uji")
+        // dari Ninokuu: animenya ditumpuk, lalu Kembali pulang ke komiknya
+        nav.comics(ComicTab.HOME); nav.comic("komiku", "x"); val comic = nav.current; nav.watch(a)
+        assertEquals(Route.Detail(a, fromComic = true), nav.current); assertTrue(nav.inComics); val n = nav.backToComic
+        nav.back(); assertEquals(comic, nav.current); assertEquals(n + 1, nav.backToComic)
+        // dari Info anime: komiknya tahu animenya tepat di bawah
+        nav.open(Tab.HOME); nav.open(a); nav.read("komiku", "x", "Uji", ""); assertTrue((nav.current as Route.Comic).fromAnime)
+        nav.back(); assertEquals(Route.Detail(a), nav.current); assertEquals(n + 1, nav.backToComic)
+        // komik lain yang dibuka dari komik tidak mengaku dibuka dari anime
+        nav.read("komiku", "x", "Uji", ""); nav.comic("komiku", "y"); assertFalse((nav.current as Route.Comic).fromAnime)
+    }
+
+    @Test fun `mencari anime dari halaman komik pulang ke komik itu`() {
+        val nav = Navigator(); SearchQuery.text = "lama"; SearchQuery.category = ContentCategory.DRAMA; SearchQuery.type = "Movie"
+        nav.comics(ComicTab.HOME); nav.comic("komiku", "x"); val comic = nav.current
+        nav.findAnime(AnimeAsk(listOf("Martial Peak", "Wu Lian Dianfeng"), ContentCategory.DONGHUA))
+        assertEquals(Route.Search, nav.current); assertEquals("Martial Peak", SearchQuery.text); assertEquals(ContentCategory.DONGHUA, SearchQuery.category); assertEquals(2, SearchQuery.hints.size)
+        nav.search(); assertEquals(Route.Search, nav.current); assertTrue(nav.inComics)
+        nav.back(); assertEquals(comic, nav.current)
+        assertEquals("lama", SearchQuery.text); assertEquals(ContentCategory.DRAMA, SearchQuery.category); assertEquals("Movie", SearchQuery.type); assertTrue(SearchQuery.hints.isEmpty())
+        SearchQuery.text = ""; SearchQuery.type = ""; SearchQuery.category = ContentCategory.ANIME; Comics.tab = ComicTab.HOME
     }
 
     @Test fun `baris lanjut baca tanpa 18+ dan tanpa kembar`() {

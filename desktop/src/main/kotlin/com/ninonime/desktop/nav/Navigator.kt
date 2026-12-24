@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeAsk
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.MangaAsk
 import com.ninonime.desktop.komik.ComicTab
 import com.ninonime.desktop.komik.Comics
+import com.ninonime.desktop.ui.search.SearchQuery
 
 /** Tumpukan halaman. Menu utama selalu di dasar; Info ditumpuk di atasnya. */
 class Navigator {
@@ -26,7 +28,7 @@ class Navigator {
     var searchFocus by mutableIntStateOf(0)
         private set
 
-    fun open(t: Tab) { stack = listOf(t.route) }
+    fun open(t: Tab) { SearchQuery.settle(); stack = listOf(t.route) }
 
     fun open(a: Anime) {
         if (a.id == 0) return
@@ -48,11 +50,20 @@ class Navigator {
 
     /** Pindah antara NinoNime dan Ninokuu; masing-masing kembali ke halaman yang terakhir dibuka. */
     fun swap() { if (inComics) { reading = stack; stack = watching } else { watching = stack; stack = reading } }
-    fun comics(tab: ComicTab) { if (!inComics) watching = stack; Comics.settle(back = false); Comics.tab = tab; stack = listOf(Route.Home, Route.Comics) }
+    fun comics(tab: ComicTab) { if (!inComics) watching = stack; Comics.settle(back = false); SearchQuery.settle(); Comics.tab = tab; stack = listOf(Route.Home, Route.Comics) }
     fun comic(src: String, id: String, title: String = "", cover: String = "") {
         val now = current
         if (!(now is Route.Comic && now.src == src && now.id == id)) push(Route.Comic(src, id, title, cover))
     }
+    /** Dari Info anime ke komiknya, dan sebaliknya. Halaman asalnya diingat supaya tombol di seberang cukup kembali, bukan menumpuk terus. */
+    fun read(src: String, id: String, title: String, cover: String) { push(Route.Comic(src, id, title, cover, fromAnime = current is Route.Detail)) }
+    fun watch(a: Anime) { if (a.id != 0) { AnimeCache.put(a); push(Route.Detail(a, fromComic = current is Route.Comic)) } }
+    /** Pencarian anime dari halaman komik, ditumpuk di atasnya. */
+    fun findAnime(ask: AnimeAsk) { SearchQuery.seek(ask); go(Route.Search) }
+    /** Naik tiap kali pulang dari anime ke halaman komiknya. */
+    var backToComic by mutableIntStateOf(0)
+        private set
+
     /** Pencarian komik ditumpuk di atas halaman sekarang, jadi Kembali pulang ke halaman itu. */
     fun findComic(ask: MangaAsk) {
         if (!inComics) watching = stack
@@ -68,8 +79,11 @@ class Navigator {
     fun back(): Boolean {
         over?.let { it(); return true }
         if (!canBack) return false
-        if (current == Route.Comics) Comics.settle(back = true)
+        val left = current
+        if (left == Route.Comics) Comics.settle(back = true)
+        if (left == Route.Search) SearchQuery.settle()
         stack = if (stack.size > 1) stack.dropLast(1) else listOf(Route.Home)
+        if (current is Route.Comic && (left is Route.Detail || left == Route.Search)) backToComic++
         return true
     }
 
@@ -79,7 +93,7 @@ class Navigator {
     /** Daftar pintasan papan ketik sedang dibuka. */
     var help by mutableStateOf(false)
 
-    fun search() { if (inComics) comics(ComicTab.FIND) else if (current != Route.Search) open(Tab.SEARCH); searchFocus++ }
+    fun search() { if (current != Route.Search) { if (inComics) comics(ComicTab.FIND) else open(Tab.SEARCH) }; searchFocus++ }
 
     companion object { private const val MAX = 12; const val ME = "" }
 }

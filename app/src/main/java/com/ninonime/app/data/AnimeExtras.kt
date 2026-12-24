@@ -105,8 +105,33 @@ object AnimeExtras {
     private const val Q_RELATIONS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){title{romaji english native} season seasonYear source duration format studios(isMain:true){nodes{name}} " +
             "relations{edges{relationType(version:2) node{id idMal type format isAdult seasonYear episodes bannerImage coverImage{extraLarge large} title{romaji english native} synonyms}}}}}"
+    private const val Q_NAMES = "status isAdult countryOfOrigin startDate{year month day} title{romaji english native} synonyms"
+    private const val Q_COMIC =
+        "query(\$s:String){m:Page(perPage:8){media(search:\$s,type:MANGA){id format isAdult countryOfOrigin title{romaji english native} synonyms " +
+            "relations{edges{relationType(version:2) node{id type format $Q_NAMES}}}}} a:Page(perPage:8){media(search:\$s,type:ANIME){id format source(version:3) $Q_NAMES}}}"
     private const val Q_COVERS =
         "query(\$id:Int){Media(id:\$id,type:ANIME){coverImage{extraLarge large} bannerImage}}"
+
+    private val quick by lazy { http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build() }
+    @Volatile private var quickRest = 0L
+
+    /**
+     * Manga dan anime berjudul mirip [q] untuk tombol "Tonton Animenya". Sekali coba, paling lama 5 detik, supaya tidak menahan antrean halaman
+     * lain; setelah gagal atau dibatasi, tidak dicoba lagi selama 5 menit. null = tidak terjawab.
+     */
+    suspend fun comicSearch(q: String): JsonObject? {
+        if (System.currentTimeMillis() < quickRest) return null
+        val body = buildJsonObject { put("query", Q_COMIC); put("variables", buildJsonObject { put("s", q) }) }.toString()
+        val wait = gate.withLock { (lastAt + 700 - System.currentTimeMillis()).coerceAtLeast(0).also { lastAt = System.currentTimeMillis() + it } }
+        delay(wait)
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                quick.newCall(Request.Builder().url(ANILIST).header("Accept", "application/json").post(body.toRequestBody(JSON)).build()).execute().use { r ->
+                    if (r.isSuccessful) (Supa.json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonObject)?.takeIf { AnimeExtrasLogic.graphqlError(it) == null } else null
+                }
+            }.getOrNull()
+        }.also { if (it == null) quickRest = System.currentTimeMillis() + 300_000 }
+    }
 
     // ------------------------------------------------------------------------------------------------------ pencocokan
     /**

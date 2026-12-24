@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit, onRead: (String) -> Unit = {}) {
+fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit, onRead: (String) -> Unit = {}, watch: WatchLink? = null) {
     // detail yang baru saja dibuka disimpan di KomikCache: kembali dari daftar chapter / membuka lagi langsung tampil (posisi gulir ikut utuh)
     var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -259,6 +259,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                                 }
                             }
                         }
+                        if (watch != null) AnimeNextButton(src, x.title, watch)
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,

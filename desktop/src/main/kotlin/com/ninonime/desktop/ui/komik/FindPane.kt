@@ -63,7 +63,7 @@ internal fun FindResults(q: ComicQuery, list: ComicList, filters: KomikFilterDat
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
-            item("cari") { SearchField(remember(list.items == null) { list.items.orEmpty().take(6).map { it.title } }, Modifier.padding(horizontal = m.pad.dp)) }
+            item("cari") { SearchField(remember(list.items == null) { list.items.orEmpty().take(6).map { it.title } }, Modifier.padding(horizontal = m.pad.dp), comics = true) }
             item("saring") { FindFilters(q, filters) }
             val error = list.error
             when {

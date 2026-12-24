@@ -41,7 +41,7 @@ fun ComicScreen(route: Route.Comic) {
     val nav = LocalNavigator.current
     val info = remember(route) { Comics.info(route.src, route.id, route.title, route.cover) }
     LaunchedEffect(info, Fresh.tick) { info.load(); KomikLibrary.refresh(); info.marks() }
-    ComicContent(info, { Reader.read(info, it) }, { nav.comic(it.src, it.id, it.title, it.cover) }) { ComicActions(info) }
+    ComicContent(info, { Reader.read(info, it) }, { nav.comic(it.src, it.id, it.title, it.cover) }) { AnimeAction(route, info); ComicActions(info) }
 }
 
 @Composable

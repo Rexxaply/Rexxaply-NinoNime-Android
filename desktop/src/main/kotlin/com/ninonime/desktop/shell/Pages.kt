@@ -73,7 +73,7 @@ fun Pages(nav: Navigator) {
                     Route.Favorites -> FavoritesScreen()
                     Route.Comics -> ComicsScreen()
                     is Route.Comic -> ComicScreen(route)
-                    is Route.Detail -> DetailScreen(route.anime)
+                    is Route.Detail -> DetailScreen(route.anime, route.fromComic)
                     is Route.Browse -> if (route.kind == "drama") DramaScreen() else BrowseScreen(route)
                 }
             }

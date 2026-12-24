@@ -41,6 +41,9 @@ fun SearchFilters(categories: List<ContentCategory>) = FlowRow(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SearchQuery.typesOf(SearchQuery.category).forEach { (value, label) -> Chip(label, SearchQuery.type == value) { SearchQuery.type = value } }
     }
+    if (SearchQuery.hints.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchQuery.hints.forEach { w -> Chip(w, SearchQuery.text.trim() == w) { SearchQuery.text = w } }
+    }
 }
 
 @Composable

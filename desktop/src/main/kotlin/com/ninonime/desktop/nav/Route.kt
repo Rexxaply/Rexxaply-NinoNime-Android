@@ -18,8 +18,10 @@ sealed interface Route {
     data class Thread(val id: Long) : Route
     /** Ninokuu; bagian yang dibuka diingat di [com.ninonime.desktop.komik.Comics.tab]. */
     data object Comics : Route
-    data class Comic(val src: String, val id: String, val title: String = "", val cover: String = "") : Route
-    data class Detail(val anime: Anime) : Route
+    /** [fromAnime] = dibuka dari Info animenya, yang berada tepat di bawah halaman ini. */
+    data class Comic(val src: String, val id: String, val title: String = "", val cover: String = "", val fromAnime: Boolean = false) : Route
+    /** [fromComic] = dibuka lewat "Tonton Animenya"; halaman komiknya tepat di bawah. */
+    data class Detail(val anime: Anime, val fromComic: Boolean = false) : Route
     /** Halaman "Lihat semua"; [kind] = jenis daftar di SourceRegistry.browse, [q] = nama genre atau kode negara. */
     data class Browse(val kind: String, val q: String = "") : Route
 

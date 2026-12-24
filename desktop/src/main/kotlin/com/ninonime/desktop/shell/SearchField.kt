@@ -61,10 +61,10 @@ import kotlinx.coroutines.delay
 
 /**
  * Kolom cari di puncak halaman Cari dan Jelajah: melebar saat halamannya dibuka, contohnya mengetik sendiri, dan tepinya mengalir selama dipakai.
- * [examples] = judul contoh.
+ * [examples] = judul contoh; [comics] = kolom milik Jelajah Ninokuu.
  */
 @Composable
-fun SearchField(examples: List<String>, modifier: Modifier = Modifier) {
+fun SearchField(examples: List<String>, modifier: Modifier = Modifier, comics: Boolean = false) {
     val nav = LocalNavigator.current
     val src = remember { MutableInteractionSource() }
     val focus = remember { FocusRequester() }
@@ -72,9 +72,9 @@ fun SearchField(examples: List<String>, modifier: Modifier = Modifier) {
     LaunchedEffect(nav.searchFocus) { delay(60); runCatching { focus.requestFocus() } }
     val grow = remember { Animatable(.35f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = .78f, stiffness = 210f)) }
-    val text = if (nav.inComics) Comics.query.q else SearchQuery.text
-    val type: (String) -> Unit = { t -> if (nav.inComics) Comics.query = Comics.query.copy(q = t.take(60)) else SearchQuery.text = t.take(60) }
-    val name = if (nav.inComics) "Cari manga, manhwa, atau manhua" else "Cari anime, drama, atau film"
+    val text = if (comics) Comics.query.q else SearchQuery.text
+    val type: (String) -> Unit = { t -> if (comics) Comics.query = Comics.query.copy(q = t.take(60)) else SearchQuery.text = t.take(60) }
+    val name = if (comics) "Cari manga, manhwa, atau manhua" else "Cari anime, drama, atau film"
     val hint by typed(listOf(name) + examples.map { "Cari $it" }, text.isEmpty())
     val shape = RoundedCornerShape(27.dp)
     val bg by animateColorAsState(if (focused) Nn.S2 else Nn.S1)

@@ -23,7 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun DetailScreen(start: Anime) {
+fun DetailScreen(start: Anime, fromComic: Boolean = false) {
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val model = remember(start.id) { DetailModel.of(start) }
@@ -50,9 +50,9 @@ fun DetailScreen(start: Anime) {
             }
         },
         manga = {
-            scope.launch {
+            if (fromComic) nav.back() else scope.launch {
                 val t = manga.open()
-                if (t != null) nav.comic(t.src, t.id, t.title, t.cover)
+                if (t != null) nav.read(t.src, t.id, t.title, t.cover)
                 else { val ask = manga.ask(); nav.findComic(ask); Toasts.show(if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Tidak ada judul yang persis sama. Coba pilih dari hasil ini.") }
             }
         },

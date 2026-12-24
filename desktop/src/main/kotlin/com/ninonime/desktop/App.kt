@@ -72,6 +72,8 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
                 Reader.open && !ReadWindow.on -> ReaderScreen()
                 else -> holder.SaveableStateProvider("isi") { AppShell(nav) }
             }
+            // pulang dari anime ke halaman komiknya: video yang masih melayang ditutup, sama dengan di HP
+            LaunchedEffect(nav.backToComic) { if (nav.backToComic > 0 && Player.open) Player.close() }
             LaunchedEffect(gate) { if (gate != null) { Player.close(); Reader.close() } }
             if (gate == null) SocialPulse()
             UpdateHost()
