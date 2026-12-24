@@ -226,7 +226,10 @@ class MainActivity : ComponentActivity() {
             if (v > 0) v else 0
         }.getOrDefault(0)
         val title = runCatching { i?.getStringExtra("push_title") }.getOrNull().orEmpty().trim().take(200)      // hanya kata kunci pencarian
-        if (runCatching { i?.getStringExtra("push_kind") }.getOrNull() == "ninokuu") com.ninonime.app.data.PushOpen.notifs.value = true
+        when (runCatching { i?.getStringExtra("push_kind") }.getOrNull()) {
+            "ninokuu" -> com.ninonime.app.data.PushOpen.notifs.value = true
+            "update" -> com.ninonime.app.data.Updater.ask()
+        }
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_title"); i?.removeExtra("push_kind") }
         if (id != 0) { com.ninonime.app.data.PushOpen.animeTitle = title; com.ninonime.app.data.PushOpen.anime.intValue = id }
         // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)

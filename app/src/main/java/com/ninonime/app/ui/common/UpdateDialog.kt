@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Pemberitahuan pembaruan: dialog kecil gaya NinoNime v2 yang naik dari bawah. Di WiFi baru muncul setelah APK-nya selesai diunduh diam-diam,
- * jadi "Perbarui" tinggal memasang. Tidak muncul selagi menonton, Cast, atau ada unduhan. "Nanti" = tertutup (badge di Tentang aplikasi tetap ada).
+ * jadi "Perbarui" tinggal memasang. Dibuka dari ketukan notifikasi pembaruan ([Updater.asked]) = langsung tampil. Tidak muncul selagi menonton, Cast, atau ada unduhan. "Nanti" = tertutup (badge di Tentang aplikasi tetap ada).
  * Rilis diperiksa tiap 5 menit selagi aplikasi terbuka.
  */
 @Composable
@@ -64,9 +64,10 @@ fun UpdatePrompt() {
     if (now != null) { UpdateScreen(now); return }
     val u = Updater.offer ?: return
     LaunchedEffect(u) { while (true) { AppUpdate.prepare(u); delay(20_000L) } }      // WiFi bisa baru tersambung belakangan
-    if (!Updater.ready || Updater.whatsNew != null || !AppUpdate.canOffer(u)) return          // tunggu animasi pembuka selesai (dan catatan versi ditutup)
+    if (!Updater.ready || Updater.whatsNew != null) return          // tunggu animasi pembuka selesai (dan catatan versi ditutup)
+    if (!Updater.asked && !AppUpdate.canOffer(u)) return
     val busy = PlayerHost.mode != PlayerHost.Mode.HIDDEN || KomikDownloads.active != null || Downloads.jobs.any { it.state == Downloads.St.RUNNING || it.state == Downloads.St.QUEUED }
-    if (busy) return
+    if (busy && !Updater.asked) return
     NnAlert(
         onDismissRequest = { Updater.dismiss() },
         kicker = "Pembaruan",

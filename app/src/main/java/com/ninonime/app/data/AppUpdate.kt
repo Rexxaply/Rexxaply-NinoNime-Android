@@ -69,8 +69,8 @@ object AppUpdate {
     private val http by lazy { Supa.http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
 
     fun attach(ctx: Context) { if (!::app.isInitialized) app = ctx.applicationContext }
-    /** Aplikasi sudah dibuka: pemberitahuan "berhasil diperbarui" tidak perlu tertinggal. */
-    fun opened(ctx: Context) { attach(ctx); runCatching { NotificationManagerCompat.from(app).cancel(DONE_ID) } }
+    /** Aplikasi sudah dibuka: pemberitahuan "berhasil diperbarui" dan "versi baru tersedia" tidak perlu tertinggal. */
+    fun opened(ctx: Context) { attach(ctx); runCatching { NotificationManagerCompat.from(app).run { cancel(DONE_ID); cancel(Push.UPDATE_ID) } } }
     /** Setelah terpasang akan muncul pemberitahuan yang tinggal diketuk? (butuh izin notifikasi) */
     fun willNotify(): Boolean = Push.canPost(app) && NotificationManagerCompat.from(app).areNotificationsEnabled()
     private fun dir() = File(app.cacheDir, "update")

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +63,7 @@ import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikDirect
 import com.ninonime.app.data.komik.KomikImg
 import com.ninonime.app.data.komik.KomikItem
+import com.ninonime.app.data.komik.KomikPoster
 import com.ninonime.app.ui.screens.ChatButton
 import com.ninonime.app.ui.screens.NotifBell
 import com.ninonime.app.ui.theme.Nn
@@ -81,10 +83,10 @@ fun scoreText(score: String, src: String): String {
 fun typeName(t: String): String = when (t.lowercase()) { "manga" -> "Manga"; "manhwa" -> "Manhwa"; "manhua" -> "Manhua"; else -> t.replaceFirstChar { it.uppercase() } }
 fun srcName(id: String): String = KOMIK_SOURCES.firstOrNull { it.id == id }?.name ?: id
 
-/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). [onReady] = gambarnya tampil atau gagal. */
+/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). [w] = perkiraan lebar gambarnya di layar (px). [onReady] = gambarnya tampil atau gagal. */
 @Composable
-fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier, onReady: () -> Unit = {}) {
-    val real = KomikImg.direct(url)
+fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier, w: Int = 300, onReady: () -> Unit = {}) {
+    val real = remember(url, w) { KomikPoster.sharp(KomikImg.direct(url), w) }
     if (real.isEmpty()) {
         LaunchedEffect(url) { onReady() }
         Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
@@ -94,16 +96,38 @@ fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Mod
     }
     val ctx = LocalContext.current
     val req = ImageRequest.Builder(ctx).data(real).apply {
-        when (src) {
-            "shinigami" -> addHeader("Referer", KomikDirect.REFERER)
-            "westmanga" -> addHeader("Referer", com.ninonime.app.data.komik.KomikWestDirect.referer)
-            // Kiryuu & BacaKomik: sampul sering menolak permintaan tanpa Referer situsnya
-            "kiryuu", "bacakomik" -> addHeader("Referer", KomikImg.parts(url).second.ifEmpty {
-                com.ninonime.app.data.komik.KomikSourceConfig.site(src, com.ninonime.app.data.komik.KomikSourceConfig.DEFS.first { it.id == src }.site) + "/"
-            })
-        }
+        KomikPoster.referer(src, url)?.let { addHeader("Referer", it) }
     }.crossfade(true).build()
     AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop, onSuccess = { onReady() }, onError = { onReady() })
+}
+
+/**
+ * Gambar banner Beranda: menunggu poster tajam dari [KomikPoster] (selama itu banner menampilkan animasi pemuatnya sendiri), lalu cadangan ke
+ * gambar daftarnya bila posternya gagal dimuat. Potongannya condong ke atas supaya wajah di poster tidak tertutup judul.
+ */
+@Composable
+fun KomikBannerImage(item: KomikItem, modifier: Modifier = Modifier, onReady: () -> Unit = {}) {
+    val key = "${item.src}|${item.id}"
+    val url = KomikPoster.urls[key] ?: return
+    var broken by remember(url) { mutableStateOf(false) }
+    if (broken) { KomikCover(item.cover, item.src, item.title, modifier, 600, onReady); return }
+    val ctx = LocalContext.current
+    fun request(w: Int, h: Int) = ImageRequest.Builder(ctx).data(url).size(w, h).crossfade(false).apply {
+        if ("anilist.co" !in url) KomikPoster.referer(item.src, item.cover)?.let { addHeader("Referer", it) }
+    }.build()
+    val high = androidx.compose.ui.graphics.FilterQuality.High
+    if (KomikPoster.small[key] == true) Box(modifier) {
+        // gambarnya kecil dan tidak ada yang lebih besar: utuh di tengah, latarnya gambar yang sama dalam ukuran mungil (jadi buram halus)
+        AsyncImage(request(20, 28), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = high)
+        Box(Modifier.fillMaxSize().background(Color(0x66080C14)))
+        AsyncImage(
+            request(1080, 1620), null, Modifier.align(Alignment.Center).fillMaxHeight(.56f).aspectRatio(.7f).clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Crop, filterQuality = high, onSuccess = { onReady() }, onError = { broken = true },
+        )
+    } else AsyncImage(
+        request(1080, 1620), null, modifier, contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -.45f),
+        filterQuality = high, onSuccess = { onReady() }, onError = { broken = true },
+    )
 }
 
 /** Lencana skor "★ 7,0" di pojok poster. */

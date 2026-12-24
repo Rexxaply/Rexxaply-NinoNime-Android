@@ -145,11 +145,13 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
         if (!st.warm) load()
     }
     // banner: peringkat 11-15 supaya tidak dobel dengan Top 10; sumber yang halamannya pendek memakai peringkat terbawah
-    val banner = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT).map { c ->
+    val picks = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT)
+    LaunchedEffect(picks) { if (picks.isNotEmpty()) com.ninonime.app.data.komik.KomikPoster.prepare(picks) }
+    val banner = picks.map { c ->
         BannerItem(
             key = "${c.src}|${c.id}", cover = c.cover, title = c.title,
             info = listOfNotNull(c.type.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, c.score.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }, srcName(c.src)).joinToString(" · "),
-            art = { m, ready -> KomikCover(c.cover, c.src, c.title, m, ready) },
+            art = { m, ready -> KomikBannerImage(c, m, ready) },
             onOpen = { onOpen(c.src, c.id) }, onAction = { onOpen(c.src, c.id) },
         )
     }

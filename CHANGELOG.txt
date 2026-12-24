@@ -13,6 +13,9 @@ Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa brows
 Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
 Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC dari HP lewat WiFi yang sama
 Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
+Baru: Notifikasi episode dan chapter baru tampil dengan sampulnya
+Baru: Ketuk notifikasi pembaruan langsung membuka pembaruannya di dalam aplikasi
 Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
 Perbaikan: Sampul anime yang disukai di profil muncul lagi
 Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
+Perbaikan: Banner dan Top 10 di Beranda Ninokuu tidak lagi pecah, terutama untuk komik dari Komiku

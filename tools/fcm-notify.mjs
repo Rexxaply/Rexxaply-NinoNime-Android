@@ -1,4 +1,4 @@
-// Kirim push "pembaruan NinoNime" ke FCM topic (FCM HTTP v1). Dipanggil dari .github/workflows/apk.yml setelah rilis main terbit.
+// Kirim push "pembaruan NinoNime" ke FCM topic (FCM HTTP v1). Dipanggil dari .github/workflows/apk.yml setelah rilis main atau dev terbit.
 // Tanpa dependensi npm: hanya modul bawaan Node 18+.
 // Env: FCM_SERVICE_ACCOUNT_JSON (isi file JSON akun layanan Firebase), FCM_TOPIC, NOTIFY_VERSION, NOTIFY_BODY, NOTIFY_URL.
 import { createSign } from 'node:crypto';
@@ -16,8 +16,11 @@ const version = (process.env.NOTIFY_VERSION || '').trim();
 const suffix = (process.env.NOTIFY_SUFFIX || '').trim().slice(0, 60);
 const base = (process.env.NOTIFY_BODY || 'Versi terbaru sudah tersedia.').trim().slice(0, 300 - (suffix ? suffix.length + 1 : 0)).trim();
 const body = suffix ? `${base}\n${suffix}` : base;
-const url = process.env.NOTIFY_URL || 'https://ninokuu.site/ninonime/update/';
-if (!/^\d+(\.\d+)*$/.test(version)) { console.log('::warning::Versi tidak valid, push update dilewati.'); process.exit(0); }
+// `url` hanya dibaca aplikasi lama yang belum bisa memperbarui dirinya (main 2.1.2 ke bawah): ketukannya membuka halaman unduhan.
+// Aplikasi yang sudah bisa mengabaikannya dan membuka penawaran pembaruan di dalam aplikasi. NOTIFY_URL= (kosong) → tanpa tautan (dev).
+const url = process.env.NOTIFY_URL ?? 'https://ninokuu.site/ninonime/update/';
+const name = (process.env.NOTIFY_NAME || 'NinoNime').trim();
+if (!/^\d+(\.\d+)*(-dev)?$/.test(version)) { console.log('::warning::Versi tidak valid, push update dilewati.'); process.exit(0); }
 
 const b64 = (x) => Buffer.from(x).toString('base64url');
 try {
@@ -34,7 +37,7 @@ try {
 
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: 'POST', headers: { authorization: `Bearer ${tj.access_token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { topic, android: { priority: 'HIGH' }, data: { kind: 'update', title: `NinoNime ${version} tersedia`, body, url, version } } }),
+    body: JSON.stringify({ message: { topic, android: { priority: 'HIGH' }, data: { kind: 'update', title: `${name} ${version.replace('-dev', '')} tersedia`, body, url, version } } }),
   });
   if (r.ok) console.log(`Push update ${version} terkirim ke topic ${topic}.`);
   else console.log(`::warning::Kirim FCM gagal (${r.status}): ${(await r.text()).slice(0, 200)}`);
