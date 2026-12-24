@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 
 private val Round = RoundedCornerShape(14.dp)
 
@@ -65,7 +66,7 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, icon: String? = nul
 @Composable
 fun IconBtn(icon: String, desc: String, modifier: Modifier = Modifier, tint: Color = Nn.Tx, size: Dp = 44.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (enabled && src.hovered()) Nn.S2 else Color.Transparent)
+    val bg by animateColorAsState(if (enabled && src.hovered()) Nn.S2 else Nn.S2.clear())
     Box(modifier.size(size).press(src, CircleShape, enabled, onClick = onClick).background(bg), contentAlignment = Alignment.Center) {
         Ic(icon, desc, 20.dp, if (enabled) tint else Nn.Mu.copy(alpha = .45f))
     }

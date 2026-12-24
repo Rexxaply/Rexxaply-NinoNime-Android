@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.theme.Art
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.hovered
@@ -44,7 +45,7 @@ import com.ninonime.desktop.ui.common.press
 fun ComicDoor(open: () -> Float) {
     val nav = LocalNavigator.current
     val src = remember { MutableInteractionSource() }
-    val on = nav.inComics
+    val on = nav.place == Route.Comics
     val over = src.hovered()
     val bg by animateColorAsState(if (on) Color(0xFF2A1A1F) else if (over) Nn.S2 else Nn.S1)
     val edge by animateColorAsState(if (on) Nn.Red else if (over) Nn.Gold.copy(alpha = .6f) else Nn.Line)
@@ -57,7 +58,7 @@ fun ComicDoor(open: () -> Float) {
         Box(Modifier.width(48.dp), Alignment.Center) { Image(Art.comics, null, Modifier.size(31.dp).graphicsLayer { rotationZ = lean }, filterQuality = FilterQuality.High) }
         Column(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { alpha = open(); translationX = (1 - open()) * -14.dp.toPx() }.padding(start = 6.dp)) {
             Text("Ninokuu", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            Text(if (on) "Kembali ke NinoNime" else "Baca komik (Ctrl+B)", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false)
+            Text(if (nav.inComics) "Kembali ke NinoNime" else "Baca komik (Ctrl+B)", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false)
         }
     }
 }

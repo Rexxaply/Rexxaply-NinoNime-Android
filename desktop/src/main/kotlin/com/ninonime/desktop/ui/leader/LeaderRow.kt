@@ -35,6 +35,7 @@ import com.ninonime.app.data.LeaderEntry
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.account.Face
 import com.ninonime.desktop.ui.account.RankLabel
 import com.ninonime.desktop.ui.account.number
@@ -53,7 +54,7 @@ private val RowShape = RoundedCornerShape(16.dp)
 internal fun LeaderRow(e: LeaderEntry, worn: Equipped?, wide: Boolean, plain: Color, onClick: () -> Unit) {
     val who = remember(e, worn) { Person.of(e, worn) }
     val src = remember { MutableInteractionSource() }; val over = src.hovered(); val move = over && Looks.moving
-    val lift by animateColorAsState(if (over) Color.White.copy(alpha = .07f) else Color.Transparent)
+    val lift by animateColorAsState(if (over) Color.White.copy(alpha = .07f) else Color.White.clear())
     val plate = who.worn.nameplate
     Box(Modifier.fillMaxWidth().height(70.dp).press(src, RowShape, onClick = onClick).clip(RowShape).background(plain).border(if (who.mine) 2.dp else 1.dp, if (who.mine) Nn.Gold else if (who.worn.nameplate != null) Color.White.copy(alpha = .09f) else Nn.Line, RowShape)) {
         plate?.let { NameplateStrip(it, Modifier.matchParentSize(), move) }

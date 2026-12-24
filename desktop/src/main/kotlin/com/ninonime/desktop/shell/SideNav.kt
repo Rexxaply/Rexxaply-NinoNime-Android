@@ -74,7 +74,7 @@ fun SideNav(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Brand({ open }) { nav.open(Tab.HOME) }
-        NavList(nav.tab.takeIf { nav.stack.first() == it.route && !nav.inComics && nav.stack.none { r -> r is Route.Browse } }, if (m.sideFloats) side else 14f, { open }) { nav.open(it) }
+        NavList(Tab.entries.firstOrNull { it.route == nav.place }, if (m.sideFloats) side else 14f, { open }) { nav.open(it) }
         ComicDoor { open }
         QuickList { open }
     }

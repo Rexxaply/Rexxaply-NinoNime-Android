@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.platform.TitleBar
 import com.ninonime.desktop.platform.WindowControl
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -111,7 +112,7 @@ fun WindowButtons(modifier: Modifier = Modifier) {
 private fun WindowButton(icon: String, desc: String, close: Boolean = false, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val over = src.hovered()
-    val bg by animateColorAsState(if (!over) Color.Transparent else if (close) Color(0xFFC42B1C) else Color.White.copy(alpha = .1f))
+    val bg by animateColorAsState((if (close) Color(0xFFC42B1C) else Color.White.copy(alpha = .1f)).let { if (over) it else it.clear() })
     Box(Modifier.size(42.dp, 34.dp).press(src, RoundedCornerShape(10.dp), onClick = onClick).background(bg), Alignment.Center) { Ic(icon, desc, 15.dp, if (over) Nn.Tx else Nn.Mu) }
 }
 

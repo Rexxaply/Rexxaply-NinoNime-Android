@@ -37,6 +37,7 @@ import com.ninonime.app.data.Level
 import com.ninonime.app.data.Wallet
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.Ic
@@ -52,7 +53,7 @@ private fun Cell(name: String, note: String, noteColor: Color, picked: Boolean, 
     val src = remember { MutableInteractionSource() }
     val over = src.hovered()
     val shape = RoundedCornerShape(18.dp)
-    val edge by animateColorAsState(if (picked) Nn.Red else if (over) Nn.Mu.copy(alpha = .5f) else Color.Transparent)
+    val edge by animateColorAsState(if (picked) Nn.Red else if (over) Nn.Mu.copy(alpha = .5f) else Nn.Mu.clear())
     Column(Modifier.fillMaxWidth().semantics { selected = picked }.press(src, shape, onClick = onClick).background(if (over) Nn.S2 else Nn.S1).border(2.dp, edge, shape).padding(10.dp), Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)), Alignment.Center) {
             art(Looks.moving && (over || picked))

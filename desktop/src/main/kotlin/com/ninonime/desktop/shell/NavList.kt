@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -68,7 +69,7 @@ fun NavList(current: Tab?, edge: Float, open: () -> Float, onPick: (Tab) -> Unit
 private fun NavItem(tab: Tab, selected: Boolean, open: () -> Float, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val over = src.hovered()
-    val bg by animateColorAsState(if (over && !selected) Color.White.copy(alpha = .07f) else Color.Transparent)
+    val bg by animateColorAsState(if (over && !selected) Color.White.copy(alpha = .07f) else Color.White.clear())
     val color by animateColorAsState(if (selected) Color.White else if (over) Nn.Tx else Nn.Mu)
     // ikonnya melonjak saat dipilih dan sedikit membesar saat didekati
     val pop by animateFloatAsState(if (selected) 1.14f else if (over) 1.08f else 1f, spring(dampingRatio = .38f, stiffness = 380f))

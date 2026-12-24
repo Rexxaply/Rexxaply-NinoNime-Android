@@ -32,6 +32,7 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.theme.Look
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.common.Glyph
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
@@ -48,10 +49,10 @@ fun QuickList(open: () -> Float) {
         }
         for (kind in listOf("season", "donghua", "drama", "movie", "end")) if (kind != "drama" || DramaSource.visible) {
             val look = Look.of(kind)
-            QuickItem(look.title, look.icon, look.accent, (nav.current as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
+            QuickItem(look.title, look.icon, look.accent, (nav.place as? Route.Browse)?.kind == kind, open) { nav.shortcut(kind) }
         }
-        QuickItem("Top Leaderboard", "leader", Teal, nav.current == Route.Leaders, open) { nav.go(Route.Leaders) }
-        QuickItem("Diskusi", "talk", Nn.Gold, nav.current == Route.Discuss, open) { nav.go(Route.Discuss) }
+        QuickItem("Top Leaderboard", "leader", Teal, nav.place == Route.Leaders, open) { nav.go(Route.Leaders) }
+        QuickItem("Diskusi", "talk", Nn.Gold, nav.place == Route.Discuss, open) { nav.go(Route.Discuss) }
         QuickItem("Shortcut", "keyboard", Nn.Gold, false, open) { nav.help = true }
     }
 }
@@ -60,7 +61,7 @@ fun QuickList(open: () -> Float) {
 private fun QuickItem(label: String, icon: String, accent: Color, on: Boolean, open: () -> Float, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hot = src.hovered() || on
-    val bg by animateColorAsState(if (on) accent.copy(alpha = .16f) else if (hot) Color.White.copy(alpha = .06f) else Color.Transparent)
+    val bg by animateColorAsState(if (on) accent.copy(alpha = .16f) else if (hot) Color.White.copy(alpha = .06f) else Color.White.clear())
     val main by animateColorAsState(if (hot) Color.White else Color(0xFFC3CAD8))
     val pop by animateFloatAsState(if (hot) 1.12f else 1f, spring(dampingRatio = .4f, stiffness = 380f))
     val lean by animateFloatAsState(if (hot && !on) -7f else 0f, spring(dampingRatio = .4f, stiffness = 300f))

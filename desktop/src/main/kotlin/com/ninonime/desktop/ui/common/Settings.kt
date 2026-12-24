@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 
 /** Kerangka halaman pengaturan: judul, isi yang bisa digulir, dan tombol Kembali bila ditumpuk di atas halaman lain. */
 @Composable
@@ -72,7 +73,7 @@ fun SettingGroup(title: String = "", content: @Composable ColumnScope.() -> Unit
 @Composable
 fun SettingRow(icon: String, title: String, text: String = "", tint: Color = Nn.Gold, onClick: (() -> Unit)? = null, end: @Composable () -> Unit = { if (onClick != null) Ic("chev", size = 17.dp, tint = Nn.Mu) }) {
     val src = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (onClick != null && src.hovered()) Nn.S2 else Color.Transparent)
+    val bg by animateColorAsState(if (onClick != null && src.hovered()) Nn.S2 else Nn.S2.clear())
     val shape = RoundedCornerShape(15.dp)
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.press(src, shape, onClick = onClick) else Modifier).background(bg, shape).heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 11.dp),

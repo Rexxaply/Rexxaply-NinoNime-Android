@@ -15,6 +15,10 @@ class Navigator {
         private set
     val current: Route get() = stack.last()
     val tab: Tab get() = Tab.entries.firstOrNull { it.route == stack.first() } ?: Tab.HOME
+
+    /** Bagian aplikasi yang sedang dibuka, satu-satunya yang ditandai di menu samping. Info, pengaturan, dan utas ikut bagian yang membukanya. */
+    val place: Route get() = stack.last { r -> r is Route.Browse || r == Route.Leaders || r == Route.Discuss || r == Route.Comics || r == stack.first() }
+
     val canBack: Boolean get() = stack.size > 1 || stack.first() != Route.Home
 
     /** Naik tiap kolom cari diminta aktif (Ctrl+K). */

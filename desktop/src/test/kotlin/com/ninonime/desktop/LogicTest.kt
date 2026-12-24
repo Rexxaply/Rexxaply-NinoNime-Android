@@ -18,6 +18,7 @@ import com.ninonime.desktop.komik.Comics
 import com.ninonime.desktop.komik.ShelfLogic
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.nav.SettingPage
 import com.ninonime.desktop.nav.Tab
 import com.ninonime.desktop.player.ServerGroups
 import com.ninonime.desktop.player.ServerQuality
@@ -50,6 +51,18 @@ class LogicTest {
 
     @Test fun `email diperiksa`() {
         assertTrue(AuthForm.validEmail("nama@email.com")); assertFalse(AuthForm.validEmail("nama@email")); assertFalse(AuthForm.validEmail("a..b@email.com"))
+    }
+
+    @Test fun `menu samping hanya menandai satu tempat`() {
+        val n = Navigator()
+        assertEquals(Route.Home, n.place)
+        n.go(Route.Leaders); assertEquals(Route.Leaders, n.place)
+        n.open(Tab.SEARCH); n.go(Route.Discuss); assertEquals(Route.Discuss, n.place)
+        n.go(Route.Thread(7)); assertEquals(Route.Discuss, n.place)
+        n.back(); n.back(); assertEquals(Route.Search, n.place)
+        n.open(Tab.ACCOUNT); n.go(Route.Settings(SettingPage.LEVEL)); assertEquals(Route.Account, n.place)
+        n.comics(ComicTab.FIND); assertEquals(Route.Comics, n.place)
+        n.go(Route.Leaders); assertEquals(Route.Leaders, n.place)
     }
 
     @Test fun `navigasi kembali berurutan`() {

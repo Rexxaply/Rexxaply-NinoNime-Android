@@ -17,3 +17,9 @@ object Nn {
     val Gold = Color(0xFFF2B33D)
     val Ok = Color(0xFF5DD39E)
 }
+
+/**
+ * Warna ini dalam keadaan tak terlihat, untuk awal dan akhir animasi warna. Jangan memakai Color.Transparent di sana: itu hitam transparan,
+ * jadi di tengah animasinya warnanya menggelap dan tampak seperti jejak hitam.
+ */
+fun Color.clear() = copy(alpha = 0f)

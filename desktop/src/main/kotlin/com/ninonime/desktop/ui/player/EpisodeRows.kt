@@ -41,6 +41,7 @@ import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.theme.clear
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.Pill
 import com.ninonime.desktop.ui.common.PlayMark
@@ -73,7 +74,7 @@ fun EpisodeRows(v: PlayerView, on: PlayerEvents) {
 private fun EpisodeRow(v: PlayerView, n: Int, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val on = n == v.episode
-    val bg by animateColorAsState(if (on) Nn.Red.copy(alpha = .18f) else if (src.hovered()) Nn.S1 else Color.Transparent)
+    val bg by animateColorAsState(if (on) Nn.Red.copy(alpha = .18f) else if (src.hovered()) Nn.S1 else Nn.S1.clear())
     val label = EpCode.label(v.anime.category, n)
     val title = v.eps.info[n]?.title?.takeIf { it.isNotBlank() && !it.equals(label, true) }
     val seen = WatchHistory.watched(v.anime.id, n)
