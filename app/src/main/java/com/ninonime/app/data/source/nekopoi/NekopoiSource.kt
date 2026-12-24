@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -81,13 +82,17 @@ object NekopoiSource : VideoSource {
     )
     private val PAGE_QUALITY_RE = Regex("""\[(\d+)[Pp]\]""")
     private val URL_QUALITY_RE = Regex("""\b(2160|1440|1080|720|480|360|240)\b""")
-    private val PIXELDRAIN_RE = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
-    private val DOWNLOAD_QUALITY_RE = Regex("""\[(2160|1440|1080|720|480|360|240)[Pp]\]""", RegexOption.IGNORE_CASE)
     private val GENRE_SPLIT_RE = Regex("""[,|/•\n\r]+""")
     private val GENERIC_GENRES = setOf("genre", "genres", "daftar genre")
 
+    private const val OUO_CACHE_MS = 30 * 60 * 1000L
+    private const val OUO_TIMEOUT_MS = 8_000L
+
     private class CachedDetail(val at: Long, val detail: ContentDetail, val thumbs: Map<Int, String>)
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
+
+    private class CachedOuo(val at: Long, val dest: String)
+    private val ouoCache = ConcurrentHashMap<String, CachedOuo>()
 
     // ---------------------------------------------------------------- utilitas kartu
 
@@ -814,29 +819,64 @@ object NekopoiSource : VideoSource {
     }
 
     /**
-     * Blok unduhan `div.nk-download-row`: nama baris `.nk-download-name` membawa resolusi (mis. "... [720p]"),
-     * tautannya di `.nk-download-links a[href]`. Hanya Pixeldrain LANGSUNG (`pixeldrain.com/u/{id}` atau
-     * `/api/file/{id}`) yang diambil; shortener ber-CAPTCHA (`ouo.io`, safelink) dilewati. Hasil hanya di RAM
-     * (tanpa tulis disk/cache) dan berupa stream Direct untuk ExoPlayer.
+     * Blok unduhan `div.nk-download-row`: nama baris `.nk-download-name` membawa resolusi (mis. "[4K]", "[720p]"),
+     * tautannya di `.nk-download-links a[href]`. Tautan Pixeldrain langsung dipakai apa adanya; tautan Pixeldrain
+     * yang dibungkus `ouo.io` di-bypass ([OuoBypass]) supaya menjadi berkas Direct `/api/file/{id}`. Hasil hanya di RAM
+     * (tanpa tulis disk) dan ditaruh paling atas oleh pengurutan di [getStreams].
      */
-    private fun pixelDrainStreams(doc: Document): List<VideoStream> {
-        val out = ArrayList<VideoStream>()
-        val anchors = doc.select("div.nk-download-row a[href], div.nk-download-section a[href], a[href*=pixeldrain]")
-        for (a in anchors) {
-            val href = a.absUrl("href").ifEmpty { a.attr("href") }.trim()
-            val id = PIXELDRAIN_RE.find(href)?.groupValues?.getOrNull(1) ?: continue
-            val name = a.parents().firstOrNull { it.hasClass("nk-download-row") }
-                ?.selectFirst(".nk-download-name")?.text().orEmpty()
-            val quality = DOWNLOAD_QUALITY_RE.find(name)?.groupValues?.getOrNull(1)?.let { "${it}p" } ?: "Direct"
-            out += VideoStream(
-                serverName = "PixelDrain",
-                quality = quality,
-                url = "https://pixeldrain.com/api/file/$id",
-                headers = mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"),
-                isEmbed = false,
-            )
+    private suspend fun pixelDrainStreams(doc: Document): List<VideoStream> {
+        val links = NekopoiDownloads.parse(doc)
+        if (links.isEmpty()) return emptyList()
+        val out = coroutineScope {
+            links.map { link ->
+                async {
+                    val id = when {
+                        link.directId != null -> link.directId
+                        link.ouoUrl != null -> {
+                            val dest = resolveOuo(link.ouoUrl) ?: return@async null
+                            val pd = NekopoiDownloads.pixelDrainId(dest)
+                            if (pd == null) android.util.Log.w(TAG, "ouo ${link.ouoUrl} -> bukan Pixeldrain: ${dest.take(120)}")
+                            pd
+                        }
+                        else -> null
+                    } ?: return@async null
+                    VideoStream(
+                        serverName = "PixelDrain",
+                        quality = link.quality,
+                        url = "https://pixeldrain.com/api/file/$id",
+                        headers = mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"),
+                        isEmbed = false,
+                    )
+                }
+            }.awaitAll().filterNotNull()
         }
         return out.distinctBy { it.url }
+    }
+
+    private suspend fun resolveOuo(url: String): String? {
+        val now = System.currentTimeMillis()
+        ouoCache[url]?.let {
+            if (now - it.at < OUO_CACHE_MS) return it.dest
+            ouoCache.remove(url)
+        }
+        val dest = try {
+            withTimeoutOrNull(OUO_TIMEOUT_MS) { OuoBypass.resolve(url, OuoNet) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OuoBypass.Failure) {
+            android.util.Log.w(TAG, "ouo gagal ${e.stage} (HTTP ${e.status}) $url: ${e.message?.take(140)}")
+            return null
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "ouo gagal jaringan $url: ${whyFailed(e)}")
+            return null
+        }
+        if (dest == null) {
+            android.util.Log.w(TAG, "ouo timeout ${OUO_TIMEOUT_MS / 1000} dtk: $url")
+            return null
+        }
+        if (ouoCache.size > 64) ouoCache.clear()
+        ouoCache[url] = CachedOuo(now, dest)
+        return dest
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
@@ -883,11 +923,13 @@ object NekopoiSource : VideoSource {
             )
         }
 
-        val extracted = if (embeds.isEmpty()) emptyList() else coroutineScope {
-            embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
+        val (extracted, pixel) = coroutineScope {
+            val pixelJob = async { pixelDrainStreams(doc) }
+            val embedList = if (embeds.isEmpty()) emptyList() else {
+                embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
+            }
+            embedList to pixelJob.await()
         }
-
-        val pixel = pixelDrainStreams(doc)
 
         val results = (pixel + direct + extracted)
             .distinctBy { it.url }
