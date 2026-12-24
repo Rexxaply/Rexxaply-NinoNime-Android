@@ -61,7 +61,10 @@ fun ProfileCard(onOpen: () -> Unit) {
                 Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))) {
                     Box(Modifier.fillMaxWidth(left?.let { (it.first.toFloat() / it.second).coerceIn(.02f, 1f) } ?: 1f).fillMaxHeight().background(lv.color))
                 }
-                Text("Level ${lv.lv}, " + (left?.let { "${number(it.second - it.first)} EXP lagi ke level ${lv.lv + 1}" } ?: "tertinggi"), fontSize = 12.5.sp, color = Nn.Mu)
+                Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text("Level ${lv.lv}", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(left?.let { "${number(it.second - it.first)} EXP lagi" + if (m.compact) "" else " ke level ${lv.lv + 1}" } ?: "Level tertinggi", fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1)
+                }
             }
             if (!m.compact) Ic("chev", size = 18.dp, tint = Nn.Mu)
         }
