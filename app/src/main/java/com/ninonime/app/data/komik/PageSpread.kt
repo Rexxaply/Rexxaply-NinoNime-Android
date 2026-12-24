@@ -2,7 +2,7 @@ package com.ninonime.app.data.komik
 
 /**
  * Susunan halaman mode Slide di tablet miring: halaman 1 (sampul) sendirian, sesudahnya dua-dua seperti buku terbuka. Murni (dites di jvm-tests).
- * Nomor halaman mulai dari 1; urutan kiri-kanannya ditentukan layar menurut arah baca.
+ * Nomor halaman mulai dari 1; di layar halaman yang lebih dulu ada di kanan.
  */
 object PageSpread {
     /** [alone] = halaman mendatar yang sudah memuat dua halaman sekaligus, jadi tidak dipasangkan. */

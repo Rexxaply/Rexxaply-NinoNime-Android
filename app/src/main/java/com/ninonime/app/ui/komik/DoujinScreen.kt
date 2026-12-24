@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.komik.DoujinHistoryItem
 import com.ninonime.app.data.komik.DoujinItem
@@ -450,7 +451,8 @@ private fun DoujinHomeTab(
                         DoujinCover(
                             h.coverUrl,
                             h.title,
-                            Modifier.size(width = 48.dp, height = 66.dp).clip(RoundedCornerShape(9.dp)),
+                            Modifier.size(width = 48.dp, height = 72.dp).clip(RoundedCornerShape(9.dp)),
+                            whole = true,
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
@@ -787,7 +789,8 @@ private fun DoujinHistoryHeroCard(
         DoujinCover(
             item.coverUrl,
             item.title,
-            Modifier.width(82.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)),
+            Modifier.width(82.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)),
+            whole = true,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -871,7 +874,8 @@ private fun DoujinHistoryRowCard(
         DoujinCover(
             item.coverUrl,
             item.title,
-            Modifier.size(width = 50.dp, height = 68.dp).clip(RoundedCornerShape(9.dp)),
+            Modifier.size(width = 50.dp, height = 75.dp).clip(RoundedCornerShape(9.dp)),
+            whole = true,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(

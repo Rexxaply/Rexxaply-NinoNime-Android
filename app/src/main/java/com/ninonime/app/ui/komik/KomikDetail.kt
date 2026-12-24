@@ -62,6 +62,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.ComicImage
+import com.ninonime.app.ui.cover.ComicItem
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikApi
@@ -255,7 +258,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                 } else item(key = "top") {
                     Column(Modifier.statusBarsPadding().padding(top = 66.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            KomikCover(x.cover, x.src, x.title, Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(Nn.S2))
+                            ComicImage(x.src, x.id, x.cover, x.title, Modifier.width(124.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(14.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     listOf(srcName(src), typeName(x.type)).filter { it.isNotEmpty() }.joinToString(" · "), color = Nn.Soft, fontSize = 10.5.sp,
@@ -293,7 +296,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             Text("${srcName(src)} · ${if (similarByGenre) "genre sama" else "populer"}", color = Nn.Mu, fontSize = 11.5.sp)
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(similar.size, key = { i -> "${similar[i].src}|${similar[i].id}_$i" }) { idx -> val it2 = similar[idx]; Box(Modifier.width(108.dp)) { KomikCard(it2) { onOpen(it2.src, it2.id) } } }
+                            items(similar.size, key = { i -> "${similar[i].src}|${similar[i].id}_$i" }) { idx -> val it2 = similar[idx]; ComicItem(it2, Modifier.width(112.dp)) { onOpen(it2.src, it2.id) } }
                         }
                     }
                 }
@@ -421,7 +424,7 @@ private fun DetailSkeleton() {
     val b = shimmerBrush()
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp).padding(top = 66.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(b))
+            Box(Modifier.width(124.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(14.dp)).background(b))
             Column(Modifier.weight(1f).padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(70.dp).height(14.dp).clip(RoundedCornerShape(7.dp)).background(b))
                 Box(Modifier.fillMaxWidth(.9f).height(20.dp).clip(RoundedCornerShape(8.dp)).background(b))
@@ -560,7 +563,7 @@ private fun OtherSourcesSheet(x: KomikDetail, onClose: () -> Unit, onOpen: (Stri
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(m.src, m.id) }.padding(6.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    KomikCover(m.cover, m.src, m.title, Modifier.width(44.dp).height(62.dp).clip(RoundedCornerShape(8.dp)))
+                                    ComicImage(m.src, m.id, m.cover, m.title, Modifier.width(44.dp).height(66.dp).clip(RoundedCornerShape(8.dp)))
                                     Text(m.title, color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Text("Buka", color = Nn.RedT, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                                 }

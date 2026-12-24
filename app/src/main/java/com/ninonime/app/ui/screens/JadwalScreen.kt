@@ -65,6 +65,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.fmtScore
+import com.ninonime.app.ui.cover.CoverBadge
+import com.ninonime.app.ui.cover.uprightCover
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.AIR_WINDOW_MS
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.DITUNDA
@@ -79,10 +84,8 @@ import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.data.hhmm
 import com.ninonime.app.data.wibDateOf
 import com.ninonime.app.data.wibNow
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.NnButton
-import com.ninonime.app.ui.common.ScoreBadge
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
@@ -580,9 +583,9 @@ private fun TimelineRow(item: ScheduleItem, nowMs: Long, today: Boolean, delayed
             )
         }
         Row(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(66.dp).sharedCover(coverKey(a.id, "jad")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-                CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-                ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(3.dp).graphicsLayer { alpha = decor.value })
+            Box(Modifier.width(66.dp).sharedCover(coverKey(a.id, "jad")).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
+                PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize())
+                fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { CoverBadge(it, Modifier.align(Alignment.TopStart).padding(4.dp).graphicsLayer { alpha = decor.value }, size = 9f) }
             }
             Column(Modifier.weight(1f).graphicsLayer { alpha = 0.35f + 0.65f * decor.value }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(a.title, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -86,6 +86,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.shelfWidth
+import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.source.SourceRegistry
@@ -322,10 +324,10 @@ private fun ShelfHead(s: DramaShelf) {
 private fun HubShelf(s: DramaShelf, l: List<Anime>, modifier: Modifier = Modifier) {
     Column(modifier) {
         ShelfHead(s)
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // from unik per rak: judul yang sama di dua rak tidak berebut kunci sampul bersama
             items(l.distinctBy { it.id }.take(12), key = { it.id }) { a ->
-                GridItem(a, null, Modifier.width(112.dp), from = "dh-${s.key}", label = if (a.type.equals("Movie", true)) "Film" else null)
+                PosterItem(a, null, Modifier.width(shelfWidth()), from = "dh-${s.key}", label = if (a.type.equals("Movie", true)) "Film" else null)
             }
         }
     }

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.ComicImage
 import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikReader
@@ -61,9 +62,9 @@ private fun ResumeCard(h: KomikHistItem, modifier: Modifier, onOpen: () -> Unit,
         modifier.clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onRead).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        KomikCover(h.cover, h.src, h.title, Modifier.size(width = 58.dp, height = 82.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClickLabel = "Info komik", onClick = onOpen))
+        ComicImage(h.src, h.id, h.cover, h.title, Modifier.size(width = 72.dp, height = 108.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClickLabel = "Info komik", onClick = onOpen))
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-            Text(h.title, color = Nn.Tx, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(h.title, color = Nn.Tx, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("Chapter ${h.chapter} · halaman ${h.page}", color = Nn.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (fresh > 0) "$fresh chapter baru" else listOf(srcName(h.src), KomikTime.ago(h.readAt, System.currentTimeMillis())).filter { it.isNotEmpty() }.joinToString(" · "),

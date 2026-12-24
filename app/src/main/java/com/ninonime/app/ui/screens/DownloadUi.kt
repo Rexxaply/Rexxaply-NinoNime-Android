@@ -64,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
@@ -73,7 +75,6 @@ import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.download.LocalFolder
 import com.ninonime.app.data.download.LocalFolders
 import com.ninonime.app.data.source.VideoStream
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnTextButton
 import com.ninonime.app.ui.common.NnToast
@@ -483,7 +484,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
                 val shape = RoundedCornerShape(16.dp)
                 val jobCover = CustomCovers.coverOf(CustomCovers.videoKey(j.animeId), j.cover)
                 Row(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(jobCover, j.title, Modifier.fillMaxSize()) }
+                    Box(Modifier.width(46.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { PosterImage(jobCover, j.title, Modifier.fillMaxSize()) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(com.ninonime.app.data.EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${com.ninonime.app.ui.player.serverDisplayName(j.server)}" else " · ${j.resolution}"), fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -537,8 +538,8 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
         ) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.width(58.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
-                        CoverImage(previewUrl, target.title, Modifier.fillMaxSize())
+                    Box(Modifier.width(58.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
+                        PosterImage(previewUrl, target.title, Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Atur sampul", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -627,8 +628,8 @@ private fun SavedGroup(
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(10.dp)) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { hidden = !hidden }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(54.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClick = onEditCover)) {
-                CoverImage(shownCover, first.title, Modifier.fillMaxSize())
+            Box(Modifier.width(54.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClick = onEditCover)) {
+                PosterImage(shownCover, first.title, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(first.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

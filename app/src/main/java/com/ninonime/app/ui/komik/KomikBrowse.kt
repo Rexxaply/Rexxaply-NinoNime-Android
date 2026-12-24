@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ninonime.app.ui.cover.ComicItem
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikError
 import com.ninonime.app.data.komik.KomikItem
@@ -91,7 +92,7 @@ fun KomikGrid(
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
-        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
+        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else ComicItem(it) { onOpen(it) } }
         // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
         if (state.loading && state.items.isEmpty()) items(if (list) 6 else cols * 3, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
         else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }

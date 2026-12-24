@@ -1699,7 +1699,7 @@ private fun SlideReader(
     val leftStep = if (rtl) 1 else -1
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0B0B0B)).zoomable(zoom).pointerInput(rtl, total) {
-            detectQuickTaps(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { o -> spreadsNow.getOrNull(pager.currentPage)?.let { r -> if (!zoom.on) onLongPageNow(if ((o.x < size.width / 2f) != rtl) r.first else r.last) } }) { o ->
+            detectQuickTaps(onDoubleTap = { o -> sc.launch { zoom.toggle(o) } }, onLongPress = { o -> spreadsNow.getOrNull(pager.currentPage)?.let { r -> if (!zoom.on) onLongPageNow(if (o.x < size.width / 2f) r.last else r.first) } }) { o ->
                 if (zoom.on) return@detectQuickTaps
                 val f = o.x / size.width.coerceAtLeast(1)
                 val fy = o.y / size.height.coerceAtLeast(1)
@@ -1713,8 +1713,8 @@ private fun SlideReader(
             val r = spreads.getOrNull(i)
             if (r != null) Row(Modifier.fillMaxSize()) {
                 val pair = r.first != r.last
-                (if (rtl) r.reversed() else r.toList()).forEachIndexed { k, n ->
-                    // dua halaman bertemu di tengah layar, tanpa celah
+                // seperti buku manga: halaman yang lebih dulu selalu di kanan, apa pun arah gesernya; keduanya bertemu di tengah tanpa celah
+                r.reversed().forEachIndexed { k, n ->
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         PageImage(s.images[n - 1], s.ref, src, n, fit = true, align = if (!pair) Alignment.Center else if (k == 0) Alignment.CenterEnd else Alignment.CenterStart) { h ->
                             onRatio(h); if (two && h < .95f && n !in alone) alone = alone + n

@@ -1,5 +1,11 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.cover.uprightCover
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.EpisodeBadge
+import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.CoverShape
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.source.drama.DramaTransition
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -487,13 +493,13 @@ private fun Backdrop(a: Anime, modifier: Modifier) {
 private fun Poster(a: Anime, key: String) {
     val shape = RoundedCornerShape(18.dp)
     Box(
-        Modifier.sharedCover(key).size(186.dp, 262.dp)
+        Modifier.sharedCover(key).size(186.dp, 279.dp)
             .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(Nn.S2)
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
         // datang dari kartu 10 Hot Anime (sampulnya di-zoom 1,24): gambar mengecil 1,24 → 1,0 selama terbang, jadi menyambung dengan kartu
-        val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/") || key.startsWith("cover/end/") || key.startsWith("cover/movie/")) CARD_ZOOM else 1f, onCard = false)
-        CoverImage(a.cover, a.title, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
+        val zoom = rememberFlyZoom(key, if (key.startsWith("cover/hot/")) CARD_ZOOM else 1f, onCard = false)
+        PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
         // seperti versi web: yang terbang hanya gambar sampul; lencana skor muncul setelah poster mendarat, hilang cepat saat kembali
         val anim = LocalAnimScope.current
         val landed = anim == null || (anim.transition.currentState == EnterExitState.Visible && anim.transition.targetState == EnterExitState.Visible)
@@ -512,7 +518,7 @@ private fun Poster(a: Anime, key: String) {
 @Composable
 private fun HeroSkeleton(top: Dp) {
     Column(Modifier.fillMaxWidth().padding(top = top + 70.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(186.dp, 262.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1))
+        Box(Modifier.size(186.dp, 279.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1))
         Box(Modifier.fillMaxWidth(0.7f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Nn.S1))
         Box(Modifier.fillMaxWidth(0.45f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Nn.S1))
     }
@@ -667,14 +673,15 @@ private fun RelatedSection(items: List<Anime>?, onOpen: (Anime) -> Unit) {
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Anime Terkait", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), modifier = Modifier.padding(horizontal = SIDE))
         if (items == null) Row(Modifier.padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(3) { Box(Modifier.width(112.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S1)) }
+            repeat(3) { Box(Modifier.width(112.dp).aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S1)) }
         } else LazyRow(contentPadding = PaddingValues(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(items.distinctBy { it.id }, key = { it.id }) { r ->
                 Column(Modifier.width(112.dp).clickable { onOpen(r) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.fillMaxWidth().sharedCover(coverKey(r.id, "rel")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-                        CoverImage(r.cover, r.title, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxWidth().sharedCover(coverKey(r.id, "rel")).aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
+                        PosterImage(uprightCover(r), r.title, Modifier.fillMaxSize())
+                        EpisodeBadge(r, null, null, Modifier.align(Alignment.TopStart).padding(6.dp))
                     }
-                    Text(r.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    CoverTitle(r.title)
                 }
             }
         }

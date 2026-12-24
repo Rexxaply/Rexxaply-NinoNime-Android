@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.ComicItem
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.ui.common.edgeToEdge
@@ -60,8 +62,11 @@ internal fun KomikShelf(title: String, src: String, type: String, sort: String, 
         val err = st.error
         if (st.items.isEmpty() && err != null) KomikMessage(err, retry = ::load)
         else LazyRow(Modifier.edgeToEdge(20.dp), row, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (st.items.isEmpty()) items(10, key = { "sk$it" }) { Box(Modifier.width(w)) { SkeletonCard(shimmerBrush()) } }
-            itemsIndexed(st.items, key = { i, c -> "${c.src}|${c.id}_$i" }) { _, c -> Box(Modifier.width(w)) { KomikCard(c) { onOpen(c) } } }
+            if (st.items.isEmpty()) items(10, key = { "sk$it" }) { Box(Modifier.width(w)) { SkeletonCard(shimmerBrush(), if (type.isEmpty()) .72f else COVER_RATIO) } }
+            itemsIndexed(st.items, key = { i, c -> "${c.src}|${c.id}_$i" }) { _, c ->
+                // New Update (tanpa jenis) tetap memakai kartunya sendiri
+                if (type.isEmpty()) Box(Modifier.width(w)) { KomikCard(c) { onOpen(c) } } else ComicItem(c, Modifier.width(w)) { onOpen(c) }
+            }
             // halaman lanjutan gagal: bisa diulang tanpa kehilangan yang sudah tampil
             if (st.items.isNotEmpty() && err != null) item("err") { KomikMessage(err, retry = ::load, modifier = Modifier.width(220.dp)) }
         }

@@ -54,6 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
+import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.MatureLib
@@ -61,7 +64,6 @@ import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.episodeSummary
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.source.SourceRegistry
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
@@ -212,7 +214,7 @@ private fun HomeTab() {
         Head(LATEST)
         Body(LATEST, retry) { l ->
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                items(l.take(14), key = { it.id }) { GridItem(it, episodeSummary(it), Modifier.width(if (gridCols() >= 5) 156.dp else 138.dp), from = "mnew") }
+                items(l.take(14), key = { it.id }) { PosterItem(it, episodeSummary(it), Modifier.width(if (gridCols() >= 5) 156.dp else 138.dp), from = "mnew") }
             }
         }
         val n = cols()
@@ -248,7 +250,7 @@ private fun Body(s: Section, retry: (Section) -> Unit, content: @Composable (Lis
     when {
         l == null -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val b = com.ninonime.app.ui.komik.shimmerBrush()
-            repeat(cols()) { Box(Modifier.weight(1f).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(b)) }
+            repeat(cols()) { Box(Modifier.weight(1f).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)).background(b)) }
         }
         l.isEmpty() -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Bagian ini belum bisa dimuat.", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -266,7 +268,7 @@ private fun RecentCard(a: Anime) {
         Modifier.width(248.dp).clip(shape).background(CardBg).border(1.dp, Nn.Line, shape).clickable { open(a, "mhist") }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CoverImage(a.cover, a.title, Modifier.size(48.dp, 66.dp).clip(RoundedCornerShape(9.dp)).matureBlur(a))
+        PosterImage(a.cover, a.title, Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(9.dp)).matureBlur(a))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(a.title, color = Nn.Tx, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (a.type.isNotBlank()) Text(a.type, color = Nn.Mu, fontSize = 11.sp, maxLines = 1)
@@ -279,7 +281,7 @@ private fun RecentCard(a: Anime) {
 private fun Grid(l: List<Anime>, n: Int, from: String) = Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     l.chunked(n).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEach { GridItem(it, episodeSummary(it), Modifier.weight(1f), from = from) }
+            row.forEach { PosterItem(it, episodeSummary(it), Modifier.weight(1f), from = from) }
             repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -299,7 +301,7 @@ private fun ListPane(l: MatureList) {
         GridCells.Fixed(n), Modifier.fillMaxSize(), state = l.grid, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        items(l.items, key = { it.id }) { GridItem(it, episodeSummary(it), from = "mlist") }
+        items(l.items, key = { it.id }) { PosterItem(it, episodeSummary(it), from = "mlist") }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth().padding(vertical = 18.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
@@ -338,7 +340,7 @@ private fun LibraryTab() {
 private fun Covers(l: List<Anime>, state: LazyGridState, from: String) = LazyVerticalGrid(
     GridCells.Fixed(cols()), Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-) { items(l, key = { it.id }) { GridItem(it, episodeSummary(it), from = from) } }
+) { items(l, key = { it.id }) { PosterItem(it, episodeSummary(it), from = from) } }
 
 // ------------------------------------------------------------------------------------------------ Pencarian
 

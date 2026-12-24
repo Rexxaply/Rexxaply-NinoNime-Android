@@ -85,6 +85,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.ticketWidth
+import com.ninonime.app.ui.cover.shelfWidth
+import com.ninonime.app.ui.cover.screenWidth
+import com.ninonime.app.ui.cover.TicketCard
+import com.ninonime.app.ui.cover.TICKET_H
+import com.ninonime.app.ui.cover.StackCard
+import com.ninonime.app.ui.cover.Showcase
+import com.ninonime.app.ui.cover.SHOWCASE_H
+import com.ninonime.app.ui.cover.PosterItem
+import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.COVER_RATIO
+import com.ninonime.app.ui.cover.ContinueCard
+import com.ninonime.app.ui.cover.CinemaRow
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.mixEven
@@ -146,19 +159,28 @@ private fun SecTitle(t: String, sub: String? = null) {
 @Composable
 private fun Skeleton(h: Int) = Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1))
 
-/**
- * Skeleton rak Beranda (Anime, Donghua, Drama & Film, Tamat, Movie): 3 kartu selebar kartu asli ([GridItem], 112 dp),
- * poster ber-[CARD_RATIO] + satu baris judul. Tinggi baris judul memakai Text transparan berukuran sama dengan judul asli,
- * jadi tinggi totalnya identik dengan rak yang sudah terisi dan tidak ada layout shift.
- */
+/** Etalase Donghua butuh tempat lebar: tablet miring, dan bukan saat Info terbuka di panel sebelahnya. */
 @Composable
-private fun ShelfSkeleton() {
-    Row(Modifier.fullBleed(20.dp).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        repeat(3) {
-            Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S1))
-                Box(Modifier.width(84.dp).clip(RoundedCornerShape(4.dp)).background(Nn.S1)) {
-                    Text("A", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Transparent, maxLines = 1)
+private fun showcaseFits() = isWideWindow() && (LocalContentWidth.current ?: 900) >= 700
+
+/** Kerangka rak Beranda: bentuk dan tingginya sama dengan kartu aslinya, jadi isi di bawahnya tidak melompat saat rak terisi. */
+@Composable
+private fun ShelfSkeleton(kind: String) {
+    if (kind == "donghua" && showcaseFits()) { Box(Modifier.fillMaxWidth().height(SHOWCASE_H).clip(RoundedCornerShape(20.dp)).background(Nn.S1)); return }
+    val wide = kind == "drama" || kind == "movie"
+    Row(
+        Modifier.fullBleed(20.dp).horizontalScroll(rememberScrollState(), enabled = false).padding(horizontal = 20.dp, vertical = if (kind == "drama") 28.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(if (wide) 4 else 8) {
+            val card = Modifier.clip(RoundedCornerShape(12.dp)).background(Nn.S1)
+            when (kind) {
+                "drama" -> Box(Modifier.width(screenWidth()).aspectRatio(16f / 9f).then(card))
+                "movie" -> Box(Modifier.width(ticketWidth()).height(TICKET_H.dp).then(card))
+                else -> Column(Modifier.width(shelfWidth()), Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.padding(top = if (kind == "end") 13.dp else 0.dp).fillMaxWidth().aspectRatio(COVER_RATIO).then(card))
+                    // tinggi dua baris tulisan di bawah sampul, mengikuti ukuran huruf HP
+                    Box { CoverTitle(" "); Box(Modifier.fillMaxWidth(.75f).height(12.dp).then(card)) }
                 }
             }
         }
@@ -638,7 +660,7 @@ private fun SeasonSection() {
     )
 }
 
-/** Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
+/** Kartu New Update. Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
 @Composable
 internal fun GridItem(a: Anime, ep: EpSummary?, modifier: Modifier = Modifier, from: String = "grid", label: String? = null, showCat: Boolean = false, onOpen: () -> Unit = {}) {
     val open = LocalOpenAnime.current
@@ -769,7 +791,7 @@ private fun ShelfSection(kind: String) {
     LaunchedEffect(l?.size) { l?.let { MetadataCache.enrichInBackground(it) } }
     when {
         failed -> Text("Daftar belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { failed = false; kick++ })
-        l == null -> ShelfSkeleton()
+        l == null -> ShelfSkeleton(kind)
         l.isEmpty() -> Text(if (kind == "drama") "Belum ada drama atau film." else "Belum ada anime.", style = MaterialTheme.typography.bodySmall)
         else -> {
             // kartu sama dengan Musim ini (grid), disusun sebagai satu baris yang digeser; 10 saja, berhenti di ujung
@@ -778,12 +800,22 @@ private fun ShelfSection(kind: String) {
             val eps = remember(shown) { shown.associate { it.id to episodeSummary(it) } }
             val st = rememberLazyListState(HomeStore.shelfPage[kind] ?: 0)
             LaunchedEffect(st) { snapshotFlow { st.firstVisibleItemIndex }.collect { HomeStore.shelfPage[kind] = it } }
-            LazyRow(
-                state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(shown.distinctBy { it.id }, key = { it.id }) { a ->
-                    GridItem(a, eps[a.id], Modifier.width(112.dp), from = kind, label = if (kind == "movie") "Movie" else null, showCat = kind == "end" || kind == "movie")
+            val list = shown.distinctBy { it.id }
+            // tiap rak punya bentuk sampulnya sendiri, sama dengan di PC
+            when {
+                kind == "drama" -> CinemaRow(list, st, Modifier.fullBleed(20.dp), from = kind)
+                kind == "donghua" && showcaseFits() && list.size >= 4 -> Showcase(list, eps, from = kind)
+                else -> LazyRow(
+                    state = st, modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(list, key = { it.id }) { a ->
+                        when (kind) {
+                            "end" -> StackCard(a, Modifier.width(shelfWidth()), from = kind)
+                            "movie" -> TicketCard(a, Modifier.width(ticketWidth()), from = kind)
+                            else -> PosterItem(a, eps[a.id], Modifier.width(shelfWidth()), from = kind)
+                        }
+                    }
                 }
             }
         }
@@ -894,7 +926,6 @@ fun gridCols(): Int {
 @Composable
 private fun LastWatchedSection() {
     val l = com.ninonime.app.data.WatchHistory.shown.take(10)
-    val open = LocalOpenAnime.current
     val openTab = LocalOpenTab.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
@@ -911,22 +942,7 @@ private fun LastWatchedSection() {
     }
     LazyRow(modifier = Modifier.fullBleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(l.distinctBy { it.animeId }, key = { it.animeId }) { e ->
-            Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().sharedCover(coverKey(e.animeId, "last"), 14.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp))
-                        .clickable { open(e.anime, "last") },
-                ) {
-                    com.ninonime.app.ui.common.CoverImage(e.cover, e.title, Modifier.fillMaxSize())
-                    Text(
-                        com.ninonime.app.data.EpCode.eps(e.category, e.episode), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1,
-                        modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                    if (e.durMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxWidth(e.progress.coerceAtLeast(.03f)).height(4.dp).background(Nn.Red))
-                    }
-                }
-                Text(e.title, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2, modifier = Modifier.padding(horizontal = 2.dp))
-            }
+            ContinueCard(e, Modifier.width(screenWidth()))
         }
     }
 }

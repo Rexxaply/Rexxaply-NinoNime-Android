@@ -67,6 +67,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.TypeRibbon
+import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.CoverShape
+import com.ninonime.app.ui.cover.CoverBadge
+import com.ninonime.app.ui.cover.ComicImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.komik.KOMIK_SOURCES
 import com.ninonime.app.data.komik.KomikHistItem
@@ -517,31 +523,29 @@ private fun Tick(on: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Kartu grid web (.grid-card): lencana "Terbaru N" + "Dibaca N" kiri bawah, NEW UPDATE kiri atas, lonceng kanan atas. Tekan lama = pilih. */
+/** Kartu Koleksi bergaya PC: pita jenis, "Terbaru N" dan "Dibaca N" di sampul, lonceng bila notifikasinya menyala. Tekan lama = pilih. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-            KomikCover(m.cover, m.src, m.title, Modifier.fillMaxSize())
+    Column(Modifier.clip(CoverShape).combinedClickable(onClick = onClick, onLongClick = onLong), Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
+            ComicImage(m.src, m.id, m.cover, m.title, Modifier.fillMaxSize())
             if (selected) Box(Modifier.fillMaxSize().background(Color(0x66E5484D)))
-            // lencana kecil seperti Ninokuu asli; ukuran huruf tetap (tidak ikut besar-kecil huruf sistem) agar tidak membengkak di HP berhuruf besar
-            Column(Modifier.align(Alignment.BottomStart).padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (lt != null) Text("Terbaru ${fmtCh(lt.ch)}", color = Color.White, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
-                Text(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Nn.Tx, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC0B1018)).padding(horizontal = 4.dp, vertical = 1.5.dp))
-            }
-            if (isFresh(lt)) Text("NEW UPDATE", color = Color.White, fontSize = fixedSp(7.5f), lineHeight = fixedSp(9f), fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
-            if (m.notify && !selected) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("bell", 2f), null, tint = Nn.Gold, modifier = Modifier.size(10.dp))
+            TypeRibbon(lt?.type.orEmpty(), Modifier.align(Alignment.TopStart))
+            Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (isFresh(lt)) CoverBadge("Baru", color = Color(0xFF2A1600), back = Nn.Gold, size = 9f)
+                if (lt != null) CoverBadge("Terbaru ${fmtCh(lt.ch)}", color = Color.White, back = Nn.Red, size = 9f)
+                CoverBadge(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Color.White, size = 9f)
             }
             if (selected) Tick(true, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            else if (m.notify) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(Color(0xDB0B1018)), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("bell", 2f), "Notifikasi menyala", tint = Nn.Gold, modifier = Modifier.size(12.dp))
+            }
         }
-        Text(m.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        val ty = lt?.type.orEmpty()
-        Text(srcName(m.src) + if (ty.isNotEmpty()) " · " + typeLabel(ty) else "", color = Nn.Mu, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            CoverTitle(m.title)
+            Text(srcName(m.src), Modifier.padding(horizontal = 2.dp), color = Nn.Mu, fontSize = 11.sp, maxLines = 1)
+        }
     }
 }
 
@@ -565,7 +569,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box {
-                KomikCover(m.cover, m.src, m.title, Modifier.width(48.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+                ComicImage(m.src, m.id, m.cover, m.title, Modifier.width(48.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)))
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -704,7 +708,7 @@ private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLate
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box {
-                KomikCover(h.cover, h.src, h.title, Modifier.width(88.dp).aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)))
+                ComicImage(h.src, h.id, h.cover, h.title, Modifier.width(88.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)))
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(4.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -735,7 +739,7 @@ private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLates
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box {
-                KomikCover(h.cover, h.src, h.title, Modifier.width(52.dp).aspectRatio(0.72f).clip(RoundedCornerShape(9.dp)))
+                ComicImage(h.src, h.id, h.cover, h.title, Modifier.width(52.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)))
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

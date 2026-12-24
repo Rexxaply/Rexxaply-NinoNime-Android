@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.ComicImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.komik.KomikChapter
 import com.ninonime.app.data.komik.KomikDetail
 import com.ninonime.app.ui.theme.Nn
@@ -40,7 +42,7 @@ internal fun WideHead(x: KomikDetail, chapters: Int, updated: String, actions: @
     Row(Modifier.statusBarsPadding().padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         // sejajar dengan tombol Kembali yang melayang di kiri atas
         Spacer(Modifier.width(28.dp))
-        KomikCover(x.cover, x.src, x.title, Modifier.width(214.dp).aspectRatio(0.7f).clip(RoundedCornerShape(18.dp)).background(Nn.S2), w = 640)
+        ComicImage(x.src, x.id, x.cover, x.title, Modifier.width(214.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(18.dp)).background(Nn.S2), w = 640)
         Column(Modifier.weight(1f).padding(end = 48.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Text(x.title, color = Nn.Tx, fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {

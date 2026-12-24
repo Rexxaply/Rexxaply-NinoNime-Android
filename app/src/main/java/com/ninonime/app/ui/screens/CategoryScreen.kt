@@ -1,5 +1,10 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.cover.CoverBadge
+import com.ninonime.app.ui.cover.uprightCover
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
+import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.data.source.drama.DramaShelf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -241,7 +246,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).slideInRight(260 + min(i, 4) * 70, intro && i < 5),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        row.forEach { a -> GridItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", label = if (a.category == com.ninonime.app.data.ContentCategory.DRAMA && a.type.equals("Movie", true)) "Film" else null, showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
+                        row.forEach { a -> PosterItem(a, remember(a.id) { episodeSummary(a) }, Modifier.weight(1f), from = "cat", label = if (a.category == com.ninonime.app.data.ContentCategory.DRAMA && a.type.equals("Movie", true)) "Film" else null, showCat = kind == "end" || kind == "movie", onOpen = { fresh = false }) }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -312,10 +317,16 @@ internal fun CatCard(a: Anime, modifier: Modifier, from: String = "cat", showCat
             .clickable { if (a.category == ContentCategory.MATURE) com.ninonime.app.data.MatureMode.gate(onClick) else onClick() }.padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // sampul utuh (rasio 2:2,85) dengan sudut membulat; tidak ikut meregang mengikuti tinggi kartu, jadi tidak terpotong
-        Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, from)).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
-            CoverImage(a.cover, a.title, Modifier.fillMaxSize().matureBlur(a))
-            ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
+        // sampul tidak ikut meregang mengikuti tinggi kartu; daftar New Update di Beranda memakai bentuk sampulnya sendiri
+        val update = from == "list"
+        Box(Modifier.width(110.dp).sharedCover(coverKey(a.id, from)).aspectRatio(if (update) 2f / 2.85f else COVER_RATIO).clip(RoundedCornerShape(if (update) 16.dp else 12.dp)).background(Nn.S2)) {
+            if (update) {
+                CoverImage(a.cover, a.title, Modifier.fillMaxSize().matureBlur(a))
+                ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(6.dp).graphicsLayer { alpha = decor.value })
+            } else {
+                PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize().matureBlur(a))
+                fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { CoverBadge(it, Modifier.align(Alignment.TopStart).padding(6.dp).graphicsLayer { alpha = decor.value }) }
+            }
             if (showCat && a.category == ContentCategory.DONGHUA) DonghuaTag(9f, Modifier.align(Alignment.BottomStart).padding(6.dp).graphicsLayer { alpha = decor.value })
             if (a.category == ContentCategory.MATURE) MatureTag(9f, Modifier.align(Alignment.BottomStart).padding(6.dp).graphicsLayer { alpha = decor.value })
             MatureVeil(a, small = false)
