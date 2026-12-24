@@ -26,6 +26,19 @@ data class KomikHistItem(val src: String, val id: String, val title: String, val
 data class KomikLatest(val ch: String, val at: String, val type: String)
 
 /**
+ * Isi baris "Lanjut baca" di HP dan PC: satu kartu per komik, terbaru dulu. Hanya komik dari sumber Ninokuu biasa; Folder 18+ dan sumber yang
+ * tidak dikenal tidak pernah ikut, walau barisnya sempat masuk ke riwayat (mis. lewat cadangan yang diimpor).
+ */
+fun readingRow(all: List<KomikHistItem>, max: Int = 12): List<KomikHistItem> =
+    all.filter { h -> KOMIK_SOURCES.any { it.id == h.src } && h.id.isNotEmpty() }.distinctBy { it.src + "|" + it.id }.take(max)
+
+/** Banyaknya chapter setelah yang terakhir dibaca; 0 bila salah satunya bukan angka. */
+fun newChapters(latest: String?, read: String?): Int {
+    val a = latest?.trim()?.toDoubleOrNull() ?: return 0; val b = read?.trim()?.toDoubleOrNull() ?: return 0
+    return (a - b).let { if (it <= 0) 0 else kotlin.math.ceil(it).toInt() }
+}
+
+/**
  * Koleksi & Riwayat dari akun (sama dengan web Ninokuu). Hanya BACA dari server; skema database tidak diubah.
  * Label "Terbaru", "NEW UPDATE", lencana "+N" dan jenis komik berasal dari chapter terbaru tiap komik. Seperti di web,
  * itu dicek diam-diam: maks. 12 komik per putaran, 2 sekaligus, tiap komik paling sering 15 menit sekali.
@@ -72,6 +85,8 @@ object KomikLibrary {
             if (p.size >= 4) latest[p[0]] = KomikLatest(p[1], p[2], p[3])
         }
     }
+    /** Chapter terbaru yang sudah tersimpan di perangkat (untuk label "chapter baru"), tanpa mengambil apa pun dari jaringan. */
+    fun readLatest() = loadLatest()
     private fun saveLatest() {
         val s = latest.entries.toList().takeLast(800).joinToString("\n") { (k, v) -> "$k\t${v.ch}\t${v.at}\t${v.type}" }
         Supa.prefs().edit().putString("nk_fav_latest", s).apply()
