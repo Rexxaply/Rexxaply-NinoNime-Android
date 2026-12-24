@@ -146,12 +146,15 @@ object KuronimeSource : VideoSource {
         }
     }
 
-    /** Daftar berhalaman (`/anime`, `/genres/x`, `/movies`, …). Server yang mengabaikan `page` (halaman kembali sama) dianggap habis. */
+    /** Halaman lanjutan ada di jalurnya (`/anime/page/2?type=ova`); `?page=2` diabaikan server. */
+    private fun paged(path: String, page: Int) = if (page <= 1) path else "${path.trimEnd('/')}/page/$page"
+
+    /** Daftar berhalaman (`/anime`, `/genres/x`, `/movies`, …). Server yang mengembalikan halaman lain dari yang diminta dianggap habis. */
     private suspend fun listing(path: String, query: List<Pair<String, String>> = emptyList(), page: Int): Pair<List<KuronimeJson.Card>, Boolean> {
         val p = page.coerceAtLeast(1)
-        val q = buildList { addAll(query); if (p > 1) add("page" to p.toString()) }
+        val q = query
             .joinToString("&") { URLEncoder.encode(it.first, "UTF-8").replace("%5B", "[").replace("%5D", "]") + "=" + URLEncoder.encode(it.second, "UTF-8") }
-        val props = try { fetchProps(path + if (q.isEmpty()) "" else "?$q") } catch (e: ApiError) {
+        val props = try { fetchProps(paged(path, p) + if (q.isEmpty()) "" else "?$q") } catch (e: ApiError) {
             if (e.status == 404) return emptyList<KuronimeJson.Card>() to false else throw e
         }
         val pager = KuronimeJson.pager(props)
@@ -165,11 +168,12 @@ object KuronimeSource : VideoSource {
     private suspend fun filtered(key: String, value: String, extra: List<Pair<String, String>>, page: Int): Pair<List<KuronimeJson.Card>, Boolean>? {
         for (k in listOf(key, "$key[]")) {
             val q = extra + (k to value)
-            val props = runCatching { fetchProps("/anime?" + q.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" } + if (page > 1) "&page=$page" else "") }.getOrNull() ?: continue
+            val props = runCatching { fetchProps(paged("/anime", page) + "?" + q.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }) }.getOrNull() ?: continue
             if (value !in KuronimeJson.filterEcho(props, key)) continue
+            val pager = KuronimeJson.pager(props)
+            if (page > 1 && pager != null && pager.page != page) return emptyList<KuronimeJson.Card>() to false
             val cards = KuronimeJson.cardsOf(props)
-            val next = KuronimeJson.pager(props)?.hasNext ?: false
-            return cards to (next && cards.isNotEmpty())
+            return cards to (pager?.hasNext == true && cards.isNotEmpty())
         }
         return null
     }
@@ -237,6 +241,16 @@ object KuronimeSource : VideoSource {
             (b.status != "on" || a.airing) && (b.minScore == 0 || (a.score ?: 0.0) >= b.minScore) && (b.year == 0 || a.year == null || a.year == b.year)
         }.let { if (b.sort == "az") it.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { a -> a.title }) else it }
         return AnimePage(items, res.next)
+    }
+
+    /** Katalog satu jenis (`/anime?type=ova`, nilainya huruf kecil); kosong bila server tidak mengenali saringannya. */
+    suspend fun typePage(type: String, status: String, sort: String, page: Int): AnimePage {
+        val extra = buildList {
+            when (status) { "on" -> add("status" to "ongoing"); "done" -> add("status" to "completed") }
+            if (sort == "popular") add("sort" to "most-viewed")
+        }
+        val (cards, next) = filtered("type", type.lowercase(), extra, page) ?: return AnimePage(emptyList(), false)
+        return toPage(cards, next)
     }
 
     // ---------------------------------------------------------------- Pencarian

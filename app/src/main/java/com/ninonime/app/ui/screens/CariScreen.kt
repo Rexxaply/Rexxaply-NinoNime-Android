@@ -146,15 +146,17 @@ fun CariScreen() {
     var moreFailed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
+    // daftar yang satu halamannya bisa saja tidak menambah judul baru walau masih ada lanjutannya
+    val deep = genres.isNotEmpty() || com.ninonime.app.data.source.SourceRegistry.typeListed(cat, applied, type)
     /**
-     * Muat halaman logis [from]; dengan filter genre, jendela yang tak menyisakan item baru padahal server bilang masih ada dilewati otomatis
+     * Muat halaman logis [from]; dengan filter genre atau daftar satu jenis, jendela yang tak menyisakan item baru padahal server bilang masih ada dilewati otomatis
      * (maks. [com.ninonime.app.data.source.GenreLogic.MAX_EMPTY_SKIPS] kali). Mengembalikan hasil + halaman logis terakhir yang dibaca.
      */
     suspend fun fetchSkippingEmpty(from: Int, have: () -> Set<Int>): Pair<com.ninonime.app.data.AnimePage, Int> {
         var p = from
         var r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, p)
         var skips = 0
-        while (genres.isNotEmpty() && r.next && skips < com.ninonime.app.data.source.GenreLogic.MAX_EMPTY_SKIPS && r.items.none { it.id !in have() }) {
+        while (deep && r.next && skips < com.ninonime.app.data.source.GenreLogic.MAX_EMPTY_SKIPS && r.items.none { it.id !in have() }) {
             p++; skips++
             r = com.ninonime.app.data.source.SourceRegistry.searchGenres(cat, applied, type, status, sort, genres, p)
         }
@@ -168,7 +170,7 @@ fun CariScreen() {
         failed = false
         try {
             val (r, p) = fetchSkippingEmpty(1) { emptySet() }
-            items = r.items; hasNext = r.next && (r.items.isNotEmpty() || genres.isNotEmpty()); page = p; SearchStore.mem[key] = SearchStore.Mem(r.items, p, r.next)
+            items = r.items; hasNext = r.next && (r.items.isNotEmpty() || deep); page = p; SearchStore.mem[key] = SearchStore.Mem(r.items, p, r.next)
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { failed = true }
     }
@@ -190,9 +192,9 @@ fun CariScreen() {
                 )
                 val fresh = merged.filter { it.id !in have }
                 items = merged
-                // tanpa genre: halaman yang tidak menambah item baru = habis. Dengan genre: jendela kosong sudah dilewati otomatis;
+                // daftar biasa: halaman yang tidak menambah item baru = habis. Dengan genre / daftar satu jenis: jendela kosong sudah dilewati otomatis;
                 // masih kosong setelah itu tapi server bilang ada lagi -> "Muat lagi" tetap tampil (pengguna yang memutuskan)
-                hasNext = r.next && (fresh.isNotEmpty() || genres.isNotEmpty()); page = p
+                hasNext = r.next && (fresh.isNotEmpty() || deep); page = p
                 SearchStore.mem[key] = SearchStore.Mem(items.orEmpty(), page, hasNext)
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { moreFailed = true
