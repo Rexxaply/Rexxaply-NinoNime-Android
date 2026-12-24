@@ -284,7 +284,7 @@ object AnimeExtras {
                 val wait = metaLastAt + 450 - System.currentTimeMillis(); if (wait > 0) delay(wait)
                 metaLastAt = System.currentTimeMillis()
                 val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
-                    .addQueryParameter("term", "$q $artist".trim()).addQueryParameter("media", "music").addQueryParameter("entity", "song")
+                    .addQueryParameter("term", "$q ${AnimeExtrasLogic.performer(artist)}".trim()).addQueryParameter("media", "music").addQueryParameter("entity", "song")
                     .addQueryParameter("limit", "8").apply { if (country.isNotEmpty()) addQueryParameter("country", country) }.build()
                 val root = try {
                     withContext(Dispatchers.IO) {

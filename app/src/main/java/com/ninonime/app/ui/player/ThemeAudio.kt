@@ -32,17 +32,23 @@ import kotlinx.coroutines.launch
  * Sumber audio per lagu berurutan (dicari malas saat Play): (1) lagu penuh dari YouTube (InnerTube, [YouTubeAudio]),
  * (2) audio AnimeThemes bila ada, (3) cuplikan 30 dtk resmi dari iTunes. Sumber YouTube diputar dengan User-Agent yang
  * sama dengan klien InnerTube-nya (lewat [DefaultHttpDataSource.Factory] + [ProgressiveMediaSource]) agar tidak kena 403.
- * Bila sumber gagal diputar, otomatis lanjut ke sumber berikutnya. Semua dipanggil dari thread utama.
+ * Bila sumber gagal diputar: sumber yang sama dicoba sekali lagi dengan tautan baru (bila punya [Audio.onFail]), lalu sumber berikutnya. Semua dipanggil dari thread utama.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object ThemeAudio {
     private const val TAG = "ThemeAudio"
 
-    /** Hasil resolusi sumber: URL audio + User-Agent opsional (wajib sama dengan klien InnerTube untuk URL YouTube) + [isHls]. */
-    class Audio(val url: String, val userAgent: String? = null, val isHls: Boolean = false)
+    /**
+     * Hasil resolusi sumber: URL audio + User-Agent opsional (wajib sama dengan klien InnerTube untuk URL YouTube) + [isHls].
+     * [id] = penanda rekaman: tautan pengganti dengan id yang sama melanjutkan dari posisi terakhir. [onFail] = tautannya gagal diputar.
+     */
+    class Audio(val url: String, val userAgent: String? = null, val isHls: Boolean = false, val id: String = "", val onFail: (() -> Unit)? = null)
+
+    /** Sumber tidak punya audionya; [message] = kalimat untuk pengguna bila sumber lain juga tidak punya. */
+    class NoAudio(message: String) : Exception(message)
 
     /** Satu calon sumber audio untuk tombol Play: [resolve] dipanggil berurutan; [preview] = cuplikan 30 dtk iTunes. */
-    class TrackSource(val preview: Boolean = false, val resolve: suspend () -> Audio?)
+    class TrackSource(val preview: Boolean = false, val resolve: suspend () -> Audio?) { internal var again = true }
 
     /** Kunci lagu yang sedang dimuat/diputar/dijeda; null = tidak ada. */
     var key by mutableStateOf<String?>(null); private set
@@ -60,18 +66,33 @@ object ThemeAudio {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private val queue = ArrayDeque<TrackSource>()
+    /** Sedang mencari tautan (pemutar boleh sudah ada atau belum). */
+    private var searching = false
+    private var source: TrackSource? = null
+    private var audio: Audio? = null
+    private var resumeMs = 0L
+    private var why = ""
+
+    /** Satu-satunya tempat [playing] dan [loading] diisi: selalu dari keadaan pemutar yang sebenarnya, jadi tombolnya tidak bisa tertinggal. */
+    private fun sync() {
+        val p = player
+        playing = p?.isPlaying == true
+        loading = searching || p != null && p.playWhenReady && p.playbackState == Player.STATE_BUFFERING
+    }
 
     private val listener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-        override fun onPlaybackStateChanged(state: Int) {
-            loading = state == Player.STATE_BUFFERING
-            if (state == Player.STATE_ENDED) stop()
-        }
+        override fun onEvents(p: Player, events: Player.Events) = sync()
+        override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) stop() }
         override fun onPlayerError(error: PlaybackException) {
             val c = error.cause
             val http = if (c is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) " HTTP=${c.responseCode}" else ""
-            Log.d(TAG, "player error: code=${error.errorCode}$http ${c?.javaClass?.simpleName}: ${c?.message ?: error.message}")
-            next()          // sumber ini gagal → coba sumber berikutnya
+            val a = audio; val s = source
+            Log.w(TAG, "gagal diputar: ${error.errorCodeName}$http preview=$preview posisi=${positionMs()} ${c?.javaClass?.simpleName}: ${c?.message ?: error.message}")
+            why = if (http.isNotEmpty()) "Server menolak audio lagu ini. Coba lagi sebentar lagi." else "Audio lagu terputus. Periksa internet, lalu coba lagi."
+            resumeMs = positionMs()
+            a?.onFail?.invoke()
+            if (a?.onFail != null && s != null && s.again) { s.again = false; queue.addFirst(s) }
+            next()
         }
     }
 
@@ -81,31 +102,39 @@ object ThemeAudio {
      */
     fun toggle(ctx: Context, k: String, vararg sources: TrackSource) {
         val p = player
-        if (key == k && p != null) { if (p.isPlaying || p.playWhenReady) p.pause() else p.play(); return }
+        if (key == k) {
+            if (searching) { stop(); return }                       // ketuk lagi selagi mencari = batal
+            if (p != null) {
+                if (p.isPlaying || p.playWhenReady && p.playbackState == Player.STATE_BUFFERING) p.pause()
+                else { if (p.playWhenReady) p.pause(); p.play() }     // tertahan aplikasi lain: minta giliran suara lagi
+                return
+            }
+        }
         stop()
         appCtx = ctx.applicationContext
-        key = k; loading = true; playing = false; preview = false
+        key = k
         queue.clear(); queue.addAll(sources)
         next()
     }
 
-    private fun fail() { stop(); NnToast.show("Audio lagu tidak bisa diputar.") }
+    private fun fail() { val m = why.ifEmpty { "Audio lagu ini tidak tersedia." }; Log.w(TAG, "$key: semua sumber habis: $m"); stop(); NnToast.show(m) }
 
     /** Coba sumber berikutnya dalam antrean (dicari malas); habis → gagal. */
     private fun next() {
         val k = key ?: return
         job?.cancel()
+        searching = true; sync()
         job = scope.launch {
-            loading = true
             while (true) {
-                val src = queue.removeFirstOrNull() ?: run { Log.d(TAG, "semua sumber habis"); fail(); return@launch }
+                val src = queue.removeFirstOrNull() ?: run { fail(); return@launch }
                 Log.d(TAG, "mencoba sumber preview=${src.preview} sisa=${queue.size}")
-                val audio = try { src.resolve() }
+                val found = try { src.resolve() }
                     catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+                    catch (e: NoAudio) { Log.d(TAG, "tidak ada: ${e.message}"); if (why.isEmpty()) why = e.message.orEmpty(); null }
                     catch (e: Exception) { Log.d(TAG, "resolve error: ${e.javaClass.simpleName}: ${e.message}"); null }
                 if (key != k) return@launch                                  // sudah diganti/dihentikan selagi mencari
-                if (audio == null || audio.url.isEmpty()) { Log.d(TAG, "sumber kosong, lanjut berikutnya"); continue }
-                start(audio, src.preview); return@launch
+                if (found == null || found.url.isEmpty()) continue
+                source = src; start(found, src.preview); return@launch
             }
         }
     }
@@ -125,21 +154,25 @@ object ThemeAudio {
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setHandleAudioBecomingNoisy(true).build().also { it.addListener(listener); player = it; tap = t }
         }
-        preview = isPreview; loading = true
+        val from = if (a.id.isNotEmpty() && a.id == audio?.id) resumeMs else 0L
+        preview = isPreview; audio = a; resumeMs = 0L
         val ua = a.userAgent?.takeIf { it.isNotBlank() }
         Log.d(TAG, "start preview=$isPreview customUa=${ua != null} hls=${a.isHls} url=${a.url.take(64)}")
         if (a.isHls || ua != null) {
             // googlevideo menolak (403) bila User-Agent beda dengan klien InnerTube yang menerbitkan URL
             val http = DefaultHttpDataSource.Factory()
             if (ua != null) http.setUserAgent(ua)
+            // tanpa Range, googlevideo mengirim berkasnya selambat kecepatan putar; Range dari pemutar (geser posisi) tetap menimpanya
+            if (!a.isHls) http.setDefaultRequestProperties(mapOf("Range" to "bytes=0-"))
             val item = MediaItem.fromUri(a.url)
             val source = if (a.isHls) HlsMediaSource.Factory(http).createMediaSource(item)
             else ProgressiveMediaSource.Factory(http).createMediaSource(item)
-            exo.setMediaSource(source)
+            exo.setMediaSource(source, from)
         } else {
-            exo.setMediaItem(MediaItem.fromUri(a.url))
+            exo.setMediaItem(MediaItem.fromUri(a.url), from)
         }
         exo.prepare(); exo.playWhenReady = true
+        searching = false; sync()
     }
 
     /** Posisi & durasi (ms) untuk seekbar; 0 bila belum diketahui. */
@@ -152,6 +185,8 @@ object ThemeAudio {
     fun stop() {
         job?.cancel(); job = null; queue.clear()
         player?.let { it.removeListener(listener); it.release() }
-        player = null; tap = null; key = null; playing = false; loading = false; preview = false
+        player = null; tap = null; key = null; preview = false
+        searching = false; source = null; audio = null; resumeMs = 0L; why = ""
+        sync()
     }
 }

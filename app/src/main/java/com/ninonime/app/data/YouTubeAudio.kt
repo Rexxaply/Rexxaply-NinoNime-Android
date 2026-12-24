@@ -17,16 +17,17 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Lagu penuh (3–5 menit) dari YouTube / YouTube Music untuk tab SOUNDTRACK, lewat endpoint InnerTube resmi.
- * Dua langkah: `youtubei/v1/search` (WEB) → `videoId` terbaik ([AnimeExtrasLogic.parseYouTubeSearch]) + `visitorData`,
- * lalu `youtubei/v1/player` (klien VISIONOS dulu, cadangan IOS lalu ANDROID_VR; `visitorData` diteruskan) → opsi audio
- * langsung atau `hlsManifestUrl` ([AnimeExtrasLogic.parseYouTubeAudios]).
+ * Dua langkah: `youtubei/v1/search` (WEB) → beberapa calon video ([AnimeExtrasLogic.rankYouTubeSearch]) + `visitorData`,
+ * lalu `youtubei/v1/player` (klien VISIONOS; `visitorData` diteruskan) → audio langsung, cadangan `hlsManifestUrl`.
+ *
+ * YouTube kadang memberi tautan TERPOTONG: ±1 MB pertama terbuka, selebihnya HTTP 403. Ini acak per sesi (`visitorData`) dan menetap selama
+ * sesi itu; terukur ±1 dari 4 sesi di VISIONOS 1.02, 0 dari 60 di VISIONOS 0.1, dan SELALU di klien IOS/ANDROID/ANDROID_VR (karena itu tidak
+ * dipakai). Maka yang diperiksa adalah AKHIR berkasnya: memeriksa awalnya saja meloloskan tautan yang pasti gagal diputar.
  *
  * - Klien OkHttp bersih: hanya `Content-Type`/`Accept`/`User-Agent` YouTube; tanpa header situs streaming, tanpa dependency baru.
  * - Hasil [Stream] membawa User-Agent klien yang menerbitkan URL, supaya ExoPlayer memakai UA yang sama ke `googlevideo.com`.
- * - Sebelum dikembalikan, setiap URL dicek ringan (`GET Range: bytes=0-1` dengan UA yang sama); bila 403/ditolak, lanjut
- *   ke opsi/klien berikutnya supaya tidak langsung jatuh ke iTunes.
- * - Cache memori `videoId` dan [Stream] per lagu selama 45 menit (URL googlevideo punya `expire`).
- * - Semua galat (jaringan/parse/status) ditelan menjadi null; pembatalan coroutine diteruskan.
+ * - Cache memori daftar video dan [Stream] per lagu selama 45 menit (URL googlevideo punya `expire`); yang gagal diputar dibuang lewat [failed].
+ * - Tidak pernah melempar galat: hasilnya [Found] atau [Missing] beserta sebabnya; pembatalan coroutine diteruskan.
  */
 object YouTubeAudio {
     private const val TAG = "YouTubeAudio"
@@ -38,9 +39,6 @@ object YouTubeAudio {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val VISIONOS_UA =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
-    private const val IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-    private const val ANDROID_VR_UA =
-        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip"
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     private val http = OkHttpClient.Builder()
@@ -48,29 +46,27 @@ object YouTubeAudio {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    /** URL audio (langsung atau HLS) + User-Agent klien InnerTube yang menerbitkannya (dipakai juga oleh ExoPlayer). */
-    data class Stream(val url: String, val userAgent: String, val isHls: Boolean = false)
+    /** URL audio (langsung atau HLS) dari video [id] + User-Agent klien InnerTube yang menerbitkannya (dipakai juga oleh ExoPlayer). */
+    data class Stream(val url: String, val userAgent: String, val isHls: Boolean = false, val id: String = "")
 
-    private class Client(
-        val label: String,
-        val clientName: String,
-        val clientVersion: String,
-        val ua: String,
-        val headers: Map<String, String> = emptyMap(),
-        val preferHls: Boolean = false,
-    )
+    enum class Why { NOT_FOUND, REFUSED, OFFLINE }
+    sealed interface Result
+    class Found(val stream: Stream) : Result
+    class Missing(val why: Why) : Result
 
-    /** Urutan klien `/player`: VISIONOS (paling jarang PO Token), IOS (utamakan HLS), ANDROID_VR. */
-    private val CLIENTS = listOf(
-        Client("VISIONOS", "VISIONOS", "1.02", VISIONOS_UA,
-            mapOf("X-YouTube-Client-Name" to "101", "X-YouTube-Client-Version" to "1.02"), preferHls = false),
-        Client("IOS", "IOS", "20.10.4", IOS_UA, preferHls = true),
-        Client("ANDROID_VR", "ANDROID_VR", "1.60.19", ANDROID_VR_UA),
-    )
+    /** Versi klien VISIONOS. "0.1" didahulukan: tidak pernah terpotong selama diukur. */
+    private class Client(val version: String, val osVersion: String) { val label get() = "VISIONOS $version" }
+    private val V01 = Client("0.1", "1.3.21O771")
+    private val V102 = Client("1.02", "1.3.1.22N800")
+    private const val MAX_VIDEOS = 3
+    /** Skor yang sudah meyakinkan: tidak perlu kueri berikutnya. */
+    private const val SURE = 4.5
 
     private class Hit<T>(val value: T, val at: Long)
-    private val videoMem = ConcurrentHashMap<String, Hit<String>>()
+    private val videoMem = ConcurrentHashMap<String, Hit<List<String>>>()
     private val urlMem = ConcurrentHashMap<String, Hit<Stream>>()
+    /** Video yang sudah gagal DIPUTAR (bukan sekadar gagal dicek): 2 kali → dilewati 10 menit. */
+    private val fails = ConcurrentHashMap<String, Hit<Int>>()
     @Volatile private var visitorData: String? = null
 
     private fun searchBody(query: String) = buildJsonObject {
@@ -86,22 +82,9 @@ object YouTubeAudio {
     private fun playerBody(videoId: String, c: Client, visitor: String?): String = buildJsonObject {
         putJsonObject("context") {
             putJsonObject("client") {
-                put("clientName", c.clientName)
-                put("clientVersion", c.clientVersion)
-                when (c.clientName) {
-                    "VISIONOS" -> {
-                        put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
-                        put("osName", "visionOS"); put("osVersion", "1.3.1.22N800")
-                    }
-                    "IOS" -> {
-                        put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2")
-                        put("osName", "iPhone"); put("osVersion", "18.3.2.22D82")
-                    }
-                    "ANDROID_VR" -> {
-                        put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12")
-                        put("deviceMake", "Oculus"); put("deviceModel", "Quest 3")
-                    }
-                }
+                put("clientName", "VISIONOS"); put("clientVersion", c.version)
+                put("deviceMake", "Apple"); put("deviceModel", "RealityDevice14,1")
+                put("osName", "visionOS"); put("osVersion", c.osVersion)
                 put("hl", "en"); put("gl", "US")
                 if (!visitor.isNullOrEmpty()) put("visitorData", visitor)
             }
@@ -134,98 +117,104 @@ object YouTubeAudio {
         }
     }
 
-    /** Cek ringan URL audio dengan UA yang sama (`GET Range: bytes=0-1`); false bila 403/ditolak/jaringan gagal. */
-    private suspend fun probe(url: String, ua: String): Boolean = withContext(Dispatchers.IO) {
+    /** Dua bita TERAKHIR berkasnya bisa diambil? (lihat catatan tautan terpotong di atas); ukuran tak diketahui / HLS → awalnya saja. */
+    private suspend fun probe(m: YouTubeMedia, ua: String): Boolean = withContext(Dispatchers.IO) {
+        val range = if (!m.isHls && m.size > 2) "bytes=${m.size - 2}-${m.size - 1}" else "bytes=0-1"
         try {
-            val req = Request.Builder().url(url)
-                .header("User-Agent", ua)
-                .header("Range", "bytes=0-1")
-                .get().build()
-            http.newCall(req).execute().use { r ->
-                r.body?.close()
-                Log.d(TAG, "probe HTTP ${r.code}")
+            http.newCall(Request.Builder().url(m.url).header("User-Agent", ua).header("Range", range).get().build()).execute().use { r ->
+                if (!r.isSuccessful) Log.d(TAG, "cek $range: HTTP ${r.code}")
                 r.isSuccessful
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, "probe gagal: ${e.javaClass.simpleName}: ${e.message}")
+            Log.d(TAG, "cek $range gagal: ${e.javaClass.simpleName}: ${e.message}")
             false
         }
     }
 
-    /** Coba satu klien `/player`: wajib `playabilityStatus.status == "OK"`, lalu tiap opsi audio dicek sebelum dipakai. */
-    private suspend fun tryClient(id: String, c: Client): Stream? {
-        val v = visitorData
-        val headers = HashMap(c.headers)
-        if (!v.isNullOrEmpty()) headers["X-Goog-Visitor-Id"] = v
-        val root = post(PLAYER_URL, playerBody(id, c, v), c.ua, headers)
-        if (root == null) { Log.d(TAG, "${c.label}: tidak ada respons"); return null }
-        val status = AnimeExtrasLogic.youTubeStatus(root)
-        if (status != "OK") { Log.d(TAG, "${c.label}: player status=${status ?: "(kosong)"}"); return null }
-        val options = AnimeExtrasLogic.parseYouTubeAudios(root, preferHls = c.preferHls)
-        if (options.isEmpty()) { Log.d(TAG, "${c.label}: status OK tapi tanpa opsi audio"); return null }
-        Log.d(TAG, "${c.label}: ${options.size} opsi audio (${options.joinToString { if (it.isHls) "HLS" else "direct" }})")
-        for (m in options) {
-            val kind = if (m.isHls) "HLS" else "direct"
-            if (probe(m.url, c.ua)) {
-                Log.d(TAG, "${c.label}: berhasil $kind")
-                return Stream(m.url, c.ua, m.isHls)
-            }
-            Log.d(TAG, "${c.label}: $kind gagal dicek (HTTP 403/ditolak), coba opsi berikutnya")
-        }
-        return null
+    /** Cari di YouTube; sekaligus memperbarui sesi ([visitorData]). */
+    private suspend fun search(q: String): JsonObject? = post(SEARCH_URL, searchBody(q), WEB_UA)?.also { root ->
+        AnimeExtrasLogic.youTubeVisitorData(root)?.takeIf { it.isNotEmpty() }?.let { visitorData = it }
     }
 
-    /**
-     * URL audio + User-Agent untuk lagu [title] oleh [artist]; null bila tidak ditemukan / YouTube menolak / jaringan gagal.
-     * Klien player dicoba berurutan VISIONOS → IOS → ANDROID_VR. Hasil sukses di-cache (videoId & [Stream]) 45 menit;
-     * kegagalan tidak di-cache supaya bisa dicoba lagi nanti.
-     */
-    suspend fun resolve(title: String, artist: String): Stream? {
+    /** Audio video [id] dari satu klien: (langsung, HLS); hanya yang lolos [probe]. */
+    private suspend fun ask(id: String, c: Client): Pair<Stream?, Stream?> {
+        if (visitorData.isNullOrEmpty()) search("music")          // tanpa sesi selalu dijawab LOGIN_REQUIRED
+        val v = visitorData
+        val headers = HashMap(mapOf("X-YouTube-Client-Name" to "101", "X-YouTube-Client-Version" to c.version))
+        if (!v.isNullOrEmpty()) headers["X-Goog-Visitor-Id"] = v
+        val root = post(PLAYER_URL, playerBody(id, c, v), VISIONOS_UA, headers) ?: return null to null
+        val status = AnimeExtrasLogic.youTubeStatus(root)
+        if (status != "OK") { Log.d(TAG, "$id ${c.label}: status=${status ?: "(kosong)"}"); return null to null }
+        val options = AnimeExtrasLogic.parseYouTubeAudios(root)
+        for (m in options.filter { !it.isHls }) if (probe(m, VISIONOS_UA)) return Stream(m.url, VISIONOS_UA, false, id) to null
+        Log.d(TAG, "$id ${c.label}: tautan langsung terpotong atau ditolak")
+        return null to options.firstOrNull { it.isHls }?.takeIf { probe(it, VISIONOS_UA) }?.let { Stream(it.url, VISIONOS_UA, true, id) }
+    }
+
+    /** Dua versi klien, lalu sekali lagi dengan sesi baru. HLS tidak bisa dipastikan utuh, jadi hanya bila semua tautan langsung gagal. */
+    private suspend fun stream(id: String): Stream? {
+        var hls: Stream? = null
+        for ((i, c) in listOf(V01, V102, V01).withIndex()) {
+            if (i == 2) search("music")
+            val (direct, h) = ask(id, c)
+            if (direct != null) { Log.d(TAG, "$id: berhasil lewat ${c.label}"); return direct }
+            if (hls == null) hls = h
+        }
+        return hls?.also { Log.d(TAG, "$id: memakai HLS") }
+    }
+
+    /** Calon video untuk lagu ini, paling yakin di depan; null = pencariannya sendiri ditolak. */
+    private suspend fun videos(t: String, artist: String): List<String>? {
+        val best = LinkedHashMap<String, Double>()
+        var answered = false
+        for (q in AnimeExtrasLogic.youTubeQueries(t, artist)) {
+            val root = search(q) ?: continue
+            answered = true
+            for (p in AnimeExtrasLogic.rankYouTubeSearch(root, t, artist)) best[p.id] = maxOf(best[p.id] ?: 0.0, p.score)
+            Log.d(TAG, "cari '$q': ${best.size} calon, terbaik ${best.maxByOrNull { it.value }}")
+            if ((best.values.maxOrNull() ?: 0.0) >= SURE) break
+        }
+        return if (!answered) null else best.entries.sortedByDescending { it.value }.take(MAX_VIDEOS).map { it.key }
+    }
+
+    /** Audio untuk lagu [title] oleh [artist]. Video yang tidak bisa diputar (dihapus, dibatasi negara, ditolak) diganti calon berikutnya. */
+    suspend fun resolve(title: String, artist: String): Result {
         val t = title.trim()
-        if (t.isEmpty()) return null
+        if (t.isEmpty()) return Missing(Why.NOT_FOUND)
         return try {
             val now = System.currentTimeMillis()
             val key = AnimeExtrasLogic.songQuery(t).lowercase() + "|" + artist.trim().lowercase()
-            var id = videoMem[key]?.takeIf { now - it.at < TTL_MS }?.value
-            if (id == null) {
-                val q = AnimeExtrasLogic.youTubeQuery(t, artist)
-                Log.d(TAG, "search: '$q'")
-                val root = post(SEARCH_URL, searchBody(q), WEB_UA)
-                if (root == null) { Log.d(TAG, "search: respons kosong/gagal"); return null }
-                val vd = AnimeExtrasLogic.youTubeVisitorData(root)
-                if (!vd.isNullOrEmpty()) { visitorData = vd; Log.d(TAG, "search: visitorData tersimpan") }
-                else Log.d(TAG, "search: tanpa visitorData")
-                id = AnimeExtrasLogic.parseYouTubeSearch(root, t, artist)
-                if (id == null) { Log.d(TAG, "search: tidak ada videoId yang cocok"); return null }
-                Log.d(TAG, "search: pilih videoId=$id")
-                videoMem[key] = Hit(id, now)
-            } else {
-                Log.d(TAG, "search: cache videoId=$id")
+            val ids = videoMem[key]?.takeIf { now - it.at < TTL_MS }?.value
+                ?: (videos(t, artist) ?: return Missing(Why.REFUSED)).also { if (it.isNotEmpty()) videoMem[key] = Hit(it, now) }
+            if (ids.isEmpty()) return Missing(Why.NOT_FOUND)
+            for (id in ids) {
+                if (fails[id]?.let { it.value >= 2 && now - it.at < 10 * 60_000L } == true) continue
+                urlMem[id]?.takeIf { now - it.at < TTL_MS }?.let { return Found(it.value) }
+                val s = stream(id) ?: continue
+                urlMem[id] = Hit(s, now)
+                return Found(s)
             }
-            urlMem[id]?.takeIf { now - it.at < TTL_MS }?.value?.let {
-                Log.d(TAG, "player: cache URL (${if (it.isHls) "HLS" else "direct"})")
-                return it
-            }
-            var stream: Stream? = null
-            for (c in CLIENTS) {
-                stream = tryClient(id, c)
-                if (stream != null) {
-                    Log.d(TAG, "player: klien berhasil ${c.label} (${if (stream!!.isHls) "HLS" else "direct"})")
-                    break
-                }
-            }
-            if (stream == null) { Log.d(TAG, "player: semua klien gagal untuk $id"); return null }
-            urlMem[id] = Hit(stream, now)
-            stream
+            Log.w(TAG, "'$t' - $artist: ${ids.size} video ditolak semua")
+            Missing(Why.REFUSED)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "'$t' - $artist: ${e.javaClass.simpleName}: ${e.message}")
+            Missing(Why.OFFLINE)
         } catch (e: Exception) {
-            Log.d(TAG, "resolve gagal: ${e.javaClass.simpleName}: ${e.message}")
-            null
+            Log.w(TAG, "'$t' - $artist: ${e.javaClass.simpleName}: ${e.message}")
+            Missing(Why.REFUSED)
         }
     }
 
-    fun clear() { videoMem.clear(); urlMem.clear(); visitorData = null }
+    /** Pemutar gagal memutar tautan ini: jangan dipakai lagi dari simpanan, dan mulai dengan sesi lain. */
+    fun failed(s: Stream) {
+        urlMem.remove(s.id); visitorData = null
+        val old = fails[s.id]?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L }?.value ?: 0
+        fails[s.id] = Hit(old + 1, System.currentTimeMillis())
+    }
+
+    fun clear() { videoMem.clear(); urlMem.clear(); fails.clear(); visitorData = null }
 }

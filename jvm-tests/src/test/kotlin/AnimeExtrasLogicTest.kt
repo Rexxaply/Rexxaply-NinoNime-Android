@@ -375,6 +375,37 @@ class AnimeExtrasLogicTest {
         assertEquals("officialMv", AnimeExtrasLogic.parseYouTubeSearch(root, "Ember Torch (エンバートーチ)", "sumika"))
     }
 
+    // hasil pencarian nyata untuk ED Tsuihou Sareta Cheat Fuyo Majutsushi (dipendekkan)
+    @Test fun ytSearch_laguKarakter_pilihVersiPengisiSuaranya() {
+        val cv = "Lily Flambert (CV: Lynn)"
+        assertEquals(listOf("Lynn"), AnimeExtrasLogic.voiceNames(cv)); assertEquals("Lynn", AnimeExtrasLogic.performer(cv)); assertEquals("sumika", AnimeExtrasLogic.performer(" sumika "))
+        assertEquals(listOf("Foo Bar", "Baz"), AnimeExtrasLogic.voiceNames("A (CV：Foo Bar), B (CV: Baz)"))
+        assertEquals(listOf("Role-Playing Life Lynn", "ロールプレイングライフ Lynn"), AnimeExtrasLogic.youTubeQueries("Role-Playing Life (ロールプレイングライフ)", cv))
+        val luov = ytVideo("luovMv", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov")
+        val violin = ytVideo("violin", "The Laid-Off Cheat-Granting Mage ED | “Role-Playing Life” | English Vocal+Violin Arrange", "3:16", "SAKURA Anime Violin")
+        val lynn = ytVideo("lynnTv", "【Lynn】Role-Playing Life / ロールプレイングライフ | Tsuihou sareta Cheat Fuyo Majutsushi ED (Ep 11)", "1:31", "Anigame")
+        for (t in listOf("Role-Playing Life", "Role-Playing Life (ロールプレイングライフ)")) {
+            assertEquals("lynnTv", AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov, lynn), t, cv))
+            assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov), t, cv))          // lebih baik kosong daripada penyanyi lain
+        }
+    }
+
+    @Test fun ytSearch_urutanCalon_buatanAiDanPotonganTvDiBelakang() {
+        val r = AnimeExtrasLogic.rankYouTubeSearch(ytSearch(
+            ytVideo("aiAlice", "Tendou Alice (BA AI) - Role-Playing Life/ロールプレイングライフ) (By Luov)", "3:33", "Airako"),
+            ytVideo("aniOne", "”Role-Playing Life”- Luov |《The Laid-Off Cheat-Granting Mage》Ani-One", "1:35", "Ani-One Asia"),
+            ytVideo("lirik", "Ending Full Roleplaying Life by Luov (Lyrics)", "3:32", "Noyami Music"),
+            ytVideo("mv123456", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov"),
+        ), "Role-Playing Life (ロールプレイングライフ)", "Luov")
+        assertEquals(listOf("mv123456", "aniOne"), r.map { it.id }.filter { it != "lirik" })          // "lirik" (5 huruf) bukan id video yang sah
+    }
+
+    @Test fun ytAudio_ukuranBerkasDibawa_dariContentLengthAtauAlamatnya() {
+        fun size(f: String) = AnimeExtrasLogic.parseYouTubeAudio(obj("""{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":1,$f}]}}"""))?.size
+        assertEquals(3582872L, size(""""contentLength":"3582872","url":"https://example.com/a?x=1""""))
+        assertEquals(77L, size(""""url":"https://example.com/a?x=1&clen=77&y=2"""")); assertEquals(0L, size(""""url":"https://example.com/a""""))
+    }
+
     @Test fun ytSearch_salahJudulAtauLiveTanpaDurasi_null() {
         assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("x", "Completely Different Song", "3:30", "Channel")), "unravel", "TK"))
         assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("y", "unravel", "LIVE", "TK")), "unravel", "TK"))

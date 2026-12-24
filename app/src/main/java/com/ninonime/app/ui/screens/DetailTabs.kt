@@ -671,15 +671,22 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                 )
                 if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            AnimatedVisibility(active && !loadingNow, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp) }
+            AnimatedVisibility(active && !loadingNow && ThemeAudio.playing, enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { EqualizerBars(ThemeAudio.playing, ThemeAudio.tap, width = 44.dp, height = 32.dp) }
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(if (active && !loadingNow) Nn.Red else Nn.S2)
                     .clickable {
                         ThemeAudio.toggle(ctx, songKey,
-                            // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; gagal → null → sumber berikutnya)
+                            // 1) lagu penuh dari YouTube (innerTube, dicari saat Play; tidak ada → sumber berikutnya)
                             ThemeAudio.TrackSource {
-                                YouTubeAudio.resolve(t.title, t.artist)?.let {
-                                    ThemeAudio.Audio(it.url, it.userAgent, it.isHls)
+                                when (val r = YouTubeAudio.resolve(t.title, t.artist)) {
+                                    is YouTubeAudio.Found -> r.stream.let { s -> ThemeAudio.Audio(s.url, s.userAgent, s.isHls, s.id) { YouTubeAudio.failed(s) } }
+                                    is YouTubeAudio.Missing -> throw ThemeAudio.NoAudio(
+                                        when (r.why) {
+                                            YouTubeAudio.Why.NOT_FOUND -> "Lagu ini belum ada di YouTube maupun iTunes."
+                                            YouTubeAudio.Why.REFUSED -> "YouTube menolak audio lagu ini. Coba lagi sebentar lagi."
+                                            YouTubeAudio.Why.OFFLINE -> "Tidak bisa menghubungi YouTube. Periksa internet, lalu coba lagi."
+                                        },
+                                    )
                                 }
                             },
                             // 2) audio AnimeThemes bila tersedia
