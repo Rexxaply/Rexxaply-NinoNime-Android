@@ -18,7 +18,7 @@ object SearchQuery {
     /** (nilai untuk server, tulisan di tombol), sama dengan halaman Cari di HP. */
     fun typesOf(c: ContentCategory): List<Pair<String, String>> = when (c) {
         ContentCategory.DRAMA -> listOf("" to "Semua", "Series" to "Series", "Movie" to "Film")
-        ContentCategory.ANIME -> listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
+        ContentCategory.ANIME -> listOf("" to "Semua", "TV" to "TV", "BD" to "BD", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
         else -> listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "ONA" to "ONA")
     }
 }
