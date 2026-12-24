@@ -34,7 +34,7 @@ fun LazyListScope.episodeSection(d: DetailData, eps: EpisodeList, season: Int, p
     val packs = rows.chunked(4)
     items(packs.size, key = { "ep-$season-$it" }) { p ->
         pane.Room {
-            Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(m.gap.dp)) {
+            Column(pane.follow(p).fillMaxWidth().padding(horizontal = m.pad.dp), verticalArrangement = Arrangement.spacedBy(m.gap.dp)) {
                 packs[p].forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(m.gap.dp)) { row.forEach { n -> Box(Modifier.width(fit.width.dp)) { EpisodeCard(d, eps, n, fit.width) { onPlay(n) } } } }
                 }

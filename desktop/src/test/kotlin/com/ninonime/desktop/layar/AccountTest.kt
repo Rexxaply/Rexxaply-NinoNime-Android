@@ -56,7 +56,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.add
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.Color
+import com.ninonime.desktop.ui.profile.StatCard
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
@@ -92,6 +97,13 @@ class AccountTest {
     }
     @Test fun dekorasi() {
         page("dekorasi-1440", 1440, 900, Route.Settings(SettingPage.LOOKS)) { LooksContent {} }.use { it.run(20).shoot(); it.click(770f, 78f).run(30).shoot("klasik"); it.scroll(8f).run(20).shoot("klasik-gulir") }
+        // pratinjau dengan nameplate terpasang, lalu kartu stat di tiap nameplate contoh pada kartu profil terang dan gelap
+        Looks.equipped = Sample.worn.getValue("u0"); page("dekorasi-plat", 1440, 900, Route.Settings(SettingPage.LOOKS)) { LooksContent {} }.use { it.run(24).shoot() }; Looks.equipped = Equipped()
+        Screen("stat-plat", 640, 300) {
+            Row(Modifier.fillMaxSize().background(Color(0xFFE9D5F5)).padding(16.dp), Arrangement.spacedBy(16.dp)) {
+                for (exp in listOf(900_000L, 12_345_678L)) Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) { for (u in listOf("u0", "u1", "u3")) StatCard(99, exp, 1234, Sample.worn.getValue(u).nameplate) }
+            }
+        }.run(24).use { it.shoot() }
         page("dekorasi-420", 420, 860, Route.Settings(SettingPage.LOOKS)) { LooksContent {} }.use { it.run(16).shoot() }
     }
     @Test fun profil() {

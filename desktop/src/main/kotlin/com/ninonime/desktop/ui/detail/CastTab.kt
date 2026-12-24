@@ -54,7 +54,7 @@ internal fun <T> LazyListScope.grid(key: String, all: List<T>, cols: Int, pane: 
     items(packs.size, key = { "$key-$cols-$it" }) { p ->
         pane.Room {
             val m = LocalMetrics.current
-            Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {
+            Column(pane.follow(p).fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {
                 packs[p].forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(m.gap.dp)) { row.forEach { card(it, Modifier.weight(1f)) }; repeat(cols - row.size) { Box(Modifier.weight(1f)) } } }
             }
         }
