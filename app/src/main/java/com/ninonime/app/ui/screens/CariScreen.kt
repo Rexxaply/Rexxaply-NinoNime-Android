@@ -100,7 +100,7 @@ internal object SearchStore {
 /** Pilihan jenis per section. Pasangan = (nilai ke API, label). Donghua memakai jenis yang ada di katalognya. */
 private fun typesOf(c: ContentCategory) =
     if (c == ContentCategory.DRAMA) listOf("" to "Semua", "Series" to "Series", "Movie" to "Film")
-    else if (c == ContentCategory.ANIME) listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
+    else if (c == ContentCategory.ANIME) listOf("" to "Semua", "TV" to "TV", "BD" to "BD", "Movie" to "Movie", "OVA" to "OVA", "ONA" to "ONA", "Special" to "Special")
     else listOf("" to "Semua", "TV" to "TV", "Movie" to "Movie", "ONA" to "ONA")
 
 /** Daftar genre per section: "anime" | "donghua" | "drama". */

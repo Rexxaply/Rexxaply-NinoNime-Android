@@ -102,7 +102,7 @@ interface VideoSource {
 
     /** Pencarian dengan saringan jenis ("" | TV | Movie | OVA | ONA | Special). */
     suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
-        val l = search(query, page).filter { type.isEmpty() || it.type.equals(type, true) }
+        val l = search(query, page).filter { TitleNorm.matchesType(type, it.type, it.title) }
         return AnimePage(l, l.isNotEmpty())
     }
 
@@ -127,7 +127,7 @@ interface VideoSource {
     /** Satu halaman daftar per genre ([slug]) + saringan status/jenis/urutan. Bawaan: [getByGenre] disaring di aplikasi; sumber boleh menimpa. */
     suspend fun genreListPage(slug: String, type: String, status: String, sort: String, page: Int): AnimePage {
         var l = getByGenre(slug, page)
-        if (type.isNotEmpty()) l = l.filter { it.type.equals(type, true) }
+        if (type.isNotEmpty()) l = l.filter { TitleNorm.matchesType(type, it.type, it.title) }
         if (status == "on") l = l.filter { it.airing }
         if (status == "done") l = l.filter { !it.airing }
         return AnimePage(l, l.isNotEmpty())

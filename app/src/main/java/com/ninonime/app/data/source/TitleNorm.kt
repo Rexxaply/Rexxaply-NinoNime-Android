@@ -13,12 +13,14 @@ import java.util.Locale
  *  - samakan "Season 2" / "2nd Season" / "Second Season" / "S2" / "Season2" / "Musim 2" / akhiran "II"/"III"/"IV" → penanda `s2`;
  *    "Season 1" dibuang (sama dengan judul dasar);
  *  - "Part N", "Cour N", Movie/OVA/Special TIDAK disamakan dengan seri induknya; Movie dipisahkan dari non-Movie lewat [dedupeKey].
+ *  - versi BD / Blu-ray / Bluray dipisahkan dari TV lewat penanda `bd` (kata terpisah di judul atau tipe `BD`).
  */
 object TitleNorm {
     private val NOISE = listOf(
         Regex("""\[[^\]]*]"""), Regex("""\((?:tv|batch|sub\s*indo|subtitle\s*indonesia)\)"""),
         Regex("""\bnonton\b"""), Regex("""\bsub(?:title)?\s*indo(?:nesia)?\b"""), Regex("""\bbatch\b"""),
     )
+    private val BD_TOKEN = Regex("""(?<![\p{L}\p{N}])(?:bd|blu[\s-]?ray)(?![\p{L}\p{N}])""")
     private val ORD = mapOf("second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6)
     private val SEASON_PATTERNS: List<Pair<Regex, (MatchResult) -> Int?>> = listOf(
         Regex("""\b(\d{1,2})(?:st|nd|rd|th)\s+season\b""") to { m -> m.groupValues[1].toIntOrNull() },
@@ -30,19 +32,40 @@ object TitleNorm {
     private val ROMAN = mapOf("ii" to 2, "iii" to 3, "iv" to 4)
     private val KEEP = Regex("""[^\p{L}\p{N}]+""")
 
-    /** Kunci judul: dasar alfanumerik + (bila musim ≥ 2) `|s<N>`. Kosong bila judul tak berisi huruf/angka. */
-    fun key(title: String): String {
-        val (t, season) = split(title)
-        val base = KEEP.replace(t, "")
-        if (base.isEmpty()) return ""
-        return if (season >= 2) "$base|s$season" else base
+    /** Benar bila teks memuat kata terpisah `BD` / `Blu-ray` / `Bluray`. */
+    fun isBd(text: String): Boolean {
+        val t = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(Regex("""\p{M}+"""), "").lowercase(Locale.ROOT)
+        return BD_TOKEN.containsMatchIn(t)
     }
 
-    /** Judul bersih (huruf kecil, tanpa derau & penanda musim) beserta nomor musimnya. */
-    private fun split(title: String): Pair<String, Int> {
+    /**
+     * Saring jenis untuk chip Cari: kosong = semua; `BD` cocok bila tipe ATAU judul menandai BD/Blu-ray;
+     * jenis lain atau `TV` biasa hanya mencocokkan tipe item persis.
+     */
+    fun matchesType(want: String, itemType: String, title: String = ""): Boolean = when {
+        want.isBlank() -> true
+        want.equals("BD", true) -> isBd(itemType) || isBd(title)
+        else -> itemType.equals(want, true)
+    }
+
+    private data class Parts(val text: String, val season: Int, val bd: Boolean)
+
+    /** Kunci judul: dasar alfanumerik + (bila musim ≥ 2) `|s<N>` + (bila BD) `|bd`. Kosong bila judul tak berisi huruf/angka. */
+    fun key(title: String): String {
+        val p = split(title)
+        val base = KEEP.replace(p.text, "")
+        if (base.isEmpty()) return ""
+        val withSeason = if (p.season >= 2) "$base|s${p.season}" else base
+        return if (p.bd) "$withSeason|bd" else withSeason
+    }
+
+    /** Judul bersih (huruf kecil, tanpa derau, penanda musim, & penanda BD) beserta nomor musim dan tanda BD-nya. */
+    private fun split(title: String): Parts {
         var t = Normalizer.normalize(title, Normalizer.Form.NFKD).replace(Regex("""\p{M}+"""), "").lowercase(Locale.ROOT)
         NOISE.forEach { t = it.replace(t, " ") }
         t = t.replace(Regex("""\s+"""), " ").trim()
+        val bd = BD_TOKEN.containsMatchIn(t)
+        if (bd) t = BD_TOKEN.replace(t, " ").replace(Regex("""\s+"""), " ").trim()
         var season = 1
         for ((re, get) in SEASON_PATTERNS) {
             val m = re.find(t) ?: continue
@@ -54,19 +77,20 @@ object TitleNorm {
         if (season == 1) ROMAN_TAIL.find(t)?.let { m ->
             if (t.substring(0, m.range.first).isNotBlank()) { season = ROMAN.getValue(m.groupValues[1]); t = t.substring(0, m.range.first) }
         }
-        return t to season
+        return Parts(t, season, bd)
     }
 
     /** Kata tambahan yang menandakan entri LAIN (sekuel, bagian, film, bonus), bukan sekadar sisa judul yang dipotong. */
-    private val OTHER_ENTRY = Regex("""movie|ova|ona|oad|specials?|recap|season|musim|part|cour|final|ii|iii|iv|v|vi|\d+|\d+(?:st|nd|rd|th)""")
+    private val OTHER_ENTRY = Regex("""movie|ova|ona|oad|specials?|recap|season|musim|part|cour|final|bd|bluray|ii|iii|iv|v|vi|\d+|\d+(?:st|nd|rd|th)""")
 
-    /** Benar bila [short] (minimal 3 kata) adalah awalan kata demi kata dari [long] dengan musim yang sama. */
+    /** Benar bila [short] (minimal 3 kata) adalah awalan kata demi kata dari [long] dengan musim & tanda BD yang sama. */
     fun isCutTitle(short: String, long: String): Boolean {
-        val (a, sa) = split(short)
-        val (b, sb) = split(long)
-        val x = a.split(KEEP).filter { it.isNotEmpty() }
-        val y = b.split(KEEP).filter { it.isNotEmpty() }
-        if (sa != sb || x.size < 3 || y.size <= x.size || y.subList(0, x.size) != x) return false
+        val a = split(short)
+        val b = split(long)
+        if (a.season != b.season || a.bd != b.bd) return false
+        val x = a.text.split(KEEP).filter { it.isNotEmpty() }
+        val y = b.text.split(KEEP).filter { it.isNotEmpty() }
+        if (x.size < 3 || y.size <= x.size || y.subList(0, x.size) != x) return false
         return y.drop(x.size).none { OTHER_ENTRY.matches(it) }
     }
 
@@ -83,9 +107,11 @@ object TitleNorm {
             .distinctBy { dedupeKey(titleOf(it), typeOf(it)) }.singleOrNull()
     }
 
-    /** Kunci dedupe: [key] + penanda Movie (Movie tak pernah digabung dengan serinya). Kosong = tak bisa dibandingkan. */
+    /** Kunci dedupe: [key] + penanda BD (dari judul atau tipe) + penanda Movie (tidak digabung dengan serinya). Kosong = tak bisa dibandingkan. */
     fun dedupeKey(title: String, type: String): String {
         val k = key(title)
-        return if (k.isEmpty()) "" else if (type.trim().equals("movie", true)) "$k|m" else k
+        if (k.isEmpty()) return ""
+        val tagged = if (!k.endsWith("|bd") && isBd(type)) "$k|bd" else k
+        return if (type.trim().equals("movie", true)) "$tagged|m" else tagged
     }
 }

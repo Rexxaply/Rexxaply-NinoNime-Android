@@ -93,12 +93,20 @@ object SourceRegistry {
         block().let { it.items to it.next }
 
     /** Gabung sumber utama + semua pelengkap Anime (Kuronime, NinoNime 4, NinoNime 3); urutan & dedupe judul lewat [AnimeMerge]. */
-    private suspend fun animeMergedMany(useComplement: Boolean, primary: suspend () -> AnimePage, complements: List<suspend () -> AnimePage>): AnimePage {
+    private suspend fun animeMergedMany(
+        useComplement: Boolean,
+        primary: suspend () -> AnimePage,
+        complements: List<suspend () -> AnimePage>,
+        graceMs: Long = AnimeComplement.GRACE_MS,
+        fallbackWaitMs: Long = AnimeComplement.FALLBACK_WAIT_MS,
+    ): AnimePage {
         val wrapped: List<suspend () -> Pair<List<Anime>, Boolean>> = complements.map { c ->
             val fn: suspend () -> Pair<List<Anime>, Boolean> = { pagePair(c) }
             fn
         }
-        val (items, next) = AnimeComplement.combineMany(useComplement, { pagePair(primary) }, wrapped, { it.title }, { it.type })
+        val (items, next) = AnimeComplement.combineMany(
+            useComplement, { pagePair(primary) }, wrapped, { it.title }, { it.type }, graceMs, fallbackWaitMs,
+        )
         return AnimePage(items, next)
     }
 
@@ -194,7 +202,10 @@ object SourceRegistry {
 
     private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
-        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMergedMany(page <= 1, { anime.searchPage(q, type, page) }, animeSearchComplements(q, type))
+        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMergedMany(
+            page <= 1, { anime.searchPage(q, type, page) }, animeSearchComplements(q, type),
+            graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
+        )
         else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
@@ -204,7 +215,10 @@ object SourceRegistry {
     private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
-            animeMergedMany(page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type))
+            animeMergedMany(
+                page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type),
+                graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
+            )
         else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
 
     /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
@@ -373,6 +387,9 @@ object SourceRegistry {
     private const val EPISODE_FALLBACK_MS = 8000L
     private const val SOURCE_TIMEOUT_MS = 7000L
     private const val SEARCH_TIMEOUT_MS = 3500L
+    // Pencarian pelengkap (mis. NinoNime 4 yang kadang lambat saat dingin) diberi waktu lebih supaya tidak terpotong grace utama.
+    private const val SEARCH_GRACE_MS = 8000L
+    private const val SEARCH_FALLBACK_MS = 12000L
 
     /** Kunci episode ber-prefix sumber (`<sourceId>|ep|<keyAsli>`) → (sourceId, keyAsli); null bila bukan. */
     private fun splitOriginKey(key: String): Pair<String, String>? {

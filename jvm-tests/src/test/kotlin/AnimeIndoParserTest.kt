@@ -54,6 +54,24 @@ class AnimeIndoParserTest {
         assertEquals("Utama", servers[3].label)
     }
 
+    @Test fun threeServersGdriveMp4AndMp4HdLabels() {
+        val doc = Jsoup.parse(html("animeindo-episode-3server.html"))
+        val servers = AnimeIndoParser.parseServers(doc, base)
+        assertEquals(3, servers.size)
+        assertEquals(
+            listOf("NinoNime 3 - Gdrive", "NinoNime 3 - MP4", "NinoNime 3 - MP4 HD"),
+            servers.map { AnimeIndoParser.displayLabel(it.label) },
+        )
+        assertTrue(AnimeIndoParser.isXtwap(servers[0].url))
+        assertTrue(AnimeIndoParser.isMp4Upload(servers[1].url))
+        assertTrue(AnimeIndoParser.isMp4Upload(servers[2].url))
+        assertFalse(AnimeIndoParser.isXtwap(servers[1].url))
+
+        // halaman embed mp4upload memuat video langsung di tag <video src>
+        val direct = AnimeIndoParser.xtwapMp4(html("mp4upload-embed.html"))
+        assertEquals("https://a1.mp4upload.com:183/d/ezo3nvq3xxcxvrufuqx5bn2qxwxjopag3c72da5dozcyhnuoca5v3pfjtgcf7ei7zgyrdthm/video.mp4", direct)
+    }
+
     @Test fun xtwapStreamsAndQuality() {
         val hlsPage = "https://play.xtwap.top/hls.php?id=abc"
         val hls = AnimeIndoParser.xtwapHls(html("xtwap-hls.html"), hlsPage)
@@ -81,6 +99,9 @@ class AnimeIndoParserTest {
         assertEquals("/anime/frieren/", AnimeIndoParser.animePathFromEpisode(epDoc, base, "/frieren-episode-12/"))
         assertEquals("/anime/frieren/", AnimeIndoParser.pathOf(base, "https://anime-indo.lol/anime/frieren/?x=1"))
         assertEquals("B-Tube", AnimeIndoParser.prettyLabel("b-tube"))
+        assertEquals("MP4", AnimeIndoParser.prettyLabel("mp4"))
+        assertEquals("MP4 HD", AnimeIndoParser.prettyLabel("mp4 hd"))
+        assertEquals("Gdrive", AnimeIndoParser.prettyLabel("GDRIVE"))
         assertEquals("Server", AnimeIndoParser.prettyLabel("  "))
     }
 }

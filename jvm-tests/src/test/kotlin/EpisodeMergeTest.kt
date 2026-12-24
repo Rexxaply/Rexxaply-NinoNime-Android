@@ -59,6 +59,28 @@ class EpisodeMergeTest {
         assertEquals("a", merged.single().key)
     }
 
+    @Test fun mergeKeepsTvBdAndSpecialsBdApart() {
+        val tv = "Isekai Meikyuu de Harem wo"
+        val bd = "$tv BD"
+        val sp = "$tv Specials BD"
+        val groups = listOf(
+            EpisodeMerge.Group("same", tv, "TV", listOf(EpRow(n = 1, title = "TV 1", key = "tv1", noText = "1"))),
+            EpisodeMerge.Group("nino4", bd, "BD", listOf(
+                EpRow(n = 1, title = "BD 1", key = "bd1", noText = "1"),
+                EpRow(n = 2, title = "BD 2", key = "bd2", noText = "2"),
+            )),
+            EpisodeMerge.Group("nino4", sp, "Special", listOf(EpRow(n = 1, title = "SP 1", key = "sp1", noText = "1"))),
+        )
+        val tvMerged = EpisodeMerge.merge(tv, "TV", groups)
+        assertEquals(listOf("1"), tvMerged.map { it.noText })
+        assertEquals("tv1", tvMerged.single().key)
+        val bdMerged = EpisodeMerge.merge(bd, "BD", groups)
+        assertEquals(listOf("1", "2"), bdMerged.map { it.noText })
+        assertEquals(listOf("bd1", "bd2"), bdMerged.map { it.key })
+        val spMerged = EpisodeMerge.merge(sp, "Special", groups)
+        assertEquals(listOf("sp1"), spMerged.map { it.key })
+    }
+
     @Test fun releaseKeyUsesNormalizedTitleAndEpisodeNotUrl() {
         val a = EpisodeReleaseKey.of("Frieren Sub Indo", "TV", "01")
         val b = EpisodeReleaseKey.of("frieren", "TV", 1)
@@ -68,6 +90,12 @@ class EpisodeMergeTest {
         assertEquals("frieren|m|1", EpisodeReleaseKey.of("Frieren", "Movie", 1))
         assertNotEquals(EpisodeReleaseKey.of("Frieren", "TV", 1), EpisodeReleaseKey.of("Frieren", "TV", 2))
         assertNotEquals(EpisodeReleaseKey.of("Frieren", "TV", 1), EpisodeReleaseKey.of("Frieren", "Movie", 1))
+        // TV, BD, dan Specials BD tidak pernah berbagi kunci rilis
+        val tv = EpisodeReleaseKey.of("Isekai Meikyuu de Harem wo", "TV", 1)
+        val bd = EpisodeReleaseKey.of("Isekai Meikyuu de Harem wo BD", "BD", 1)
+        val sp = EpisodeReleaseKey.of("Isekai Meikyuu de Harem wo Specials BD", "Special", 1)
+        assertEquals(3, setOf(tv, bd, sp).size)
+        assertEquals(bd, EpisodeReleaseKey.of("Isekai Meikyuu de Harem wo Blu-ray", "BD", 1))
         assertNull(EpisodeReleaseKey.of("", "TV", 1))
         assertNull(EpisodeReleaseKey.of("Frieren", "TV", "abc"))
         assertEquals("frieren", EpisodeReleaseKey.animeKey("Frieren Sub Indo", "TV"))

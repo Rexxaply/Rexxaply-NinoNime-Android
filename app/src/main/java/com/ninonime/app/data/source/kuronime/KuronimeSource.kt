@@ -17,6 +17,7 @@ import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.sortSchedule
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.TitleNorm
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.genreToSlug
@@ -122,7 +123,8 @@ object KuronimeSource : VideoSource {
             t.equals("OVA", true) -> "OVA"
             t.equals("ONA", true) -> "ONA"
             t.equals("Special", true) -> "Special"
-            t.equals("TV", true) || t.equals("BD", true) -> "TV"
+            t.equals("BD", true) || t.contains("Blu-ray", true) || t.contains("Bluray", true) || t.contains("Blu ray", true) -> "BD"
+            t.equals("TV", true) -> "TV"
             else -> t
         }
     }
@@ -244,7 +246,9 @@ object KuronimeSource : VideoSource {
     override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val q = query.trim()
         val (cards, next) = listing("/anime", if (q.isEmpty()) emptyList() else listOf("q" to q), page)
-        val items = toPage(cards, next).items.filter { type.isEmpty() || it.type.isEmpty() || it.type.equals(type, true) }
+        val items = toPage(cards, next).items.filter {
+            TitleNorm.matchesType(type, it.type, it.title) || (type.isNotEmpty() && !type.equals("BD", true) && it.type.isEmpty())
+        }
         return AnimePage(items, next)
     }
 
