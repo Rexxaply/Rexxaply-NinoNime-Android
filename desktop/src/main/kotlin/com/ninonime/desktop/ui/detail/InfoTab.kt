@@ -11,10 +11,11 @@ import com.ninonime.app.data.MangaNext
 import com.ninonime.app.data.MangaRel
 import com.ninonime.app.data.RelatedAnime
 import com.ninonime.app.data.StaffMember
+import com.ninonime.app.data.ThemeSong
 
 /** Tab halaman Info. [data] = bagian yang diambil dari AniList saat tabnya dibuka. */
 enum class InfoTab(val label: String, val data: DetailTab? = null) {
-    EPISODE("Episode"), CAST("Karakter & Staff", DetailTab.CAST), SEASON("Season", DetailTab.SEASON), GALLERY("Galeri", DetailTab.COVER), COMMENTS("Komentar");
+    EPISODE("Episode"), CAST("Karakter & Staff", DetailTab.CAST), SONGS("Soundtrack", DetailTab.OST), SEASON("Season", DetailTab.SEASON), GALLERY("Galeri", DetailTab.COVER), COMMENTS("Komentar");
 
     companion object {
         /** Drama bukan dari AniList; film Drama tidak punya daftar episode. */
@@ -32,11 +33,11 @@ data class MangaView(val rel: MangaRel, val label: String, val note: String?, va
 /** Semua yang datang dari AniList, siap digambar. */
 data class DetailMore(
     val about: AnimeAbout? = null, val chars: Piece<CastCharacter> = Piece(), val staff: List<StaffMember> = emptyList(),
-    val relations: Piece<RelatedAnime> = Piece(), val covers: Piece<CoverImage> = Piece(), val manga: MangaView? = null, val opening: Int = 0,
+    val songs: Piece<ThemeSong> = Piece(), val relations: Piece<RelatedAnime> = Piece(), val covers: Piece<CoverImage> = Piece(), val manga: MangaView? = null, val opening: Int = 0,
 ) {
     companion object {
         fun of(x: DetailExtras, m: MangaNext, opening: Int) = DetailMore(
-            x.about, Piece(x.castState, x.chars, x.castErr), x.staff, Piece(x.relState, x.relations, x.relErr), Piece(x.picsState, x.pics, x.picsErr),
+            x.about, Piece(x.castState, x.chars, x.castErr), x.staff, Piece(x.themesState, x.themes, x.themesErr), Piece(x.relState, x.relations, x.relErr), Piece(x.picsState, x.pics, x.picsErr),
             m.rel?.let { MangaView(it, m.label, m.note, m.busy) }, opening,
         )
     }

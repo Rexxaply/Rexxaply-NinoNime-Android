@@ -1,5 +1,8 @@
 package com.ninonime.desktop
 
+import com.ninonime.app.data.ThemeKind
+import com.ninonime.app.data.ThemeSong
+import com.ninonime.desktop.music.LiveDeck
 import com.ninonime.desktop.ui.detail.InfoTab
 import com.ninonime.app.data.komik.readingRow
 import android.content.Context
@@ -109,6 +112,8 @@ class LogicTest {
     }
 
     @Test fun `tab info mengikuti jenis judulnya`() {
+        assertEquals("https://www.youtube.com/results?search_query=Everlasting+krage", LiveDeck.searchUrl(ThemeSong(ThemeKind.ED, 2, "Everlasting", "krage", "")))
+        assertEquals(listOf("", "Versi TV", "Cuplikan 30 dtk"), LiveDeck.sources(ThemeSong(ThemeKind.ED, 2, "a", "b", "")).map { it.note })
         assertEquals(InfoTab.entries.toList(), InfoTab.of(ContentCategory.ANIME, false))
         assertEquals(listOf(InfoTab.EPISODE, InfoTab.COMMENTS), InfoTab.of(ContentCategory.DRAMA, false)); assertEquals(listOf(InfoTab.COMMENTS), InfoTab.of(ContentCategory.DRAMA, true))
     }

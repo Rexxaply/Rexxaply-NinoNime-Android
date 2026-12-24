@@ -41,7 +41,7 @@ class SongPlayer(private val scope: CoroutineScope) {
 
     /** Memutar [load] dari awal. [onFail] menerima alasannya bila tidak bisa. */
     fun play(id: String, loop: Boolean = true, onFail: (String) -> Unit = {}, load: suspend () -> ByteArray) {
-        now?.takeIf { it !== this }?.stop(); now = this
+        now?.takeIf { it !== this }?.stop(); now = this; ThemePlayer.stop()
         job?.cancel(); this.id = id; held.value = false; playing = false; loading = true
         job = scope.launch {
             try {
@@ -88,12 +88,14 @@ class SongPlayer(private val scope: CoroutineScope) {
         return spectrum.of { i -> val f = ((end - Spectrum.N + i) % frames).toInt() * SongFiles.FRAME; (short(b, f) + short(b, f + 2)) / 65536f }
     }
 
-    private companion object {
-        val FORMAT = AudioFormat(SongFiles.RATE.toFloat(), 16, 2, true, false)
-        const val CHUNK = 4096 * SongFiles.FRAME
-        const val FADE = SongFiles.RATE * SongFiles.FRAME / 2       // setengah detik
-        var now: SongPlayer? = null
-        fun short(b: ByteArray, i: Int) = (b[i].toInt() and 255) or (b[i + 1].toInt() shl 8)
+    companion object {
+        /** Lagu lain akan berbunyi: Musik Profil berhenti dulu. */
+        fun hush() { now?.stop() }
+        private val FORMAT = AudioFormat(SongFiles.RATE.toFloat(), 16, 2, true, false)
+        private const val CHUNK = 4096 * SongFiles.FRAME
+        private const val FADE = SongFiles.RATE * SongFiles.FRAME / 2       // setengah detik
+        private var now: SongPlayer? = null
+        private fun short(b: ByteArray, i: Int) = (b[i].toInt() and 255) or (b[i + 1].toInt() shl 8)
     }
 }
 

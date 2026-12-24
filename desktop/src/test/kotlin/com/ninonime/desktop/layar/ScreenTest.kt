@@ -26,12 +26,7 @@ import com.ninonime.desktop.ui.auth.LoginScreen
 import com.ninonime.desktop.ui.auth.scan.ScanContent
 import com.ninonime.desktop.ui.auth.scan.ScanState
 import com.ninonime.desktop.ui.common.GhostButton
-import com.ninonime.desktop.ui.detail.DetailContent
 import com.ninonime.app.data.Load
-import com.ninonime.desktop.social.CommentRoom
-import com.ninonime.desktop.ui.comment.CommentBody
-import com.ninonime.desktop.ui.detail.DetailActions
-import com.ninonime.desktop.ui.detail.DetailData
 import com.ninonime.desktop.ui.detail.DetailMore
 import com.ninonime.desktop.ui.detail.InfoTab
 import com.ninonime.desktop.ui.detail.Piece
@@ -86,17 +81,8 @@ class ScreenTest {
         Screen(name, w, h, density) { val nav = Navigator().apply { tab?.let(::open) }; CompositionLocalProvider(LocalNavigator provides nav) { if (tab == null) body() else ShellFrame(nav) { PageRoom(nav.current, body) } } }.run()
 
     @Composable private fun home() = HomeContent(Sample.home, Sample.history, {}, {}, {}, {}, { DiscussRow(TalkSample.talks, {}) {} }) { LeaderCard(Sample.board, Sample.worn, 0, {}, {}) {} }
-    /** Dibuka lewat rute Info yang asli, jadi letaknya terhadap bilah atas sama dengan di aplikasi. */
-    private fun infoPage(name: String, w: Int, h: Int, tab: InfoTab? = null, drama: Boolean = false, more: DetailMore = Sample.more) = screen(name, w, h, tab = null) {
-        val nav = LocalNavigator.current; remember { nav.open(Sample.anime(0)) }
-        val talk = remember { CommentRoom(Sample.anime(0), 0).apply { items = TalkSample.comments; counts = mapOf(0 to 3, 4 to 2) } }
-        ShellFrame(nav) { PageRoom(nav.current) {
-            DetailContent(
-                if (drama) DetailData(Sample.drama, Sample.dramaEpisodes, emptyMap(), Sample.related, null, null) else DetailData(Sample.anime(0), Sample.episodes, mapOf(12 to "https://contoh/4.png"), Sample.related, null, Sample.history[0]),
-                {}, DetailActions(), if (drama) DetailMore() else more, tab, comments = { CommentBody(talk, (1..12).toList(), false) },
-            ) { GhostButton("Simpan", icon = "heart") {} }
-        } }
-    }
+    private fun infoPage(name: String, w: Int, h: Int, tab: InfoTab? = null, drama: Boolean = false, more: DetailMore = Sample.more, deck: SampleDeck = SampleDeck(), short: Boolean = false) =
+        screen(name, w, h, tab = null) { InfoSample(tab, drama, more, deck, short) }
 
     @Test fun beranda() {
         screen("beranda-1440", 1440, 900) { home() }.use { it.shoot(); it.point(30f, 300f).shoot("menu"); it.point(900f, 500f); it.scroll(14f).shoot("1"); it.scroll(14f); for (i in 2..6) it.scroll(16f).shoot("$i") }
@@ -154,6 +140,28 @@ class ScreenTest {
         infoPage("info-drama-1100", 1100, 800, drama = true).use { it.scroll(4f).shoot() }
         // gagal memuat: hanya tabnya yang memberi tahu, halamannya tetap utuh
         infoPage("info-galat", 1200, 800, InfoTab.SEASON, more = DetailMore(relations = Piece(Load.ERROR, error = "Network: timeout"))).use { it.shoot() }
+    }
+
+    /** Bagian piksel yang berubah, 0..1; sorotan kursor saja hanya mengubah sedikit. */
+    private fun changed(a: IntArray, b: IntArray) = a.indices.count { a[it] != b[it] } / a.size.toDouble()
+
+    /** Roda tetikus menggerakkan halaman di mana pun kursornya, juga bergantian antara kolom info dan sisi kanannya. */
+    @Test fun gulirInfo() {
+        val hero = .7f to .2f; val kanan = .7f to .8f; val kotak = .13f to .85f; val sela = .2f to .3f
+        infoPage("info-gulir", 1440, 900).use { s ->
+            for ((i, at) in listOf(kanan, kotak, kanan, hero, sela, kotak, kanan).withIndex()) { val before = s.pixels(); s.scroll(if (i < 4) 2f else -2f, at.first, at.second); assertTrue(changed(before, s.pixels()) > .02, "guliran ke-$i di $at tidak merespons") }
+            s.scroll(60f).shoot("ujung"); val end = s.pixels(); s.scroll(9f); assertTrue(changed(end, s.pixels()) < .02, "sudah mentok tetapi masih bergerak")
+            s.scroll(-90f, kotak.first, kotak.second).shoot("kembali")
+        }
+        // isinya pendek: kolom info yang lebih panjang tetap terbaca habis walau kursornya di sisi kanan
+        infoPage("info-pendek", 1900, 760, short = true).use { s -> s.shoot(); val before = s.pixels(); s.scroll(8f, kanan.first, kanan.second).shoot("bawah"); assertTrue(changed(before, s.pixels()) > .02, "kolom infonya tidak bergulir"); s.scroll(-20f, hero.first, hero.second); assertTrue(changed(before, s.pixels()) < .02, "tidak kembali ke atas") }
+    }
+
+    @Test fun laguInfo() {
+        for (w in listOf(1440, 1900, 900, 420)) infoPage("info-lagu-$w", w, 860, InfoTab.SONGS, deck = SampleDeck(SampleDeck.songs[3])).use { it.shoot() }
+        infoPage("info-lagu-memuat", 1440, 860, InfoTab.SONGS, deck = SampleDeck(SampleDeck.songs[1]).apply { loading = true; note = "Versi TV" }).use { it.shoot() }
+        // memilih lagu lain, lalu pindah tab: lagunya berhenti
+        val deck = SampleDeck(); infoPage("info-lagu-pilih", 1440, 860, InfoTab.SONGS, deck = deck).use { s -> s.shoot(); assertEquals(null, deck.key); for (y in 380..640 step 20) if (deck.key == null) s.click(600f, y.toFloat()); assertTrue(deck.playing, "lagu tidak terpilih"); s.shoot("dipilih"); s.click(430f, 73f); assertEquals(null, deck.key, "lagunya tidak berhenti saat tabnya ditinggalkan") }
     }
 
     @Test fun cari() {

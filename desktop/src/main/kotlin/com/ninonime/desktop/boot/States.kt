@@ -20,6 +20,7 @@ import com.ninonime.app.data.komik.KomikReadMarks
 import com.ninonime.app.data.komik.KomikSourceConfig
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.ui.screens.FxClock
+import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.komik.ComicCovers
@@ -54,7 +55,7 @@ internal object States {
             ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
             // aplikasi PC
             AuthCovers, ComicCovers, Comics, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, Profiles,
-            ReadWindow, Reader, ScheduleModel, SearchQuery, Talk, Toasts, Updates, WindowControl,
+            ReadWindow, Reader, ScheduleModel, SearchQuery, Talk, ThemePlayer, Toasts, Updates, WindowControl,
         )
     }
 

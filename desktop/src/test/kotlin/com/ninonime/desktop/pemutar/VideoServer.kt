@@ -7,9 +7,13 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 
-/** Server video kecil untuk uji: /contoh.mp4 (bisa digeser), /sub.srt, dan /tolak yang selalu menjawab 403. */
+/**
+ * Server kecil untuk uji: /contoh.mp4 (bisa digeser), /sub.srt, /lagu.ogg, /kunci.ogg (hanya untuk User-Agent "UA Lagu", seperti googlevideo),
+ * dan alamat lain yang selalu menjawab 403.
+ */
 class VideoServer : AutoCloseable {
     private val video = VideoServer::class.java.getResourceAsStream("/contoh.mp4")!!.readBytes()
+    private val song = VideoServer::class.java.getResourceAsStream("/uji/lagu.ogg")!!.readBytes()
     private val sub = "1\n00:00:00,200 --> 00:06:30,000\nIni contoh subtitle.\n".toByteArray()
     /** Alamat dan header tiap permintaan. */
     val seen = ConcurrentLinkedQueue<Pair<String, Map<String, String>>>()
@@ -17,7 +21,7 @@ class VideoServer : AutoCloseable {
         executor = Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
         createContext("/") { x ->
             seen += x.requestURI.path to x.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
-            val body = when (x.requestURI.path) { "/contoh.mp4" -> video; "/sub.srt" -> sub; else -> null }
+            val body = when (x.requestURI.path) { "/contoh.mp4" -> video; "/sub.srt" -> sub; "/lagu.ogg" -> song; "/kunci.ogg" -> song.takeIf { x.requestHeaders.getFirst("User-Agent") == "UA Lagu" }; else -> null }
             try {
                 if (body == null) x.sendResponseHeaders(403, -1) else {
                     val r = x.requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.split("-")

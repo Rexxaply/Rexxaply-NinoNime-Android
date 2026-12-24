@@ -18,6 +18,7 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.ui.comment.CommentSection
 import com.ninonime.desktop.ui.common.Toasts
+import com.ninonime.desktop.music.LiveDeck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,7 +39,7 @@ fun DetailScreen(start: Anime) {
     LaunchedEffect(model, listed, x.manga) { if (listed) manga.load(model.anime, x) }
 
     suspend fun need(t: InfoTab) = when (t.data) {
-        DetailTab.CAST -> x.loadCast(model.anime); DetailTab.SEASON -> x.loadRelations(model.anime); DetailTab.COVER -> x.loadPictures(model.anime); else -> Unit
+        DetailTab.CAST -> x.loadCast(model.anime); DetailTab.OST -> x.loadThemes(model.anime); DetailTab.SEASON -> x.loadRelations(model.anime); DetailTab.COVER -> x.loadPictures(model.anime); else -> Unit
     }
     val act = DetailActions(
         play = { n -> Player.watch(model.anime, n) }, retry = model::load,
@@ -59,9 +60,10 @@ fun DetailScreen(start: Anime) {
         need = { t -> scope.launch { need(t) } },
         reload = { t -> t.data?.let { scope.launch { x.refresh(model.anime, it) } } },
     )
+    val deck = remember(scope) { LiveDeck(scope) }
     DetailContent(
         DetailData(model.anime, model.episodes, model.thumbs, model.related, model.error, WatchHistory.entries.firstOrNull { it.animeId == start.id }),
-        nav::open, act, DetailMore.of(x, manga, opening), if (room != null) InfoTab.COMMENTS else null,
+        nav::open, act, DetailMore.of(x, manga, opening), if (room != null) InfoTab.COMMENTS else null, deck,
         comments = { eps -> CommentSection(model.anime, eps.all.asReversed(), room ?: 0) }, save = { SaveButton(model.anime) },
     )
 }

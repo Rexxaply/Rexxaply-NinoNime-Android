@@ -57,7 +57,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
             ))
             addAll(place.args)
             if (proxy != null) add("--http-proxy=http://$proxy")
-            addAll(MpvSkin.install(File(work, "tampilan")))
+            if (place != MpvPlace.Sound) addAll(MpvSkin.install(File(work, "tampilan")))
             addAll(extra)
         }
         proc = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()

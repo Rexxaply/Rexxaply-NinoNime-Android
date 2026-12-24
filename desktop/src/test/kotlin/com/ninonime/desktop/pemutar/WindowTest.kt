@@ -1,5 +1,8 @@
 package com.ninonime.desktop.pemutar
 
+import com.ninonime.desktop.nav.LocalNavigator
+import com.ninonime.desktop.layar.InfoSample
+import androidx.compose.runtime.remember
 import android.content.Context
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,6 +98,33 @@ class WindowTest {
             } finally { ui { Player.close(); w.dispose() }; Player.extraArgs = emptyList() }
         }
     }
+
+    /** Roda tetikus sungguhan di jendela sungguhan: halaman info bergulir di mana pun kursornya, juga setelah berpindah-pindah dengan cepat. */
+    @Test fun `roda tetikus menggulir halaman info`() {
+        assumeTrue("hanya di Windows dengan layar", System.getenv("NINO_LAYAR") == "1")
+        val d = Files.createTempDirectory("nn").toFile(); Boot.context = Context(d, d); Supa.init(Boot.context); ImageStore.fetch = Sample.images
+        lateinit var w: ComposeWindow
+        ui {
+            w = ComposeWindow().apply {
+                setBounds(0, 0, 1010, 720); title = "Uji gulir"
+                setContent { NinoTheme { BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalMetrics provides Metrics.of(maxWidth.value, maxHeight.value), LocalNavigator provides remember { Navigator() }) { InfoSample() } } } }
+                isVisible = true; toFront()
+            }
+        }
+        try {
+            Thread.sleep(3_500); val at = w.contentPane.locationOnScreen; val size = w.contentPane.size
+            fun view() = robot.createScreenCapture(Rectangle(at.x + 100, at.y + 80, size.width - 140, size.height - 100)).let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
+            fun wheel(x: Double, y: Double, n: Int) { robot.mouseMove(at.x + (size.width * x).toInt(), at.y + (size.height * y).toInt()); Thread.sleep(120); robot.mouseWheel(n) }
+            // cepat bergantian dulu: dulu penggulir yang satu mematikan yang lain
+            for (i in 1..6) { wheel(.18, .85, 1); wheel(.7, .85, 1) }
+            Thread.sleep(900); shoot("gulir-1", w)
+            for ((name, x, y, n) in listOf(Spot("kanan", .7, .85, -2), Spot("kepala", .7, .2, -2), Spot("kotak info", .18, .85, 2), Spot("kanan lagi", .7, .6, 2), Spot("sela", .3, .5, -1))) {
+                val before = view(); wheel(x, y, n); Thread.sleep(900); assertTrue(!before.contentEquals(view()), "roda di $name tidak merespons")
+            }
+            shoot("gulir-2", w)
+        } finally { ui { w.dispose() } }
+    }
+    private data class Spot(val name: String, val x: Double, val y: Double, val n: Int)
 
     private fun click(x: Int, y: Int) { robot.mouseMove(x - 40, y + 60); Thread.sleep(250); robot.mouseMove(x, y); Thread.sleep(350); robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(70); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(400) }
     private fun press(code: Int) { robot.keyPress(code); Thread.sleep(50); robot.keyRelease(code); Thread.sleep(200) }

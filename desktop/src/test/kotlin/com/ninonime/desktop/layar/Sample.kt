@@ -62,7 +62,7 @@ object Sample {
     val more = DetailMore(
         AnimeAbout(listOf("Studio Senja"), "Musim Gugur 2026", "Manga", 24, listOf("Senja no Bannin", "Keeper of the Dusk Tower", "夕暮れの番人")),
         Piece(Load.OK, List(14) { i -> CastCharacter(i, listOf("Raka", "Penjaga Lonceng yang Terlupakan", "Mira")[i % 3], "https://contoh/${i + 50}.png", i < 3, listOf(VoiceActor(face(i), "Japanese"), VoiceActor(face(i + 1), "English"))) }),
-        List(6) { StaffMember(face(it), listOf("Sutradara", "Penulis naskah")) },
+        List(6) { StaffMember(face(it), listOf("Sutradara", "Penulis naskah")) }, Piece(Load.OK, SampleDeck.songs),
         Piece(Load.OK, listOf("Prequel", "Sequel", "Side story", "Character").mapIndexed { i, r -> RelatedAnime(r, 900 + i, titles[i], if (i % 2 == 0) "https://contoh/${5000 + i}.png" else "", "https://contoh/${i + 30}.png", "TV", 2024 + i, 12) }),
         Piece(Load.OK, listOf(CoverImage("https://contoh/5009.png", true), CoverImage("https://contoh/31.png", false), CoverImage("https://contoh/32.png", false))),
         MangaView(MangaRel(1, listOf("Senja no Bannin"), "https://contoh/33.png"), "Lanjut ke Manga · Ch. 61", "Animenya melewatkan beberapa chapter sebelum ini.", false),

@@ -16,6 +16,7 @@ import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.app.ui.player.serverDisplayName
+import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.link.LinkEpisodes
 import com.ninonime.desktop.link.LinkPayload
@@ -132,6 +133,7 @@ object Player {
 
     private fun open(m: DetailModel, n: Int?, at: Long? = null, sent: VideoStream? = null, from: Guest? = null) {
         save()
+        ThemePlayer.stop()
         Link.cancelHandoff()
         prefs().let { p ->
             loadPrefs(); speed = p.getFloat("player_speed", 1f); subOff = p.getBoolean("player_sub_off", false)

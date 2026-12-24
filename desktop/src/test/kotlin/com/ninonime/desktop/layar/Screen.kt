@@ -48,7 +48,7 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
         println("$name: $frames bingkai dalam ${(System.nanoTime() - start) / 1_000_000} ms")
         return this
     }
-    fun scroll(dy: Float): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * .7f, h * density * .8f), Offset(0f, dy)); return run(12) }
+    fun scroll(dy: Float, x: Float = .7f, y: Float = .8f): Screen { scene.sendPointerEvent(PointerEventType.Scroll, Offset(w * density * x, h * density * y), Offset(0f, dy)); return run(12) }
     fun point(x: Float, y: Float): Screen { scene.sendPointerEvent(PointerEventType.Move, Offset(x * density, y * density)); return run(12) }
 
     fun pixels(): IntArray = scene.render(time).use { img -> org.jetbrains.skia.Bitmap.makeFromImage(img).use { b -> b.readPixels()!!.let { p -> IntArray(p.size / 4) { p[it * 4].toInt() } } } }

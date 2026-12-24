@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +36,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
+import com.ninonime.desktop.music.SongDeck
 import kotlinx.coroutines.launch
 
 /** [episodes] null = masih dimuat; [last] = baris riwayat judul ini. */
@@ -48,7 +50,7 @@ data class DetailData(val anime: Anime, val episodes: List<EpInfo>?, val thumbs:
 @Composable
 fun DetailContent(
     d: DetailData, onOpen: (Anime) -> Unit, act: DetailActions, more: DetailMore = DetailMore(), start: InfoTab? = null,
-    comments: (@Composable (EpisodeList) -> Unit)? = null, save: @Composable () -> Unit,
+    deck: SongDeck, comments: (@Composable (EpisodeList) -> Unit)? = null, save: @Composable () -> Unit,
 ) {
     val m = LocalMetrics.current
     val list = rememberLazyListState()
@@ -64,50 +66,50 @@ fun DetailContent(
     var lang by rememberSaveable { mutableStateOf("Japanese") }
     var viewing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tab) { tab?.let(act.need) }
+    // lagunya milik tab Soundtrack: berhenti begitu tab atau halamannya ditinggalkan, sama seperti di HP
+    if (tab == InfoTab.SONGS) DisposableEffect(deck) { onDispose { deck.stop() } }
 
     val wide = DetailPane.wide(m)
     val pane = remember(m) { DetailPane.of(m) }
     val tabAt = if (wide) 1 else 2
+    val side = rememberScrollState()
+    val page = remember(list, wide) { PageScroll(list, side.takeIf { wide }) }
     // dibuka dari sebuah diskusi: langsung ke komentarnya
     LaunchedEffect(Unit) { if (start != null) list.scrollToItem(tabAt) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp)) {
-            item("kepala") { DetailHeader(d, eps, scrolled, act, more.manga, save) }
-            if (!wide) item("info") { InfoStrip(d.anime, more) }
-            if (tabs.size > 1 && tab != null) stickyHeader("tab") {
-                pane.Room { InfoTabs(tabs, tab) { t -> picked = t; if (list.firstVisibleItemIndex >= tabAt) scope.launch { list.scrollToItem(tabAt) } } }
+        Box(Modifier.fillMaxSize().scrollable(page, Orientation.Vertical, reverseDirection = true)) {
+            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(m.section.dp), userScrollEnabled = false) {
+                item("kepala") { DetailHeader(d, eps, scrolled, act, more.manga, save) }
+                if (!wide) item("info") { InfoStrip(d.anime, more) }
+                if (tabs.size > 1 && tab != null) stickyHeader("tab") {
+                    pane.Room { InfoTabs(tabs, tab) { t -> picked = t; if (list.firstVisibleItemIndex >= tabAt) scope.launch { list.scrollToItem(tabAt) } } }
+                }
+                when (tab) {
+                    InfoTab.EPISODE -> episodeSection(d, eps, season, pane, { season = it }, act.play)
+                    InfoTab.CAST -> castTab(more, pane, staff, lang, { staff = it }, { lang = it }) { act.reload(InfoTab.CAST) }
+                    InfoTab.SONGS -> songTab(more, pane, d.anime.cover, deck) { act.reload(InfoTab.SONGS) }
+                    InfoTab.SEASON -> seasonTab(more, pane, act)
+                    InfoTab.GALLERY -> galleryTab(more, pane, { viewing = it }) { act.reload(InfoTab.GALLERY) }
+                    InfoTab.COMMENTS -> item("komentar") { pane.Room { Box(Modifier.padding(horizontal = LocalMetrics.current.pad.dp)) { comments?.invoke(eps) } } }
+                    null -> Unit
+                }
+                if (d.related.isNotEmpty() && (tab == InfoTab.EPISODE || tab == InfoTab.SEASON || tabs.size < 2)) item("serupa") { pane.Room { SimilarRow(d.related, onOpen) } }
+                // halaman pendek tetap bisa digulir sampai kepalanya lewat, supaya kolom info yang panjang terbaca seluruhnya
+                if (wide && tab != InfoTab.EPISODE) item("alas") { Box(Modifier.fillParentMaxHeight(.35f)) }
             }
-            when (tab) {
-                InfoTab.EPISODE -> episodeSection(d, eps, season, pane, { season = it }, act.play)
-                InfoTab.CAST -> castTab(more, pane, staff, lang, { staff = it }, { lang = it }) { act.reload(InfoTab.CAST) }
-                InfoTab.SEASON -> seasonTab(more, pane, act)
-                InfoTab.GALLERY -> galleryTab(more, pane, { viewing = it }) { act.reload(InfoTab.GALLERY) }
-                InfoTab.COMMENTS -> item("komentar") { pane.Room { Box(Modifier.padding(horizontal = LocalMetrics.current.pad.dp)) { comments?.invoke(eps) } } }
-                null -> Unit
-            }
-            if (d.related.isNotEmpty() && (tab == InfoTab.EPISODE || tab == InfoTab.SEASON || tabs.size < 2)) item("serupa") { pane.Room { SimilarRow(d.related, onOpen) } }
-            // halaman pendek tetap bisa digulir sampai kepalanya lewat, supaya kolom info yang panjang terbaca seluruhnya
-            if (wide && tab != InfoTab.EPISODE) item("alas") { Box(Modifier.fillParentMaxHeight(.35f)) }
+            if (wide) Box(Modifier.padding(start = m.pad.dp).width(DetailPane.side(m).dp).beside(list, m.section).verticalScroll(side, enabled = false)) { InfoColumn(d.anime, more, act) }
         }
-        if (wide) Box(Modifier.padding(start = m.pad.dp).width(DetailPane.side(m).dp).beside(list, m.section)) { InfoColumn(d.anime, more, act) }
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
         viewing?.let { BigPicture(it) { viewing = null } }
     }
 }
 
-/**
- * Menaruh kolom info tepat di bawah kepala halaman, lalu menahannya di atas saat kepalanya sudah lewat. Roda tetikus di atasnya menggulir
- * halaman; kolomnya sendiri baru bergulir setelah halamannya habis.
- */
-@Composable
-private fun Modifier.beside(list: LazyListState, gap: Float): Modifier = this
-    .layout { x, c ->
-        val g = gap.dp.roundToPx()
-        val head = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
-        // sebelum daftarnya pernah diukur letaknya belum diketahui: kolomnya ditahan di luar layar satu bingkai
-        val y = if (head != null) maxOf(g, head.offset + head.size + g) else if (list.layoutInfo.totalItemsCount == 0) c.maxHeight else g
-        val p = x.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - y).coerceAtLeast(0)))
-        layout(p.width, c.maxHeight) { p.place(0, y) }
-    }
-    .scrollable(list, Orientation.Vertical, reverseDirection = true)
-    .verticalScroll(rememberScrollState(), enabled = !list.canScrollForward)
+/** Menaruh kolom info tepat di bawah kepala halaman, lalu menahannya di atas saat kepalanya sudah lewat. Yang menggulirnya [PageScroll]. */
+private fun Modifier.beside(list: LazyListState, gap: Float): Modifier = layout { x, c ->
+    val g = gap.dp.roundToPx()
+    val head = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+    // sebelum daftarnya pernah diukur letaknya belum diketahui: kolomnya ditahan di luar layar satu bingkai
+    val y = if (head != null) maxOf(g, head.offset + head.size + g) else if (list.layoutInfo.totalItemsCount == 0) c.maxHeight else g
+    val p = x.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - y).coerceAtLeast(0)))
+    layout(p.width, c.maxHeight) { p.place(0, y) }
+}

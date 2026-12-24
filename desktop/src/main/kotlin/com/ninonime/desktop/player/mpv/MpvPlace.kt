@@ -9,6 +9,11 @@ sealed interface MpvPlace {
         override val args get() = listOf("--window-dragging=no") + if (handle != 0L) listOf("--wid=$handle") else emptyList()
     }
 
+    /** Hanya suara, tanpa jendela dan tanpa tampilan pemutar (lagu di tab Soundtrack). */
+    data object Sound : MpvPlace {
+        override val args get() = listOf("--vid=no", "--sid=no", "--force-window=no", "--audio-display=no", "--gapless-audio=no")
+    }
+
     /** Jendela kecil sendiri tanpa bilah judul, di sudut kanan bawah layar. [width] dalam piksel layar. */
     data class Floating(val width: Int, val pinned: Boolean, val margin: Int = 24) : MpvPlace {
         override val args get() = listOf(

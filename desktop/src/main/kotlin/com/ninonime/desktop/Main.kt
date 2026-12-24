@@ -9,6 +9,7 @@ import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.application
 import com.ninonime.app.BuildConfig
+import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.boot.Fresh
 import com.ninonime.desktop.komik.ReadWindow
@@ -48,7 +49,7 @@ fun main(args: Array<String>) {
                 // satu bagian yang gagal ditutup tidak boleh menggagalkan penyimpanan
                 fun steps(vararg s: () -> Unit) = s.forEach { step -> runCatching { step() }.onFailure { Crash.note("tutup", it) } }
                 if (first) {
-                    steps({ Player.shutdown() }, { Reader.close() }, { Link.stop() }); WindowControl.visible = false
+                    steps({ Player.shutdown() }, { ThemePlayer.shutdown() }, { Reader.close() }, { Link.stop() }); WindowControl.visible = false
                     Boot.scope.launch {
                         runCatching { Fresh.finish() }
                         SwingUtilities.invokeLater { steps({ Boot.stop() }, { SingleInstance.release() }); exitApplication() }
