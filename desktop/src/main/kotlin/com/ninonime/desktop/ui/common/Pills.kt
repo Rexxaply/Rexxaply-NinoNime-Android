@@ -21,12 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.desktop.theme.Nn
 
-/** Pilihan saringan yang memakai warna halamannya. */
+/** Pilihan saringan yang memakai warna halamannya. Tulisannya putih di atas merah tua, gelap di atas warna yang terang. */
 @Composable
 fun Pill(text: String, on: Boolean, accent: Color, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (on) accent else if (src.hovered()) Nn.S2 else Nn.S1)
-    val color by animateColorAsState(if (on) Nn.Bg else Nn.Soft)
+    val color by animateColorAsState(if (!on) Nn.Soft else if (accent == Nn.Red) Color.White else Nn.Bg)
     Box(Modifier.height(38.dp).semantics { selected = on }.press(src, RoundedCornerShape(19.dp), onClick = onClick).background(bg).padding(horizontal = 16.dp), Alignment.Center) {
         Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
