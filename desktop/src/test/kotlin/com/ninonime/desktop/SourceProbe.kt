@@ -43,6 +43,11 @@ class SourceProbe {
         // alamat yang tidak ada = NinoNime 4 tidak terjangkau; hasilnya harus tetap datang dari sumber lain
         MyNimekuSource.useBaseUrl("https://nino4.invalid")
         probe("cari BD tanpa NinoNime 4") { find("", "BD") }
+        probe("buka BD tanpa NinoNime 4") {
+            val a = SourceRegistry.searchGenres(ContentCategory.ANIME, "", "BD", "", "popular", emptyList(), 1).items.first { it.sourceId == "samehadaku" }
+            val i = SourceRegistry.info(a.id, a.category, a.sourceId, a.sourceKey)
+            "${a.title} -> ${i.title}, ${SourceRegistry.episodes(i).size} episode"
+        }
         probe("cari kata + BD tanpa NinoNime 4") { find("jujutsu kaisen", "BD") }
         probe("cari kata tanpa NinoNime 4") { find("jujutsu kaisen", "") }
         MyNimekuSource.useBaseUrl("")
