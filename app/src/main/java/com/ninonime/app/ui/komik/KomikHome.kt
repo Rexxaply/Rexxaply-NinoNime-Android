@@ -115,7 +115,7 @@ object KomikHomeState {
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
-/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, lalu rak New Update, Manga, Manhwa, Manhua. */
+/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, lalu rak New Update, Manga, Manhwa, Manhua. */
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
@@ -170,8 +170,6 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             }
             // papan peringkat di bawah Lanjut baca, sama dengan Beranda NinoNime (di bawah Terakhir Ditonton)
             item("peringkat") { Box(Modifier.padding(top = 18.dp)) { com.ninonime.app.ui.screens.leader.TopLeaderSection(glow = false) } }
-            // semua yang di bawahnya mengikuti sumber ini
-            item("sumber") { SourceSegmented(src, Modifier.padding(top = 24.dp)) { KomikHomeState.src = it } }
             item("top10") {
                 Column {
                     SectionTitle("Top 10 populer", Modifier.padding(top = 20.dp))
@@ -183,6 +181,8 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 }
             }
             if (com.ninonime.app.data.MatureMode.show) item("dewasa") { KomikMatureFolderCard(onOpen = onOpenMature, modifier = Modifier.padding(top = 10.dp)) }
+            // tepat di atas rak yang isinya paling sering diganti-ganti; banner dan Top 10 di atasnya juga ikut sumber ini
+            item("sumber") { SourceSegmented(src, Modifier.padding(top = 24.dp)) { KomikHomeState.src = it } }
             item("baru") {
                 KomikShelf(if (sort == "update") "New Update" else SORT_NAME[sort] ?: "New Update", src, "", sort, { all("") }, open) { SortButton(src, sort) }
             }
