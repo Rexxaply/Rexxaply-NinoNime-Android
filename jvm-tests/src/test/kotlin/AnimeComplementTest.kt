@@ -110,4 +110,24 @@ class AnimeComplementTest {
         ) { p, cs -> p + cs.flatten().distinct() }
         assertEquals(listOf("Prim", "C1", "C2"), r.first)
     }
+
+    @Test fun combineManyOneBlockedSourceKeepsTheRest() = runBlocking<Unit> {
+        // NinoNime 4 (403) di antara pelengkap: hasil sumber lain utuh
+        val r = AnimeComplement.combineMany(true, ok("A", next = false), listOf(ok("B"), fail("HTTP 403"), ok("C")), { it }, { "TV" }, 200, 400)
+        assertEquals(listOf("A", "B", "C") to false, r)
+        // sumber utama ikut gagal: lanjutannya ada selama salah satu sumber yang berisi masih punya halaman
+        val d = AnimeComplement.combineMany(true, fail("HTTP 403"), listOf(ok("B", next = false), fail("HTTP 403"), ok("C", next = true)), { it }, { "TV" }, 200, 400)
+        assertEquals(listOf("B", "C") to true, d)
+    }
+
+    @Test fun orElseCallsBackupsOnlyWhenPrimaryFails() = runBlocking<Unit> {
+        var called = 0
+        val backup: suspend () -> Pair<List<String>, Boolean> = { called++; listOf("B") to true }
+        suspend fun go(p: suspend () -> Pair<List<String>, Boolean>, vararg b: suspend () -> Pair<List<String>, Boolean>) =
+            AnimeComplement.orElse(p, b.toList(), { it }, { "TV" }, 400)
+        assertEquals(listOf("A") to true, go(ok("A"), backup)); assertEquals(0, called)
+        assertEquals(emptyList<String>() to false, go(ok(next = false), backup), "kosong bukan gagal"); assertEquals(0, called)
+        assertEquals(listOf("B") to true, go(fail("HTTP 403"), fail("putus"), backup)); assertEquals(1, called)
+        assertEquals("HTTP 403", assertFailsWith<java.io.IOException> { go(fail("HTTP 403"), fail("putus"), fail("putus")) }.message)
+    }
 }

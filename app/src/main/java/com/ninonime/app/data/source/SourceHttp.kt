@@ -189,11 +189,13 @@ object SourceHttp {
         }
     }
 
-    /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx. Bisa dibatalkan (lihat [await]). */
+    /** GET teks (HTML/JSON) dengan header khusus sumber. Melempar galat bila HTTP bukan 2xx atau isinya halaman tantangan Cloudflare. Bisa dibatalkan (lihat [await]). */
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val b = Request.Builder().url(url).header("User-Agent", UA)
         headers.forEach { (k, v) -> b.header(k, v) }
-        return await(client.newCall(b.build())) { it.okText() }
+        val text = await(client.newCall(b.build())) { it.okText() }
+        if (SourceBlock.isChallenge(text)) throw com.ninonime.app.data.ApiError("Sumber sedang diblokir Cloudflare", 403)
+        return text
     }
 
     /** GET lalu urai sebagai HTML (Jsoup), dengan alamat dasar untuk tautan relatif. */

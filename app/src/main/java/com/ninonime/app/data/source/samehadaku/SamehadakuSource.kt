@@ -405,7 +405,8 @@ object SamehadakuSource : VideoSource {
             return if (withG.count { has(it) } * 2 >= withG.size) AnimePage(r.items.filter { it.genres.isEmpty() || has(it) }, r.next) else null
         }
         val q = listQuery(status, type, order).apply { put("genre[]", slug) }
-        val viaCatalog = runCatching { listPage("/daftar-anime-2/", page, q) }.getOrNull()
+        val catalog = runCatching { listPage("/daftar-anime-2/", page, q) }
+        val viaCatalog = catalog.getOrNull()
         if (viaCatalog != null && viaCatalog.items.isNotEmpty()) {
             verified(viaCatalog)?.let { return it }
             if (viaCatalog.items.none { it.genres.isNotEmpty() }) return viaCatalog   // tooltip genre tak ada: percaya filter server
@@ -415,6 +416,8 @@ object SamehadakuSource : VideoSource {
             verified(viaArchive)?.let { return it }
             if (viaArchive.items.none { it.genres.isNotEmpty() }) return viaArchive
         }
+        // situsnya tidak menjawab: galat, bukan "tidak ada judul", supaya sumber lain mengambil alih
+        if (viaCatalog == null && viaArchive == null) throw catalog.exceptionOrNull()!!
         // kedua jalur mengembalikan daftar umum: lebih baik kosong daripada menyesatkan
         return AnimePage(emptyList(), false)
     }
