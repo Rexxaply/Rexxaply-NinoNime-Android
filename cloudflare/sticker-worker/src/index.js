@@ -17,15 +17,17 @@
  *
  * Foto chat (c/) sebaiknya dihapus otomatis setelah 30 hari, sama dengan pesan chat:
  *   R2 → bucket → Settings → Object lifecycle rules → Add rule: prefix "c/", hapus setelah 30 hari.
- *   GET    /admin/orphans     (admin) laporan berkas yatim; ?apply=1 menghapus (maks 500)
+ *   GET    /admin/orphans     (admin) laporan berkas yatim; POST ?apply=1 menghapus (maks 500)
  *   GET    /                  cek hidup
  *
  * Header untuk PUT/DELETE:  Authorization: Bearer <access_token Supabase>
+ * Jenis sticker, chat, dan comment butuh keypass aktif. Avatar, banner, dan cover tidak: profil juga dipakai akun Mode Baca.
+ * Unggahan dibatasi 20 per menit per akun. Lebar dan tinggi terbesar: stiker 512 px, sampul dan avatar 1024 px, foto dan banner 2048 px.
  *
  * Variabel (wrangler.toml [vars]):
- *   SUPABASE_URL       mis. https://panel.ninokuu.site   (ganti saat pindah ke cloud)
+ *   SUPABASE_URL       mis. https://ocersqyrztzegwzjvvoh.supabase.co
  *   SUPABASE_ANON_KEY  kunci anon/publishable (publik, sama dengan di aplikasi)
- *   PUBLIC_BASE        alamat publik bucket, mis. https://stiker.ninokuu.site  (kosong = pakai /s/ dari Worker ini)
+ *   PUBLIC_BASE        alamat publik bucket, mis. https://stiker.ninokuu.id  (kosong = pakai /s/ dari Worker ini)
  *   MAX_BYTES          batas ukuran satu stiker (byte), bawaan 150000
  *   MAX_ANIM_BYTES     batas ukuran stiker WebP animasi (kanvas maks 512 px), bawaan 500000
  *   MAX_PER_USER       batas jumlah stiker per pengguna, bawaan 300
@@ -38,6 +40,7 @@
  *   MAX_COVER_BYTES    batas sampul single (byte), bawaan 150000
  *   MAX_COVERS         batas sampul tersimpan per pengguna, bawaan 5
  * Binding R2: STICKERS
+ * Binding Rate Limiting (opsional, hanya lewat wrangler): UPLOAD_LIMIT
  */
 
 const json = (data, status = 200) =>
@@ -69,6 +72,45 @@ async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/**
+ * Keypass aktif? Ditanyakan ke Supabase (nn_access) dengan token pemanggil. Hanya jawaban "ya" yang diingat 60 detik, jadi keypass yang
+ * baru ditukar langsung berlaku. null = Supabase tidak menjawab dengan benar (jangan dianggap tidak punya keypass).
+ */
+async function hasKeypass(request, env, ctx) {
+  const auth = request.headers.get("authorization") || "";
+  const cache = caches.default;
+  const cacheKey = new Request("https://auth-cache.internal/keypass/" + (await sha256(auth.slice(7).trim())));
+  if (await cache.match(cacheKey)) return true;
+  const res = await fetch(env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/rpc/nn_access", {
+    method: "POST",
+    headers: { apikey: env.SUPABASE_ANON_KEY, authorization: auth, "content-type": "application/json" },
+    body: "{}",
+  }).catch(() => null);
+  const data = res && res.ok ? await res.json().catch(() => null) : null;
+  if (typeof data?.access !== "boolean") return null;
+  if (data.access) ctx.waitUntil(cache.put(cacheKey, new Response("1", { headers: { "cache-control": "max-age=60" } })));
+  return data.access;
+}
+
+/**
+ * Batas laju unggah per akun: 20 per menit. true = tolak.
+ * UPLOAD_LIMIT (binding Rate Limiting) hanya bisa dipasang lewat wrangler. Tanpa binding, hitungannya di memori proses Worker ini:
+ * tetap menahan banjir dari satu akun, tetapi lebih longgar karena tiap proses menghitung sendiri.
+ */
+const PER_MINUTE = 20;
+const recent = new Map();
+async function tooFast(env, uid) {
+  if (env.UPLOAD_LIMIT) return !(await env.UPLOAD_LIMIT.limit({ key: uid })).success;
+  const now = Date.now();
+  if (recent.size > 5000) for (const [id, times] of recent) if (now - times[times.length - 1] >= 60_000) recent.delete(id);
+  const times = (recent.get(uid) || []).filter((t) => now - t < 60_000);
+  if (times.length >= PER_MINUTE) return true;
+  times.push(now);
+  recent.set(uid, times);
+  return false;
+}
+const slowDown = () => fail(429, "Terlalu banyak unggahan. Tunggu sebentar, lalu coba lagi");
 
 /** WebP asli: "RIFF" .... "WEBP" di 12 byte pertama. */
 function isWebp(bytes) {
@@ -116,23 +158,59 @@ function isGif(bytes) {
   return h === "GIF87a" || h === "GIF89a";
 }
 
-/** Jenis unggahan → awalan folder, batas ukuran, batas jumlah, nama untuk pesan galat. */
+const le16 = (b, i) => b[i] | (b[i + 1] << 8);
+const le24 = (b, i) => le16(b, i) | (b[i + 2] << 16);
+
+/** Lebar & tinggi WebP dari kepala berkasnya: VP8X (kanvas), VP8L (tanpa kehilangan mutu), VP8 (biasa). null = tidak terbaca. */
+function webpSize(b) {
+  if (b.length < 30) return null;
+  const type = String.fromCharCode(...b.slice(12, 16));
+  if (type === "VP8X") return { w: 1 + le24(b, 24), h: 1 + le24(b, 27) };
+  if (type === "VP8L" && b[20] === 0x2f) return { w: 1 + (le16(b, 21) & 0x3fff), h: 1 + ((b[22] >> 6) | (b[23] << 2) | ((b[24] & 0x0f) << 10)) };
+  if (type === "VP8 " && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return { w: le16(b, 26) & 0x3fff, h: le16(b, 28) & 0x3fff };
+  return null;
+}
+
+/**
+ * Ukuran GIF = yang terbesar dari kanvas dan letak SEMUA bingkainya: kepala berkas bisa mengaku 10x10 padahal bingkainya 20.000x20.000, dan
+ * pengurai gambar mengikuti bingkainya. null = tidak ada bingkai yang terbaca.
+ */
+function gifSize(b) {
+  if (b.length < 13) return null;
+  let w = le16(b, 6), h = le16(b, 8), frames = 0;
+  const table = (flags) => (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0);
+  let p = 13 + table(b[10]);
+  const skip = () => { while (p < b.length && b[p] !== 0) p += b[p] + 1; p++; };      // deretan potongan data, ditutup potongan kosong
+  while (p < b.length) {
+    if (b[p] === 0x21) { p += 2; skip(); }
+    else if (b[p] === 0x2c && p + 10 <= b.length) {
+      w = Math.max(w, le16(b, p + 1) + le16(b, p + 5)); h = Math.max(h, le16(b, p + 3) + le16(b, p + 7)); frames++;
+      p += 10 + table(b[p + 9]) + 1; skip();
+    } else break;
+  }
+  return frames ? { w, h } : null;
+}
+
+/**
+ * Jenis unggahan → awalan folder, batas ukuran, batas jumlah, nama untuk pesan galat. px = lebar dan tinggi terbesar: gambar polos
+ * 16.383 x 16.383 muat dalam 38 byte, tetapi memakan lebih dari 1 GB memori di perangkat yang membukanya.
+ */
 function kindOf(url, env) {
   const kind = url.searchParams.get("kind") || "sticker";
   const photoBytes = Number(env.MAX_PHOTO_BYTES || 600000);
-  if (kind === "sticker") return { dir: "u", max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
-  if (kind === "chat") return { dir: "c", max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
-  if (kind === "cover") return { dir: "p", keep: 2, max: Number(env.MAX_COVER_BYTES || 150000), count: Number(env.MAX_COVERS || 5), what: "Sampul" };
-  if (kind === "avatar") return { dir: "a", keep: 2, ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
-  if (kind === "banner") return { dir: "g", keep: 2, ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
-  if (kind === "comment") return { dir: "k", max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
+  if (kind === "sticker") return { dir: "u", px: 512, keypass: true, max: Number(env.MAX_BYTES || 150000), anim: Number(env.MAX_ANIM_BYTES || 500000), count: Number(env.MAX_PER_USER || 300), what: "Stiker" };
+  if (kind === "chat") return { dir: "c", px: 2048, keypass: true, max: photoBytes, count: Number(env.MAX_CHAT_PHOTOS || 300), what: "Foto" };
+  if (kind === "cover") return { dir: "p", px: 1024, keep: 2, max: Number(env.MAX_COVER_BYTES || 150000), count: Number(env.MAX_COVERS || 5), what: "Sampul" };
+  if (kind === "avatar") return { dir: "a", px: 1024, keep: 2, ext: "gif", max: Number(env.MAX_AVATAR_GIF_BYTES || 3000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Avatar" };
+  if (kind === "banner") return { dir: "g", px: 2048, keep: 2, ext: "gif", max: Number(env.MAX_BANNER_GIF_BYTES || 15000000), count: Number(env.MAX_GIF_PER_USER || 5), what: "Banner" };
+  if (kind === "comment") return { dir: "k", px: 2048, keypass: true, max: photoBytes, count: Number(env.MAX_COMMENT_PHOTOS || 500), what: "Foto" };
   return null;
 }
 
 /**
  * Pemeriksa berkas yatim (hanya admin). Admin dipastikan lewat RPC nn_media_used() dengan token milik pemanggil (hanya admin yang lolos);
  * hasilnya daftar kunci yang masih dipakai database. Berkas di R2 yang TIDAK ada di daftar dan sudah lebih dari 3 hari dianggap yatim.
- * Bawaan hanya melaporkan (lihat-dulu); hapus sungguhan hanya bila ?apply=1, maks 500 berkas per panggilan.
+ * GET hanya melaporkan (lihat-dulu); hapus sungguhan hanya lewat POST ?apply=1, maks 500 berkas per panggilan.
  */
 async function orphanReport(request, env, bucket, prefixes, apply) {
   const auth = request.headers.get("authorization") || "";
@@ -204,6 +282,12 @@ const inner = {
 
         const k = kindOf(url, env);
         if (!k) return fail(400, "Jenis unggahan tidak dikenal");
+        if (await tooFast(env, uid)) return slowDown();
+        if (k.keypass) {
+          const ok = await hasKeypass(request, env, ctx);
+          if (ok === null) return fail(503, "Keypass belum bisa diperiksa. Coba lagi sebentar");
+          if (!ok) return fail(403, `Butuh keypass untuk mengunggah ${k.what.toLowerCase()}`);
+        }
 
         const len = Number(request.headers.get("content-length") || 0);
         if (len > (k.anim || k.max)) return fail(413, `${k.what} terlalu besar`);
@@ -217,6 +301,9 @@ const inner = {
           // stiker animasi boleh sampai MAX_ANIM_BYTES; yang diam tetap dibatasi MAX_BYTES
           if (bytes.length > k.max && !isAnimWebp(bytes)) return fail(413, `${k.what} terlalu besar`);
         }
+        const size = k.ext === "gif" ? gifSize(bytes) : webpSize(bytes);
+        if (!size || !size.w || !size.h) return fail(415, "Isi gambar tidak terbaca");
+        if (size.w > k.px || size.h > k.px) return fail(413, `${k.what} terlalu lebar (${size.w} x ${size.h} piksel). Maksimal ${k.px} x ${k.px} piksel`);
 
         // (pemeriksaan awal murah; kepastian kuota ada pada cek ulang setelah put di bawah)
         const listed = await env.STICKERS.list({ prefix: `${k.dir}/${uid}/`, limit: k.count + 1 });
@@ -253,8 +340,12 @@ const inner = {
         return json({ ok: true });
       }
 
-      // ---- berkas yatim (admin): lihat dulu, hapus hanya dengan ?apply=1 ----
-      if (request.method === "GET" && path === "/admin/orphans") return orphanReport(request, env, env.STICKERS, ["u/", "a/", "g/", "p/"], url.searchParams.get("apply") === "1");
+      // ---- berkas yatim (admin): GET = lihat dulu, POST ?apply=1 = hapus ----
+      if (path === "/admin/orphans" && (request.method === "GET" || request.method === "POST")) {
+        const apply = url.searchParams.get("apply") === "1";
+        if (apply && request.method !== "POST") return fail(405, "Penghapusan harus lewat POST. Perbarui aplikasinya dulu");
+        return orphanReport(request, env, env.STICKERS, ["u/", "a/", "g/", "p/"], apply);
+      }
 
       return fail(404, "Tidak ada");
     } catch (e) {
@@ -278,6 +369,7 @@ export default {
     const res = await inner.fetch(request, env, ctx);
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
+    out.headers.set("x-content-type-options", "nosniff");      // peramban tidak boleh menebak jenis berkas selain yang tertulis
     return out;
   },
 };

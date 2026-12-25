@@ -79,7 +79,11 @@ object BannerExporter {
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setEncoderFactory(enc)
             .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) { handle.finished = true; onDone(out) }
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    handle.finished = true
+                    // banner dilihat orang lain: lokasi GPS dari video galeri tidak boleh ikut
+                    if (Mp4Metadata.strip(out)) onDone(out) else { out.delete(); onError("Gagal memproses video.") }
+                }
                 override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
                     handle.finished = true; out.delete(); onError(exportException.message ?: "Gagal memproses video.")
                 }

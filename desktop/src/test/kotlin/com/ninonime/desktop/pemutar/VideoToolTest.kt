@@ -4,11 +4,13 @@ import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.BannerRules
 import com.ninonime.desktop.images.BannerCut
 import com.ninonime.desktop.images.VideoTool
+import com.ninonime.desktop.player.MpvRun
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -28,6 +30,15 @@ class VideoToolTest {
         val frames = File(dir, "gambar"); assertTrue(VideoTool.frames(out, frames, 24, 720, 0, 8.6))
         val files = frames.listFiles()!!.sortedBy { it.name }; assertTrue(files.size in 115..125, "${files.size}")
         org.jetbrains.skia.Image.makeFromEncoded(files[30].readBytes()).use { assertEquals(720, it.width) }
+    }
+
+    @Test fun `metadata video asal tidak ikut ke banner`() = runBlocking {
+        assumeTrue("butuh NINO_MPV", VideoTool.ready)
+        val tagged = File(dir, "bertanda.mp4")
+        assertTrue(MpvRun.run(60, listOf("--no-audio", "--length=2", "--o=${tagged.path}", "--of=mp4", "--ovc=libx264", "--oset-metadata=title=LOKASI-RUMAH"), video()))
+        fun has(f: File) = String(f.readBytes(), Charsets.ISO_8859_1).contains("LOKASI-RUMAH")
+        assertTrue(has(tagged), "contohnya tidak bertanda")
+        assertFalse(has(BannerCut.make(tagged, VideoTool.probe(tagged), 0, 1_500, .5f, .5f, File(dir, "bersih.mp4"))))
     }
 
     @Test fun `berkas selain video ditolak`() = runBlocking<Unit> {

@@ -6,14 +6,14 @@ lewat Worker ini dengan token login Supabase.
 
 ## Pasang lewat dashboard (tanpa terminal)
 1. **R2 → Create bucket** → nama `ninonime-stickers` (Location: Automatic, Standard).
-2. Bucket → **Settings → Custom Domains → Connect Domain** → `stiker.ninokuu.site`
+2. Bucket → **Settings → Custom Domains → Connect Domain** → `stiker.ninokuu.id`
    (domain harus sudah di Cloudflare). Belum mau pakai domain? Lewati, lalu kosongkan `PUBLIC_BASE`.
 3. **Workers & Pages → Create → Worker** → nama `ninonime-stickers` → Deploy → **Edit code**,
    tempel isi `src/index.js`, Deploy.
 4. Worker → **Settings → Variables and Secrets**, tambahkan (tipe Text):
-   - `SUPABASE_URL` = `https://panel.ninokuu.site`
+   - `SUPABASE_URL` = `https://ocersqyrztzegwzjvvoh.supabase.co`
    - `SUPABASE_ANON_KEY` = kunci publik di `wrangler.toml`
-   - `PUBLIC_BASE` = `https://stiker.ninokuu.site` (atau kosong)
+   - `PUBLIC_BASE` = `https://stiker.ninokuu.id` (atau kosong)
    - `MAX_BYTES` = `150000`, `MAX_PER_USER` = `300`
    - `MAX_PHOTO_BYTES` = `600000`, `MAX_CHAT_PHOTOS` = `300`, `MAX_COMMENT_PHOTOS` = `500`
 5. Worker → **Settings → Bindings → Add → R2 bucket**: Variable name `STICKERS`, bucket `ninonime-stickers`.
@@ -44,6 +44,13 @@ wrangler deploy
 ## Cek
 - `GET https://<worker>/` → `{"ok":true,...}`
 - Unggah tanpa token → `401`.
+- Unggah stiker, foto chat, atau foto komentar tanpa keypass → `403`. Lebih dari 20 unggahan per menit → `429`.
+- Gambar yang melewati batas piksel → `413`: stiker 512, sampul dan avatar GIF 1024, foto dan banner GIF 2048 per sisi.
+- Uji lokal tanpa Cloudflare: `node cloudflare/test/workers.test.mjs`.
+
+## Batas laju
+Penghitung bawaan Cloudflare (`UPLOAD_LIMIT` di `wrangler.toml`) hanya terpasang lewat `wrangler deploy`. Bila kode ditempel di dashboard,
+Worker memakai hitungan di memorinya sendiri: tetap menahan banjir dari satu akun, tetapi lebih longgar.
 
 ## Saat pindah Supabase ke cloud
 Ganti `SUPABASE_URL` (dan `SUPABASE_ANON_KEY` bila berubah) di variabel Worker. Gambar di R2 tidak perlu dipindah.

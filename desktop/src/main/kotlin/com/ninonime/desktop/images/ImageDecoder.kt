@@ -18,12 +18,12 @@ import org.jetbrains.skia.Surface
 object ImageDecoder {
     private val smooth = FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR)
 
-    fun decode(b: ByteArray, width: Int): ImageBitmap = Image.makeFromEncoded(b).use { img ->
+    fun decode(b: ByteArray, width: Int): ImageBitmap = Pixels.open(b).use { img ->
         if (img.width <= width) img.toComposeImageBitmap() else resize(img, width, null)
     }
 
     /** Versi buram kecil untuk latar banner; diperbesar saat digambar. */
-    fun blurred(b: ByteArray): ImageBitmap = Image.makeFromEncoded(b).use { img -> resize(img, 96, ImageFilter.makeBlur(5f, 5f, FilterTileMode.CLAMP)) }
+    fun blurred(b: ByteArray): ImageBitmap = Pixels.open(b).use { img -> resize(img, 96, ImageFilter.makeBlur(5f, 5f, FilterTileMode.CLAMP)) }
 
     private fun resize(img: Image, width: Int, filter: ImageFilter?): ImageBitmap {
         val h = max(1, (img.height.toFloat() * width / img.width).roundToInt())

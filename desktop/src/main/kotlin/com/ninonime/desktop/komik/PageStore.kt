@@ -2,6 +2,7 @@ package com.ninonime.desktop.komik
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.ninonime.desktop.images.Pixels
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -65,7 +66,7 @@ object PageStore {
 
     fun clear() = synchronized(memory) { memory.clear(); size = 0 }
 
-    internal fun decode(b: ByteArray, width: Int): PageImage = Image.makeFromEncoded(b).use { img ->
+    internal fun decode(b: ByteArray, width: Int): PageImage = Pixels.open(b, Pixels.PAGE).use { img ->
         // tidak pernah diperbesar di sini; layar yang lebih lebar memperbesarnya saat menggambar
         val w = min(width, img.width); val h = max(1, (img.height.toFloat() * w / img.width).roundToInt())
         val k = img.width.toFloat() / w

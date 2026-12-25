@@ -48,6 +48,7 @@ object Motion {
         withContext(work) {
             file.use { data ->
                 Codec.makeFromData(data).use { c ->
+                    Pixels.check(c.width, c.height, Pixels.MOVING)
                     Bitmap().use { b ->
                         b.allocPixels(ImageInfo(c.width, c.height, ColorType.N32, ColorAlphaType.PREMUL))
                         val count = c.frameCount; val times = c.framesInfo

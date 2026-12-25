@@ -41,6 +41,7 @@ internal object VideoTool {
         return run(180, listOf(
             "--start=${num(startMs / 1000.0)}", "--length=${num((endMs - startMs) / 1000.0)}", "--hr-seek=yes",
             "--vf=lavfi=[${turned(v.turn)}crop=${g[0]}:${g[1]}:$x:$y,scale=${g[2]}:${g[3]},setsar=1,format=yuv420p]",
+            "--ocopy-metadata=no",      // lokasi GPS video rekaman tidak boleh ikut ke banner publik
             "--o=${to.path}", "--of=mp4", "--ofopts=movflags=+faststart", "--ovc=libx264", "--ovcopts=b=$bps,maxrate=${bps / 5 * 6},bufsize=$bps,preset=medium",
         ), f) && to.length() > 0
     }
