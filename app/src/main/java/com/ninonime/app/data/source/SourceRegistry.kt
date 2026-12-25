@@ -118,11 +118,22 @@ object SourceRegistry {
         { MyNimekuSource.latestPage(1) },
         { AnimeIndoSource.latestPage(1) },
     )
-    private fun animeSearchComplements(q: String, type: String): List<suspend () -> AnimePage> = listOf(
-        { animeComplement.searchPage(q, type, 1) },
-        { MyNimekuSource.searchPage(q, type, 1) },
-        { AnimeIndoSource.searchPage(q, type, 1) },
-    )
+    /** Sumber lain untuk pencarian berkata kunci. NinoNime 3 tidak menuliskan status tayang, jadi tidak ikut saat status disaring. */
+    private fun animeSearchComplements(q: String, type: String, status: String, sort: String, page: Int): List<suspend () -> AnimePage> =
+        listOfNotNull(animeComplement, MyNimekuSource, AnimeIndoSource.takeIf { status.isEmpty() }).map { s ->
+            val fn: suspend () -> AnimePage = { s.searchFiltered(q, type, status, sort, page) }
+            fn
+        }
+
+    /** Sumber utama saja; [backups] baru dipanggil bila ia gagal (HTTP 403, Cloudflare, jaringan). Galat hanya bila semuanya gagal. */
+    private suspend fun animeOrElse(primary: suspend () -> AnimePage, backups: List<suspend () -> AnimePage>): AnimePage {
+        val wrapped: List<suspend () -> Pair<List<Anime>, Boolean>> = backups.map { b ->
+            val fn: suspend () -> Pair<List<Anime>, Boolean> = { pagePair(b) }
+            fn
+        }
+        val (items, next) = AnimeComplement.orElse({ pagePair(primary) }, wrapped, { it.title }, { it.type }, SEARCH_FALLBACK_MS)
+        return AnimePage(items, next)
+    }
 
     /** "Musim ini" / New Update (Anime), berhalaman. */
     suspend fun season(page: Int): AnimePage = animeMergedMany(page <= 1, { anime.latestPage(page) }, animeComplements())
@@ -203,28 +214,11 @@ object SourceRegistry {
     /** Pencarian per section (tab Cari). 18+ tidak ikut di sini (punya pencarian sendiri di Folder 18+). */
     suspend fun searchIn(cat: ContentCategory, q: String, type: String, page: Int): AnimePage = strict(q, searchInRaw(cat, q, type, page))
 
-    /** Chip BD tanpa kata kunci: katalog BD NinoNime 4 (`/full-list/mix/t:BD/`), disaring status/urutan di aplikasi. */
-    private suspend fun bdBrowse(status: String, sort: String, page: Int): AnimePage {
-        val res = MyNimekuSource.bdCatalogPage(page)
-        var l = res.items
-        if (status == "on") l = l.filter { it.airing }
-        if (status == "done") l = l.filter { !it.airing }
-        l = when (sort) {
-            "title" -> l.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-            "titlereverse" -> l.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title })
-            else -> l
-        }
-        return AnimePage(l, res.next)
+    private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage = when (cat) {
+        ContentCategory.MATURE -> AnimePage(emptyList(), false)
+        ContentCategory.ANIME -> searchFilteredRaw(cat, q, type, "", "popular", page)
+        else -> forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
     }
-
-    private suspend fun searchInRaw(cat: ContentCategory, q: String, type: String, page: Int): AnimePage =
-        if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
-        else if (cat == ContentCategory.ANIME && q.isBlank() && type.equals("BD", true)) bdBrowse("", "popular", page)
-        else if (cat == ContentCategory.ANIME && q.isNotBlank()) animeMergedMany(
-            page <= 1, { anime.searchPage(q, type, page) }, animeSearchComplements(q, type),
-            graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
-        )
-        else forCategory(cat)?.searchPage(q, type, page) ?: AnimePage(emptyList(), false)
 
     /** Pencarian + saringan Status Penayangan & Urutan (tab Cari). Sumber tanpa parameter itu menyaring hasilnya di aplikasi. */
     suspend fun searchFiltered(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
@@ -232,12 +226,7 @@ object SourceRegistry {
 
     private suspend fun searchFilteredRaw(cat: ContentCategory, q: String, type: String, status: String, sort: String, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
-        else if (cat == ContentCategory.ANIME && q.isBlank() && type.equals("BD", true)) bdBrowse(status, sort, page)
-        else if (cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty())
-            animeMergedMany(
-                page <= 1, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type),
-                graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
-            )
+        else if (cat != ContentCategory.ANIME) forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
         else if (typeListed(cat, q, type)) typeList(type, status, sort).let { c ->
             val (l, next) = c.page(page)
             AnimePage(when (sort) {
@@ -246,9 +235,17 @@ object SourceRegistry {
                 else -> l
             }, next)
         }
-        else forCategory(cat)?.searchFiltered(q, type, status, sort, page) ?: AnimePage(emptyList(), false)
+        else if (q.isBlank()) animeOrElse({ anime.searchFiltered(q, type, status, sort, page) }, listOf(
+            { KuronimeSource.typePage("", status, sort, page) },
+            { MyNimekuSource.typePage("TV", status, sort, page) },
+        ))
+        else if (page <= 1 && status.isEmpty()) animeMergedMany(
+            true, { anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type, status, sort, page),
+            graceMs = SEARCH_GRACE_MS, fallbackWaitMs = SEARCH_FALLBACK_MS,
+        )
+        else animeOrElse({ anime.searchFiltered(q, type, status, sort, page) }, animeSearchComplements(q, type, status, sort, page))
 
-    private val TYPES = setOf("TV", "Movie", "OVA", "ONA", "Special")
+    private val TYPES = setOf("TV", "BD", "Movie", "OVA", "ONA", "Special")
     /** Daftar satu jenis Anime tanpa kata kunci: halamannya diteruskan dari katalog lain, jadi satu halaman bisa saja tidak menambah judul baru. */
     fun typeListed(cat: ContentCategory, q: String, type: String): Boolean = cat == ContentCategory.ANIME && q.isBlank() && type in TYPES
 
@@ -258,22 +255,39 @@ object SourceRegistry {
     /** Samehadaku hanya menandai belasan judul sebagai Special/OVA/ONA; sisanya ada di Kuronime dan NinoNime 4. */
     private fun typeList(type: String, status: String, sort: String): TypeCatalog<Anime> = synchronized(typeLists) {
         typeLists.getOrPut("$type|$status|$sort") {
-            TypeCatalog(
+            if (type == "BD") bdList(status) else TypeCatalog(
                 { p -> pagePair { anime.searchFiltered("", type, status, sort, p) } },
                 listOf<suspend (Int) -> Pair<List<Anime>, Boolean>>(
                     { p -> pagePair { KuronimeSource.typePage(type, status, sort, p) } },
                     // dua halaman sekaligus: banyak kartunya tersaring karena bergenre Hentai
                     { p -> coroutineScope { val (a, b) = listOf(2 * p - 1, 2 * p).map { n -> async { MyNimekuSource.typePage(type, status, sort, n) } }.awaitAll(); a.items + b.items to (a.next && b.next) } },
                 ),
-                { it.title }, { it.type },
+                { it.title }, { it.type }, blocked = ::refused,
             )
         }
+    }
+    private fun refused(e: Exception) = SourceBlock.isBlocked((e as? ApiError)?.status ?: 0)
+
+    /**
+     * Daftar BD. Hanya NinoNime 4 yang punya katalog BD (`/full-list/mix/t:BD/`), jadi ia yang utama. Sumber lain tidak punya jenis BD dan hanya
+     * menuliskannya di judul, jadi dicari dengan kata "BD": menambah di ujung katalog, dan menggantikannya saat NinoNime 4 tidak terjangkau.
+     */
+    private fun bdList(status: String): TypeCatalog<Anime> {
+        fun pick(r: AnimePage) = r.items.filter { status.isEmpty() || it.airing == (status == "on") } to r.next
+        val others: List<suspend (Int) -> Pair<List<Anime>, Boolean>> = listOf(anime, KuronimeSource, AnimeIndoSource).map { s ->
+            val fn: suspend (Int) -> Pair<List<Anime>, Boolean> = { p -> pick(s.searchPage("BD", "BD", p)) }
+            fn
+        }
+        return TypeCatalog({ p -> pick(MyNimekuSource.bdCatalogPage(p)) }, others, { it.title }, { it.type }, blocked = ::refused)
     }
 
     /** Seperti [searchFiltered] + 1-2 genre (irisan). 18+ tetap kosong; genre dewasa disaring di [GenreLogic.normalize]. */
     suspend fun searchGenres(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>, page: Int): AnimePage =
         if (cat == ContentCategory.MATURE) AnimePage(emptyList(), false)
         else if (cat == ContentCategory.ANIME && genres.isEmpty()) searchFiltered(cat, q, type, status, sort, page)
+        else if (cat == ContentCategory.ANIME) strict(q, animeOrElse(
+            { anime.searchGenres(q, type, status, sort, genres, page) }, listOf({ KuronimeSource.searchGenres(q, type, status, sort, genres, page) }),
+        ))
         else strict(q, forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false))
 
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */

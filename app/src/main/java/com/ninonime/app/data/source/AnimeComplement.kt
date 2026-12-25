@@ -90,9 +90,25 @@ object AnimeComplement {
         } else {
             val got = collect(fallbackWaitMs)
             if (got.isEmpty()) throw pr.exceptionOrNull()!!
-            val next = got.firstOrNull { it.first.isNotEmpty() }?.second ?: got.first().second
+            val filled = got.filter { it.first.isNotEmpty() }
+            val next = if (filled.isEmpty()) got.first().second else filled.any { it.second }
             join(emptyList(), got.map { it.first }) to next
         }
+    }
+
+    /**
+     * Hanya sumber utama; [backups] baru dipanggil (bersamaan) bila sumber utama gagal, mis. HTTP 403 atau jaringan putus. Cadangan yang gagal
+     * dilewati. Galat sumber utama dilempar hanya bila semua cadangan juga gagal.
+     */
+    suspend fun <T> orElse(
+        primary: suspend () -> Pair<List<T>, Boolean>,
+        backups: List<suspend () -> Pair<List<T>, Boolean>>,
+        title: (T) -> String, type: (T) -> String,
+        waitMs: Long = FALLBACK_WAIT_MS,
+    ): Pair<List<T>, Boolean> {
+        val r = attempt(primary)
+        val err = r.exceptionOrNull() ?: return r.getOrThrow()
+        return combineMany(true, { throw err }, backups, title, type, fallbackWaitMs = waitMs)
     }
 
     private suspend fun <R> attempt(block: suspend () -> R): Result<R> =

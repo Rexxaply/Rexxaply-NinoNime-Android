@@ -166,15 +166,21 @@ object KuronimeSource : VideoSource {
 
     /** Daftar `/anime` dengan satu saringan; bentuk `key=v` dicoba dulu, lalu `key[]=v`, dipastikan lewat saringan yang dipantulkan server. */
     private suspend fun filtered(key: String, value: String, extra: List<Pair<String, String>>, page: Int): Pair<List<KuronimeJson.Card>, Boolean>? {
+        var err: Exception? = null; var answered = false
         for (k in listOf(key, "$key[]")) {
             val q = extra + (k to value)
-            val props = runCatching { fetchProps(paged("/anime", page) + "?" + q.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }) }.getOrNull() ?: continue
+            val props = try {
+                fetchProps(paged("/anime", page) + "?" + q.joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" })
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e; continue }
+            answered = true
             if (value !in KuronimeJson.filterEcho(props, key)) continue
             val pager = KuronimeJson.pager(props)
             if (page > 1 && pager != null && pager.page != page) return emptyList<KuronimeJson.Card>() to false
             val cards = KuronimeJson.cardsOf(props)
             return cards to (pager?.hasNext == true && cards.isNotEmpty())
         }
+        // situsnya tidak menjawab sama sekali: galat, bukan "tidak ada", supaya sumber lain mengambil alih
+        err?.let { if (!answered && (it as? ApiError)?.status != 404) throw it }
         return null
     }
 
@@ -243,11 +249,14 @@ object KuronimeSource : VideoSource {
         return AnimePage(items, res.next)
     }
 
-    /** Katalog satu jenis (`/anime?type=ova`, nilainya huruf kecil); kosong bila server tidak mengenali saringannya. */
+    /** Katalog satu jenis (`/anime?type=ova`, nilainya huruf kecil), atau semua jenis bila [type] kosong; kosong bila server tidak mengenali saringannya. */
     suspend fun typePage(type: String, status: String, sort: String, page: Int): AnimePage {
         val extra = buildList {
             when (status) { "on" -> add("status" to "ongoing"); "done" -> add("status" to "completed") }
             if (sort == "popular") add("sort" to "most-viewed")
+        }
+        if (type.isEmpty()) return listing("/anime", extra, page).let { (c, next) ->
+            toPage(c.filter { status.isEmpty() || it.ongoing == (status == "on") }, next)
         }
         val (cards, next) = filtered("type", type.lowercase(), extra, page) ?: return AnimePage(emptyList(), false)
         return toPage(cards, next)

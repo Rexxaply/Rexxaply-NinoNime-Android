@@ -9,6 +9,7 @@ import com.ninonime.app.data.config.RemoteConfig
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.animasu.AnimasuSource
+import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.desktop.images.NetFetch
 import com.ninonime.desktop.ui.auth.scan.PcSecret
@@ -37,6 +38,14 @@ class SourceProbe {
         probe("donghua") { SourceRegistry.donghuaLatest().size }
         for (k in listOf("anime", "donghua", "drama", "end", "movie")) probe("rak $k") { SourceRegistry.shelf(k).size }
         for (cat in listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA)) probe("cari $cat") { SourceRegistry.searchGenres(cat, "", "", "", "popular", emptyList(), 1).items.size }
+        suspend fun find(q: String, type: String) = SourceRegistry.searchGenres(ContentCategory.ANIME, q, type, "", "popular", emptyList(), 1).items.groupingBy { it.sourceId }.eachCount()
+        probe("cari BD") { find("", "BD") }
+        // alamat yang tidak ada = NinoNime 4 tidak terjangkau; hasilnya harus tetap datang dari sumber lain
+        MyNimekuSource.useBaseUrl("https://nino4.invalid")
+        probe("cari BD tanpa NinoNime 4") { find("", "BD") }
+        probe("cari kata + BD tanpa NinoNime 4") { find("jujutsu kaisen", "BD") }
+        probe("cari kata tanpa NinoNime 4") { find("jujutsu kaisen", "") }
+        MyNimekuSource.useBaseUrl("")
         probe("info") {
             val a = SourceRegistry.season(1).items.first(); val i = SourceRegistry.infoFor(a.id, a.category, a.sourceId, a.sourceKey, a.title)
             "sinopsis ${i.synopsis.length} huruf, ${SourceRegistry.episodes(i).size} episode, sampul ${NetFetch.bytes(a.cover)?.size} bita"
