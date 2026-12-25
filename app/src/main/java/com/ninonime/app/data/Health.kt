@@ -14,6 +14,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Pencatat galat ringan (supabase/nn-health.sql). Hemat egress: crash disimpan di HP lalu dikirim SEKALI saat aplikasi dibuka lagi,
@@ -88,7 +89,9 @@ object Health {
         val q = if (apply) "?apply=1" else ""
         return listOf("Stiker, avatar, banner, sampul" to "${StickerConfig.API}/admin/orphans$q", "Lagu & banner video" to "${ProfileMusic.API}/admin/orphans$q").map { (name, url) ->
             val (code, text) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                Supa.http.newCall(Request.Builder().url(url).header("Authorization", "Bearer $token").build()).execute().use { it.code to it.body?.string().orEmpty() }
+                val req = Request.Builder().url(url).header("Authorization", "Bearer $token")
+                if (apply) req.post(ByteArray(0).toRequestBody())      // menghapus wajib POST, melihat cukup GET
+                Supa.http.newCall(req.build()).execute().use { it.code to it.body?.string().orEmpty() }
             }
             val j = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
             if (code !in 200..299) throw ApiError((j?.get("error") as? JsonPrimitive)?.contentOrNull ?: "Gagal memeriksa (HTTP $code).")

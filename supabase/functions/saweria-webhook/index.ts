@@ -39,10 +39,11 @@ async function urlTokenOk(req: Request) {
   return same(await sha256Hex(got), await sha256Hex(URL_TOKEN));
 }
 
-/** Kode top up sekali pakai dari pesan: TU- + 8 hex. */
-const KP = /\bTU-[0-9A-Fa-f]{8}\b/;
+/** ID top up dari pesan: TU- + 8 hex. Huruf kecil, spasi, atau tanda hubung lain tetap dikenali. */
+const KP = /(?<![0-9A-Za-z])TU\s?[-\u2010-\u2015\u2212_]?\s?([0-9A-F]{8})(?![0-9])/i;
 function keypass(msg: unknown): string {
-  return (String(msg ?? "").match(KP)?.[0] ?? "").toUpperCase();
+  const m = String(msg ?? "").match(KP);
+  return m ? "TU-" + m[1].toUpperCase() : "";
 }
 
 Deno.serve(async (req) => {

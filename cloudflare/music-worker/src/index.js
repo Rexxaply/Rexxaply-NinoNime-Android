@@ -15,17 +15,20 @@
  *   DELETE /mine            hapus SEMUA lagu milik pengguna (tombol "Hapus Lagu" / ganti ke iTunes). Balasan {"ok":true,"removed":n}
  *   DELETE /object/<key>    hapus satu berkas milik sendiri
  *   GET    /s/<key>         baca berkas (cadangan bila bucket belum punya domain publik), mendukung Range, di-cache 1 tahun
+ *   GET    /admin/orphans   (admin) laporan berkas yatim; POST ?apply=1 menghapus (maks 500)
  *   GET    /                cek hidup
  *
  * Header untuk PUT/DELETE:  Authorization: Bearer <access_token Supabase>
+ * Unggahan dibatasi 20 per menit per akun. Metadata MP4/M4A (termasuk lokasi GPS dari kamera atau perekam suara) dikosongkan sebelum disimpan.
  *
  * Variabel:
  *   SUPABASE_URL       mis. https://ocersqyrztzegwzjvvoh.supabase.co
  *   SUPABASE_ANON_KEY  kunci publishable (publik, sama dengan di aplikasi)
- *   PUBLIC_BASE        alamat publik bucket, mis. https://musik.ninokuu.site (kosong = pakai /s/ dari Worker ini)
+ *   PUBLIC_BASE        alamat publik bucket, mis. https://musik.ninokuu.id (kosong = pakai /s/ dari Worker ini)
  *   MAX_BYTES          batas ukuran satu lagu (byte), bawaan 8000000
  *   BANNER_MAX_BYTES   batas ukuran video banner (byte), bawaan 15000000
  * Binding R2: MUSIC
+ * Binding Rate Limiting (opsional, hanya lewat wrangler): UPLOAD_LIMIT
  */
 
 const json = (data, status = 200) =>
@@ -58,6 +61,25 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * Batas laju unggah per akun: 20 per menit. true = tolak.
+ * UPLOAD_LIMIT (binding Rate Limiting) hanya bisa dipasang lewat wrangler. Tanpa binding, hitungannya di memori proses Worker ini:
+ * tetap menahan banjir dari satu akun, tetapi lebih longgar karena tiap proses menghitung sendiri.
+ */
+const PER_MINUTE = 20;
+const recent = new Map();
+async function tooFast(env, uid) {
+  if (env.UPLOAD_LIMIT) return !(await env.UPLOAD_LIMIT.limit({ key: uid })).success;
+  const now = Date.now();
+  if (recent.size > 5000) for (const [id, times] of recent) if (now - times[times.length - 1] >= 60_000) recent.delete(id);
+  const times = (recent.get(uid) || []).filter((t) => now - t < 60_000);
+  if (times.length >= PER_MINUTE) return true;
+  times.push(now);
+  recent.set(uid, times);
+  return false;
+}
+const slowDown = () => fail(429, "Terlalu banyak unggahan. Tunggu sebentar, lalu coba lagi");
+
 const TYPES = {
   mp3: { ext: "mp3", ct: "audio/mpeg" },
   m4a: { ext: "m4a", ct: "audio/mp4" },
@@ -87,6 +109,44 @@ function sniff(b) {
 const KEY_OK = /^(m\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(mp3|m4a|ogg|wav)|b\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4)$/;
 /** MP4 video: byte 4-8 = "ftyp" (merek apa pun yang umum untuk video). */
 function isMp4(b) { return b.length >= 12 && String.fromCharCode(...b.slice(4, 8)) === "ftyp"; }
+
+/**
+ * Kosongkan metadata MP4/M4A di tempat: lokasi GPS, judul, sampul tertanam, dan catatan perangkat. Kotaknya diganti nama menjadi "free"
+ * dan isinya dinolkan; ukuran dan letak data lain tidak berubah, jadi video dan audionya tetap utuh.
+ * Mengembalikan false bila susunan berkas tidak terbaca. Berkas seperti itu harus ditolak, karena metadatanya tidak bisa dipastikan hilang.
+ */
+const FREE = [0x66, 0x72, 0x65, 0x65];
+const DROP = new Set(["udta", "meta", "uuid"]);
+const OPEN = new Set(["moov", "trak"]);
+
+function stripMp4Metadata(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let moov = false;
+  const walk = (start, end, top) => {
+    let p = start;
+    while (p + 8 <= end) {
+      let size = view.getUint32(p);
+      let head = 8;
+      const type = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
+      if (size === 1) {
+        if (p + 16 > end) return top && moov;
+        size = Number(view.getBigUint64(p + 8));
+        head = 16;
+      } else if (size === 0) size = end - p;
+      if (size < head || p + size > end) return top && moov;      // sisa rusak di ekor berkas tidak apa-apa bila moov sudah dibersihkan
+      if (DROP.has(type)) {
+        bytes.set(FREE, p + 4);
+        bytes.fill(0, p + head, p + size);
+      } else if (OPEN.has(type)) {
+        if (!walk(p + head, p + size, false)) return false;
+        if (type === "moov") moov = true;
+      }
+      p += size;
+    }
+    return top ? moov : true;
+  };
+  return walk(0, bytes.length, true);
+}
 const CACHE = "public, max-age=31536000, immutable";   // kunci selalu baru (uuid), jadi aman di-cache selamanya
 
 /**
@@ -112,7 +172,7 @@ function publicUrl(env, url, key) {
 /**
  * Pemeriksa berkas yatim (hanya admin). Admin dipastikan lewat RPC nn_media_used() dengan token milik pemanggil (hanya admin yang lolos);
  * hasilnya daftar kunci yang masih dipakai database. Berkas di R2 yang TIDAK ada di daftar dan sudah lebih dari 3 hari dianggap yatim.
- * Bawaan hanya melaporkan (lihat-dulu); hapus sungguhan hanya bila ?apply=1, maks 500 berkas per panggilan.
+ * GET hanya melaporkan (lihat-dulu); hapus sungguhan hanya lewat POST ?apply=1, maks 500 berkas per panggilan.
  */
 async function orphanReport(request, env, bucket, prefixes, apply) {
   const auth = request.headers.get("authorization") || "";
@@ -154,7 +214,7 @@ async function orphanReport(request, env, bucket, prefixes, apply) {
   return json({ scanned, orphans: orphans.length, bytes, sample: orphans.slice(0, 5).map((o) => o.key), deleted });
 }
 
-export default {
+const inner = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -194,6 +254,7 @@ export default {
       if (request.method === "PUT" && path === "/upload") {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        if (await tooFast(env, uid)) return slowDown();
 
         const max = Number(env.MAX_BYTES || 8000000);
         const declared = ALLOWED[(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()];
@@ -205,6 +266,7 @@ export default {
         if (bytes.length > max) return fail(413, "Lagu terlalu besar");
         const real = sniff(bytes);
         if (!real || real !== declared) return fail(415, "Isi berkas bukan audio yang valid");
+        if (real === "m4a" && !stripMp4Metadata(bytes)) return fail(415, "Isi berkas bukan audio yang valid");
 
         const t = TYPES[real];
         const key = `m/${uid}/${crypto.randomUUID()}.${t.ext}`;
@@ -223,13 +285,14 @@ export default {
       if (request.method === "PUT" && path === "/banner") {
         const uid = await userIdFrom(request, env, ctx);
         if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        if (await tooFast(env, uid)) return slowDown();
         const max = Number(env.BANNER_MAX_BYTES || 15000000);
         if ((request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "video/mp4") return fail(415, "Banner video harus MP4");
         if (Number(request.headers.get("content-length") || 0) > max) return fail(413, "Video terlalu besar");
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length === 0) return fail(400, "Berkas kosong");
         if (bytes.length > max) return fail(413, "Video terlalu besar");
-        if (!isMp4(bytes)) return fail(415, "Isi berkas bukan MP4 yang valid");
+        if (!isMp4(bytes) || !stripMp4Metadata(bytes)) return fail(415, "Isi berkas bukan MP4 yang valid");
         const key = `b/${uid}/${crypto.randomUUID()}.mp4`;
         const saved = await env.MUSIC.put(key, bytes, { httpMetadata: { contentType: "video/mp4", cacheControl: CACHE }, customMetadata: { owner: uid } });
         await keepNewest(env.MUSIC, `b/${uid}/`, 2, key, saved);
@@ -266,12 +329,25 @@ export default {
         return json({ ok: true });
       }
 
-      // ---- berkas yatim (admin): lihat dulu, hapus hanya dengan ?apply=1 ----
-      if (request.method === "GET" && path === "/admin/orphans") return orphanReport(request, env, env.MUSIC, ["m/", "b/"], url.searchParams.get("apply") === "1");
+      // ---- berkas yatim (admin): GET = lihat dulu, POST ?apply=1 = hapus ----
+      if (path === "/admin/orphans" && (request.method === "GET" || request.method === "POST")) {
+        const apply = url.searchParams.get("apply") === "1";
+        if (apply && request.method !== "POST") return fail(405, "Penghapusan harus lewat POST. Perbarui aplikasinya dulu");
+        return orphanReport(request, env, env.MUSIC, ["m/", "b/"], apply);
+      }
 
       return fail(404, "Tidak ada");
     } catch (e) {
       return fail(500, "Galat server musik");
     }
+  },
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    const res = await inner.fetch(request, env, ctx);
+    const out = new Response(res.body, res);
+    out.headers.set("x-content-type-options", "nosniff");      // peramban tidak boleh menebak jenis berkas selain yang tertulis
+    return out;
   },
 };

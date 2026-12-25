@@ -9,7 +9,7 @@ SUPABASE_URL = "https://ocersqyrztzegwzjvvoh.supabase.co"
 # Kunci publik (sama dengan di aplikasi) — bukan rahasia
 SUPABASE_ANON_KEY = "sb_publishable_RsXtbJpTDEISJ-q6pKeXdg_oiYaVQa9"
 # Alamat publik bucket. Kosongkan bila belum memasang domain; stiker lalu dibaca lewat /s/ Worker ini.
-PUBLIC_BASE = "https://stiker.ninokuu.site"
+PUBLIC_BASE = "https://stiker.ninokuu.id"
 MAX_BYTES = "150000"
 MAX_PER_USER = "300"
 MAX_PHOTO_BYTES = "600000"
@@ -19,3 +19,12 @@ MAX_COMMENT_PHOTOS = "500"
 [[r2_buckets]]
 binding = "STICKERS"
 bucket_name = "ninonime-stickers"
+
+# Batas laju unggah per akun: 20 per menit (butuh wrangler 4.36 ke atas). namespace_id hanya boleh dipakai Worker ini.
+[[ratelimits]]
+name = "UPLOAD_LIMIT"
+namespace_id = "4701"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60

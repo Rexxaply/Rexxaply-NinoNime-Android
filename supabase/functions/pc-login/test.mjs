@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pcLogin } from "./flow.ts";
 const code = "ABCD2345", secret = "a".repeat(64);
 const calls = [];
-const deps = (o = {}) => ({ claim: async () => "a@b.co", ticket: async (e) => (calls.push(e), "tiket"), session: async () => ({ access_token: "x", refresh_token: "y", user: { id: "1" } }), ...o });
+const deps = (o = {}) => ({ claim: async () => "a@b.co", ticket: async (e) => (calls.push(e), "tiket"), session: async () => ({ access_token: "x", refresh_token: "y", user: { id: "1" } }), record: async () => true, revoke: async () => {}, ...o });
 
 const ok = await pcLogin({ code, secret }, deps());
 assert.equal(ok.status, 200); assert.equal(ok.body.access_token, "x"); assert.deepEqual(calls, ["a@b.co"]);
@@ -16,5 +16,10 @@ assert.equal((await pcLogin({ code, secret }, deps({ claim: async () => null }))
 // galat server tidak membocorkan rincian
 for (const o of [{ claim: async () => { throw new Error("rahasia") } }, { ticket: async () => { throw new Error("rahasia") } }, { session: async () => ({}) }]) {
   const r = await pcLogin({ code, secret }, deps(o)); assert.equal(r.status, 503); assert.ok(!JSON.stringify(r).includes("rahasia"));
+}
+// sesi yang tidak tercatat langsung diakhiri dan tidak diserahkan ke PC
+for (const record of [async () => false, async () => { throw new Error("rahasia") }]) {
+  const ended = []; const r = await pcLogin({ code, secret }, deps({ record, revoke: async (t) => { ended.push(t); } }));
+  assert.equal(r.status, 503); assert.deepEqual(ended, ["x"]); assert.ok(!("access_token" in r.body));
 }
 console.log("pc-login: lulus");
