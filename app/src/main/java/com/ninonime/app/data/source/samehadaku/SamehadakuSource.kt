@@ -257,7 +257,7 @@ object SamehadakuSource : VideoSource {
         val (status, airing) = when {
             forcedStatus != null -> parseStatus(forcedStatus, true)
             cardStatus != null -> parseStatus(cardStatus, true)
-            type == "Movie" -> "Finished Airing" to false
+            type == "Movie" || TitleNorm.isBd(title) -> "Finished Airing" to false      // BD terbit sesudah tayangannya selesai
             else -> "Currently Airing" to true
         }
 

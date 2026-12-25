@@ -1,5 +1,6 @@
 package com.ninonime.app.data.source.samehadaku
 
+import com.ninonime.app.data.source.TitleNorm
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.util.Locale
@@ -125,15 +126,23 @@ internal object SearchLogic {
     /**
      * Kartu `.animepost` hasil cari `/?s=` bisa berupa kartu SERI (tautan `/anime/<slug>/`) atau POSTINGAN episode/batch (tanpa tautan seri).
      * Untuk postingan, path seri hanya bisa ditebak dari slug postingan ([seriesPathFromEpisodeHref]); asal postingannya dicatat supaya detail
-     * bisa dipulihkan lewat tautan seri di halaman postingan bila tebakan ternyata 404.
+     * bisa dipulihkan lewat tautan seri di halaman postingan bila tebakan ternyata 404. Rilisan BD juga berupa postingan, tetapi alamatnya
+     * tanpa "-episode-" (`/jujutsu-kaisen-0-bd/`): lihat [bdPost].
      */
     fun cardPath(el: Element): CardPath? {
         val link = el.selectFirst("h2 a[href*=/anime/], .title a[href*=/anime/], a[href*=/anime/]")
         seriesPathOfHref(link?.attr("href").orEmpty()).takeIf { it.isNotEmpty() }?.let { return CardPath(it, "") }
-        val ep = el.selectFirst("div.thumb a[href], a[href*=-episode-]")?.attr("href").orEmpty()
+        val ep = el.selectFirst("div.thumb a[href], a[href*=-episode-]")?.attr("href").orEmpty().ifEmpty { bdPost(el) }
         if (ep.isEmpty()) return null
         val guess = seriesPathFromEpisodeHref(ep).ifEmpty { return null }
         return CardPath(guess, postPath(ep))
+    }
+
+    /** Tautan postingan rilisan BD (kartu yang judulnya memuat BD / Blu-ray); "" untuk postingan lain, yang memang bukan kartu anime. */
+    private fun bdPost(el: Element): String {
+        val h = el.selectFirst("h2") ?: return ""
+        if (!TitleNorm.isBd(h.text())) return ""
+        return (h.selectFirst("a[href]") ?: h.closest("a[href]"))?.attr("href").orEmpty()
     }
 
     /**
