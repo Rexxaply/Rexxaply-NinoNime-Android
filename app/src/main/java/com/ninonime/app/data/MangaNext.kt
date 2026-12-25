@@ -156,7 +156,7 @@ private object MangaBaka {
         if (System.currentTimeMillis() < restUntil) return null
         val got = withContext(Dispatchers.IO) {
             runCatching {
-                val req = Request.Builder().url("https://api.mangabaka.org/v1/source/anilist/$id?with_series=true").header("Accept", "application/json").header("User-Agent", "NinoNime (https://ninokuu.site)").build()
+                val req = Request.Builder().url("https://api.mangabaka.org/v1/source/anilist/$id?with_series=true").header("Accept", "application/json").header("User-Agent", "NinoNime (https://ninokuu.id)").build()
                 http.newCall(req).execute().use { r -> if (r.code == 404) "" else if (r.isSuccessful) parse(r.body?.string().orEmpty()) else null }
             }.getOrNull()
         }

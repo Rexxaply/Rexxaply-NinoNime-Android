@@ -29,7 +29,7 @@ internal object DemoStreams {
         VideoStream("Mux (HLS)", "Otomatis", "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"),
         VideoStream(
             "Google (MP4)", "720p", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-            headers = mapOf("Referer" to "https://ninokuu.site/", "User-Agent" to SourceHttp.UA),
+            headers = mapOf("Referer" to "https://ninokuu.id/", "User-Agent" to SourceHttp.UA),
         ),
         VideoStream(
             "Archive (embed)", "Web", "https://archive.org/embed/BigBuckBunny_124",

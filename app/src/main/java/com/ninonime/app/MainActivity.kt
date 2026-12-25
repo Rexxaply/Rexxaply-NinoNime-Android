@@ -242,11 +242,11 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>), selain itu diabaikan
+        // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.id/ninonime/u/<kode>, domain lama ikut diterima, atau ninonime://u/<kode>), selain itu diabaikan
         val uid = runCatching {
             val d = i?.data ?: return@runCatching null
             val segs = d.pathSegments
-            val ok = (d.scheme == "https" && d.host == "ninokuu.site" && segs.size == 3 && segs[0] == "ninonime" && segs[1] == "u") ||
+            val ok = (d.scheme == "https" && com.ninonime.app.data.OwnDomain.isSite(d.host) && segs.size == 3 && segs[0] == "ninonime" && segs[1] == "u") ||
                 (d.scheme == "ninonime" && d.host == "u" && segs.size == 1)
             (if (ok) segs.last().lowercase() else null)?.takeIf { com.ninonime.app.data.ShareLink.CODE.matches(it) }
         }.getOrNull()

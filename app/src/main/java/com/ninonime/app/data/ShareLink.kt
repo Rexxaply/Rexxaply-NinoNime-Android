@@ -5,10 +5,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** Tautan bagikan profil memakai kode acak (supabase/nn-share-code.sql), bukan UID akun: https://ninokuu.site/ninonime/u/<kode>. */
+/** Tautan bagikan profil memakai kode acak (supabase/nn-share-code.sql), bukan UID akun: https://ninokuu.id/ninonime/u/<kode>. */
 object ShareLink {
     val CODE = Regex("^[0-9a-f]{12}$")
-    fun url(code: String) = "https://ninokuu.site/ninonime/u/$code"
+    fun url(code: String) = "${OwnDomain.SITE}/ninonime/u/$code"
 
     /** Kode bagikan milik [uid] (dibuat server bila belum ada); null bila gagal. */
     suspend fun code(uid: String): String? =

@@ -59,8 +59,8 @@ object Supa {
         private set
     // token login hanya berlaku di server yang menerbitkannya → sesi cadangan disimpan terpisah
     private val sessKey get() = if (useBackup) "session:cadangan" else "session"
-    const val RESET_URL = "https://ninokuu.site/ninonime/resetpassword/"
-    const val VERIFY_URL = "https://ninokuu.site/ninonime/verified/"
+    const val RESET_URL = "${OwnDomain.SITE}/ninonime/resetpassword/"
+    const val VERIFY_URL = "${OwnDomain.SITE}/ninonime/verified/"
 
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val JSON_MT = "application/json".toMediaType()

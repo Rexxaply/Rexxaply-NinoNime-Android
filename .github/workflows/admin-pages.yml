@@ -1,7 +1,7 @@
 # Menerbitkan ke GitHub Pages satu situs berisi: halaman publik NinoNime (folder site/: beranda, privasi, ketentuan) di akar,
 # dan Panel Admin NinoNime (folder admin/, JS biasa tanpa build) di /admin/.
-# Alamat: https://ninonime.ninokuu.site/ (berkas site/CNAME) dan https://ninonime.ninokuu.site/admin/
-# DNS: CNAME ninonime → rexxaply.github.io; di Settings → Pages isi Custom domain ninonime.ninokuu.site.
+# Alamat: https://ninonime.ninokuu.id/ (berkas site/CNAME) dan https://ninonime.ninokuu.id/admin/
+# DNS: CNAME ninonime → rexxaply.github.io; di Settings → Pages isi Custom domain ninonime.ninokuu.id.
 # SEKALI SAJA di pengaturan repo: Settings → Pages → Source = "GitHub Actions".
 # Bila ingin menguji dari cabang dev: Settings → Environments → github-pages → "Deployment branches" → tambahkan `dev`
 # (bawaan hanya cabang utama; tanpa ini, job deploy dari dev ditolak, tapi build APK tidak terpengaruh).

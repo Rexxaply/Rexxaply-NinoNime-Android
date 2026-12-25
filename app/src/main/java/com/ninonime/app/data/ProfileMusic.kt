@@ -93,8 +93,7 @@ object ProfileMusic {
      * Worker menyimpan 2 berkas terbaru sebagai jaring pengaman; aplikasi menghapus yang lama setelah profil tersimpan. Galat diabaikan.
      */
     suspend fun removeFile(url: String?) {
-        if (url.isNullOrBlank() || !url.startsWith("$PUBLIC_BASE/")) return
-        val key = url.removePrefix("$PUBLIC_BASE/")
+        val key = MusicConfig.key(url.orEmpty()) ?: return
         if (!key.startsWith("m/") && !key.startsWith("b/")) return
         val token = Supa.accessToken() ?: return
         withContext(Dispatchers.IO) {

@@ -61,8 +61,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- tautan bagikan profil: https://ninokuu.site/ninonime/u/<uid> (App Link) dan ninonime://u/<uid> (tombol di halaman web) -->
+            <!-- tautan bagikan profil: https://ninokuu.id/ninonime/u/<kode> (App Link) dan ninonime://u/<kode> (tombol di halaman web) -->
             <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ninokuu.id" android:pathPrefix="/ninonime/u/" />
+            </intent-filter>
+            <!-- tautan profil yang sudah telanjur dibagikan dengan domain lama; tanpa autoVerify karena domain itu berakhir November 2027 -->
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
