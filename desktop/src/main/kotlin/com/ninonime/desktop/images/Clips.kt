@@ -38,7 +38,7 @@ internal object Clips {
     /** Mengunduh video ke sebuah berkas; diganti saat pengujian. */
     @Volatile var fetch: suspend (String, File) -> Boolean = ::download
 
-    fun owns(url: String) = url.startsWith("${MusicConfig.PUBLIC_BASE}/b/")
+    fun owns(url: String) = MusicConfig.key(url)?.startsWith("b/") == true
 
     /** Gambar-gambar video [url] berurutan; kosong bila videonya belum bisa diambil. */
     suspend fun frames(url: String): List<File> = withContext(Dispatchers.IO) {

@@ -80,7 +80,7 @@ object SourceHttp {
     }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
 
     /** Host milik NinoNime / katalog resmi: gambarnya dimuat apa adanya (tanpa Referer & User-Agent tambahan). */
-    private val OWN_HOSTS = listOf("supabase.co", "workers.dev", "ninokuu.site", "jikan.moe", "myanimelist.net", "r2.dev", "r2.cloudflarestorage.com")
+    private val OWN_HOSTS = listOf("supabase.co", "workers.dev", com.ninonime.app.data.OwnDomain.HOST, com.ninonime.app.data.OwnDomain.OLD, "jikan.moe", "myanimelist.net", "r2.dev", "r2.cloudflarestorage.com")
     private fun isOwn(host: String) = OWN_HOSTS.any { host == it || host.endsWith(".$it") }
 
     /** `i0.wp.com`..`i9.wp.com` (Jetpack CDN): Referer asli ada di segmen path pertama (mis. `/kuronime.sbs/...`). */

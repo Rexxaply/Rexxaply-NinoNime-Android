@@ -16,8 +16,13 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
-import com.ninonime.app.ui.common.CoverImage
-import com.ninonime.app.ui.common.ScoreBadge
+import com.ninonime.app.data.fmtScore
+import com.ninonime.app.ui.cover.uprightCover
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.CoverShape
+import com.ninonime.app.ui.cover.CoverBadge
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.rememberCardDecor
 import com.ninonime.app.ui.common.sharedCover
@@ -58,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
@@ -341,32 +345,20 @@ fun CariScreen() {
     }
 }
 
-/** Kartu grid: sampul saja (rasio poster) dengan skor di pojok. */
+/** Kartu hasil pencarian: jadwal rilis (atau skor bila tidak ada jadwalnya) di sudut sampul, judul dua baris. */
 @Composable
 private fun CoverCell(a: Anime, onClick: () -> Unit) {
-    val decor = rememberCardDecor(coverKey(a.id, "cari-g"))
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    Box(
-        Modifier.fillMaxWidth().sharedCover(coverKey(a.id, "cari-g")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(14.dp)).background(Nn.S1)
-            .border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-    ) {
-        CoverImage(a.cover, a.title, Modifier.fillMaxSize())
-        ScoreBadge(a.score, Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = decor.value })
-        // kapan rilis: ongoing → "Sab · 00:16", ditunda → "Ditunda"
-        airShort(a)?.let { t ->
-            Text(
-                t, fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false,
-                color = if (t == "Ditunda") Nn.RedT else Nn.Gold,
-                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).graphicsLayer { alpha = decor.value }
-                    .clip(RoundedCornerShape(6.dp)).background(Color(0xCC0B1018)).padding(horizontal = 5.dp, vertical = 2.dp),
-            )
+    val key = coverKey(a.id, "cari-g")
+    val decor = rememberCardDecor(key)
+    Column(Modifier.clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.fillMaxWidth().sharedCover(key).aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
+            PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize())
+            // kapan rilis: ongoing → "Sab · 00:16", ditunda → "Ditunda"
+            val air = airShort(a)
+            val text = air ?: if (a.type.equals("Movie", true)) "Film" else fmtScore(a.score)
+            if (text.isNotEmpty()) CoverBadge(text, Modifier.align(Alignment.TopStart).padding(6.dp).graphicsLayer { alpha = decor.value }, color = if (air == "Ditunda") Nn.RedT else Nn.Gold)
         }
-    }
-    // judul dibatasi 2 baris, kepanjangan dipotong "…"
-    Text(
-        a.title, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        minLines = 2, modifier = Modifier.padding(horizontal = 2.dp),
-    )
+        CoverTitle(a.title)
     }
 }
 

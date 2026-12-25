@@ -49,7 +49,7 @@ export function formatUsername(name: string | null | undefined, isBot: boolean):
 }
 
 /** Avatar GIF di R2 (Worker stiker): alamat penuh, hanya bentuk resmi ini yang diterima. */
-const R2_AVATAR = /^https:\/\/stiker\.ninokuu\.site\/a\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif$/;
+const R2_AVATAR = /^https:\/\/stiker\.ninokuu\.(?:id|site)\/a\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.gif$/;
 
 /** URL avatar dari path bucket publik (atau alamat GIF R2 resmi); null bila path mencurigakan. */
 export function avatarUrl(supabaseUrl: string, path: string | null | undefined): string | null {

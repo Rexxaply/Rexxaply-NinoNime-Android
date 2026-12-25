@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnTextButton
 
@@ -42,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.agoText
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.sharedCover
@@ -223,8 +224,8 @@ private fun LastCard(modifier: Modifier, e: WatchEntry, selecting: Boolean, on: 
         modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.width(112.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(16.dp)).background(Nn.S2)) {
-            CoverImage(e.cover, e.title, Modifier.fillMaxSize())
+        Box(Modifier.width(112.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+            PosterImage(e.cover, e.title, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -249,8 +250,8 @@ private fun HistoryRow(modifier: Modifier, e: WatchEntry, selecting: Boolean, on
             .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = onLong).padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(70.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-            CoverImage(e.cover, e.title, Modifier.fillMaxSize())
+        Box(Modifier.width(70.dp).sharedCover(coverKey(e.animeId, "fav")).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
+            PosterImage(e.cover, e.title, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

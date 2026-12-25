@@ -25,7 +25,7 @@ internal class YtControl(private val web: WebView, val id: String) {
     fun seek(ms: Long) = js("p.seekTo(${ms / 1000.0},true)")
 }
 
-private const val HOME = "https://ninokuu.site/"
+private const val HOME = "${com.ninonime.app.data.OwnDomain.SITE}/"
 
 private fun page(id: String) = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body,#v{margin:0;width:100%;height:100%;background:#000;overflow:hidden;border:0}</style></head>

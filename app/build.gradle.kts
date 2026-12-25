@@ -26,7 +26,7 @@ android {
         // Server cadangan: kosong = tidak ada. Isi lagi (mis. panel.ninokuu.site + kunci publishable lokal) bila sudah ada perangkat server cadangan.
         buildConfigField("String", "FALLBACK_URL", "\"\"")
         buildConfigField("String", "FALLBACK_KEY", "\"\"")
-        buildConfigField("String", "SITE_URL", "\"https://ninokuu.site/ninonime/\"")
+        buildConfigField("String", "SITE_URL", "\"https://ninokuu.id/ninonime/\"")
         // Versi demo: data anime & sampul contoh (seperti DEMO_DATA/DEMO_COVERS di versi web)
         buildConfigField("boolean", "DEMO_DATA", "false")
         // Masuk dengan Google: Client ID OAuth tipe Web (bukan rahasia). CI mengisinya dari secret GOOGLE_WEB_CLIENT_ID lewat env;

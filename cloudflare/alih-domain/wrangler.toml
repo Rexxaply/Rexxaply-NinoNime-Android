@@ -1,0 +1,10 @@
+# Pengalih domain lama. Pasang HANYA sesudah https://ninokuu.id/ sudah terbuka dengan HTTPS.
+name = "alih-domain"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [
+  { pattern = "ninokuu.site/*", zone_name = "ninokuu.site" },
+  { pattern = "www.ninokuu.site/*", zone_name = "ninokuu.site" },
+  { pattern = "ninonime.ninokuu.site/*", zone_name = "ninokuu.site" },
+]

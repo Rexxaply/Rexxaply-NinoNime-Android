@@ -17,6 +17,7 @@ const suffix = (process.env.NOTIFY_SUFFIX || '').trim().slice(0, 60);
 const base = (process.env.NOTIFY_BODY || 'Versi terbaru sudah tersedia.').trim().slice(0, 300 - (suffix ? suffix.length + 1 : 0)).trim();
 const body = suffix ? `${base}\n${suffix}` : base;
 // `url` hanya dibaca aplikasi lama yang belum bisa memperbarui dirinya (main 2.1.2 ke bawah): ketukannya membuka halaman unduhan.
+// Tetap domain lama: aplikasi itu hanya mau membuka tautan ninokuu.site, dan alamatnya dialihkan ke ninokuu.id (cloudflare/alih-domain).
 // Aplikasi yang sudah bisa mengabaikannya dan membuka penawaran pembaruan di dalam aplikasi. NOTIFY_URL= (kosong) → tanpa tautan (dev).
 const url = process.env.NOTIFY_URL ?? 'https://ninokuu.site/ninonime/update/';
 const name = (process.env.NOTIFY_NAME || 'NinoNime').trim();

@@ -140,7 +140,7 @@ object PublicProfiles {
 
     /** Hapus banner lama: berkas R2 (alamat penuh) atau berkas bucket avatars. */
     private suspend fun dropBanner(uid: String, cur: String) {
-        if (cur.startsWith(StickerConfig.url(""))) Media.removeUrl(cur)
+        if (StickerConfig.key(cur) != null) Media.removeUrl(cur)
         else oldBanner(uid, cur)?.let { runCatching { Supa.storageRemove("avatars", java.net.URLDecoder.decode(it, "UTF-8")) } }
     }
 

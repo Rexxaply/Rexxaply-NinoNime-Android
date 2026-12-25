@@ -34,13 +34,8 @@ internal object Upload {
 
     /** Alamat selain milik server unggahan diabaikan, begitu juga kegagalannya: berkas yang tertinggal tidak berbahaya. */
     suspend fun remove(url: String?) {
-        val to = when {
-            url.isNullOrEmpty() -> return
-            url.startsWith(StickerConfig.url("")) -> "${StickerConfig.API}/object/${url.removePrefix(StickerConfig.url(""))}"
-            url.startsWith("${MusicConfig.PUBLIC_BASE}/b/") || url.startsWith("${MusicConfig.PUBLIC_BASE}/m/") -> "${MusicConfig.API}/object/${url.removePrefix("${MusicConfig.PUBLIC_BASE}/")}"
-            else -> return
-        }
-        delete(to)
+        StickerConfig.key(url.orEmpty())?.let { removeKey(it) }
+            ?: MusicConfig.key(url.orEmpty())?.takeIf { it.startsWith("b/") || it.startsWith("m/") }?.let { delete("${MusicConfig.API}/object/$it") }
     }
     suspend fun removeVideos() = delete("${MusicConfig.API}/banner")
     suspend fun removeSongs() = delete("${MusicConfig.API}/mine")

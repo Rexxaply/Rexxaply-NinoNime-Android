@@ -39,7 +39,7 @@ object PushOpen {
     val anime = androidx.compose.runtime.mutableIntStateOf(0)
     /** Judul di notifikasi [anime]: dipakai mencari halamannya di sumbernya bila judul itu tidak ada di riwayat/favorit HP ini. */
     var animeTitle = ""
-    /** Kode bagikan profil dari tautan (https://ninokuu.site/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
+    /** Kode bagikan profil dari tautan (https://ninokuu.id/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
     val profile = androidx.compose.runtime.mutableStateOf("")
     /** true = ketukan notifikasi Ninokuu: Beranda membuka kotak lonceng (bukan halaman anime). */
     val notifs = androidx.compose.runtime.mutableStateOf(false)

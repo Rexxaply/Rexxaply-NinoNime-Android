@@ -26,6 +26,7 @@ data/Level.kt
 data/Library.kt
 data/LibraryDisk.kt
 data/MediaConfig.kt
+data/OwnDomain.kt
 data/MentionNames.kt
 data/MusicSearch.kt
 data/NameFallback.kt

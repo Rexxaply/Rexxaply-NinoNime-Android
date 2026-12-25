@@ -34,7 +34,7 @@ internal object SongFiles {
 
     val ready get() = MpvRun.ready
     /** Unggahan sendiri, bukan pratinjau iTunes. */
-    fun own(url: String) = url.startsWith("${MusicConfig.PUBLIC_BASE}/m/")
+    fun own(url: String) = MusicConfig.key(url)?.startsWith("m/") == true
     fun allowed(url: String) = own(url) || ITUNES.matches(url)
 
     suspend fun file(url: String): File = withContext(Dispatchers.IO) {

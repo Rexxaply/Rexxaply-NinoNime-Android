@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ninonime.app.ui.cover.ComicItem
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikError
 import com.ninonime.app.data.komik.KomikItem
@@ -68,23 +69,32 @@ class KomikListState {
     }
 }
 
+/** Kolom sampul komik: tablet miring mengikuti kisi NinoNime; HP dan tablet tegak tetap tiga. */
+@Composable
+internal fun komikCols(): Int = if (com.ninonime.app.ui.screens.isWideWindow()) com.ninonime.app.ui.screens.gridCols() else 3
+
+/** Kolom tampilan daftar. */
+@Composable
+internal fun komikRows(): Int = if (com.ninonime.app.ui.screens.isWideWindow()) 2 else 1
+
 /** Grid komik dengan muat-otomatis di ujung. [header] disusun sebagai item penuh di atas grid. */
 @Composable
 fun KomikGrid(
     state: KomikListState, onOpen: (KomikItem) -> Unit, onLoad: () -> Unit, gridState: LazyGridState = rememberLazyGridState(),
-    empty: String = "Tidak ada komik.", list: Boolean = false, edge: Boolean = false, header: @Composable () -> Unit,
+    empty: String = "Tidak ada komik.", list: Boolean = false, header: @Composable () -> Unit,
 ) {
+    val cols = komikCols()
     val nearEnd by remember { derivedStateOf { val l = gridState.layoutInfo; val last = l.visibleItemsInfo.lastOrNull()?.index ?: 0; l.totalItemsCount > 0 && last >= l.totalItemsCount - 7 } }
     LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.items.isNotEmpty()) onLoad() }
     LazyVerticalGrid(
-        GridCells.Fixed(if (list) 1 else 3), if (edge) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
+        GridCells.Fixed(if (list) komikRows() else cols), Modifier.fillMaxSize().statusBarsPadding(), state = gridState,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 14.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") { header() }
-        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else KomikCard(it) { onOpen(it) } }
+        items(state.items.size, key = { i -> "${state.items[i].src}|${state.items[i].id}_$i" }) { idx -> val it = state.items[idx]; if (list) KomikRowCard(it) { onOpen(it) } else ComicItem(it) { onOpen(it) } }
         // muatan pertama: kerangka berkilau (Ninokuu .sk); muatan lanjutan: pemutar kecil di bawah
-        if (state.loading && state.items.isEmpty()) items(if (list) 6 else 9, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
+        if (state.loading && state.items.isEmpty()) items(if (list) 6 else cols * 3, key = { "sk$it" }) { if (list) SkeletonRow(shimmerBrush()) else SkeletonCard(shimmerBrush()) }
         else if (state.loading) item(span = { GridItemSpan(maxLineSpan) }, key = "load") { KomikLoading() }
         state.error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }, key = "err") { KomikMessage(e, retry = onLoad) } }
         if (!state.loading && state.error == null && state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { KomikMessage(empty) }

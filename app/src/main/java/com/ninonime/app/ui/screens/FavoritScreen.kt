@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.EpSummary
@@ -284,7 +285,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
                 item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
-                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> GridItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
+                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> PosterItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
             }
             section("ongoing", "Ongoing", ongoing)
             section("tamat", "Tamat", tamat)

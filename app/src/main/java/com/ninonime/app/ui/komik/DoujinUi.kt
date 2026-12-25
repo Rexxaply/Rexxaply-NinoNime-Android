@@ -40,11 +40,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ninonime.app.ui.cover.WholeImage
+import com.ninonime.app.ui.cover.TypeRibbon
+import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.CoverShape
+import com.ninonime.app.ui.cover.CoverBadge
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.komik.DoujinItem
 import com.ninonime.app.data.komik.DoujinPageToken
@@ -139,10 +144,10 @@ internal fun DoujinTag(fs: Float = 10f, modifier: Modifier = Modifier) = Text(
 
 /**
  * Sampul komik 18+ dengan header anti-hotlink (`Referer: https://doujin.desu.xxx/` + `User-Agent` valid)
- * serta efek blur + penutup kunci otomatis bila usia belum dikonfirmasi pada sesi ini.
+ * serta efek blur + penutup kunci otomatis bila usia belum dikonfirmasi pada sesi ini. [whole] = gambar utuh di kartu 2:3, tidak dipotong.
  */
 @Composable
-fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, smallVeil: Boolean = true) {
+fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, smallVeil: Boolean = true, whole: Boolean = false) {
     val veiled = !MatureMode.confirmed
     val ctx = LocalContext.current
     Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
@@ -153,6 +158,9 @@ fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, small
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
+        } else if (whole) {
+            val headers = remember(DoujindesuSource.referer) { mapOf("Referer" to DoujindesuSource.referer, "User-Agent" to SourceHttp.UA) }
+            WholeImage(url, Modifier.fillMaxSize().let { if (veiled) it.blur(18.dp) else it }, headers)
         } else {
             val req = remember(url, DoujindesuSource.referer) {
                 ImageRequest.Builder(ctx)
@@ -188,7 +196,7 @@ fun DoujinCover(url: String, title: String, modifier: Modifier = Modifier, small
     }
 }
 
-/** Kartu grid sampul 18+ seragam dengan base Ninokuu (`KomikCard` + `LibCard`): rasio 0.72, gradient scrim bawah, badge Terbaru/Dibaca/NEW UPDATE, & tombol hati opsional. */
+/** Kartu grid sampul 18+ seragam dengan base Ninokuu (`KomikCard` + `LibCard`): sampul utuh 2:3, pita jenis, lencana Terbaru/Dibaca/Baru, & tombol hati opsional. */
 @Composable
 internal fun DoujinGridCard(
     item: DoujinItem,
@@ -196,7 +204,6 @@ internal fun DoujinGridCard(
     modifier: Modifier = Modifier,
     onToggleFav: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(12.dp)
     val isFav = com.ninonime.app.data.komik.DoujinLibrary.favs.any { it.slug == item.slug }
     val histItem = com.ninonime.app.data.komik.DoujinLibrary.history.firstOrNull { it.slug == item.slug }
     val track = com.ninonime.app.data.komik.DoujinLibrary.tracks[item.slug]
@@ -204,123 +211,25 @@ internal fun DoujinGridCard(
         ?: track?.lastChapterLabel?.takeIf { it.isNotBlank() }
     val showNewUpdate = DoujindesuParser.hasNewUpdate(item.latestChapter, lastReadNum, item.latestChapterAtMs)
 
-    Column(modifier.clip(shape).clickable(onClick = onClick)) {
-        Box(
-            Modifier.fillMaxWidth()
-                .aspectRatio(0.72f)
-                .clip(shape)
-                .background(Nn.S2)
-                .border(0.75.dp, DoujinGlassBorder, shape),
-        ) {
-            DoujinCover(item.cover, item.title, Modifier.fillMaxSize())
-
-            // Gradient scrim bawah halus agar badge & teks selalu kontras di atas sampul terang
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1f to Color(0xB80B1018),
-                    ),
-                ),
-            )
-
-            // Pojok kiri atas: badge NEW UPDATE (seperti Ninokuu reguler)
-            if (showNewUpdate) {
-                Text(
-                    "NEW UPDATE",
-                    color = Color.White,
-                    fontSize = 8.sp,
-                    lineHeight = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Nn.Red)
-                        .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
-                )
-            }
-
-            // Pojok kanan atas: ikon hati reaktif (bila di Favorit 18+ atau aksi hapus/toggle cepat disediakan)
-            if (isFav || onToggleFav != null) {
-                Box(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xCC0B1018))
-                        .border(0.75.dp, if (isFav) Nn.Red.copy(alpha = 0.7f) else DoujinGlassBorder, CircleShape)
-                        .let { if (onToggleFav != null) it.clickable(onClick = onToggleFav) else it },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        NnIcons.get(if (isFav) "heartF" else "heart", 2f),
-                        if (onToggleFav != null) "Hapus dari Favorit 18+" else null,
-                        tint = if (isFav) Nn.Red else Nn.Soft,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-
-            // Pojok kiri bawah: dua pill bertumpuk "Terbaru N" (merah) & "Dibaca N" / "Belum dibaca" (gelap frosted)
-            Column(
-                Modifier.align(Alignment.BottomStart).padding(5.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+    Column(modifier.clip(CoverShape).clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
+            DoujinCover(item.cover, item.title, Modifier.fillMaxSize(), whole = true)
+            TypeRibbon(item.type, Modifier.align(Alignment.TopStart))
+            // ikon hati: judul ini favorit, atau bisa dihapus/ditambah langsung dari kartunya
+            if (isFav || onToggleFav != null) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Color(0xDB0B1018))
+                    .let { if (onToggleFav != null) it.clickable(onClick = onToggleFav) else it },
+                contentAlignment = Alignment.Center,
             ) {
-                if (item.latestChapter.isNotBlank()) {
-                    Text(
-                        "Terbaru ${item.latestChapter}",
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Nn.Red)
-                            .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
-                    )
-                }
-                Text(
-                    if (lastReadNum != null) "Dibaca $lastReadNum" else "Belum dibaca",
-                    color = Nn.Tx,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xCC0B1018))
-                        .padding(horizontal = 4.5.dp, vertical = 1.5.dp),
-                )
+                Icon(NnIcons.get(if (isFav) "heartF" else "heart", 2f), if (onToggleFav != null) "Hapus dari Favorit 18+" else null, tint = if (isFav) Nn.Red else Nn.Soft, modifier = Modifier.size(12.dp))
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (showNewUpdate) CoverBadge("Baru", color = Color(0xFF2A1600), back = Nn.Gold, size = 9f)
+                if (item.latestChapter.isNotBlank()) CoverBadge("Terbaru ${item.latestChapter}", color = Color.White, back = Nn.Red, size = 9f)
+                CoverBadge(if (lastReadNum != null) "Dibaca $lastReadNum" else "Belum dibaca", color = Color.White, size = 9f)
             }
         }
-        Text(
-            item.title,
-            color = Nn.Tx,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-        )
-        if (item.type.isNotBlank()) {
-            Text(
-                item.type,
-                color = Nn.Mu,
-                fontSize = 11.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 1.dp, start = 2.dp, bottom = 2.dp),
-            )
-        }
+        CoverTitle(item.title, Modifier.padding(bottom = 2.dp))
     }
 }
 

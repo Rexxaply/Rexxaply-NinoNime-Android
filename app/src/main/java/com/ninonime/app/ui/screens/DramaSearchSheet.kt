@@ -49,9 +49,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.PosterImage
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.source.SourceRegistry
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
@@ -156,7 +157,7 @@ private fun ResultRow(a: Anime, rank: Int?, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (rank != null) Text("#$rank", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = if (rank <= 3) Nn.RedT else Nn.Mu, modifier = Modifier.width(26.dp))
-        Box(Modifier.width(46.dp).aspectRatio(2f / 2.85f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { CoverImage(a.cover, a.title, Modifier.fillMaxSize()) }
+        Box(Modifier.width(46.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) { PosterImage(a.cover, a.title, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(a.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(

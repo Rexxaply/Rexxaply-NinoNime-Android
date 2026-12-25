@@ -110,8 +110,7 @@ object Media {
 
     /** Hapus berkas R2 berdasarkan alamat publiknya; alamat selain milik R2 stiker diabaikan. */
     suspend fun removeUrl(url: String?) {
-        val base = StickerConfig.url("")
-        if (!url.isNullOrBlank() && url.startsWith(base)) remove(url.removePrefix(base))
+        StickerConfig.key(url.orEmpty())?.let { remove(it) }
     }
 
     /** Hapus berkas milik sendiri di R2. Galat diabaikan (berkas yatim tidak berbahaya). */

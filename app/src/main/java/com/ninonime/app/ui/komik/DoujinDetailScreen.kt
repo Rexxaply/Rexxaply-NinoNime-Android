@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.komik.DoujinChapter
 import com.ninonime.app.data.komik.DoujinDetail
 import com.ninonime.app.data.komik.DoujinDownloads
@@ -162,7 +163,7 @@ internal fun DoujinDetailPane(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.width(124.dp).aspectRatio(0.72f).clip(RoundedCornerShape(14.dp)).background(b))
+                        Box(Modifier.width(124.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(14.dp)).background(b))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.width(90.dp).height(18.dp).clip(CircleShape).background(b))
                             Box(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(6.dp)).background(b))
@@ -202,12 +203,12 @@ internal fun DoujinDetailPane(
                     ) {
                         Box(
                             Modifier.width(124.dp)
-                                .aspectRatio(0.72f)
+                                .aspectRatio(COVER_RATIO)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Nn.S2)
                                 .border(1.dp, DoujinGlassBorder, RoundedCornerShape(14.dp)),
                         ) {
-                            DoujinCover(d.cover, d.title, Modifier.fillMaxSize(), smallVeil = false)
+                            DoujinCover(d.cover, d.title, Modifier.fillMaxSize(), smallVeil = false, whole = true)
                         }
                         Column(Modifier.weight(1f)) {
                             Row(

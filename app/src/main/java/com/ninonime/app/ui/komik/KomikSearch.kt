@@ -47,8 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -103,12 +101,10 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
     val st = C.searchList
     val grid = C.searchGrid
     val focus = LocalFocusManager.current
-    val fr = remember { FocusRequester() }
     LaunchedEffect(S.src) { S.syncSrc() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
         KomikBrowseState.pendingType?.let { S.type = it; S.draftOn = false; KomikBrowseState.pendingType = null }
         KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() }; KomikBrowseState.pendingSrc = null }
-        if (KomikBrowseState.pendingFocus) { KomikBrowseState.pendingFocus = false; delay(150); runCatching { fr.requestFocus() } }
     }
     LaunchedEffect(C.searchQ) { if (C.searchQ != C.searchApplied) { delay(500); C.searchApplied = C.searchQ } }
     val gkey = S.genres.joinToString(",")
@@ -136,7 +132,7 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                     BasicTextField(
                         C.searchQ, { C.searchQ = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { C.searchApplied = C.searchQ; focus.clearFocus() }),
-                        modifier = Modifier.weight(1f).focusRequester(fr),
+                        modifier = Modifier.weight(1f),
                         decorationBox = { inner -> Box { if (C.searchQ.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
                     )
                     if (C.searchQ.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { C.searchQ = ""; C.searchApplied = "" })

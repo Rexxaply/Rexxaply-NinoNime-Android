@@ -104,22 +104,8 @@ private fun AkunHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             KpRow("clock", Nn.Gold, "Riwayat tonton", "${com.ninonime.app.data.WatchHistory.shown.size} anime · di HP ini") { FavStore.tab = 1; openTab("favorit") }
         }
         if (com.ninonime.app.ui.nav.isTablet()) {
-        Section("Tampilan")
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
-            Text("Bawaan di bawah. Di tablet bisa dipindah ke kanan atau kiri layar.", style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (o in com.ninonime.app.ui.nav.NavPos.entries) {
-                    val on = com.ninonime.app.ui.nav.NavPrefs.pos == o
-                    Text(
-                        o.label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Nn.RedT else Nn.Soft, maxLines = 1,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x29E0242B) else Nn.S2)
-                            .clickable { com.ninonime.app.ui.nav.NavPrefs.set(o) }.padding(vertical = 10.dp),
-                    )
-                }
-            }
-        }
+            Section("Tampilan")
+            NavPosCard()
         }
         DataSection()
         Section("Dukungan")

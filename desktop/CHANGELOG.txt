@@ -1,3 +1,4 @@
+Baru: Alamat Ninokuu pindah ke ninokuu.id. Foto, banner, dan lagu profil yang lama tetap tampil
 Baru: Halaman Hubungkan HP menampilkan status Tersambung dan kapan terakhir dipakai. Kode hanya muncul bila diminta
 Perbaikan: Alamat situs Shinigami mengikuti domain barunya
 Perbaikan: Tidak ada lagi jejak hitam saat kursor berpindah antar baris

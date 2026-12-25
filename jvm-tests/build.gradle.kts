@@ -9,12 +9,13 @@ sourceSets.main {
         srcDir(app)
         srcDir("../app/src/main/java/com/ninonime/app/ui/player")
         include(
-            "ContentCategory.kt", "SeasonLogic.kt", "WatchSync.kt", "SettingsSync.kt", "komik/KomikLast.kt", "komik/ChapterFind.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaScore.kt",
+            "ContentCategory.kt", "OwnDomain.kt", "MediaConfig.kt", "SeasonLogic.kt", "WatchSync.kt", "SettingsSync.kt", "komik/KomikLast.kt", "komik/ChapterFind.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaScore.kt",
             "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
             "source/drama/MovieBoxPlay.kt", "source/drama/SeriesBasePolicy.kt", "source/drama/VipKeys.kt", "source/drama/VipEmbeds.kt", "source/drama/VipEpisodes.kt", "source/drama/DramaEpisodeMerge.kt",
             "SubtitleTracks.kt", "AudioTracks.kt", "ServerNames.kt", "SeekGesture.kt", "PlayerExtrasLogic.kt", "ResolutionRows.kt", "config/RemoteUrl.kt", "config/DomainProbe.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "source/samehadaku/SameTv.kt", "RealName.kt",
-            "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/SearchFilter.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/TypeCatalog.kt", "source/kuronime/KuronimeJson.kt", "komik/KomikGate.kt", "komik/KomikModels.kt", "komik/KomikBackup.kt", "komik/KomikStorageLogic.kt", "komik/DoujindesuParser.kt", "komik/ZoomMath.kt", "komik/ShareMath.kt", "ProfileThemeMath.kt", "ProfilePalette.kt", "ColorPick.kt", "BannerRules.kt", "RecapSync.kt", "AnimeExtrasLogic.kt", "MangaNextLogic.kt", "MangaMatch.kt", "AnimeNextLogic.kt", "NotifLogic.kt", "cast/CastPayload.kt", "cast/CastModels.kt", "UpdateFile.kt", "BinaryPatch.kt", "Spectrum.kt", "MatureGuard.kt", "PcLoginCode.kt",
+            "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/SearchFilter.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/TypeCatalog.kt", "source/kuronime/KuronimeJson.kt", "komik/KomikGate.kt", "komik/KomikModels.kt", "komik/KomikBackup.kt", "komik/KomikStorageLogic.kt", "komik/DoujindesuParser.kt", "komik/ZoomMath.kt", "komik/PageSpread.kt", "komik/ShareMath.kt", "ProfileThemeMath.kt", "ProfilePalette.kt", "ColorPick.kt", "BannerRules.kt", "RecapSync.kt", "AnimeExtrasLogic.kt", "MangaNextLogic.kt", "MangaMatch.kt", "AnimeNextLogic.kt", "NotifLogic.kt", "cast/CastPayload.kt", "cast/CastModels.kt", "UpdateFile.kt", "BinaryPatch.kt", "Spectrum.kt", "MatureGuard.kt", "PcLoginCode.kt",
             "source/EpisodeMerge.kt", "source/mynimeku/MyNimekuParser.kt", "source/animeindo/AnimeIndoParser.kt",
+            "source/nekopoi/OuoBypass.kt", "source/nekopoi/NekopoiDownloads.kt",
         )
     }
 }

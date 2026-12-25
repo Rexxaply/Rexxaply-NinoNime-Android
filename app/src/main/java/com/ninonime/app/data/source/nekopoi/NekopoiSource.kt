@@ -20,9 +20,11 @@ import com.ninonime.app.data.source.imgAttr
 import com.ninonime.app.data.source.parseLooseDateIso
 import com.ninonime.app.data.source.stableId
 import com.ninonime.app.data.source.unpackJs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -46,6 +48,7 @@ object NekopoiSource : VideoSource {
 
     private const val ID_OFFSET = com.ninonime.app.data.source.SourceRanges.NEKOPOI
     private const val DEFAULT_MAIN_URL = "https://nekopoi.care"
+    private const val TAG = "NekopoiSource"
     /** Domain dari Remote Config (`nekopoi_base_url`, tabel `app_remote_config`); bawaan di kode bila kosong / tidak valid. */
     private val MAIN_URL: String get() = com.ninonime.app.data.config.RemoteConfig.getUrl("nekopoi_base_url", DEFAULT_MAIN_URL)
     private const val DETAIL_CACHE_MS = 5 * 60 * 1000L
@@ -66,15 +69,30 @@ object NekopoiSource : VideoSource {
     private val JW_SOURCE_RE = Regex("""sources\s*:\s*\[\s*\{\s*["']?file["']?\s*:\s*["']([^"']+)["']""")
     private val M3U8_FILE_RE = Regex("""["']?file["']?\s*:\s*["'](https?://[^"']+\.m3u8[^"']*)["']""")
     private val PASS_MD5_RE = Regex("""/pass_md5/([^/]+)/([^/\s"')]+)""")
+    // Domain mirror DoodStream yang dipakai Playmogo/My3cloud/ds2play/d000*d/dll.
+    private val DOOD_HOST_TOKENS = listOf(
+        "dood", "ds2play", "ds2video", "dsvplay", "myvidplay", "vidply", "doply", "playmogo", "my3cloud",
+    )
+    private val DOOD_D0_RE = Regex("""(?:^|\.)d0+d\.""")
+    private val DOOD_EMBED_PATH_RE = Regex("""^/e/[A-Za-z0-9]+/?$""")
+    private val NON_DOOD_EMBED_HOSTS = listOf("streamtape", "filemoon", "mixdrop", "vidara", "ok.ru", "dailymotion")
+    private val JUNK_EMBED_RE = Regex(
+        """(?:a-ads\.com|discord(?:app)?\.com|chatango\.com|doubleclick\.net|googlesyndication\.com|tsyndicate\.com|histats\.com)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val PAGE_QUALITY_RE = Regex("""\[(\d+)[Pp]\]""")
     private val URL_QUALITY_RE = Regex("""\b(2160|1440|1080|720|480|360|240)\b""")
-    private val PIXELDRAIN_RE = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
-    private val DOWNLOAD_QUALITY_RE = Regex("""\[(2160|1440|1080|720|480|360|240)[Pp]\]""", RegexOption.IGNORE_CASE)
     private val GENRE_SPLIT_RE = Regex("""[,|/•\n\r]+""")
     private val GENERIC_GENRES = setOf("genre", "genres", "daftar genre")
 
+    private const val OUO_CACHE_MS = 30 * 60 * 1000L
+    private const val OUO_TIMEOUT_MS = 8_000L
+
     private class CachedDetail(val at: Long, val detail: ContentDetail, val thumbs: Map<Int, String>)
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
+
+    private class CachedOuo(val at: Long, val dest: String)
+    private val ouoCache = ConcurrentHashMap<String, CachedOuo>()
 
     // ---------------------------------------------------------------- utilitas kartu
 
@@ -323,6 +341,59 @@ object NekopoiSource : VideoSource {
         }
 
     /**
+     * Halaman seri baru meninggalkan `div.nk-episode-grid ul` kosong (daftar episode diisi lewat JS yang tidak jalan
+     * di HTML mentah). Cari episode seri lewat pencarian situs: kata kunci harus berspasi (plus), bukan slug berstrip.
+     */
+    private suspend fun searchEpisodeCards(seriesPath: String): List<Pair<EpInfo, String>> {
+        val seriesSlug = canonicalPath(seriesPath).trim('/').substringAfterLast('/')
+        if (seriesSlug.isEmpty()) return emptyList()
+        val query = seriesSlug.replace('-', ' ').trim()
+        if (query.isEmpty()) return emptyList()
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val doc = runCatching { SourceHttp.doc("$MAIN_URL/search/$encoded/", HEADERS) }.getOrNull() ?: return emptyList()
+        val found = ArrayList<Pair<EpInfo, String>>()
+        doc.select("a.nk-search-item[href]").forEach { a ->
+            val href = a.attr("href").trim()
+            if (href.isEmpty()) return@forEach
+            val path = canonicalPath(fixUrl(MAIN_URL, href))
+            if (!isEpisodeSlugOf(path, seriesSlug)) return@forEach
+            val slug = path.trim('/').substringAfterLast('/')
+            val rawTitle = a.selectFirst("div.nk-search-info h2")?.text()?.trim().orEmpty()
+            val n = episodeNumber(rawTitle) ?: episodeNumber(slug) ?: return@forEach
+            val thumb = styleImage(a.selectFirst("div.nk-search-thumb"))
+            val ep = EpInfo(
+                n = n,
+                title = cleanTitle(rawTitle).ifEmpty { "Episode $n" },
+                aired = "",
+                filler = false,
+                key = path,
+            )
+            found += ep to thumb
+        }
+        // Utamakan versi tanpa prefiks RAW (raw-..., dan varian uncensored/4k/hd/uncut/batch bila ada episode non-awalan).
+        val grouped = found.groupBy { it.first.n }
+        return grouped.toSortedMap().values.map { list ->
+            list.sortedWith(compareBy({ slugIsRaw(it.first.key) }, { it.first.key.length })).first()
+        }
+    }
+
+    private fun slugIsRaw(key: String): Int {
+        val slug = key.trim('/').substringAfterLast('/').lowercase(Locale.ROOT)
+        return if (slug.startsWith("raw-")) 1 else 0
+    }
+
+    /** Slug episode milik seri, mis. `sakura-saku-chiru-hanabira-episode-1-subtitle-indonesia` (boleh berawalan raw-/uncensored-/dsb.). */
+    private fun isEpisodeSlugOf(candidatePath: String, seriesSlug: String): Boolean {
+        val s = seriesSlug.trim('/').substringAfterLast('/').lowercase(Locale.ROOT)
+        if (s.isEmpty()) return false
+        var c = candidatePath.trim('/').substringAfterLast('/').lowercase(Locale.ROOT)
+        for (p in listOf("raw-", "uncensored-", "4k-", "hd-", "uncut-", "batch-")) {
+            if (c.startsWith(p)) { c = c.substring(p.length); break }
+        }
+        return c.startsWith("$s-episode-") || c.startsWith("$s-ep-")
+    }
+
+    /**
      * Kandidat URL seri dari URL episode: buang `-episode-N...` lalu kupas prefiks `uncensored-`, `4k-`, `hd-`, `uncut-`, `batch-`.
      * Dipakai saat halaman episode tidak memuat daftar episode.
      */
@@ -457,16 +528,30 @@ object NekopoiSource : VideoSource {
             candidates += deriveSeriesUrls(pageUrl)
             candidates -= pageUrl
             for (candidate in candidates) {
-                if (canonicalPath(candidate) == reqPath) continue
+                val candPath = canonicalPath(candidate)
+                if (candPath == reqPath) continue
                 val seriesPage = runCatching { SourceHttp.doc(candidate, HEADERS) }.getOrNull() ?: continue
                 val parsed = parseEpisodeCards(seriesPage)
                 if (parsed.isNotEmpty()) {
                     seriesDoc = seriesPage
-                    seriesPath = canonicalPath(candidate)
+                    seriesPath = candPath
                     episodePairs = parsed
                     break
                 }
+                // Daftar episode seri kosong di HTML (diisi JS): cari lewat pencarian situs.
+                val searched = searchEpisodeCards(candPath)
+                if (searched.isNotEmpty()) {
+                    seriesDoc = seriesPage
+                    seriesPath = candPath
+                    episodePairs = searched
+                    break
+                }
             }
+        }
+
+        if (episodePairs.isEmpty() && !reqPath.contains("-episode-", true) && !reqPath.contains("-ep-", true)) {
+            // Halaman seri yang daftar episodenya tidak dirender di HTML: cari episode seri ini di situs.
+            episodePairs = searchEpisodeCards(reqPath)
         }
 
         if (episodePairs.isEmpty()) {
@@ -501,6 +586,38 @@ object NekopoiSource : VideoSource {
 
     // ---------------------------------------------------------------- stream & extractor
 
+    private fun isDoodHost(host: String): Boolean {
+        val h = host.lowercase(Locale.ROOT).removePrefix("www.")
+        if (h.isEmpty()) return false
+        if (DOOD_D0_RE.containsMatchIn(h)) return true
+        return DOOD_HOST_TOKENS.any { h == it || h.startsWith("$it.") || h.contains(".$it.") || h.endsWith(".$it") }
+    }
+
+    private fun isJunkEmbed(url: String): Boolean = JUNK_EMBED_RE.containsMatchIn(url)
+
+    private fun iframeUrl(iframe: Element): String {
+        for (attr in listOf("src", "data-src", "data-lazy-src", "data-url")) {
+            val value = iframe.attr(attr).trim()
+            if (value.isNotEmpty() && !value.startsWith("about:", true) && !value.startsWith("javascript:", true)) return value
+        }
+        return ""
+    }
+
+    private fun originOfUrl(url: String): String? {
+        val u = url.trim()
+        if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) return null
+        return com.ninonime.app.data.source.originOf(u).takeIf { it.startsWith("http", true) && it.length > 8 }
+    }
+
+    private fun whyFailed(e: Throwable): String = when (e) {
+        is com.ninonime.app.data.ApiError -> if (e.status > 0) "HTTP ${e.status}" else e.message.orEmpty()
+        else -> e.javaClass.simpleName + (e.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+    }.take(160)
+
+    private fun doodFail(stage: String, embedUrl: String, reason: String) {
+        android.util.Log.w(TAG, "Dood gagal [$stage] ${hostOf(embedUrl).ifEmpty { embedUrl }}: ${reason.take(160)}")
+    }
+
     private fun fullEmbedUrl(raw: String): String {
         val u = raw.trim()
         return when {
@@ -522,7 +639,7 @@ object NekopoiSource : VideoSource {
             host.contains("my3cloud") -> "My3cloud"
             host.contains("streamasia") -> "Streamasia"
             host.contains("streampoi") -> "Streampoi"
-            host.contains("dood") -> "Doodstream"
+            host.contains("dood") || isDoodHost(host) -> "Doodstream"
             host.contains("filemoon") -> "Filemoon"
             host.contains("streamtape") -> "Streamtape"
             host.contains("mixdrop") -> "MixDrop"
@@ -534,28 +651,71 @@ object NekopoiSource : VideoSource {
 
     /**
      * DoodStream & tiruannya (Playmogo, My3cloud): halaman embed → `/pass_md5/<a>/<b>` di host embed → alamat dasar
-     * (berakhiran `~`) → tempel token + `?token=…&expiry=…` = alamat video langsung untuk ExoPlayer.
+     * (berakhiran `~`) → tempel 10 huruf acak + `?token=<b>&expiry=…` = alamat video langsung untuk ExoPlayer.
      * Stream dijaga Referer/Origin/User-Agent host embed (CDN Dood menolak tanpa itu).
+     * Setiap kegagalan dicatat (tahap + kode HTTP/alasan) agar mudah dilacak sebelum jatuh ke WebView.
      */
-    private suspend fun extractDood(embedUrl: String, serverName: String): List<VideoStream> = runCatching {
-        val origin = hostOf(embedUrl).let { if (it.isEmpty()) return emptyList() else "https://$it" }
-        val html = SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
-        val passMd5 = PASS_MD5_RE.find(html) ?: return emptyList()
-        val videoBase = runCatching {
-            SourceHttp.get("$origin${passMd5.value}", HEADERS + mapOf("Referer" to embedUrl, "Origin" to origin)).trim()
-        }.getOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
-            ?: return emptyList()
-
+    private suspend fun extractDood(embedUrl: String, serverName: String): List<VideoStream> {
+        val origin = originOfUrl(embedUrl)
+        if (origin == null) {
+            doodFail("url", embedUrl, "URL embed tidak valid")
+            return emptyList()
+        }
+        val html = try {
+            SourceHttp.get(embedUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            doodFail("halaman", embedUrl, whyFailed(e))
+            return emptyList()
+        }
+        val texts = listOfNotNull(unpackJs(html), html)
+        val passMd5 = texts.firstNotNullOfOrNull { PASS_MD5_RE.find(it.replace("\\/", "/")) }
+        if (passMd5 == null) {
+            doodFail("pass_md5", embedUrl, "pola /pass_md5/ tidak ada (${html.length} byte)")
+            return emptyList()
+        }
         val token = passMd5.groupValues[2]
-        val expiry = (System.currentTimeMillis() + 86_400_000L).toString()
-        val videoUrl = if (videoBase.endsWith("~")) "$videoBase$token?token=$token&expiry=$expiry" else videoBase
-        if (!videoUrl.startsWith("http", ignoreCase = true)) return emptyList()
+        val passUrl = if (passMd5.value.startsWith("http", true)) passMd5.value else "$origin${passMd5.value}"
+
+        var videoBase = ""
+        var lastReason = ""
+        for (referer in listOf(embedUrl, "$origin/").distinct()) {
+            val body = try {
+                SourceHttp.get(passUrl, HEADERS + mapOf("Referer" to referer, "Origin" to origin))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lastReason = whyFailed(e)
+                continue
+            }
+            val candidate = body.trim().replace("\\/", "/")
+            if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) {
+                videoBase = candidate
+                break
+            }
+            lastReason = "respons bukan URL (${candidate.take(60)})"
+        }
+        if (videoBase.isEmpty()) {
+            doodFail("pass_md5", embedUrl, lastReason.ifEmpty { "respons kosong" })
+            return emptyList()
+        }
+
+        val expiry = System.currentTimeMillis() + 86_400_000L
+        val videoUrl = if (videoBase.endsWith("~")) {
+            val rand = java.util.UUID.randomUUID().toString().replace("-", "").take(10)
+            "$videoBase$rand?token=$token&expiry=$expiry"
+        } else videoBase
+        if (!videoUrl.startsWith("http", ignoreCase = true)) {
+            doodFail("susun", embedUrl, "URL stream tidak valid: ${videoUrl.take(80)}")
+            return emptyList()
+        }
 
         val pageQuality = PAGE_QUALITY_RE.find(html)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
         val quality = if (pageQuality > 0) "${pageQuality}p"
         else URL_QUALITY_RE.find(videoUrl)?.value?.let { "${it}p" } ?: "Otomatis"
 
-        listOf(
+        return listOf(
             VideoStream(
                 serverName = serverName,
                 quality = quality,
@@ -568,7 +728,7 @@ object NekopoiSource : VideoSource {
                 isEmbed = false,
             ),
         )
-    }.getOrDefault(emptyList())
+    }
 
     /**
      * Streamasia: halaman embed hanya berisi iframe `/player/?…&src=%2Fapi%2Ftg-stream…`. Parameter `src` (setelah
@@ -640,56 +800,117 @@ object NekopoiSource : VideoSource {
 
     private suspend fun extractEmbed(embedUrl: String, pageUrl: String): List<VideoStream> {
         val host = hostOf(embedUrl)
+        val path = embedUrl.trim().toHttpUrlOrNull()?.encodedPath.orEmpty()
+        val nonDood = NON_DOOD_EMBED_HOSTS.any { host.contains(it) }
+        val isDood = when {
+            host.contains("playmogo") || host.contains("my3cloud") || host.contains("dood") -> true
+            host.contains("streampoi") || host.contains("streamasia") -> false
+            nonDood -> false
+            isDoodHost(host) -> true
+            else -> DOOD_EMBED_PATH_RE.matches(path)
+        }
         val direct = when {
-            host.contains("playmogo") || host.contains("dood") || host.contains("my3cloud") ->
-                extractDood(embedUrl, hostLabel(embedUrl))
             host.contains("streampoi") -> extractStreampoi(embedUrl)
             host.contains("streamasia") -> extractStreamasia(embedUrl)
+            isDood -> extractDood(embedUrl, hostLabel(embedUrl))
             else -> emptyList()
         }
         return direct.ifEmpty { listOf(fallbackStream(embedUrl, pageUrl)) }
     }
 
     /**
-     * Blok unduhan `div.nk-download-row`: nama baris `.nk-download-name` membawa resolusi (mis. "... [720p]"),
-     * tautannya di `.nk-download-links a[href]`. Hanya Pixeldrain LANGSUNG (`pixeldrain.com/u/{id}` atau
-     * `/api/file/{id}`) yang diambil; shortener ber-CAPTCHA (`ouo.io`, safelink) dilewati. Hasil hanya di RAM
-     * (tanpa tulis disk/cache) dan berupa stream Direct untuk ExoPlayer.
+     * Blok unduhan `div.nk-download-row`: nama baris `.nk-download-name` membawa resolusi (mis. "[4K]", "[720p]"),
+     * tautannya di `.nk-download-links a[href]`. Tautan Pixeldrain langsung dipakai apa adanya; tautan Pixeldrain
+     * yang dibungkus `ouo.io` di-bypass ([OuoBypass]) supaya menjadi berkas Direct `/api/file/{id}`. Hasil hanya di RAM
+     * (tanpa tulis disk) dan ditaruh paling atas oleh pengurutan di [getStreams].
      */
-    private fun pixelDrainStreams(doc: Document): List<VideoStream> {
-        val out = ArrayList<VideoStream>()
-        val anchors = doc.select("div.nk-download-row a[href], div.nk-download-section a[href], a[href*=pixeldrain]")
-        for (a in anchors) {
-            val href = a.absUrl("href").ifEmpty { a.attr("href") }.trim()
-            val id = PIXELDRAIN_RE.find(href)?.groupValues?.getOrNull(1) ?: continue
-            val name = a.parents().firstOrNull { it.hasClass("nk-download-row") }
-                ?.selectFirst(".nk-download-name")?.text().orEmpty()
-            val quality = DOWNLOAD_QUALITY_RE.find(name)?.groupValues?.getOrNull(1)?.let { "${it}p" } ?: "Direct"
-            out += VideoStream(
-                serverName = "PixelDrain",
-                quality = quality,
-                url = "https://pixeldrain.com/api/file/$id",
-                headers = mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"),
-                isEmbed = false,
-            )
+    private suspend fun pixelDrainStreams(doc: Document): List<VideoStream> {
+        val links = NekopoiDownloads.parse(doc)
+        if (links.isEmpty()) return emptyList()
+        val out = coroutineScope {
+            links.map { link ->
+                async {
+                    val id = when {
+                        link.directId != null -> link.directId
+                        link.ouoUrl != null -> {
+                            val dest = resolveOuo(link.ouoUrl) ?: return@async null
+                            val pd = NekopoiDownloads.pixelDrainId(dest)
+                            if (pd == null) android.util.Log.w(TAG, "ouo ${link.ouoUrl} -> bukan Pixeldrain: ${dest.take(120)}")
+                            pd
+                        }
+                        else -> null
+                    } ?: return@async null
+                    VideoStream(
+                        serverName = "PixelDrain",
+                        quality = link.quality,
+                        url = "https://pixeldrain.com/api/file/$id",
+                        headers = mapOf("Referer" to "https://pixeldrain.com/", "Origin" to "https://pixeldrain.com"),
+                        isEmbed = false,
+                    )
+                }
+            }.awaitAll().filterNotNull()
         }
         return out.distinctBy { it.url }
+    }
+
+    private suspend fun resolveOuo(url: String): String? {
+        val now = System.currentTimeMillis()
+        ouoCache[url]?.let {
+            if (now - it.at < OUO_CACHE_MS) return it.dest
+            ouoCache.remove(url)
+        }
+        val dest = try {
+            withTimeoutOrNull(OUO_TIMEOUT_MS) { OuoBypass.resolve(url, OuoNet) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OuoBypass.Failure) {
+            android.util.Log.w(TAG, "ouo gagal ${e.stage} (HTTP ${e.status}) $url: ${e.message?.take(140)}")
+            return null
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "ouo gagal jaringan $url: ${whyFailed(e)}")
+            return null
+        }
+        if (dest == null) {
+            android.util.Log.w(TAG, "ouo timeout ${OUO_TIMEOUT_MS / 1000} dtk: $url")
+            return null
+        }
+        if (ouoCache.size > 64) ouoCache.clear()
+        ouoCache[url] = CachedOuo(now, dest)
+        return dest
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         if (legacyDemo(episodeKey) != null) return DemoStreams.list
         val pageUrl = fixUrl(MAIN_URL, episodeKey)
-        val doc = runCatching { SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/")) }.getOrNull()
-            ?: return listOf(fallbackStream(pageUrl, pageUrl))
+        val doc = try {
+            SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "Gagal memuat halaman episode $pageUrl: ${whyFailed(e)}")
+            return listOf(fallbackStream(pageUrl, pageUrl))
+        }
 
         val embeds = LinkedHashMap<String, String>()
-        doc.select("div.nk-player-frame iframe, div.player-embed iframe, div.tab-content iframe, iframe[src]").forEach { iframe ->
-            val raw = iframe.attr("src").trim().takeIf { it.isNotEmpty() && !it.startsWith("about:", true) }
-                ?: iframe.attr("data-src").trim()
+        fun addIframe(iframe: Element) {
+            val raw = iframeUrl(iframe)
             val url = fullEmbedUrl(raw)
-            if (url.isEmpty() || url.contains("discord.com") || url.contains("discordapp.com")) return@forEach
+            if (url.isEmpty() || isJunkEmbed(url)) return
             embeds.putIfAbsent(url, hostLabel(url))
         }
+        // Utamakan iframe di area pemutar (tab stream/mirror); kalau tidak ada, semua iframe yang bukan iklan/Discord.
+        doc.select("div.nk-player-frame iframe, #nk-player iframe, #nk-player-tabs iframe, div.player-embed iframe, div.tab-content iframe")
+            .forEach { addIframe(it) }
+        if (embeds.isEmpty()) doc.select("iframe").forEach { addIframe(it) }
+        if (embeds.isEmpty()) {
+            // Tautan redirect/embed di area pemutar (beberapa tema menaruh server sebagai <a href>).
+            doc.select("div.nk-player-frame a[href], #nk-player a[href], div.player-embed a[href], div.nk-player-tabs a[href]")
+                .forEach { a ->
+                    val url = fullEmbedUrl(a.attr("href"))
+                    if (url.isNotEmpty() && url != pageUrl && !isJunkEmbed(url)) embeds.putIfAbsent(url, hostLabel(url))
+                }
+        }
+        if (embeds.isEmpty()) android.util.Log.w(TAG, "Tidak ada server embed di $pageUrl")
 
         val direct = doc.select("video source[src]").mapNotNull { source ->
             val src = fullEmbedUrl(source.attr("src"))
@@ -702,11 +923,13 @@ object NekopoiSource : VideoSource {
             )
         }
 
-        val extracted = if (embeds.isEmpty()) emptyList() else coroutineScope {
-            embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
+        val (extracted, pixel) = coroutineScope {
+            val pixelJob = async { pixelDrainStreams(doc) }
+            val embedList = if (embeds.isEmpty()) emptyList() else {
+                embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
+            }
+            embedList to pixelJob.await()
         }
-
-        val pixel = pixelDrainStreams(doc)
 
         val results = (pixel + direct + extracted)
             .distinctBy { it.url }

@@ -42,6 +42,8 @@ assert.equal(buildPayload({ body: "x", avatar: "../x" }, SB).avatar_url, undefin
 // avatar GIF R2 resmi diteruskan apa adanya; domain/bentuk lain ditolak
 const R2A = "https://stiker.ninokuu.site/a/11111111-2222-3333-4444-555555555555/66666666-7777-8888-9999-000000000000.gif";
 assert.equal(avatarUrl(SB, R2A), R2A);
+assert.equal(avatarUrl(SB, R2A.replace(".site", ".id")), R2A.replace(".site", ".id")); // domain baru
+assert.equal(avatarUrl(SB, R2A.replace(".site", ".idx")), null);
 assert.equal(avatarUrl(SB, "https://evil.example/a/11111111-2222-3333-4444-555555555555/x.gif"), null);
 assert.equal(avatarUrl(SB, R2A + "?x=1"), null);
 assert.equal(avatarUrl(SB, R2A.replace("/a/", "/g/")), null);

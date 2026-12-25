@@ -143,7 +143,7 @@ fun ScoreTag(score: String, src: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Kartu grid 3 kolom (Ninokuu .gcard): poster + skor kanan atas, judul di bawah, tipe di bawah judul. */
+/** Kartu rak New Update (Ninokuu .gcard): poster + skor kanan atas, judul di bawah, tipe di bawah judul. */
 @Composable
 fun KomikCard(item: KomikItem, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
@@ -163,7 +163,7 @@ fun KomikRowCard(item: KomikItem, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        KomikCover(item.cover, item.src, item.title, Modifier.size(width = 44.dp, height = 58.dp).clip(RoundedCornerShape(8.dp)).background(Nn.S2))
+        com.ninonime.app.ui.cover.ComicImage(item.src, item.id, item.cover, item.title, Modifier.size(width = 44.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)).background(Nn.S2))
         Column(Modifier.weight(1f)) {
             Text(item.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -284,7 +284,6 @@ object KomikBrowseState {
     /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
     var pendingType by mutableStateOf<String?>(null)
     var pendingSrc by mutableStateOf<String?>(null)
-    var pendingFocus by mutableStateOf(false)
 }
 
 /** Kilau kerangka (shimmer) untuk muatan: satu nilai bersama, digambar sebagai gradien bergeser. */
@@ -298,11 +297,11 @@ fun shimmerBrush(): Brush {
     )
 }
 
-/** Kerangka kartu grid (poster + 2 baris teks). */
+/** Kerangka kartu grid (poster + 2 baris teks). [ratio] = bentuk sampulnya. */
 @Composable
-fun SkeletonCard(brush: Brush) {
+fun SkeletonCard(brush: Brush, ratio: Float = com.ninonime.app.ui.cover.COVER_RATIO) {
     Column {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(brush))
+        Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(brush))
         Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.85f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(brush))
         Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.45f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(brush))
     }
@@ -312,7 +311,7 @@ fun SkeletonCard(brush: Brush) {
 @Composable
 fun SkeletonRow(brush: Brush) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 44.dp, height = 58.dp).clip(RoundedCornerShape(8.dp)).background(brush))
+        Box(Modifier.size(width = 44.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)).background(brush))
         Column(Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth(0.7f).height(11.dp).clip(RoundedCornerShape(5.dp)).background(brush))
             Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.35f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(brush))

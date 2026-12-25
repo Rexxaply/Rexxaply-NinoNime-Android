@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import worker from "./src/index.js";
+globalThis.fetch = async (u) => new Response(JSON.stringify({ dari: u }), { status: 200 });
+const go = (u) => worker.fetch(new Request(u));
+const loc = async (u) => { const r = await go(u); assert.equal(r.status, 301, u); return r.headers.get("location"); };
+assert.equal(await loc("https://ninokuu.site/"), "https://ninokuu.id/");
+assert.equal(await loc("https://www.ninokuu.site/ninonime/update/"), "https://ninokuu.id/ninonime/update/");
+assert.equal(await loc("https://ninokuu.site/ninonime/verified/?type=signup&x=1%202"), "https://ninokuu.id/ninonime/verified/?type=signup&x=1%202");
+assert.equal(await loc("https://ninokuu.site/ninonime/u/0123456789ab"), "https://ninokuu.id/ninonime/u/0123456789ab");
+assert.equal(await loc("https://ninonime.ninokuu.site/admin/"), "https://ninonime.ninokuu.id/admin/");
+assert.equal(await loc("https://ninokuu.site//jahat.com"), "https://ninokuu.id//jahat.com");
+const a = await go("https://ninokuu.site/.well-known/assetlinks.json");
+assert.equal(a.status, 200); assert.equal((await a.json()).dari, "https://ninokuu.id/.well-known/assetlinks.json");
+assert.equal((await go("https://stiker.ninokuu.site/a.gif")).status, 404);
+console.log("OK alih-domain");

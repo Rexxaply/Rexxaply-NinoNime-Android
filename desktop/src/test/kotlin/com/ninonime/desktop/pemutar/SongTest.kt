@@ -40,8 +40,8 @@ class SongTest {
     }
 
     @Test fun `alamat asing dan berkas palsu ditolak`() = runBlocking<Unit> {
-        assertTrue(SongFiles.allowed("https://audio-ssl.itunes.apple.com/itunes-assets/a/b.m4a")); assertTrue(SongFiles.allowed("https://musik.ninokuu.site/m/u/a.mp3"))
-        for (bad in listOf("http://audio-ssl.itunes.apple.com/a", "https://contoh.com/a.mp3", "file:///a.mp3", "https://audio-ssl.itunes.apple.com.jahat.id/a")) { assertFalse(SongFiles.allowed(bad), bad); assertFailsWith<ApiError> { SongFiles.file(bad) } }
+        assertTrue(SongFiles.allowed("https://audio-ssl.itunes.apple.com/itunes-assets/a/b.m4a")); for (d in listOf("id", "site")) assertTrue(SongFiles.allowed("https://musik.ninokuu.$d/m/u/a.mp3"))
+        for (bad in listOf("http://audio-ssl.itunes.apple.com/a", "https://contoh.com/a.mp3", "file:///a.mp3", "https://musik.ninokuu.id.jahat.com/m/u/a.mp3", "https://musik.ninokuu.id/b/u/a.mp4", "https://audio-ssl.itunes.apple.com.jahat.id/a")) { assertFalse(SongFiles.allowed(bad), bad); assertFailsWith<ApiError> { SongFiles.file(bad) } }
         assertFailsWith<ApiError> { Songs.check(File(dir, "a.txt").apply { writeText("a") }) }
         assumeTrue("butuh NINO_MPV", SongFiles.ready)
         val list = File(dir, "palsu.mp3").apply { writeText("#EXTM3U\n#EXTINF:5,\n${song().toURI()}\n") }
