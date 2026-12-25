@@ -7,6 +7,7 @@ import com.ninonime.desktop.platform.FilePick
 import java.awt.RenderingHints
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -60,14 +61,30 @@ internal object Photos {
     /** Gambar yang sedang disalin (tangkapan layar, gambar dari peramban, atau satu berkas foto); null = isinya bukan gambar. */
     fun copied(): ByteArray? = runCatching {
         val t = Toolkit.getDefaultToolkit().systemClipboard.getContents(null) ?: return null
-        if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-            val f = (t.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)?.singleOrNull() as? File
-            return f?.takeIf { it.extension.lowercase() in ENDS && it.length() <= MAX }?.readBytes()
-        }
+        if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return files(t).singleOrNull()?.takeIf { photo(it) && it.length() <= MAX }?.readBytes()
+        drawn(t)
+    }.getOrNull()
+
+    /** Yang diseret mungkin sebuah foto; isinya baru dibaca saat dilepas. */
+    fun droppable(t: Transferable) = t.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || t.isDataFlavorSupported(DataFlavor.imageFlavor)
+
+    /** Cara menyiapkan foto pertama dari yang dilepas ke aplikasi; null = tidak ada fotonya. */
+    fun dropped(t: Transferable): (suspend () -> PendingPhoto)? = runCatching<(suspend () -> PendingPhoto)?> {
+        val f = if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) files(t).firstOrNull(::photo) else null
+        if (f != null) return { prepare(f) }
+        val b = drawn(t) ?: return null
+        return { pack(b) }
+    }.getOrNull()
+
+    private fun photo(f: File) = f.extension.lowercase() in ENDS
+    private fun files(t: Transferable) = (t.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>).orEmpty().filterIsInstance<File>()
+
+    /** Gambar tanpa berkas, misalnya tangkapan layar. */
+    private fun drawn(t: Transferable): ByteArray? {
         if (!t.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
         val img = t.getTransferData(DataFlavor.imageFlavor) as? java.awt.Image ?: return null
         val b = BufferedImage(img.getWidth(null), img.getHeight(null), BufferedImage.TYPE_INT_RGB)
         b.createGraphics().apply { setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY); drawImage(img, 0, 0, null); dispose() }
-        ByteArrayOutputStream().also { ImageIO.write(b, "png", it) }.toByteArray()
-    }.getOrNull()
+        return ByteArrayOutputStream().also { ImageIO.write(b, "png", it) }.toByteArray()
+    }
 }

@@ -51,6 +51,9 @@ import com.ninonime.desktop.ui.common.Ask
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.Toasts
+import com.ninonime.desktop.ui.talk.DropHint
+import com.ninonime.desktop.ui.talk.photoDrop
+import com.ninonime.desktop.ui.talk.rememberPhotoIntake
 import kotlinx.coroutines.launch
 
 /** Chat Publik yang hidup: isinya dijaga tetap baru selama panelnya terbuka. */
@@ -82,7 +85,9 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
             override fun tag(t: AnimeTag) { if (Talk.covering) Talk.chat = false; nav.open(Anime(id = t.id, title = t.title)) }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    // seluruh panelnya tempat melepas foto; setelah itu tinggal menulis keterangan dan Enter
+    val intake = rememberPhotoIntake { draft.photo = it; runCatching { focus.requestFocus() } }; var over by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().photoDrop(intake) { over = it }) {
         Column(Modifier.fillMaxSize()) {
             ChatTop(online, onClose)
             ChatPin()
@@ -95,8 +100,9 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
                 }
             }
             TypingLine(Chat.typers)
-            ChatComposer(draft, focus, tray, { tray = it; if (!it) owner = null }, owner, { owner = it }, { detail = it }, ::send)
+            ChatComposer(draft, focus, tray, { tray = it; if (!it) owner = null }, owner, { owner = it }, { detail = it }, intake, ::send)
         }
+        DropHint(over)
         detail?.let { key -> StickerDetail(key, { detail = null }, { detail = null; owner = it; tray = true }) { detail = null; tray = false; send(it) } }
         asking?.let { m ->
             Ask("Hapus pesan ini?", "Pesannya hilang untuk semua orang.", "Hapus", { asking = null }) { asking = null; scope.launch { runCatching { room.delete(m.id) }.onFailure { Toasts.show(it.message ?: "Pesan belum terhapus.") } } }

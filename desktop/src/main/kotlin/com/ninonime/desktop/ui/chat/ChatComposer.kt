@@ -22,11 +22,12 @@ import com.ninonime.app.data.Sticker
 import com.ninonime.desktop.social.ChatDraft
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.IconBtn
+import com.ninonime.desktop.ui.talk.PhotoIntake
 import com.ninonime.desktop.ui.talk.TalkBar
 
 /** Kolom tulis chat beserta saran, balasan, dan kotak stikernya. */
 @Composable
-internal fun ChatComposer(d: ChatDraft, focus: FocusRequester, tray: Boolean, onTray: (Boolean) -> Unit, owner: StickerOwner?, onOwner: (StickerOwner?) -> Unit, onDetail: (String) -> Unit, onSend: (Sticker?) -> Unit) {
+internal fun ChatComposer(d: ChatDraft, focus: FocusRequester, tray: Boolean, onTray: (Boolean) -> Unit, owner: StickerOwner?, onOwner: (StickerOwner?) -> Unit, onDetail: (String) -> Unit, intake: PhotoIntake? = null, onSend: (Sticker?) -> Unit) {
     val token = d.token; val hints = rememberHints(token)
     var at by remember(hints) { mutableIntStateOf(0) }
     fun pick(h: Hint) { token?.let { d.accept(h, it) } }
@@ -39,7 +40,7 @@ internal fun ChatComposer(d: ChatDraft, focus: FocusRequester, tray: Boolean, on
         if (tray) StickerTray(owner, onOwner, onDetail, { onTray(false); onSend(it) }, Modifier.fillMaxWidth().height(330.dp))
         if (hints.isNotEmpty() && token != null) HintList(hints, at, ::pick)
         d.reply?.let { ReplyStrip(it) { d.reply = null } }
-        TalkBar(d.input, { d.input = it }, if (d.photo != null) "Tambah keterangan" else if (d.reply != null) "Tulis balasan" else "Tulis pesan, @ sebut, # judul", d.photo, { d.photo = it }, d.sending, { onSend(null) }, focus = focus, keys = ::keys) {
+        TalkBar(d.input, { d.input = it }, if (d.photo != null) "Tambah keterangan" else if (d.reply != null) "Tulis balasan" else "Tulis pesan, @ sebut, # judul", d.photo, { d.photo = it }, d.sending, { onSend(null) }, focus = focus, keys = ::keys, intake = intake) {
             IconBtn(if (tray) "x" else "smile", if (tray) "Tutup stiker" else "Stiker", tint = Nn.Gold, size = 40.dp) { onTray(!tray) }
         }
     }

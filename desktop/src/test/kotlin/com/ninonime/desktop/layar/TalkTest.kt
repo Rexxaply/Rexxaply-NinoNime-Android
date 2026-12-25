@@ -12,7 +12,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.ChatFlow
+import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.DayItem
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.MsgItem
@@ -33,10 +35,13 @@ import com.ninonime.desktop.social.CommentRoom
 import com.ninonime.desktop.social.Photos
 import com.ninonime.desktop.social.Talk
 import com.ninonime.desktop.theme.Nn
+import com.ninonime.desktop.ui.chat.BubbleDots
+import com.ninonime.desktop.ui.chat.BubbleEvents
 import com.ninonime.desktop.ui.chat.ChatContent
 import com.ninonime.desktop.ui.chat.Hint
 import com.ninonime.desktop.ui.chat.accept
 import com.ninonime.desktop.ui.chat.bubbleFile
+import com.ninonime.desktop.ui.chat.lines
 import com.ninonime.desktop.ui.chat.rememberChatScroll
 import com.ninonime.desktop.ui.comment.CommentBody
 import com.ninonime.desktop.ui.comment.DiscussList
@@ -44,6 +49,7 @@ import com.ninonime.desktop.ui.comment.ThreadContent
 import com.ninonime.desktop.ui.home.HomeContent
 import com.ninonime.desktop.ui.leader.LeaderCard
 import com.ninonime.desktop.ui.notice.NoticeList
+import com.ninonime.desktop.ui.talk.DropHint
 import com.ninonime.desktop.ui.talk.typed
 import java.nio.file.Files
 import kotlin.test.Test
@@ -77,12 +83,32 @@ class TalkTest {
                 s.shoot()
                 if (w == 1440) {
                     // pesan paling bawah milik sendiri: tombolnya muncul saat didekati
-                    s.point(1300f, 780f).shoot("sorot"); d.reply = r.msgs[2]; d.input = TextFieldValue("/", TextRange(1)); s.run().shoot("balas"); s.scroll(-9f).shoot("atas")
+                    s.point(1300f, 780f).shoot("sorot"); s.rightClick(1300f, 780f).shoot("klik-kanan"); s.click(1100f, 300f); d.reply = r.msgs[2]; d.input = TextFieldValue("/", TextRange(1)); s.run().shoot("balas"); s.scroll(-9f).shoot("atas")
                 }
             }
         }
         assertEquals(0f, chatWidth(1000f)); assertTrue(chatWidth(1920f) in 400f..470f)
         for (l in "fox") for (i in (if (l == 'f') 0 else 3)..27) assertNotNull(javaClass.getResource("/" + bubbleFile(l, i)), bubbleFile(l, i))
+    }
+
+    /** Mengarahkan tetikus ke ⋯ membuka menunya, dan pilihannya bisa diklik. */
+    @Test fun menuPesan() {
+        val m = TalkSample.chat.last(); var balas = 0; var hapus = 0
+        val on = object : BubbleEvents {
+            override fun reply(m: ChatMsg) { balas++ }
+            override fun copy(m: ChatMsg) {}
+            override fun delete(m: ChatMsg) { hapus++ }
+            override fun jump(id: Long) {}
+            override fun sticker(key: String) {}
+            override fun tag(t: AnimeTag) {}
+        }
+        Screen("menu-pesan", 320, 240) { Box(Modifier.fillMaxSize().padding(20.dp)) { BubbleDots(true, true, on.lines(m), Modifier.align(Alignment.BottomEnd)) } }.run().use { s ->
+            s.shoot(); s.point(284f, 204f).shoot("terbuka")
+            s.point(284f, 185f)          // berhenti di antara ⋯ dan menunya
+            s.click(218f, 82f); assertEquals(1, balas); s.shoot("dipilih")
+            s.point(10f, 10f); s.point(284f, 204f); s.click(218f, 158f); assertEquals(1, hapus); assertEquals(1, balas)
+        }
+        Screen("lepas-foto", 400, 700) { Box(Modifier.fillMaxSize()) { DropHint(true) } }.run().use { it.shoot() }
     }
 
     @Test fun aturanChat() {

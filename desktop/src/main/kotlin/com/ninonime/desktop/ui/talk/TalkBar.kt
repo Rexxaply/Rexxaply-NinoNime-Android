@@ -24,7 +24,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,41 +58,40 @@ import com.ninonime.desktop.social.Photos
 import com.ninonime.desktop.theme.Jakarta
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.IconBtn
-import com.ninonime.desktop.ui.common.Toasts
-import kotlinx.coroutines.launch
 
 /**
  * Kolom tulis chat dan komentar. Enter mengirim, Shift+Enter baris baru, Ctrl+V juga menempel gambar.
- * [prefix] = "@nama" yang akan mengawali balasan; [keys] menerima tombol lebih dulu (daftar saran); [extra] = tombol tambahan.
+ * Foto juga bisa diseret ke sini. [prefix] = "@nama" yang akan mengawali balasan; [keys] menerima tombol lebih dulu (daftar saran);
+ * [intake] diisi bila tempat melepas fotonya lebih luas dari kolom ini; [extra] = tombol tambahan.
  */
 @Composable
 internal fun TalkBar(
     value: TextFieldValue, onValue: (TextFieldValue) -> Unit, hint: String, photo: PendingPhoto?, onPhoto: (PendingPhoto?) -> Unit, sending: Boolean, onSend: () -> Unit,
-    modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }, prefix: String? = null, keys: (KeyEvent) -> Boolean = { false }, extra: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }, prefix: String? = null, keys: (KeyEvent) -> Boolean = { false }, intake: PhotoIntake? = null, extra: @Composable RowScope.() -> Unit = {},
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val manager = LocalFocusManager.current; val scope = rememberCoroutineScope()
-    var packing by remember { mutableStateOf(false) }
-    fun attach(work: suspend () -> PendingPhoto) { if (!packing) { packing = true; scope.launch { runCatching { work() }.onSuccess { onPhoto(it) }.onFailure { Toasts.show(it.message ?: "Foto tidak bisa dibuka.") }; packing = false } } }
+    val manager = LocalFocusManager.current
+    val own = rememberPhotoIntake(onPhoto); val photos = intake ?: own
+    var over by remember { mutableStateOf(false) }
     DisposableEffect(focused) {
         val leave = { manager.clearFocus() }
         if (focused) InputKind.leave = leave
         onDispose { if (InputKind.leave === leave) InputKind.leave = null }
     }
     val shape = RoundedCornerShape(16.dp)
-    Column(modifier.fillMaxWidth().background(Nn.S1, shape).border(1.dp, if (focused) Nn.Gold.copy(alpha = .75f) else Nn.Line, shape)) {
+    Column(modifier.fillMaxWidth().then(if (intake == null) Modifier.photoDrop(own) { over = it } else Modifier).background(if (over) Nn.S2 else Nn.S1, shape).border(if (over) 2.dp else 1.dp, if (over) Nn.Gold else if (focused) Nn.Gold.copy(alpha = .75f) else Nn.Line, shape)) {
         if (photo != null) Box(Modifier.padding(start = 12.dp, top = 12.dp)) {
             Image(photo.image, "Foto yang akan dikirim", Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             IconBtn("x", "Buang foto", Modifier.align(Alignment.TopEnd).padding(4.dp).background(Color(0xCC000000), CircleShape), Color.White, 28.dp) { onPhoto(null) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
-            if (packing) Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), Nn.Gold, 2.dp) }
-            else IconBtn("image", "Lampirkan foto", tint = Nn.Gold, size = 40.dp) { Photos.choose()?.let { f -> attach { Photos.prepare(f) } } }
+            if (photos.busy) Box(Modifier.size(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), Nn.Gold, 2.dp) }
+            else IconBtn("image", "Lampirkan foto", tint = Nn.Gold, size = 40.dp) { Photos.choose()?.let { f -> photos.take { Photos.prepare(f) } } }
             Row(Modifier.weight(1f).heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp)) {
                 if (prefix != null) Text(prefix, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, maxLines = 1)
                 Box(Modifier.weight(1f), Alignment.CenterStart) {
-                    if (value.text.isEmpty() && prefix == null) Text(hint, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.text.isEmpty() && prefix == null) Text(if (over) "Lepas foto di sini" else hint, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
                         value, { if (it.text.length <= MAX_TEXT) onValue(it) },
                         Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
@@ -101,7 +99,7 @@ internal fun TalkBar(
                                 keys(e) -> true
                                 e.type != KeyEventType.KeyDown -> false
                                 e.key == Key.Enter || e.key == Key.NumPadEnter -> { if (e.isShiftPressed) value.typed("\n")?.let(onValue) else onSend(); true }
-                                e.key == Key.V && e.isCtrlPressed -> { val b = Photos.copied(); if (b != null) attach { Photos.pack(b) }; b != null }
+                                e.key == Key.V && e.isCtrlPressed -> { val b = Photos.copied(); if (b != null) photos.take { Photos.pack(b) }; b != null }
                                 else -> false
                             }
                         },

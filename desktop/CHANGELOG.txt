@@ -1,3 +1,6 @@
+Baru: Foto bisa diseret dari folder lalu dilepas ke chat, komentar, dan diskusi
+Baru: Balas, salin, dan hapus pesan ada di tombol titik tiga di samping pesannya, atau klik kanan
+Baru: Jendela pilih berkas memakai tampilan Windows yang baru, dan ikut gelap
 Baru: Alamat Ninokuu pindah ke ninokuu.id. Foto, banner, dan lagu profil yang lama tetap tampil
 Baru: Halaman Hubungkan HP menampilkan status Tersambung dan kapan terakhir dipakai. Kode hanya muncul bila diminta
 Perbaikan: Alamat situs Shinigami mengikuti domain barunya

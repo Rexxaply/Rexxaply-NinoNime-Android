@@ -15,14 +15,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ninonime.desktop.nav.InputKind
@@ -42,6 +46,16 @@ fun Modifier.press(source: MutableInteractionSource, shape: Shape, enabled: Bool
         .hoverable(source)
         .clickable(source, null, enabled, role = role, onClick = onClick)
         .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+}
+
+/** Klik kanan; [onPress] menerima letaknya di dalam elemen ini. */
+fun Modifier.rightPress(onPress: (Offset) -> Unit) = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent()
+            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) e.changes.first().let { it.consume(); onPress(it.position) }
+        }
+    }
 }
 
 /** Cincin emas di luar bentuknya dengan cahaya yang memudar; hanya untuk pengguna papan ketik. */

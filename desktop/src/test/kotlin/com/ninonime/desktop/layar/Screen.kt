@@ -70,6 +70,14 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
         return run(12)
     }
 
+    fun rightClick(x: Float, y: Float): Screen {
+        val at = Offset(x * density, y * density)
+        scene.sendPointerEvent(PointerEventType.Move, at)
+        scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary)
+        scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Secondary)
+        return run(12)
+    }
+
     /** Membaca QR dari gambar layarnya sendiri, seperti kamera HP. */
     fun readQr(): String? {
         val img = scene.render(time); val bmp = javax.imageio.ImageIO.read(img.encodeToData(EncodedImageFormat.PNG)!!.bytes.inputStream()); img.close()
