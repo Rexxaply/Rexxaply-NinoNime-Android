@@ -611,7 +611,7 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
 }
 
 /** Label episode khusus (OVA/Special dari [EpInfo.noText] non-angka) atau label nomor biasa. */
-private fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String {
+internal fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String {
     val noText = info?.noText.orEmpty().trim()
     if (noText.isNotEmpty() && EpisodeMerge.normNumber(noText) == null) return noText
     return if (short) EpCode.eps(category, n) else EpCode.label(category, n)

@@ -263,6 +263,19 @@ object KomikLibrary {
         } catch (e: Exception) { lib[i] = old; throw e }
     }
 
+    /** Sampul baru dari sumbernya untuk Koleksi dan Riwayat. Tampil langsung; akun ikut diperbarui, dan bila gagal cukup dicoba lagi lain kali. */
+    suspend fun setCover(src: String, id: String, cover: String) {
+        if (cover.isBlank() || cover.length > 1000) return
+        val body = JsonObject(mapOf("cover" to JsonPrimitive(cover)))
+        val i = lib.indexOfFirst { it.src == src && it.id == id }; if (i >= 0) lib[i] = lib[i].copy(cover = cover)
+        val h = hist.indexOfFirst { it.src == src && it.id == id }; if (h >= 0) hist[h] = hist[h].copy(cover = cover)
+        saveLocalSnapshot()
+        if (Supa.session == null) return
+        for (table in listOfNotNull("library".takeIf { i >= 0 }, "history".takeIf { h >= 0 })) {
+            try { Supa.patch("$table?${rowFilter(src, id)}", body) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
     // ---------- tulis ke akun (optimis: tampilan langsung berubah, dikembalikan bila server menolak) ----------
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
     private fun rowFilter(src: String, id: String) = "source=eq.${enc(src)}&comic_id=eq.${enc(id)}"

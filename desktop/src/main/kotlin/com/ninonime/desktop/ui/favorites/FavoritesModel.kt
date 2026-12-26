@@ -22,6 +22,7 @@ internal object FavoritesView {
     var sort by mutableStateOf(SavedSort.NEW)
     var findSaved by mutableStateOf("")
     var findHistory by mutableStateOf("")
+    var findDownloads by mutableStateOf("")
 }
 
 /** Koleksi yang sama dengan HP ([Library]): salinan di komputer tampil dulu, lalu disegarkan dari server. */

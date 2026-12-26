@@ -90,7 +90,7 @@ internal object SearchStore {
     fun saveGrid(v: Boolean) { grid = v; com.ninonime.app.data.Supa.prefs().edit().putBoolean("cari_grid", v).apply() }
 
     /** Hasil + posisi gulir per pencarian: kembali dari Info anime menampilkan daftar yang sama seketika (tanpa memuat ulang / lompat ke atas). */
-    class Mem(val items: List<Anime>, val page: Int, val next: Boolean)
+    class Mem(val items: List<Anime>, val page: Int, val next: Boolean, /** false = sebagian sumber belum menjawab saat layar ditinggalkan: dilanjutkan saat kembali */ val done: Boolean = true)
     // dibatasi (LRU): kombinasi kata/filter/genre bisa banyak; hanya dipakai di utas UI
     val mem = lru<Mem>(40)
     val pos = lru<Pair<Int, Int>>(80)
@@ -132,7 +132,7 @@ fun CariScreen() {
     LaunchedEffect(cat, type) { if (SearchStore.type[cat].orEmpty() != type) SearchStore.type[cat] = type }      // filter yang tak ada di tab ini kembali ke Semua
     // kata dipakai mencari setelah jeda mengetik; ganti section/jenis langsung berlaku
     var applied by remember(cat) { mutableStateOf(query.trim()) }
-    LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(400); applied = query.trim() } }
+    LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(300); applied = query.trim() } }
     val status = SearchStore.status[cat].orEmpty().let { v -> if (STATUS_OPTS.any { it.first == v }) v else "" }
     val sort = SearchStore.sort[cat].orEmpty().let { v -> if (SORT_OPTS.any { it.first == v }) v else DEFAULT_SORT }
     var filterOpen by remember { mutableStateOf(false) }
@@ -148,6 +148,7 @@ fun CariScreen() {
     var failed by remember(key) { mutableStateOf(false) }
     var more by remember(key) { mutableStateOf(false) }
     var moreFailed by remember(key) { mutableStateOf(false) }
+    var finding by remember(key) { mutableStateOf(false) }      // hasil pertama sudah tampil, sumber lain masih ditunggu
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     // daftar yang satu halamannya bisa saja tidak menambah judul baru walau masih ada lanjutannya
@@ -170,13 +171,27 @@ fun CariScreen() {
     val soon = cat == ContentCategory.DRAMA && com.ninonime.app.data.source.drama.DramaConfig.teaser
     LaunchedEffect(key, reload) {
         if (soon) return@LaunchedEffect
-        if (items != null && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
+        if (items != null && saved?.done != false && reload == 0) return@LaunchedEffect       // sudah ada (kembali dari Info): tidak memuat ulang
         failed = false
         try {
-            val (r, p) = fetchSkippingEmpty(1) { emptySet() }
-            items = r.items; hasNext = r.next && (r.items.isNotEmpty() || deep); page = p; SearchStore.mem[key] = SearchStore.Mem(r.items, p, r.next)
+            if (deep) {
+                val (r, p) = fetchSkippingEmpty(1) { emptySet() }
+                items = r.items; hasNext = r.next; page = p; SearchStore.mem[key] = SearchStore.Mem(r.items, p, r.next)
+            } else {
+                // hasil sumber tercepat tampil dulu, yang menyusul digabung ke daftar yang sama
+                val had = items.orEmpty().size
+                com.ninonime.app.data.source.SourceRegistry.searchSteps(cat, applied, type, status, sort, genres).collect { s ->
+                    if (page > 1 || more) return@collect                                  // "Muat lagi" sudah dipakai: daftar halaman 1 tidak diganti lagi
+                    finding = !s.settled
+                    if (!s.settled && s.items.size < had) return@collect                  // dilanjutkan setelah kembali: jangan menyusutkan yang sudah tampil
+                    items = s.items; hasNext = s.next
+                    SearchStore.mem[key] = SearchStore.Mem(s.items, 1, s.next, done = false)
+                }
+                SearchStore.mem[key]?.let { m -> SearchStore.mem[key] = SearchStore.Mem(m.items, m.page, m.next) }
+            }
         } catch (e: CancellationException) { throw e
-        } catch (e: Exception) { failed = true }
+        } catch (e: Exception) { if (items == null) failed = true
+        } finally { finding = false }
     }
     val open = LocalOpenAnime.current
     // halaman berikutnya hanya dimuat saat tombol "Muat lagi" diketuk. State di atas terikat ke [key], jadi hasil yang telat datang
@@ -274,6 +289,12 @@ fun CariScreen() {
         val p0 = remember(key) { SearchStore.pos[key] ?: (0 to 0) }
         val gState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(p0.first, p0.second)
         val lState = androidx.compose.foundation.lazy.rememberLazyListState(p0.first, p0.second)
+        // hasil yang menyusul bisa masuk di atas kartu pertama: selama belum digulir, daftarnya tetap menampilkan yang teratas
+        androidx.compose.runtime.DisposableEffect(items) {
+            if (!gState.isScrollInProgress && gState.firstVisibleItemIndex == 0 && gState.firstVisibleItemScrollOffset == 0) gState.requestScrollToItem(0)
+            if (!lState.isScrollInProgress && lState.firstVisibleItemIndex == 0 && lState.firstVisibleItemScrollOffset == 0) lState.requestScrollToItem(0)
+            onDispose {}
+        }
         // mulai menggulir hasil → keyboard tertutup supaya daftar terlihat lega
         val dismissKb = com.ninonime.app.ui.common.rememberKeyboardDismiss()
         LaunchedEffect(gState, lState) {
@@ -330,16 +351,16 @@ fun CariScreen() {
             ) {
                 if (applied.isEmpty()) item(key = "pop", span = { GridItemSpan(maxLineSpan) }) { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
                 // selama masih ada halaman berikutnya, baris terakhir yang belum penuh ditahan dulu supaya ujung grid tidak bolong
-                val shown = if (hasNext && l.size >= 3) l.take(l.size / 3 * 3) else l
-                gridItems(shown.distinctBy { it.id }, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a) { open(a, "cari-g") } }
-                item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more, moreFailed) { loadMore() } }
+                val shown = if (hasNext && !finding && l.size >= 3) l.take(l.size / 3 * 3) else l
+                gridItems(shown.distinctBy { it.id }, key = { it.id }, contentType = { "cover" }) { a -> CoverCell(a, if (applied.isEmpty()) Modifier else Modifier.animateItem()) { open(a, "cari-g") } }
+                item(key = "foot", span = { GridItemSpan(maxLineSpan) }) { ListFoot(hasNext, more || finding, moreFailed) { loadMore() } }
             } else LazyColumn(
                 state = lState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (applied.isEmpty()) item(key = "pop") { Text(SORT_OPTS.first { it.first == sort }.second.let { if (sort == DEFAULT_SORT) "Terpopuler" else "Urut: $it" }, fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(start = 4.dp)) }
-                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, Modifier, from = "cari", air = airLabel(a)) { open(a, "cari") } }
-                item(key = "foot") { ListFoot(hasNext, more, moreFailed) { loadMore() } }
+                items((hydrated ?: l.orEmpty()).distinctBy { it.id }, key = { it.id }, contentType = { "card" }) { a -> CatCard(a, if (applied.isEmpty()) Modifier else Modifier.animateItem(), from = "cari", air = airLabel(a)) { open(a, "cari") } }
+                item(key = "foot") { ListFoot(hasNext, more || finding, moreFailed) { loadMore() } }
             }
         }
     }
@@ -347,10 +368,10 @@ fun CariScreen() {
 
 /** Kartu hasil pencarian: jadwal rilis (atau skor bila tidak ada jadwalnya) di sudut sampul, judul dua baris. */
 @Composable
-private fun CoverCell(a: Anime, onClick: () -> Unit) {
+private fun CoverCell(a: Anime, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val key = coverKey(a.id, "cari-g")
     val decor = rememberCardDecor(key)
-    Column(Modifier.clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
+    Column(modifier.clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().sharedCover(key).aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
             PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize())
             // kapan rilis: ongoing → "Sab · 00:16", ditunda → "Ditunda"

@@ -16,10 +16,10 @@ import kotlinx.coroutines.delay
 fun SearchScreen() {
     val nav = LocalNavigator.current
     var applied by remember { mutableStateOf(SearchQuery.text.trim()) }
-    LaunchedEffect(SearchQuery.text) { if (SearchQuery.text.trim() != applied) { delay(400); applied = SearchQuery.text.trim() } }
+    LaunchedEffect(SearchQuery.text) { if (SearchQuery.text.trim() != applied) { delay(300); applied = SearchQuery.text.trim() } }
     val key = SearchKey(SearchQuery.category, applied, SearchQuery.type)
     val result = remember(key) { SearchModel.of(key) }
-    LaunchedEffect(result) { if (result.items == null) result.next() }
+    LaunchedEffect(result) { result.open() }
     SearchContent(
         result, categories = listOfNotNull(ContentCategory.ANIME, ContentCategory.DONGHUA, ContentCategory.DRAMA.takeIf { DramaSource.visible }), onOpen = nav::open,
     )

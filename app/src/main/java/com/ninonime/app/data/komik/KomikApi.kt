@@ -126,9 +126,10 @@ object KomikApi {
     // cache detail 5 menit (halaman Unduh membuka detail yang sama; hemat egress Supabase)
     private val dcache = HashMap<String, Pair<Long, KomikDetail>>()
 
-    suspend fun detail(src: String, id: String): KomikDetail {
+    /** [fresh] = lewati cache (sampul yang tersimpan sudah tidak berlaku). */
+    suspend fun detail(src: String, id: String, fresh: Boolean = false): KomikDetail {
         val k = "$src|$id"
-        dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
+        if (!fresh) dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
         val serverDetail: suspend () -> KomikDetail = { KomikModels.parseDetail(src, id, call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })) }
         val d = if (isDirect(src)) KomikDirect.detail(id) else if (src == "westmanga") west({ KomikWestDirect.detail(id) }, serverDetail) else komikuFallback(src, {
             val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })

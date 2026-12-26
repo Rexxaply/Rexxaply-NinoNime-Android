@@ -2,6 +2,7 @@ package com.ninonime.desktop.ui.favorites
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import com.ninonime.app.data.agoText
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.PlayMark
@@ -42,7 +46,7 @@ import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.home.remaining
 
-/** Yang terakhir ditonton: latar sampulnya sendiri, posisi terakhir, dan tombol lanjut. */
+/** Yang terakhir ditonton: latar sampulnya sendiri, posisi terakhir, dan tombol lanjut. Sampul = lanjut nonton, judul = Info. */
 @Composable
 internal fun LastWatched(e: WatchEntry, onOpen: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit) {
     val m = LocalMetrics.current
@@ -51,9 +55,9 @@ internal fun LastWatched(e: WatchEntry, onOpen: () -> Unit, onPlay: () -> Unit, 
         SoftBackdrop(e.cover, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Nn.Bg.copy(alpha = .62f), Nn.Bg.copy(alpha = .82f), Nn.Bg.copy(alpha = .70f)))))
         Row(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            Thumb(e, coverH, onOpen)
+            Thumb(e, coverH, onPlay)
             Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-                Text(e.title, fontSize = (m.h2 * 1.05f).sp, lineHeight = (m.h2 * 1.35f).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TitleLink(e, m.h2 * 1.05f, 2, onOpen)
                 Text(about(e), fontSize = m.small.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Bar(e, Modifier.fillMaxWidth(if (m.compact) 1f else .7f))
                 if (h > 200 || !m.compact) MainButton("Lanjut nonton", Modifier.padding(top = 4.dp), icon = "play", onClick = onPlay)
@@ -63,15 +67,16 @@ internal fun LastWatched(e: WatchEntry, onOpen: () -> Unit, onPlay: () -> Unit, 
     }
 }
 
+/** Satu judul di riwayat. Sampul dan tombol putar melanjutkan tontonan, judulnya membuka Info. */
 @Composable
 internal fun WatchedRow(e: WatchEntry, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit) {
     val m = LocalMetrics.current
     val src = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (src.hovered()) Nn.S2 else Nn.S1)
-    Row(modifier.press(src, RoundedCornerShape((m.radius * 1.1f).dp), onClick = onOpen).background(bg).padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Thumb(e, 104f, onOpen)
+    Row(modifier.hoverable(src).background(bg, RoundedCornerShape((m.radius * 1.1f).dp)).padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Thumb(e, 104f, onPlay)
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Text(e.title, fontSize = (m.small + 1.5f).sp, lineHeight = (m.small * 1.45f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TitleLink(e, m.small + 1.5f, 1, onOpen)
             Text(about(e), fontSize = m.small.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Bar(e, Modifier.fillMaxWidth())
         }
@@ -80,11 +85,25 @@ internal fun WatchedRow(e: WatchEntry, modifier: Modifier, onOpen: () -> Unit, o
     }
 }
 
+/** Judul yang bisa diklik: memerah saat disorot, dengan tanda info kecil di belakangnya. */
+@Composable
+private fun TitleLink(e: WatchEntry, size: Float, lines: Int, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val color by animateColorAsState(if (src.hovered()) Nn.RedT else Nn.Tx)
+    Row(
+        Modifier.semantics { contentDescription = "Info ${e.title}" }.press(src, RoundedCornerShape(8.dp), onClick = onClick).padding(vertical = 2.dp),
+        Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+    ) {
+        Text(e.title, Modifier.weight(1f, fill = false), fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = FontWeight.Bold, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        Ic("info", size = (size * 1.02f).coerceIn(14f, 20f).dp, tint = if (src.hovered()) Nn.RedT else Nn.Mu)
+    }
+}
+
 @Composable
 private fun Thumb(e: WatchEntry, height: Float, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape((height * .08f).coerceIn(9f, 18f).dp)
-    Box(Modifier.size((height * 2 / 3).dp, height.dp).press(src, shape, onClick = onClick)) { Cover(e.cover, "Info ${e.title}", height * 2 / 3, Modifier.fillMaxSize()); PlayMark(src.hovered(), height * .24f) }
+    Box(Modifier.size((height * 2 / 3).dp, height.dp).press(src, shape, onClick = onClick)) { Cover(e.cover, "Lanjut nonton ${e.title}", height * 2 / 3, Modifier.fillMaxSize()); PlayMark(src.hovered(), height * .24f) }
 }
 
 @Composable

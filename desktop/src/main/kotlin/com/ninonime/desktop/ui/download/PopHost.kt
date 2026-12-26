@@ -27,6 +27,7 @@ import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.nav.SettingPage
 import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.desktop.ui.favorites.FavoritesView
 import kotlinx.coroutines.delay
 
 /** Yang terakhir ditampilkan; dipakai selama kartunya memudar dan untuk tahu apa yang baru selesai. */
@@ -46,16 +47,17 @@ fun PopWatch() {
     LaunchedEffect(DownloadPop.ending) { if (DownloadPop.ending != null) { delay(PopState.END_MS); DownloadPop.endingShown() } }
 }
 
-/** Pop-up unduhan di pojok kanan bawah halaman. Di halaman Unduhan progresnya sudah terlihat, jadi disembunyikan. */
+/** Pop-up unduhan di pojok kanan bawah halaman. Di halaman Unduhan dan tab Unduhan di Favorit progresnya sudah terlihat, jadi disembunyikan. */
 @Composable
 fun PopHost(modifier: Modifier = Modifier) {
     val nav = LocalNavigator.current
     val m = LocalMetrics.current
     val page = Route.Settings(SettingPage.DOWNLOADS)
+    val listed = nav.current == page || nav.current == Route.Favorites && FavoritesView.tab == 2
     val now = DownloadPop.anime() ?: DownloadPop.ending
     val origin = TransformOrigin(1f, 1f)
     AnimatedVisibility(
-        now != null && !DownloadPop.state.dismissed && nav.current != page, modifier.padding(16.dp),
+        now != null && !DownloadPop.state.dismissed && !listed, modifier.padding(16.dp),
         enter = fadeIn(spring(stiffness = 420f)) + slideInVertically(spring(.82f, 320f)) { it / 2 } + scaleIn(spring(.82f, 320f), .9f, origin),
         exit = fadeOut(spring(stiffness = 520f)) + slideOutVertically(spring(1f, 420f)) { it / 2 } + scaleOut(spring(1f, 420f), .94f, origin),
     ) {

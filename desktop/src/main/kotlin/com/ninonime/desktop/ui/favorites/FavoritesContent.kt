@@ -31,8 +31,9 @@ import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.ui.common.Ask
 import com.ninonime.desktop.ui.common.SlideTabs
+import com.ninonime.desktop.ui.download.DownloadAsks
 
-/** Favorit, tersusun seperti di HP: tab Koleksi dan Riwayat, pencarian di masing-masing, lalu isinya. (Unduhan hanya ada di HP.) */
+/** Favorit, tersusun seperti di HP: tab Koleksi, Riwayat, dan Unduhan, pencarian di masing-masing, lalu isinya. */
 @Composable
 fun FavoritesContent(
     rows: List<SavedRow>?, failed: Boolean, history: List<WatchEntry>,
@@ -41,9 +42,14 @@ fun FavoritesContent(
     val m = LocalMetrics.current
     val v = FavoritesView
     var ask by remember { mutableStateOf<Set<Int>?>(null) }
-    val tabs: @Composable (Modifier) -> Unit = { SlideTabs(listOf("Koleksi", "Riwayat"), v.tab, it) { t -> v.tab = t } }
+    val asks = remember { DownloadAsks() }
+    val tabs: @Composable (Modifier) -> Unit = { SlideTabs(listOf("Koleksi", "Riwayat", "Unduhan"), v.tab, it) { t -> v.tab = t } }
     val find: @Composable (Modifier) -> Unit = {
-        if (v.tab == 0) FindField(v.findSaved, "Cari di koleksi", it) { t -> v.findSaved = t } else FindField(v.findHistory, "Cari di riwayat", it) { t -> v.findHistory = t }
+        when (v.tab) {
+            0 -> FindField(v.findSaved, "Cari di koleksi", it) { t -> v.findSaved = t }
+            1 -> FindField(v.findHistory, "Cari di riwayat", it) { t -> v.findHistory = t }
+            else -> FindField(v.findDownloads, "Cari di unduhan", it) { t -> v.findDownloads = t }
+        }
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -52,7 +58,7 @@ fun FavoritesContent(
                 if (m.width < 900) { Text("Favorit", fontSize = title.sp, fontWeight = FontWeight.Bold); tabs(Modifier.fillMaxWidth()); find(Modifier.fillMaxWidth()) }
                 else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
                     Text("Favorit", fontSize = title.sp, fontWeight = FontWeight.Bold)
-                    tabs(Modifier.width((m.content * .24f).coerceIn(260f, 420f).dp))
+                    tabs(Modifier.width((m.content * .30f).coerceIn(330f, 500f).dp))
                     Box(Modifier.weight(1f), Alignment.CenterEnd) { find(Modifier.width((m.content * .26f).coerceIn(240f, 460f).dp)) }
                 }
             }
@@ -60,9 +66,14 @@ fun FavoritesContent(
                 val way = if (targetState > initialState) 1 else -1
                 (fadeIn(tween(260, 60)) + slideInHorizontally(tween(340)) { way * it / 14 }) togetherWith (fadeOut(tween(130)) + slideOutHorizontally(tween(240)) { -way * it / 20 })
             }) { t ->
-                if (t == 0) CollectionPane(rows, failed, onOpen, onExplore, onRetry) else HistoryPane(history, onOpen, onPlay, { ask = it }, onExplore)
+                when (t) {
+                    0 -> CollectionPane(rows, failed, onOpen, onExplore, onRetry)
+                    1 -> HistoryPane(history, onOpen, onPlay, { ask = it }, onExplore)
+                    else -> DownloadsPane(asks)
+                }
             }
         }
+        asks.Asks()
         ask?.let { ids ->
             Ask(
                 if (ids.size == 1) "Hapus dari riwayat?" else "Bersihkan semua riwayat?",

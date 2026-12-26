@@ -87,6 +87,7 @@ data/source/EpisodeMerge.kt
 data/source/RegularBackup.kt
 data/source/GenreLogic.kt
 data/source/MetadataCache.kt
+data/source/ProgressiveSearch.kt
 data/source/SearchFilter.kt
 data/source/SourceBlock.kt
 data/source/SourceHttp.kt

@@ -20,7 +20,7 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `boot/Fresh.kt` | riwayat, koleksi, dan pengaturan disamakan dengan HP saat jendela dipakai lagi, ditinggalkan, dan ditutup. Aturan pengaturannya di `data/SettingsSync.kt` milik `:app` |
 | `link/`, `ui/link/` | HP di WiFi yang sama: server HTTPS, pemasangan, dan perpindahan tontonan. Bentuk pesannya di `pc/PROTOKOL.md` |
 | `shell/TrayIcon.kt`, `platform/Startup.kt` | tetap berjalan di dekat jam, dan nyala bersama Windows (`--diam`) |
-| `ui/download/` | kartu Arsip Batch (`BatchArchive`) dan pop-up unduhan (`PopHost`); kartu, baris, dan aturannya dipakai bersama HP dari `:app` |
+| `ui/download/` | kartu Arsip Batch (`BatchArchive`), daftar unduhan (`DownloadList`, dipakai Akun dan Favorit), dan pop-up unduhan (`PopHost`); kartu, baris, dan aturannya dipakai bersama HP dari `:app` |
 | `update/`, `ui/update/` | pembaruan otomatis: cek, unduh, pasang, dan pop-up-nya. Yang tertulis di pop-up diambil dari `CHANGELOG.txt` |
 | `nav/Keys.kt` | tombol papan ketik; daftar yang tampil di F1 (`SHORTCUTS`) ada di berkas yang sama |
 | `images/`, `nav/`, `platform/`, `theme/` | gambar, navigasi, urusan Windows, warna dan huruf |

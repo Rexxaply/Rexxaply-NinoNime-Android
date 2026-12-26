@@ -224,7 +224,7 @@ private fun UnduhanPane(
     val uq = q.trim()
     val savedShown = KomikDownloads.saved.toList().filter {
         uq.isEmpty() || it.title.contains(uq, ignoreCase = true) || it.range.contains(uq, ignoreCase = true)
-    }
+    }.distinctBy { it.key }
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "storage_loc") {
@@ -323,7 +323,7 @@ private fun UnduhanPane(
             }
         }
         item(key = "saved_hdr") {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.animateItem().fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Label("TERSIMPAN DI HP · ${"%.1f".format(KomikDownloads.savedMb)} MB")
                 if (KomikDownloads.saved.isNotEmpty() && uq.isEmpty()) {
                     Text(
@@ -347,11 +347,10 @@ private fun UnduhanPane(
                 )
             }
         } else {
-            items(savedShown.size, key = { i -> "s_${savedShown[i].key}_$i" }) { idx ->
-                val s = savedShown[idx]
+            items(savedShown, key = { "s_" + it.key }, contentType = { "simpan" }) { s ->
                 val shownCover = CustomCovers.coverOf(s.coverKey, s.cover)
                 Row(
-                    Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card)
+                    Modifier.animateItem().fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card)
                         .clickable {
                             if (s.files.size <= 1) {
                                 s.files.firstOrNull()?.let { f -> onRead(KomikDownloads.LOCAL_SRC, s.key, f.pathOrUri, 1) }
