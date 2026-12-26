@@ -4,7 +4,9 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RegularBackupTest {
     private data class Card(val title: String, val type: String, val key: String)
@@ -51,6 +53,29 @@ class RegularBackupTest {
         val found = RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong, regular), { it.title }, { it.type }, accept)
         assertEquals(regular.key, found?.key)
         assertNull(RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong), { it.title }, { it.type }, accept))
+    }
+
+    @Test fun `agregasi BD tidak menarik server TV dan menyertakan NinoNime 5`() = runBlocking<Unit> {
+        val nino4 = Card("Another BD", "BD", "/series/another-bd/")
+        val alq = Card("Another BD + OVA", "BD", "/another/")
+        val tvServers = listOf(
+            Card("Another", "TV", "/samehadaku/another/"),
+            Card("Another", "TV", "/kuronime/another/"),
+            Card("Another", "TV", "/animeindo/another/"),
+        )
+        val candidates = tvServers + alq
+        // judul/tipe BD hanya memasangkan entri BD (NinoNime 5), bukan versi TV; judul + OVA tetap dianggap seri yang sama
+        assertEquals("/another/", RegularBackup.pickMatch(nino4.title, nino4.type, candidates, { it.title }, { it.type }) { true }?.key)
+        assertTrue(RegularBackup.bdCompatible("Another BD", "BD", "Another BD + OVA", "BD"))
+        assertFalse(RegularBackup.bdCompatible("Another BD", "BD", "Another", "TV"))
+        // Kaifuku BD: hanya entri BD NinoNime 5; TV saja tidak cukup
+        val kaifukuAlq = Card("Kaifuku Jutsushi no Yarinaoshi BD Uncensored", "BD", "/kaifuku-jutsushi-no-yarinaoshi-2/")
+        val kaifukuTv = Card("Kaifuku Jutsushi no Yarinaoshi", "TV", "/samehadaku/kaifuku/")
+        assertEquals("/kaifuku-jutsushi-no-yarinaoshi-2/", RegularBackup.pickMatch("Kaifuku Jutsushi no Yarinaoshi BD", "BD", listOf(kaifukuTv, kaifukuAlq), { it.title }, { it.type }) { true }?.key)
+        assertNull(RegularBackup.pickMatch("Kaifuku Jutsushi no Yarinaoshi BD", "BD", listOf(kaifukuTv), { it.title }, { it.type }) { true })
+        // target TV tetap seperti sebelumnya: entri TV didahulukan dan kandidat BD tetap kompatibel
+        assertEquals("/samehadaku/another/", RegularBackup.pickMatch("Another", "TV", candidates, { it.title }, { it.type }) { true }?.key)
+        assertTrue(RegularBackup.bdCompatible("Another", "TV", "Another BD", "BD"))
     }
 
     @Test fun `judul dipotong cocok lintas server tanpa menyeberang musim atau movie`() = runBlocking<Unit> {

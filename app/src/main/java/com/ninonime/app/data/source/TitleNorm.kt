@@ -27,6 +27,7 @@ object TitleNorm {
         """(?<![\p{L}\p{N}])(?:episode|eps|ep)\s*#?\s*[\(\[]?\s*\d+(?:\.\d+)?\s*(?:[-–—~]\s*\d+(?:\.\d+)?\s*)?[\)\]]?(?![\p{L}\p{N}])""",
     )
     private val MATCH_NOISE = Regex("""(?<![\p{L}\p{N}])(?:uncensored|uncen)(?![\p{L}\p{N}])""")
+    private val ENTRY_SUFFIX = Regex("""(?i)(?:\s*[+&]\s*(?:ova|specials?|sp|spesial))+$""")
     private val ORD = mapOf("second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6)
     private val SEASON_PATTERNS: List<Pair<Regex, (MatchResult) -> Int?>> = listOf(
         Regex("""\b(\d{1,2})(?:st|nd|rd|th)\s+season\b""") to { m -> m.groupValues[1].toIntOrNull() },
@@ -72,6 +73,8 @@ object TitleNorm {
         t = t.replace(Regex("""\s+"""), " ").trim()
         val bd = BD_TOKEN.containsMatchIn(t)
         if (bd) t = BD_TOKEN.replace(t, " ").replace(Regex("""\s+"""), " ").trim()
+        // akhiran "+ OVA" / "& OVA" / "+ Special" / "+ SP" menandai bonus yang menyatu dengan seri induk
+        t = ENTRY_SUFFIX.replace(t, "").replace(Regex("""\s+"""), " ").trim()
         var season = 1
         for ((re, get) in SEASON_PATTERNS) {
             val m = re.find(t) ?: continue

@@ -1,0 +1,55 @@
+import com.ninonime.app.data.config.RemoteConfigRules
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RemoteConfigRulesTest {
+    private fun repoFile(rel: String): File =
+        listOf(File("..", rel), File(rel)).firstOrNull { it.exists() } ?: error("tidak ditemukan: $rel")
+
+    @Test fun `simpan dan muat Remote Config menerima alqanime`() {
+        assertTrue("alqanime" in RemoteConfigRules.SOURCE_KEYS)
+        assertTrue("alqanime" in RemoteConfigRules.PANEL_KEYS)
+
+        // Simpan: payload domains memuat alqanime yang dinormalkan
+        val (payload, err) = RemoteConfigRules.domainsPayload(
+            mapOf("alqanime" to "https://alqanime.net/", "nino4" to "https://www.mynimeku.com", "asing" to "https://x.y"),
+        )
+        assertNull(err)
+        assertNotNull(payload)
+        assertEquals("https://alqanime.net", payload!!["alqanime"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("https://www.mynimeku.com", payload["nino4"]?.jsonPrimitive?.contentOrNull)
+        assertNull(payload["asing"])
+
+        // Muat: baris app_config domains dikembalikan utuh untuk alqanime, kunci asing dibuang
+        val rows = Json.parseToJsonElement(
+            """[{"key":"domains","value":{"alqanime":"https://alqanime.net","nino4":"https://www.mynimeku.com","asing":"https://x.y"}}]""",
+        )
+        val parsed = RemoteConfigRules.parseDomains(rows)
+        assertEquals("https://alqanime.net", parsed["alqanime"])
+        assertEquals("https://www.mynimeku.com", parsed["nino4"])
+        assertEquals(setOf("alqanime", "nino4"), parsed.keys)
+
+        // validasi alamat tetap menolak http:// untuk alqanime
+        val (bad, msg) = RemoteConfigRules.domainsPayload(mapOf("alqanime" to "http://alqanime.net"))
+        assertNull(bad)
+        assertTrue(msg.orEmpty().contains("alqanime"))
+    }
+
+    @Test fun `whitelist SQL nn_config_set memuat semua kunci panel termasuk alqanime`() {
+        val sql = repoFile("supabase/nn-remote-config-alqanime.sql").readText()
+        val m = Regex("""k not in \(([^)]*)\)""").find(sql)
+        assertNotNull(m, "whitelist nn_config_set tidak ditemukan di nn-remote-config-alqanime.sql")
+        val keys = Regex("""'([a-z0-9_]+)'""").findAll(m.groupValues[1]).map { it.groupValues[1] }.toSet()
+        assertEquals(RemoteConfigRules.PANEL_KEYS.toSet(), keys)
+        assertTrue("alqanime" in keys)
+        assertTrue("nino4" in keys && "vip_series" in keys)
+    }
+}

@@ -230,6 +230,47 @@ class AlqanimeParserTest {
         }
     }
 
+    @Test fun `judul plus OVA menghasilkan episode OVA dari tautan per episode`() {
+        val html = """
+            <html><body>
+            <h1 class="entry-title">Another Sub Indo BD Batch (Episode 01 – 12) + OVA</h1>
+            <div class="info-content"><div class="spe">
+              <span><b>Status:</b> Completed</span>
+              <span><b>Tipe:</b> <a href="/category/bd/">BD</a></span>
+              <span><b>Episode:</b> 12</span>
+            </div></div>
+            <div class="soraddl"><div class="sorattl"><h3>Batch — (Episode 01 - 12) + OVA</h3></div><div class="content"><table>
+              <tr><td class="reso"><div class="res">360p</div></td><td><div class="slink">
+                <a href="https://www.mediafire.com/file/aaa/Another_BD_360p.zip/file">MediaFire</a>
+                <a href="https://pixeldrain.com/u/1VC642hL">PixelDrain</a>
+              </div></td></tr>
+            </table></div></div>
+            <div class="soraddl"><div class="sorattl"><h3>Per Episode</h3></div><div class="content"><table>
+              <tr><td class="reso"><div class="res">360p</div></td><td><div class="slink">
+                <a href="https://gofile.io/d/OD5arg">GoFile</a>
+              </div></td></tr>
+              <tr><td class="reso"><div class="res">480p</div></td><td><div class="slink">
+                <a href="https://gofile.io/d/k6Ivsi">GoFile</a>
+              </div></td></tr>
+              <tr><td class="reso"><div class="res">720p</div></td><td><div class="slink">
+                <a href="https://gofile.io/d/ujLYK8">GoFile</a>
+              </div></td></tr>
+            </table></div></div>
+            </body></html>
+        """.trimIndent()
+        val d = AlqanimeParser.parseDetail(doc(html), "https://alqanime.net/", "/another/")
+        assertEquals("Another BD + OVA", d.title)
+        assertEquals("BD", d.type)
+        assertEquals((1..12).map { it.toString() } + "OVA", d.episodes.map { it.noText })
+        val ova = d.episodes.last()
+        assertEquals(13, ova.number)
+        assertTrue(ova.special)
+        assertEquals("OVA", ova.label)
+        assertEquals(listOf("360p", "480p", "720p"), ova.targets.map { it.quality })
+        assertTrue(ova.targets.all { it.kind == TargetKind.FOLDER && it.hoster == AlqanimeHosters.Hoster.GOFILE })
+        assertEquals("Another BD + OVA", AlqanimeParser.cleanTitle("Another Sub Indo BD Batch (Episode 01 – 12) + OVA"))
+    }
+
     @Test fun `per episode tanpa jumlah episode memakai rentang judul`() {
         val html = """
             <html><body>

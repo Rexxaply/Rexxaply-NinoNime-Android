@@ -96,6 +96,7 @@ object AlqanimeParser {
     private val EP_HEADING_RE = Regex("""(?i)\b(?:episode|eps|ep)\s*#?\s*\(?\s*(\d+(?:\.\d+)?)""")
     private val RANGE_HEADING_RE = Regex("""(?i)\b(?:episode|eps|ep)\s*\(?\s*\d+(?![\d.])\s*(?:[-–—~]\s*\d+)""")
     private val SPECIAL_HEADING_RE = Regex("""(?i)\b(?:movie|spesial|special|ova|film)\b""")
+    private val CONNECTOR_SPECIAL_RE = Regex("""(?i)(?:^|\s)[+&]\s*(ova|specials?|sp|spesial)\b""")
     private val END_MARKER = Regex(
         """(?<![\p{L}\p{N}])(end|tamat)(?![\p{L}\p{N}])|[\[(]\s*final\s*[\])]|(?<![\p{L}\p{N}])final\s*${'$'}""",
         RegexOption.IGNORE_CASE,
@@ -468,6 +469,15 @@ object AlqanimeParser {
 
     private fun cleanEpisodeHeading(heading: String): String = heading.replace(WS, " ").trim()
 
+    /** Label OVA/Special dari akhiran berpenghubung judul (mis. "Another BD + OVA" → "OVA"); null bila tak ada. */
+    private fun connectorSpecialLabel(raw: String): String? {
+        val m = CONNECTOR_SPECIAL_RE.find(raw.replace(WS, " ")) ?: return null
+        return when (m.groupValues[1].lowercase(Locale.ROOT)) {
+            "ova" -> "OVA"
+            else -> "Special"
+        }
+    }
+
     private fun titleRangeCount(text: String): Int? {
         val m = RANGE_RE.find(text) ?: return null
         return m.groupValues.getOrNull(2)?.toIntOrNull()
@@ -531,10 +541,14 @@ object AlqanimeParser {
         val unscopedRangeFiles = ArrayList<Target>()
         val specialBlocks = ArrayList<Pair<String, List<Target>>>()
         var rangeHeading = ""
+        var connectorSpecial = connectorSpecialLabel(h1)
 
         for (block in doc.select("div.soraddl")) {
             val heading = cleanEpisodeHeading(block.selectFirst(".sorattl h3, h3")?.text().orEmpty())
-            if (heading.contains("batch", true)) continue
+            if (heading.contains("batch", true)) {
+                if (connectorSpecial == null) connectorSpecial = connectorSpecialLabel(heading)
+                continue
+            }
             val rangeHeadingMatch = heading.isBlank() || heading.contains("per episode", true) || RANGE_HEADING_RE.containsMatchIn(heading)
             val special = !rangeHeadingMatch && SPECIAL_HEADING_RE.containsMatchIn(heading)
             val epNo = if (rangeHeadingMatch || special) null else EP_HEADING_RE.find(heading)?.groupValues?.get(1)?.let { normalizeEpisodeNo(it) }
@@ -670,6 +684,21 @@ object AlqanimeParser {
             a.end = END_MARKER.containsMatchIn(heading)
             a.targets += cleaned
             acc[no] = a
+        }
+
+        // Judul "… + OVA / + Special" tanpa blok khusus tersendiri: episode bonus memakai tautan Per Episode yang ada
+        val suffixLabel = connectorSpecial
+        if (suffixLabel != null && acc.values.none { it.special }) {
+            val suffixTargets = if (rangeClean.isNotEmpty()) rangeClean else dedupeTargets(rangeFiles.values.flatten() + unscopedRangeFiles)
+            if (suffixTargets.isNotEmpty()) {
+                val nextNo = (acc.values.maxOfOrNull { it.number } ?: 0) + 1
+                val a = EpAcc(nextNo, suffixLabel)
+                a.special = true
+                a.label = suffixLabel
+                a.heading = suffixLabel
+                a.targets += suffixTargets
+                acc["special:$suffixLabel"] = a
+            }
         }
 
         val episodes = acc.values

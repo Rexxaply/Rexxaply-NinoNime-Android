@@ -6,6 +6,7 @@ import com.ninonime.app.ui.cover.EpisodeBadge
 import com.ninonime.app.ui.cover.CoverTitle
 import com.ninonime.app.ui.cover.CoverShape
 import com.ninonime.app.ui.cover.COVER_RATIO
+import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.drama.DramaTransition
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -369,7 +370,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { ri, r -> "g${r.first()}_$ri" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, epMap[n], freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -599,6 +600,13 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
     ) { Icon(NnIcons.get(icon, 2f), label, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
 }
 
+/** Label episode khusus (OVA/Special dari [EpInfo.noText] non-angka) atau label nomor biasa. */
+private fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String {
+    val noText = info?.noText.orEmpty().trim()
+    if (noText.isNotEmpty() && EpisodeMerge.normNumber(noText) == null) return noText
+    return if (short) EpCode.eps(category, n) else EpCode.label(category, n)
+}
+
 /**
  * Satu baris episode: gambar kecil 16:9, judul + label (NEW bila tayang < 24 jam, TAMAT pada episode terakhir anime yang tamat),
  * tanggal tayang di bawahnya, dan di kanan sudah berapa lama rilis (hanya bila bukan NEW). Aturan sama dengan baris episode Beranda.
@@ -608,7 +616,8 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
 private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val fresh = ageH != null && ageH < 24
-    val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
+    val label = epDisplayLabel(a.category, n, info)
+    val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) && !it.equals(label, true) }.orEmpty()
     val sub = listOf(t, airMs?.let { fmtDateMs(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
         modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay).padding(8.dp),
@@ -623,7 +632,7 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Lon
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(EpCode.label(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1, softWrap = false)
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1, softWrap = false)
                 if (fresh) NewTag(9f, Modifier.padding(top = 2.dp))
                 if (last) SmallTag("END", Nn.Ok, Color(0x295DD39E), 9f, Modifier.padding(top = 2.dp))
             }
@@ -651,13 +660,14 @@ private fun SmallTag(text: String, fg: Color, bg: Color, size: Float, modifier: 
 private fun NewTag(size: Float, modifier: Modifier = Modifier) = SmallTag("NEW", Color(0xFFE5484D), Color(0x29E5484D), size, modifier)
 
 @Composable
-private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
+private fun EpCell(a: Anime, n: Int, info: EpInfo?, fresh: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val label = epDisplayLabel(a.category, n, info, short = true)
     Box(
         modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay),
         contentAlignment = Alignment.Center,
     ) {
-        Text(EpCode.eps(a.category, n), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
         if (batch) BatchMark(picked, skip, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(18.dp))
         else if (fresh) NewTag(8f, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp)) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
     }

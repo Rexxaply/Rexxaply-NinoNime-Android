@@ -371,8 +371,10 @@ object SourceRegistry {
             })
         })
         val keyBySource = groups.associate { it.sourceId to it.sourceKey }
+        var nextSpecialN = merged.mapNotNull { EpisodeMerge.numberValue(it.noText)?.toInt() }.maxOrNull() ?: 0
         return merged.map { row ->
-            val n = row.noText.substringBefore('.').toIntOrNull() ?: row.n
+            // OVA/Special (noText non-angka) mendapat nomor UI sesudah episode reguler supaya tidak menimpa epMap[n]
+            val n = EpisodeMerge.normNumber(row.noText)?.substringBefore('.')?.toIntOrNull() ?: ++nextSpecialN
             val origin = if (row.sourceId != primary.sourceId) row.sourceId else ""
             EpInfo(
                 n = n, title = row.title, aired = row.aired, filler = row.filler, key = row.key,
@@ -444,10 +446,10 @@ object SourceRegistry {
         return list.flatMap { it.streams }.sortedBy { it.isEmbed }
     }
 
-    private const val STREAM_GRACE_MS = 4000L
-    private const val EPISODE_GRACE_MS = 2500L
-    private const val EPISODE_FALLBACK_MS = 8000L
-    private const val SOURCE_TIMEOUT_MS = 7000L
+    private const val STREAM_GRACE_MS = 9000L
+    private const val EPISODE_GRACE_MS = 6000L
+    private const val EPISODE_FALLBACK_MS = 12000L
+    private const val SOURCE_TIMEOUT_MS = 14000L
     private const val SEARCH_TIMEOUT_MS = 3500L
     // Pencarian pelengkap (mis. NinoNime 4 yang kadang lambat saat dingin) diberi waktu lebih supaya tidak terpotong grace utama.
     private const val SEARCH_GRACE_MS = 8000L
@@ -478,7 +480,7 @@ object SourceRegistry {
      */
     private suspend fun backupRefFor(target: VideoSource, a: Anime): BackupRef? {
         if (a.sourceId == target.sourceId && a.sourceKey.isNotEmpty()) return BackupRef(a.sourceKey, a.title, a.type)
-        val ck = "${target.sourceId}|${a.id}"
+        val ck = "${target.sourceId}|${a.id}|${a.type}|${TitleNorm.matchKey(a.title, a.type)}"
         val cached = backupRefs[ck]
         if (cached != null) return if (cached.key.isEmpty()) null else cached
         if (RegularBackup.matchKey(a.title, a.type).isEmpty()) return null
@@ -517,7 +519,10 @@ object SourceRegistry {
             val eps = target.getEpisodes(ref.key)
             val ep = RegularBackup.pickEpisode(wantNo, eps) { it.noText.ifEmpty { it.n.toString() } }
                 ?: return@withTimeoutOrNull emptyList()
-            target.getStreams(ep.key).filter { !it.isEmbed }
+            // Utamakan alamat langsung; khusus NinoNime 5 bila direct kosong (mis. folder GoFile), embed web tetap ditawarkan
+            val all = target.getStreams(ep.key)
+            val direct = all.filter { !it.isEmbed }
+            direct.ifEmpty { if (target is AlqanimeSource) all else emptyList() }
         }.orEmpty()
     }
 

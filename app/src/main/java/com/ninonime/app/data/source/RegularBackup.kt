@@ -8,9 +8,24 @@ object RegularBackup {
     /** Kunci judul longgar lintas-server (lihat [TitleNorm.matchKey]). */
     fun matchKey(title: String, type: String = ""): String = TitleNorm.matchKey(title, type)
 
+    /** Judul/tipe BD hanya boleh dipasangkan dengan entri BD; versi TV tidak ikut teragregasi. */
+    fun bdCompatible(wantTitle: String, wantType: String, candTitle: String, candType: String): Boolean =
+        !TitleNorm.matchesType("BD", wantType, wantTitle) || TitleNorm.matchesType("BD", candType, candTitle)
+
+    /** Benar bila [a] dan [b] menunjuk episode yang sama (nomor ternormalisasi atau kunci OVA/Special). */
+    fun sameEpisode(a: String, b: String): Boolean {
+        val na = EpisodeMerge.normNumber(a)
+        val nb = EpisodeMerge.normNumber(b)
+        if (na != null || nb != null) return na != null && na == nb
+        val sa = EpisodeMerge.specialKey(a)
+        val sb = EpisodeMerge.specialKey(b)
+        if (sa != null || sb != null) return sa != null && sa == sb
+        return a.trim().equals(b.trim(), true)
+    }
+
     /**
      * Kandidat dengan [matchKey] persis sama yang diterima [accept] (mis. menolak artikel Hentong/Hentai NinoNime 5).
-     * [accept] hanya dipanggil untuk kandidat yang judulnya sudah cocok.
+     * Untuk target BD hanya kandidat BD/Blu-ray yang dipertimbangkan. [accept] hanya dipanggil untuk kandidat yang judulnya sudah cocok.
      */
     suspend fun <T> pickExact(
         title: String, type: String, candidates: List<T>,
@@ -20,6 +35,7 @@ object RegularBackup {
         val want = TitleNorm.matchKey(title, type)
         if (want.isEmpty()) return null
         for (c in candidates) {
+            if (!bdCompatible(title, type, titleOf(c), typeOf(c))) continue
             if (TitleNorm.matchKey(titleOf(c), typeOf(c)) != want) continue
             if (accept(c)) return c
         }
@@ -34,7 +50,8 @@ object RegularBackup {
     ): T? {
         val movie = type.trim().equals("movie", true)
         val matched = candidates.filter {
-            typeOf(it).trim().equals("movie", true) == movie &&
+            bdCompatible(title, type, titleOf(it), typeOf(it)) &&
+                typeOf(it).trim().equals("movie", true) == movie &&
                 (TitleNorm.isCutMatch(title, titleOf(it)) || TitleNorm.isCutMatch(titleOf(it), title))
         }.distinctBy { TitleNorm.matchKey(titleOf(it), typeOf(it)) }
         return matched.filter { accept(it) }.singleOrNull()
@@ -48,14 +65,9 @@ object RegularBackup {
     ): T? = pickExact(title, type, candidates, titleOf, typeOf, accept)
         ?: pickCut(title, type, candidates, titleOf, typeOf, accept)
 
-    /** Episode dengan nomor ternormalisasi sama dengan [want] ("01" = "1", "12.50" = "12.5"). */
-    fun <T> pickEpisode(want: String, eps: List<T>, noOf: (T) -> String): T? {
-        val w = EpisodeMerge.normNumber(want) ?: want.trim()
-        return eps.firstOrNull {
-            val raw = noOf(it)
-            (EpisodeMerge.normNumber(raw) ?: raw.trim()) == w
-        }
-    }
+    /** Episode dengan nomor ternormalisasi sama dengan [want] ("01" = "1", "12.50" = "12.5"), atau OVA/Special yang sama. */
+    fun <T> pickEpisode(want: String, eps: List<T>, noOf: (T) -> String): T? =
+        eps.firstOrNull { sameEpisode(want, noOf(it)) }
 
     /**
      * Urutan stream gabungan: untuk sumber utama Samehadaku, NinoNime VIP didahulukan, lalu stream utama, lalu cadangan;

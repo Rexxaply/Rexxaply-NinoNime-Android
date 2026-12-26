@@ -753,7 +753,11 @@ object AlqanimeSource : VideoSource {
                         val q = AlqanimeParser.qualityOfName(f.name).ifEmpty { target.quality }.ifEmpty { "Direct" }
                         directResolved(f.url, q, hoster, headers, nameHint = f.name)
                     }
-                    Resolution(direct, emptyList())
+                    if (direct.isEmpty()) {
+                        // API isi folder GoFile bisa menolak akun tamu: buka halaman folder GoFile di WebView
+                        val embed = EmbedFallback(target.url, target.quality.ifEmpty { "Web" }, pageHeaders, hoster)
+                        Resolution(emptyList(), listOf(embed))
+                    } else Resolution(direct, emptyList())
                 }
                 else -> Resolution(emptyList(), emptyList())
             }

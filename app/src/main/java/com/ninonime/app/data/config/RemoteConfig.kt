@@ -36,11 +36,11 @@ import kotlinx.coroutines.coroutineScope
  */
 object RemoteConfig {
     /** Sumber katalog yang boleh diatur domainnya. Sumber 18+ sengaja tidak ada di sini. */
-    val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4", "alqanime")
+    val SOURCES = RemoteConfigRules.SOURCE_KEYS
     /** Sumber Drama & Film yang juga bisa diatur dari panel (kunci datar `idlix_base_url`, `moviebox_base_url`). Sumber 18+ tidak ada di sini. */
-    val DRAMA = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
+    val DRAMA = RemoteConfigRules.DRAMA_KEYS
     /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
-    val PANEL = SOURCES + DRAMA
+    val PANEL = RemoteConfigRules.PANEL_KEYS
     /** Kunci resmi `app_remote_config` untuk sumber 18+ Ninokuu (terpisah dari [PANEL] reguler). */
     const val KEY_DOUJINDESU_BASE_URL = "doujindesu_base_url"
     const val DEFAULT_DOUJINDESU_BASE_URL = "https://doujin.desu.xxx"
@@ -157,8 +157,9 @@ object RemoteConfig {
 
     /** Simpan satu kunci lewat RPC khusus admin (nn_config_set), lalu muat ulang & terapkan. Mengembalikan null bila berhasil. */
     suspend fun save(domainMap: Map<String, String>, adHosts: List<String>): String? {
-        for ((k, v) in domainMap) if (k in PANEL && v.isNotBlank() && normalizeUrl(v) == null) return "Domain $k harus diawali https:// dan berupa alamat yang benar."
-        val d = buildJsonObject { for (k in PANEL) domainMap[k]?.let { v -> normalizeUrl(v)?.let { put(k, it) } } }
+        val (payload, err) = RemoteConfigRules.domainsPayload(domainMap)
+        if (err != null) return err
+        val d = payload ?: return "Domain tidak valid."
         val a = buildJsonArray { adHosts.mapNotNull(::normalizeHost).distinct().take(200).forEach { add(JsonPrimitive(it)) } }
         return try {
             Supa.rpc("nn_config_set", buildJsonObject { put("p_key", "domains"); put("p_value", d) })
@@ -183,18 +184,13 @@ object RemoteConfig {
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {
         val rows = el as? JsonArray ?: return
-        var newDomains: Map<String, String> = emptyMap()
         var newAds: List<String> = emptyList()
+        val newDomains = RemoteConfigRules.parseDomains(el)
         for (r in rows) {
             val o = r as? JsonObject ?: continue
             val key = (o["key"] as? JsonPrimitive)?.contentOrNull
             val v = o["value"]
             when (key) {
-                "domains" -> (v as? JsonObject)?.let { obj ->
-                    newDomains = obj.entries.mapNotNull { (k, x) ->
-                        if (k !in PANEL) null else normalizeUrl((x as? JsonPrimitive)?.contentOrNull.orEmpty())?.let { k to it }
-                    }.toMap()
-                }
                 "ad_hosts" -> (v as? JsonArray)?.let { arr -> newAds = arr.mapNotNull { normalizeHost((it as? JsonPrimitive)?.contentOrNull.orEmpty()) }.distinct().take(200) }
             }
         }
