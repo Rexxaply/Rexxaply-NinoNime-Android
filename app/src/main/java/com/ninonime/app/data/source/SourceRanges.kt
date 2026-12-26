@@ -46,6 +46,9 @@ object SourceRanges {
     const val NINO_SPAN = 50_000_000
     const val NINO3 = 2_000_000_000
     const val NINO4 = 2_050_000_000
+    /** Rentang sumber Anime cadangan NinoNime 5 (Alqanime). */
+    const val ALQANIME = 2_100_000_000
+    const val ALQANIME_SPAN = 40_000_000
 
     class Hit(val sourceId: String, val category: ContentCategory) {
         override fun equals(other: Any?) = other is Hit && other.sourceId == sourceId && other.category == category
@@ -70,6 +73,8 @@ object SourceRanges {
         id < SAMEHADAKU + SPAN -> if (id >= SAMEHADAKU) Hit("samehadaku", ContentCategory.ANIME) else null
         id < NINO3 + NINO_SPAN -> if (id >= NINO3) Hit("nino3", ContentCategory.ANIME) else null
         id < NINO4 + NINO_SPAN -> if (id >= NINO4) Hit("nino4", ContentCategory.ANIME) else null
+        id < ALQANIME -> null
+        id < ALQANIME + ALQANIME_SPAN -> Hit("alqanime", ContentCategory.ANIME)
         else -> null
     }
 
@@ -83,12 +88,16 @@ object SourceRanges {
     /** Awal rentang id sumber [sourceId] (offset `stableId`), atau null bila tidak dikenal. */
     fun startOf(sourceId: String): Int? = when (sourceId) {
         "kisskh" -> KISSKH; "vip" -> VIP; "blurayufr" -> BLURAYUFR; "drama" -> DRAMA; "kuronime" -> KURONIME; "anichin" -> ANICHIN; "nekopoi" -> NEKOPOI; "animasu" -> ANIMASU; "samehadaku" -> SAMEHADAKU
-        "nino3" -> NINO3; "nino4" -> NINO4
+        "nino3" -> NINO3; "nino4" -> NINO4; "alqanime" -> ALQANIME
         else -> null
     }
 
-    /** Lebar rentang id sumber [sourceId] (sumber NinoNime memakai NINO_SPAN). */
-    fun spanOf(sourceId: String): Int = if (sourceId == "nino3" || sourceId == "nino4") NINO_SPAN else SPAN
+    /** Lebar rentang id sumber [sourceId] (sumber NinoNime memakai span sempitnya sendiri). */
+    fun spanOf(sourceId: String): Int = when (sourceId) {
+        "nino3", "nino4" -> NINO_SPAN
+        "alqanime" -> ALQANIME_SPAN
+        else -> SPAN
+    }
 
     private val BRACKET_RE = Regex("""\s*[\[(][^\])]*[\])]\s*""")
 

@@ -9,6 +9,7 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.mixEven
+import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
@@ -39,7 +40,7 @@ object SourceRegistry {
     // yang hasilnya digabung ke facade DramaSource, tetapi Detail/Pemutar item-nya tetap lewat sourceId "blurayufr".
     private val sources: List<VideoSource> = listOf(
         SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource, BlurayUfrSource,
-        KissKhSource, VipDramaSource, MyNimekuSource, AnimeIndoSource,
+        KissKhSource, VipDramaSource, MyNimekuSource, AnimeIndoSource, AlqanimeSource,
     )
 
     /** Empat sumber Anime yang saling menjadi cadangan pencarian, episode, dan stream. */
@@ -117,10 +118,11 @@ object SourceRegistry {
         { animeComplement.latestPage(1) },
         { MyNimekuSource.latestPage(1) },
         { AnimeIndoSource.latestPage(1) },
+        { AlqanimeSource.latestPage(1) },
     )
     /** Sumber lain untuk pencarian berkata kunci. NinoNime 3 tidak menuliskan status tayang, jadi tidak ikut saat status disaring. */
     private fun animeSearchComplements(q: String, type: String, status: String, sort: String, page: Int): List<suspend () -> AnimePage> =
-        listOfNotNull(animeComplement, MyNimekuSource, AnimeIndoSource.takeIf { status.isEmpty() }).map { s ->
+        listOfNotNull(animeComplement, MyNimekuSource, AnimeIndoSource.takeIf { status.isEmpty() }, AlqanimeSource).map { s ->
             val fn: suspend () -> AnimePage = { s.searchFiltered(q, type, status, sort, page) }
             fn
         }
@@ -169,6 +171,7 @@ object SourceRegistry {
             { AnimePage(animeComplement.shelf(), false) },
             { AnimePage(MyNimekuSource.shelf(), false) },
             { AnimePage(AnimeIndoSource.shelf(), false) },
+            { AnimePage(AlqanimeSource.shelf(), false) },
         )).items.take(10)
         "donghua" -> donghua.shelf()
         "end" -> mixEven(anime.getCompleted(1).take(10), donghua.getCompleted(1).take(10)).take(10)
@@ -274,10 +277,11 @@ object SourceRegistry {
      */
     private fun bdList(status: String): TypeCatalog<Anime> {
         fun pick(r: AnimePage) = r.items.filter { status.isEmpty() || it.airing == (status == "on") } to r.next
+        val alqFn: suspend (Int) -> Pair<List<Anime>, Boolean> = { p -> pick(AlqanimeSource.bdCatalogPage(p)) }
         val others: List<suspend (Int) -> Pair<List<Anime>, Boolean>> = listOf(anime, KuronimeSource, AnimeIndoSource).map { s ->
             val fn: suspend (Int) -> Pair<List<Anime>, Boolean> = { p -> pick(s.searchPage("BD", "BD", p)) }
             fn
-        }
+        } + alqFn
         return TypeCatalog({ p -> pick(MyNimekuSource.bdCatalogPage(p)) }, others, { it.title }, { it.type }, blocked = ::refused)
     }
 

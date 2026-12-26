@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.source.anichin.AnichinSource
+import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
@@ -35,7 +36,7 @@ import kotlinx.coroutines.coroutineScope
  */
 object RemoteConfig {
     /** Sumber katalog yang boleh diatur domainnya. Sumber 18+ sengaja tidak ada di sini. */
-    val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4")
+    val SOURCES = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4", "alqanime")
     /** Sumber Drama & Film yang juga bisa diatur dari panel (kunci datar `idlix_base_url`, `moviebox_base_url`). Sumber 18+ tidak ada di sini. */
     val DRAMA = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
     /** Semua sumber yang tampil di panel developer (tab Domain) dan boleh disimpan ke `app_config.domains`. */
@@ -52,6 +53,7 @@ object RemoteConfig {
         "animasu" to AnimasuSource.BASE_URL,
         "nino3" to AnimeIndoSource.BASE_URL,
         "nino4" to MyNimekuSource.BASE_URL,
+        "alqanime" to AlqanimeSource.DEFAULT_BASE_URL,
         "idlix" to com.ninonime.app.data.source.drama.DramaConfig.DEFAULT_BASE_URL,
         "moviebox" to com.ninonime.app.data.source.drama.MovieBoxFetch.DEFAULT_WEB,
         "kisskh" to com.ninonime.app.data.source.drama.KissKhSource.DEFAULT_BASE_URL,
@@ -70,6 +72,7 @@ object RemoteConfig {
     @Volatile private var domains: Map<String, String> = emptyMap()
     @Volatile private var ads: List<String> = emptyList()
     @Volatile private var kv: Map<String, String> = emptyMap()
+    @Volatile private var rawKv: Map<String, String> = emptyMap()
     @Volatile var updatedAt: Long = 0L
         private set
 
@@ -79,7 +82,11 @@ object RemoteConfig {
         prefs = p
         updatedAt = p.getLong(K_AT, 0L)
         p.getString(K_RAW, null)?.let { runCatching { parse(json.parseToJsonElement(it)) } }
-        p.getString(K_KV, null)?.let { runCatching { kv = RemoteUrl.parseKv(json.parseToJsonElement(it)) } }
+        p.getString(K_KV, null)?.let { runCatching {
+            val el = json.parseToJsonElement(it)
+            kv = RemoteUrl.parseKv(el)
+            rawKv = RemoteUrl.parseRaw(el)
+        } }
         applyToSources()
     }
 
@@ -103,6 +110,9 @@ object RemoteConfig {
         if (id != key && (id in DRAMA || id in PANEL) && domains[id] != null) return true
         return kv[key] != null
     }
+
+    /** Sakelar teks dari `app_remote_config` (mis. `alqanime_enabled`); nilai tak dikenal memakai [fallback]. */
+    fun isEnabled(key: String, fallback: Boolean = true): Boolean = RemoteUrl.isOn(rawKv[key], fallback)
 
     /** Alamat base URL dinamis Doujindesu (`doujindesu_base_url` di `app_remote_config`) tanpa garis miring akhir. */
     fun doujindesuBaseUrl(): String =
@@ -130,6 +140,7 @@ object RemoteConfig {
         }
         (flat.getOrNull() as? JsonArray)?.let { arr ->
             kv = RemoteUrl.parseKv(arr)
+            rawKv = RemoteUrl.parseRaw(arr)
             prefs?.edit()?.putString(K_KV, arr.toString())?.apply()
         }
         val arr = res.getOrNull() as? JsonArray
@@ -166,6 +177,8 @@ object RemoteConfig {
         AnimasuSource.useBaseUrl(pick("animasu"))
         AnimeIndoSource.useBaseUrl(pick("nino3"))
         MyNimekuSource.useBaseUrl(pick("nino4"))
+        AlqanimeSource.useBaseUrl(pick("alqanime"))
+        AlqanimeSource.useEnabled(isEnabled("alqanime_enabled", true))
     }
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {

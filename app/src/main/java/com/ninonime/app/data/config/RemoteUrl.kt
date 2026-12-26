@@ -56,4 +56,25 @@ object RemoteUrl {
     /** Nilai [key] dari [map] bila valid, selain itu [fallback] yang dinormalkan (atau [fallback] apa adanya bila ia sendiri tak valid). */
     fun pick(map: Map<String, String>, key: String, fallback: String): String =
         map[key]?.let(::normalize) ?: normalize(fallback) ?: fallback.trim().trimEnd('/')
+
+    /** Baris `[{key, value}]` mentah (nilai dipangkas, termasuk sakelar seperti `alqanime_enabled` yang bukan URL). */
+    fun parseRaw(el: JsonElement): Map<String, String> {
+        val rows = el as? JsonArray ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (r in rows) {
+            val o = r as? JsonObject ?: continue
+            val k = (o["key"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (k.isEmpty()) continue
+            val v = (o["value"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+            out[k] = v
+        }
+        return out
+    }
+
+    /** Sakelar teks (`true/1/on/yes/aktif/enabled` vs `false/0/off/no/nonaktif/disabled`); nilai lain memakai [fallback]. */
+    fun isOn(raw: String?, fallback: Boolean): Boolean = when (raw?.trim()?.lowercase(Locale.ROOT).orEmpty()) {
+        "true", "1", "on", "yes", "ya", "aktif", "enabled", "enable" -> true
+        "false", "0", "off", "no", "tidak", "nonaktif", "disabled", "disable", "mati" -> false
+        else -> fallback
+    }
 }

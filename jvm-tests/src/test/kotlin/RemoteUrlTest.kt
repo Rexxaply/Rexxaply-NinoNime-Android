@@ -2,7 +2,9 @@ import com.ninonime.app.data.config.RemoteUrl
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RemoteUrlTest {
     @Test fun normalizeAcceptsHttpsAndTrimsSlash() {
@@ -34,11 +36,41 @@ class RemoteUrlTest {
         assertEquals(emptyMap(), RemoteUrl.parseKv(Json.parseToJsonElement("""{"a":1}""")))
     }
 
+    @Test fun parseRawKeepsFlagsAndTrimsValues() {
+        val el = Json.parseToJsonElement("""[{"key":"alqanime_enabled","value":" false "},{"key":"alqanime_base_url","value":"https://a.b/"},
+            {"key":"kosong","value":null},{"key":"","value":"x"}]""")
+        assertEquals(mapOf("alqanime_enabled" to "false", "alqanime_base_url" to "https://a.b/", "kosong" to ""), RemoteUrl.parseRaw(el))
+        assertEquals(emptyMap(), RemoteUrl.parseRaw(Json.parseToJsonElement("""{"a":1}""")))
+    }
+
+    @Test fun isOnReadsBooleanFlags() {
+        for (v in listOf("true", "TRUE", " 1 ", "on", "yes", "aktif", "enabled")) assertEquals(true, RemoteUrl.isOn(v, false), v)
+        for (v in listOf("false", "0", "off", "no", "nonaktif", "disabled", "mati")) assertEquals(false, RemoteUrl.isOn(v, true), v)
+        assertEquals(true, RemoteUrl.isOn("", true))
+        assertEquals(false, RemoteUrl.isOn("entah", false))
+        assertEquals(true, RemoteUrl.isOn(null, true))
+    }
+
     @Test fun pickFallsBackWhenMissingOrInvalid() {
         val m = mapOf("a" to "https://dari.server")
         assertEquals("https://dari.server", RemoteUrl.pick(m, "a", "https://bawaan.id"))
         assertEquals("https://bawaan.id", RemoteUrl.pick(m, "b", "https://bawaan.id/"))
         assertEquals("https://bawaan.id", RemoteUrl.pick(mapOf("a" to "http://salah"), "a", "https://bawaan.id"))
         assertEquals("bukan-url", RemoteUrl.pick(emptyMap(), "a", "bukan-url/"))
+    }
+
+    @Test fun alqanimeBaseUrlAndSwitch() {
+        val rows = Json.parseToJsonElement(
+            """[{"key":"alqanime_base_url","value":"https://baru.alqanime.net/"},{"key":"alqanime_enabled","value":" false "}]""",
+        )
+        val kv = RemoteUrl.parseKv(rows)
+        assertEquals("https://baru.alqanime.net", RemoteUrl.pick(kv, "alqanime_base_url", "https://alqanime.net"))
+        assertEquals("https://alqanime.net", RemoteUrl.pick(emptyMap(), "alqanime_base_url", "https://alqanime.net/"))
+        assertEquals("https://alqanime.net", RemoteUrl.pick(mapOf("alqanime_base_url" to "http://salah"), "alqanime_base_url", "https://alqanime.net"))
+        val raw = RemoteUrl.parseRaw(rows)
+        assertFalse(RemoteUrl.isOn(raw["alqanime_enabled"], true))
+        assertFalse(RemoteUrl.isOn(raw["alqanime_enabled"], false))
+        assertTrue(RemoteUrl.isOn(raw["alqanime_enabled_hilang"], true))
+        assertTrue(RemoteUrl.isOn(RemoteUrl.parseRaw(Json.parseToJsonElement("""[{"key":"alqanime_enabled","value":"true"}]"""))["alqanime_enabled"], false))
     }
 }
