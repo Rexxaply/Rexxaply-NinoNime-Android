@@ -12,8 +12,11 @@ import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
+import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.VideoSubtitle
+import java.io.File
 import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.app.ui.player.serverDisplayName
 import com.ninonime.desktop.music.ThemePlayer
@@ -163,6 +166,16 @@ object Player {
             val a = m.anime; val info = m.episodes?.firstOrNull { it.n == ep }
             val start = at ?: resumeAt(a.id, ep)
             WatchHistory.record(a, ep, start, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == ep }?.durMs ?: 0)
+            if (sent == null) {
+                val local = withContext(Dispatchers.IO) { Downloads.fileFor(a.id, ep) }
+                if (local != null) {
+                    val (file, rec) = local
+                    val localSubs = rec.subs.filter { File(it.path).exists() }.map { VideoSubtitle(it.label, it.path, it.language, it.default) }
+                    streams = listOf(VideoStream("Unduhan", rec.resolution.ifBlank { "Lokal" }, file.absolutePath, subtitles = localSubs))
+                    hidden = 0; play(0, start)
+                    return@launch
+                }
+            }
             if (sent != null) { streams = listOf(sent); play(0, start) }
             val all = try { withContext(Dispatchers.IO) { source.streams(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val mine = all.filter(Servers::playable)

@@ -1,6 +1,7 @@
 import com.ninonime.app.data.source.EpRow
 import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.EpisodeReleaseKey
+import com.ninonime.app.data.source.RegularBackup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -79,6 +80,37 @@ class EpisodeMergeTest {
         assertEquals(listOf("bd1", "bd2"), bdMerged.map { it.key })
         val spMerged = EpisodeMerge.merge(sp, "Special", groups)
         assertEquals(listOf("sp1"), spMerged.map { it.key })
+    }
+
+    @Test fun mergeAnotherBdWithAnotherBdOvaAddsOvaEpisode() {
+        val n4Eps = (1..12).map { EpRow(n = it, title = "NinoNime 4 $it", key = "nino4|ep$it", noText = it.toString().padStart(2, '0')) }
+        val alqEps = (1..12).map { EpRow(n = it, title = "NinoNime 5 $it", key = "/another/|ep|$it", noText = it.toString()) } +
+            EpRow(n = 13, title = "OVA", key = "/another/|ep|OVA", noText = "OVA")
+        val merged = EpisodeMerge.merge(
+            "Another BD", "BD",
+            listOf(
+                EpisodeMerge.Group("nino4", "Another BD", "BD", n4Eps),
+                EpisodeMerge.Group("alqanime", "Another BD + OVA", "BD", alqEps),
+            ),
+        )
+        // episode reguler 1..12 tetap dari primary, episode OVA dari NinoNime 5 masuk di belakang
+        assertEquals((1..12).map { it.toString() } + "OVA", merged.map { it.noText })
+        assertEquals("nino4|ep1", merged.first().key)
+        assertEquals(12, merged.filter { it.sourceId == "nino4" }.size)
+        assertEquals(listOf("OVA"), merged.filter { it.sourceId == "alqanime" }.map { it.noText })
+        assertEquals("/another/|ep|OVA", merged.last().key)
+        // episode reguler 1..12 NinoNime 5 terpetakan ke nomor yang sama sebagai cadangan server
+        for (n in 1..12) {
+            val found = RegularBackup.pickEpisode(n.toString(), alqEps) { it.noText }
+            assertEquals("/another/|ep|$n", found?.key)
+        }
+        assertEquals("/another/|ep|OVA", RegularBackup.pickEpisode("OVA", alqEps) { it.noText }?.key)
+        // TV dan BD tetap terpisah
+        val tvMerged = EpisodeMerge.merge("Another", "TV", listOf(
+            EpisodeMerge.Group("nino4", "Another BD", "BD", n4Eps),
+            EpisodeMerge.Group("alqanime", "Another BD + OVA", "BD", alqEps),
+        ))
+        assertEquals(emptyList(), tvMerged)
     }
 
     @Test fun releaseKeyUsesNormalizedTitleAndEpisodeNotUrl() {

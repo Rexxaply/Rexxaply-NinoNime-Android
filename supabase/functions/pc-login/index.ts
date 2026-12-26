@@ -1,4 +1,4 @@
-// Edge Function: masuk di NinoNime PC setelah kodenya disetujui dari HP. SQL: supabase/nn-pc-login.sql (jalankan dulu).
+// Edge Function: masuk di NinoNime PC setelah kodenya disetujui dari HP. SQL: supabase/nn-pc-login.sql lalu nn-audit-2026-12-tahap4-2-sesi-pc.sql (jalankan dulu).
 // PC mendapat sesinya sendiri; keluar di PC tidak mengeluarkan HP, dan sebaliknya.
 //
 // Deploy:  supabase functions deploy pc-login --no-verify-jwt
@@ -33,6 +33,16 @@ const deps = {
     });
     if (!r.ok) throw new Error("verify");
     return await r.json();
+  },
+  async record(code: string, secret: string, at: string) {
+    const sid = JSON.parse(atob(at.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id;
+    const r = await sb.rpc("nn_pc_login_note", { p_code: code, p_secret: secret, p_session: sid });
+    return !r.error && r.data === true;
+  },
+  async revoke(at: string) {
+    await fetch(`${URL_}/auth/v1/logout?scope=local`, {
+      method: "POST", headers: { apikey: ANON, authorization: `Bearer ${at}` }, signal: AbortSignal.timeout(15000),
+    });
   },
 };
 

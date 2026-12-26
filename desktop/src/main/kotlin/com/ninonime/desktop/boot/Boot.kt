@@ -11,6 +11,7 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.config.RemoteConfig
+import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.source.animasu.AnimasuSource
@@ -44,6 +45,7 @@ object Boot {
         MetadataCache.init(context)
         AnimasuSource.init(context)
         SamehadakuSource.init(context)
+        Downloads.init(context)
         RemoteConfig.init(context)
         Account.loadCached()
         States.ready()                                 // sebelum pekerjaan latar pertama

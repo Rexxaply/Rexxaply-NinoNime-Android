@@ -52,7 +52,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
                 "--save-position-on-quit=no", "--osc=no", "--osd-level=0", "--osd-bar=no", "--input-default-bindings=no", "--cursor-autohide=2000",
                 "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=150MiB", "--network-timeout=30", "--sub-auto=no", "--audio-file-auto=no", "--slang=id,ind,in,en", "--sub-font=Plus Jakarta Sans", "--sub-font-size=46", "--volume=$volume",
                 // CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol
-                "--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy]",
+                "--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy,file]",
                 "--gpu-shader-cache-dir=${File(work, "shader").apply { mkdirs() }.path}",
             ))
             addAll(place.args)
@@ -69,7 +69,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
     }
 
     fun load(m: Media, speed: Float, subOff: Boolean) {
-        require(webUrl(m.url)) { "alamat video tidak sah" }
+        require(playableUrl(m.url)) { "alamat video tidak sah" }
         media = m; entry = -1; opened = false; pictured = false; http = 0
         val h = MediaHeaders(m.url, m.headers)
         // semua diisi ulang tiap video (termasuk nilai kosong) supaya header judul sebelumnya tidak terbawa
@@ -109,7 +109,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
         }
     }
 
-    private fun addSubs(m: Media) = m.subs.filter { webUrl(it.url) }.forEach { s ->
+    private fun addSubs(m: Media) = m.subs.filter { playableUrl(it.url) }.forEach { s ->
         if (m.hls) tryRun("set_property", "demuxer-lavf-format", subFormat(s.url))      // tanpa ini subtitlenya ikut dibaca sebagai HLS
         tryRun("sub-add", s.url, if (s.pick) "select" else "auto", s.label, s.lang)      // subtitle yang gagal dimuat tidak menghentikan video
     }

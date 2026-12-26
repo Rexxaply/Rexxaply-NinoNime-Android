@@ -10,12 +10,13 @@ import com.ninonime.app.ui.player.SubtitleLogic
 import com.ninonime.app.ui.player.startServer
 import com.ninonime.desktop.player.mpv.Media
 import com.ninonime.desktop.player.mpv.MediaSub
+import com.ninonime.desktop.player.mpv.localPath
 import com.ninonime.desktop.player.mpv.webUrl
 
 /** Memilih server dan menyiapkan videonya; urutan utamanya sama dengan HP. */
 internal object Servers {
-    /** Halaman WEB dan alamat bertoken hanya bisa diputar di HP. */
-    fun playable(s: VideoStream) = !s.isEmbed && webUrl(s.url) && !StreamSessions.has(s.url)
+    /** Halaman WEB dan alamat bertoken hanya bisa diputar di HP; berkas unduhan lokal boleh. */
+    fun playable(s: VideoStream) = !s.isEmbed && (webUrl(s.url) || localPath(s.url)) && !StreamSessions.has(s.url)
 
     /** Server awal dari [list] yang sudah disaring [playable]. */
     fun first(list: List<VideoStream>, a: Anime, pref: String?): Int = startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres)).coerceIn(0, maxOf(0, list.lastIndex))
@@ -28,11 +29,12 @@ internal object Servers {
 
     fun media(s: VideoStream, variant: Int, title: String, startMs: Long): Media {
         val v = s.variants.getOrNull(variant)
-        val headers = v?.headers?.ifEmpty { null } ?: s.headers
+        val url = v?.url ?: s.url
+        val raw = v?.headers?.ifEmpty { null } ?: s.headers
+        val headers = if (localPath(url)) emptyMap() else if (raw.keys.any { it.equals("User-Agent", true) }) raw else raw + ("User-Agent" to SourceHttp.UA)
         val pick = SubtitleLogic.pickDefault(s.subtitles.mapIndexed { i, t -> SubOpt(t.label, 0, i, t.language) })
         return Media(
-            v?.url ?: s.url, if (headers.keys.any { it.equals("User-Agent", true) }) headers else headers + ("User-Agent" to SourceHttp.UA), title,
-            v?.isHls ?: s.isHls, s.subtitles.mapIndexed { i, t -> MediaSub(t.url, t.label, t.language, i == pick) }, startMs,
+            url, headers, title, v?.isHls ?: s.isHls, s.subtitles.mapIndexed { i, t -> MediaSub(t.url, t.label, t.language, i == pick) }, startMs,
         )
     }
 }

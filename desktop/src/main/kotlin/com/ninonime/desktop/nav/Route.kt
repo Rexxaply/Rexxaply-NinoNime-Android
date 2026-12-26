@@ -30,7 +30,7 @@ sealed interface Route {
 }
 
 /** Halaman di bawah Akun. */
-enum class SettingPage { PROFILE, LOOKS, SECURITY, LEVEL, DISPLAY, DATA, ABOUT, PRIVACY, TERMS }
+enum class SettingPage { PROFILE, LOOKS, SECURITY, LEVEL, DOWNLOADS, DISPLAY, DATA, ABOUT, PRIVACY, TERMS }
 
 /** Menu utama; urutan dan namanya sama dengan aplikasi HP. */
 enum class Tab(val route: Route, val icon: String, val label: String) {

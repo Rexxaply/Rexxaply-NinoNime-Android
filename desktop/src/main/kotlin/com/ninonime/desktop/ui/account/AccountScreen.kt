@@ -73,6 +73,7 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     SettingGroup("Tontonan dan bacaan") {
         SettingRow("star", "Level dan rank", "${lv.rank}, level ${lv.lv}", onClick = { onPage(SettingPage.LEVEL) }) { NewMark(Exp.daily?.claimed == false, "KLAIM") }
         SettingRow("trophy", "Top Leaderboard", "Peringkat EXP semua pengguna", onClick = onLeaders)
+        SettingRow("down", "Unduhan offline", "Episode, batch, dan subtitle yang tersimpan di PC", onClick = { onPage(SettingPage.DOWNLOADS) })
         SettingRow("clock", "Riwayat tonton", "${WatchHistory.shown.size} judul", onClick = onWatched)
         SettingRow("read", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
     }

@@ -94,6 +94,14 @@ dependencies {
     implementation("net.java.dev.jna:jna-platform:5.14.0")
     // gambar QR "masuk lewat HP"
     implementation("com.google.zxing:core:3.5.3")
+    // ekstraksi arsip Batch Offline (RAR4/RAR5 via junrar, 7Z via commons-compress + xz)
+    implementation(libs.junrar)
+    implementation(libs.commons.compress)
+    implementation(libs.commons.io)
+    implementation(libs.commons.lang3)
+    implementation(libs.xz)
+    implementation(libs.slf4j.api)
+    runtimeOnly(libs.slf4j.nop)
     testImplementation(kotlin("test-junit"))
 }
 

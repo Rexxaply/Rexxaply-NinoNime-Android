@@ -12,12 +12,14 @@ sourceSets.main {
             "ContentCategory.kt", "OwnDomain.kt", "MediaConfig.kt", "SeasonLogic.kt", "WatchSync.kt", "SettingsSync.kt", "komik/KomikLast.kt", "komik/ChapterFind.kt", "source/GenreLogic.kt", "source/drama/DramaShelf.kt", "source/drama/DramaScore.kt",
             "source/drama/DramaTransition.kt", "source/drama/MovieBoxMatch.kt", "source/drama/MovieBoxLang.kt",
             "source/drama/MovieBoxPlay.kt", "source/drama/SeriesBasePolicy.kt", "source/drama/VipKeys.kt", "source/drama/VipEmbeds.kt", "source/drama/VipEpisodes.kt", "source/drama/DramaEpisodeMerge.kt",
-            "SubtitleTracks.kt", "AudioTracks.kt", "ServerNames.kt", "SeekGesture.kt", "PlayerExtrasLogic.kt", "ResolutionRows.kt", "config/RemoteUrl.kt", "config/DomainProbe.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "source/samehadaku/SameTv.kt", "source/samehadaku/SearchLogic.kt", "RealName.kt",
+            "SubtitleTracks.kt", "AudioTracks.kt", "ServerNames.kt", "SeekGesture.kt", "PlayerExtrasLogic.kt", "ResolutionRows.kt", "config/RemoteUrl.kt", "config/RemoteConfigRules.kt", "config/DomainProbe.kt", "source/drama/StreamScope.kt", "clip/ClipMath.kt", "clip/SubtitleCues.kt", "BotTrigger.kt", "NameFallback.kt", "source/SourceRanges.kt", "source/samehadaku/SameTv.kt", "source/samehadaku/SearchLogic.kt", "RealName.kt",
             "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/SearchFilter.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/TypeCatalog.kt", "source/SourceBlock.kt", "source/kuronime/KuronimeJson.kt", "komik/KomikGate.kt", "komik/KomikModels.kt", "komik/KomikBackup.kt", "komik/KomikStorageLogic.kt", "komik/DoujindesuParser.kt", "komik/ZoomMath.kt", "komik/PageSpread.kt", "komik/ShareMath.kt", "ProfileThemeMath.kt", "ProfilePalette.kt", "ColorPick.kt", "BannerRules.kt", "Mp4Metadata.kt", "RecapSync.kt", "AnimeExtrasLogic.kt", "MangaNextLogic.kt", "MangaMatch.kt", "AnimeNextLogic.kt", "NotifLogic.kt", "cast/CastPayload.kt", "cast/CastModels.kt", "UpdateFile.kt", "BinaryPatch.kt", "Spectrum.kt", "MatureGuard.kt", "PcLoginCode.kt",
-            "source/EpisodeMerge.kt", "source/mynimeku/MyNimekuParser.kt", "source/animeindo/AnimeIndoParser.kt",
+            "source/EpisodeMerge.kt", "source/RegularBackup.kt", "source/mynimeku/MyNimekuParser.kt", "source/animeindo/AnimeIndoParser.kt",
             "source/nekopoi/OuoBypass.kt", "source/nekopoi/NekopoiDownloads.kt",
             "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
             "source/alqanime/AlqanimeAdult.kt",
+            "source/kusonime/KusonimeParser.kt",
+            "download/ArchiveExtractLogic.kt", "download/BatchArchiveLogic.kt", "download/OfflineEpisodes.kt", "download/OfflineSubtitleMatch.kt",
         )
     }
 }
@@ -26,6 +28,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.github.junrar:junrar:8.1.2")
+    implementation("org.slf4j:slf4j-nop:2.0.17")
+    implementation("org.apache.commons:commons-compress:1.26.2")
+    implementation("commons-io:commons-io:2.16.1")
+    implementation("org.apache.commons:commons-lang3:3.14.0")
+    implementation("org.tukaani:xz:1.10")
     testImplementation(kotlin("test-junit"))
 }
 

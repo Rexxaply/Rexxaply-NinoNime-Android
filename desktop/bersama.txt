@@ -57,8 +57,14 @@ data/WatchSyncHost.kt
 data/YouTubeAudio.kt
 data/cast/CastModels.kt
 data/cast/CastPayload.kt
+data/config/DomainProbe.kt
 data/config/RemoteConfig.kt
+data/config/RemoteConfigRules.kt
 data/config/RemoteUrl.kt
+data/download/ArchiveExtractLogic.kt
+data/download/BatchArchiveLogic.kt
+data/download/OfflineEpisodes.kt
+data/download/OfflineSubtitleMatch.kt
 data/komik/ChapterFind.kt
 data/komik/KomikApi.kt
 data/komik/KomikBackup.kt
@@ -76,6 +82,7 @@ data/source/AnimeMerge.kt
 data/source/CoverHd.kt
 data/source/DemoSources.kt
 data/source/EpisodeMerge.kt
+data/source/RegularBackup.kt
 data/source/GenreLogic.kt
 data/source/MetadataCache.kt
 data/source/SearchFilter.kt
@@ -123,6 +130,8 @@ data/source/drama/VipKeys.kt
 data/source/kuronime/KuronimeCrypto.kt
 data/source/kuronime/KuronimeJson.kt
 data/source/kuronime/KuronimeSource.kt
+data/source/kusonime/KusonimeParser.kt
+data/source/kusonime/KusonimeSource.kt
 data/source/mynimeku/MyNimekuParser.kt
 data/source/mynimeku/MyNimekuSource.kt
 data/source/nekopoi/OuoBypass.kt

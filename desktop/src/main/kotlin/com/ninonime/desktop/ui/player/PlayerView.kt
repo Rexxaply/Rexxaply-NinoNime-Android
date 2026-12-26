@@ -22,4 +22,6 @@ interface PlayerEvents {
     fun auto(on: Boolean)
     fun retry()
     fun replay()
+    /** Buka pilihan arsip Batch saat streaming gagal (hanya bila didukung). */
+    fun downloadBatch() {}
 }

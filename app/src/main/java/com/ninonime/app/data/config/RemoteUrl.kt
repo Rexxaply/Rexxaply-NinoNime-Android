@@ -71,10 +71,13 @@ object RemoteUrl {
         return out
     }
 
-    /** Sakelar teks (`true/1/on/yes/aktif/enabled` vs `false/0/off/no/nonaktif/disabled`); nilai lain memakai [fallback]. */
-    fun isOn(raw: String?, fallback: Boolean): Boolean = when (raw?.trim()?.lowercase(Locale.ROOT).orEmpty()) {
+    /** Sakelar teks (`true/1/on/yes/aktif/enabled` vs `false/0/off/no/nonaktif/disabled`); nilai lain = null. */
+    fun toggle(raw: String?): Boolean? = when (raw?.trim()?.lowercase(Locale.ROOT).orEmpty()) {
         "true", "1", "on", "yes", "ya", "aktif", "enabled", "enable" -> true
         "false", "0", "off", "no", "tidak", "nonaktif", "disabled", "disable", "mati" -> false
-        else -> fallback
+        else -> null
     }
+
+    /** Sakelar teks; nilai tak dikenal memakai [fallback]. */
+    fun isOn(raw: String?, fallback: Boolean): Boolean = toggle(raw) ?: fallback
 }

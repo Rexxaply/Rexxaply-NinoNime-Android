@@ -33,10 +33,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.music.SongDeck
+import com.ninonime.desktop.ui.download.AlqanimeBatchSection
 import kotlinx.coroutines.launch
 
 /** [episodes] null = masih dimuat; [last] = baris riwayat judul ini. */
@@ -83,6 +85,9 @@ fun DetailContent(
                 if (!wide) item("info") { InfoStrip(d.anime, more) }
                 if (tabs.size > 1 && tab != null) stickyHeader("tab") {
                     pane.Room { InfoTabs(tabs, tab) { t -> picked = t; if (list.firstVisibleItemIndex >= tabAt) scope.launch { list.scrollToItem(tabAt) } } }
+                }
+                if (tab == InfoTab.EPISODE && d.anime.category != ContentCategory.MATURE && d.anime.category != ContentCategory.DRAMA) item("archive_batch") {
+                    pane.Room { AlqanimeBatchSection(d.anime, Modifier.padding(horizontal = pane.m.pad.dp)) }
                 }
                 when (tab) {
                     InfoTab.EPISODE -> episodeSection(d, eps, season, pane, { season = it }, act.play)

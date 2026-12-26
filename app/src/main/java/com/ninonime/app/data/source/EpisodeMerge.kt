@@ -18,6 +18,7 @@ data class EpRow(
  */
 object EpisodeMerge {
     private val NUM_RE = Regex("""(\d+)(?:\.(\d+))?""")
+    private val SPECIAL_RE = Regex("""(?i)\b(ova|oad|specials?|sp|spesial)\b""")
 
     /** Nomor episode ternormalisasi: buang nol di depan, desimal tanpa nol ekor. Null bila tidak ada angka. */
     fun normNumber(raw: String): String? {
@@ -27,17 +28,35 @@ object EpisodeMerge {
         return if (frac.isEmpty()) int else "$int.$frac"
     }
 
-    /** Nilai numerik untuk pengurutan (mis. "12.5" -> 12.5); null bila tidak terbaca. */
+    /** Kunci episode khusus non-angka (mis. "OVA", "Engine OVA", "Special"); null bila tidak dikenali. */
+    fun specialKey(raw: String): String? {
+        val m = SPECIAL_RE.find(raw.trim()) ?: return null
+        return when (m.groupValues[1].lowercase(java.util.Locale.ROOT)) {
+            "ova", "oad" -> "ova"
+            else -> "special"
+        }
+    }
+
+    /** Label baku episode khusus untuk [EpRow.noText]. */
+    fun specialLabel(key: String): String = if (key == "ova") "OVA" else "Special"
+
+    /** Nomor episode atau kunci khusus ternormalisasi; null bila baris bukan episode yang dikenali. */
+    fun episodeKeyOf(raw: String): String? = normNumber(raw) ?: specialKey(raw)
+
+    /** Nilai numerik untuk pengurutan (mis. "12.5" -> 12.5); null bila bukan nomor (termasuk OVA/Special). */
     fun numberValue(raw: String): Double? = normNumber(raw)?.toDoubleOrNull()
 
-    /** Nomor teks sebuah baris: [EpRow.noText] bila ada, kalau tidak dari [EpRow.n]. */
-    fun noOf(row: EpRow): String = normNumber(row.noText.ifEmpty { row.n.toString() }) ?: row.n.toString()
+    /** Nomor teks sebuah baris: [EpRow.noText] bila ada, kalau tidak dari [EpRow.n]; OVA/Special dipertahankan. */
+    fun noOf(row: EpRow): String =
+        normNumber(row.noText.ifEmpty { row.n.toString() })
+            ?: row.noText.trim().ifEmpty { row.n.toString() }
 
     class Group(val sourceId: String, val animeTitle: String, val animeType: String, val episodes: List<EpRow>)
 
     /**
      * Gabung episode dari beberapa sumber untuk judul [wantTitle]/[wantType]. Sumber lebih awal menang per nomor episode
-     * (first available); episode yang belum ada di sumber utama diambil dari sumber berikutnya. Hasil urut naik.
+     * (first available); episode yang belum ada di sumber utama diambil dari sumber berikutnya. Episode OVA/Special non-angka
+     * ikut digabung (dikunci "ova"/"special") dan diletakkan setelah episode reguler. Hasil reguler urut naik.
      */
     fun merge(wantTitle: String, wantType: String, groups: List<Group>): List<EpRow> {
         val want = TitleNorm.dedupeKey(wantTitle, wantType)
@@ -45,12 +64,19 @@ object EpisodeMerge {
         for (g in groups) {
             if (want.isNotEmpty() && g.animeTitle.isNotBlank() && TitleNorm.dedupeKey(g.animeTitle, g.animeType) != want) continue
             for (e in g.episodes) {
-                val no = normNumber(e.noText.ifEmpty { e.n.toString() }) ?: continue
+                val raw = e.noText.ifEmpty { e.n.toString() }
+                val num = normNumber(raw)
+                val sp = if (num == null) specialKey(raw) else null
+                val no = num ?: sp ?: continue
                 if (no in out) continue
-                out[no] = e.copy(noText = no, sourceId = e.sourceId.ifEmpty { g.sourceId })
+                val noText = num ?: specialLabel(sp!!)
+                out[no] = e.copy(noText = noText, sourceId = e.sourceId.ifEmpty { g.sourceId })
             }
         }
-        return out.values.sortedBy { numberValue(it.noText) ?: it.n.toDouble() }
+        val rows = out.values.toList()
+        val numeric = rows.filter { numberValue(it.noText) != null }.sortedBy { numberValue(it.noText) }
+        val special = rows.filter { numberValue(it.noText) == null }
+        return numeric + special
     }
 }
 

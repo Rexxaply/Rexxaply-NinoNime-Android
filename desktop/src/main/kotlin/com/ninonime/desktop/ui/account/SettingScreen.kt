@@ -10,6 +10,7 @@ fun SettingScreen(page: SettingPage) = when (page) {
     SettingPage.LOOKS -> LooksPage()
     SettingPage.SECURITY -> SecurityPage()
     SettingPage.LEVEL -> LevelPage()
+    SettingPage.DOWNLOADS -> UnduhanPage()
     SettingPage.DISPLAY -> DisplayPage()
     SettingPage.DATA -> DataPage()
     SettingPage.ABOUT -> AboutPage()

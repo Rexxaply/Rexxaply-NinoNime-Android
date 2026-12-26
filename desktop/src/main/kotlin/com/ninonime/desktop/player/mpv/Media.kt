@@ -1,5 +1,6 @@
 package com.ninonime.desktop.player.mpv
 
+import java.io.File
 import java.net.URI
 
 /** Satu berkas subtitle terpisah; [pick] = langsung dipakai. */
@@ -46,6 +47,12 @@ internal class MediaHeaders(url: String, raw: Map<String, String>) {
 
 /** Hanya http/https: mpv juga mengerti file://, edl://, dan lainnya, yang tidak boleh datang dari sumber. */
 fun webUrl(s: String): Boolean = s.length <= 16_384 && s.none { it <= ' ' || it == '\u007f' } && runCatching { URI(s.substringBefore('?').substringBefore('#')).let { (it.scheme == "http" || it.scheme == "https") && it.rawAuthority != null } }.getOrDefault(false)
+
+/** Jalur berkas lokal yang boleh diberikan ke mpv (hanya dari unduhan offline aplikasi, bukan skema URL lain). */
+fun localPath(s: String): Boolean = s.isNotBlank() && s.none { it == '\u0000' || it == '\n' || it == '\r' } && runCatching { File(s).isAbsolute }.getOrDefault(false)
+
+/** Alamat video atau subtitle yang boleh dimuat mpv: http/https atau berkas lokal. */
+fun playableUrl(s: String): Boolean = webUrl(s) || localPath(s)
 
 /** Menurut akhiran alamat, selain itu WebVTT; sama dengan pemutar di HP. */
 internal fun subFormat(url: String): String = url.substringBefore('?').substringBefore('#').lowercase().let { p -> when { p.endsWith(".srt") -> "srt"; p.endsWith(".ass") || p.endsWith(".ssa") -> "ass"; else -> "webvtt" } }

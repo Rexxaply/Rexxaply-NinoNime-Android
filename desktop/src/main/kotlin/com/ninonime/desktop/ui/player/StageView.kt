@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.player.Phase
@@ -46,7 +47,14 @@ fun BoxScope.StageView(v: PlayerView, on: PlayerEvents) {
             if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = m.text.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             when (p) {
                 is Phase.Preparing -> Note(p.note)
-                is Phase.Failed -> { Note(p.why); Choices { MainButton("Coba lagi", icon = "refresh", onClick = on::retry) } }
+                is Phase.Failed -> {
+                    Note(p.why)
+                    val canBatch = v.anime.category != ContentCategory.MATURE && v.anime.category != ContentCategory.DRAMA
+                    Choices {
+                        MainButton("Coba lagi", icon = "refresh", onClick = on::retry)
+                        if (canBatch) GhostButton("Unduh Batch", icon = "down", onClick = on::downloadBatch)
+                    }
+                }
                 Phase.Finished -> Choices {
                     v.next?.let { n -> MainButton("Tonton " + EpCode.label(v.anime.category, n).replace("Episode", "episode"), icon = "play") { on.episode(n) } }
                     GhostButton("Putar ulang", icon = "refresh", onClick = on::replay)

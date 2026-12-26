@@ -55,6 +55,26 @@ class TitleNormTest {
         assertEquals(null, find(cut, "$full BD"))
     }
 
+    @Test fun connectorOvaAndSpecialSuffixStayWithParentSeries() {
+        assertEquals(TitleNorm.dedupeKey("Another BD", "BD"), TitleNorm.dedupeKey("Another BD + OVA", "BD"))
+        assertEquals(TitleNorm.key("Another BD"), TitleNorm.key("Another BD + OVA"))
+        assertEquals(TitleNorm.key("Frieren"), TitleNorm.key("Frieren & OVA"))
+        assertEquals(TitleNorm.key("Frieren"), TitleNorm.key("Frieren + Special"))
+        assertEquals(TitleNorm.key("Frieren"), TitleNorm.key("Frieren + SP"))
+        assertEquals(TitleNorm.matchKey("Another BD"), TitleNorm.matchKey("Another BD + OVA"))
+        // "Specials" berdiri sendiri tetap entri terpisah (uji lama: 4 kunci berbeda)
+        assertNotEquals(TitleNorm.key("Isekai Meikyuu de Harem wo"), TitleNorm.key("Isekai Meikyuu de Harem wo Specials"))
+    }
+
+    @Test fun mergeCombinesAnotherBdAndAnotherBdOvaIntoOneCard() {
+        val n4 = A("Another BD", "BD", "nino4")
+        val n5 = A("Another BD + OVA", "BD", "alqanime")
+        assertEquals(listOf("nino4:Another BD"), AnimeMerge.merge(listOf(n4), listOf(n5), { it.t }, { it.ty }).map { "${it.src}:${it.t}" })
+        // TV vs BD tetap tidak digabung
+        val tv = A("Another", "TV", "samehadaku")
+        assertEquals(2, AnimeMerge.merge(listOf(tv), listOf(n5), { it.t }, { it.ty }).size)
+    }
+
     @Test fun bdFilterMatchesBdTypeOrTitle() {
         assertTrue(TitleNorm.matchesType("BD", "BD", "Frieren"))
         assertTrue(TitleNorm.matchesType("BD", "TV", "Frieren BD"))
