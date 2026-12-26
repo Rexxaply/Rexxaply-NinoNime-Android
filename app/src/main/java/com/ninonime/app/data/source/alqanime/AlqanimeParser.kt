@@ -1,5 +1,6 @@
 package com.ninonime.app.data.source.alqanime
 
+import com.ninonime.app.data.source.TitleNorm
 import com.ninonime.app.data.source.samehadaku.MediaFire
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -458,6 +459,17 @@ object AlqanimeParser {
         val q = qualityOfName(f.name).ifEmpty { normalizeQuality(fallbackQuality) }.ifEmpty { "Direct" }
         MappedFile(f, extractEpisode(f.name), q)
     }
+
+    /**
+     * True bila halaman detail menandai rilis BD, baik lewat tipe/judul maupun nama folder/file tautan
+     * (mis. `…/Alqanime_KJnY_BD_1080p`). Dipakai cadangan lintas-sumber saat kartu cari tidak memuat "BD".
+     */
+    fun detailIsBd(detail: Detail): Boolean =
+        TitleNorm.matchesType("BD", detail.type, detail.title) ||
+            TitleNorm.isBd(detail.alt) ||
+            detail.episodes.any { ep ->
+                ep.targets.any { t -> TitleNorm.isBd(t.url) || TitleNorm.isBd(t.id) }
+            }
 
     /** Ambil alamat file langsung `.mp4`/`.mkv` dari HTML halaman MediaFire. */
     fun directFromHtml(html: String): String? = MediaFire.directFromHtml(html)

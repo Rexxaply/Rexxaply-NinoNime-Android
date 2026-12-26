@@ -421,7 +421,82 @@ class AlqanimeParserTest {
         assertEquals(12, AlqanimeParser.extractEpisode("Alqanime_TanMoshii_S2E12_480p.mp4"))
         assertEquals(5, AlqanimeParser.extractEpisode("Judul - 05 [720p].mp4"))
         assertEquals(7, AlqanimeParser.extractEpisode("Alqanime_Show_BD_07_1080p.mkv"))
+        assertEquals(1, AlqanimeParser.extractEpisode("Alqanime_KJnY_BD_01_1080p.mp4"))
+        assertEquals(12, AlqanimeParser.extractEpisode("Alqanime_KJnY_BD_12_1080p.mp4"))
         assertNull(AlqanimeParser.extractEpisode("Cuplikan 2023.mp4"))
+    }
+
+    @Test fun `Kaifuku BD ouo folder MediaFire memetakan episode 01 sampai 12`() {
+        val html = """
+            <html><body>
+            <h1 class="entry-title">Kaifuku Jutsushi no Yarinaoshi Sub Indo BD Batch (Episode 01 – 12) Uncensored</h1>
+            <div class="info-content"><div class="spe">
+              <span><b>Status:</b> Completed</span>
+              <span><b>Tipe:</b> <a href="/category/bd/">BD</a></span>
+              <span><b>Episode:</b> 12</span>
+            </div></div>
+            <div class="soraddl"><div class="sorattl"><h3>Batch</h3></div><div class="content"><table>
+              <tr><td class="reso"><div class="res">1080p</div></td><td><div class="slink">
+                <a href="https://www.mediafire.com/file/arc/Alqanime_KJnY_BD_1080p.zip/file">MediaFire</a>
+              </div></td></tr>
+            </table></div></div>
+            <div class="soraddl"><div class="sorattl"><h3>Per Episode</h3></div><div class="content"><table>
+              <tr><td class="reso"><div class="res">720p</div></td><td><div class="slink">
+                <a href="https://ouo.io/KJnY720">MediaFire</a>
+              </div></td></tr>
+              <tr><td class="reso"><div class="res">1080p</div></td><td><div class="slink">
+                <a href="https://ouo.io/KJnY1080">MediaFire</a>
+                <a href="https://www.mediafire.com/folder/c4zpds1z13r94/Alqanime_KJnY_BD_1080p">MediaFire</a>
+              </div></td></tr>
+            </table></div></div>
+            </body></html>
+        """.trimIndent()
+        val d = AlqanimeParser.parseDetail(doc(html), "https://alqanime.net/", "/kaifuku-jutsushi-no-yarinaoshi-2/")
+        assertEquals((1..12).map { it.toString() }, d.episodes.map { it.noText })
+        val ep1 = d.episodes.first()
+        assertEquals("1", ep1.noText)
+        val ouo720 = ep1.targets.first { it.quality == "720p" }
+        assertEquals(TargetKind.OPAQUE, ouo720.kind)
+        assertEquals("https://ouo.io/KJnY720", ouo720.url)
+        val folder1080 = ep1.targets.first { it.kind == TargetKind.FOLDER }
+        assertEquals("c4zpds1z13r94", folder1080.folderKey)
+        assertTrue(folder1080.url.contains("Alqanime_KJnY_BD_1080p"))
+        // Tujuan ouo.io berupa folder MediaFire: klasifikasi ulang menghasilkan target folder yang sama
+        val afterOuo = AlqanimeParser.classifyLink("https://www.mediafire.com/folder/c4zpds1z13r94/Alqanime_KJnY_BD_1080p", "1080p")
+        assertNotNull(afterOuo)
+        assertEquals(TargetKind.FOLDER, afterOuo!!.kind)
+        assertEquals("c4zpds1z13r94", afterOuo.folderKey)
+        assertEquals(AlqanimeHosters.Hoster.MEDIAFIRE, afterOuo.hoster)
+
+        // Balasan folder/get_content.php: file 01..12 dengan pola nama Alqanime_KJnY_BD_NN_1080p.mp4
+        val json = buildString {
+            append("""{"response":{"action":"folder/get_content","result":"Success","folder_content":{""")
+            append(""""chunk_size":"100","content_type":"files","chunk_number":"1","folderkey":"c4zpds1z13r94","more_chunks":"no","files":[""")
+            for (n in 1..12) {
+                if (n > 1) append(',')
+                val name = "Alqanime_KJnY_BD_${n.toString().padStart(2, '0')}_1080p.mp4"
+                val key = "k$n"
+                val normal = if (n == 1) "https://www.mediafire.com/file/$key/$name/file" else ""
+                append("""{"quickkey":"$key","filename":"$name","mimetype":"video/mp4","size":"$n","links":{"normal_download":"$normal"}}""")
+            }
+            append("]}}}")
+        }
+        val page = AlqanimeParser.parseFolderJson(json)
+        assertTrue(page.ok)
+        assertEquals(12, page.files.size)
+        assertEquals("Alqanime_KJnY_BD_01_1080p.mp4", page.files.first().name)
+        assertEquals("Alqanime_KJnY_BD_12_1080p.mp4", page.files.last().name)
+        assertEquals("https://www.mediafire.com/file/k1/Alqanime_KJnY_BD_01_1080p.mp4/file", page.files.first().url)
+        assertTrue(page.files.last().url.contains("Alqanime_KJnY_BD_12_1080p.mp4"))
+        val mapped = AlqanimeParser.mapFolderFiles(page.files, "1080p")
+        assertEquals((1..12).toList(), mapped.map { it.episode })
+        assertEquals(List(12) { "1080p" }, mapped.map { it.quality })
+        assertEquals(
+            (1..12).map { "Alqanime_KJnY_BD_${it.toString().padStart(2, '0')}_1080p.mp4" },
+            mapped.map { it.file.name },
+        )
+        // detail tanpa "BD" di judul tapi folder memuat BD tetap dikenali sebagai rilis BD
+        assertTrue(AlqanimeParser.detailIsBd(d))
     }
 
     @Test fun `tautan MediaFire folder file langsung ouo dan arsip`() {
@@ -487,6 +562,11 @@ class AlqanimeParserTest {
         val direct = "https://download2263.mediafire.com/saddm/Alqanime_RampIce_S2_13_360p.mp4"
         val plain = """<html><body><a class="input popsok" href="$direct" id="downloadButton">Download</a></body></html>"""
         assertEquals(direct, AlqanimeParser.directFromHtml(plain))
+        val kaifuku = "https://download2272.mediafire.com/abc/Alqanime_KJnY_BD_01_1080p.mp4"
+        assertEquals(
+            kaifuku,
+            AlqanimeParser.directFromHtml("""<html><body><a href="$kaifuku" id="downloadButton">Download</a></body></html>"""),
+        )
 
         val encoded = Base64.getEncoder().encodeToString(direct.toByteArray(Charsets.UTF_8))
         val scrambled = """<html><body><a id="downloadButton" data-scrambled-url="$encoded" href="#">Download</a></body></html>"""

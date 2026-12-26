@@ -436,6 +436,7 @@ object SourceRegistry {
             { listOf(StreamPack(s.sourceId, s.getStreams(key))) to false },
             comps,
             graceMs = STREAM_GRACE_MS,
+            fallbackWaitMs = STREAM_FALLBACK_MS,
         ) { primary, extra ->
             val prim = primary.flatMap { it.streams }
             val ex = extra.flatten().flatMap { it.streams }
@@ -446,14 +447,16 @@ object SourceRegistry {
         return list.flatMap { it.streams }.sortedBy { it.isEmbed }
     }
 
-    private const val STREAM_GRACE_MS = 9000L
-    private const val EPISODE_GRACE_MS = 6000L
-    private const val EPISODE_FALLBACK_MS = 12000L
-    private const val SOURCE_TIMEOUT_MS = 14000L
-    private const val SEARCH_TIMEOUT_MS = 3500L
+    // Anggaran waktu cadangan harus mencakup alur NinoNime 5: cari -> detail -> ouo.io -> folder MediaFire -> file.
+    private const val STREAM_GRACE_MS = 25_000L
+    private const val STREAM_FALLBACK_MS = 25_000L
+    private const val EPISODE_GRACE_MS = 12_000L
+    private const val EPISODE_FALLBACK_MS = 25_000L
+    private const val SOURCE_TIMEOUT_MS = 40_000L
+    private const val SEARCH_TIMEOUT_MS = 6_000L
     // Pencarian pelengkap (mis. NinoNime 4 yang kadang lambat saat dingin) diberi waktu lebih supaya tidak terpotong grace utama.
-    private const val SEARCH_GRACE_MS = 8000L
-    private const val SEARCH_FALLBACK_MS = 12000L
+    private const val SEARCH_GRACE_MS = 10_000L
+    private const val SEARCH_FALLBACK_MS = 15_000L
 
     /** Kunci episode ber-prefix sumber (`<sourceId>|ep|<keyAsli>`) → (sourceId, keyAsli); null bila bukan. */
     private fun splitOriginKey(key: String): Pair<String, String>? {
@@ -485,6 +488,7 @@ object SourceRegistry {
         if (cached != null) return if (cached.key.isEmpty()) null else cached
         if (RegularBackup.matchKey(a.title, a.type).isEmpty()) return null
         val accept: suspend (Anime) -> Boolean = { target.isRegularForBackup(it.sourceKey) }
+        val bdCheck: suspend (Anime) -> Boolean = { target.isBdForBackup(it.sourceKey, it.title, it.type) }
         val seen = ArrayList<Anime>()
         var anyOk = false
         var exact: Anime? = null
@@ -493,12 +497,12 @@ object SourceRegistry {
             if (res != null) {
                 anyOk = true
                 seen += res
-                exact = RegularBackup.pickExact(a.title, a.type, seen, { it.title }, { it.type }, accept)
+                exact = RegularBackup.pickExact(a.title, a.type, seen, { it.title }, { it.type }, bdCheck, accept)
                 if (exact != null) break
             }
         }
         // judul sumber kadang dipotong: baru dicocokkan sebagai awalan setelah semua kata kunci tak memberi yang persis
-        val found = exact ?: RegularBackup.pickCut(a.title, a.type, seen, { it.title }, { it.type }, accept)
+        val found = exact ?: RegularBackup.pickCut(a.title, a.type, seen, { it.title }, { it.type }, bdCheck, accept)
         if (found != null) {
             val key = found.sourceKey
             if (key.isNotEmpty()) {

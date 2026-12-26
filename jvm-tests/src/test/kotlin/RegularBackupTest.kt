@@ -1,5 +1,6 @@
 import com.ninonime.app.data.source.RegularBackup
 import com.ninonime.app.data.source.TitleNorm
+import com.ninonime.app.data.source.alqanime.AlqanimeParser
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,9 +51,67 @@ class RegularBackupTest {
         val hentong = Card("Kaifuku Jutsushi no Yarinaoshi BD", "BD", "/hentong-version/")
         val regular = Card("Kaifuku Jutsushi no Yarinaoshi Sub Indo BD Batch Uncensored", "BD", "/kaifuku-jutsushi-no-yarinaoshi-2/")
         val accept: suspend (Card) -> Boolean = { it.key != "/hentong-version/" }
-        val found = RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong, regular), { it.title }, { it.type }, accept)
+        val found = RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong, regular), { it.title }, { it.type }, accept = accept)
         assertEquals(regular.key, found?.key)
-        assertNull(RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong), { it.title }, { it.type }, accept))
+        assertNull(RegularBackup.pickMatch(hentong.title, "BD", listOf(hentong), { it.title }, { it.type }, accept = accept))
+    }
+
+    @Test fun `agregasi Kaifuku BD menerima kartu Alqanime tanpa BD lewat detail`() = runBlocking<Unit> {
+        val want = "Kaifuku Jutsushi no Yarinaoshi BD"
+        val tvSamehadaku = Card("Kaifuku Jutsushi no Yarinaoshi", "TV", "/samehadaku/kaifuku/")
+        val alqCardNoBd = Card(
+            "Kaifuku Jutsushi no Yarinaoshi Sub Indo Batch (Episode 01 – 12) Uncensored", "", "/kaifuku-jutsushi-no-yarinaoshi-2/",
+        )
+        val detailBd = mutableSetOf(alqCardNoBd.key)
+        val bdCheck: suspend (Card) -> Boolean = { it.key in detailBd }
+        // kartu cari Alqanime tidak menyebut BD, tetapi halaman detail/folder BD: NinoNime 5 harus ikut
+        val found = RegularBackup.pickMatch(
+            want, "BD", listOf(tvSamehadaku, alqCardNoBd), { it.title }, { it.type }, bdCheck = bdCheck,
+        ) { true }
+        assertEquals(alqCardNoBd.key, found?.key)
+        // tanpa bukti BD di detail, kartu tanpa BD (dan server TV) tetap ditolak untuk target BD
+        assertNull(RegularBackup.pickMatch(
+            want, "BD", listOf(tvSamehadaku, alqCardNoBd), { it.title }, { it.type }, bdCheck = { false },
+        ) { true })
+        // hentong tetap ditolak accept walau detailnya BD
+        assertNull(RegularBackup.pickMatch(
+            want, "BD", listOf(alqCardNoBd), { it.title }, { it.type }, bdCheck = bdCheck,
+        ) { false })
+        // pickCut juga memakai bukti detail BD untuk judul yang dipotong
+        val cutCard = Card(
+            "Kaifuku Jutsushi no Yarinaoshi Redo of Healer Uncensored", "", "/kaifuku-jutsushi-no-yarinaoshi-2/",
+        )
+        val cut = RegularBackup.pickCut(
+            "Kaifuku Jutsushi no Yarinaoshi", "BD", listOf(cutCard), { it.title }, { it.type }, bdCheck = { true },
+        ) { true }
+        assertEquals(cutCard.key, cut?.key)
+    }
+
+    @Test fun `detail Alqanime dianggap BD lewat folder atau nama file`() {
+        val base = AlqanimeParser.Detail(path = "/kaifuku-jutsushi-no-yarinaoshi-2/", title = "Kaifuku Jutsushi no Yarinaoshi Uncensored")
+        val folder = AlqanimeParser.Target(
+            quality = "1080p",
+            kind = AlqanimeParser.TargetKind.FOLDER,
+            url = "https://www.mediafire.com/folder/c4zpds1z13r94/Alqanime_KJnY_BD_1080p",
+            folderKey = "c4zpds1z13r94",
+        )
+        val file = AlqanimeParser.Target(
+            quality = "1080p",
+            kind = AlqanimeParser.TargetKind.FILE,
+            url = "https://www.mediafire.com/file/abc/Alqanime_KJnY_BD_01_1080p.mp4/file",
+        )
+        val tvTarget = AlqanimeParser.Target(
+            quality = "720p",
+            kind = AlqanimeParser.TargetKind.FOLDER,
+            url = "https://www.mediafire.com/folder/tvk/Alqanime_KJnY_720p",
+            folderKey = "tvk",
+        )
+        fun ep(vararg t: AlqanimeParser.Target) = AlqanimeParser.Episode(number = 1, noText = "1", targets = t.toList())
+        assertTrue(AlqanimeParser.detailIsBd(base.copy(episodes = listOf(ep(folder)))))
+        assertTrue(AlqanimeParser.detailIsBd(base.copy(episodes = listOf(ep(file)))))
+        assertFalse(AlqanimeParser.detailIsBd(base.copy(episodes = listOf(ep(tvTarget)))))
+        assertTrue(AlqanimeParser.detailIsBd(base.copy(type = "BD")))
+        assertTrue(AlqanimeParser.detailIsBd(base.copy(title = "Kaifuku Jutsushi no Yarinaoshi BD")))
     }
 
     @Test fun `agregasi BD tidak menarik server TV dan menyertakan NinoNime 5`() = runBlocking<Unit> {

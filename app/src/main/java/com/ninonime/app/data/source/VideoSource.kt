@@ -109,6 +109,13 @@ interface VideoSource {
     /** True bila judul di [sourceKey] boleh menjadi cadangan reguler (bawaan ya; NinoNime 5 menolak Hentong/Hentai). */
     suspend fun isRegularForBackup(sourceKey: String): Boolean = true
 
+    /**
+     * True bila judul di [sourceKey] adalah rilis BD. Bawaan membaca judul/tipe kartu; sumber boleh memeriksa halaman
+     * detail bila kartu pencariannya tidak menyebut BD (dipakai isolasi server BD di [RegularBackup]).
+     */
+    suspend fun isBdForBackup(sourceKey: String, title: String, type: String): Boolean =
+        TitleNorm.matchesType("BD", type, title)
+
     /** Pencarian dengan saringan jenis ("" | TV | Movie | OVA | ONA | Special). */
     suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val l = search(query, page).filter { TitleNorm.matchesType(type, it.type, it.title) }

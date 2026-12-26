@@ -25,18 +25,20 @@ object RegularBackup {
 
     /**
      * Kandidat dengan [matchKey] persis sama yang diterima [accept] (mis. menolak artikel Hentong/Hentai NinoNime 5).
-     * Untuk target BD hanya kandidat BD/Blu-ray yang dipertimbangkan. [accept] hanya dipanggil untuk kandidat yang judulnya sudah cocok.
+     * Untuk target BD, kandidat yang kartunya tidak menyebut BD masih diterima bila [bdCheck] (mis. halaman detail)
+     * membuktikan rilis BD. [accept] hanya dipanggil untuk kandidat yang judulnya sudah cocok.
      */
     suspend fun <T> pickExact(
         title: String, type: String, candidates: List<T>,
         titleOf: (T) -> String, typeOf: (T) -> String,
+        bdCheck: (suspend (T) -> Boolean)? = null,
         accept: suspend (T) -> Boolean = { true },
     ): T? {
         val want = TitleNorm.matchKey(title, type)
         if (want.isEmpty()) return null
         for (c in candidates) {
-            if (!bdCompatible(title, type, titleOf(c), typeOf(c))) continue
             if (TitleNorm.matchKey(titleOf(c), typeOf(c)) != want) continue
+            if (!bdCompatible(title, type, titleOf(c), typeOf(c)) && bdCheck?.invoke(c) != true) continue
             if (accept(c)) return c
         }
         return null
@@ -46,24 +48,28 @@ object RegularBackup {
     suspend fun <T> pickCut(
         title: String, type: String, candidates: List<T>,
         titleOf: (T) -> String, typeOf: (T) -> String,
+        bdCheck: (suspend (T) -> Boolean)? = null,
         accept: suspend (T) -> Boolean = { true },
     ): T? {
         val movie = type.trim().equals("movie", true)
         val matched = candidates.filter {
-            bdCompatible(title, type, titleOf(it), typeOf(it)) &&
-                typeOf(it).trim().equals("movie", true) == movie &&
+            typeOf(it).trim().equals("movie", true) == movie &&
                 (TitleNorm.isCutMatch(title, titleOf(it)) || TitleNorm.isCutMatch(titleOf(it), title))
         }.distinctBy { TitleNorm.matchKey(titleOf(it), typeOf(it)) }
-        return matched.filter { accept(it) }.singleOrNull()
+        val bdOk = matched.filter {
+            bdCompatible(title, type, titleOf(it), typeOf(it)) || bdCheck?.invoke(it) == true
+        }
+        return bdOk.filter { accept(it) }.singleOrNull()
     }
 
     /** [pickExact], lalu [pickCut] bila tidak ada yang persis. */
     suspend fun <T> pickMatch(
         title: String, type: String, candidates: List<T>,
         titleOf: (T) -> String, typeOf: (T) -> String,
+        bdCheck: (suspend (T) -> Boolean)? = null,
         accept: suspend (T) -> Boolean = { true },
-    ): T? = pickExact(title, type, candidates, titleOf, typeOf, accept)
-        ?: pickCut(title, type, candidates, titleOf, typeOf, accept)
+    ): T? = pickExact(title, type, candidates, titleOf, typeOf, bdCheck, accept)
+        ?: pickCut(title, type, candidates, titleOf, typeOf, bdCheck, accept)
 
     /** Episode dengan nomor ternormalisasi sama dengan [want] ("01" = "1", "12.50" = "12.5"), atau OVA/Special yang sama. */
     fun <T> pickEpisode(want: String, eps: List<T>, noOf: (T) -> String): T? =
