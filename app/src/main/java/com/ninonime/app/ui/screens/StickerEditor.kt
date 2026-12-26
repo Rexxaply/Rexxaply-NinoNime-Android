@@ -354,7 +354,7 @@ private suspend fun cutOut(b: Bitmap): Bitmap = suspendCancellableCoroutine { co
         .addOnFailureListener { e ->
             seg.close()
             val msg = if ((e as? MlKitException)?.errorCode == MlKitException.UNAVAILABLE)
-                "Fitur hapus latar sedang diunduh oleh Google Play services. Coba lagi sebentar lagi (butuh internet)."
+                "Fitur hapus latar masih diunduh Google Play. Coba lagi sebentar lagi."
             else "Hapus latar gagal: ${e.message ?: "coba gambar lain"}"
             cont.resumeWithException(ApiError(msg))
         }
@@ -479,7 +479,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
             try {
                 // kompres di thread sendiri (tidak ikut terhenti bila lewat batas waktu) dan tunggu paling lama 40 dtk
                 val job = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { encode(snapshot, sh) }
-                val bytes = kotlinx.coroutines.withTimeout(40_000) { job.await() } ?: throw ApiError("Stiker terlalu rumit, coba sederhanakan.")
+                val bytes = kotlinx.coroutines.withTimeout(40_000) { job.await() } ?: throw ApiError("Stikernya terlalu rumit. Kurangi beberapa lapisan.")
                 stage.set("mengunggah ke server")
                 // Unggah + daftar juga di scope sendiri: permintaan Supabase memakai OkHttp execute() yang memblokir thread dan tidak bisa
                 // dibatalkan, jadi withTimeout langsung di atasnya tidak pernah memutus. await() bisa, thread-nya selesai sendiri di latar.
@@ -590,7 +590,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
                         Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(NnIcons.get("image", 2f), null, tint = Nn.Mu, modifier = Modifier.size(30.dp))
-                        Text("Tambahkan gambar, teks, coretan, atau stiker lain di bawah.", fontSize = 12.5.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                        Text("Tambah gambar, teks, atau coretan dari tombol di bawah.", fontSize = 12.5.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                     }
                     busy?.let { b ->
                         Column(Modifier.fillMaxSize().background(Color(0x99000000)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -613,7 +613,7 @@ internal fun StickerEditor(onDone: (Sticker) -> Unit, onClose: () -> Unit, initi
                         val ce = cornerEdit
                         if (ce != null && ce == l) WidthRow("Tumpul", ce.corner, 0f..1f, { ce.corner = it }) { endCorner() }
                         else if (l == null) Text(
-                            "Ketuk lapisan untuk memilih. Geser, cubit, dan putar dengan dua jari.",
+                            "Ketuk untuk memilih. Geser, cubit, atau putar dengan dua jari.",
                             fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center,
                         ) else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (l is ImageLayer) Chip("Hapus latar", "sparkle", Nn.Gold) { cutOutSelected() }

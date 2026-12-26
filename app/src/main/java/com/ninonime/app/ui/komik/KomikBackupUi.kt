@@ -356,7 +356,7 @@ internal fun KomikBackupPage() {
     }
 
     Text(
-        "Simpan koleksi, riwayat baca, penanda chapter, dan pengaturan Ninokuu ke satu file .json di HP. File ini kompatibel penuh saat dipulihkan kembali.",
+        "Koleksi, riwayat, penanda chapter, dan pengaturan Ninokuu disimpan ke satu file .json di HP. Pakai file itu untuk memulihkannya nanti.",
         color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp,
     )
     Column(
@@ -434,7 +434,7 @@ internal fun KomikRestorePage() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val m = e.message ?: "Berkas backup tidak bisa dibaca."
+                val m = e.message ?: "File backup tidak bisa dibaca."
                 result = m
                 NnToast.show(m)
             } finally {
@@ -445,7 +445,7 @@ internal fun KomikRestorePage() {
     }
 
     Text(
-        "Pilih file backup (.json) dari HP. Mendukung backup Ninokuu, backup NinoNime, maupun backup aplikasi BacaKomik (bk.portable.backup). Data digabung tanpa duplikasi.",
+        "Pilih file backup (.json) dari Ninokuu, NinoNime, atau BacaKomik. Isinya digabung dengan datamu sekarang, yang sama tidak dobel.",
         color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp,
     )
     PrimaryActionBtn(
@@ -534,15 +534,15 @@ internal fun KomikImportBkPage() {
     }
 
     Text(
-        "Pindahkan koleksi & riwayat baca dari aplikasi BacaKomik (bk.portable.backup .json). Prioritas dicocokkan ke server BacaKomik terlebih dahulu, lalu otomatis dicari ke sumber aktif lain berdasarkan judul bila belum ketemu.",
+        "Pindahkan koleksi dan riwayat dari aplikasi BacaKomik. Tiap judul dicari di BacaKomik dulu. Kalau tidak ada, dicari di sumber lain lewat judulnya.",
         color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp,
     )
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).padding(14.dp)) {
         Text("Cara mendapatkan file backup", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-        Text("Di aplikasi BacaKomik buka menu Backup / Cadangkan Data, simpan file .json di HP, lalu pilih di bawah ini.", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Di BacaKomik, buka menu Backup dan simpan file .json-nya. Lalu pilih file itu di bawah.", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         Text(
-            if (Supa.session != null) "Hasil impor otomatis tersinkron ke akunmu & tersimpan di HP."
-            else "Kamu belum masuk akun: hasil impor tetap disimpan di HP ini.",
+            if (Supa.session != null) "Hasil impor tersimpan di akunmu dan di HP ini."
+            else "Kamu belum masuk, jadi hasil impor hanya tersimpan di HP ini.",
             color = Nn.Gold, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -684,7 +684,7 @@ internal fun KomikImportBkPage() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Masukkan ke rak \"Impor\"", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Memudahkan merapikan komik hasil impor di Koleksi", color = Nn.Mu, fontSize = 11.sp)
+                    Text("Komik hasil impor terkumpul di satu rak", color = Nn.Mu, fontSize = 11.sp)
                 }
                 Switch(
                     checked = useImportShelf,

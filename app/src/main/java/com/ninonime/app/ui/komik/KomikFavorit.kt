@@ -54,7 +54,12 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.download.CustomCovers
 import com.ninonime.app.data.download.DownloadStorage
 import com.ninonime.app.data.komik.DlSaved
+import com.ninonime.app.data.download.DlText
+import com.ninonime.app.data.download.guessTotal
 import com.ninonime.app.data.komik.KomikDownloads
+import com.ninonime.app.ui.download.DlAct
+import com.ninonime.app.ui.download.DlLine
+import com.ninonime.app.ui.download.DlRow
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
@@ -186,7 +191,7 @@ private fun UnduhanPane(
                 KomikDownloads.rescanLocalAsync()
                 NnToast.show("Lokasi penyimpanan diperbarui")
             } else {
-                NnToast.show("Folder ini tidak bisa dipakai untuk menyimpan file.")
+                NnToast.show("Folder ini tidak bisa dipakai. Pilih folder lain.")
             }
         }
     }
@@ -255,7 +260,7 @@ private fun UnduhanPane(
                             modifier = Modifier.clip(CircleShape).background(Nn.S2).clickable {
                                 DownloadStorage.resetToDefault(ctx)
                                 KomikDownloads.rescanLocalAsync()
-                                NnToast.show("Dikembalikan ke Documents / Ninokuu")
+                                NnToast.show("Folder kembali ke Documents / Ninokuu")
                             }.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -282,22 +287,15 @@ private fun UnduhanPane(
             }
         }
         if (job != null) item(key = "active") {
-            Column(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Sedang mengunduh", color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    if (KomikDownloads.pending.isNotEmpty()) Text("${KomikDownloads.pending.size} antrean", color = Nn.Mu, fontSize = 11.5.sp)
-                }
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    KomikCover(job.cover, job.src, job.title, Modifier.size(width = 46.dp, height = 64.dp).clip(RoundedCornerShape(9.dp)).background(Nn.S2))
-                    Column(Modifier.weight(1f)) {
-                        Text(job.title, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Ch. ${job.range} · ${job.format} · chapter ${job.index + 1} dari ${job.chapters.size} · ${(job.percent * 100).toInt()}%", color = Nn.Mu, fontSize = 11.sp, maxLines = 2, modifier = Modifier.padding(top = 3.dp))
-                        ProgressBar(job.percent, Nn.Red, Modifier.padding(top = 8.dp))
-                    }
-                    RoundBtn(if (job.paused) "play" else "pause", if (job.paused) "Lanjutkan" else "Jeda", 38.dp) { KomikDownloads.togglePause() }
-                    RoundBtn("x", "Batalkan", 38.dp, on = true) { cancelAsk = true }
-                }
-            }
+            val total = guessTotal(job.bytes, job.percent)
+            DlRow(
+                job.title, DlText.line("Chapter ${job.chapters.getOrNull(job.index).orEmpty()}", if (job.chapters.size > 1) "${job.index + 1} dari ${job.chapters.size}" else "", job.format, if (KomikDownloads.pending.isEmpty()) "" else "+${KomikDownloads.pending.size} antrean"),
+                DlLine(job.percent, if (job.paused) "Dijeda" else DlText.percent(job.percent), if (job.paused) DlText.percent(job.percent) else DlText.speed(job.speed), if (job.bytes > 0) DlText.progress(job.bytes, total, guess = true) else "", if (job.paused) Nn.Mu else Nn.Red),
+                listOf(
+                    if (job.paused) DlAct("play", "Lanjutkan", Nn.Gold) { KomikDownloads.togglePause() } else DlAct("pause", "Jeda") { KomikDownloads.togglePause() },
+                    DlAct("x", "Batalkan", Nn.RedT) { cancelAsk = true },
+                ),
+            ) { m -> KomikCover(job.cover, job.src, job.title, m.background(Nn.S2)) }
         }
         item(key = "auto_del") {
             Column(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp)) {
@@ -305,7 +303,7 @@ private fun UnduhanPane(
                     Icon(NnIcons.get("trash", 2f), null, tint = Nn.Gold, modifier = Modifier.size(19.dp))
                     Column {
                         Text("Hapus otomatis setelah dibaca", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        Text(if (KomikDownloads.autoDelete == "never") "Mati · file tetap disimpan sampai kamu hapus sendiri" else "Aktif · file dihapus otomatis setelah selesai dibaca", color = Nn.Mu, fontSize = 11.sp)
+                        Text(if (KomikDownloads.autoDelete == "never") "Mati. File disimpan sampai kamu hapus sendiri" else "Aktif. File dihapus setelah selesai dibaca", color = Nn.Mu, fontSize = 11.sp)
                     }
                 }
                 Segmented(AUTO, KomikDownloads.autoDelete, Modifier.padding(top = 12.dp)) { KomikDownloads.autoDelete = it }
@@ -316,7 +314,7 @@ private fun UnduhanPane(
                 Icon(NnIcons.get("clock", 2f), null, tint = Nn.Gold, modifier = Modifier.size(19.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Hapus unduhan lama", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    Text("Yang tidak dibuka lebih dari 30 hari", color = Nn.Mu, fontSize = 11.sp)
+                    Text("Yang tidak dibuka selama 30 hari", color = Nn.Mu, fontSize = 11.sp)
                 }
                 Switch(
                     KomikDownloads.purgeOld, { KomikDownloads.purgeOld = it },
@@ -341,7 +339,7 @@ private fun UnduhanPane(
         if (savedShown.isEmpty()) {
             item(key = "saved_empty") {
                 Text(
-                    if (uq.isEmpty()) "Belum ada file unduhan di HP" else "Tidak ada unduhan yang cocok",
+                    if (uq.isEmpty()) "Belum ada unduhan. Ketuk Unduh di halaman info komik untuk menyimpan chapter." else "Tidak ada unduhan yang cocok",
                     color = Nn.Mu,
                     fontSize = 12.5.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
@@ -463,7 +461,7 @@ private fun UnduhanPane(
                         Text("Atur sampul", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(s.title, color = Nn.Soft, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         Text(
-                            if (hasCustom) "Memakai sampul kustom dari galeri" else "Memakai sampul bawaan (halaman pertama untuk CBZ/ZIP)",
+                            if (hasCustom) "Memakai gambar pilihanmu" else "Memakai sampul bawaan",
                             color = Nn.Mu,
                             fontSize = 11.5.sp,
                             modifier = Modifier.padding(top = 4.dp),
@@ -485,13 +483,13 @@ private fun UnduhanPane(
                             .clickable {
                                 CustomCovers.reset(ctx, s.coverKey)
                                 coverTarget = null
-                                NnToast.show("Dikembalikan ke sampul bawaan")
+                                NnToast.show("Sampul bawaan dipakai lagi")
                             },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(NnIcons.get("restore", 2f), null, tint = Nn.Gold, modifier = Modifier.size(17.dp))
-                        Text("  Reset ke sampul bawaan", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("  Pakai sampul bawaan", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

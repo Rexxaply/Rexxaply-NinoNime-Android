@@ -113,7 +113,7 @@ fun DiscussHomeSection(modifier: Modifier = Modifier) {
         val first = list?.firstOrNull()
         when {
             list == null && !failed -> Text("Memuat diskusi…", style = MaterialTheme.typography.bodySmall)
-            first == null -> EmptyBox("Belum ada diskusi. Mulai dari halaman Info anime.")
+            first == null -> EmptyBox("Belum ada diskusi. Tulis komentar di halaman Info anime untuk memulai.")
             else -> DiscussCard(first, bodyLines = 3, onOpen = { openD(first) })
         }
     }
@@ -360,7 +360,7 @@ fun ThreadScreen(id: Long, onBack: () -> Unit) {
                     val r = replies
                     when {
                         r == null -> item(key = "rl") { Text("Memuat balasan…", style = MaterialTheme.typography.bodySmall) }
-                        r.isEmpty() -> item(key = "re") { Text("Belum ada balasan. Jadilah yang pertama.", style = MaterialTheme.typography.bodySmall) }
+                        r.isEmpty() -> item(key = "re") { Text("Belum ada balasan.", style = MaterialTheme.typography.bodySmall) }
                         else -> items(r.size, key = { i -> "${r[i].id}_$i" }) { idx ->
                             val c = r[idx]
                             ReplyRow(

@@ -324,7 +324,7 @@ private fun LibraryTab() {
     Column(Modifier.fillMaxSize()) {
         DoujinSubTabBar(listOf("Favorit", "Riwayat"), s.sub, { s.sub = it; s.libGrid = LazyGridState() }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         if (list.isEmpty()) {
-            if (s.sub == 0) Hint("heart", "Belum ada favorit", "Ketuk Simpan ke Favorit 18+ di halaman Info. Daftarnya hanya ada di HP ini.")
+            if (s.sub == 0) Hint("heart", "Belum ada favorit", "Ketuk Simpan ke Favorit 18+ di halaman Info. Daftar ini hanya ada di HP ini.")
             else Hint("clock", "Belum ada riwayat", "Judul yang kamu buka muncul di sini. Daftarnya hanya ada di HP ini.")
             return@Column
         }
@@ -358,9 +358,9 @@ private fun SearchTab() {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { NnField("", s.q, { s.q = it.take(60) }, placeholder = "Cari judul 18+", leading = "search") }
         val l = found
         when {
-            s.q.isBlank() -> Hint("search", "Cari judul 18+", "Pencarian ini terpisah dari Cari di NinoNime dan tidak disimpan.")
+            s.q.isBlank() -> Hint("search", "Cari judul 18+", "Pencarian di sini terpisah dan tidak disimpan.")
             l == null -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.2.dp, modifier = Modifier.size(24.dp)) }
-            l.isEmpty() -> Hint("search", "Tidak ditemukan", "Coba kata kunci lain atau lihat tab Kategori.")
+            l.isEmpty() -> Hint("search", "Tidak ditemukan", "Coba kata lain atau lihat tab Kategori.")
             else -> Covers(l, remember(l) { LazyGridState() }, "msearch")
         }
     }

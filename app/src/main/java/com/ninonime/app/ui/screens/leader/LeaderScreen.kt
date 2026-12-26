@@ -113,7 +113,7 @@ private fun Top(board: LeaderBoard?, period: LeaderPeriod, worn: Map<String, Equ
         }
     }
     else -> Text(
-        if (board == null) "Peringkat belum bisa dimuat. Tarik ke halaman lain lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
+        if (board == null) "Peringkat belum bisa dimuat. Keluar dari halaman ini, lalu buka lagi." else "Belum ada peringkat di periode ini.", color = Nn.Mu, fontSize = 13.sp,
         modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), textAlign = TextAlign.Center,
     )
 }

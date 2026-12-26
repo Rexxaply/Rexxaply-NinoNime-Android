@@ -103,35 +103,35 @@ private fun SettingsPage() {
     val K = KomikSettings
     SetHead("BACAAN")
     SetCard {
-        SetLabel("Mode baca", "Scroll untuk webtoon, Slide untuk manga per halaman")
+        SetLabel("Mode baca", "Scroll cocok untuk webtoon, Slide untuk manga")
         Segmented(listOf("scroll" to "Scroll (webtoon)", "slide" to "Slide (halaman)"), K.readMode.value, Modifier.padding(top = 10.dp)) { K.set("mode", K.readMode, it) }
     }
     SetCard {
-        SetToggle("Sembunyikan menu otomatis", "Menu bacaan hilang sendiri setelah diam ±1,5 detik", K.autoHide.value) { K.set("autohide", K.autoHide, it) }
+        SetToggle("Sembunyikan menu otomatis", "Menu hilang sendiri setelah 1,5 detik", K.autoHide.value) { K.set("autohide", K.autoHide, it) }
         Divider()
         SetToggle("Tekan lama untuk bagikan", "Tekan lama gambar saat membaca untuk membagikan halaman itu", K.longShare.value) { K.set("longshare", K.longShare, it) }
     }
     SetCard {
-        SetLabel("Gulir otomatis (mode Scroll)", "Halaman bergerak sendiri saat kamu menggulir")
+        SetLabel("Gulir otomatis (mode Scroll)", "Halaman terus bergerak setelah kamu gulir")
         Segmented(listOf("off" to "OFF", "1" to "1x", "2" to "2x", "3" to "3x"), K.autoScroll.value, Modifier.padding(top = 10.dp)) { K.set("autoscroll", K.autoScroll, it) }
     }
     SetCard {
-        SetLabel("Tampilan layar", "Fullscreen menyembunyikan bilah status & navigasi HP saat membaca")
+        SetLabel("Tampilan layar", "Layar penuh menyembunyikan jam dan tombol navigasi HP")
         Segmented(listOf("std" to "Mode standar", "full" to "Mode fullscreen"), K.screen.value, Modifier.padding(top = 10.dp)) { K.set("screen", K.screen, it) }
     }
     SetCard {
-        SetLabel("Lanjut otomatis ke chapter berikutnya", "Sampai di akhir chapter, chapter berikutnya terbuka setelah jeda ini")
+        SetLabel("Lanjut otomatis ke chapter berikutnya", "Chapter berikutnya terbuka sendiri setelah jeda ini")
         Segmented(listOf("off" to "OFF", "1" to "1 dtk", "2" to "2 dtk", "3" to "3 dtk", "5" to "5 dtk"), K.autoNext.value, Modifier.padding(top = 10.dp)) { K.set("autonext", K.autoNext, it) }
     }
     SetHead("TAMPILAN & KUOTA")
     SetCard {
-        SetLabel("Mode efek avatar", "Ringan mematikan animasi bingkai di daftar panjang agar HP tetap dingin")
+        SetLabel("Mode efek avatar", "Ringan mematikan animasi bingkai di daftar panjang supaya HP tidak panas")
         Segmented(listOf("lite" to "Ringan", "normal" to "Normal"), K.avatarFx.value, Modifier.padding(top = 10.dp)) { K.set("avatar", K.avatarFx, it) }
     }
     SetCard {
-        SetToggle("Hemat kuota", "Gambar halaman dimuat dalam ukuran lebih kecil. Pilih Asli bila ingin gambar paling tajam.", K.saver.value) { K.set("saver", K.saver, it) }
+        SetToggle("Hemat kuota", "Gambar dimuat lebih kecil supaya hemat kuota. Pilih Asli untuk yang paling tajam.", K.saver.value) { K.set("saver", K.saver, it) }
     }
-    Text("Pengaturan ini juga ada di menu (…) pembaca chapter dan selalu sama.", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 12.dp))
+    Text("Bisa juga diubah dari menu (…) saat membaca.", color = Nn.Mu, fontSize = 11.5.sp, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable private fun SetHead(t: String) { Text(t, color = Nn.Mu, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp)) }
@@ -236,10 +236,10 @@ private fun RecapPage(onBack: () -> Unit) {
                     RecapButton("Simpan ke galeri", "image", false, busy, Modifier.fillMaxWidth()) {
                         run { bmp ->
                             val ok = saveToGallery(ctx, bmp, "Ninokuu-${label.replace(' ', '-')}")
-                            NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.")
+                            NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Menyimpan butuh Android 10. Pakai Bagikan saja.")
                         }
                     }
-                    Text("Dibagikan sebagai gambar 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text("Gambarnya 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

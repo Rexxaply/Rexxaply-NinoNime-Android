@@ -229,7 +229,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
             com.ninonime.app.data.source.drama.DramaConfig.teaser && (category == ContentCategory.DRAMA || a?.category == ContentCategory.DRAMA) -> ComingSoonScreen(onBack)
             // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
             (category == ContentCategory.MATURE || cur?.category == ContentCategory.MATURE) && !com.ninonime.app.data.MatureMode.show ->
-                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan di Akun untuk membukanya.") { onBack() }
+                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan dulu di Akun.") { onBack() }
             cur == null && err != null -> ErrorBox(err.orEmpty()) { kick++ }
             cur == null -> HeroSkeleton(top)
             else -> {
@@ -315,7 +315,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     item(key = "cta") {
                         Column(Modifier.padding(horizontal = SIDE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             if (err != null) Text(
-                                if (err == SourceRegistry.NOT_FOUND_MSG) err.orEmpty() else "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
+                                if (err == SourceRegistry.NOT_FOUND_MSG) err.orEmpty() else "Info lengkapnya gagal dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.clickable { kick++ },
                             )
                             // lanjut dari episode terakhir di Riwayat (18+: selalu dari episode 1, riwayatnya terpisah & tanpa posisi)
@@ -357,7 +357,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SquareBtn("search", epSearch, "Cari episode") { epSearch = !epSearch; if (!epSearch) epQ = "" }
                                 SquareBtn(if (grid) "list" else "grid", false, if (grid) "Tampilan daftar" else "Tampilan kotak") { grid = !grid; DetailPrefs.grid = grid }
-                                SquareBtn("sort", desc, if (desc) "Urutan: terbaru dulu (ketuk untuk terlama dulu)" else "Urutan: terlama dulu (ketuk untuk terbaru dulu)") { desc = !desc; DetailPrefs.desc = desc }
+                                SquareBtn("sort", desc, if (desc) "Episode terbaru di atas. Ketuk untuk membalik" else "Episode pertama di atas. Ketuk untuk membalik") { desc = !desc; DetailPrefs.desc = desc }
                             }
                         }
                     }
@@ -367,7 +367,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     if (!single && onEpisodes && epSearch && total > 0) item(key = "esearch") {
                         com.ninonime.app.ui.common.NnField(
                             "", epQ, { if (it.length <= 40) epQ = it }, Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 2.dp),
-                            placeholder = "Cari episode: nomor atau judul",
+                            placeholder = "Cari nomor atau judul episode",
                         )
                     }
                     if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }

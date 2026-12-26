@@ -88,7 +88,7 @@ fun DataSection() {
             size = cacheParts(ctx).let { it.first + it.second }; ask = true
         }
     }
-    Text("Favorit tersimpan di akunmu (aman walau ganti HP). Riwayat tontonan hanya ada di HP ini, jadi cadangkan sebelum menghapus aplikasi.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+    Text("Favorit ikut akunmu, jadi aman saat ganti HP. Cadangkan riwayat sebelum menghapus aplikasi.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
     if (ask) CacheDialog(onClose = { ask = false; size = cacheParts(ctx).let { it.first + it.second } })
 }
 
@@ -227,7 +227,7 @@ fun BackupPage() {
         }
     }
 
-    Text("Simpan salinan data NinoNime & Ninokuu ke file di HP. Berguna sebelum ganti HP atau memasang ulang aplikasi.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
+    Text("Simpan data NinoNime dan Ninokuu ke file di HP, misalnya sebelum ganti HP atau pasang ulang.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
     Column(
         Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 16.dp).clip(RoundedCornerShape(24.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(24.dp)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -288,7 +288,7 @@ fun RestorePage() {
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                val m = e.message ?: "Berkas backup tidak bisa dibaca."
+                val m = e.message ?: "File backup tidak bisa dibaca."
                 result = m
                 toast(m)
             }
@@ -296,7 +296,7 @@ fun RestorePage() {
         }
     }
 
-    Text("Pilih file backup (.json) dari HP. Mendukung backup NinoNime, Ninokuu, maupun aplikasi BacaKomik (bk.portable.backup). Data digabung tanpa duplikasi.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
+    Text("Pilih file backup (.json) dari NinoNime, Ninokuu, atau BacaKomik. Isinya digabung dengan datamu sekarang, yang sama tidak dobel.", style = MaterialTheme.typography.bodyLarge, color = Nn.Mu)
     Box(Modifier.height(18.dp))
     BigBtn(NnIcons.get("refresh", 2.2f), "Pilih file backup", !busy) { restore.launch(arrayOf("application/json", "text/plain", "*/*")) }
     if (busy && progressMsg != null) {

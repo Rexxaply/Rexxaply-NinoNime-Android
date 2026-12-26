@@ -47,7 +47,7 @@ fun KomikFind(ask: MangaAsk, onBack: () -> Unit, onOpen: (src: String, id: Strin
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundBtn("back", "Kembali", 42.dp, onClick = ::leave)
             Text(
-                if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Tidak ada judul yang persis sama. Coba pilih dari hasil ini, atau ganti kata kuncinya.",
+                if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Judul yang persis sama tidak ada. Mungkin salah satu dari ini?",
                 color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f),
             )
         }

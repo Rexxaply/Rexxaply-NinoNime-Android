@@ -71,7 +71,7 @@ internal fun PcLoginPage(onDone: () -> Unit) {
         if (busy) return
         busy = true; err = null
         scope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: ApiError) { err = e.message } catch (e: Exception) { err = "Belum berhasil. Periksa koneksi internetmu." } finally { busy = false }
+            try { block() } catch (e: CancellationException) { throw e } catch (e: ApiError) { err = e.message } catch (e: Exception) { err = "Belum berhasil. Cek internetmu." } finally { busy = false }
         }
     }
     // null = sedang dimuat. Gagal dimuat → langsung layar pindai seperti biasa, supaya masuk di PC tidak pernah terhalang.
@@ -105,7 +105,7 @@ internal fun PcLoginPage(onDone: () -> Unit) {
                 run {
                     when (val r = PcLogin.scan(ctx)) {
                         is PcLogin.Scan.Found -> look(r.code)
-                        PcLogin.Scan.NotOurs -> err = "Itu bukan kode dari NinoNime PC."
+                        PcLogin.Scan.NotOurs -> err = "Itu bukan kode NinoNime PC."
                         PcLogin.Scan.Unavailable -> err = "Pemindai belum siap di HP ini. Coba sebentar lagi, atau tulis kodenya di bawah."
                         PcLogin.Scan.Cancelled -> Unit
                     }
@@ -125,7 +125,7 @@ private fun ScanStep(busy: Boolean, err: String?, onBack: (() -> Unit)?, onScan:
     PcCard {
         Badge("tv", Nn.Gold)
         Text("Buka NinoNime di PC", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text("Kode QR tampil di layar masuknya. Pindai kode itu untuk masuk di PC tanpa menulis password.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
+        Text("Pindai kode QR di layar masuknya. Tidak perlu menulis password.", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
         NnButton("Pindai kode QR", onScan, busy = busy && code == null, enabled = !busy)
         NnField(
             "Atau tulis kodenya", text, { text = it.uppercase().take(9) }, placeholder = "ABCD-2345", leading = "key",

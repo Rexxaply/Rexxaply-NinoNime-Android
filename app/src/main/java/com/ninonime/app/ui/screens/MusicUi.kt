@@ -344,7 +344,7 @@ private fun ItunesTab(busy: Boolean, onPick: (ItunesTrack) -> Unit) {
         loading = true; note = ""
         try { results = ProfileMusic.search(s); if (results.isEmpty()) note = "Tidak ada lagu dengan preview untuk \"$s\"." }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { results = emptyList(); note = (e as? ApiError)?.message ?: "Pencarian gagal. Cek koneksi." }
+        catch (e: Exception) { results = emptyList(); note = (e as? ApiError)?.message ?: "Pencarian gagal. Cek internetmu." }
         loading = false
     }
     val player = rememberClipPlayer(previewUrl, 0, autoPlay = true, loop = false)

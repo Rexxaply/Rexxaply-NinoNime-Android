@@ -8,7 +8,7 @@ NinoNime versi **Android native** (Kotlin + Jetpack Compose), dibangun ulang dar
 akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxaply/NinoKuu-Manga`).
 
 ## Aturan kerja (WAJIB)
-- **Jangan commit/push** sebelum pemilik (Reza) bilang **"kirim"** (→ cabang `dev`) atau **"update"** (→ `main`).
+- **Jangan commit/push** sebelum pemilik (Reza) bilang **"kirim"** (→ cabang `dev`), **"send"** (→ cabang `desktop`), atau **"update"** (→ `main`).
   Kerjakan & periksa di lokal dulu.
 - **Modularitas sumber video:** Semua penyedia/sumber stream diletakkan terpisah di `data/source/` mengikuti kontrak
   `interface` yang seragam (default pengembangan menggunakan demo publik seperti Big Buck Bunny CC BY 3.0).
@@ -107,6 +107,9 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
    - PC layar penuh: `platform/FullFrame.kt` (WinAPI: bingkai dilepas, jendela seukuran monitor). Jangan kembali ke `WindowPlacement.Fullscreen`: dari jendela maksimal menyisakan celah 8 px dan keadaannya hilang saat keluar. Tombol jendela (`shell/WindowFrame.kt`) membaca keadaan asli Windows, bukan catatan Compose.
    - PC RAM: gambar bergerak selalu lewat `images/FrameRing.kt` (jangan memesan bitmap baru tiap gambar: memori Skia ada di luar Java dan lama dibersihkan). `platform/Idle.kt` menghentikan animasi dan melepas gambar saat jendela dikecilkan; opsi Java di `desktop/build.gradle.kts` mengembalikan memori kosong ke Windows.
    - Musik Profil: `data/MusicSearch.kt` (iTunes) dan `data/Spectrum.kt` (equalizer) dipakai HP dan PC. Di PC lagu diunduh ke cache, potongan 30 detiknya diubah jadi PCM oleh mpv (`music/SongFiles.kt`), lalu dibunyikan lewat Java Sound (`music/SongPlayer.kt`); tampilannya di `ui/music/`, simpan dan unggahnya di `account/Songs.kt`. Alamat yang boleh diputar harus sama dengan aturan `supabase/nn-profile-music.sql`.
+   - Pop-up unduhan (HP dan PC): aturan tampilnya `data/download/DownloadPopLogic.kt` (murni, uji `DownloadPopTest`), keadaannya `DownloadPop.kt`, kartunya `ui/download/DownloadPopCard.kt`, baris daftar dan pilihan arsip batch `ui/download/DownloadParts.kt`; semuanya dikompilasi juga oleh PC. Letaknya: HP `ui/download/DownloadPopHost.kt`, PC `desktop/.../ui/download/PopHost.kt`. Terbuka 5 detik lalu mini; ditutup = tidak muncul lagi sampai antrean itu habis. Selama pop-up aktif jangan menampilkan pesan "masuk antrean" (`DownloadPop.speaks`). Teks ukuran, kecepatan, dan persen selalu lewat `DlText`.
+   - `DownloadService` menjaga unduhan anime dan komik di latar belakang; komik memberi tahu lewat `KomikPop`. Situs komik tidak memberi ukuran, jadi totalnya perkiraan (±). PC belum punya unduhan komik.
+   - Teks antarmuka: pendek, bahasa sehari-hari, tanpa istilah teknis, tanpa tanda pisah panjang, tanpa kalimat penutup yang mengulang.
    - HP banner Beranda: `ui/common/BannerMotion.kt` (animasi menunggu sampul `BannerArt`/`BannerLoading`, dan kemunculan `BannerEntry` yang hanya diputar saat pertama dibuka atau pindah NinoNime/Ninokuu).
 ## Panel Admin (Kosmetik, Bundle, Promo) — folder `admin/`
 - Web ringan JS biasa (ES modules, TANPA build), dipublikasikan ke GitHub Pages oleh `.github/workflows/admin-pages.yml` (pengaktifan Pages: Settings → Pages → Source = GitHub Actions). `apk.yml` mengabaikan perubahan `admin/**`.

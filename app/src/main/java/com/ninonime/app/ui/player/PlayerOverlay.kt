@@ -248,7 +248,7 @@ fun PlayerOverlay() {
             val waitText = if (waiting) when (waitStage) {
                 0 -> "Mencari server terbaik…"
                 1 -> if (embedWait) "Menyiapkan stream HLS…" else "Menghubungkan ke server…"
-                else -> if (embedWait) "Masih memuat, mohon tunggu…" else "Masih mencari, mohon tunggu…"
+                else -> if (embedWait) "Masih memuat, sebentar lagi…" else "Masih mencari, sebentar lagi…"
             } else null
             val statusLine = PlayerHost.statusText ?: waitText
             val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
@@ -411,7 +411,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Lanjut otomatis", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text(if (PlayerHost.isLocal) "Putar video berikutnya di folder saat selesai" else "Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = Nn.Mu)
+                Text(if (PlayerHost.isLocal) "Lanjut ke video berikutnya di folder ini" else "Lanjut ke episode berikutnya otomatis", fontSize = 11.5.sp, color = Nn.Mu)
             }
             Switch(
                 PlayerHost.autoNext, { PlayerHost.setAuto(it) },

@@ -115,7 +115,7 @@ private fun RecapCardBody(r: Exp.Recap) {
         if (r.top.isNotEmpty()) {
             Text("Paling sering ditonton", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
             TopGrid(r.top.take(3))
-        } else Text("Belum ada tontonan di periode ini. Tonton anime untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
+        } else Text("Belum ada tontonan di periode ini.", fontSize = 13.sp, color = Soft)
         if (r.genres.isNotEmpty()) {
             Text("Genre favorit", fontFamily = RecapDisplay, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
             // chip ramping selebar isinya; bila tidak muat satu baris, chip turun ke baris berikutnya (nama genre tidak pernah dipotong)
@@ -347,7 +347,7 @@ private fun KomikRecapBody(r: KomikRecap) {
                     }
                 }
             }
-        } else Text("Belum ada chapter yang dibaca sampai habis di periode ini. Baca komik untuk mengisi rekapmu!", fontSize = 13.sp, color = Soft)
+        } else Text("Belum ada chapter yang dibaca sampai habis di periode ini.", fontSize = 13.sp, color = Soft)
         val ss = RoundedCornerShape(22.dp)
         val exp = if (r.exp >= 1000) "%.1f rb".format(ID, r.exp / 1000.0) else "${r.exp}"
         val cells = listOf(

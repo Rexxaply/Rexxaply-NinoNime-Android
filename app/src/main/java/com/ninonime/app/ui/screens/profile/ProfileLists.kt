@@ -68,7 +68,7 @@ internal fun ListBody(d: ProfileData, me: PublicProfile, list: ProfileList, onLi
 
 @Composable
 private fun <T> Rows(items: List<T>?, empty: String, failed: Boolean = false, row: @Composable (T) -> Unit) {
-    when { failed -> Quiet("Belum bisa dimuat. Coba buka lagi sebentar."); items == null -> Quiet("Memuat…"); items.isEmpty() -> Quiet(empty); else -> for (x in items) row(x) }
+    when { failed -> Quiet("Belum bisa dimuat. Coba lagi sebentar lagi."); items == null -> Quiet("Memuat…"); items.isEmpty() -> Quiet(empty); else -> for (x in items) row(x) }
 }
 
 /** Sampul kecil di kiri, keterangan di kanan. */

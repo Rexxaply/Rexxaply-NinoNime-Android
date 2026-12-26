@@ -102,7 +102,6 @@ import com.ninonime.app.ui.komik.KomikHome
 import com.ninonime.app.ui.komik.KomikSearch
 import com.ninonime.app.ui.komik.KomikFavorit
 import com.ninonime.app.ui.komik.KomikUnduhScreen
-import com.ninonime.app.ui.komik.DownloadBanner
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.auth.AuthScreen
@@ -229,6 +228,8 @@ class MainActivity : ComponentActivity() {
         when (runCatching { i?.getStringExtra("push_kind") }.getOrNull()) {
             "ninokuu" -> com.ninonime.app.data.PushOpen.notifs.value = true
             "update" -> com.ninonime.app.data.Updater.ask()
+            com.ninonime.app.data.download.DownloadService.OPEN_ANIME -> com.ninonime.app.data.download.DownloadPop.open = false
+            com.ninonime.app.data.download.DownloadService.OPEN_COMIC -> com.ninonime.app.data.download.DownloadPop.open = true
         }
         runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_title"); i?.removeExtra("push_kind") }
         if (id != 0) { com.ninonime.app.data.PushOpen.animeTitle = title; com.ninonime.app.data.PushOpen.anime.intValue = id }
@@ -671,10 +672,13 @@ fun App() {
             tabs = barTabs,
         )
         }
-        // kapsul unduhan komik (Mode Baca): mengikuti pindah layar, di atas bilah bawah atau di atas layar Detail/Unduh
-        if (barRead && KomikConfig.open) DownloadBanner(top = barHide >= 0.5f)
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
+        // pop-up unduhan anime & komik; di atas pemutar karena unduhan juga dimulai dari sana
+        if (!intro) com.ninonime.app.ui.download.DownloadPopHost(route, barHidden = barHide >= 0.5f, railLeft = side == NavPos.LEFT, backdrop = backdrop, origin = contentPos) { t ->
+            // tab dibuka bersih: posisi tersimpannya bisa berupa halaman dalam yang justru mau ditinggalkan
+            nav.navigate(t.route) { popUpTo(homeTab.route); launchSingleTop = true }
+        }
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
         androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
         com.ninonime.app.ui.common.ModeSplash()      // splash peralihan Tonton ↔ Baca (hanya bila gerbang Mode Baca terbuka)
@@ -685,7 +689,7 @@ fun App() {
             confirmButton = { com.ninonime.app.ui.common.NnTextButton(onClick = { AppMode.soon = false }) { Text("Oke") } },
         )
         com.ninonime.app.ui.screens.ExpGainHost(barHidden = barHide >= 0.5f)      // pil "+EXP" seperti Ninokuu PWA
-        com.ninonime.app.ui.common.NnToastHost()
+        com.ninonime.app.ui.common.NnToastHost(if (com.ninonime.app.ui.download.PopSpace.used) 172.dp else 92.dp)
         com.ninonime.app.ui.common.WhatsNewHost(ready = !intro)
         com.ninonime.app.ui.screens.TopUpWatchHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)
         com.ninonime.app.ui.screens.DailyLoginHost(ready = !intro && com.ninonime.app.data.Updater.whatsNew == null)

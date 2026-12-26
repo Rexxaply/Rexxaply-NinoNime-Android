@@ -127,7 +127,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
             onDone = { f ->
                 val len = f.length()
                 if (len > ProfileMusic.BANNER_MAX_BYTES && attempt < 3) { f.delete(); begin(attempt + 1, BannerRules.lower(bps, len)) }
-                else if (len > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasil masih di atas 15 MB. Pilih bagian yang lebih pendek.") }
+                else if (len > ProfileMusic.BANNER_MAX_BYTES) { f.delete(); working = false; NnToast.show("Hasilnya masih di atas 15 MB. Pilih bagian yang lebih pendek.") }
                 else { working = false; onDone(f) }
             },
             onError = { m -> working = false; NnToast.show(m) })
@@ -214,7 +214,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
         }
         val controls: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Geser kedua ujung untuk memilih bagian (maks 8 detik). Seret pratinjau untuk menggeser kotak. Kotak emas = bagian yang disimpan sebagai banner (5:4). Garis putus-putus = kira-kira yang terlihat di HP; di tablet hampir seluruh kotak emas terlihat, hanya bagian bawahnya sedikit terpotong.", color = Nn.Mu, fontSize = 12.sp)
+                Text("Geser kedua ujungnya untuk memilih bagian, maks 8 detik. Seret gambarnya untuk memindahkan kotak. Yang disimpan adalah isi kotak emas, dan yang terlihat di HP kira-kira sampai garis putus-putus.", color = Nn.Mu, fontSize = 12.sp)
                 // jejeran frame: bagian terpilih terang, sisanya gelap; garis putih = posisi putar saat ini
                 Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) {
                     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
@@ -240,7 +240,7 @@ fun BannerTrimScreen(uri: Uri, onBack: () -> Unit, onDone: (File) -> Unit) {
                 )
                 Row2("Mulai", fmt(s), "Selesai", fmt(e))
                 Row2("Durasi", "%.1f dtk".format(span / 1000f), "Perkiraan ukuran", "± %.1f MB (maks 15 MB)".format(est / 1_000_000f))
-                Text("Video diperkecil di HP: dipotong sesuai bentuk banner, tanpa suara, dan dikompres tanpa menurunkan ketajaman yang terlihat.", color = Nn.Mu, fontSize = 11.sp)
+                Text("Videonya dipotong sesuai banner, dikecilkan, dan suaranya dihapus. Semua dikerjakan di HP.", color = Nn.Mu, fontSize = 11.sp)
                 Text(
                     if (working) "Memproses…" else "Gunakan", color = Color(0xFF0B1018), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (working) Nn.S2 else Nn.Gold)

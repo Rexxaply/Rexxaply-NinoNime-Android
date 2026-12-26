@@ -163,7 +163,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             }
             if (only == null && tab == 1) NnField(
                 "", query, { if (it.length <= 40) query = it }, Modifier.padding(bottom = 10.dp),
-                placeholder = "Cari stiker: nama, kata kunci, atau pembuat",
+                placeholder = "Cari nama, kata kunci, atau pembuat",
             )
             val l = items
             val mineTab = only == null && tab == 2
@@ -200,9 +200,9 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
                         Text(
                             when {
                                 only != null -> "Pengguna ini belum membuat stiker."
-                                tab == 0 -> "Belum ada stiker yang sering kamu pakai. Kirim stiker dari tab Populer atau Buatanku, nanti muncul di sini."
+                                tab == 0 -> "Stiker yang sering kamu kirim akan muncul di sini."
                                 tab == 1 -> if (searched.isNotEmpty()) "Tidak ada stiker untuk \"$searched\". Coba kata lain." else "Belum ada stiker yang dibagikan."
-                                else -> "Belum ada stiker. Jadilah yang pertama membuat di tab Buatanku."
+                                else -> "Belum ada stiker. Buat satu di tab Buatanku."
                             },
                             fontSize = 12.5.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp, horizontal = 12.dp),
                         )

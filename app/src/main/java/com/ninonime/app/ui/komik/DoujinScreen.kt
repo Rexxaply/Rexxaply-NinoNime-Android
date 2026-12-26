@@ -188,10 +188,10 @@ private data class DoujinCategoryDef(
 )
 
 private val DOUJIN_CATEGORIES = listOf(
-    DoujinCategoryDef("genres", "Genre", "Jelajahi seluruh genre & tema 18+", "Search genre...", "tag"),
+    DoujinCategoryDef("genres", "Genre", "Semua genre dan tema", "Search genre...", "tag"),
     DoujinCategoryDef("authors", "Authors", "Daftar kreator & artist", "Search authors...", "user"),
-    DoujinCategoryDef("groups", "Groups", "Daftar circle & doujin group", "Search groups...", "layers"),
-    DoujinCategoryDef("series", "Series", "Daftar parodi & seri asal", "Search series...", "book"),
+    DoujinCategoryDef("groups", "Groups", "Circle dan grup doujin", "Search groups...", "layers"),
+    DoujinCategoryDef("series", "Series", "Parodi dan seri asalnya", "Search series...", "book"),
     DoujinCategoryDef("characters", "Characters", "Daftar karakter favorit", "Search characters...", "star"),
 )
 
@@ -417,7 +417,7 @@ private fun DoujinHomeTab(
             ) {
                 Column {
                     Text("Lanjut Baca", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Terakhir dibaca di ruang 18+", color = Nn.Mu, fontSize = 12.sp)
+                    Text("Terakhir dibaca", color = Nn.Mu, fontSize = 12.sp)
                 }
                 Text(
                     "Lihat Semua",
@@ -595,7 +595,7 @@ private fun DoujinFavoritesTab(
             val favs = DoujinLibrary.favs
             val cols = doujinGridCols()
             if (favs.isEmpty()) {
-                DoujinEmptyHint("heart", "Belum ada favorit 18+", "Ketuk ikon hati pada halaman detail komik 18+ untuk menyimpannya di sini.")
+                DoujinEmptyHint("heart", "Belum ada favorit 18+", "Ketuk ikon hati di halaman info komik untuk menyimpannya di sini.")
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(cols),
@@ -606,7 +606,7 @@ private fun DoujinFavoritesTab(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "fav_head") {
-                        DoujinSectionHeader("Favorit 18+", "Tersimpan privat di HP ini · terpisah dari koleksi utama")
+                        DoujinSectionHeader("Favorit 18+", "Hanya ada di HP ini, terpisah dari koleksi utama")
                     }
                     items(favs.size, key = { i -> "fav_${favs[i].slug}_$i" }) { idx ->
                         val fav = favs[idx]
@@ -675,7 +675,7 @@ private fun DoujinHistoryPane(
             DoujinEmptyHint(
                 icon = "clock",
                 title = "Belum ada riwayat bacaan",
-                subtitle = "Chapter komik 18+ yang kamu baca akan tercatat otomatis di sini secara privat.",
+                subtitle = "Chapter yang kamu baca muncul di sini dan hanya tersimpan di HP ini.",
             )
         } else {
             val hero = history.first()
@@ -1080,7 +1080,7 @@ private fun DoujinSearchTab(onOpenDetail: (String) -> Unit) {
         val cols = doujinGridCols()
         when {
             qEmpty -> {
-                DoujinEmptyHint("search", "Cari Komik 18+", "Ketik kata kunci judul atau pilih Genre 18+ untuk mulai mencari.")
+                DoujinEmptyHint("search", "Cari Komik 18+", "Ketik judul atau pilih genre.")
             }
             loading && result == null -> {
                 DoujinGridSkeleton(cols = cols, rows = 3)
@@ -1096,7 +1096,7 @@ private fun DoujinSearchTab(onOpenDetail: (String) -> Unit) {
                     fontSize = 12.sp,
                 )
                 if (res.items.isEmpty()) {
-                    DoujinEmptyHint("search", "Tidak ada yang cocok", "Ubah kata kunci pencarian atau pilih genre lain.")
+                    DoujinEmptyHint("search", "Tidak ada yang cocok", "Coba kata lain atau ganti genrenya.")
                 } else {
                     DoujinGrid(res.items, cols, onOpenDetail)
                     DoujinPaginationBar(
@@ -1204,7 +1204,7 @@ private fun DoujinCategoriesTab(onOpenCategory: (DoujinCategoryDef) -> Unit) {
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        DoujinSectionHeader("Categories", "Telusuri katalog berdasarkan taksonomi 18+")
+        DoujinSectionHeader("Categories", "Cari lewat genre, circle, atau seri asal")
         Spacer(Modifier.height(2.dp))
         DOUJIN_CATEGORIES.forEach { cat ->
             val shape = RoundedCornerShape(16.dp)
@@ -1338,7 +1338,7 @@ private fun DoujinTaxIndexPane(
                 data != null -> {
                     val d = data!!
                     if (d.terms.isEmpty()) {
-                        KomikMessage("Tidak ada entri yang cocok.")
+                        KomikMessage("Tidak ada yang cocok.")
                     } else {
                         // Grid 2 kolom kartu entri: nama + "• N TITLE"
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1499,7 +1499,7 @@ private fun DoujinFullListPane(
                 data != null -> {
                     val d = data!!
                     if (d.items.isEmpty()) {
-                        DoujinEmptyHint("book", "Belum ada judul", "Belum ada judul pada halaman ini.")
+                        DoujinEmptyHint("book", "Belum ada judul", "Belum ada judul di halaman ini.")
                     } else {
                         Spacer(Modifier.height(4.dp))
                         // Grid responsif (3 kolom HP, 4–5 kolom tablet), 24 item per halaman

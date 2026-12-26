@@ -497,15 +497,15 @@ internal fun Crown(modifier: Modifier = Modifier) {
 private class SortOpt(val key: String, val name: String, val desc: String, val icon: String)
 
 private val SORTS = listOf(
-    SortOpt("new", "Update terbaru", "Episode terbaru rilis paling atas", "clock"),
-    SortOpt("pop", "Populer", "Paling banyak peminat di MyAnimeList", "flame"),
-    SortOpt("az", "Judul A-Z", "Urut abjad dari awal", "az"),
-    SortOpt("za", "Judul Z-A", "Urut abjad dari akhir", "za"),
+    SortOpt("new", "Update terbaru", "Episode terbaru di atas", "clock"),
+    SortOpt("pop", "Populer", "Paling populer di MyAnimeList", "flame"),
+    SortOpt("az", "Judul A-Z", "A sampai Z", "az"),
+    SortOpt("za", "Judul Z-A", "Z sampai A", "za"),
 )
 
 /** Saringan New Update: Semua / Anime / Donghua. Konten 18+ TIDAK pernah muncul di sini; hanya ada di Folder 18+. */
 private val FILTERS = listOf(
-    SortOpt("all", "Semua", "Anime dan Donghua bercampur", "list"),
+    SortOpt("all", "Semua", "Anime dan donghua sekaligus", "list"),
     SortOpt("anime", "Anime", "Hanya anime", "play"),
     SortOpt("donghua", "Donghua", "Hanya donghua (animasi Tiongkok)", "sparkle"),
 )
@@ -770,8 +770,8 @@ private fun ShelfSection(kind: String) {
     LaunchedEffect(tick) { HomeStore.shelf[kind]?.let { if (it !== items) items = it } }
     val title = when (kind) { "movie" -> "Movie"; "end" -> "Tamat"; "anime" -> "Anime"; "drama" -> "Drama & Film"; else -> "Donghua" }
     val sub = when (kind) {
-        "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, siap maraton"
-        "anime" -> "Episode terbaru dulu"; "drama" -> "Seri dan film non-anime, rilis terbaru dulu"; else -> "Animasi Tiongkok, update terbaru dulu"
+        "movie" -> "Film layar lebar terbaru"; "end" -> "Sudah tamat, tinggal ditonton"
+        "anime" -> "Episode terbaru dulu"; "drama" -> "Seri dan film non-anime terbaru"; else -> "Animasi Tiongkok terbaru"
     }
     val openCat = LocalOpenCategory.current
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -930,7 +930,7 @@ private fun LastWatchedSection() {
     Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
         Column {
             Text("Terakhir Ditonton", style = BigTitle)
-            Text("Lanjutkan dari episode terakhirmu", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            Text("Lanjut dari episode terakhir", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         Row(
             Modifier.clip(RoundedCornerShape(10.dp)).clickable { com.ninonime.app.ui.screens.FavStore.tab = 1; openTab("favorit") }.padding(horizontal = 6.dp, vertical = 4.dp),

@@ -308,7 +308,7 @@ fun JadwalScreen() {
             }
             // catatan tipis 1 baris (bergulir pelan karena kalimatnya lebih panjang dari lebar layar)
             Text(
-                "Jadwal merupakan estimasi rilis berdasarkan update minggu lalu dan dapat berubah sewaktu-waktu.",
+                "Jadwalnya perkiraan dari rilis minggu lalu, jadi bisa berubah.",
                 fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1, softWrap = false,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (compact) 2.dp else 4.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500, velocity = 28.dp),
             )
@@ -346,7 +346,7 @@ fun JadwalScreen() {
                 only && saved != null && saved.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     headerBlock(); dayBar()
                     Text(
-                        "Belum ada anime tersimpan. Ketuk Simpan di halaman Info, nanti jadwalnya muncul di sini.", color = Nn.Mu, fontSize = 13.sp,
+                        "Belum ada anime tersimpan. Ketuk Simpan di halaman Info supaya jadwalnya muncul di sini.", color = Nn.Mu, fontSize = 13.sp,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 50.dp, start = 28.dp, end = 28.dp),
                     )
                 }

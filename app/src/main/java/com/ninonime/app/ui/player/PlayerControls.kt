@@ -643,7 +643,7 @@ private fun switchServer(g: ServerGroup) {
 /** Server: satu baris per server unik (badge Direct / WEB). */
 @Composable
 internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
-    SheetTitle("Pilih Server", "Server gagal diputar akan otomatis diganti ke berikutnya")
+    SheetTitle("Pilih Server", "Kalau server ini gagal, server berikutnya dicoba otomatis")
     val groups = serverGroups()
     val cg = currentGroup()
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((groups.size * 64 + 20).coerceAtMost(460).dp)) {
@@ -653,7 +653,7 @@ internal fun ServerSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
                 val st = PlayerHost.streams[i]
                 if (st.variants.size > 1) st.variants.map { it.quality } else listOf(st.quality)
             }.filter { it.isNotBlank() }.distinct().joinToString(" · ")
-            val note = if (g.failed) "Gagal dimuat · ketuk untuk coba lagi" else sub.ifEmpty { null }
+            val note = if (g.failed) "Gagal dimuat. Ketuk untuk coba lagi" else sub.ifEmpty { null }
             Option(g.name, note, g == cg, if (g.web) "WEB" else "Direct") { if (g != cg) switchServer(g); onDismiss() }
         }
     }
@@ -699,7 +699,7 @@ internal fun ResolusiSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
 /** Pilihan trek subtitle tanam: "Nonaktif" + tiap trek. Dipilih lewat [PlayerHost.selectSubtitle] (TrackSelectionOverride / setTrackTypeDisabled). */
 @Composable
 internal fun SubtitleSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
-    SheetTitle("Subtitle", "Berlaku untuk video ini; pilihan \"Nonaktif\" diingat untuk episode berikutnya")
+    SheetTitle("Subtitle", "Berlaku untuk video ini. Pilihan \"Nonaktif\" diingat sampai episode berikutnya")
     val tracks = PlayerHost.subtitleTracks
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height(((tracks.size + 1) * 64 + 20).coerceAtMost(460).dp)) {
         item { Option("Nonaktif", null, PlayerHost.subtitle < 0) { PlayerHost.selectSubtitle(-1); onDismiss() } }
@@ -710,7 +710,7 @@ internal fun SubtitleSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
 /** Pilihan audio: trek tanam ExoPlayer dan varian audio sumber. Dipilih lewat [PlayerHost.selectAudio]. */
 @Composable
 internal fun AudioSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
-    SheetTitle("Audio", "Berlaku untuk video ini; posisi dan subtitle tetap terjaga saat berganti")
+    SheetTitle("Audio", "Berlaku untuk video ini. Posisi dan subtitle tidak berubah")
     val opts = PlayerHost.audioOptions
     val mixed = opts.any { it.group >= 0 } && opts.any { it.ext >= 0 }
     LazyColumn(contentPadding = PaddingValues(bottom = 4.dp), modifier = Modifier.fillMaxWidth().height((opts.size * 64 + 20).coerceAtMost(460).dp)) {

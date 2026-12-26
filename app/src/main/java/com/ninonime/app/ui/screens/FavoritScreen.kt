@@ -261,7 +261,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     if (all == null || shown.isEmpty()) Spacer(Modifier.height(topPad))      // keadaan tanpa daftar: turun di bawah tab + pencarian
     when {
         all == null && Library.failed -> Column(Modifier.fillMaxWidth()) { head(); Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Koleksi belum bisa dimuat. Pastikan SQL supabase/nn-social.sql sudah dijalankan dan sinyalmu aktif.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text("Koleksi belum bisa dimuat. Cek internetmu, lalu coba lagi.", color = Nn.RedT, fontSize = 13.sp, textAlign = TextAlign.Center)
             NnButton("Coba lagi", { reload++ }, primary = false)
         } }
         all == null -> Column(Modifier.fillMaxWidth()) { head(); Box(Modifier.fillMaxWidth().padding(top = 50.dp), contentAlignment = Alignment.Center) {
@@ -273,7 +273,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
                 if (all.isEmpty()) "Belum ada anime yang disimpan." else if (q.isNotBlank()) "Tidak ada yang cocok dengan \"${q.trim()}\"." else "Tidak ada anime ${FILTERS[f].lowercase()} di koleksimu.",
                 color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
-            if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime untuk menambahkannya ke sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+            if (all.isEmpty()) Text("Ketuk Simpan di halaman Info anime, nanti muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         } }
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(gridCols()), state = state, modifier = Modifier.fillMaxSize(),

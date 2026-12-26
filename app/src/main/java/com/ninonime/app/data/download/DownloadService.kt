@@ -1,6 +1,5 @@
 package com.ninonime.app.data.download
 
-import com.ninonime.app.data.EpCode
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +12,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.ninonime.app.MainActivity
 import com.ninonime.app.R
+import com.ninonime.app.data.komik.KomikDownloads
+import com.ninonime.app.data.komik.KomikPop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,11 +21,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
- * Foreground service yang menjaga unduhan tetap hidup saat aplikasi di latar belakang dan menampilkan progres di notifikasi.
- * Mesin unduhnya sendiri ada di [Downloads]; service ini hanya memantau dan berhenti sendiri saat antrean kosong.
+ * Foreground service yang menjaga unduhan anime dan komik tetap hidup saat aplikasi ditinggalkan, dengan progresnya di notifikasi.
+ * Mesin unduhnya ada di [Downloads], [BatchDownload], dan [KomikDownloads]; service ini hanya memantau dan berhenti sendiri saat semuanya selesai.
+ * Bila anime dan komik berjalan bersamaan, masing-masing punya notifikasinya.
  */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -32,56 +33,67 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun busy() = Downloads.busy() || KomikDownloads.busy()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
-        val n = build()
+        val n = main()
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, n)
         if (loop?.isActive != true) loop = scope.launch {
             var idle = 0
             while (true) {
                 delay(800)
-                if (Downloads.busy()) { idle = 0; notify(build()) } else if (++idle >= 2) break
+                if (busy()) { idle = 0; refresh() } else if (++idle >= 2) break
             }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            finish()
         }
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    /** Android 15 membatasi service jenis ini 6 jam sehari; tidak berhenti tepat waktu = aplikasinya dimatikan. */
+    override fun onTimeout(startId: Int, fgsType: Int) = finish()
+
+    override fun onDestroy() { manager.cancel(ID_COMIC); scope.cancel(); super.onDestroy() }
+
+    private fun finish() { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+
+    private val manager get() = getSystemService(NotificationManager::class.java)
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < 26) return
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Unduhan episode", NotificationManager.IMPORTANCE_LOW).apply { description = "Progres unduhan episode" })
+        // memanggil ulang untuk saluran yang sudah ada hanya memperbarui nama dan keterangannya
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Unduhan", NotificationManager.IMPORTANCE_LOW).apply { description = "Progres unduhan anime dan komik" })
     }
 
-    private fun notify(n: Notification) = runCatching { getSystemService(NotificationManager::class.java).notify(ID, n) }
+    private fun refresh() = runCatching {
+        manager.notify(ID, main())
+        val comic = KomikPop.now()
+        if (comic != null && DownloadPop.anime() != null) manager.notify(ID_COMIC, build(comic)) else manager.cancel(ID_COMIC)
+    }
 
-    private fun build(): Notification {
-        val j = Downloads.jobs.firstOrNull { it.state == Downloads.St.RUNNING } ?: Downloads.jobs.firstOrNull { it.state == Downloads.St.QUEUED }
-        val waiting = Downloads.jobs.count { it.state == Downloads.St.QUEUED || it.state == Downloads.St.RUNNING }
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun main(): Notification = build(DownloadPop.anime() ?: KomikPop.now())
+
+    private fun build(s: DlSnap?): Notification {
+        val comic = s?.comic == true
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("push_kind", if (comic) OPEN_COMIC else OPEN_ANIME)
+        val open = PendingIntent.getActivity(this, if (comic) 1 else 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_ninonime).setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
-        if (j == null) {
-            // tidak ada unduhan episode: mungkin ada Batch Offline Alqanime yang sedang berjalan
-            val bj = BatchDownload.jobs.firstOrNull { it.state == BatchDownload.St.RUNNING } ?: BatchDownload.jobs.firstOrNull { it.state == BatchDownload.St.QUEUED }
-            if (bj == null) return b.setContentTitle("Unduhan").setContentText("Menyiapkan…").build()
-            val pct = (bj.fraction * 100).toInt()
-            val sp = if (bj.speed > 0) " · %.1f MB/s".format(Locale.US, bj.speed / 1048576.0) else ""
-            b.setContentTitle("${bj.title} · Batch ${bj.quality}")
-            if (bj.total > 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
-            return b.setContentText("${bj.statusText.ifBlank { "Mengunduh arsip" }} · ${if (bj.total > 0) "$pct%" else "menunggu"}$sp").build()
-        }
-        val pct = (j.fraction * 100).toInt()
-        val sp = if (j.speed > 0) " · %.1f MB/s".format(Locale.US, j.speed / 1048576.0) else ""
-        val bp = Downloads.batchPos(j)
-        b.setContentTitle(if (bp != null) "Mengunduh ${EpCode.eps(j.category, j.episode)} (${bp.first}/${bp.second})" else "${j.title} · ${EpCode.eps(j.category, j.episode)}")
-            .setContentText((if (bp != null) "${j.title} · " else "") + "${j.resolution.ifBlank { "…" }} · ${if (j.total > 0) "$pct%" else "menunggu"}$sp" + if (waiting > 1) " · +${waiting - 1} antrean" else "")
-        if (j.total > 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
-        return b.build()
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS).setShowWhen(false)
+        if (s == null) return b.setContentTitle("Unduhan").setContentText("Menyiapkan…").setProgress(0, 0, true).build()
+        val known = s.total > 0 || comic
+        val more = if (comic) KomikDownloads.pending.size else DownloadPop.animeLive().size - 1
+        return b.setContentTitle(s.title)
+            .setContentText(DlText.line(if (known) s.percentText else "", s.speedText, if (s.done > 0) s.sizeText else ""))
+            .setSubText(DlText.line(s.detail, if (more > 0) "+$more antrean" else ""))
+            .setProgress(100, (s.fraction * 100).toInt(), !known).build()
     }
 
-    private companion object { const val CHANNEL = "nn_download"; const val ID = 4107 }
+    companion object {
+        /** Isi `push_kind`: ketuk notifikasi membuka halaman Unduhan. */
+        const val OPEN_ANIME = "unduhan"
+        const val OPEN_COMIC = "unduhan-komik"
+        private const val CHANNEL = "nn_download"
+        private const val ID = 4107
+        private const val ID_COMIC = 4108
+    }
 }

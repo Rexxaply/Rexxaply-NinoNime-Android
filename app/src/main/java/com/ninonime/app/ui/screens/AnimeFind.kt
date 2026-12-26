@@ -50,7 +50,7 @@ fun AnimeFind(ask: AnimeAsk, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Nn.Bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundBtn("back", "Kembali", 42.dp, onClick = ::leave)
-            Text("Animenya belum ketemu persis. Coba pilih dari hasil ini, atau ganti kata kuncinya.", color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+            Text("Judul yang persis sama tidak ada. Mungkin salah satu dari ini?", color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
         }
         WordChips(ask.words, s.query[s.section].orEmpty()) { s.query[s.section] = it }
         if (ready) CariScreen()

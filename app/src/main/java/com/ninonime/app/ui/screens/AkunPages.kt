@@ -188,7 +188,7 @@ private fun AkunInfoPage(onKeypass: () -> Unit) {
     GoogleLinkCard()
     KeypassSection(onKeypass)
     Text("PERANGKAT", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
-    Group { InfoRow("tv", "Masuk di PC", "Lihat PC yang tersambung, atau masuk dengan kode QR") { AkunStore.page = "pc" } }
+    Group { InfoRow("tv", "Masuk di PC", "Masuk di PC dengan kode QR, atau lihat PC yang tersambung") { AkunStore.page = "pc" } }
     Text("KONTEN", style = MaterialTheme.typography.labelSmall, color = Nn.Mu, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
     MatureToggleRow()
 }
@@ -239,7 +239,7 @@ internal fun AboutPage() {
                 Box(Modifier.width(1.dp).height(26.dp).background(Nn.Line))
                 androidx.compose.foundation.Image(painterResource(R.drawable.nk_wordmark), "Ninokuu", Modifier.height(30.dp))
             }
-            Text("Nonton anime, donghua, drama, dan film, serta baca manga, manhwa, dan manhua dalam satu aplikasi.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text("Nonton anime, donghua, drama, dan film. Baca manga, manhwa, dan manhua juga di sini.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in listOf("Versi ${BuildConfig.VERSION_NAME}", "Android")) Text(
                     t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
@@ -254,7 +254,7 @@ internal fun AboutPage() {
     Group {
         InfoRow("layers", "Sumber Ninokuu", komikSources)
         Divider()
-        InfoRow("tv", "NinoNime", "Menonton anime, donghua, drama, dan film, lengkap dengan info & jadwal tayang dalam WIB")
+        InfoRow("tv", "NinoNime", "Anime, donghua, drama, dan film, dengan jadwal tayang dalam WIB")
         Divider()
         InfoRow("cloud", "Sinkronisasi", "Supabase · koleksi, riwayat, pengaturan, dan progres akun")
     }
@@ -281,7 +281,7 @@ private fun UpdateBlock() {
             Text("Versi ${u.version} · kamu memakai ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
             for (n in u.notes.take(5)) Text("•  $n", style = MaterialTheme.typography.bodySmall, color = Nn.Tx)
             NnButton("Perbarui sekarang", { com.ninonime.app.data.AppUpdate.start(u) }, Modifier.fillMaxWidth())
-            Text("Dipasang langsung dari aplikasi. Login, favorit, dan riwayat tetap aman.", style = MaterialTheme.typography.bodySmall)
+            Text("Dipasang dari sini. Login, favorit, dan riwayatmu tidak hilang.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(12.dp))
     }

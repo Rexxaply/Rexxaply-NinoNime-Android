@@ -75,9 +75,9 @@ fun UpdatePrompt() {
         text = {
             Text(
                 "${u.kind} · kamu memakai ${BuildConfig.VERSION_NAME}. " + when {
-                    AppUpdate.ready(u) -> "Sudah diunduh, tinggal sekali ketuk."
+                    AppUpdate.ready(u) -> "Sudah diunduh, tinggal dipasang."
                     AppUpdate.load(u) > 0 -> "Ukuran unduhan ${UpdateFile.sizeText(AppUpdate.load(u))}."
-                    else -> "Perbarui sekarang untuk fitur dan perbaikan terbaru."
+                    else -> "Versi baru sudah bisa dipasang."
                 },
             )
         },
@@ -121,9 +121,9 @@ private fun UpdateScreen(u: UpdateInfo) {
                 Text(
                     when (stage) {
                         Stage.DOWNLOAD -> "Mengunduh pembaruan" + if (AppUpdate.load(u) > 0) " · ${UpdateFile.sizeText(AppUpdate.load(u))}" else ""
-                        Stage.INSTALL -> if (AppUpdate.willNotify()) "Aplikasi akan tertutup sendiri. Setelah selesai muncul pemberitahuan, ketuk untuk memuat ulang." else "Aplikasi akan tertutup sendiri. Tunggu sebentar, lalu buka lagi."
-                        Stage.PERMISSION -> "Android perlu izinmu supaya NinoNime bisa memperbarui dirinya. Nyalakan izinnya, lalu kembali ke sini."
-                        Stage.CONFIRM -> "Ketuk tombol perbarui atau pasang di layar Android."
+                        Stage.INSTALL -> if (AppUpdate.willNotify()) "Aplikasi akan tertutup sebentar. Ketuk notifikasinya kalau sudah selesai." else "Aplikasi akan tertutup sebentar. Tunggu, lalu buka lagi."
+                        Stage.PERMISSION -> "Android meminta izin untuk memasang pembaruan. Nyalakan izinnya, lalu kembali ke sini."
+                        Stage.CONFIRM -> "Ketuk Perbarui atau Pasang di layar berikutnya."
                         Stage.ERROR -> AppUpdate.message
                     },
                     color = Nn.Mu, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp).heightIn(min = 42.dp),

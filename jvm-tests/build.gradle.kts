@@ -19,7 +19,7 @@ sourceSets.main {
             "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
             "source/alqanime/AlqanimeAdult.kt",
             "source/kusonime/KusonimeParser.kt",
-            "download/ArchiveExtractLogic.kt", "download/BatchArchiveLogic.kt", "download/OfflineEpisodes.kt", "download/OfflineSubtitleMatch.kt",
+            "download/DownloadPopLogic.kt", "download/ArchiveExtractLogic.kt", "download/BatchArchiveLogic.kt", "download/OfflineEpisodes.kt", "download/OfflineSubtitleMatch.kt",
         )
     }
 }
