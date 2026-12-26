@@ -1,3 +1,8 @@
+Baru: Pencarian anime jauh lebih cepat, hasil pertama langsung tampil dan sisanya menyusul sendiri
+Baru: Daftar episode di pemutar bisa dipilih, tampilan detail dengan gambar dan judul atau tampilan nomor
+Baru: Sampul komik yang gagal dimuat di Favorit bisa diambil ulang dengan sekali ketuk
+Perbaikan: Kartu di Favorit komik kembali ke desain sebelumnya, sampulnya memenuhi kartu
+Perbaikan: Kartu dan daftar di Favorit komik beranimasi lagi saat difilter, dicari, atau berubah urutan
 Baru: Pop-up unduhan untuk anime dan komik. Setelah 5 detik mengecil jadi kartu kecil berisi kecepatan, persentase, dan ukuran. Ketuk untuk membuka Unduhan, geser atau tekan silang untuk menutup
 Baru: Unduhan komik tetap berjalan saat aplikasi ditinggalkan, progresnya tampil di notifikasi
 Baru: Ketuk notifikasi unduhan langsung membuka halaman Unduhan

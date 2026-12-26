@@ -25,9 +25,12 @@ import com.ninonime.app.ui.komik.KomikCover
 import com.ninonime.app.ui.komik.scoreText
 import com.ninonime.app.ui.theme.Nn
 
-/** Sampul komik utuh dan selalu tegak: gambar mendatar dari daftar Komiku diganti sampul dari halaman infonya. [w] = perkiraan lebarnya di layar (px). */
+/**
+ * Sampul komik utuh dan selalu tegak: gambar mendatar dari daftar Komiku diganti sampul dari halaman infonya. [w] = perkiraan lebarnya di layar (px).
+ * [crop] = memenuhi tempatnya tanpa latar buram (Favorit komik); [onResult] melaporkan gambarnya termuat atau tidak, hanya untuk [crop].
+ */
 @Composable
-internal fun ComicImage(src: String, id: String, cover: String, title: String, modifier: Modifier = Modifier, w: Int = 300) {
+internal fun ComicImage(src: String, id: String, cover: String, title: String, modifier: Modifier = Modifier, w: Int = 300, crop: Boolean = false, onResult: (Boolean) -> Unit = {}) {
     val flat = KomikUpright.flat(src, cover)
     val known = if (flat) KomikUpright.of(id) else null
     if (flat && known == null) {
@@ -37,6 +40,7 @@ internal fun ComicImage(src: String, id: String, cover: String, title: String, m
         if (!KomikUpright.gaveUp(id)) { Box(modifier.background(Nn.S2)); return }
     }
     val from = known ?: cover
+    if (crop) { KomikCover(from, src, title, modifier, w, onResult); return }
     val url = remember(from, w) { KomikPoster.sharp(KomikImg.direct(from), w) }
     if (!url.startsWith("http")) { KomikCover(from, src, title, modifier, w); return }      // tanpa gambar atau berkas di HP
     val headers = remember(src, from) { KomikPoster.referer(src, from)?.let { mapOf("Referer" to it) }.orEmpty() }

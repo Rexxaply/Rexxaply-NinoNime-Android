@@ -23,9 +23,15 @@ import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.app.ui.player.ServerPolicy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -293,6 +299,23 @@ object SourceRegistry {
             { anime.searchGenres(q, type, status, sort, genres, page) }, listOf({ KuronimeSource.searchGenres(q, type, status, sort, genres, page) }),
         ))
         else strict(q, forCategory(cat)?.searchGenres(q, type, status, sort, genres, page) ?: AnimePage(emptyList(), false))
+
+    private val searched = ProgressiveSearch.Memory<AnimePage>()
+    /**
+     * Halaman pertama pencarian, bertahap ([ProgressiveSearch]): pencarian Anime berkata kunci menampilkan hasil sumber tercepat dulu, lalu digabung
+     * dengan yang menyusul. Pencarian lain (Donghua, Drama, daftar tanpa kata, genre, status) hanya satu langkah. Hasil yang lengkap diingat sebentar.
+     */
+    fun searchSteps(cat: ContentCategory, q: String, type: String, status: String, sort: String, genres: List<String>): Flow<ProgressiveSearch.Step<Anime>> {
+        val split = cat == ContentCategory.ANIME && q.isNotBlank() && status.isEmpty() && genres.isEmpty()
+        if (!split) return flow { val r = searchGenres(cat, q, type, status, sort, genres, 1); emit(ProgressiveSearch.Step(r.items, r.next, settled = true, complete = true)) }.flowOn(Dispatchers.IO)
+        val key = "${SearchFilter.normalize(q)}|$type|$sort"
+        searched.get(key)?.let { return flowOf(ProgressiveSearch.Step(it.items, it.next, settled = true, complete = true)) }
+        val main: suspend () -> AnimePage = { anime.searchFiltered(q, type, status, sort, 1) }
+        val sources = (listOf(main) + animeSearchComplements(q, type, status, sort, 1)).map { s -> val fn: suspend () -> Pair<List<Anime>, Boolean> = { pagePair(s) }; fn }
+        return ProgressiveSearch.run(sources) { lists ->
+            strict(q, AnimePage(lists.reduceOrNull { all, l -> AnimeMerge.merge(all, l, { it.title }, { it.type }) }.orEmpty(), false)).items
+        }.onEach { if (it.complete && it.items.isNotEmpty()) searched.put(key, AnimePage(it.items, it.next)) }.flowOn(Dispatchers.IO)
+    }
 
     /** Pencarian Folder 18+; kosong tanpa memanggil sumber bila sakelar mati. */
     suspend fun matureSearch(q: String): List<Anime> = mature?.search(q, 1).orEmpty()

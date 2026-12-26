@@ -38,11 +38,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -96,7 +93,6 @@ import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.ui.screens.AlqanimeBatchSheet
 import com.ninonime.app.ui.screens.isWideWindow
 import com.ninonime.app.ui.theme.Nn
@@ -430,29 +426,8 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         var season by remember(a.id) { mutableStateOf(EpCode.season(PlayerHost.episode)) }
         LaunchedEffect(PlayerHost.episode) { if (a.category == ContentCategory.DRAMA) season = EpCode.season(PlayerHost.episode) }
         val shown = if (SeasonLogic.isFlat(groups)) codes else codes.filter { EpCode.season(it) == season }
-        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat) else if (flat) {
-            WatchHistory.ensure()
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.ninonime.app.ui.common.SeasonChips(groups, season, { season = it })
-                shown.chunked(5).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (n in row) EpCell(a, n, Modifier.weight(1f))
-                        repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        } else {
-            WatchHistory.ensure()
-            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.ninonime.app.ui.common.SeasonChips(groups, season, { season = it })
-                LazyVerticalGrid(
-                    GridCells.Adaptive(58.dp), Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(shown.size, key = { i -> "${shown[i]}_$i" }) { idx -> val n = shown[idx]; EpCell(a, n, Modifier) }
-                }
-            }
-        }
+        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat)
+        else EpisodePicker(a, shown, groups, season, { season = it }, flat, if (flat) Modifier else Modifier.weight(1f))
         }
     }
     if (serverSheet) ServerSheet { serverSheet = false }
@@ -483,19 +458,6 @@ private fun LocalPlaylist(flat: Boolean, modifier: Modifier) {
             items(l.indices.toList(), key = { it }) { RowItem(it) }
         }
     }
-}
-
-@Composable
-private fun EpCell(a: Anime, n: Int, mod: Modifier) {
-    val on = n == PlayerHost.episode
-    val seen = WatchHistory.watched(a.id, n)
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        mod.height(44.dp).clip(shape).background(if (on) Nn.Red else Nn.S1)
-            .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
-            .clickable(enabled = !on) { PlayerHost.open(a, n) },
-        contentAlignment = Alignment.Center,
-    ) { Text(com.ninonime.app.data.EpCode.cell(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
 }
 
 /**

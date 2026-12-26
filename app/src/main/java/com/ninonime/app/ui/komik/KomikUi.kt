@@ -83,22 +83,26 @@ fun scoreText(score: String, src: String): String {
 fun typeName(t: String): String = when (t.lowercase()) { "manga" -> "Manga"; "manhwa" -> "Manhwa"; "manhua" -> "Manhua"; else -> t.replaceFirstChar { it.uppercase() } }
 fun srcName(id: String): String = KOMIK_SOURCES.firstOrNull { it.id == id }?.name ?: id
 
-/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). [w] = perkiraan lebar gambarnya di layar (px). [onReady] = gambarnya tampil atau gagal. */
+/** Permintaan gambar sampul dengan Referer yang cocok untuk sumbernya. */
+internal fun coverRequest(ctx: android.content.Context, url: String, src: String, w: Int): ImageRequest =
+    ImageRequest.Builder(ctx).data(KomikPoster.sharp(KomikImg.direct(url), w)).apply { KomikPoster.referer(src, url)?.let { addHeader("Referer", it) } }.crossfade(true).build()
+
+/** Sampul komik: dimuat langsung dari situs asal dengan Referer yang cocok (tidak lewat Supabase). [w] = perkiraan lebar gambarnya di layar (px). [onReady] = gambarnya tampil atau gagal. [onResult] = berhasil atau tidak (gambar kosong = tidak). */
 @Composable
-fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier, w: Int = 300, onReady: () -> Unit = {}) {
+fun KomikCover(url: String, src: String, title: String, modifier: Modifier = Modifier, w: Int = 300, onResult: (Boolean) -> Unit = {}, onReady: () -> Unit = {}) {
     val real = remember(url, w) { KomikPoster.sharp(KomikImg.direct(url), w) }
     if (real.isEmpty()) {
-        LaunchedEffect(url) { onReady() }
+        LaunchedEffect(url) { onReady(); onResult(false) }
         Box(modifier.background(Nn.S2), contentAlignment = Alignment.Center) {
             Text(title.trim().take(1).uppercase().ifEmpty { "?" }, color = Nn.Mu, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         }
         return
     }
     val ctx = LocalContext.current
-    val req = ImageRequest.Builder(ctx).data(real).apply {
-        KomikPoster.referer(src, url)?.let { addHeader("Referer", it) }
-    }.crossfade(true).build()
-    AsyncImage(req, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop, onSuccess = { onReady() }, onError = { onReady() })
+    AsyncImage(
+        coverRequest(ctx, url, src, w), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop,
+        onSuccess = { onReady(); onResult(true) }, onError = { onReady(); onResult(false) },
+    )
 }
 
 /**
@@ -110,7 +114,7 @@ fun KomikBannerImage(item: KomikItem, modifier: Modifier = Modifier, onReady: ()
     val key = "${item.src}|${item.id}"
     val url = KomikPoster.urls[key] ?: return
     var broken by remember(url) { mutableStateOf(false) }
-    if (broken) { KomikCover(item.cover, item.src, item.title, modifier, 600, onReady); return }
+    if (broken) { KomikCover(item.cover, item.src, item.title, modifier, 600, onReady = onReady); return }
     val ctx = LocalContext.current
     fun request(w: Int, h: Int) = ImageRequest.Builder(ctx).data(url).size(w, h).crossfade(false).apply {
         if ("anilist.co" !in url) KomikPoster.referer(item.src, item.cover)?.let { addHeader("Referer", it) }

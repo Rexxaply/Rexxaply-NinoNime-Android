@@ -3,6 +3,7 @@ package com.ninonime.app.ui.komik
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -67,11 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.ui.cover.TypeRibbon
-import com.ninonime.app.ui.cover.CoverTitle
-import com.ninonime.app.ui.cover.CoverShape
-import com.ninonime.app.ui.cover.CoverBadge
-import com.ninonime.app.ui.cover.ComicImage
 import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.komik.KOMIK_SOURCES
@@ -401,7 +397,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
                 filter.startsWith("r:") -> m.shelf == shelfOn
                 else -> latest[key(m)]?.type.equals(filter, ignoreCase = true)
             }
-    }
+    }.distinctBy(::key)      // kunci kartu = komiknya sendiri (bukan urutannya), supaya kartu yang berpindah tempat ikut beranimasi
     val sortName = SORTS.firstOrNull { it.first == KomikLibrary.sort }?.second ?: SORTS[0].second
     fun toggle(m: KomikLibItem) { val k = key(m); sel = if (k in sel) sel - k else sel + k }
 
@@ -436,22 +432,27 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         modifier = Modifier.fillMaxSize(),
     ) {
     Box(Modifier.fillMaxSize()) {
-    if (KomikLibrary.grid) {
+    // ganti tampilan kartu dan daftar: pudar singkat (posisi gulir masing-masing tetap)
+    androidx.compose.animation.AnimatedContent(
+        KomikLibrary.grid, Modifier.fillMaxSize(),
+        transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, 60)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+        label = "favView",
+    ) { grid -> if (grid) {
         LazyVerticalGrid(
             GridCells.Fixed(komikCols()), Modifier.fillMaxSize(), state = gridState,
             contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "head") { Head() }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { Box(Modifier.animateItem()) { Empty() } }
-            items(shown.size, key = { i -> "${shown[i].src}|${shown[i].id}_$i" }) { idx -> val m = shown[idx]; Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
+            items(shown, key = ::key, contentType = { "komik" }) { m -> Box(Modifier.animateItem()) { LibCard(m, latest[key(m)], readOf(m), key(m) in sel, selecting, { if (selecting) toggle(m) else onOpen(m.src, m.id) }) { toggle(m) } } }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item(key = "head") { Box(Modifier.padding(bottom = 6.dp)) { Head() } }
             if (shown.isEmpty()) item(key = "empty") { Box(Modifier.animateItem()) { Empty() } }
-            items(shown.size, key = { i -> "${shown[i].src}|${shown[i].id}_$i" }) { idx -> val m = shown[idx]; Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
+            items(shown, key = ::key, contentType = { "komik" }) { m -> Box(Modifier.animateItem()) { LibRow(m, latest[key(m)], readOf(m), key(m) in sel, selecting, { if (selecting) toggle(m) else onOpen(m.src, m.id) }, { toggle(m) }) { r -> onRead(m.src, m.id, r?.chapter.orEmpty(), r?.page ?: 1) } } }
         }
-    }
+    } }
     com.ninonime.app.ui.common.ScrollTopButton(
         visible = showTop && !selecting,
         onClick = { sc.launch { if (KomikLibrary.grid) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0) } },
@@ -523,29 +524,34 @@ private fun Tick(on: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Kartu Koleksi bergaya PC: pita jenis, "Terbaru N" dan "Dibaca N" di sampul, lonceng bila notifikasinya menyala. Tekan lama = pilih. */
+/**
+ * Kartu Koleksi: sampul memenuhi kartu, "NEW UPDATE" di kiri atas bila ada chapter baru, "Terbaru N" dan "Dibaca N" bertumpuk di kiri bawah, lonceng bila
+ * notifikasinya menyala. Sumber dan jenis komik ditulis di bawah judul. Tekan lama = pilih.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
-    Column(Modifier.clip(CoverShape).combinedClickable(onClick = onClick, onLongClick = onLong), Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
-            ComicImage(m.src, m.id, m.cover, m.title, Modifier.fillMaxSize())
+private fun LibCard(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = onClick, onLongClick = onLong)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+            LibCover(m.src, m.id, m.cover, m.title, Modifier.fillMaxSize(), enabled = !selecting)
             if (selected) Box(Modifier.fillMaxSize().background(Color(0x66E5484D)))
-            TypeRibbon(lt?.type.orEmpty(), Modifier.align(Alignment.TopStart))
-            Column(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (isFresh(lt)) CoverBadge("Baru", color = Color(0xFF2A1600), back = Nn.Gold, size = 9f)
-                if (lt != null) CoverBadge("Terbaru ${fmtCh(lt.ch)}", color = Color.White, back = Nn.Red, size = 9f)
-                CoverBadge(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Color.White, size = 9f)
+            // lencana kecil seperti Ninokuu asli; ukuran huruf tetap (tidak ikut besar-kecil huruf sistem) agar tidak membengkak di HP berhuruf besar
+            Column(Modifier.align(Alignment.BottomStart).padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (lt != null) Text("Terbaru ${fmtCh(lt.ch)}", color = Color.White, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
+                Text(if (r != null) "Dibaca ${fmtCh(r.chapter)}" else "Belum dibaca", color = Nn.Tx, fontSize = fixedSp(9f), lineHeight = fixedSp(11f), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC0B1018)).padding(horizontal = 4.dp, vertical = 1.5.dp))
+            }
+            if (isFresh(lt)) Text("NEW UPDATE", color = Color.White, fontSize = fixedSp(7.5f), lineHeight = fixedSp(9f), fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(4.dp)).background(Nn.Red).padding(horizontal = 4.dp, vertical = 1.5.dp))
+            if (m.notify && !selected) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0B1018)), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("bell", 2f), null, tint = Nn.Gold, modifier = Modifier.size(10.dp))
             }
             if (selected) Tick(true, Modifier.align(Alignment.TopEnd).padding(6.dp))
-            else if (m.notify) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(CircleShape).background(Color(0xDB0B1018)), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("bell", 2f), "Notifikasi menyala", tint = Nn.Gold, modifier = Modifier.size(12.dp))
-            }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            CoverTitle(m.title)
-            Text(srcName(m.src), Modifier.padding(horizontal = 2.dp), color = Nn.Mu, fontSize = 11.sp, maxLines = 1)
-        }
+        Text(m.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        val ty = lt?.type.orEmpty()
+        Text(srcName(m.src) + if (ty.isNotEmpty()) " · " + typeLabel(ty) else "", color = Nn.Mu, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
     }
 }
 
@@ -559,7 +565,7 @@ private fun Bar(frac: Float, modifier: Modifier = Modifier) {
 /** Baris daftar web (.fa-row): judul, sumber · lonceng · "Ch. x / terbaru", bar progres, lencana +N di kanan. Tekan lama = pilih. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: (KomikHistItem?) -> Unit) {
+private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?, r: KomikHistItem?, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: (KomikHistItem?) -> Unit) {
     val L = num(lt?.ch); val R = num(r?.chapter)
     val frac = if (L != null && L > 0 && R != null) ((R / L).toFloat()).coerceIn(.04f, 1f) else 0f
     val gap = if (L != null && R != null && L > R) Math.floor(L).toInt() - Math.floor(R).toInt() else 0
@@ -569,7 +575,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box {
-                ComicImage(m.src, m.id, m.cover, m.title, Modifier.width(48.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)))
+                LibCover(m.src, m.id, m.cover, m.title, Modifier.width(48.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)), 32.dp, !selecting)
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -621,7 +627,8 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
     val hq = q.trim()
     val hist = if (hq.isEmpty()) histAll.toList() else histAll.filter { it.title.contains(hq, ignoreCase = true) }
     val top = if (hq.isEmpty()) hist.firstOrNull() else null
-    val rest = if (top != null) hist.drop(1) else hist
+    // kunci baris = komiknya sendiri (bukan urutannya), supaya baris yang berpindah tempat ikut beranimasi
+    val rest = (if (top != null) hist.drop(1) else hist).distinctBy { keyOf(it.src, it.id) }
     fun toggle(h: KomikHistItem) { val k = keyOf(h.src, h.id); sel = if (k in sel) sel - k else sel + k }
     val tap = { h: KomikHistItem -> if (selecting) toggle(h) else onOpen(h.src, h.id) }
     val showTop by remember(list) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 2 } }
@@ -629,7 +636,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 0.dp, bottom = 130.dp)) {
         if (top != null) {
             item(key = "ht") { Text("Terakhir dibuka", color = Nn.Tx, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.animateItem().padding(top = 12.dp, bottom = 12.dp)) }
-            item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, { tap(top) }, { toggle(top) }, { onRead(top.src, top.id, top.chapter, top.page) }) { oneDel = top } } }
+            item(key = "hero") { Box(Modifier.animateItem()) { HistHero(top, latest[KomikLibrary.key(top.src, top.id)], nowMs, keyOf(top.src, top.id) in sel, selecting, { tap(top) }, { toggle(top) }, { onRead(top.src, top.id, top.chapter, top.page) }) { oneDel = top } } }
         }
         item(key = "rt") {
             Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -639,7 +646,7 @@ fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit
             }
         }
         if (rest.isEmpty()) item(key = "empty") { if (hq.isNotEmpty()) Empty() else Text("Belum ada bacaan lain", color = Nn.Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        items(rest.size, key = { i -> "r${rest[i].src}|${rest[i].id}_$i" }) { idx -> val h = rest[idx]; Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
+        items(rest, key = { "r" + keyOf(it.src, it.id) }, contentType = { "baca" }) { h -> Box(Modifier.animateItem()) { HistRow(h, latest[KomikLibrary.key(h.src, h.id)], nowMs, keyOf(h.src, h.id) in sel, selecting, { tap(h) }, { toggle(h) }, { onRead(h.src, h.id, h.chapter, h.page) }) { oneDel = h } } }
     }
     com.ninonime.app.ui.common.ScrollTopButton(
         visible = showTop && !selecting,
@@ -704,11 +711,11 @@ private fun DotsBtn(onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
+private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box {
-                ComicImage(h.src, h.id, h.cover, h.title, Modifier.width(88.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)))
+                LibCover(h.src, h.id, h.cover, h.title, Modifier.width(88.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(12.dp)), enabled = !selecting)
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(4.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -732,14 +739,14 @@ private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLate
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
+private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLatest?, nowMs: Long, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit, onPlay: () -> Unit, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().background(if (selected) Color(0x22E5484D) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLong).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box {
-                ComicImage(h.src, h.id, h.cover, h.title, Modifier.width(52.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)))
+                LibCover(h.src, h.id, h.cover, h.title, Modifier.width(52.dp).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(9.dp)), 32.dp, !selecting)
                 if (selected) Tick(true, Modifier.align(Alignment.TopStart).padding(3.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
