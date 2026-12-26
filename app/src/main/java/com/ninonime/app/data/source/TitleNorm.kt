@@ -21,6 +21,12 @@ object TitleNorm {
         Regex("""\bnonton\b"""), Regex("""\bsub(?:title)?\s*indo(?:nesia)?\b"""), Regex("""\bbatch\b"""),
     )
     private val BD_TOKEN = Regex("""(?<![\p{L}\p{N}])(?:bd|blu[\s-]?ray)(?![\p{L}\p{N}])""")
+    private val WS = Regex("""\s+""")
+    private val BRACKETS = Regex("""\[[^\]]*]|\([^)]*\)""")
+    private val EPISODE_PHRASE = Regex(
+        """(?<![\p{L}\p{N}])(?:episode|eps|ep)\s*#?\s*[\(\[]?\s*\d+(?:\.\d+)?\s*(?:[-–—~]\s*\d+(?:\.\d+)?\s*)?[\)\]]?(?![\p{L}\p{N}])""",
+    )
+    private val MATCH_NOISE = Regex("""(?<![\p{L}\p{N}])(?:uncensored|uncen)(?![\p{L}\p{N}])""")
     private val ORD = mapOf("second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6)
     private val SEASON_PATTERNS: List<Pair<Regex, (MatchResult) -> Int?>> = listOf(
         Regex("""\b(\d{1,2})(?:st|nd|rd|th)\s+season\b""") to { m -> m.groupValues[1].toIntOrNull() },
@@ -114,4 +120,56 @@ object TitleNorm {
         val tagged = if (!k.endsWith("|bd") && isBd(type)) "$k|bd" else k
         return if (type.trim().equals("movie", true)) "$tagged|m" else tagged
     }
+
+    /** Teks judul untuk pencocokan lintas-server yang longgar: tanpa bracket, frasa episode, Uncen, BD, dan derau lain. */
+    private fun matchText(title: String): Pair<String, Int> {
+        val p = split(title)
+        var t = BRACKETS.replace(p.text, " ")
+        t = EPISODE_PHRASE.replace(t, " ")
+        t = MATCH_NOISE.replace(t, " ")
+        return WS.replace(t, " ").trim() to p.season
+    }
+
+    /**
+     * Kunci pencocokan longgar lintas-server: seperti [key], tetapi `BD`/`Blu-ray`, `Sub Indo`, `Batch`, `Uncensored`,
+     * tanda kurung, frasa episode, dan tanda baca dibuang. Musim (≥2) dan penanda Movie (dari [type]) tetap dipertahankan.
+     * Kosong bila judul tak berisi huruf/angka.
+     */
+    fun matchKey(title: String, type: String = ""): String {
+        val (t, season) = matchText(title)
+        val base = KEEP.replace(t, "")
+        if (base.isEmpty()) return ""
+        val withSeason = if (season >= 2) "$base|s$season" else base
+        return if (type.trim().equals("movie", true)) "$withSeason|m" else withSeason
+    }
+
+    /** Versi longgar [isCutTitle]: awalan kata demi kata dengan musim sama, tanpa memisahkan BD (BD sudah dibuang). */
+    fun isCutMatch(short: String, long: String): Boolean {
+        val (sa, aSeason) = matchText(short)
+        val (lb, bSeason) = matchText(long)
+        if (aSeason != bSeason) return false
+        val x = sa.split(KEEP).filter { it.isNotEmpty() }
+        val y = lb.split(KEEP).filter { it.isNotEmpty() }
+        if (x.size < 3 || y.size <= x.size || y.subList(0, x.size) != x) return false
+        return y.drop(x.size).none { OTHER_ENTRY.matches(it) }
+    }
+
+    /** Kandidat pertama dengan [matchKey] persis sama (judul + Movie). */
+    fun <T> pickExactMatch(title: String, type: String, candidates: List<T>, titleOf: (T) -> String, typeOf: (T) -> String): T? {
+        val want = matchKey(title, type)
+        if (want.isEmpty()) return null
+        return candidates.firstOrNull { matchKey(titleOf(it), typeOf(it)) == want }
+    }
+
+    /** Kandidat awalan judul (longgar, [isCutMatch]) yang tunggal; Movie tidak pernah dipasangkan dengan seri. */
+    fun <T> pickCutMatch(title: String, type: String, candidates: List<T>, titleOf: (T) -> String, typeOf: (T) -> String): T? {
+        val movie = type.trim().equals("movie", true)
+        return candidates.filter {
+            typeOf(it).trim().equals("movie", true) == movie && (isCutMatch(title, titleOf(it)) || isCutMatch(titleOf(it), title))
+        }.distinctBy { matchKey(titleOf(it), typeOf(it)) }.singleOrNull()
+    }
+
+    /** [pickExactMatch], lalu [pickCutMatch] bila tidak ada yang persis. */
+    fun <T> pickMatch(title: String, type: String, candidates: List<T>, titleOf: (T) -> String, typeOf: (T) -> String): T? =
+        pickExactMatch(title, type, candidates, titleOf, typeOf) ?: pickCutMatch(title, type, candidates, titleOf, typeOf)
 }

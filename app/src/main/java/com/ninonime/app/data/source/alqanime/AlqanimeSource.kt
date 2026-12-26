@@ -325,6 +325,27 @@ object AlqanimeSource : VideoSource {
         return AnimePage(items, raw.next && items.isNotEmpty())
     }
 
+    /** Cadangan server reguler: hasil cari disaring memakai daftar Hentong yang sudah ada tanpa memindai `/tag/hentong/`. */
+    override suspend fun searchRegular(query: String, page: Int): List<Anime> {
+        val raw = searchPageRaw(query, "", page)
+        if (raw.items.isEmpty()) return emptyList()
+        return filterHentong(raw.items, hentongSet)
+    }
+
+    /** Tolak artikel Hentong/Hentai (genre Erotica/Ecchi tetap boleh); galat memuat detail dianggap layak supaya dicoba lagi. */
+    override suspend fun isRegularForBackup(sourceKey: String): Boolean {
+        val path = seriesPathOf(sourceKey)
+        val slug = AlqanimeAdult.slugOf(path)
+        if (slug.isNotEmpty() && (slug in hentongExtra || AlqanimeAdult.isHentongPath(path, hentongSet))) return false
+        return try {
+            !AlqanimeAdult.isHentongGenres(loadDetail(path).parsed.genres)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            true
+        }
+    }
+
     /** Katalog Hentong Alqanime untuk jalur 18+ (Nekopoi): halaman `/tag/hentong/`. */
     suspend fun hentongPage(page: Int): AnimePage {
         if (!enabled) return AnimePage(emptyList(), false)
