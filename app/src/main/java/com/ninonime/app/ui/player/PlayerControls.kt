@@ -545,9 +545,9 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
     Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 }
 
-/** Galat pemutaran di atas video: coba lagi / pilih server lain. */
+/** Galat pemutaran di atas video: coba lagi / pilih server lain / unduh batch (NinoNime 5). */
 @Composable
-internal fun PlayerError(msg: String, onReport: () -> Unit, onServer: () -> Unit) = Column(
+internal fun PlayerError(msg: String, onReport: () -> Unit, onServer: () -> Unit, onBatch: (() -> Unit)? = null) = Column(
     Modifier.fillMaxSize().background(Color(0xCC000000)).padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
@@ -555,6 +555,7 @@ internal fun PlayerError(msg: String, onReport: () -> Unit, onServer: () -> Unit
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(NnIcons.get("refresh"), "Coba lagi") { PlayerHost.retry() }
         if (PlayerHost.streams.indices.any { it !in PlayerHost.failed && it != PlayerHost.current }) Pill(PIcons.get("server"), "Server lain", onServer)
+        if (onBatch != null) Pill(PIcons.get("download"), "Unduh Batch", onBatch)
         if (PlayerHost.canReport) Pill(PIcons.get("flag"), "Lapor", onReport)
     }
 }

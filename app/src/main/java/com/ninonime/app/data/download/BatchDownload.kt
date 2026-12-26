@@ -1,0 +1,385 @@
+package com.ninonime.app.data.download
+
+import android.content.Intent
+import android.os.StatFs
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.alqanime.AlqanimeParser
+import com.ninonime.app.data.source.alqanime.AlqanimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Unduh Batch Offline khusus NinoNime 5 (Alqanime): satu tautan arsip `.zip`/`.rar` berisi banyak episode.
+ * Alur: selesaikan tautan (ouo.io, prioritas MediaFire → PixelDrain → GoFile → Krakenfiles → AceFile) → cek ruang
+ * penyimpanan → unduh di latar belakang (DownloadService) dengan progres → ekstrak ZIP (tanpa password lalu
+ * `alqanime.net`) atau buka RAR/7Z di aplikasi eksternal → daftarkan `.mp4`/`.mkv` ke daftar Tonton Offline → hapus arsip mentah.
+ */
+object BatchDownload {
+    enum class St { QUEUED, RUNNING, PAUSED, DONE, ERROR }
+
+    class Job(
+        val id: String, val animeId: Int, val title: String, val cover: String, val category: String,
+        val sourceId: String, val sourceKey: String, val quality: String,
+    ) {
+        var state by mutableStateOf(St.QUEUED)
+        var done by mutableStateOf(0L)
+        var total by mutableStateOf(0L)
+        var speed by mutableStateOf(0L)
+        var err by mutableStateOf("")
+        var note by mutableStateOf("")
+        var statusText by mutableStateOf("")
+        var filesAdded by mutableIntStateOf(0)
+        val fraction: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    }
+
+    val jobs = mutableStateListOf<Job>()
+
+    private const val MIN_FREE_START = 100L * 1024 * 1024
+    private const val MIN_MARGIN = 32L * 1024 * 1024
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var running = false
+    @Volatile private var activeCall: Call? = null
+    @Volatile private var stopReq: Pair<String, String>? = null
+    private class Stop : Exception()
+
+    private val http by lazy {
+        SourceHttp.client.newBuilder().readTimeout(40, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
+    }
+
+    fun busy(): Boolean = jobs.any { it.state == St.QUEUED || it.state == St.RUNNING } || running
+
+    fun freeBytes(): Long = runCatching {
+        StatFs(Downloads.storageDir().absolutePath).availableBytes
+    }.getOrDefault(0L)
+
+    fun jobFor(animeId: Int, quality: String = ""): Job? =
+        jobs.firstOrNull { it.animeId == animeId && (quality.isEmpty() || it.quality == quality) && it.state != St.DONE }
+
+    /** Mulai unduhan batch satu resolusi; bila sudah ada antrean/progres untuk anime+resolusi itu, pakai yang ada. */
+    fun start(a: Anime, quality: String): Job? {
+        if (a.category == ContentCategory.MATURE) return null
+        val q = quality.trim().ifEmpty { "Batch" }
+        jobs.firstOrNull {
+            it.animeId == a.id && it.quality == q && (it.state == St.QUEUED || it.state == St.RUNNING || it.state == St.PAUSED)
+        }?.let { return it }
+        val j = Job(
+            id = System.currentTimeMillis().toString(36) + (0..999).random(),
+            animeId = a.id, title = a.title, cover = a.cover, category = a.category.name,
+            sourceId = a.sourceId, sourceKey = a.sourceKey, quality = q,
+        )
+        if (freeBytes() < MIN_FREE_START) {
+            j.state = St.ERROR
+            j.err = "Ruang penyimpanan tidak cukup (sisa ${fmtBytes(freeBytes())})."
+        }
+        jobs.add(j)
+        if (j.state == St.QUEUED) kick()
+        return j
+    }
+
+    fun pause(j: Job) {
+        when (j.state) {
+            St.RUNNING -> { stopReq = j.id to "pause"; activeCall?.cancel() }
+            St.QUEUED -> { j.state = St.PAUSED; j.statusText = "Dijeda" }
+            else -> Unit
+        }
+    }
+
+    fun resume(j: Job) {
+        if (j.state != St.PAUSED && j.state != St.ERROR) return
+        j.err = ""; j.note = ""; j.statusText = ""; j.state = St.QUEUED
+        kick()
+    }
+
+    fun cancel(j: Job) {
+        if (j.state == St.RUNNING || j.state == St.QUEUED) {
+            if (j.state == St.RUNNING) { stopReq = j.id to "cancel"; activeCall?.cancel() }
+            else { cleanupParts(j); jobs.remove(j) }
+        } else {
+            cleanupParts(j); jobs.remove(j)
+        }
+    }
+
+    fun removeFinished() {
+        jobs.toList().filter { it.state == St.DONE || it.state == St.ERROR }.forEach { cleanupParts(it); jobs.remove(it) }
+    }
+
+    private fun cleanupParts(j: Job) {
+        val tmp = File(Downloads.storageDir(), ".tmp")
+        tmp.listFiles()?.forEach { f -> if (f.name.startsWith(j.id)) runCatching { f.delete() } }
+    }
+
+    private fun partFile(j: Job, idx: Int): File =
+        File(Downloads.storageDir(), ".tmp/${j.id}-$idx.part").also { it.parentFile?.mkdirs() }
+
+    private fun safe(s: String): String {
+        val r = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]+"""), " ").replace(Regex("\\s+"), " ").trim().take(80)
+        return if (r.isBlank() || r.all { it == '.' }) "Batch" else r
+    }
+
+    private fun fmtBytes(b: Long): String {
+        if (b <= 0) return "0 MB"
+        val m = b / 1048576.0
+        return if (m >= 1000) String.format(Locale.US, "%.1f GB", m / 1024) else if (m < 10) String.format(Locale.US, "%.1f MB", m) else "${m.toInt()} MB"
+    }
+
+    @Synchronized
+    private fun kick() {
+        if (running) return
+        val ctx = runCatching { Downloads.appContext() }.getOrNull() ?: return
+        running = true
+        runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java)) }
+        scope.launch {
+            try {
+                while (true) {
+                    val j = jobs.firstOrNull { it.state == St.QUEUED } ?: break
+                    try {
+                        process(j)
+                    } catch (e: Stop) {
+                        // jeda / batal: status sudah diatur
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        j.state = St.ERROR; j.speed = 0; j.statusText = ""
+                        j.err = (e.message ?: "Gagal mengunduh batch").take(180)
+                    }
+                }
+            } finally {
+                synchronized(this@BatchDownload) { running = false }
+                if (jobs.any { it.state == St.QUEUED }) kick()
+            }
+        }
+    }
+
+    private suspend fun process(j: Job) {
+        j.state = St.RUNNING; j.err = ""; j.note = ""; j.filesAdded = 0; j.speed = 0
+        j.done = 0; j.total = 0
+        j.statusText = "Mengambil tautan batch…"
+        val files = AlqanimeSource.batchFiles(j.sourceKey, j.quality)
+        if (files.isEmpty()) throw IOException("Tautan batch ${j.quality} tidak ditemukan.")
+        val destDir = File(Downloads.storageDir(), "${safe(j.title)}/Batch ${safe(j.quality)}")
+        var lastErr = ""
+        for ((idx, f) in files.withIndex()) {
+            handleStopIfRequested(j)
+            val need = if (f.size > 0) f.size * 2 + MIN_MARGIN else MIN_FREE_START
+            if (freeBytes() < need) {
+                throw IOException("Ruang penyimpanan tidak cukup. Butuh sekitar ${fmtBytes(need)}, sisa ${fmtBytes(freeBytes())}.")
+            }
+            j.statusText = "Mengunduh arsip dari ${f.hoster.label}…"
+            val part = partFile(j, idx)
+            try {
+                downloadFile(j, f, part)
+                val kind = ArchiveExtract.kindOf(part, f.name)
+                when (kind) {
+                    ArchiveExtract.Kind.ZIP -> {
+                        val entries = ArchiveExtract.listZipEntries(part)
+                        val uncompressed = entries.filter { !it.isDirectory }.sumOf { it.uncompressedSize.coerceAtLeast(it.compressedSize) }
+                        val free = freeBytes()
+                        if (uncompressed > 0 && free < uncompressed + MIN_MARGIN) {
+                            throw IOException("Ruang penyimpanan tidak cukup untuk ekstrak. Butuh ${fmtBytes(uncompressed)}, sisa ${fmtBytes(free)}.")
+                        }
+                        j.statusText = "Mengekstrak arsip…"; j.speed = 0
+                        j.done = 0; j.total = uncompressed.coerceAtLeast(1)
+                        destDir.parentFile?.mkdirs()
+                        var lastUpdate = 0L
+                        ArchiveExtract.extractZip(part, destDir) { done, total ->
+                            val now = System.nanoTime()
+                            if (now - lastUpdate > 150_000_000L || done >= total) {
+                                j.done = done; j.total = total; lastUpdate = now
+                            }
+                        }
+                        val videos = ArchiveExtract.videoFilesUnder(destDir)
+                        if (videos.isEmpty()) {
+                            lastErr = "Arsip dari ${f.hoster.label} tidak berisi .mp4/.mkv."
+                            runCatching { part.delete() }
+                            continue
+                        }
+                        j.statusText = "Mendaftarkan video…"
+                        val added = registerVideos(j, videos)
+                        runCatching { part.delete() }
+                        j.filesAdded = added
+                        j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
+                        j.note = "$added video siap ditonton offline"
+                        return
+                    }
+                    ArchiveExtract.Kind.RAR, ArchiveExtract.Kind.SEVEN_Z -> {
+                        if (!openExternal(part, f.name)) {
+                            lastErr = "Tidak ada aplikasi untuk membuka arsip ${f.name}."
+                            runCatching { part.delete() }
+                            continue
+                        }
+                        runCatching { part.delete() }
+                        j.state = St.DONE; j.speed = 0; j.statusText = ""
+                        j.note = "${if (kind == ArchiveExtract.Kind.RAR) "RAR" else "7Z"} dibuka di aplikasi eksternal (mis. ZArchiver)."
+                        return
+                    }
+                    ArchiveExtract.Kind.VIDEO -> {
+                        destDir.mkdirs()
+                        val out = File(destDir, safe(f.name))
+                        if (out.exists()) out.delete()
+                        if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
+                        val added = registerVideos(j, listOf(out))
+                        j.filesAdded = added
+                        j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
+                        j.note = "$added video siap ditonton offline"
+                        return
+                    }
+                    ArchiveExtract.Kind.UNKNOWN -> {
+                        lastErr = "Jenis arsip dari ${f.hoster.label} tidak dikenal (${f.name})."
+                        runCatching { part.delete() }
+                        continue
+                    }
+                }
+            } catch (e: Stop) {
+                throw e
+            } catch (e: IOException) {
+                runCatching { part.delete() }
+                lastErr = e.message ?: "Gagal mengunduh dari ${f.hoster.label}"
+            }
+        }
+        throw IOException(lastErr.ifBlank { "Semua tautan batch gagal diunduh." })
+    }
+
+    private suspend fun downloadFile(j: Job, f: AlqanimeSource.BatchFile, part: File) {
+        part.parentFile?.mkdirs()
+        var attempts = 0
+        while (true) {
+            handleStopIfRequested(j)
+            val have = if (part.exists()) part.length() else 0L
+            val rb = Request.Builder().url(f.url)
+            f.headers.forEach { (k, v) -> rb.header(k, v) }
+            if (f.headers.keys.none { it.equals("User-Agent", true) }) rb.header("User-Agent", SourceHttp.UA)
+            if (have > 0) rb.header("Range", "bytes=$have-")
+            val call = http.newCall(rb.build()); activeCall = call
+            try {
+                var complete = false
+                call.execute().use { r ->
+                    if (r.code == 416) { complete = have > 0; return@use }
+                    if (!r.isSuccessful) throw IOException("HTTP ${r.code} dari ${f.hoster.label}")
+                    if (r.header("Content-Type").orEmpty().contains("text/html", true)) {
+                        throw IOException("${f.hoster.label} mengirim halaman web, bukan arsip")
+                    }
+                    val body = r.body ?: throw IOException("Respons kosong dari ${f.hoster.label}")
+                    val resumed = r.code == 206 && have > 0
+                    val len = body.contentLength()
+                    val range = r.header("Content-Range")?.substringAfter('/', "")?.toLongOrNull()
+                    j.total = range ?: if (len > 0) len + (if (resumed) have else 0L) else 0L
+                    j.done = if (resumed) have else 0L
+                    if (j.total > 0 && freeBytes() < j.total + MIN_MARGIN) {
+                        throw IOException("Ruang penyimpanan tidak cukup. Butuh ${fmtBytes(j.total)}, sisa ${fmtBytes(freeBytes())}.")
+                    }
+                    var last = System.nanoTime(); var lastDone = j.done
+                    FileOutputStream(part, resumed).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        body.byteStream().use { ins ->
+                            while (true) {
+                                if (stopReq?.first == j.id) break
+                                val n = ins.read(buf); if (n < 0) break
+                                out.write(buf, 0, n); j.done += n
+                                val now = System.nanoTime()
+                                if (now - last >= 600_000_000L) {
+                                    j.speed = ((j.done - lastDone) * 1_000_000_000L) / (now - last)
+                                    last = now; lastDone = j.done
+                                }
+                            }
+                        }
+                    }
+                    handleStopIfRequested(j)
+                    complete = j.total <= 0 || j.done >= j.total
+                    if (!complete) throw IOException("Unduhan terputus")
+                }
+                if (complete) return
+                throw IOException("Unduhan tidak lengkap")
+            } catch (e: IOException) {
+                val req = stopReq
+                if (req != null && req.first == j.id) handleStop(j, req.second)
+                if (++attempts < 4) { delay(1500L * attempts); continue }
+                throw e
+            } finally {
+                activeCall = null
+            }
+        }
+    }
+
+    private fun handleStopIfRequested(j: Job) {
+        val req = stopReq ?: return
+        if (req.first == j.id) handleStop(j, req.second)
+    }
+
+    private fun handleStop(j: Job, action: String) {
+        stopReq = null; j.speed = 0; activeCall = null
+        if (action == "pause") {
+            j.state = St.PAUSED; j.statusText = "Dijeda"
+        } else {
+            cleanupParts(j); jobs.remove(j)
+        }
+        throw Stop()
+    }
+
+    private suspend fun registerVideos(j: Job, videos: List<File>): Int {
+        val used = HashSet<Int>()
+        val out = ArrayList<Downloads.Item>()
+        videos.forEachIndexed { idx, f ->
+            val parsed = AlqanimeParser.extractEpisode(f.name)?.takeIf { it > 0 }
+            var ep = parsed ?: (idx + 1).coerceAtLeast(1)
+            while (!used.add(ep)) ep++
+            out += Downloads.Item(
+                animeId = j.animeId, title = j.title, cover = j.cover, category = j.category,
+                sourceId = j.sourceId, sourceKey = j.sourceKey,
+                episode = ep, resolution = j.quality.ifBlank { "Batch" }, server = "Batch",
+                path = f.absolutePath, bytes = f.length(), at = System.currentTimeMillis(),
+            )
+        }
+        withContext(Dispatchers.Main) { Downloads.registerBatchItems(out) }
+        return out.size
+    }
+
+    /** Buka arsip RAR/7Z di aplikasi eksternal lewat FileProvider (folder cache `share/`). */
+    private fun openExternal(part: File, nameHint: String): Boolean {
+        val ctx = Downloads.appContext()
+        val shareDir = File(ctx.cacheDir, "share/batch").apply { mkdirs() }
+        val out = File(shareDir, safe(nameHint.ifBlank { part.name }))
+        runCatching {
+            if (out.exists()) out.delete()
+            part.copyTo(out, overwrite = true)
+        }.onFailure { return false }
+        return runCatching {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", out)
+            val ext = out.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val mime = when (ext) {
+                "rar" -> "application/vnd.rar"
+                "7z" -> "application/x-7z-compressed"
+                else -> "application/octet-stream"
+            }
+            val intent = Intent(Intent.ACTION_VIEW)
+            intent.setDataAndType(uri, mime)
+            intent.clipData = android.content.ClipData.newRawUri("", uri)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(intent, "Buka arsip dengan")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(chooser)
+            true
+        }.getOrDefault(false)
+    }
+}

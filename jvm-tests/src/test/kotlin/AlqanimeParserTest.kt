@@ -764,4 +764,68 @@ class AlqanimeParserTest {
             assertNull(AlqanimeParser.classifyLink(u, "720p"), "harus diabaikan: $u")
         }
     }
+
+    @Test fun `blok Batch dipisah ke Detail batch tanpa mengotori episode`() {
+        val d = AlqanimeParser.parseDetail(doc(detailHtml), "https://alqanime.net/", "/koori-no-jouheki-2nd-season/")
+        assertEquals(1, d.batch.size)
+        val b = d.batch[0]
+        assertEquals("360p", b.quality)
+        assertEquals(TargetKind.FILE, b.kind)
+        assertEquals(AlqanimeHosters.Hoster.MEDIAFIRE, b.hoster)
+        assertEquals("2bjmy5m7aqa8qpp", b.id)
+        assertTrue(b.url.endsWith("Alqanime_RampIce_S2_360p.zip/file"))
+        assertTrue(d.episodes.none { ep -> ep.targets.any { it.url.contains(".zip", true) } })
+    }
+
+    @Test fun `blok Batch multi resolusi hoster ouo dedupe dan folder`() {
+        val html = """
+            <html><body>
+            <h1 class="entry-title">Judul Uji Sub Indo BD Batch (Episode 01 - 12)</h1>
+            <div class="soraddl"><div class="sorattl"><h3>Batch</h3></div><div class="content"><table>
+              <tr><td class="reso"><div class="res">1080p</div></td><td><div class="slink">
+                <a href="https://www.mediafire.com/file/abc123/Judul_BD_1080p.zip/file">MediaFire</a>
+                <a href="https://pixeldrain.com/u/px1080">PixelDrain</a>
+                <a href="https://ouo.io/BatchOuO">MediaFire</a>
+                <a href="https://www.mediafire.com/file/abc123/Judul_BD_1080p.zip/file">MediaFire</a>
+                <a href="https://contoh.com/asing">Asing</a>
+              </div></td></tr>
+              <tr><td class="reso"><div class="res">720p</div></td><td><div class="slink">
+                <a href="https://gofile.io/d/gf720">GoFile</a>
+                <a href="https://acefile.co/f/77/Judul_720p_rar">AceFile</a>
+                <a href="https://krakenfiles.com/view/kk720/file.html">Krakenfiles</a>
+                <a href="https://www.mediafire.com/folder/fold720/Judul_720p">MediaFire</a>
+              </div></td></tr>
+            </table></div></div>
+            </body></html>
+        """.trimIndent()
+        val d = AlqanimeParser.parseDetail(doc(html), "https://alqanime.net/", "/judul-uji/")
+        assertEquals(7, d.batch.size)
+        val top = d.batch.filter { it.quality == "1080p" }
+        assertEquals(listOf(AlqanimeHosters.Hoster.MEDIAFIRE, AlqanimeHosters.Hoster.PIXELDRAIN, null), top.map { it.hoster })
+        val mf = top[0]
+        assertEquals(TargetKind.FILE, mf.kind)
+        assertEquals("abc123", mf.id)
+        assertTrue(mf.url.endsWith(".zip/file"))
+        val px = top[1]
+        assertEquals(TargetKind.FILE, px.kind)
+        assertTrue(px.direct)
+        assertEquals("https://pixeldrain.com/api/file/px1080", px.url)
+        val ouo = top[2]
+        assertEquals(TargetKind.OPAQUE, ouo.kind)
+        assertEquals("https://ouo.io/BatchOuO", ouo.url)
+
+        val low = d.batch.filter { it.quality == "720p" }
+        assertEquals(
+            listOf(AlqanimeHosters.Hoster.GOFILE, AlqanimeHosters.Hoster.ACEFILE, AlqanimeHosters.Hoster.KRAKENFILES, AlqanimeHosters.Hoster.MEDIAFIRE),
+            low.map { it.hoster },
+        )
+        assertEquals(TargetKind.FOLDER, low[0].kind)
+        assertEquals("gf720", low[0].folderKey)
+        assertEquals("https://acefile.co/player/77", low[1].url)
+        assertEquals("https://krakenfiles.com/embed-video/kk720", low[2].url)
+        assertEquals(TargetKind.FOLDER, low[3].kind)
+        assertEquals("fold720", low[3].folderKey)
+        // semua tautan batch tetap membawa resolusi barisnya
+        assertTrue(d.batch.all { it.quality == "1080p" || it.quality == "720p" })
+    }
 }

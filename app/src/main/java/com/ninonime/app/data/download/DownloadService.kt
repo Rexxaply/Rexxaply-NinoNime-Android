@@ -64,7 +64,16 @@ class DownloadService : Service() {
         val waiting = Downloads.jobs.count { it.state == Downloads.St.QUEUED || it.state == Downloads.St.RUNNING }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_ninonime).setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
-        if (j == null) return b.setContentTitle("Unduhan").setContentText("Menyiapkan…").build()
+        if (j == null) {
+            // tidak ada unduhan episode: mungkin ada Batch Offline Alqanime yang sedang berjalan
+            val bj = BatchDownload.jobs.firstOrNull { it.state == BatchDownload.St.RUNNING } ?: BatchDownload.jobs.firstOrNull { it.state == BatchDownload.St.QUEUED }
+            if (bj == null) return b.setContentTitle("Unduhan").setContentText("Menyiapkan…").build()
+            val pct = (bj.fraction * 100).toInt()
+            val sp = if (bj.speed > 0) " · %.1f MB/s".format(Locale.US, bj.speed / 1048576.0) else ""
+            b.setContentTitle("${bj.title} · Batch ${bj.quality}")
+            if (bj.total > 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
+            return b.setContentText("${bj.statusText.ifBlank { "Mengunduh arsip" }} · ${if (bj.total > 0) "$pct%" else "menunggu"}$sp").build()
+        }
         val pct = (j.fraction * 100).toInt()
         val sp = if (j.speed > 0) " · %.1f MB/s".format(Locale.US, j.speed / 1048576.0) else ""
         val bp = Downloads.batchPos(j)

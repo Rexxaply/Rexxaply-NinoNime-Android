@@ -117,6 +117,17 @@ object AlqanimeSource : VideoSource {
 
     private data class ExpandResult(val target: AlqanimeParser.Target?, val error: String = "")
     private data class FolderLoad(val files: List<AlqanimeParser.FolderFile>, val ok: Boolean)
+    private data class BatchResolve(val files: List<BatchFile>, val error: String = "")
+
+    /** Satu berkas arsip Batch yang siap diunduh langsung (alamat + header + nama). */
+    data class BatchFile(
+        val quality: String,
+        val hoster: AlqanimeHosters.Hoster,
+        val name: String,
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+        val size: Long = 0L,
+    )
 
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
     private val folderCache = ConcurrentHashMap<String, CachedFolder>()
@@ -853,6 +864,149 @@ object AlqanimeSource : VideoSource {
             throw ApiError(detail)
         }
         return Resolution(sorted, embeds.values.toList(), distinctErrors)
+    }
+
+    // ---------------------------------------------------------------- Batch Offline (.zip/.rar)
+
+    /** Resolusi Batch yang tersedia di halaman detail (mis. 1080p/720p/480p/360p), tinggi dulu. */
+    suspend fun batchQualities(sourceKey: String): List<String> {
+        val parsed = loadDetail(sourceKey).parsed
+        return parsed.batch
+            .map { it.quality.ifBlank { "Batch" } }
+            .distinct()
+            .sortedWith(compareByDescending<String> { AlqanimeParser.heightOf(it) }.thenBy { it.lowercase(Locale.ROOT) })
+    }
+
+    /** Sama dengan [expandTarget], tetapi tujuan ouo.io boleh berupa arsip (.zip/.rar/.7z). */
+    private suspend fun expandBatchTarget(target: AlqanimeParser.Target): ExpandResult {
+        var current = target
+        var hops = 0
+        while (current.kind == AlqanimeParser.TargetKind.OPAQUE && hops < 2) {
+            val dest = unwrapOuo(current.url)
+                ?: return ExpandResult(null, "Tautan ouo.io ${current.url} gagal dibuka.")
+            current = AlqanimeParser.classifyBatchLink(dest, current.quality)
+                ?: return ExpandResult(null, "Tujuan ouo.io tidak dikenali: $dest")
+            hops++
+        }
+        if (current.kind == AlqanimeParser.TargetKind.OPAQUE) {
+            return ExpandResult(null, "Tautan ouo.io ${current.url} belum terbuka.")
+        }
+        return ExpandResult(current)
+    }
+
+    private fun batchFileName(url: String, hint: String = ""): String =
+        AlqanimeParser.fileNameFromUrl(url).ifBlank { hint }.ifBlank { "batch.zip" }
+
+    private suspend fun resolveMfArchive(filePageUrl: String, quality: String, nameHint: String = ""): BatchResolve {
+        if (isDirectMfUrl(filePageUrl)) {
+            val name = nameHint.ifBlank { MediaFire.fileName(filePageUrl) }
+            return BatchResolve(listOf(BatchFile(quality, AlqanimeHosters.Hoster.MEDIAFIRE, name, filePageUrl.trim(), mfHeaders)))
+        }
+        val now = System.currentTimeMillis()
+        directCache[filePageUrl]?.takeIf { now - it.at < DIRECT_CACHE_MS }?.let { c ->
+            return BatchResolve(listOf(BatchFile(quality, AlqanimeHosters.Hoster.MEDIAFIRE, batchFileName(c.url, nameHint), c.url, mfHeaders)))
+        }
+        val html = fetchText(filePageUrl, mfHeaders)
+            ?: return BatchResolve(emptyList(), "Halaman file MediaFire gagal dimuat: $filePageUrl")
+        val direct = AlqanimeParser.directFromHtml(html)
+            ?: return BatchResolve(emptyList(), "Tombol unduh MediaFire tidak ditemukan: $filePageUrl")
+        directCache[filePageUrl] = CachedDirect(System.currentTimeMillis(), direct)
+        val name = MediaFire.fileName(direct, html).ifBlank { nameHint }
+        return BatchResolve(listOf(BatchFile(quality, AlqanimeHosters.Hoster.MEDIAFIRE, name, direct, mfHeaders)))
+    }
+
+    private suspend fun resolveEmbedArchive(target: AlqanimeParser.Target, hoster: AlqanimeHosters.Hoster): BatchResolve {
+        val cacheKey = "batch|${hoster.name}|${target.url}"
+        val now = System.currentTimeMillis()
+        directCache[cacheKey]?.takeIf { now - it.at < DIRECT_CACHE_MS }?.let { c ->
+            val headers = if (hoster == AlqanimeHosters.Hoster.ACEFILE) aceDirectHeaders(target.url) else krakenHeaders(target.url)
+            return BatchResolve(listOf(BatchFile(target.quality, hoster, batchFileName(c.url), c.url, headers)))
+        }
+        val html = fetchText(target.url, mapOf("User-Agent" to SourceHttp.UA, "Referer" to "$baseUrl/"), IO_TIMEOUT_MS)
+            ?: return BatchResolve(emptyList(), "${hoster.label} ${target.url} gagal dimuat.")
+        val texts = listOfNotNull(runCatching { unpackJs(html) }.getOrNull(), html)
+        val raw = texts.firstNotNullOfOrNull { text -> extractArchiveDirect(text) }
+            ?: return BatchResolve(emptyList(), "Arsip di ${hoster.label} ${target.url} tidak ditemukan.")
+        val full = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else fixUrl(target.url, raw)
+        directCache[cacheKey] = CachedDirect(System.currentTimeMillis(), full)
+        val headers = if (hoster == AlqanimeHosters.Hoster.ACEFILE) aceDirectHeaders(target.url) else krakenHeaders(target.url)
+        return BatchResolve(listOf(BatchFile(target.quality, hoster, batchFileName(full), full, headers)))
+    }
+
+    private suspend fun resolveBatchTarget(target: AlqanimeParser.Target, hoster: AlqanimeHosters.Hoster): BatchResolve {
+        val q = target.quality
+        return when (target.kind) {
+            AlqanimeParser.TargetKind.FILE -> when (hoster) {
+                AlqanimeHosters.Hoster.MEDIAFIRE -> resolveMfArchive(target.url, q, target.id)
+                AlqanimeHosters.Hoster.PIXELDRAIN ->
+                    BatchResolve(listOf(BatchFile(q, hoster, batchFileName(target.url, target.id), target.url, pixelDrainHeaders)))
+                AlqanimeHosters.Hoster.GOFILE ->
+                    BatchResolve(listOf(BatchFile(q, hoster, batchFileName(target.url, target.id), target.url, pageHeaders)))
+                AlqanimeHosters.Hoster.ACEFILE, AlqanimeHosters.Hoster.KRAKENFILES -> resolveEmbedArchive(target, hoster)
+            }
+            AlqanimeParser.TargetKind.FOLDER -> when (hoster) {
+                AlqanimeHosters.Hoster.MEDIAFIRE -> {
+                    val loaded = folderFiles(target.folderKey)
+                    if (!loaded.ok) return BatchResolve(emptyList(), "Isi folder MediaFire ${target.folderKey} gagal dimuat.")
+                    val files = loaded.files.filter { AlqanimeHosters.isArchiveName(it.name) || MediaFire.accepts(it.name) }
+                    if (files.isEmpty()) return BatchResolve(emptyList(), "Folder MediaFire ${target.folderKey} tidak berisi arsip/video.")
+                    val parts = coroutineScope { files.map { f -> async { resolveMfArchive(f.url, q, f.name) } }.awaitAll() }
+                    BatchResolve(parts.flatMap { it.files }, parts.mapNotNull { it.error.takeIf(String::isNotEmpty) }.joinToString(" "))
+                }
+                AlqanimeHosters.Hoster.PIXELDRAIN -> {
+                    val files = pixelDrainFiles(target.folderKey).filter { AlqanimeHosters.isArchiveName(it.name) || isPlayableName(it.name, it.url) }
+                    val out = files.map { f ->
+                        BatchFile(q.ifBlank { AlqanimeParser.qualityOfName(f.name) }, hoster, f.name, f.url, pixelDrainHeaders, f.size)
+                    }
+                    BatchResolve(out, if (out.isEmpty()) "Folder PixelDrain ${target.folderKey} tidak berisi arsip/video." else "")
+                }
+                AlqanimeHosters.Hoster.GOFILE -> {
+                    val files = goFileFiles(target.folderKey).filter { AlqanimeHosters.isArchiveName(it.name) || isPlayableName(it.name, it.url) }
+                    val token = goFileToken().orEmpty()
+                    val headers = if (token.isNotEmpty()) goFileHeaders(token) else mapOf("User-Agent" to SourceHttp.UA)
+                    val out = files.map { f ->
+                        BatchFile(q.ifBlank { AlqanimeParser.qualityOfName(f.name) }, hoster, f.name, f.url, headers, f.size)
+                    }
+                    BatchResolve(out, if (out.isEmpty()) "Folder GoFile ${target.folderKey} tidak berisi arsip/video." else "")
+                }
+                else -> BatchResolve(emptyList())
+            }
+            AlqanimeParser.TargetKind.OPAQUE -> BatchResolve(emptyList())
+        }
+    }
+
+    /**
+     * Daftar berkas arsip Batch untuk satu resolusi, sudah dibuka lewat ouo.io (bila perlu) dan diurutkan menurut
+     * prioritas hoster MediaFire → PixelDrain → GoFile → Krakenfiles → AceFile. Melempar [ApiError] bila tak ada yang bisa dipakai.
+     */
+    suspend fun batchFiles(sourceKey: String, quality: String): List<BatchFile> {
+        requireEnabled()
+        val parsed = loadDetail(sourceKey).parsed
+        val want = if (quality.equals("Batch", true)) "" else AlqanimeParser.normalizeQuality(quality)
+        val targets = parsed.batch.filter { it.quality == want }.ifEmpty {
+            if (want.isEmpty()) parsed.batch else emptyList()
+        }
+        if (targets.isEmpty()) throw ApiError("Batch ${quality.ifBlank { "" }} belum tersedia di NinoNime 5.")
+        val expandResults = coroutineScope { targets.map { t -> async { expandBatchTarget(t) } }.awaitAll() }
+        val errors = expandResults.mapNotNull { it.error.takeIf(String::isNotEmpty) }.toMutableList()
+        val expanded = expandResults.mapNotNull { it.target }
+        val out = ArrayList<BatchFile>()
+        val hosters = AlqanimeHosters.Hoster.entries.sortedBy { AlqanimeHosters.batchPriority(it) }
+        for (hoster in hosters) {
+            val tasks = expanded.filter { it.hoster == hoster }
+            if (tasks.isEmpty()) continue
+            val resolved = coroutineScope { tasks.map { t -> async { resolveBatchTarget(t, hoster) } }.awaitAll() }
+            for (r in resolved) {
+                r.error.takeIf(String::isNotEmpty)?.let { errors += it }
+                out += r.files
+            }
+        }
+        if (out.isEmpty()) {
+            val detail = errors.distinct().joinToString(" ").ifEmpty { "Tautan batch $quality belum tersedia di NinoNime 5." }
+            throw ApiError(detail)
+        }
+        return out.distinctBy { "${it.hoster}|${it.url}" }
+            .sortedBy { AlqanimeHosters.batchPriority(it.hoster) }
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {

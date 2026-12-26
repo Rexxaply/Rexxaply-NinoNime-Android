@@ -23,6 +23,9 @@ private val MEDIA_URL_RE = Regex(
 private val REL_MEDIA_URL_RE = Regex(
     """(?i)(?<![:/\w])(/[^\s"'<>\\)]+?\.(?:mp4|m3u8|mkv|webm)(?:\?[^\s"'<>\\)]*)?)""",
 )
+private val ARCHIVE_URL_RE = Regex(
+    """(?i)(https?:)?//[^\s"'<>\\)]+?\.(?:zip|rar|7z)(?:\?[^\s"'<>\\)]*)?""",
+)
 private val HOSTER_EXT_RE = Regex("""\.([a-z0-9]{2,4})$""")
 
 /**
@@ -39,6 +42,15 @@ object AlqanimeHosters {
         GOFILE("GoFile", 2),
         ACEFILE("AceFile", 3),
         KRAKENFILES("Krakenfiles", 4),
+    }
+
+    /** Prioritas unduhan arsip Batch Offline: MediaFire → PixelDrain → GoFile → Krakenfiles → AceFile. */
+    fun batchPriority(hoster: Hoster): Int = when (hoster) {
+        Hoster.MEDIAFIRE -> 0
+        Hoster.PIXELDRAIN -> 1
+        Hoster.GOFILE -> 2
+        Hoster.KRAKENFILES -> 3
+        Hoster.ACEFILE -> 4
     }
 
     /** Satu berkas di dalam folder/list hoster. [url] sudah siap dipakai (mis. Pixeldrain `/api/file/{id}`). */
@@ -283,4 +295,12 @@ fun extractKrakenDirect(html: String): String? = extractMediaUrl(html)
 fun extractRelativeMediaUrl(html: String): String? {
     val clean = html.replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/").replace("&amp;", "&")
     return REL_MEDIA_URL_RE.find(clean)?.groupValues?.getOrNull(1)
+}
+
+/** Alamat arsip (.zip/.rar/.7z) langsung dari HTML/JS halaman hoster (AceFile/Krakenfiles) untuk Batch Offline. */
+fun extractArchiveDirect(html: String): String? {
+    if (html.isBlank()) return null
+    val clean = html.replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/").replace("&amp;", "&")
+    val raw = ARCHIVE_URL_RE.find(clean)?.value ?: return null
+    return if (raw.startsWith("//")) "https:$raw" else raw
 }

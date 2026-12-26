@@ -55,6 +55,17 @@ class AlqanimeHostersTest {
         assertFalse(AlqanimeHosters.isHlsUrl("https://cdn.example.com/a/video.mp4"))
     }
 
+    @Test fun `prioritas batch dan alamat arsip langsung`() {
+        assertEquals(
+            listOf("MEDIAFIRE", "PIXELDRAIN", "GOFILE", "KRAKENFILES", "ACEFILE"),
+            AlqanimeHosters.Hoster.entries.sortedBy { AlqanimeHosters.batchPriority(it) }.map { it.name },
+        )
+        val html = """<script>const url="https:\/\/cdn.acefile.co\/arsip\/Alqanime_BD_720p.zip?t=1&amp;e=2";</script>"""
+        assertEquals("https://cdn.acefile.co/arsip/Alqanime_BD_720p.zip?t=1&e=2", com.ninonime.app.data.source.alqanime.extractArchiveDirect(html))
+        assertEquals("https://cdn.krakenfiles.com/a/b.rar", com.ninonime.app.data.source.alqanime.extractArchiveDirect("""file = "//cdn.krakenfiles.com/a/b.rar";"""))
+        assertNull(com.ninonime.app.data.source.alqanime.extractArchiveDirect("""<video src="https://cdn.example.com/a.mp4"></video>"""))
+    }
+
     @Test fun `pengenalan arsip`() {
         assertTrue(AlqanimeHosters.isArchiveName("Alqanime_BD_360p.zip"))
         assertTrue(AlqanimeHosters.isArchiveName("arsip.rar"))

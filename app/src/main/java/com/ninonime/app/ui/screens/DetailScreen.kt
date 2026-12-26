@@ -335,6 +335,11 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
+                    if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE &&
+                        cur.sourceId == com.ninonime.app.data.source.alqanime.AlqanimeSource.sourceId
+                    ) item(key = "archive_batch") {
+                        AlqanimeBatchSection(cur, Modifier.padding(horizontal = SIDE))
+                    }
                     if (tabsOn) item(key = "tabs") { DetailTabBar(tab, { tab = it }, Modifier.padding(horizontal = SIDE)) }
                     if (!single && onEpisodes) item(key = "eph") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

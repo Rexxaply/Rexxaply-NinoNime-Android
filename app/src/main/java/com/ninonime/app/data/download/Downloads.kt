@@ -101,6 +101,8 @@ object Downloads {
     private fun baseDir(): File = File(app.filesDir, "downloads").apply { mkdirs() }
     private val indexFile get() = File(app.filesDir, "downloads_index.json")
     private val queueFile get() = File(app.filesDir, "downloads_queue.json")
+    internal fun storageDir(): File = baseDir()
+    internal fun appContext(): Context = app
     private fun safe(s: String): String {
         val r = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]+"""), " ").replace(Regex("\\s+"), " ").trim().take(80)
         return if (r.isBlank() || r.all { it == '.' }) "Tanpa judul" else r
@@ -181,7 +183,23 @@ object Downloads {
         if (f.exists() && f.length() > 0) return f to it
         items.remove(it); saveItems(); return null
     }
-    fun busy(): Boolean = jobs.any { it.state == St.QUEUED || it.state == St.RUNNING }
+    fun busy(): Boolean = jobs.any { it.state == St.QUEUED || it.state == St.RUNNING } || BatchDownload.busy()
+
+    /** Daftarkan berkas video hasil ekstrak Batch Offline ke daftar episode tersimpan (menggantikan catatan episode yang sama). */
+    @Synchronized
+    internal fun registerBatchItems(newItems: List<Item>) {
+        if (newItems.isEmpty()) return
+        for (item in newItems) {
+            val old = items.filter { it.animeId == item.animeId && it.episode == item.episode }
+            for (o in old) {
+                o.subs.forEach { f -> runCatching { File(f.path).delete() } }
+                if (o.path != item.path) runCatching { File(o.path).delete() }
+                items.remove(o)
+            }
+            items.add(item)
+        }
+        saveItems()
+    }
 
     private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
     private fun resNum(q: String) = RES_NUM.find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0

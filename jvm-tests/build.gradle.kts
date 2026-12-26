@@ -18,6 +18,7 @@ sourceSets.main {
             "source/nekopoi/OuoBypass.kt", "source/nekopoi/NekopoiDownloads.kt",
             "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
             "source/alqanime/AlqanimeAdult.kt",
+            "download/ArchiveExtractLogic.kt",
         )
     }
 }

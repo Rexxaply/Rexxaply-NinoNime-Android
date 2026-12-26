@@ -20,9 +20,10 @@ import java.util.Locale
  * Pembaca HTML Alqanime + JSON API MediaFire. Berkas MURNI (Jsoup + stdlib + kotlinx.serialization, tanpa API Android),
  * dipakai HP, PC, dan jvm-tests.
  *
- * Halaman detail Alqanime memuat blok `div.soraddl`: `Batch` (arsip .zip/.rar/.7z) diabaikan, `Per Episode` berisi
- * tautan MediaFire per kualitas (file episode atau folder per kualitas, kadang dibungkus ouo.io). Folder MediaFire
- * dibaca lewat API `folder/get_content.php`; tautan file langsung `.mp4` diambil dari halaman file MediaFire saat diputar.
+ * Halaman detail Alqanime memuat blok `div.soraddl`: `Batch` (arsip .zip/.rar/.7z) dipisah ke [Detail.batch] untuk
+ * unduhan offline, `Per Episode` berisi tautan MediaFire/hoster per kualitas (file episode atau folder per kualitas,
+ * kadang dibungkus ouo.io). Folder MediaFire dibaca lewat API `folder/get_content.php`; tautan file langsung `.mp4`
+ * diambil dari halaman file MediaFire saat diputar.
  */
 object AlqanimeParser {
     data class Card(
@@ -81,6 +82,8 @@ object AlqanimeParser {
         val score: Double? = null,
         val episodeCount: Int? = null,
         val episodes: List<Episode> = emptyList(),
+        /** Tautan arsip Batch (satu arsip berisi banyak episode), sudah diklasifikasikan per resolusi & hoster. */
+        val batch: List<Target> = emptyList(),
     )
 
     data class FolderFile(val key: String, val name: String, val url: String, val mime: String = "", val size: Long = 0)
@@ -479,6 +482,74 @@ object AlqanimeParser {
         return classifyLink(abs, quality)
     }
 
+    /**
+     * Klasifikasi tautan blok Batch: seperti [classifyLink] tetapi berkas arsip (.zip/.rar/.7z) TIDAK dibuang.
+     * MediaFire file/folder, PixelDrain, GoFile, AceFile, Krakenfiles, dan ouo.io (OPAQUE) ikut; host diabaikan → null.
+     */
+    fun classifyBatchLink(raw: String, quality: String = ""): Target? {
+        val u = raw.trim().let { if (it.startsWith("//")) "https:$it" else it }
+        if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) return null
+        val uri = runCatching { URI(u) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        val path = uri.rawPath.orEmpty()
+        val query = uri.rawQuery
+        val base = "https://$host$path" + (query?.let { "?$it" } ?: "")
+        val q = normalizeQuality(quality)
+        if (AlqanimeHosters.isOuoHost(host)) return Target(q, TargetKind.OPAQUE, base)
+        val hoster = AlqanimeHosters.hosterOf(base) ?: return null
+        return when (hoster) {
+            AlqanimeHosters.Hoster.MEDIAFIRE -> {
+                if (Regex("""^download\d*\.mediafire\.com$""", RegexOption.IGNORE_CASE).matches(host)) {
+                    Target(q, TargetKind.FILE, base, direct = true, hoster = hoster, id = fileNameFromUrl(base))
+                } else if (path.startsWith("/folder/", true)) {
+                    val key = folderKey(base)
+                    if (key.isEmpty()) null else Target(q, TargetKind.FOLDER, base, folderKey = key, hoster = hoster, id = key)
+                } else if (path.startsWith("/file/", true) || path.startsWith("/file_premium/", true) || path.startsWith("/download/", true) ||
+                    (path.trim('/').isEmpty() && query != null)
+                ) {
+                    val id = mediaFireFileId(base)
+                    if (id.isEmpty()) null else Target(q, TargetKind.FILE, base, hoster = hoster, id = id)
+                } else null
+            }
+            AlqanimeHosters.Hoster.PIXELDRAIN -> {
+                val listId = AlqanimeHosters.pixelDrainListId(base)
+                if (listId != null) {
+                    Target(q, TargetKind.FOLDER, base, folderKey = listId, hoster = hoster, id = listId)
+                } else {
+                    val fileId = AlqanimeHosters.pixelDrainFileId(base) ?: return null
+                    Target(q, TargetKind.FILE, AlqanimeHosters.pixelDrainDirect(fileId), direct = true, hoster = hoster, id = fileId)
+                }
+            }
+            AlqanimeHosters.Hoster.GOFILE -> {
+                val id = AlqanimeHosters.goFileId(base) ?: return null
+                Target(q, TargetKind.FOLDER, "https://gofile.io/d/$id", folderKey = id, hoster = hoster, id = id)
+            }
+            AlqanimeHosters.Hoster.ACEFILE -> {
+                val id = AlqanimeHosters.aceFileId(base) ?: return null
+                Target(q, TargetKind.FILE, AlqanimeHosters.aceFilePlayer(id), hoster = hoster, id = id)
+            }
+            AlqanimeHosters.Hoster.KRAKENFILES -> {
+                val id = AlqanimeHosters.krakenId(base) ?: return null
+                Target(q, TargetKind.FILE, AlqanimeHosters.krakenEmbed(base), hoster = hoster, id = id)
+            }
+        }
+    }
+
+    /** Tautan baris blok Batch (satu baris = satu kualitas; bisa beberapa hoster). */
+    private fun parseBatchBlock(block: Element, baseUrl: String): List<Target> {
+        val out = ArrayList<Target>()
+        for (tr in block.select("tr")) {
+            val qRaw = tr.selectFirst("td.reso .res, .res")?.text()?.trim().orEmpty()
+            val quality = normalizeQuality(qRaw)
+            for (a in tr.select(".slink a[href], a[href]")) {
+                val abs = resolveUrl(baseUrl, a.attr("href"))
+                val t = classifyBatchLink(abs, quality) ?: continue
+                out += t
+            }
+        }
+        return out
+    }
+
     private fun cleanEpisodeHeading(heading: String): String = heading.replace(WS, " ").trim()
 
     /** Label OVA/Special dari akhiran berpenghubung judul (mis. "Another BD + OVA" → "OVA"); null bila tak ada. */
@@ -552,6 +623,8 @@ object AlqanimeParser {
         val rangeFileNum = LinkedHashMap<String, Int>()
         val unscopedRangeFiles = ArrayList<Target>()
         val specialBlocks = ArrayList<Pair<String, List<Target>>>()
+        val batchTargets = ArrayList<Target>()
+        val batchDedupe = HashSet<String>()
         var rangeHeading = ""
         var connectorSpecial = connectorSpecialLabel(h1)
 
@@ -559,6 +632,9 @@ object AlqanimeParser {
             val heading = cleanEpisodeHeading(block.selectFirst(".sorattl h3, h3")?.text().orEmpty())
             if (heading.contains("batch", true)) {
                 if (connectorSpecial == null) connectorSpecial = connectorSpecialLabel(heading)
+                for (t in parseBatchBlock(block, baseUrl)) {
+                    if (batchDedupe.add("${t.kind}|${t.hoster}|${t.url}|${t.quality}|${t.direct}|${t.folderKey}")) batchTargets += t
+                }
                 continue
             }
             val rangeHeadingMatch = heading.isBlank() || heading.contains("per episode", true) || RANGE_HEADING_RE.containsMatchIn(heading)
@@ -746,6 +822,7 @@ object AlqanimeParser {
             score = score,
             episodeCount = episodeCount,
             episodes = episodes,
+            batch = batchTargets,
         )
     }
 }
