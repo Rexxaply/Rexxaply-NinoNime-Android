@@ -115,6 +115,19 @@ class ArchiveExtractLogicTest {
         }
     }
 
+    @Test fun `ZIP terkunci ZipCrypto Kusonime terbuka dengan password kusonime_com`() {
+        val dir = tempDir("zipcrypto-kusonime")
+        val zip = File(dir, "locked.zip")
+        val plain = "isi-batch-kusonime".repeat(20).toByteArray()
+        writeEncryptedStoredZip(zip, "Batch/Ep01.mp4", plain, ArchiveExtract.KUSONIME_PASSWORD)
+        assertEquals("alqanime.net", ArchiveExtract.DEFAULT_PASSWORD)
+        assertEquals(listOf("alqanime.net", "kusonime.com"), ArchiveExtract.DEFAULT_PASSWORDS)
+
+        val out = File(dir, "out")
+        assertEquals(1, ArchiveExtract.extractZip(zip, out))
+        assertContentEquals(plain, out.resolve("Batch/Ep01.mp4").readBytes())
+    }
+
     @Test fun `videoFilesUnder hanya berkas video terurut`() {
         val dir = tempDir("videos")
         File(dir, "b.mp4").apply { parentFile.mkdirs(); writeText("b") }

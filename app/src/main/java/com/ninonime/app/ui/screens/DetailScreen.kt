@@ -236,7 +236,13 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 val isDrama = cur.category == ContentCategory.DRAMA
                 // DRAMA: nomor episode = kode season (S2E5 = 2005), jadi daftar diambil dari kode sumber, bukan 1..total
                 val dramaCodes = remember(eps) { eps.map { it.n }.distinct().sorted() }
-                val total = if (isDrama) dramaCodes.size else airedCount(cur, eps.size)
+                // episode tersimpan offline (Batch Offline) ikut tampil di daftar meski sumber online belum memilikinya
+                val offlineEps = if (isDrama || cur.category == ContentCategory.MATURE) emptyList()
+                    else com.ninonime.app.data.download.Downloads.items
+                        .filter { it.animeId == cur.id && it.category != ContentCategory.MATURE.name }
+                        .map { it.episode }.filter { it > 0 }.distinct().sorted()
+                val total = if (isDrama) dramaCodes.size
+                    else com.ninonime.app.data.download.OfflineEpisodes.total(airedCount(cur, eps.size), offlineEps)
                 val groups = remember(dramaCodes) { if (isDrama) SeasonLogic.group(dramaCodes) else emptyList() }
                 val single = isDrama && SeasonLogic.isSingle(cur.type, dramaCodes.size)   // Movie: satu item putar, tanpa daftar episode
                 val lastCode = if (isDrama) dramaCodes.lastOrNull() else total
@@ -253,9 +259,10 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 fun skipOf(n: Int): Boolean = com.ninonime.app.data.download.Downloads.item(cur.id, n) != null || com.ninonime.app.data.download.Downloads.job(cur.id, n) != null
                 fun toggleSel(n: Int) { if (!skipOf(n)) sel = if (n in sel) sel - n else sel + n }
                 // cari episode: angka = tepat episode itu ("1" hanya episode 1, "12" hanya episode 12); selain angka = potongan judul dari sumber
-                val nums = remember(total, desc, epQ, epMap, dramaCodes, season, groups) {
+                val nums = remember(total, desc, epQ, epMap, dramaCodes, season, groups, offlineEps) {
                     val q = epQ.trim().lowercase().removePrefix("episode").removePrefix("eps").removePrefix("ep").trim()
-                    val base = if (!isDrama) (1..total).toList() else if (SeasonLogic.isFlat(groups)) dramaCodes else dramaCodes.filter { EpCode.season(it) == season }
+                    val base = if (!isDrama) com.ninonime.app.data.download.OfflineEpisodes.merge(airedCount(cur, eps.size), offlineEps)
+                    else if (SeasonLogic.isFlat(groups)) dramaCodes else dramaCodes.filter { EpCode.season(it) == season }
                     // angka dicocokkan dengan nomor di dalam season (S2 E5 → "5")
                     fun numOf(n: Int) = (if (isDrama) EpCode.no(n) else n).toString()
                     base.let { if (desc) it.asReversed() else it }
@@ -335,9 +342,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
-                    if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE &&
-                        cur.sourceId == com.ninonime.app.data.source.alqanime.AlqanimeSource.sourceId
-                    ) item(key = "archive_batch") {
+                    if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE) item(key = "archive_batch") {
                         AlqanimeBatchSection(cur, Modifier.padding(horizontal = SIDE))
                     }
                     if (tabsOn) item(key = "tabs") { DetailTabBar(tab, { tab = it }, Modifier.padding(horizontal = SIDE)) }

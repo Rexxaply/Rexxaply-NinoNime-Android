@@ -20,6 +20,7 @@ insert into public.app_remote_config (key, value, description) values
   ('kuronime_base_url',   'https://kuronime.sbs',                          'Anime: Kuronime'),
   ('anichin_base_url',    'https://anichin.moe',                           'Donghua: Anichin'),
   ('animasu_base_url',    'https://animasu.love',                          'Anime: Animasu'),
+  ('kusonime_base_url',   'https://kusonime.com',                          'Batch Offline: Kusonime (pendamping NinoNime 5)'),
   ('nekopoi_base_url',    'https://nekopoi.care',                          'Sumber 18+ (hanya dipakai bila Mode Dewasa aktif)'),
   ('doujindesu_base_url', 'https://doujin.desu.xxx',                       'Sumber 18+ Ninokuu Manga (hanya dipakai bila Mode Dewasa aktif)')
 on conflict (key) do nothing;

@@ -43,6 +43,32 @@ class RemoteConfigRulesTest {
         assertTrue(msg.orEmpty().contains("alqanime"))
     }
 
+    @Test fun `simpan dan muat Remote Config menerima kusonime`() {
+        assertTrue("kusonime" in RemoteConfigRules.SOURCE_KEYS)
+        assertTrue("kusonime" in RemoteConfigRules.PANEL_KEYS)
+
+        val (payload, err) = RemoteConfigRules.domainsPayload(
+            mapOf("kusonime" to "https://kusonime.com/", "alqanime" to "https://alqanime.net"),
+        )
+        assertNull(err)
+        assertNotNull(payload)
+        assertEquals("https://kusonime.com", payload!!["kusonime"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("https://alqanime.net", payload["alqanime"]?.jsonPrimitive?.contentOrNull)
+
+        val rows = Json.parseToJsonElement("""[{"key":"domains","value":{"kusonime":"https://kusonime.com","asing":"https://x.y"}}]""")
+        val parsed = RemoteConfigRules.parseDomains(rows)
+        assertEquals("https://kusonime.com", parsed["kusonime"])
+        assertEquals(setOf("kusonime"), parsed.keys)
+
+        val (bad, msg) = RemoteConfigRules.domainsPayload(mapOf("kusonime" to "http://kusonime.com"))
+        assertNull(bad)
+        assertTrue(msg.orEmpty().contains("kusonime"))
+
+        val sql = repoFile("supabase/remote_config.sql").readText()
+        assertTrue(sql.contains("'kusonime_base_url'"))
+        assertTrue(sql.contains("'https://kusonime.com'"))
+    }
+
     @Test fun `whitelist SQL nn_config_set memuat semua kunci panel termasuk alqanime`() {
         val sql = repoFile("supabase/nn-remote-config-alqanime.sql").readText()
         val m = Regex("""k not in \(([^)]*)\)""").find(sql)
@@ -50,6 +76,7 @@ class RemoteConfigRulesTest {
         val keys = Regex("""'([a-z0-9_]+)'""").findAll(m.groupValues[1]).map { it.groupValues[1] }.toSet()
         assertEquals(RemoteConfigRules.PANEL_KEYS.toSet(), keys)
         assertTrue("alqanime" in keys)
+        assertTrue("kusonime" in keys)
         assertTrue("nino4" in keys && "vip_series" in keys)
     }
 }

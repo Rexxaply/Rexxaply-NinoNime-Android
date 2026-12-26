@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.alqanime.AlqanimeSource
+import com.ninonime.app.data.source.kusonime.KusonimeSource
 import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.kuronime.KuronimeSource
@@ -54,6 +55,7 @@ object RemoteConfig {
         "nino3" to AnimeIndoSource.BASE_URL,
         "nino4" to MyNimekuSource.BASE_URL,
         "alqanime" to AlqanimeSource.DEFAULT_BASE_URL,
+        "kusonime" to KusonimeSource.DEFAULT_BASE_URL,
         "idlix" to com.ninonime.app.data.source.drama.DramaConfig.DEFAULT_BASE_URL,
         "moviebox" to com.ninonime.app.data.source.drama.MovieBoxFetch.DEFAULT_WEB,
         "kisskh" to com.ninonime.app.data.source.drama.KissKhSource.DEFAULT_BASE_URL,
@@ -180,6 +182,8 @@ object RemoteConfig {
         MyNimekuSource.useBaseUrl(pick("nino4"))
         AlqanimeSource.useBaseUrl(pick("alqanime"))
         AlqanimeSource.useEnabled(isEnabled("alqanime_enabled", true))
+        KusonimeSource.useBaseUrl(pick("kusonime"))
+        KusonimeSource.useEnabled(isEnabled("kusonime_enabled", true))
     }
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {

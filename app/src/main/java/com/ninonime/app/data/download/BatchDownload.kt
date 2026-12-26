@@ -14,6 +14,8 @@ import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.alqanime.AlqanimeParser
 import com.ninonime.app.data.source.alqanime.AlqanimeSource
+import com.ninonime.app.data.source.kusonime.KusonimeSource
+import java.net.URLDecoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +38,15 @@ import java.util.concurrent.TimeUnit
  * `alqanime.net`) atau buka RAR/7Z di aplikasi eksternal → daftarkan `.mp4`/`.mkv` ke daftar Tonton Offline → hapus arsip mentah.
  */
 object BatchDownload {
+    const val BATCH_ALQANIME = "alqanime"
+    const val BATCH_KUSONIME = "kusonime"
+
     enum class St { QUEUED, RUNNING, PAUSED, DONE, ERROR }
 
     class Job(
         val id: String, val animeId: Int, val title: String, val cover: String, val category: String,
         val sourceId: String, val sourceKey: String, val quality: String,
+        val batchSource: String = BATCH_ALQANIME, val alt: String = "", val type: String = "",
     ) {
         var state by mutableStateOf(St.QUEUED)
         var done by mutableStateOf(0L)
@@ -77,17 +83,20 @@ object BatchDownload {
     fun jobFor(animeId: Int, quality: String = ""): Job? =
         jobs.firstOrNull { it.animeId == animeId && (quality.isEmpty() || it.quality == quality) && it.state != St.DONE }
 
-    /** Mulai unduhan batch satu resolusi; bila sudah ada antrean/progres untuk anime+resolusi itu, pakai yang ada. */
-    fun start(a: Anime, quality: String): Job? {
+    /** Mulai unduhan batch satu resolusi dari sumber [batchSource] (Alqanime/Kusonime); pakai antrean yang ada bila sama. */
+    fun start(a: Anime, quality: String, batchSource: String = BATCH_ALQANIME): Job? {
         if (a.category == ContentCategory.MATURE) return null
         val q = quality.trim().ifEmpty { "Batch" }
+        val src = batchSource.ifBlank { BATCH_ALQANIME }
         jobs.firstOrNull {
-            it.animeId == a.id && it.quality == q && (it.state == St.QUEUED || it.state == St.RUNNING || it.state == St.PAUSED)
+            it.animeId == a.id && it.quality == q && it.batchSource == src &&
+                (it.state == St.QUEUED || it.state == St.RUNNING || it.state == St.PAUSED)
         }?.let { return it }
         val j = Job(
             id = System.currentTimeMillis().toString(36) + (0..999).random(),
             animeId = a.id, title = a.title, cover = a.cover, category = a.category.name,
             sourceId = a.sourceId, sourceKey = a.sourceKey, quality = q,
+            batchSource = src, alt = a.alt, type = a.type,
         )
         if (freeBytes() < MIN_FREE_START) {
             j.state = St.ERROR
@@ -176,10 +185,23 @@ object BatchDownload {
         j.state = St.RUNNING; j.err = ""; j.note = ""; j.filesAdded = 0; j.speed = 0
         j.done = 0; j.total = 0
         j.statusText = "Mengambil tautan batch…"
-        val files = AlqanimeSource.batchFiles(j.sourceKey, j.quality)
+        val kusonime = j.batchSource == BATCH_KUSONIME
+        val files = if (kusonime) {
+            KusonimeSource.batchFiles(
+                Anime(
+                    id = j.animeId, title = j.title, alt = j.alt, cover = j.cover, type = j.type,
+                    category = runCatching { ContentCategory.valueOf(j.category) }.getOrDefault(ContentCategory.ANIME),
+                    sourceId = j.sourceId, sourceKey = j.sourceKey,
+                ),
+                j.quality,
+            )
+        } else {
+            AlqanimeSource.batchFiles(j.sourceKey, j.quality)
+        }
         if (files.isEmpty()) throw IOException("Tautan batch ${j.quality} tidak ditemukan.")
         val destDir = File(Downloads.storageDir(), "${safe(j.title)}/Batch ${safe(j.quality)}")
         var lastErr = ""
+        var externalOk = 0
         for ((idx, f) in files.withIndex()) {
             handleStopIfRequested(j)
             val need = if (f.size > 0) f.size * 2 + MIN_MARGIN else MIN_FREE_START
@@ -189,8 +211,9 @@ object BatchDownload {
             j.statusText = "Mengunduh arsip dari ${f.hoster.label}…"
             val part = partFile(j, idx)
             try {
-                downloadFile(j, f, part)
-                val kind = ArchiveExtract.kindOf(part, f.name)
+                val servedName = downloadFile(j, f, part)
+                val effectiveName = servedName.ifBlank { f.name }
+                val kind = ArchiveExtract.kindOf(part, effectiveName)
                 when (kind) {
                     ArchiveExtract.Kind.ZIP -> {
                         val entries = ArchiveExtract.listZipEntries(part)
@@ -215,6 +238,10 @@ object BatchDownload {
                             runCatching { part.delete() }
                             continue
                         }
+                        if (kusonime) {
+                            runCatching { part.delete() }
+                            continue
+                        }
                         j.statusText = "Mendaftarkan video…"
                         val added = registerVideos(j, videos)
                         runCatching { part.delete() }
@@ -224,21 +251,30 @@ object BatchDownload {
                         return
                     }
                     ArchiveExtract.Kind.RAR, ArchiveExtract.Kind.SEVEN_Z -> {
-                        if (!openExternal(part, f.name)) {
-                            lastErr = "Tidak ada aplikasi untuk membuka arsip ${f.name}."
+                        val ext = effectiveName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val openName = if (ext == "rar" || ext == "7z") effectiveName
+                        else "batch.${if (kind == ArchiveExtract.Kind.RAR) "rar" else "7z"}"
+                        if (!openExternal(part, openName)) {
+                            lastErr = "Tidak ada aplikasi untuk membuka arsip $effectiveName."
                             runCatching { part.delete() }
                             continue
                         }
                         runCatching { part.delete() }
+                        if (kusonime) {
+                            externalOk++
+                            j.note = "${if (kind == ArchiveExtract.Kind.RAR) "RAR" else "7Z"} dibuka di aplikasi eksternal (mis. ZArchiver)."
+                            continue
+                        }
                         j.state = St.DONE; j.speed = 0; j.statusText = ""
                         j.note = "${if (kind == ArchiveExtract.Kind.RAR) "RAR" else "7Z"} dibuka di aplikasi eksternal (mis. ZArchiver)."
                         return
                     }
                     ArchiveExtract.Kind.VIDEO -> {
                         destDir.mkdirs()
-                        val out = File(destDir, safe(f.name))
+                        val out = File(destDir, safe(effectiveName))
                         if (out.exists()) out.delete()
                         if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
+                        if (kusonime) continue
                         val added = registerVideos(j, listOf(out))
                         j.filesAdded = added
                         j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
@@ -246,7 +282,7 @@ object BatchDownload {
                         return
                     }
                     ArchiveExtract.Kind.UNKNOWN -> {
-                        lastErr = "Jenis arsip dari ${f.hoster.label} tidak dikenal (${f.name})."
+                        lastErr = "Jenis arsip dari ${f.hoster.label} tidak dikenal ($effectiveName)."
                         runCatching { part.delete() }
                         continue
                     }
@@ -258,12 +294,38 @@ object BatchDownload {
                 lastErr = e.message ?: "Gagal mengunduh dari ${f.hoster.label}"
             }
         }
+        if (kusonime) {
+            val videos = if (destDir.exists()) ArchiveExtract.videoFilesUnder(destDir) else emptyList()
+            if (videos.isNotEmpty()) {
+                j.statusText = "Mendaftarkan video…"
+                val added = registerVideos(j, videos)
+                j.filesAdded = added
+                j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
+                j.note = "$added video siap ditonton offline"
+                return
+            }
+            if (externalOk > 0) {
+                j.state = St.DONE; j.speed = 0; j.statusText = ""
+                if (j.note.isBlank()) j.note = "RAR/7Z dibuka di aplikasi eksternal (mis. ZArchiver)."
+                return
+            }
+        }
         throw IOException(lastErr.ifBlank { "Semua tautan batch gagal diunduh." })
     }
 
-    private suspend fun downloadFile(j: Job, f: AlqanimeSource.BatchFile, part: File) {
+    private fun fileNameFromDisposition(raw: String): String {
+        if (raw.isBlank()) return ""
+        val star = Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.getOrNull(1)?.trim()?.trim('"')
+        if (!star.isNullOrBlank()) return URLDecoder.decode(star, "UTF-8").substringAfterLast('/').substringAfterLast('\\')
+        val plain = Regex("""filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;]+)""", RegexOption.IGNORE_CASE).find(raw)
+        val name = plain?.groupValues?.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: plain?.groupValues?.getOrNull(2)?.trim()?.trim('"').orEmpty()
+        return name.substringAfterLast('/').substringAfterLast('\\')
+    }
+
+    private suspend fun downloadFile(j: Job, f: AlqanimeSource.BatchFile, part: File): String {
         part.parentFile?.mkdirs()
         var attempts = 0
+        var servedName = ""
         while (true) {
             handleStopIfRequested(j)
             val have = if (part.exists()) part.length() else 0L
@@ -280,6 +342,7 @@ object BatchDownload {
                     if (r.header("Content-Type").orEmpty().contains("text/html", true)) {
                         throw IOException("${f.hoster.label} mengirim halaman web, bukan arsip")
                     }
+                    r.header("Content-Disposition")?.let { cd -> fileNameFromDisposition(cd).takeIf { it.isNotBlank() }?.let { servedName = it } }
                     val body = r.body ?: throw IOException("Respons kosong dari ${f.hoster.label}")
                     val resumed = r.code == 206 && have > 0
                     val len = body.contentLength()
@@ -309,7 +372,7 @@ object BatchDownload {
                     complete = j.total <= 0 || j.done >= j.total
                     if (!complete) throw IOException("Unduhan terputus")
                 }
-                if (complete) return
+                if (complete) return servedName
                 throw IOException("Unduhan tidak lengkap")
             } catch (e: IOException) {
                 val req = stopReq

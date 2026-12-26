@@ -14,7 +14,7 @@ import kotlinx.serialization.json.put
  * (`supabase/nn-remote-config-alqanime.sql`). Sumber 18+ tetap tidak boleh ada di sini.
  */
 object RemoteConfigRules {
-    val SOURCE_KEYS: List<String> = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4", "alqanime")
+    val SOURCE_KEYS: List<String> = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4", "alqanime", "kusonime")
     val DRAMA_KEYS: List<String> = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series")
     val PANEL_KEYS: List<String> = SOURCE_KEYS + DRAMA_KEYS
 

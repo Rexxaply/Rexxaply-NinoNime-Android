@@ -12,7 +12,7 @@ begin
   if p_key = 'domains' then
     if jsonb_typeof(p_value) <> 'object' then raise exception 'domains harus objek.'; end if;
     for k, v in select * from jsonb_each(p_value) loop
-      if k not in ('samehadaku','kuronime','anichin','animasu','idlix','moviebox','kisskh','vip','vip_series','nino3','nino4','alqanime') then raise exception 'Sumber tidak dikenal: %', k; end if;
+      if k not in ('samehadaku','kuronime','anichin','animasu','idlix','moviebox','kisskh','vip','vip_series','nino3','nino4','alqanime','kusonime') then raise exception 'Sumber tidak dikenal: %', k; end if;
       if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~* '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]+)?(/[^\s]*)?$' or (v #>> '{}') ~ '/$' then
         raise exception 'Domain % harus diawali https:// tanpa garis miring di akhir.', k;
       end if;

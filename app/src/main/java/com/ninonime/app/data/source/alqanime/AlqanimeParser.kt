@@ -47,6 +47,8 @@ object AlqanimeParser {
         val folderKey: String = "",
         val hoster: AlqanimeHosters.Hoster? = null,
         val id: String = "",
+        /** Nomor blok unduhan (Kusonime: tiap blok = satu bagian episode/arsip terpisah). */
+        val block: Int = 0,
     )
 
     /**
@@ -356,6 +358,13 @@ object AlqanimeParser {
                     hoster = AlqanimeHosters.Hoster.KRAKENFILES, id = id,
                 )
             }
+            AlqanimeHosters.Hoster.GDRIVE -> {
+                val id = AlqanimeHosters.gdriveId(base) ?: return null
+                Target(
+                    q, TargetKind.FILE, AlqanimeHosters.gdriveDirect(id), direct = true,
+                    hoster = AlqanimeHosters.Hoster.GDRIVE, id = id,
+                )
+            }
             AlqanimeHosters.Hoster.MEDIAFIRE -> classifyMf(base, quality)
         }
     }
@@ -531,6 +540,10 @@ object AlqanimeParser {
             AlqanimeHosters.Hoster.KRAKENFILES -> {
                 val id = AlqanimeHosters.krakenId(base) ?: return null
                 Target(q, TargetKind.FILE, AlqanimeHosters.krakenEmbed(base), hoster = hoster, id = id)
+            }
+            AlqanimeHosters.Hoster.GDRIVE -> {
+                val id = AlqanimeHosters.gdriveId(base) ?: return null
+                Target(q, TargetKind.FILE, AlqanimeHosters.gdriveDirect(id), direct = true, hoster = hoster, id = id)
             }
         }
     }

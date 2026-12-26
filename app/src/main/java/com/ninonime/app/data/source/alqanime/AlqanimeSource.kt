@@ -85,6 +85,7 @@ object AlqanimeSource : VideoSource {
         "Referer" to "https://pixeldrain.com/",
         "Origin" to "https://pixeldrain.com",
     )
+    private val gdriveHeaders get() = AlqanimeHosters.gdriveHeaders
 
     private class CachedDetail(val at: Long, val detail: ContentDetail, val parsed: AlqanimeParser.Detail)
     private class CachedFolder(val at: Long, val files: List<AlqanimeParser.FolderFile>)
@@ -767,6 +768,10 @@ object AlqanimeSource : VideoSource {
                     val r = directResolved(target.url, target.quality, hoster, pageHeaders)
                     Resolution(listOfNotNull(r), emptyList())
                 }
+                AlqanimeHosters.Hoster.GDRIVE -> {
+                    val r = directResolved(target.url, target.quality, hoster, gdriveHeaders)
+                    Resolution(listOfNotNull(r), emptyList())
+                }
             }
             AlqanimeParser.TargetKind.FOLDER -> when (hoster) {
                 AlqanimeHosters.Hoster.MEDIAFIRE -> {
@@ -943,6 +948,10 @@ object AlqanimeSource : VideoSource {
                 AlqanimeHosters.Hoster.GOFILE ->
                     BatchResolve(listOf(BatchFile(q, hoster, batchFileName(target.url, target.id), target.url, pageHeaders)))
                 AlqanimeHosters.Hoster.ACEFILE, AlqanimeHosters.Hoster.KRAKENFILES -> resolveEmbedArchive(target, hoster)
+                AlqanimeHosters.Hoster.GDRIVE -> {
+                    val id = target.id.ifEmpty { AlqanimeHosters.gdriveId(target.url).orEmpty() }
+                    BatchResolve(listOf(BatchFile(q, hoster, if (id.isNotEmpty()) "gdrive-$id.rar" else "gdrive-batch.rar", target.url, gdriveHeaders)))
+                }
             }
             AlqanimeParser.TargetKind.FOLDER -> when (hoster) {
                 AlqanimeHosters.Hoster.MEDIAFIRE -> {

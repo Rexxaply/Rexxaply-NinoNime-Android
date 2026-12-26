@@ -17,6 +17,10 @@ import java.util.zip.InflaterInputStream
  */
 object ArchiveExtract {
     const val DEFAULT_PASSWORD = "alqanime.net"
+    const val KUSONIME_PASSWORD = "kusonime.com"
+
+    /** Password ZIP arsip batch yang dicoba berurutan: Alqanime lalu Kusonime. */
+    val DEFAULT_PASSWORDS: List<String> = listOf(DEFAULT_PASSWORD, KUSONIME_PASSWORD)
 
     enum class Kind { ZIP, RAR, SEVEN_Z, VIDEO, UNKNOWN }
 
@@ -200,12 +204,12 @@ object ArchiveExtract {
 
     /**
      * Ekstrak ZIP ke [destDir]. Bila ada entry terenkripsi, password dicoba berurutan: tanpa password (string kosong)
-     * lalu [passwords] (bawaan `alqanime.net`). Mengembalikan jumlah berkas yang diekstrak.
+     * lalu [passwords] (bawaan `alqanime.net` lalu `kusonime.com`). Mengembalikan jumlah berkas yang diekstrak.
      */
     fun extractZip(
         zip: File,
         destDir: File,
-        passwords: List<String> = listOf(DEFAULT_PASSWORD),
+        passwords: List<String> = DEFAULT_PASSWORDS,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Int {
         val entries = listZipEntries(zip)

@@ -97,7 +97,6 @@ import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
-import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.ui.screens.AlqanimeBatchSheet
 import com.ninonime.app.ui.screens.isWideWindow
 import com.ninonime.app.ui.theme.Nn
@@ -139,7 +138,7 @@ fun PlayerOverlay() {
     var settingsSheet by remember { mutableStateOf(false) }
     var batchSheet by remember { mutableStateOf(false) }
     var reportFirst by remember { mutableStateOf(false) }      // dibuka dari layar galat: langsung ke halaman Lapor rusak
-    val n5Batch = a.takeIf { it.sourceId == AlqanimeSource.sourceId && it.category != ContentCategory.MATURE }
+    val n5Batch = a.takeIf { it.category != ContentCategory.MATURE && it.category != ContentCategory.DRAMA }
     // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
     LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
     LaunchedEffect(PlayerHost.audioOptions.size > 1) { if (PlayerHost.audioOptions.size <= 1) audioSheet = false }

@@ -78,7 +78,9 @@ import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.download.LocalFolder
 import com.ninonime.app.data.download.LocalFolders
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.alqanime.AlqanimeParser
 import com.ninonime.app.data.source.alqanime.AlqanimeSource
+import com.ninonime.app.data.source.kusonime.KusonimeSource
 import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnTextButton
 import com.ninonime.app.ui.common.NnToast
@@ -348,10 +350,10 @@ fun BatchDialog(a: Anime, picked: List<Pair<Int, String>>, onDismiss: () -> Unit
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Batch Offline NinoNime 5 (Alqanime): satu arsip .zip/.rar berisi banyak episode, ekstrak otomatis
+// Batch Offline (NinoNime 5 / Alqanime + Kusonime): satu arsip .zip/.rar berisi banyak episode, ekstrak otomatis
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Bagian "Arsip Batch" di Info Anime NinoNime 5. Tersembunyi sendiri bila judul tidak punya tautan batch. */
+/** Bagian "Arsip Batch" di Info Anime. Tersembunyi sendiri bila judul tidak punya tautan batch. */
 @Composable
 fun AlqanimeBatchSection(a: Anime, modifier: Modifier = Modifier) {
     if (a.category == ContentCategory.MATURE) return
@@ -375,17 +377,31 @@ fun AlqanimeBatchSheet(a: Anime, onDismiss: () -> Unit) {
 
 @Composable
 private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Unit, modifier: Modifier = Modifier) {
-    var qualities by remember(a.id) { mutableStateOf<List<String>?>(null) }
+    var options by remember(a.id) { mutableStateOf<List<Pair<String, String>>?>(null) }
     var err by remember(a.id) { mutableStateOf<String?>(null) }
     var retry by remember(a.id) { mutableIntStateOf(0) }
     LaunchedEffect(a.id, a.sourceKey, retry) {
-        qualities = null; err = null
-        runCatching { AlqanimeSource.batchQualities(a.sourceKey) }
-            .onSuccess { qualities = it }
-            .onFailure { err = it.message ?: "Gagal memeriksa tautan batch." }
+        options = null; err = null
+        val alqResult: Pair<List<String>, String?> = if (a.sourceId == AlqanimeSource.sourceId) {
+            runCatching { AlqanimeSource.batchQualities(a.sourceKey) }
+                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Gagal memeriksa tautan batch NinoNime 5.") })
+        } else emptyList<String>() to null
+        val kusResult: Pair<List<String>, String?> =
+            runCatching { KusonimeSource.batchQualities(a) }
+                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Gagal memeriksa tautan batch Kusonime.") })
+        val merged = LinkedHashMap<String, String>()
+        alqResult.first.forEach { merged[it] = BatchDownload.BATCH_ALQANIME }
+        kusResult.first.forEach { if (it !in merged) merged[it] = BatchDownload.BATCH_KUSONIME }
+        if (merged.isEmpty() && (alqResult.second != null || kusResult.second != null)) {
+            err = alqResult.second ?: kusResult.second
+        } else {
+            options = merged.entries
+                .sortedWith(compareByDescending<Map.Entry<String, String>> { AlqanimeParser.heightOf(it.key) }.thenBy { it.key })
+                .map { it.key to it.value }
+        }
     }
     val jobs = BatchDownload.jobs.filter { it.animeId == a.id }
-    val show = inSheet || qualities?.isNotEmpty() == true || jobs.isNotEmpty()
+    val show = inSheet || options?.isNotEmpty() == true || jobs.isNotEmpty()
     if (!show && err == null) return
     val card = RoundedCornerShape(16.dp)
     Column(if (inSheet) modifier.fillMaxWidth() else modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp),
@@ -398,43 +414,49 @@ private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Uni
             }
         }
         when {
-            qualities == null && err == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            options == null && err == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Nn.RedT, strokeWidth = 2.dp)
                 Text("Memeriksa tautan batch…", fontSize = 12.5.sp, color = Nn.Soft)
             }
-            qualities == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            options == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(err ?: "Tautan batch belum bisa dimuat.", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.weight(1f, fill = false))
                 Text("Coba lagi", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT,
                     modifier = Modifier.clickable { retry++ })
             }
-            qualities!!.isEmpty() && jobs.isEmpty() -> Text("Belum ada tautan arsip Batch untuk judul ini.", fontSize = 12.5.sp, color = Nn.Mu)
+            options!!.isEmpty() && jobs.isEmpty() -> Text("Belum ada tautan arsip Batch untuk judul ini.", fontSize = 12.5.sp, color = Nn.Mu)
             else -> {
-                if (qualities!!.isNotEmpty()) {
+                if (options!!.isNotEmpty()) {
                     Text("Pilih resolusi arsip", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
-                    val chips = qualities!!.chunked(2)
+                    val chips = options!!.chunked(2)
                     chips.forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { q ->
+                            row.forEach { (q, src) ->
                                 val on = jobs.any { it.quality == q && it.state != BatchDownload.St.DONE }
                                 val shape = RoundedCornerShape(14.dp)
                                 Row(
                                     Modifier.weight(1f).clip(shape).background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S2)
                                         .border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
                                         .clickable {
-                                            BatchDownload.start(a, q)
+                                            BatchDownload.start(a, q, src)
                                             NnToast.show("Batch $q masuk antrean unduhan")
                                             onStarted()
-                                        }.padding(horizontal = 12.dp, vertical = 11.dp),
+                                        }.padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(q, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.weight(1f))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(q, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Tx)
+                                        Text(
+                                            if (src == BatchDownload.BATCH_KUSONIME) "Kusonime" else "NinoNime 5",
+                                            fontSize = 10.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     Icon(PIcons.get("download", 2.2f), null, tint = if (on) Nn.RedT else Nn.Gold, modifier = Modifier.size(17.dp))
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    Text("Arsip diunduh di latar belakang, diekstrak otomatis (password alqanime.net bila dikunci), lalu masuk Tonton Offline. RAR/7Z dibuka di aplikasi arsip bila perlu.",
+                    Text("Arsip diunduh di latar belakang, diekstrak otomatis (password alqanime.net / kusonime.com bila dikunci), lalu masuk Tonton Offline. RAR/7Z dibuka di aplikasi arsip bila perlu.",
                         fontSize = 11.sp, color = Nn.Mu)
                 }
                 jobs.forEach { j -> BatchJobRow(j) }
@@ -648,7 +670,7 @@ internal fun UnduhanPane(state: LazyListState, topPad: Dp) {
         if (batchJobs.isNotEmpty()) {
             item(key = "bqh") {
                 Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Batch Offline NinoNime 5", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    Text("Batch Offline", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                     if (batchJobs.any { it.state == BatchDownload.St.DONE || it.state == BatchDownload.St.ERROR })
                         Text("Bersihkan", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Soft,
                             modifier = Modifier.clip(CircleShape).background(Nn.S1).border(1.dp, Nn.Line, CircleShape)

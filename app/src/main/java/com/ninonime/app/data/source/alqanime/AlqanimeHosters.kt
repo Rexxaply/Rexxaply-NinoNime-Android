@@ -35,23 +35,29 @@ private val HOSTER_EXT_RE = Regex("""\.([a-z0-9]{2,4})$""")
 object AlqanimeHosters {
     const val SERVER_NAME = "NinoNime 5"
 
-    /** Prioritas hoster stream: MediaFire → PixelDrain → GoFile → AceFile → Krakenfiles. */
+    /** Prioritas hoster stream: MediaFire → PixelDrain → GoFile → AceFile → Krakenfiles → Google Drive. */
     enum class Hoster(val label: String, val priority: Int) {
         MEDIAFIRE("MediaFire", 0),
         PIXELDRAIN("PixelDrain", 1),
         GOFILE("GoFile", 2),
         ACEFILE("AceFile", 3),
         KRAKENFILES("Krakenfiles", 4),
+        GDRIVE("Google Drive", 5),
     }
 
-    /** Prioritas unduhan arsip Batch Offline: MediaFire → PixelDrain → GoFile → Krakenfiles → AceFile. */
+    /** Prioritas unduhan arsip Batch Offline: MediaFire → PixelDrain → GoFile → Krakenfiles → Google Drive → AceFile. */
     fun batchPriority(hoster: Hoster): Int = when (hoster) {
         Hoster.MEDIAFIRE -> 0
         Hoster.PIXELDRAIN -> 1
         Hoster.GOFILE -> 2
         Hoster.KRAKENFILES -> 3
-        Hoster.ACEFILE -> 4
+        Hoster.GDRIVE -> 4
+        Hoster.ACEFILE -> 5
     }
+
+    /** UA desktop untuk Google Drive: `drive.usercontent.google.com` menolak UA mobile / permintaan tanpa `confirm=t`. */
+    const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    val gdriveHeaders: Map<String, String> = mapOf("User-Agent" to DESKTOP_UA)
 
     /** Satu berkas di dalam folder/list hoster. [url] sudah siap dipakai (mis. Pixeldrain `/api/file/{id}`). */
     data class RemoteFile(
@@ -100,6 +106,7 @@ object AlqanimeHosters {
             hostIs(h, "gofile.io") -> Hoster.GOFILE
             hostIs(h, "acefile.co") || hostIs(h, "acefile.com") -> Hoster.ACEFILE
             hostIs(h, "krakenfiles.com") -> Hoster.KRAKENFILES
+            hostIs(h, "drive.google.com") || hostIs(h, "drive.usercontent.google.com") || hostIs(h, "docs.google.com") -> Hoster.GDRIVE
             else -> null
         }
     }
@@ -182,6 +189,27 @@ object AlqanimeHosters {
         val id = krakenId(raw)
         return if (id != null) "https://krakenfiles.com/embed-video/$id" else raw.trim().let { if (it.startsWith("//")) "https:$it" else it }
     }
+
+    /**
+     * Id berkas Google Drive dari beberapa bentuk tautan Kusonime: `drive.google.com/uc?export=download&id=...`,
+     * `drive.usercontent.google.com/download?id=...&export=download&authuser=0`, dan `drive.google.com/file/d/<id>/view`.
+     */
+    fun gdriveId(raw: String): String? {
+        val u = raw.trim().let { if (it.startsWith("//")) "https:$it" else it }
+        val uri = runCatching { URI(u) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: return null
+        val driveHost = hostIs(host, "drive.google.com") || hostIs(host, "drive.usercontent.google.com") || hostIs(host, "docs.google.com")
+        if (!driveHost) return null
+        Regex("""(?:^|[?&])id=([A-Za-z0-9_-]+)""").find(uri.rawQuery.orEmpty())?.groupValues?.getOrNull(1)?.let { return it }
+        val seg = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
+        val at = seg.indexOfFirst { it.equals("d", true) }
+        if (at >= 0 && seg.size > at + 1) return seg[at + 1]
+        return null
+    }
+
+    /** Alamat unduh langsung Google Drive yang lolos halaman peringatan virus (`confirm=t`). */
+    fun gdriveDirect(id: String): String =
+        "https://drive.usercontent.google.com/download?id=${id.trim()}&export=download&confirm=t"
 
     fun isHlsUrl(raw: String): Boolean = raw.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT).endsWith(".m3u8")
 }

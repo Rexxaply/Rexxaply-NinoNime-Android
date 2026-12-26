@@ -15,7 +15,7 @@ class AlqanimeHostersTest {
     @Test fun `nama server NinoNime 5 dan urutan prioritas hoster`() {
         assertEquals("NinoNime 5", AlqanimeHosters.SERVER_NAME)
         assertEquals(
-            listOf("MEDIAFIRE", "PIXELDRAIN", "GOFILE", "ACEFILE", "KRAKENFILES"),
+            listOf("MEDIAFIRE", "PIXELDRAIN", "GOFILE", "ACEFILE", "KRAKENFILES", "GDRIVE"),
             AlqanimeHosters.Hoster.entries.sortedBy { it.priority }.map { it.name },
         )
         assertEquals("MediaFire", AlqanimeHosters.Hoster.MEDIAFIRE.label)
@@ -57,9 +57,22 @@ class AlqanimeHostersTest {
 
     @Test fun `prioritas batch dan alamat arsip langsung`() {
         assertEquals(
-            listOf("MEDIAFIRE", "PIXELDRAIN", "GOFILE", "KRAKENFILES", "ACEFILE"),
+            listOf("MEDIAFIRE", "PIXELDRAIN", "GOFILE", "KRAKENFILES", "GDRIVE", "ACEFILE"),
             AlqanimeHosters.Hoster.entries.sortedBy { AlqanimeHosters.batchPriority(it) }.map { it.name },
         )
+        // Google Drive: dua bentuk tautan Kusonime + tautan /file/d/ -> alamat unduh langsung ber-confirm=t
+        assertEquals("1ybcT04epAEUPK4oLcKzpPT7sTAJQzOEm", AlqanimeHosters.gdriveId("https://drive.google.com/uc?export=download&id=1ybcT04epAEUPK4oLcKzpPT7sTAJQzOEm"))
+        assertEquals("1qxlfbZNSdSfbUMUHVtFPmeqaWh7FG12E", AlqanimeHosters.gdriveId("https://drive.usercontent.google.com/download?id=1qxlfbZNSdSfbUMUHVtFPmeqaWh7FG12E&export=download&authuser=0"))
+        assertEquals("abcDEF", AlqanimeHosters.gdriveId("https://drive.google.com/file/d/abcDEF/view?usp=sharing"))
+        assertNull(AlqanimeHosters.gdriveId("https://pixeldrain.com/u/abc"))
+        assertEquals(
+            "https://drive.usercontent.google.com/download?id=1abc_-&export=download&confirm=t",
+            AlqanimeHosters.gdriveDirect("1abc_-"),
+        )
+        assertEquals(AlqanimeHosters.Hoster.GDRIVE, AlqanimeHosters.hosterOf("https://drive.google.com/uc?id=1"))
+        assertEquals(AlqanimeHosters.Hoster.GDRIVE, AlqanimeHosters.hosterOf("https://drive.usercontent.google.com/download?id=1"))
+        assertTrue(AlqanimeHosters.gdriveHeaders["User-Agent"].orEmpty().contains("Windows NT"))
+        assertEquals(AlqanimeHosters.Hoster.GDRIVE, AlqanimeHosters.hosterOf("https://docs.google.com/uc?id=1"))
         val html = """<script>const url="https:\/\/cdn.acefile.co\/arsip\/Alqanime_BD_720p.zip?t=1&amp;e=2";</script>"""
         assertEquals("https://cdn.acefile.co/arsip/Alqanime_BD_720p.zip?t=1&e=2", com.ninonime.app.data.source.alqanime.extractArchiveDirect(html))
         assertEquals("https://cdn.krakenfiles.com/a/b.rar", com.ninonime.app.data.source.alqanime.extractArchiveDirect("""file = "//cdn.krakenfiles.com/a/b.rar";"""))
