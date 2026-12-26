@@ -13,6 +13,7 @@ class ServerNamesTest {
         assertEquals("NinoNime 2 #2", serverDisplayName("PixelDrain #2"))
         assertEquals("NinoNime 1 (HLS)", serverDisplayName("Filedon (HLS)"))
         assertEquals("NinoNime VIP", serverDisplayName("NinoNime VIP"))
+        assertEquals("NinoNime 5", serverDisplayName("NinoNime 5"))
         assertEquals("Blogger", serverDisplayName("Blogger"))
     }
 

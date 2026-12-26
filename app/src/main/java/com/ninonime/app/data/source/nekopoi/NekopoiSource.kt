@@ -10,6 +10,8 @@ import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
 import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.alqanime.AlqanimeAdult
+import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.canonicalPath
@@ -87,6 +89,15 @@ object NekopoiSource : VideoSource {
 
     private const val OUO_CACHE_MS = 30 * 60 * 1000L
     private const val OUO_TIMEOUT_MS = 8_000L
+    private const val ALQ_PREFIX = "alqanime|"
+    private const val ALQ_TIMEOUT_MS = 7_000L
+    private const val ALQ_STREAM_TIMEOUT_MS = 18_000L
+
+    private val alqTitleMap = ConcurrentHashMap<String, String>()
+    private val alqEpisodeByNekoKey = ConcurrentHashMap<String, String>()
+    private val alqSeriesPathByNekoKey = ConcurrentHashMap<String, String>()
+    private val EP_GENERIC_RE = Regex("""^episode\s+\d+$""", RegexOption.IGNORE_CASE)
+    private val EP_WORD_SPLIT_RE = Regex("""[^a-z0-9]+""")
 
     private class CachedDetail(val at: Long, val detail: ContentDetail, val thumbs: Map<Int, String>)
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
@@ -178,57 +189,175 @@ object NekopoiSource : VideoSource {
         )
     }
 
+    // ---------------------------------------------------------------- backup silang Alqanime (Hentong)
+
+    private fun isAlqKey(key: String): Boolean = key.startsWith(ALQ_PREFIX, ignoreCase = true)
+
+    private fun stripAlqPrefix(key: String): String =
+        if (isAlqKey(key)) key.substring(ALQ_PREFIX.length) else key
+
+    private fun toNekopoiAlqCard(a: Anime): Anime? {
+        val path = when {
+            isAlqKey(a.sourceKey) -> stripAlqPrefix(a.sourceKey)
+            a.sourceId == AlqanimeSource.sourceId && a.sourceKey.isNotBlank() -> a.sourceKey
+            else -> return null
+        }
+        val clean = canonicalPath(path)
+        if (clean == "/") return null
+        val key = "$ALQ_PREFIX$clean"
+        return Anime(
+            id = stableId(ID_OFFSET, key),
+            title = cleanTitle(a.title),
+            alt = a.alt,
+            cover = a.cover,
+            score = a.score,
+            eps = a.eps,
+            status = a.status,
+            airing = a.airing,
+            type = a.type.ifEmpty { "Hentai" },
+            year = a.year,
+            season = a.season,
+            duration = a.duration,
+            studios = a.studios,
+            genres = MatureGuard.filterGenres(a.genres),
+            synopsis = a.synopsis,
+            from = a.from,
+            rating = "18+",
+            category = ContentCategory.MATURE,
+            sourceId = sourceId,
+            sourceKey = key,
+        )
+    }
+
+    /**
+     * Gabungkan kartu Nekopoi dengan kartu Hentong Alqanime. Judul yang sama (normalisasi [AlqanimeAdult.dedupeTitle])
+     * tetap tampil satu kali sebagai kartu Nekopoi; kartu Alqanime-only ikut tampil dengan kunci berawalan `alqanime|`.
+     * Peta judul → path Alqanime disimpan untuk backup stream di detail Nekopoi.
+     */
+    private fun mergeHentong(neko: List<Anime>, alq: List<Anime>): List<Anime> {
+        if (alq.isEmpty()) return neko
+        val seen = HashSet<String>()
+        val outKeys = HashSet<String>()
+        for (a in neko) {
+            val d = AlqanimeAdult.dedupeTitle(a.title)
+            if (d.isNotEmpty()) seen += d
+            outKeys += a.sourceKey
+        }
+        val out = ArrayList<Anime>(neko)
+        for (a in alq) {
+            val path = when {
+                isAlqKey(a.sourceKey) -> stripAlqPrefix(a.sourceKey)
+                a.sourceId == AlqanimeSource.sourceId && a.sourceKey.isNotBlank() -> a.sourceKey
+                else -> continue
+            }
+            val d = AlqanimeAdult.dedupeTitle(a.title)
+            val cleanPath = canonicalPath(path)
+            if (d.isNotEmpty()) alqTitleMap.putIfAbsent(d, cleanPath)
+            if (d.isNotEmpty() && d in seen) continue
+            val card = toNekopoiAlqCard(a) ?: continue
+            if (!outKeys.add(card.sourceKey)) continue
+            out += card
+            if (d.isNotEmpty()) seen += d
+        }
+        return out
+    }
+
+    private fun episodeTitleTokens(raw: String): String =
+        EP_WORD_SPLIT_RE.replace(raw.lowercase(Locale.ROOT), " ").trim()
+
+    private fun episodeTitlesMatch(a: EpInfo, b: EpInfo): Boolean {
+        val ta = episodeTitleTokens(a.title)
+        val tb = episodeTitleTokens(b.title)
+        if (ta.isEmpty() || tb.isEmpty()) return false
+        if (ta == tb) return true
+        if (EP_GENERIC_RE.matches(a.title.trim()) || EP_GENERIC_RE.matches(b.title.trim())) return false
+        if (ta.length < 4 || tb.length < 4) return false
+        return ta.contains(tb) || tb.contains(ta)
+    }
+
+    private suspend fun alqPathForTitle(title: String, allowSearch: Boolean = true): String? {
+        val d = AlqanimeAdult.dedupeTitle(title)
+        if (d.isEmpty()) return null
+        alqTitleMap[d]?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!allowSearch || !AlqanimeSource.isEnabled()) return null
+        val res = try {
+            withTimeoutOrNull(ALQ_TIMEOUT_MS) { AlqanimeSource.hentongSearch(title, 1) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }.orEmpty()
+        for (a in res) {
+            val da = AlqanimeAdult.dedupeTitle(a.title)
+            if (da.isNotEmpty()) alqTitleMap.putIfAbsent(da, a.sourceKey)
+            if (da == d) return a.sourceKey
+        }
+        return null
+    }
+
     // ---------------------------------------------------------------- katalog
 
-    private suspend fun fetchLatest(page: Int): Pair<List<Anime>, Document> {
+    private suspend fun fetchLatest(page: Int): Pair<List<Anime>, Boolean> {
         val p = page.coerceAtLeast(1)
         // Halaman 1 = beranda (tanpa /page/1/ yang di-redirect 301).
         val url = if (p <= 1) "$MAIN_URL/" else "$MAIN_URL/page/$p/"
         val doc = runCatching { SourceHttp.doc(url, HEADERS) }.getOrNull()
-            ?: return emptyList<Anime>() to org.jsoup.Jsoup.parse("<html></html>")
         val dated = ArrayList<Pair<String, Anime>>()   // (tanggal ISO, anime)
         val undated = ArrayList<Anime>()                // tanpa tanggal: ikut urutan situs
+        if (doc != null) {
+            // Hentai terbaru (2D/3D): kartu seri. Grid beranda sudah tersusun terbaru dulu; tanpa tanggal → urutan situs.
+            doc.select("div.nk-hentai-grid ul li").forEach { li ->
+                val a = li.selectFirst("a.nk-series-link[href]") ?: return@forEach
+                val title = a.selectFirst("div.title")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
+                val cover = styleImage(a.selectFirst("div.nk-hentai-thumb"))
+                makeAnime(a.attr("href"), title, cover, "Hentai", "Currently Airing", true, null)?.let(undated::add)
+            }
 
-        // Hentai terbaru (2D/3D): kartu seri. Grid beranda sudah tersusun terbaru dulu; tanpa tanggal → urutan situs.
-        doc.select("div.nk-hentai-grid ul li").forEach { li ->
-            val a = li.selectFirst("a.nk-series-link[href]") ?: return@forEach
-            val title = a.selectFirst("div.title")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
-            val cover = styleImage(a.selectFirst("div.nk-hentai-thumb"))
-            makeAnime(a.attr("href"), title, cover, "Hentai", "Currently Airing", true, null)?.let(undated::add)
+            // Episode terbaru: kartu episode; tautan judul memakai halaman seri bila ada.
+            doc.select("#nk-episode-grid div.nk-post-card").forEach { card ->
+                val a = card.selectFirst("div.nk-post-meta h2 a[href]") ?: return@forEach
+                val rawTitle = a.text().trim()
+                val seriesA = card.selectFirst("div.nk-post-meta span a[href*=hentai]")
+                val href = seriesA?.attr("href")?.takeIf { it.isNotBlank() } ?: a.attr("href")
+                val path = canonicalPath(fixUrl(MAIN_URL, href))
+                val hentai = seriesA != null || path.startsWith("/hentai/")
+                val title = seriesA?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle
+                val cover = styleImage(card.selectFirst("div.nk-thumb-crop"))
+                val ep = episodeNumber(rawTitle)
+                val anime = makeAnime(
+                    href = href, title = title, cover = cover,
+                    type = if (hentai) "Hentai" else "JAV",
+                    status = if (hentai) "Currently Airing" else "Finished Airing",
+                    airing = true, eps = if (hentai) ep else 1,
+                ) ?: return@forEach
+                // Tanggal di div.nk-post-meta span ("Minggu, 6 Desember 2026"): episode terbaru tampil paling atas.
+                val date = parseLooseDateIso(card.selectFirst("div.nk-post-meta span")?.text().orEmpty())
+                if (date.isEmpty()) undated += anime else dated += date to anime
+            }
+
+            // JAV terbaru: satu halaman per judul (urutan situs).
+            doc.select("div.nk-jav-grid ul li").forEach { li ->
+                val a = li.selectFirst("a[href]") ?: return@forEach
+                val title = li.selectFirst("div.nk-jav-meta h2")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
+                val cover = styleImage(li.selectFirst("div.nk-grid-thumb"))
+                makeAnime(a.attr("href"), title, cover, "JAV", "Finished Airing", true, 1)?.let(undated::add)
+            }
         }
-
-        // Episode terbaru: kartu episode; tautan judul memakai halaman seri bila ada.
-        doc.select("#nk-episode-grid div.nk-post-card").forEach { card ->
-            val a = card.selectFirst("div.nk-post-meta h2 a[href]") ?: return@forEach
-            val rawTitle = a.text().trim()
-            val seriesA = card.selectFirst("div.nk-post-meta span a[href*=hentai]")
-            val href = seriesA?.attr("href")?.takeIf { it.isNotBlank() } ?: a.attr("href")
-            val path = canonicalPath(fixUrl(MAIN_URL, href))
-            val hentai = seriesA != null || path.startsWith("/hentai/")
-            val title = seriesA?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle
-            val cover = styleImage(card.selectFirst("div.nk-thumb-crop"))
-            val ep = episodeNumber(rawTitle)
-            val anime = makeAnime(
-                href = href, title = title, cover = cover,
-                type = if (hentai) "Hentai" else "JAV",
-                status = if (hentai) "Currently Airing" else "Finished Airing",
-                airing = true, eps = if (hentai) ep else 1,
-            ) ?: return@forEach
-            // Tanggal di div.nk-post-meta span ("Minggu, 6 Desember 2026"): episode terbaru tampil paling atas.
-            val date = parseLooseDateIso(card.selectFirst("div.nk-post-meta span")?.text().orEmpty())
-            if (date.isEmpty()) undated += anime else dated += date to anime
-        }
-
-        // JAV terbaru: satu halaman per judul (urutan situs).
-        doc.select("div.nk-jav-grid ul li").forEach { li ->
-            val a = li.selectFirst("a[href]") ?: return@forEach
-            val title = li.selectFirst("div.nk-jav-meta h2")?.text()?.trim().orEmpty().ifBlank { a.attr("title") }
-            val cover = styleImage(li.selectFirst("div.nk-grid-thumb"))
-            makeAnime(a.attr("href"), title, cover, "JAV", "Finished Airing", true, 1)?.let(undated::add)
-        }
-
-        val out = dated.sortedByDescending { it.first }.map { it.second } + undated
-        return out.distinctBy { it.id } to doc
+        val nekoRaw = dated.sortedByDescending { it.first }.map { it.second } + undated
+        val neko = nekoRaw.distinctBy { it.id }
+        val nekoNext = doc != null && neko.isNotEmpty() && hasNextPage(doc)
+        val alq = if (AlqanimeSource.isEnabled()) {
+            try {
+                withTimeoutOrNull(ALQ_TIMEOUT_MS + 3_000L) { AlqanimeSource.hentongPage(p) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+        } else null
+        val merged = mergeHentong(neko, alq?.items.orEmpty())
+        val next = merged.isNotEmpty() && (nekoNext || alq?.next == true)
+        return merged to next
     }
 
     override suspend fun getLatest(page: Int): List<Anime> = fetchLatest(page).first
@@ -237,18 +366,18 @@ object NekopoiSource : VideoSource {
         doc.selectFirst("a.next.page-numbers, nav.pagination a.next, .navigation a.next") != null
 
     override suspend fun latestPage(page: Int): AnimePage {
-        val (items, doc) = fetchLatest(page)
-        return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
+        val (items, next) = fetchLatest(page)
+        return AnimePage(items, items.isNotEmpty() && next)
     }
 
     override suspend fun getHot(): List<Anime> {
-        val doc = runCatching { SourceHttp.doc("$MAIN_URL/", HEADERS) }.getOrNull() ?: return emptyList()
-        val recommended = doc.select("div.nk-ticker ul li a.nk-series-link[href]").mapNotNull { a ->
+        val doc = runCatching { SourceHttp.doc("$MAIN_URL/", HEADERS) }.getOrNull()
+        val recommended = doc?.select("div.nk-ticker ul li a.nk-series-link[href]")?.mapNotNull { a ->
             val raw = a.attr("original-title")
             val coverRaw = IMG_SRC_RE.find(raw)?.groupValues?.getOrNull(1).orEmpty()
             val title = a.text().trim()
             makeAnime(a.attr("href"), title, fixUrl(MAIN_URL, coverRaw), "Hentai", "Finished Airing", true, null)
-        }.distinctBy { it.id }.take(10)
+        }.orEmpty().distinctBy { it.id }.take(10)
         return recommended.ifEmpty { getLatest(1).take(10) }
     }
 
@@ -269,14 +398,16 @@ object NekopoiSource : VideoSource {
         val s = slug.trim().trim('/')
         if (s.isEmpty()) return AnimePage(emptyList(), false)
         val p = page.coerceAtLeast(1)
-        val base = "$MAIN_URL/category/$s/"
-        val url = if (p <= 1) base else "$base/page/$p/"
+        val baseUrl = "$MAIN_URL/category/$s/"
+        val url = if (p <= 1) baseUrl else "$baseUrl/page/$p/"
         val forced = when {
             s.contains("jav", true) -> "JAV"
             s.contains("hentai", true) || s.contains("animation", true) -> "Hentai"
             else -> ""
         }
-        return archivePage(url) { items -> if (forced.isEmpty()) items else items.map { it.copy(type = forced) } }
+        if (forced == "JAV") return archivePage(url) { items -> items.map { it.copy(type = forced) } }
+        val basePage = archivePage(url) { items -> if (forced.isEmpty()) items else items.map { it.copy(type = forced) } }
+        return if (forced == "Hentai") mergeAlqPage(basePage, p, forceHentai = true) else basePage
     }
 
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genrePageInfo(genre, page).items
@@ -287,7 +418,9 @@ object NekopoiSource : VideoSource {
         if (slug.isEmpty()) return AnimePage(emptyList(), false)
         val p = page.coerceAtLeast(1)
         val url = if (p <= 1) "$MAIN_URL/genres/$slug/" else "$MAIN_URL/genres/$slug/page/$p/"
-        return archivePage(url)
+        val base = archivePage(url)
+        val merge = slug.contains("hentai", true) || slug.contains("hentong", true)
+        return if (merge) mergeAlqPage(base, p, forceHentai = true) else base
     }
 
     /** Satu halaman arsip berbentuk kartu pencarian + penanda `next` dari navigasi halaman. */
@@ -297,14 +430,38 @@ object NekopoiSource : VideoSource {
         return AnimePage(items, items.isNotEmpty() && hasNextPage(doc))
     }
 
+    /** Gabungkan satu halaman katalog Nekopoi dengan Hentong Alqanime (bila sumber NinoNime 5 aktif). */
+    private suspend fun mergeAlqPage(base: AnimePage, page: Int, forceHentai: Boolean = false): AnimePage {
+        if (!AlqanimeSource.isEnabled()) return base
+        val alq = try {
+            withTimeoutOrNull(ALQ_TIMEOUT_MS + 3_000L) { AlqanimeSource.hentongPage(page) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        } ?: return base
+        val alqItems = if (forceHentai) alq.items.map { it.copy(type = "Hentai") } else alq.items
+        val items = mergeHentong(base.items, alqItems).distinctBy { it.id }
+        return AnimePage(items, items.isNotEmpty() && (base.next || alq.next))
+    }
+
     override suspend fun search(query: String, page: Int): List<Anime> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val encoded = URLEncoder.encode(q, "UTF-8")
         val p = page.coerceAtLeast(1)
         val doc = runCatching { SourceHttp.doc("$MAIN_URL/search/$encoded/page/$p/", HEADERS) }.getOrNull()
-            ?: return emptyList()
-        return parseSearchItems(doc)
+        val neko = if (doc != null) parseSearchItems(doc) else emptyList()
+        val alq = if (AlqanimeSource.isEnabled()) {
+            try {
+                withTimeoutOrNull(ALQ_TIMEOUT_MS + 3_000L) { AlqanimeSource.hentongSearch(q, p) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }.orEmpty()
+        } else emptyList()
+        return mergeHentong(neko, alq).distinctBy { it.id }
     }
 
     private fun parseSearchItems(doc: Element): List<Anime> = doc.select("a.nk-search-item[href]").mapNotNull { a ->
@@ -502,7 +659,76 @@ object NekopoiSource : VideoSource {
         return ContentDetail(anime, episodes)
     }
 
+    private suspend fun loadAlqDetail(sourceKey: String): CachedDetail {
+        val now = System.currentTimeMillis()
+        val cacheKey = sourceKey.trim()
+        detailCache[cacheKey]?.takeIf { now - it.at < DETAIL_CACHE_MS }?.let { return it }
+        val path = canonicalPath(stripAlqPrefix(cacheKey))
+        val d = AlqanimeSource.getDetail(path)
+        val anime = d.anime.copy(
+            id = stableId(ID_OFFSET, cacheKey),
+            category = ContentCategory.MATURE,
+            sourceId = sourceId,
+            sourceKey = cacheKey,
+            rating = "18+",
+        )
+        val eps = d.episodes.map { ep ->
+            ep.copy(
+                key = "$ALQ_PREFIX${ep.key}",
+                originSourceId = AlqanimeSource.sourceId,
+                originSourceKey = path,
+            )
+        }
+        val detail = ContentDetail(anime, eps)
+        val cached = CachedDetail(System.currentTimeMillis(), detail, emptyMap())
+        detailCache[cacheKey] = cached
+        detailCache["$ALQ_PREFIX$path"] = cached
+        return cached
+    }
+
+    /**
+     * Untuk seri Nekopoi (bukan JAV): cari judul yang sama di Alqanime, petakan tiap episode Nekopoi ke episode
+     * Alqanime (untuk backup stream), dan tambahkan episode yang hanya ada di Alqanime dengan kunci berawalan `alqanime|`.
+     */
+    private suspend fun mergeAlqDetail(base: ContentDetail, seriesPath: String, episodes: List<EpInfo>): ContentDetail {
+        if (!AlqanimeSource.isEnabled()) return base
+        if (seriesPath.startsWith("/jav", true) || base.anime.type.equals("JAV", true)) return base
+        val alqPath = alqPathForTitle(base.anime.title) ?: return base
+        if (alqPath.isBlank()) return base
+        alqSeriesPathByNekoKey[seriesPath] = alqPath
+        val alqDetail = try {
+            withTimeoutOrNull(ALQ_TIMEOUT_MS + 5_000L) { AlqanimeSource.getDetail(alqPath) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        } ?: return base
+        val alqEps = alqDetail.episodes
+        if (alqEps.isEmpty()) return base
+        val matched = HashSet<String>()
+        for (nekoEp in episodes) {
+            val alqEp = alqEps.firstOrNull { it.n == nekoEp.n && it.key !in matched }
+                ?: alqEps.firstOrNull { episodeTitlesMatch(nekoEp, it) && it.key !in matched }
+            if (alqEp != null) {
+                matched += alqEp.key
+                if (nekoEp.key.isNotBlank()) alqEpisodeByNekoKey[canonicalPath(nekoEp.key)] = alqEp.key
+            }
+        }
+        val extra = alqEps.filter { it.key !in matched }.map { ep ->
+            ep.copy(
+                key = "$ALQ_PREFIX${ep.key}",
+                originSourceId = AlqanimeSource.sourceId,
+                originSourceKey = alqPath,
+            )
+        }
+        if (extra.isEmpty()) return base
+        val combined = (episodes + extra).distinctBy { it.key }.sortedBy { it.n }
+        val anime = base.anime.copy(eps = combined.size.takeIf { it > 0 } ?: base.anime.eps)
+        return base.copy(anime = anime, episodes = combined)
+    }
+
     private suspend fun loadDetail(sourceKey: String): CachedDetail {
+        if (isAlqKey(sourceKey)) return loadAlqDetail(sourceKey)
         val now = System.currentTimeMillis()
         legacyDemo(sourceKey)?.let { demo ->
             val key = sourceKey.trim().ifEmpty { demo.id.toString() }
@@ -569,7 +795,7 @@ object NekopoiSource : VideoSource {
         val thumbs = HashMap<Int, String>()
         ordered.forEach { (ep, thumb) -> if (thumb.isNotEmpty() && ep.n !in thumbs) thumbs[ep.n] = thumb }
 
-        val detail = buildDetail(seriesDoc, seriesPath, episodes)
+        val detail = mergeAlqDetail(buildDetail(seriesDoc, seriesPath, episodes), seriesPath, episodes)
         val cached = CachedDetail(now, detail, thumbs)
         detailCache[reqPath] = cached
         if (seriesPath != reqPath) detailCache[seriesPath] = cached
@@ -879,8 +1105,69 @@ object NekopoiSource : VideoSource {
         return dest
     }
 
+    /** Kunci episode Alqanime untuk episode Nekopoi [episodeKey] (lewat peta detail atau pencarian judul cadangan). */
+    private suspend fun alqEpisodeKeyFor(episodeKey: String): String? {
+        if (!AlqanimeSource.isEnabled()) return null
+        val ck = canonicalPath(episodeKey)
+        alqEpisodeByNekoKey[ck]?.takeIf { it.isNotBlank() }?.let { return it }
+        if (ck.startsWith("/jav/")) return null
+        val cached = try {
+            withTimeoutOrNull(ALQ_TIMEOUT_MS) { loadDetail(episodeKey) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+        alqEpisodeByNekoKey[ck]?.takeIf { it.isNotBlank() }?.let { return it }
+        val detail = cached?.detail ?: return null
+        if (detail.anime.type.equals("JAV", true) || canonicalPath(detail.anime.sourceKey).startsWith("/jav")) return null
+        val nekoEp = detail.episodes.firstOrNull { it.key == episodeKey || canonicalPath(it.key) == ck } ?: return null
+        val seriesKey = canonicalPath(detail.anime.sourceKey)
+        val alqPath = alqSeriesPathByNekoKey[seriesKey]?.takeIf { it.isNotBlank() }
+            ?: alqPathForTitle(detail.anime.title)
+            ?: return null
+        val alqDetail = try {
+            withTimeoutOrNull(ALQ_TIMEOUT_MS + 5_000L) { AlqanimeSource.getDetail(alqPath) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        } ?: return null
+        val alqEp = alqDetail.episodes.firstOrNull { it.n == nekoEp.n }
+            ?: alqDetail.episodes.firstOrNull { episodeTitlesMatch(nekoEp, it) }
+            ?: return null
+        alqEpisodeByNekoKey[ck] = alqEp.key
+        alqSeriesPathByNekoKey[seriesKey] = alqPath
+        return alqEp.key
+    }
+
+    /** Stream cadangan Alqanime (server NinoNime 5) untuk episode Nekopoi; kosong bila sumber mati/tak cocok. */
+    private suspend fun alqBackupStreams(episodeKey: String): List<VideoStream> {
+        if (!AlqanimeSource.isEnabled()) return emptyList()
+        val alqEpKey = alqEpisodeKeyFor(episodeKey) ?: return emptyList()
+        return try {
+            withTimeoutOrNull(ALQ_STREAM_TIMEOUT_MS) { AlqanimeSource.getStreams(alqEpKey) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            android.util.Log.w(TAG, "Backup Alqanime gagal untuk $episodeKey: ${whyFailed(e)}")
+            null
+        }.orEmpty()
+    }
+
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
         if (legacyDemo(episodeKey) != null) return DemoStreams.list
+        if (isAlqKey(episodeKey)) {
+            val alqKey = stripAlqPrefix(episodeKey)
+            return try {
+                AlqanimeSource.getStreams(alqKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.w(TAG, "Alqanime gagal untuk $episodeKey: ${whyFailed(e)}")
+                emptyList()
+            }
+        }
         val pageUrl = fixUrl(MAIN_URL, episodeKey)
         val doc = try {
             SourceHttp.doc(pageUrl, HEADERS + mapOf("Referer" to "$MAIN_URL/"))
@@ -888,6 +1175,8 @@ object NekopoiSource : VideoSource {
             throw e
         } catch (e: Throwable) {
             android.util.Log.w(TAG, "Gagal memuat halaman episode $pageUrl: ${whyFailed(e)}")
+            val backup = alqBackupStreams(episodeKey)
+            if (backup.isNotEmpty()) return backup.sortedBy { it.isEmbed }
             return listOf(fallbackStream(pageUrl, pageUrl))
         }
 
@@ -923,15 +1212,16 @@ object NekopoiSource : VideoSource {
             )
         }
 
-        val (extracted, pixel) = coroutineScope {
+        val (backup, extracted, pixel) = coroutineScope {
+            val backupJob = async { alqBackupStreams(episodeKey) }
             val pixelJob = async { pixelDrainStreams(doc) }
             val embedList = if (embeds.isEmpty()) emptyList() else {
                 embeds.keys.map { async { extractEmbed(it, pageUrl) } }.awaitAll().flatten()
             }
-            embedList to pixelJob.await()
+            Triple(backupJob.await(), embedList, pixelJob.await())
         }
 
-        val results = (pixel + direct + extracted)
+        val results = (backup + pixel + direct + extracted)
             .distinctBy { it.url }
             .sortedWith(
                 compareBy<VideoStream> {

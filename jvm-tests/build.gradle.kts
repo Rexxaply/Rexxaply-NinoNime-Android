@@ -16,6 +16,8 @@ sourceSets.main {
             "source/kuronime/KuronimeCrypto.kt", "source/TitleNorm.kt", "source/SearchFilter.kt", "source/AnimeMerge.kt", "source/AnimeComplement.kt", "source/TypeCatalog.kt", "source/SourceBlock.kt", "source/kuronime/KuronimeJson.kt", "komik/KomikGate.kt", "komik/KomikModels.kt", "komik/KomikBackup.kt", "komik/KomikStorageLogic.kt", "komik/DoujindesuParser.kt", "komik/ZoomMath.kt", "komik/PageSpread.kt", "komik/ShareMath.kt", "ProfileThemeMath.kt", "ProfilePalette.kt", "ColorPick.kt", "BannerRules.kt", "Mp4Metadata.kt", "RecapSync.kt", "AnimeExtrasLogic.kt", "MangaNextLogic.kt", "MangaMatch.kt", "AnimeNextLogic.kt", "NotifLogic.kt", "cast/CastPayload.kt", "cast/CastModels.kt", "UpdateFile.kt", "BinaryPatch.kt", "Spectrum.kt", "MatureGuard.kt", "PcLoginCode.kt",
             "source/EpisodeMerge.kt", "source/mynimeku/MyNimekuParser.kt", "source/animeindo/AnimeIndoParser.kt",
             "source/nekopoi/OuoBypass.kt", "source/nekopoi/NekopoiDownloads.kt",
+            "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
+            "source/alqanime/AlqanimeAdult.kt",
         )
     }
 }

@@ -87,6 +87,10 @@ data/source/TypeCatalog.kt
 data/source/SourceUtils.kt
 data/source/TitleNorm.kt
 data/source/VideoSource.kt
+data/source/alqanime/AlqanimeAdult.kt
+data/source/alqanime/AlqanimeHosters.kt
+data/source/alqanime/AlqanimeParser.kt
+data/source/alqanime/AlqanimeSource.kt
 data/source/anichin/AnichinSource.kt
 data/source/animeindo/AnimeIndoParser.kt
 data/source/animeindo/AnimeIndoSource.kt
@@ -121,6 +125,8 @@ data/source/kuronime/KuronimeJson.kt
 data/source/kuronime/KuronimeSource.kt
 data/source/mynimeku/MyNimekuParser.kt
 data/source/mynimeku/MyNimekuSource.kt
+data/source/nekopoi/OuoBypass.kt
+data/source/nekopoi/OuoNet.kt
 data/source/samehadaku/DirectHosts.kt
 data/source/samehadaku/MediaFire.kt
 data/source/samehadaku/SameTv.kt
