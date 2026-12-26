@@ -1,6 +1,10 @@
 import com.ninonime.app.data.download.ArchiveExtract
+import com.ninonime.app.data.download.OfflineSubtitleMatch
+import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Base64
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -137,6 +141,128 @@ class ArchiveExtractLogicTest {
         File(dir, "notes.txt").writeText("x")
         val rel = ArchiveExtract.videoFilesUnder(dir).map { it.relativeTo(dir).path.replace('\\', '/') }
         assertEquals(listOf("b.mp4", "sub/a.mkv", "sub/c.MKV"), rel)
+    }
+
+    @Test fun `RAR4 polos diekstrak internal`() {
+        val dir = tempDir("rar4")
+        val rar = File(dir, "rar4.rar")
+        rar.writeBytes(Base64.getDecoder().decode(RAR4_PLAIN_B64))
+        assertEquals(ArchiveExtract.Kind.RAR, ArchiveExtract.kindOf(rar, "rar4.rar"))
+        val out = File(dir, "out")
+        val count = ArchiveExtract.extractRar(rar, out)
+        assertEquals(2, count)
+        assertTrue(out.resolve("FILE1.TXT").exists())
+        assertTrue(out.resolve("FILE2.TXT").exists())
+        assertTrue(out.resolve("FILE1.TXT").readText().contains("file1"))
+    }
+
+    @Test fun `RAR5 polos diekstrak internal dengan subtitle dan video`() {
+        val dir = tempDir("rar5-plain")
+        val rar = File(dir, "r5_plain.rar")
+        rar.writeBytes(Base64.getDecoder().decode(RAR5_PLAIN_B64))
+        val out = File(dir, "out")
+        val count = ArchiveExtract.extractArchive(rar, ArchiveExtract.Kind.RAR, out, "r5_plain.rar")
+        assertEquals(3, count)
+        assertTrue(out.resolve("Ep01.ass").readText().contains("Halo Episode 1"))
+        assertTrue(out.resolve("Ep02.srt").readText().contains("Halo Episode 2"))
+        assertEquals(2050L, out.resolve("video.mp4").length())
+
+        // paket subtitle: berkas .ass/.srt dikenali, dipetakan ke nomor episode, dan font diabaikan
+        val subs = ArchiveExtract.subtitleFilesUnder(out)
+        assertEquals(listOf("Ep01.ass", "Ep02.srt"), subs.map { it.name })
+        assertEquals(ArchiveExtract.videoFilesUnder(out).map { it.name }, listOf("video.mp4"))
+        assertEquals(
+            mapOf(1 to listOf("Ep01.ass"), 2 to listOf("Ep02.srt")),
+            OfflineSubtitleMatch.match(subs.map { it.name }, listOf(1, 2, 3)),
+        )
+        assertTrue(ArchiveExtract.looksLikeSubtitleQuality("Subtitle (Softsub)"))
+        assertTrue(ArchiveExtract.looksLikeSubtitleQuality("subtitle"))
+        assertFalse(ArchiveExtract.looksLikeSubtitleQuality("1080p"))
+    }
+
+    @Test fun `RAR5 berpassword berkas dan header terbuka dengan password bawaan`() {
+        val dir = tempDir("rar5-pass")
+        val pass = File(dir, "r5_pass.rar")
+        pass.writeBytes(Base64.getDecoder().decode(RAR5_PASS_B64))
+        val out1 = File(dir, "out-pass")
+        val n1 = ArchiveExtract.extractRar(pass, out1)
+        assertEquals(2, n1)
+        assertTrue(out1.resolve("Ep01.ass").exists())
+        assertTrue(out1.resolve("Ep02.srt").exists())
+        assertFailsWith<ArchiveExtract.ArchivePasswordException> {
+            ArchiveExtract.extractRar(pass, File(dir, "bad-pass"), passwords = listOf("salah"))
+        }
+
+        val hp = File(dir, "r5_hp.rar")
+        hp.writeBytes(Base64.getDecoder().decode(RAR5_HP_B64))
+        val out2 = File(dir, "out-hp")
+        val n2 = ArchiveExtract.extractRar(hp, out2)
+        assertTrue(n2 >= 1)
+        assertTrue(out2.resolve("Ep01.ass").exists())
+        assertFailsWith<ArchiveExtract.ArchivePasswordException> {
+            ArchiveExtract.extractRar(hp, File(dir, "bad-hp"), passwords = listOf("salah"))
+        }
+        // ekstrak gagal tidak mengotori folder yang sudah berisi
+        val keep = File(dir, "keep/EpLama.ass").apply { parentFile.mkdirs(); writeText("lama") }
+        assertFailsWith<ArchiveExtract.ArchivePasswordException> {
+            ArchiveExtract.extractRar(pass, keep.parentFile, passwords = listOf("salah"))
+        }
+        assertEquals("lama", keep.readText())
+    }
+
+    @Test fun `7z terenkripsi AES diekstrak dengan password kusonime_com`() {
+        val dir = tempDir("7z")
+        val seven = File(dir, "sub.7z")
+        val ass = "[Script Info]\nTitle: Subtitle\n".toByteArray()
+        val srt = "1\n00:00:01,000 --> 00:00:03,000\nHalo\n".toByteArray()
+        writeSevenZ(
+            seven, "kusonime.com", linkedMapOf(
+                "[Kusonime] Judul BD - 01.ass" to ass,
+                "Font/Commie.ttf" to "font".toByteArray(),
+                "[Kusonime] Judul BD - 02.srt" to srt,
+            ),
+        )
+        assertEquals(ArchiveExtract.Kind.SEVEN_Z, ArchiveExtract.kindOf(seven, "sub.7z"))
+        val out = File(dir, "out")
+        val written = ArchiveExtract.extractArchive(seven, ArchiveExtract.Kind.SEVEN_Z, out, "sub.7z")
+        assertEquals(3, written)
+        assertContentEquals(ass, out.resolve("[Kusonime] Judul BD - 01.ass").readBytes())
+        assertContentEquals(srt, out.resolve("[Kusonime] Judul BD - 02.srt").readBytes())
+        val subs = ArchiveExtract.subtitleFilesUnder(out)
+        assertEquals(listOf("[Kusonime] Judul BD - 01.ass", "[Kusonime] Judul BD - 02.srt"), subs.map { it.name })
+        assertTrue(ArchiveExtract.isSubtitleFile("a.srt"))
+        assertFalse(ArchiveExtract.isSubtitleFile("a.ttf"))
+        assertEquals("text/x-ssa", ArchiveExtract.subtitleMime("a.ass"))
+        assertEquals("application/x-subrip", ArchiveExtract.subtitleMime("a.srt"))
+        assertEquals("text/vtt", ArchiveExtract.subtitleMime("a.vtt"))
+        assertFailsWith<ArchiveExtract.ArchivePasswordException> {
+            ArchiveExtract.extractSevenZ(seven, File(dir, "bad"), passwords = listOf("salah"))
+        }
+    }
+
+    private fun writeSevenZ(target: File, password: String, entries: Map<String, ByteArray>) {
+        SevenZOutputFile(target, password.toCharArray()).use { z ->
+            for ((name, data) in entries) {
+                val e = SevenZArchiveEntry()
+                e.name = name
+                e.size = data.size.toLong()
+                z.putArchiveEntry(e)
+                z.write(data)
+                z.closeArchiveEntry()
+            }
+            z.finish()
+        }
+    }
+
+    companion object {
+        private const val RAR4_PLAIN_B64 =
+            "UmFyIRoHAM+QcwAADQAAAAAAAAAJl3QggCkABwAAAAcAAAACun0Zem4DYz0dMAkAIAAAAEZJTEUxLlRYVGZpbGUxDQo8d3QggCkABwAAAAcAAAAC48NfeHEDYz0dMAkAIAAAAEZJTEUyLlRYVGZpbGUyDQrEPXsAQAcA"
+        private const val RAR5_PLAIN_B64 =
+            "UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAAU/5bSQCAwvFAATFACBWKY93gAAACEVwMDEuYXNzCgMCxke4kiWV3QHvu79EaWFsb2d1ZTogMCwwOjAwOjAxLjAwLDA6MDA6MDMuMDAsRGVmYXVsdCwsMCwwLDAsLEhhbG8gRXBpc29kZSAxDQpt5cImJAIDC7MABLMAIOssnC+AAAAIRXAwMi5zcnQKAwL4s7iSJZXdAe+7vzEKMDA6MDA6MDEsMDAwIC0tPiAwMDowMDowMywwMDAKSGFsbyBFcGlzb2RlIDINCkZ9xHYlAgMLkgAEghAgytV0eYADAAl2aWRlby5tcDQKAwIqKbmSJZXdAceSDzMv0iebFfL/Gxv9vv8/pB13VlEDBQQA"
+        private const val RAR5_PASS_B64 =
+            "UmFyIRoHAQAzkrXlCgEFBgAFAQGAgAARN4NlVQIDPNAABMUAIGF5o8GAAwAIRXAwMS5hc3MwAQADD/hmMrmnB5q2cD3RgyNW6rLh3dtOY1EPIvQDLgFvQwAxalpkj2mEngGuynDxCgMCxke4kiWV3QG4D45L4EDim5WM7pobFRf9jni0RsluKsSVYmfwbdgVBylqg3C0fey8iTQ082f2Tsh/QT4ZLtBwbnM9NaIKYjcI3IQlDfrG6ZFYX0fWdQzObIrC89pVAgM8wAAEswAgraLVbYADAAhFcDAyLnNydDABAAMP+GYyuacHmrZwPdGDI1bqshE6X1p6znMHwT7VuL/mEY5qWmSPaYSeAa7KcPEKAwL4s7iSJZXdAab/8AjEQjALYYhoxD8+T9PcZvrUiPKAbgegJWHqr6l/6oURIb9naGwqD9kvuahXx1+EeFRTcLOv3zPW7RQ2iWIdd1ZRAwUEAA=="
+        private const val RAR5_HP_B64 =
+            "UmFyIRoHAQCQObXnIQQAAAEPQ8hdXPeSKMbsiT53ioUlwzY9iI/uilJik1AfRvAhQBwiMj5JpG/dj+xEzVn/16YvxLTL/KXhBjwZHvUzINU9hCmMr7LQS1CSwlWE4l+8zfIsxSxw2tcqb1MxQCXEEkKIRgQVsvROaZaVaSzmA0JcwI98VvceKdShaFwXdAyyhKeTIABqozKamiT/OSo06PrYAtxSavwsAdlGuaXNAyt7nalEcH46WHIjLDWK4zmD6DvLjpTM6GgoC+w41J5kSXx3N0MB1bfYZmXBq07NswM56JeTctlaxUklH03xam99Dsr8iOBAJRKzbcjk7uy7P2G9faf4rLcz9xFn69YAaohpyDD3+pyac69ZL4v/iRvV5v19c9iSfI+d/htSlttjtuflpvmc6G797jzlG9e4+uDvybNNYwYq4+bnrl+S+VxD2UDnjfxR7vsw2rwhzOO7nY/y9ruzYUAqQQrfB06rbHESCMQpXfhwjJA8lqlTs+EY00cvIlQKm1sOMCW8eli3+Zm30g35trIjg7Md+Jxdw/4S822x5Q3hVU2c8RQzhi1FGMTk5OLGLZI68prG9nCyZXA/Ttw9HeGSXYB/zw8bI941nvmcSKQ3OvVsl9lRNQ=="
     }
 
     /** Tulis ZIP 1 entry metode STORED yang dienkripsi ZipCrypto (cukup untuk menguji pembaca). */

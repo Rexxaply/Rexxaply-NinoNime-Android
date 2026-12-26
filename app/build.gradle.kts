@@ -100,4 +100,12 @@ dependencies {
     implementation("androidx.media3:media3-effect:${libs.versions.media3.get()}")
     implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.jsoup)
+    // ekstraksi arsip Batch Offline di dalam aplikasi (ZIP sudah internal): RAR4/RAR5 dan 7Z
+    implementation(libs.junrar)
+    implementation(libs.commons.compress)
+    implementation(libs.commons.io)
+    implementation(libs.commons.lang3)
+    implementation(libs.xz)
+    implementation(libs.slf4j.api)
+    runtimeOnly(libs.slf4j.nop)
 }

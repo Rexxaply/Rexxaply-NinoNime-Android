@@ -111,6 +111,34 @@ class KusonimeParserTest {
         assertTrue(KusonimeParser.parseDetail("<html></html>", "https://kusonime.com", "x").batch.isEmpty())
     }
 
+    @Test fun `baris Subtitle Kusonime menjadi paket Subtitle (Softsub) terpisah dari video`() {
+        val html = """
+            <html><head><meta property="og:title" content="Isekai Meikyuu de Harem wo BD Batch Subtitle Indonesia | Kusonime"></head><body>
+              <div id="dl"><div class="smokeddlrh">
+                <div class="smokettlrh">Download Isekai Meikyuu de Harem wo Episode 01-12</div>
+                <div class="smokeurlrh"><strong>720P</strong>
+                  <a href="https://drive.google.com/uc?export=download&amp;id=1video720">Google Drive</a>
+                </div>
+                <div class="smokeurlrh"><strong>1080P</strong>
+                  <a href="https://pixeldrain.com/l/xVoC3QgH">Pixeldrain</a>
+                </div>
+                <div class="smokeurlrh"><strong>Subtitle</strong>
+                  <a href="https://acefile.co/f/94326259/kusonime-labirin-bercocok-tanam-bd-fontsubs-rar">Google Sharer</a>
+                </div>
+              </div></div>
+            </body></html>
+        """.trimIndent()
+        val d = KusonimeParser.parseDetail(html, "https://kusonime.com", "https://kusonime.com/x/")
+        assertEquals(listOf("1080p", "720p", "Subtitle (Softsub)"), KusonimeParser.batchQualities(d))
+        assertEquals(KusonimeParser.SUBTITLE_QUALITY, d.batch.first { KusonimeParser.isSubtitleQuality(it.quality) }.quality)
+        val sub = KusonimeParser.targetsFor(d, "Subtitle (Softsub)")
+        assertEquals(1, sub.size)
+        assertEquals(KusonimeParser.SUBTITLE_QUALITY, sub.single().quality)
+        assertEquals(AlqanimeHosters.Hoster.ACEFILE, sub.single().hoster)
+        assertTrue(KusonimeParser.targetsFor(d, "720p").none { KusonimeParser.isSubtitleQuality(it.quality) })
+        assertTrue(KusonimeParser.targetsFor(d, "subtitle").all { KusonimeParser.isSubtitleQuality(it.quality) })
+    }
+
     @Test fun `rankCandidates memisahkan BD dari TV dan tidak menukar sekuel`() {
         val hits = listOf(
             KusonimeParser.SearchHit(link = "https://kusonime.com/seiren-bd-batch-subtitle-indonesia/", title = "Seiren BD", slug = "seiren-bd-batch-subtitle-indonesia"),

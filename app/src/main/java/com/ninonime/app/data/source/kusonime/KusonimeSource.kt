@@ -190,24 +190,93 @@ object KusonimeSource {
             "User-Agent" to AlqanimeHosters.DESKTOP_UA,
             "Referer" to "$baseUrl/",
         )
-        val html = fetchText(t.url, headers, ACE_TIMEOUT_MS) ?: return null
+        // `/player/<id>` ternyata 307 ke e404; halaman `/f/<id>` memuat data DUAR yang bisa diurai.
+        val pageUrl = if (t.id.isNotBlank()) "https://acefile.co/f/${t.id}" else t.url.replace("/player/", "/f/")
+        val html = fetchText(pageUrl, headers, ACE_TIMEOUT_MS) ?: return null
         val texts = listOfNotNull(runCatching { unpackJs(html) }.getOrNull(), html)
-        val raw = texts.firstNotNullOfOrNull { text -> extractArchiveDirect(text) } ?: return null
-        val full = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw
-        else if (raw.startsWith("//")) "https:$raw" else return null
-        val name = AlqanimeParser.fileNameFromUrl(full).ifBlank { "acefile-${t.id}.rar" }
+        val joined = texts.joinToString("\n")
+        val pageName = AlqanimeHosters.aceFileFileName(joined)
+        val raw = texts.firstNotNullOfOrNull { text -> extractArchiveDirect(text) }
+        if (raw != null) {
+            val full = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw
+            else if (raw.startsWith("//")) "https:$raw" else null
+            if (full != null) {
+                val name = pageName.ifBlank { AlqanimeParser.fileNameFromUrl(full) }.ifBlank { "acefile-${t.id}.rar" }
+                return AlqanimeSource.BatchFile(
+                    quality = quality,
+                    hoster = AlqanimeHosters.Hoster.ACEFILE,
+                    name = name,
+                    url = full,
+                    headers = mapOf("User-Agent" to AlqanimeHosters.DESKTOP_UA, "Referer" to pageUrl),
+                )
+            }
+        }
+        // Halaman AceFile modern tidak memuat URL arsip langsung: data `DUAR` (JS terpaket) berisi kode base64
+        // berupa id Google Drive, atau tautan redirect `/service/redirect/...` yang berakhir di Google Drive.
+        val driveId = AlqanimeHosters.aceFileDriveId(joined)
+        if (driveId != null) {
+            return AlqanimeSource.BatchFile(
+                quality = quality,
+                hoster = AlqanimeHosters.Hoster.ACEFILE,
+                name = pageName.ifBlank { "gdrive-$driveId.rar" },
+                url = AlqanimeHosters.gdriveDirect(driveId),
+                headers = AlqanimeHosters.gdriveHeaders,
+            )
+        }
+        val redirect = AlqanimeHosters.aceFileRedirect(joined) ?: return null
         return AlqanimeSource.BatchFile(
             quality = quality,
             hoster = AlqanimeHosters.Hoster.ACEFILE,
-            name = name,
-            url = full,
-            headers = mapOf("User-Agent" to AlqanimeHosters.DESKTOP_UA, "Referer" to t.url),
+            name = pageName.ifBlank { "acefile-${t.id}.rar" },
+            url = redirect,
+            headers = mapOf("User-Agent" to AlqanimeHosters.DESKTOP_UA, "Referer" to pageUrl),
         )
+    }
+
+    /** Selesaikan satu [AlqanimeParser.Target] menjadi daftar berkas siap unduh; error berisi alasan bila kosong. */
+    private suspend fun resolveTarget(t: AlqanimeParser.Target, q: String): Pair<List<AlqanimeSource.BatchFile>, String?> {
+        val hoster = t.hoster ?: return emptyList<AlqanimeSource.BatchFile>() to null
+        val tq = t.quality.ifBlank { q }
+        return when (hoster) {
+            AlqanimeHosters.Hoster.GDRIVE -> {
+                val id = t.id.ifEmpty { AlqanimeHosters.gdriveId(t.url).orEmpty() }
+                listOf(
+                    AlqanimeSource.BatchFile(
+                        quality = tq, hoster = hoster,
+                        name = if (id.isNotEmpty()) "gdrive-$id.rar" else "gdrive-batch.rar",
+                        url = t.url, headers = AlqanimeHosters.gdriveHeaders,
+                    ),
+                ) to null
+            }
+            AlqanimeHosters.Hoster.PIXELDRAIN -> {
+                val listId = AlqanimeHosters.pixelDrainListId(t.url)
+                if (listId != null) {
+                    val files = pixelDrainListFiles(listId, tq)
+                    files to if (files.isEmpty()) "Daftar PixelDrain $listId kosong atau gagal dimuat." else null
+                } else {
+                    val fileId = t.id.ifEmpty { AlqanimeHosters.pixelDrainFileId(t.url).orEmpty() }
+                    listOf(
+                        AlqanimeSource.BatchFile(
+                            quality = tq, hoster = hoster,
+                            name = if (fileId.isNotEmpty()) "pixeldrain-$fileId.rar" else "pixeldrain-batch.rar",
+                            url = t.url, headers = pixelDrainHeaders,
+                        ),
+                    ) to null
+                }
+            }
+            AlqanimeHosters.Hoster.ACEFILE -> {
+                val bf = resolveAceFile(t, tq)
+                (if (bf != null) listOf(bf) else emptyList()) to if (bf == null) "AceFile ${t.id} tidak bisa dibuka." else null
+            }
+            else -> emptyList<AlqanimeSource.BatchFile>() to null
+        }
     }
 
     /**
      * Berkas arsip batch Kusonime untuk satu resolusi [quality], diurutkan menurut hoster hidup lebih dulu
-     * (Google Drive → PixelDrain → AceFile). Melempar [ApiError] bila tidak ada tautan yang bisa dipakai.
+     * (Google Drive → PixelDrain → AceFile). Dalam tiap blok hoster cadangan dicoba bila yang utama gagal
+     * (mis. baris Subtitle yang hanya punya tautan AceFile, atau tautan GDrive yang tak bisa diurai).
+     * Melempar [ApiError] bila tidak ada tautan yang bisa dipakai.
      */
     suspend fun batchFiles(a: Anime, quality: String): List<AlqanimeSource.BatchFile> {
         requireEnabled()
@@ -217,43 +286,15 @@ object KusonimeSource {
         if (targets.isEmpty()) throw ApiError("Batch ${quality.ifBlank { "" }} belum tersedia di Kusonime.")
         val out = ArrayList<AlqanimeSource.BatchFile>()
         val errors = ArrayList<String>()
-        // Tiap blok (mis. Episode 01-12 dan 13-24) = satu arsip; pilih hoster paling hidup yang ada di blok itu.
-        val perBlock = targets.groupBy { it.block }.toSortedMap().values.mapNotNull { group ->
-            val best = group.minByOrNull { hostRank(it.hoster ?: AlqanimeHosters.Hoster.ACEFILE) } ?: return@mapNotNull null
-            best
-        }
-        for (t in perBlock) {
-            val hoster = t.hoster ?: continue
-            val tq = t.quality.ifBlank { q }
-            when (hoster) {
-                AlqanimeHosters.Hoster.GDRIVE -> {
-                    val id = t.id.ifEmpty { AlqanimeHosters.gdriveId(t.url).orEmpty() }
-                    out += AlqanimeSource.BatchFile(
-                        quality = tq, hoster = hoster,
-                        name = if (id.isNotEmpty()) "gdrive-$id.rar" else "gdrive-batch.rar",
-                        url = t.url, headers = AlqanimeHosters.gdriveHeaders,
-                    )
-                }
-                AlqanimeHosters.Hoster.PIXELDRAIN -> {
-                    val listId = AlqanimeHosters.pixelDrainListId(t.url)
-                    if (listId != null) {
-                        val files = pixelDrainListFiles(listId, tq)
-                        if (files.isNotEmpty()) out += files
-                        else errors += "Daftar PixelDrain $listId kosong atau gagal dimuat."
-                    } else {
-                        val fileId = t.id.ifEmpty { AlqanimeHosters.pixelDrainFileId(t.url).orEmpty() }
-                        out += AlqanimeSource.BatchFile(
-                            quality = tq, hoster = hoster,
-                            name = if (fileId.isNotEmpty()) "pixeldrain-$fileId.rar" else "pixeldrain-batch.rar",
-                            url = t.url, headers = pixelDrainHeaders,
-                        )
-                    }
-                }
-                AlqanimeHosters.Hoster.ACEFILE -> {
-                    val bf = resolveAceFile(t, tq)
-                    if (bf != null) out += bf else errors += "AceFile ${t.id} tidak bisa dibuka."
-                }
-                else -> Unit
+        // Tiap blok (mis. Episode 01-12 dan 13-24) = satu arsip; pilih hoster paling hidup yang berhasil di blok itu,
+        // lalu cadangkan hoster berikutnya di blok yang sama bila yang terbaik gagal diurai.
+        val blocks = targets.groupBy { it.block }.toSortedMap().values
+        for (group in blocks) {
+            val candidates = group.sortedBy { hostRank(it.hoster ?: AlqanimeHosters.Hoster.ACEFILE) }
+            for (t in candidates) {
+                val (files, err) = resolveTarget(t, q)
+                if (files.isNotEmpty()) { out += files; break }
+                if (err != null) errors += err
             }
         }
         if (out.isEmpty()) {

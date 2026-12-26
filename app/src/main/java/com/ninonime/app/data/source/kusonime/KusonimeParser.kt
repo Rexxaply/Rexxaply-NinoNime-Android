@@ -22,6 +22,9 @@ import java.util.Locale
  * AceFile; hoster lain (TeraBox, Mega.nz, Hxfile, Buzzheavier, Uptobox, Hellabyte, Megaup) diabaikan.
  */
 object KusonimeParser {
+    const val SUBTITLE_QUALITY = "subtitle"
+    const val SUBTITLE_LABEL = "Subtitle (Softsub)"
+
     data class SearchHit(val id: Int = 0, val slug: String = "", val link: String, val title: String)
 
     data class Detail(
@@ -62,7 +65,19 @@ object KusonimeParser {
         return AlqanimeParser.cleanTitle(base)
     }
 
-    private fun cleanQuality(raw: String): String = AlqanimeParser.normalizeQuality(plain(raw))
+    private fun cleanQuality(raw: String): String {
+        val q = AlqanimeParser.normalizeQuality(plain(raw))
+        return if (isSubtitleQuality(q)) SUBTITLE_QUALITY else q
+    }
+
+    /** True bila label/kualitas merujuk baris paket subtitle (softsub), mis. "Subtitle" atau "Subtitle (Softsub)". */
+    fun isSubtitleQuality(raw: String): Boolean {
+        val t = raw.trim().lowercase(Locale.ROOT)
+        return t == SUBTITLE_QUALITY || t.contains("subtitle") || t.contains("softsub")
+    }
+
+    /** Label tampilan untuk kualitas internal: baris subtitle ditampilkan rapi sebagai "Subtitle (Softsub)". */
+    fun qualityLabel(quality: String): String = if (isSubtitleQuality(quality)) SUBTITLE_LABEL else quality
 
     /** Pencarian WP REST API: `[{"id":..,"slug":"..","link":"..","title":{"rendered":".."}}]`. */
     fun parseSearchJson(text: String): List<SearchHit> {
@@ -168,15 +183,23 @@ object KusonimeParser {
         return Detail(link = link, title = title, cover = cover, batch = out)
     }
 
-    /** Resolusi batch yang tersedia (mis. 1080p/720p/480p/360p), tinggi dulu. */
+    /** Resolusi batch yang tersedia (mis. 1080p/720p/480p/360p) lalu paket "Subtitle (Softsub)" di bawahnya. */
     fun batchQualities(detail: Detail): List<String> = detail.batch
-        .map { it.quality.ifBlank { "Batch" } }
+        .map { qualityLabel(it.quality.ifBlank { "Batch" }) }
         .distinct()
-        .sortedWith(compareByDescending<String> { AlqanimeParser.heightOf(it) }.thenBy { it.lowercase(Locale.ROOT) })
+        .sortedWith(
+            compareBy<String> { if (isSubtitleQuality(it)) 1 else 0 }
+                .thenByDescending { AlqanimeParser.heightOf(it) }
+                .thenBy { it.lowercase(Locale.ROOT) },
+        )
 
-    /** Target yang cocok dengan [quality]. */
+    /** Target yang cocok dengan [quality] (boleh berupa label "Subtitle (Softsub)"). */
     fun targetsFor(detail: Detail, quality: String): List<AlqanimeParser.Target> {
-        val want = if (quality.equals("Batch", true)) "" else AlqanimeParser.normalizeQuality(quality)
+        val want = when {
+            quality.equals("Batch", true) -> ""
+            isSubtitleQuality(quality) -> SUBTITLE_QUALITY
+            else -> AlqanimeParser.normalizeQuality(quality)
+        }
         return detail.batch.filter { it.quality == want }.ifEmpty {
             if (want.isEmpty()) detail.batch else emptyList()
         }

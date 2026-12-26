@@ -19,7 +19,7 @@ sourceSets.main {
             "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
             "source/alqanime/AlqanimeAdult.kt",
             "source/kusonime/KusonimeParser.kt",
-            "download/ArchiveExtractLogic.kt", "download/OfflineEpisodes.kt",
+            "download/ArchiveExtractLogic.kt", "download/OfflineEpisodes.kt", "download/OfflineSubtitleMatch.kt",
         )
     }
 }
@@ -28,6 +28,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.github.junrar:junrar:8.1.2")
+    implementation("org.slf4j:slf4j-nop:2.0.17")
+    implementation("org.apache.commons:commons-compress:1.26.2")
+    implementation("commons-io:commons-io:2.16.1")
+    implementation("org.apache.commons:commons-lang3:3.14.0")
+    implementation("org.tukaani:xz:1.10")
     testImplementation(kotlin("test-junit"))
 }
 

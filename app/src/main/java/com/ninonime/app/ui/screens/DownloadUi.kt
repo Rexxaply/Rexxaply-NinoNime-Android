@@ -410,7 +410,7 @@ private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Uni
             Icon(PIcons.get("download", 2.2f), null, tint = Nn.Gold, modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f)) {
                 Text("Arsip Batch (offline)", fontSize = if (inSheet) 18.sp else 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-                Text(if (inSheet) a.title else "Satu arsip .zip/.rar berisi banyak episode", fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (inSheet) a.title else "Arsip .zip/.rar/.7z atau paket subtitle softsub", fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         when {
@@ -426,7 +426,7 @@ private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Uni
             options!!.isEmpty() && jobs.isEmpty() -> Text("Belum ada tautan arsip Batch untuk judul ini.", fontSize = 12.5.sp, color = Nn.Mu)
             else -> {
                 if (options!!.isNotEmpty()) {
-                    Text("Pilih resolusi arsip", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
+                    Text("Pilih resolusi atau paket subtitle", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
                     val chips = options!!.chunked(2)
                     chips.forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -456,7 +456,7 @@ private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Uni
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    Text("Arsip diunduh di latar belakang, diekstrak otomatis (password alqanime.net / kusonime.com bila dikunci), lalu masuk Tonton Offline. RAR/7Z dibuka di aplikasi arsip bila perlu.",
+                    Text("Arsip ZIP/RAR/7Z diunduh di latar belakang lalu diekstrak otomatis (password alqanime.net / kusonime.com bila dikunci) dan masuk Tonton Offline. Paket Subtitle (Softsub) memasangkan .ass/.srt/.vtt ke episode offline sesuai nomor episode.",
                         fontSize = 11.sp, color = Nn.Mu)
                 }
                 jobs.forEach { j -> BatchJobRow(j) }

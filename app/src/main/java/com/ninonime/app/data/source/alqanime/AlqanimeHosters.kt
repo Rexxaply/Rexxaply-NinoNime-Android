@@ -211,6 +211,31 @@ object AlqanimeHosters {
     fun gdriveDirect(id: String): String =
         "https://drive.usercontent.google.com/download?id=${id.trim()}&export=download&confirm=t"
 
+    /**
+     * Id berkas Google Drive dari data `DUAR` halaman AceFile (`"code":"<base64>"` di JS terpaket).
+     * Kode base64 itu berisi id Google Drive tempat AceFile mengalihkan unduhan (termasuk arsip batch & subtitle).
+     */
+    fun aceFileDriveId(text: String): String? {
+        if (text.isBlank()) return null
+        val m = Regex(""""code"\s*:\s*"([A-Za-z0-9+/=_-]+)"""").find(text) ?: return null
+        val raw = m.groupValues[1]
+        val decoded = runCatching { String(java.util.Base64.getDecoder().decode(raw), Charsets.UTF_8).trim() }.getOrNull() ?: return null
+        return decoded.takeIf { it.matches(Regex("""[A-Za-z0-9_-]{10,}""")) }
+    }
+
+    /** Nama berkas asli dari halaman AceFile (`var filename="..."`); kosong bila tidak ditemukan. */
+    fun aceFileFileName(text: String): String {
+        val m = Regex("""var\s+filename\s*=\s*"([^"]+)"""").find(text) ?: return ""
+        return m.groupValues[1].replace("\\/", "/").replace("\\", "").substringAfterLast('/').trim()
+    }
+
+    /** Tautan pengalihan `/service/redirect/...` di halaman AceFile (menuju Google Drive); null bila tidak ada. */
+    fun aceFileRedirect(text: String): String? {
+        val clean = text.replace("\\/", "/")
+        val m = Regex("""/service/redirect/[A-Za-z0-9/_-]+""").find(clean) ?: return null
+        return "https://acefile.co${m.value}"
+    }
+
     fun isHlsUrl(raw: String): Boolean = raw.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT).endsWith(".m3u8")
 }
 

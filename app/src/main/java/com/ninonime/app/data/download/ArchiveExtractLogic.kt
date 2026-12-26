@@ -1,5 +1,10 @@
 package com.ninonime.app.data.download
 
+import com.github.junrar.Archive
+import com.github.junrar.exception.CrcErrorException
+import com.github.junrar.exception.RarException
+import com.github.junrar.exception.WrongPasswordException
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,7 +18,8 @@ import java.util.zip.InflaterInputStream
 /**
  * Logika murni (tanpa API Android, diuji di `jvm-tests`) untuk arsip Batch Offline:
  * pengenalan jenis arsip dari ekstensi/magic bytes, pembacaan & ekstraksi ZIP (termasuk ZIP terkunci password
- * tradisional PKWARE/ZipCrypto seperti arsip Alqanime, tanpa pustaka tambahan), serta inventarisasi berkas video.
+ * tradisional PKWARE/ZipCrypto seperti arsip Alqanime, tanpa pustaka tambahan), RAR4/RAR5 (junrar), dan 7Z
+ * (commons-compress + xz), serta inventarisasi berkas video & subtitle.
  */
 object ArchiveExtract {
     const val DEFAULT_PASSWORD = "alqanime.net"
@@ -40,9 +46,11 @@ object ArchiveExtract {
 
     class ZipPasswordException(message: String) : IOException(message)
     class UnsupportedZipException(message: String) : IOException(message)
+    class ArchivePasswordException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
     private val VIDEO_EXT = setOf("mp4", "mkv", "webm", "m4v", "mov")
     private val ARCHIVE_EXT = setOf("zip", "rar", "7z")
+    private val SUBTITLE_EXT = setOf("ass", "ssa", "srt", "vtt")
 
     private fun extOf(name: String): String =
         name.replace('\\', '/').substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -103,6 +111,29 @@ object ArchiveExtract {
         val last = parts.last()
         if (last.equals(".DS_Store", true) || last.equals("Thumbs.db", true) || last.startsWith("._")) return null
         return parts.joinToString("/")
+    }
+
+    // ------------------------------------------------------------------------------------------------ subtitle
+
+    fun isSubtitleFile(name: String): Boolean = extOf(name) in SUBTITLE_EXT
+
+    /** MIME subtitle yang tepat untuk ExoPlayer: `.ass`/`.ssa` = SSA, `.srt` = SubRip, `.vtt` = WebVTT. */
+    fun subtitleMime(name: String): String = when (extOf(name)) {
+        "ass", "ssa" -> "text/x-ssa"
+        "srt" -> "application/x-subrip"
+        else -> "text/vtt"
+    }
+
+    /** Semua berkas subtitle (`.ass`/`.ssa`/`.srt`/`.vtt`) di bawah [dir], terurut berdasarkan jalur relatif. */
+    fun subtitleFilesUnder(dir: File): List<File> =
+        dir.walkTopDown().filter { it.isFile && isSubtitleFile(it.name) }
+            .sortedBy { it.relativeTo(dir).path.replace('\\', '/').lowercase(Locale.ROOT) }
+            .toList()
+
+    /** Label baris Batch yang berarti paket subtitle (mis. "Subtitle (Softsub)"). */
+    fun looksLikeSubtitleQuality(label: String): Boolean {
+        val t = label.trim().lowercase(Locale.ROOT)
+        return t.contains("subtitle") || t.contains("softsub")
     }
 
     /** Baca Central Directory ZIP. Mendukung ZIP standar (EOCD); ZIP64 belum didukung. */
@@ -234,6 +265,215 @@ object ArchiveExtract {
             }
         }
         throw last ?: IOException("Gagal mengekstrak ZIP.")
+    }
+
+    // ------------------------------------------------------------------------------------------------ RAR & 7Z
+
+    /** Ukuran hasil ekstrak (tak terkompresi) untuk cek ruang; 0 bila tidak bisa dibaca. */
+    fun uncompressedSize(
+        file: File,
+        kind: Kind,
+        nameHint: String = "",
+        passwords: List<String> = DEFAULT_PASSWORDS,
+    ): Long = runCatching {
+        when (kind) {
+            Kind.ZIP -> listZipEntries(file).filter { !it.isDirectory }
+                .sumOf { it.uncompressedSize.coerceAtLeast(it.compressedSize) }
+            Kind.RAR -> {
+                val attempts: List<String?> = listOf(null) + passwords
+                var size = -1L
+                for (pw in attempts) {
+                    val r = runCatching {
+                        openRar(file, pw).use { ar ->
+                            ar.fileHeaders.filter { !it.isDirectory }.sumOf { it.fullUnpackSize.coerceAtLeast(0L) }
+                        }
+                    }
+                    if (r.isSuccess) { size = r.getOrDefault(0L); break }
+                }
+                if (size < 0) 0L else size
+            }
+            Kind.SEVEN_Z -> {
+                val attempts: List<String?> = listOf(null) + passwords
+                var size = -1L
+                for (pw in attempts) {
+                    val r = runCatching { sevenZTotalSize(file, pw) }
+                    if (r.isSuccess) { size = r.getOrDefault(0L); break }
+                }
+                if (size < 0) 0L else size
+            }
+            else -> 0L
+        }
+    }.getOrDefault(0L)
+
+    /** Ekstrak arsip sesuai jenisnya (ZIP/RAR/7Z) dengan password bawaan berurutan. */
+    fun extractArchive(
+        file: File,
+        kind: Kind,
+        destDir: File,
+        nameHint: String = "",
+        passwords: List<String> = DEFAULT_PASSWORDS,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Int = when (kind) {
+        Kind.ZIP -> extractZip(file, destDir, passwords, onProgress)
+        Kind.RAR -> extractRar(file, destDir, passwords, onProgress)
+        Kind.SEVEN_Z -> extractSevenZ(file, destDir, passwords, onProgress)
+        else -> throw UnsupportedZipException("Jenis arsip tidak didukung.")
+    }
+
+    private fun openRar(file: File, password: String?): Archive =
+        if (password == null) Archive(file) else Archive(file, password)
+
+    /**
+     * Ekstrak RAR4/RAR5 ke [destDir]. Password dicoba berurutan: tanpa password lalu [passwords]
+     * (`alqanime.net`, `kusonime.com`); mendukung password berkas maupun header terenkripsi.
+     */
+    fun extractRar(
+        rar: File,
+        destDir: File,
+        passwords: List<String> = DEFAULT_PASSWORDS,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Int {
+        try {
+            return runStaged(destDir, passwords) { staging, pw -> extractRarOnce(rar, staging, pw, onProgress) }
+        } catch (e: Exception) {
+            val msg = when (e) {
+                is WrongPasswordException, is CrcErrorException -> "Password arsip RAR tidak cocok."
+                else -> e.message?.takeIf { it.isNotBlank() } ?: "Gagal mengekstrak RAR."
+            }
+            throw ArchivePasswordException(msg, e.takeIf { it !is WrongPasswordException && it !is CrcErrorException })
+        }
+    }
+
+    /**
+     * Coba ekstrak ke folder sementara dengan tiap password (tanpa password lalu [passwords]) dan gabungkan ke [destDir]
+     * hanya bila berhasil, supaya percobaan password salah tidak mengotori/menghapus isi [destDir] yang sudah ada.
+     */
+    private fun runStaged(destDir: File, passwords: List<String>, extract: (File, String?) -> Int): Int {
+        val attempts: List<String?> = (listOf(null) + passwords).distinct()
+        val parent = destDir.absoluteFile.parentFile ?: destDir.absoluteFile
+        parent.mkdirs()
+        val staging = File(parent, ".${destDir.name}.staging-${System.nanoTime()}")
+        var last: Exception? = null
+        for (pw in attempts) {
+            try {
+                staging.deleteRecursively(); staging.mkdirs()
+                val count = extract(staging, pw)
+                destDir.mkdirs()
+                mergeInto(staging, destDir)
+                return count
+            } catch (e: Exception) {
+                last = e
+            } finally {
+                runCatching { staging.deleteRecursively() }
+            }
+        }
+        throw last ?: IOException("Gagal mengekstrak arsip.")
+    }
+
+    private fun mergeInto(from: File, to: File) {
+        val files = from.walkTopDown().filter { it.isFile }.toList()
+        for (f in files) {
+            val rel = safeRelativePath(f.relativeTo(from).path) ?: continue
+            val out = File(to, rel)
+            out.parentFile?.mkdirs()
+            if (out.exists()) out.delete()
+            if (!f.renameTo(out)) f.copyTo(out, overwrite = true)
+        }
+    }
+
+    private fun extractRarOnce(
+        rar: File,
+        destDir: File,
+        password: String?,
+        onProgress: (Long, Long) -> Unit,
+    ): Int {
+        openRar(rar, password).use { ar ->
+            val headers = ar.fileHeaders.filter { h -> !h.isDirectory && safeRelativePath(h.fileName ?: "") != null }
+            if (headers.isEmpty()) return 0
+            val total = headers.sumOf { it.fullUnpackSize.coerceAtLeast(0L) }.coerceAtLeast(1L)
+            val canonDir = destDir.canonicalFile
+            var written = 0L
+            var count = 0
+            for (h in headers) {
+                val rel = safeRelativePath(h.fileName ?: "") ?: continue
+                val out = File(destDir, rel)
+                if (!out.canonicalFile.path.startsWith(canonDir.path + File.separator)) continue
+                out.parentFile?.mkdirs()
+                FileOutputStream(out).use { os -> ar.extractFile(h, os) }
+                written += h.fullUnpackSize.coerceAtLeast(out.length())
+                onProgress(written.coerceAtMost(total), total)
+                count++
+            }
+            return count
+        }
+    }
+
+    private fun openSevenZ(file: File, password: String?): SevenZFile =
+        SevenZFile.builder().setFile(file).also { if (password != null) it.setPassword(password.toCharArray()) }.get()
+
+    private fun sevenZTotalSize(file: File, password: String?): Long {
+        openSevenZ(file, password).use { z ->
+            var total = 0L
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (!e.isDirectory && e.hasStream()) total += e.size.coerceAtLeast(0L)
+            }
+            return total
+        }
+    }
+
+    /**
+     * Ekstrak 7Z (termasuk 7Z terenkripsi AES) ke [destDir]. Password dicoba berurutan: tanpa password lalu
+     * [passwords]. Gagal password salah → [ArchivePasswordException] bila semua percobaan gagal.
+     */
+    fun extractSevenZ(
+        file: File,
+        destDir: File,
+        passwords: List<String> = DEFAULT_PASSWORDS,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+    ): Int {
+        val attempts = (listOf(null) + passwords).distinct()
+        try {
+            return runStaged(destDir, passwords) { staging, pw -> extractSevenZOnce(file, staging, pw, onProgress) }
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Gagal mengekstrak 7Z."
+            throw ArchivePasswordException(if (attempts.size > 1) "Password arsip 7Z tidak cocok ($msg)." else msg, e)
+        }
+    }
+
+    private fun extractSevenZOnce(
+        file: File,
+        destDir: File,
+        password: String?,
+        onProgress: (Long, Long) -> Unit,
+    ): Int {
+        val total = sevenZTotalSize(file, password).coerceAtLeast(1L)
+        val canonDir = destDir.canonicalFile
+        var done = 0L
+        var count = 0
+        openSevenZ(file, password).use { z ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (e.isDirectory || !e.hasStream()) continue
+                val rel = safeRelativePath(e.name ?: "") ?: continue
+                val out = File(destDir, rel)
+                if (!out.canonicalFile.path.startsWith(canonDir.path + File.separator)) continue
+                out.parentFile?.mkdirs()
+                FileOutputStream(out).use { os ->
+                    while (true) {
+                        val n = z.read(buf)
+                        if (n < 0) break
+                        if (n == 0) continue
+                        os.write(buf, 0, n)
+                        done += n
+                        onProgress(done.coerceAtMost(total), total)
+                    }
+                }
+                count++
+            }
+        }
+        return count
     }
 
     private fun extractAll(

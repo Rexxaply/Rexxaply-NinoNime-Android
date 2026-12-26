@@ -77,6 +77,13 @@ class AlqanimeHostersTest {
         assertEquals("https://cdn.acefile.co/arsip/Alqanime_BD_720p.zip?t=1&e=2", com.ninonime.app.data.source.alqanime.extractArchiveDirect(html))
         assertEquals("https://cdn.krakenfiles.com/a/b.rar", com.ninonime.app.data.source.alqanime.extractArchiveDirect("""file = "//cdn.krakenfiles.com/a/b.rar";"""))
         assertNull(com.ninonime.app.data.source.alqanime.extractArchiveDirect("""<video src="https://cdn.example.com/a.mp4"></video>"""))
+        // halaman AceFile modern: id Google Drive dari `code` base64 dan nama berkas dari `var filename`
+        val aceJs = """var DUAR={"AceFile":[{"direct":"\/service\/redirect\/94326259\/1\/abc","code":"MWlmTDdHc2Z5V3JsQ29QVDFoWUNFdUQzUlFRTXo4TzJG"}]};var filename="[Kusonime] Labirin Bercocok Tanam BD Font+Subs.rar";"""
+        assertEquals("1ifL7GsfyWrlCoPT1hYCEuD3RQQMz8O2F", AlqanimeHosters.aceFileDriveId(aceJs))
+        assertEquals("[Kusonime] Labirin Bercocok Tanam BD Font+Subs.rar", AlqanimeHosters.aceFileFileName(aceJs))
+        assertEquals("https://acefile.co/service/redirect/94326259/1/abc", AlqanimeHosters.aceFileRedirect(aceJs))
+        assertNull(AlqanimeHosters.aceFileRedirect("tidak ada redirect"))
+        assertNull(AlqanimeHosters.aceFileDriveId("tidak ada data"))
     }
 
     @Test fun `pengenalan arsip`() {
