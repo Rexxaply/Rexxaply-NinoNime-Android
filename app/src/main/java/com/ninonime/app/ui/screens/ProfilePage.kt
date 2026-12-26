@@ -236,7 +236,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
             val r = try {
                 val (free, msg) = Account.usernameFree(u)
                 if (free) "ok" else (msg ?: "Username sudah dipakai orang lain.")
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "Gagal memeriksa. Cek koneksi lalu coba lagi." }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "Gagal memeriksa. Cek internetmu, lalu coba lagi." }
             if (uname == asked) unameState = r
         }
     }
@@ -319,7 +319,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         act("banner", "Banner dihapus") { if (me.bannerVideo.isNotBlank()) PublicProfiles.removeBannerVideo(); if (me.banner.isNotBlank()) PublicProfiles.removeBanner(me.banner) }
                     }
                 }
-                Text("Pilih video MP4 maksimal 30 MB, lalu pangkas (maks 8 detik). Hasilnya otomatis dikompres di bawah 15 MB tanpa suara, diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
+                Text("Pilih video MP4 maksimal 30 MB, lalu potong maks 8 detik. Hasilnya tanpa suara dan diputar berulang.", color = Nn.Mu, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     SmallBtn(if (busy == "avatar") "Mengunggah…" else "Ganti foto", busy == null) { avatarPick.launch("image/*") }
                 }
@@ -331,8 +331,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     hint = when {
                         uname == uname0 -> null
                         unameState == "cek" -> "Memeriksa ketersediaan…"
-                        unameState == "ok" -> "Username tersedia, bisa dipakai. Tekan Simpan."
-                        unameState == null -> "Tekan Cek untuk memastikan username belum dipakai."
+                        unameState == "ok" -> "Username ini bisa dipakai. Tekan Simpan."
+                        unameState == null -> "Tekan Cek untuk melihat apakah username ini masih kosong."
                         else -> unameState
                     },
                     hintColor = when { unameState == "ok" -> Color(0xFF4ADE80); unameState == null || unameState == "cek" -> Nn.Mu; else -> Color(0xFFFF6B70) },
@@ -349,7 +349,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Tampilkan riwayat tontonan", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (hist) "Publik: orang lain bisa melihat riwayat dan Terakhir Ditonton." else "Disembunyikan: hanya kamu yang melihat riwayatmu.", color = Nn.Mu, fontSize = 11.sp)
+                        Text(if (hist) "Orang lain bisa melihat riwayat dan Terakhir Ditonton." else "Hanya kamu yang bisa melihat riwayatmu.", color = Nn.Mu, fontSize = 11.sp)
                     }
                     // langsung tersimpan saat digeser; dikembalikan bila gagal
                     NnToggle(hist) { v ->
@@ -387,7 +387,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { legacy = "frame" }
                 DecoRow("Tampilan chat", "Bubble & label rank", "msg") { legacy = "style" }
-                if (eq.nameplate != null) Text("Nameplate dipakai sebagai latar kartu statistik profilmu dan baris barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
+                if (eq.nameplate != null) Text("Nameplate jadi latar kartu statistikmu dan barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
                 val s = me.song

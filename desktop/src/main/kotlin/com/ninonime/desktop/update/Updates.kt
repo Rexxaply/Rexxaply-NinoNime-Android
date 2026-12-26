@@ -102,7 +102,7 @@ object Updates {
                 UpdateStep.Failed("Pemasangnya berhenti sebelum selesai. Coba sekali lagi.")
             } catch (e: CancellationException) { throw e
             } catch (e: Updater.Mismatch) { UpdateStep.Failed("File download-nya tidak utuh, jadi tidak di-install. Coba lagi sebentar lagi.")
-            } catch (e: Exception) { UpdateStep.Failed("Download-nya terputus. Periksa koneksi internetmu, lalu coba lagi.") }
+            } catch (e: Exception) { UpdateStep.Failed("Download-nya terputus. Cek internetmu, lalu coba lagi.") }
             if (isActive) step = end          // dibatalkan pengguna: bukan kegagalan
         }
     }

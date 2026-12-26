@@ -122,7 +122,7 @@ fun KomikShareFlow(pages: List<String>, ref: String, page: Int, title: String, c
     val p = page.coerceIn(1, total.coerceAtLeast(1))
     var stage by remember { mutableStateOf("sheet") }          // sheet | pick
     var isSharing by remember { mutableStateOf(false) }
-    val caption = "$title — Chapter $chapter — dibaca di Ninokuu"
+    val caption = "$title, Chapter $chapter. Dibaca di Ninokuu"
 
     fun startShare(produce: suspend () -> Bitmap?) {
         if (isSharing) return
@@ -163,7 +163,7 @@ fun KomikShareFlow(pages: List<String>, ref: String, page: Int, title: String, c
         ) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Halaman $p dari $total", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("$title — Chapter $chapter", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$title, Chapter $chapter", color = Color(0xFFB5B9C4), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B0B0B)), contentAlignment = Alignment.Center) {
                     AsyncImage(pageRequest(ctx, pages[p - 1], ref, true), "Halaman $p", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 }

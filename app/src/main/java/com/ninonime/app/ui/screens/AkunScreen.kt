@@ -210,7 +210,7 @@ internal fun MatureToggleRow() {
             Icon(NnIcons.get("lock", 2f), null, tint = if (unlocked) Nn.Gold else Nn.Mu, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text("Tampilkan Konten 18+", style = MaterialTheme.typography.titleSmall)
-                Text("Folder 18+ di Beranda dan judul 18+ di New Update. Usia dikonfirmasi tiap kali aplikasi dibuka.", style = MaterialTheme.typography.bodySmall)
+                Text("Menampilkan folder 18+ di Beranda dan judul 18+ di New Update. Usiamu ditanya lagi tiap aplikasi dibuka.", style = MaterialTheme.typography.bodySmall)
             }
             androidx.compose.material3.Switch(
                 checked = on, onCheckedChange = { com.ninonime.app.data.MatureMode.set(it) }, enabled = unlocked,
@@ -223,8 +223,8 @@ internal fun MatureToggleRow() {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Hubungi developer untuk mengaktifkan toggle ini", style = MaterialTheme.typography.bodySmall)
-                    if (!loggedIn) Text("Masuk dulu agar UID kamu tersedia.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+                    Text("Hubungi developer untuk membukanya", style = MaterialTheme.typography.bodySmall)
+                    if (!loggedIn) Text("Masuk dulu supaya UID-mu muncul.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
                 }
                 NnTextButton(onClick = { contact() }, enabled = !busy) { Text("Hubungi") }
             }

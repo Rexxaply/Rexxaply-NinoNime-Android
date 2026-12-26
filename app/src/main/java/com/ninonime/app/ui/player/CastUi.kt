@@ -117,7 +117,7 @@ internal fun CastCard(modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
                 Text("Selalu putar di PC", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text("Video yang dibuka langsung tampil di PC yang menyala", fontSize = 11.5.sp, color = Nn.Mu)
+                Text("Video yang kamu buka langsung tampil di PC", fontSize = 11.5.sp, color = Nn.Mu)
             }
             Switch(
                 CastHost.auto, { CastHost.chooseAuto(it) },
@@ -199,7 +199,7 @@ internal fun CastSheet(onDismiss: () -> Unit) = NnSheet(onDismiss) {
             }
             if (found.isEmpty()) Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Red, strokeWidth = 2.dp)
-                Text("Mencari PC… Pastikan NinoNime PC sudah terbuka di Windows dan diizinkan di firewall.", fontSize = 12.5.sp, color = Nn.Mu)
+                Text("Mencari PC… Pastikan NinoNime PC sudah terbuka dan diizinkan di firewall Windows.", fontSize = 12.5.sp, color = Nn.Mu)
             }
             if (known.isNotEmpty()) Saved(known) { CastHost.forget(it); known = CastStore.all() }
         }

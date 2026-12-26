@@ -75,13 +75,13 @@ fun TrakteerCard(app: String = "NinoNime") {
                 Icon(NnIcons.get("gift", 1.8f), null, tint = Color.White, modifier = Modifier.size(34.dp))
             }
             Text("Dukung $app", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text("$app tetap gratis & tanpa iklan. Hadiahmu membantu:", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
+            Text("$app gratis dan tanpa iklan. Hadiahmu dipakai untuk:", style = MaterialTheme.typography.bodyMedium, color = Nn.Mu, textAlign = TextAlign.Center)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x0AFFFFFF)).padding(6.dp)) {
-                TkItem("cloud", "Biaya server", "supaya nonton, chat, & notifikasi tetap lancar")
+                TkItem("cloud", "Biaya server", "supaya nonton, chat, dan notifikasi lancar")
                 TkItem("star", "Fitur baru", "update rutin & perbaikan bug lebih cepat")
-                TkItem("heart", "Semangat developer", "setiap dukungan sangat berarti, terima kasih!")
+                TkItem("heart", "Semangat developer", "berapa pun, terima kasih!")
             }
-            Text("Dibuka di Trakteer (trakteer.id) · pembayaran diurus langsung oleh Trakteer", style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center)
+            Text("Dibuka di trakteer.id. Pembayarannya diurus Trakteer", style = MaterialTheme.typography.bodySmall, color = Nn.Mu, textAlign = TextAlign.Center)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Nn.S2).clickable { open = false }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                     Text("Nanti", fontWeight = FontWeight.SemiBold, color = Nn.Mu)

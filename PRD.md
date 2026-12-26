@@ -2,7 +2,7 @@
 
 Dokumen ringkas untuk tahap berikutnya: **integrasi sumber asli** dan **audit keamanan**.
 Status: tahap fondasi 0-7, Sosial, Tablet, Store, dan Top Up Koin sudah selesai di cabang `dev`. `main` belum dibuat (rilis global pertama = "update" pertama).
-Aturan kerja ada di `AGENTS.md` (jangan commit/push sebelum "kirim"/"update", jangan menulis ke DB dari agen, SQL dijalankan Reza).
+Aturan kerja ada di `AGENTS.md` (jangan commit/push sebelum "kirim" → `dev`, "send" → `desktop`, atau "update" → `main`, jangan menulis ke DB dari agen, SQL dijalankan Reza).
 
 ---
 

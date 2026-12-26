@@ -98,7 +98,7 @@ internal fun ProfilSection() {
         ProfRow("star", "Tampilan chat", "Custom chat · bubble · label rank", "Atur") { AkunStore.page = "style" }
     }
     Text(
-        "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat (bubble dan label rank); yang sudah dibeli bisa kamu pasang kapan saja.",
+        "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat.",
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
     )
     if (askName) UsernameDialog(onDone = { askName = false })
@@ -132,7 +132,7 @@ private fun UsernameDialog(onDone: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NnField("", v, { v = Account.cleanUsername(it); err = null }, placeholder = "username", leading = "@")
-                Text(err ?: "3–20 karakter: huruf kecil, angka, titik, atau garis bawah; diawali huruf. Username dipakai untuk masuk dan tag @, hanya bisa diganti sekali tiap 7 hari. Nama yang dilihat orang lain diatur di Nama tampilan.",
+                Text(err ?: "3–20 karakter: huruf kecil, angka, titik, atau garis bawah, diawali huruf. Dipakai untuk masuk dan tag @, dan hanya bisa diganti sekali tiap 7 hari. Nama yang dilihat orang lain ada di Nama tampilan.",
                     style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
             }
         },
@@ -163,7 +163,7 @@ private fun DisplayNameDialog(onDone: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NnField("", v, { v = it.replace('\n', ' ').replace("@", "").take(24); err = null }, placeholder = Account.username ?: "nama tampilan")
-                Text(err ?: "2–24 karakter, boleh huruf besar dan spasi. Ini nama yang dilihat orang lain di chat, komentar, dan notifikasi. Kalau ada yang menandai @username-mu, yang tampil tetap nama tampilan ini. Kosongkan untuk memakai nama Ninokuu / username.",
+                Text(err ?: "2–24 karakter, boleh huruf besar dan spasi. Nama ini yang dilihat orang lain di chat, komentar, dan notifikasi. Kosongkan untuk memakai nama Ninokuu atau username.",
                     style = MaterialTheme.typography.bodySmall, color = if (err != null) Nn.RedT else Nn.Mu)
             }
         },

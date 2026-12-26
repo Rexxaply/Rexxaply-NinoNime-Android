@@ -46,9 +46,9 @@ internal fun CollectionPane(rows: List<SavedRow>?, failed: Boolean, onOpen: (Ani
         LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy((m.gap + 6).dp)) {
             item("kepala") { Head(rows) }
             when {
-                rows == null && failed -> item("galat") { Notice("Koleksi belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
+                rows == null && failed -> item("galat") { Notice("Koleksi belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
                 rows == null -> item("tunggu") { Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) } }
-                rows.isEmpty() -> item("kosong") { Notice("Belum ada yang disimpan", "Tekan Simpan di halaman Info, dan judulnya langsung ada di sini.", icon = "favorite", action = "Cari tontonan", onAction = onExplore) }
+                rows.isEmpty() -> item("kosong") { Notice("Belum ada yang disimpan", "Tekan Simpan di halaman Info, nanti muncul di sini.", icon = "favorite", action = "Cari tontonan", onAction = onExplore) }
                 groups.isEmpty() -> item("cocok") { Notice(if (v.findSaved.isNotBlank()) "Tidak ada yang cocok dengan \"${v.findSaved.trim()}\"" else "Tidak ada judul ${v.filter.label.lowercase()} di koleksimu", "Ubah pencarian atau pilih Semua.", icon = "favorite") }
                 else -> groups.forEach { g ->
                     item("bagian-${g.title}") { GroupTitle(g.title) }

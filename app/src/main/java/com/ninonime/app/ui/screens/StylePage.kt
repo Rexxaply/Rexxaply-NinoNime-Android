@@ -43,7 +43,7 @@ internal fun StylePage() {
     val lv = Level.of(pr?.exp ?: 0, pr?.role.orEmpty())
     val tier = Frames.tierOf(lv.lv)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Pilihanmu tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka seiring naik rank; tema spesial terbuka dengan memiliki bingkainya di toko. Label rank otomatis memakai bingkai bawaan rank-mu.", style = MaterialTheme.typography.bodySmall)
+        Text("Tampil di pesanmu sendiri dan di kartu profilmu. Tema rank terbuka saat rank-mu naik. Tema spesial terbuka kalau kamu punya bingkainya.", style = MaterialTheme.typography.bodySmall)
         Section("Bubble chat", "chat", tier, lv.rank, allowNone = false) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Column(Modifier.chatFrame(Style.chatOr(tier)).padding(horizontal = 12.dp, vertical = 8.dp)) {

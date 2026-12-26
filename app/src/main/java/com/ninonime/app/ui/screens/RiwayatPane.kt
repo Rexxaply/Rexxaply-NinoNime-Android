@@ -75,7 +75,7 @@ internal fun RiwayatPane(state: androidx.compose.foundation.lazy.LazyListState, 
     if (list.isEmpty()) Column(Modifier.fillMaxWidth().padding(top = topPad + 50.dp, start = 28.dp, end = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(NnIcons.get("clock", 1.8f), null, tint = Nn.Mu, modifier = Modifier.size(34.dp))
         Text("Belum ada riwayat tontonan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text("Episode yang kamu tonton akan muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+        Text("Episode yang kamu tonton muncul di sini.", color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center)
     } else {
     LazyColumn(
         state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad + 4.dp, bottom = 130.dp),

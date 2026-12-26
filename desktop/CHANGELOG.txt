@@ -1,3 +1,6 @@
+Baru: Pop-up unduhan. Setelah 5 detik mengecil jadi kartu kecil berisi kecepatan, persentase, dan ukuran. Klik untuk membuka Unduhan, geser atau tekan silang untuk menutup
+Baru: Kartu Arsip Batch dan halaman Unduhan tampil lebih rapi, yang sudah diunduh ditandai centang hijau
+Perbaikan: Tulisan di beberapa halaman dibuat lebih singkat dan jelas
 Perbaikan: Tulisan tab yang dipilih di Favorit sekarang putih, jadi lebih mudah dibaca
 Baru: Foto bisa diseret dari folder lalu dilepas ke chat, komentar, dan diskusi
 Baru: Balas, salin, dan hapus pesan ada di tombol titik tiga di samping pesannya, atau klik kanan

@@ -61,7 +61,7 @@ internal fun FeedList(tab: FeedTab, feed: ProfileFeed, watched: List<WatchEntry>
 
 @Composable
 private fun <T> Loaded(items: List<T>?, failed: Boolean, empty: String, row: @Composable (T) -> Unit) {
-    when { items != null -> if (items.isEmpty()) Quiet(empty) else items.forEach { row(it) }; failed -> Quiet("Belum bisa dimuat. Periksa koneksi internetmu."); else -> Quiet("Memuat…") }
+    when { items != null -> if (items.isEmpty()) Quiet(empty) else items.forEach { row(it) }; failed -> Quiet("Belum bisa dimuat. Cek internetmu."); else -> Quiet("Memuat…") }
 }
 
 private fun ago(at: Long): String { val h = ((System.currentTimeMillis() - at) / 3_600_000L).coerceAtLeast(0); return if (h < 1) "baru saja" else agoText(h) + " lalu" }

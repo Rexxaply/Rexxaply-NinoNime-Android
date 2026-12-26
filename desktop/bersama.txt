@@ -63,6 +63,8 @@ data/config/RemoteConfigRules.kt
 data/config/RemoteUrl.kt
 data/download/ArchiveExtractLogic.kt
 data/download/BatchArchiveLogic.kt
+data/download/DownloadPop.kt
+data/download/DownloadPopLogic.kt
 data/download/OfflineEpisodes.kt
 data/download/OfflineSubtitleMatch.kt
 data/komik/ChapterFind.kt
@@ -142,6 +144,8 @@ data/source/samehadaku/SameTv.kt
 data/source/samehadaku/SamehadakuSource.kt
 data/source/samehadaku/SearchLogic.kt
 ui/common/ColorSurface.kt
+ui/download/DownloadParts.kt
+ui/download/DownloadPopCard.kt
 ui/player/PlayerExtrasLogic.kt
 ui/player/ServerNames.kt
 ui/player/SubtitleTracks.kt

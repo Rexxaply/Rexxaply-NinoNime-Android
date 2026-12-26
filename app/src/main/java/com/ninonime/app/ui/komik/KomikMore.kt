@@ -120,7 +120,7 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Divider()
             val histCount = com.ninonime.app.data.komik.KomikLibrary.hist.size
             val histSub = when {
-                com.ninonime.app.data.Supa.session == null -> "Masuk untuk menyinkronkan riwayat baca"
+                com.ninonime.app.data.Supa.session == null -> "Masuk supaya riwayat bacamu tersimpan"
                 !com.ninonime.app.data.komik.KomikLibrary.loaded && com.ninonime.app.data.komik.KomikLibrary.loading -> "Memuat riwayat…"
                 histCount > 0 -> "$histCount komik"
                 else -> "Belum ada riwayat"
@@ -139,7 +139,7 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
             Divider()
             MoreRow("refresh", "Pulihkan data", "Dari file backup") { AkunStore.page = "k-restore" }
             Divider()
-            MoreRow("import", "Impor dari aplikasi lain", "Koleksi & riwayat dari backup BacaKomik") { AkunStore.page = "k-import" }
+            MoreRow("import", "Impor dari aplikasi lain", "Pindahkan koleksi dan riwayat dari BacaKomik") { AkunStore.page = "k-import" }
             Divider()
             MoreRow("trash", "Bersihkan cache", (if (cacheMb < 0.05) "Cache kosong" else "±${"%.0f".format(cacheMb)} MB di HP") + " · gambar sampul & halaman") { cacheMb = cacheBytes(ctx) / 1_048_576.0; askCache = true }
         }
@@ -147,12 +147,12 @@ private fun MoreHome(onAdmin: () -> Unit, scroll: androidx.compose.foundation.Sc
         TrakteerCard(app = "Ninokuu")
         MoreSection("Dukungan")
         Group {
-            MoreRow("bell", "Notifikasi HP", if (notifOn) "Aktif · ketuk untuk kirim tes · tahan untuk pengaturan" else "Mati · ketuk untuk mengaktifkan", onLongClick = {
+            MoreRow("bell", "Notifikasi HP", if (notifOn) "Aktif. Ketuk untuk tes, tahan untuk pengaturan" else "Mati. Ketuk untuk menyalakan", onLongClick = {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) {
                 // aktif → kirim satu notifikasi tes lokal (pop-up); mati / izin belum ada → buka pengaturan notifikasi HP
                 if (Push.canPost(ctx) && NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
-                    Push.show(ctx, "Tes notifikasi", "Notifikasi HP berfungsi. Pop-up ini hanya tes.", 0, "test")
+                    Push.show(ctx, "Tes notifikasi", "Notifikasinya berfungsi. Ini hanya tes.", 0, "test")
                     NnToast.show("Notifikasi tes dikirim")
                 } else {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

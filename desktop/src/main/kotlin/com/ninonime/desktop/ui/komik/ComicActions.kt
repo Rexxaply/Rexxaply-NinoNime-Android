@@ -55,7 +55,7 @@ internal fun ComicActions(info: Comics.Info) {
     var busy by remember(info) { mutableStateOf(false) }
     fun run(done: String, work: suspend () -> Unit) {
         busy = true
-        Boot.scope.launch { runCatching { work() }.onSuccess { Toasts.show(done) }.onFailure { Toasts.show("Belum tersimpan. Periksa koneksi internetmu.") }; busy = false }
+        Boot.scope.launch { runCatching { work() }.onSuccess { Toasts.show(done) }.onFailure { Toasts.show("Belum tersimpan. Cek internetmu.") }; busy = false }
     }
     GhostButton(if (row != null) "Tersimpan" else "Simpan", icon = if (row != null) "heartF" else "heart", active = row != null, enabled = !busy) {
         if (row != null) run("Dihapus dari Koleksi") { KomikLibrary.remove(listOf(info.src to info.id)) }
@@ -78,7 +78,7 @@ private fun LikeButton(info: Comics.Info) {
     GhostButton(if (now.count > 0) "${now.count} suka" else "Suka", icon = "star", active = now.liked) {
         val next = KomikApi.LikeInfo((now.count + if (now.liked) -1 else 1).coerceAtLeast(0), !now.liked)
         like = next
-        Boot.scope.launch { runCatching { KomikApi.setLike(info.src, info.id, "", info.title, next.liked) }.onFailure { like = now; Toasts.show("Belum tersimpan. Periksa koneksi internetmu.") } }
+        Boot.scope.launch { runCatching { KomikApi.setLike(info.src, info.id, "", info.title, next.liked) }.onFailure { like = now; Toasts.show("Belum tersimpan. Cek internetmu.") } }
     }
 }
 

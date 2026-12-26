@@ -51,8 +51,8 @@ import com.ninonime.desktop.ui.common.press
 @Composable
 internal fun DisplayPage() = SettingsPage("Tampilan dan player", "Pilihan player, mode baca, dan chat sama di HP dan PC yang memakai akun ini.") {
     SettingGroup("Tampilan") {
-        ToggleRow("sparkle", "Animasi dekorasi", "Bingkai avatar, nameplate, efek profil, dan label rank bergerak. Matikan bila PC terasa berat.", Looks.moving, onChange = Looks::chooseMoving)
-        ToggleRow("bookmark", "Selalu di atas", "Jendela NinoNime tidak tertutup aplikasi lain.", WindowControl.pinned) { WindowControl.pinned = it }
+        ToggleRow("sparkle", "Animasi dekorasi", "Bingkai, nameplate, efek profil, dan label rank bergerak. Matikan kalau PC terasa berat.", Looks.moving, onChange = Looks::chooseMoving)
+        ToggleRow("bookmark", "Selalu di atas", "NinoNime selalu tampil di atas aplikasi lain.", WindowControl.pinned) { WindowControl.pinned = it }
         ToggleRow("full", "Fullscreen", "Sama dengan menekan F11.", WindowControl.full) { WindowControl.full = it }
     }
     SettingGroup("Player") {
@@ -97,7 +97,7 @@ private fun SubPick(title: String, now: Int, names: List<String>, onPick: (Int) 
 private fun ChatStyle() = SettingGroup("Gaya bubble chat") {
     val tier = tierNow()
     Column(Modifier.padding(14.dp), Arrangement.spacedBy(14.dp)) {
-        Text("Tampil di pesanmu di aplikasi HP. Gaya rank terbuka seiring naik rank, gaya lainnya terbuka dengan memiliki bingkainya.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
+        Text("Tampil di pesanmu di aplikasi HP. Gaya rank terbuka saat rank-mu naik, gaya lain terbuka kalau kamu punya bingkainya.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StyleChip("Otomatis", Nn.Gold, Style.chat < 0, true) { Style.set("chat", -1) }
             Level.ladder.forEachIndexed { i, s -> StyleChip(s.name, s.color, Style.chat == i, i <= tier) { Style.set("chat", i) } }

@@ -45,7 +45,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
     if (d.empty) {
         Column(Modifier.fillMaxSize().padding(top = m.topBar.dp)) {
             BrowseHeader(look, emptyList(), "drama")
-            Notice("Drama & Film belum bisa dimuat", "Sumbernya tidak menjawab dari jaringan ini. Coba lagi, atau buka lewat aplikasi HP.", icon = "drama", action = "Coba lagi", onAction = onRetry)
+            Notice("Drama & Film belum bisa dimuat", "Sumbernya tidak menjawab dari jaringan ini. Coba lagi, atau buka di HP.", icon = "drama", action = "Coba lagi", onAction = onRetry)
         }
         return
     }

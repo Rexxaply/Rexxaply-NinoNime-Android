@@ -189,7 +189,7 @@ fun ChatScreen(onBack: () -> Unit) {
             if (!loadOlder()) break
             idx = indexOf(id); tries++
         }
-        if (idx < 0) { com.ninonime.app.ui.common.NnToast.show("Pesan itu sudah tidak tersedia"); return }
+        if (idx < 0) { com.ninonime.app.ui.common.NnToast.show("Pesan itu sudah tidak ada"); return }
         reveal(idx, 0.45f)
         flash = id
     }
@@ -337,7 +337,7 @@ fun ChatScreen(onBack: () -> Unit) {
                 msgs.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(NnIcons.get("msg", 2f), null, tint = Nn.Mu, modifier = Modifier.size(30.dp))
                     Text("Belum ada pesan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Sapa teman-teman NinoNime duluan.", fontSize = 12.5.sp, color = Nn.Mu)
+                    Text("Belum ada pesan. Sapa duluan, yuk.", fontSize = 12.5.sp, color = Nn.Mu)
                 }
                 else -> LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
                     items(items.size, key = { i -> "${items[i].key}_$i" }, contentType = { i -> items[i]::class }) { idx ->

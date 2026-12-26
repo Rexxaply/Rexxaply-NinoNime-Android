@@ -77,7 +77,7 @@ internal fun DataPage() = SettingsPage("Data dan penyimpanan") {
         SettingRow("cloud", if (busy == "simpan") "Menyimpan…" else "Simpan backup", "Favorit, riwayat tontonan, koleksi dan riwayat komik ke satu file. Bisa di-restore di HP.", onClick = {
             FilePick.save("Simpan backup", Backup.name())?.let { f -> run("simpan") { Backup.save(if (f.name.contains('.')) f else java.io.File(f.path + ".json")) } }
         })
-        SettingRow("restore", if (busy == "pulih") "Memulihkan…" else "Restore backup", "Digabung dengan yang sudah ada, tidak menimpa. Menerima backup NinoNime dan Ninokuu.", onClick = {
+        SettingRow("restore", if (busy == "pulih") "Memulihkan…" else "Restore backup", "Digabung dengan datamu sekarang, tidak menimpa. Bisa dari NinoNime atau Ninokuu.", onClick = {
             FilePick.open("Pilih file backup", "json", "txt")?.let { f -> run("pulih") { Backup.restore(f) } }
         })
     }

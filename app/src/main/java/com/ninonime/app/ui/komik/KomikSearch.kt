@@ -193,7 +193,7 @@ private fun FilterSheet(onClose: () -> Unit) {
                         Text("Filter", color = Nn.Tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(srcName(S.src), color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S2).padding(horizontal = 8.dp, vertical = 2.dp))
                     }
-                    Text("Hanya pilihan yang tersedia di sumber ini", color = Nn.Mu, fontSize = 11.5.sp)
+                    Text("Pilihan mengikuti sumber ini", color = Nn.Mu, fontSize = 11.5.sp)
                 }
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(Nn.S2).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(NnIcons.get("x", 2f), "Tutup", tint = Nn.Tx, modifier = Modifier.size(17.dp)) }
             }

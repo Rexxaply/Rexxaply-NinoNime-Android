@@ -553,7 +553,7 @@ private fun isRandomChapterSlug(s: String): Boolean {
 private fun cleanReaderError(raw: String?): String {
     val s = raw?.trim().orEmpty()
     if (s.isEmpty() || "http://" in s.lowercase() || "https://" in s.lowercase() || "exception" in s.lowercase() || "socket" in s.lowercase() || "timeout" in s.lowercase() || "unable to resolve" in s.lowercase() || s.length > 140) {
-        return "Gagal memuat chapter. Periksa koneksi internet lalu coba lagi."
+        return "Gagal memuat chapter. Cek internetmu, lalu coba lagi."
     }
     return s
 }
@@ -614,10 +614,10 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 if (chId == KomikResume.AUTO) {
                     val resolved = localD.chapters.firstOrNull()?.id
                     if (!resolved.isNullOrBlank()) chId = resolved
-                    else detailErr = "Belum ada chapter lokal untuk dibaca."
+                    else detailErr = "Belum ada chapter tersimpan untuk dibaca."
                 }
             } else if (chId == KomikResume.AUTO) {
-                detailErr = "Berkas komik lokal tidak ditemukan."
+                detailErr = "File komiknya tidak ditemukan di HP."
             }
             return@LaunchedEffect
         }
@@ -734,7 +734,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val longStrip = "manhwa" in kindText || "manhua" in kindText || stripSeen
     zoom.zmax = ZoomMath.MAX_SCALE; zoom.ztap = ZoomMath.DOUBLE_TAP_SCALE
     zoom.cap = 40f * androidx.compose.ui.platform.LocalDensity.current.density
-    val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halaman panjang — dialihkan ke mode scroll.") } }
+    val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halamannya panjang, jadi dipindah ke mode Scroll.") } }
     val slide = mode == "slide" && !longStrip
     // tablet miring: Scroll di kolom tengah, Slide dua halaman berdampingan
     val wide = com.ninonime.app.ui.screens.isWideWindow()
@@ -1193,7 +1193,7 @@ private fun ReaderMenu(
             listOf("scroll" to "Scroll", "slide" to "Slide"), shown, Modifier.fillMaxWidth().height(44.dp),
             icons = mapOf("scroll" to KomikIcons.get("sortDown"), "slide" to KomikIcons.get("swap")),
             disabled = if (longStrip) setOf("scroll", "slide") else setOf(shown),
-            onBlocked = { if (longStrip && it == "slide") NnToast.show("Slide tidak tersedia untuk manhwa/manhua.") },
+            onBlocked = { if (longStrip && it == "slide") NnToast.show("Manhwa dan manhua hanya bisa dibaca dengan Scroll.") },
         ) { onMode(it) }
         if (mode == "slide" && !longStrip) {
             MenuSeg(listOf("ltr" to "Ki → Ka", "rtl" to "Ka → Ki"), if (rtl) "rtl" else "ltr", Modifier.fillMaxWidth().height(38.dp)) { onDir(it == "rtl") }

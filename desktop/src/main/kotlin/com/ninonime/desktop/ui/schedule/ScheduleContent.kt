@@ -55,7 +55,7 @@ fun ScheduleContent(d: ScheduleData, onDay: (Int) -> Unit, onKind: (String) -> U
         }) { day ->
             val slots = d.week[day]
             when {
-                slots == null && d.failed -> Notice("Jadwal belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry)
+                slots == null && d.failed -> Notice("Jadwal belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry)
                 slots == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) }
                 slots.isEmpty() -> Notice("Tidak ada yang tayang hari ${DAYS_ID[day]}", "Coba hari lain di atas.", icon = "schedule")
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = m.pad.dp, end = m.pad.dp, top = 14.dp, bottom = 40.dp)) {

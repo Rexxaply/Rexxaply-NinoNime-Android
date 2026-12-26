@@ -32,7 +32,7 @@ import java.util.Locale
 
 /** Hubungkan HP: HP yang sudah tersambung, kode untuk yang belum, dan cara aplikasinya menunggu di latar. */
 @Composable
-fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "Pindahkan tontonan antara HP dan PC ini dengan satu tombol, atau kendalikan PC dari HP. Keduanya harus di WiFi yang sama.") {
+fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "Pindahkan tontonan antara HP dan PC, atau kendalikan PC dari HP. Keduanya harus di WiFi yang sama.") {
     ToggleRow("tv", "Terima HP di WiFi ini", status(v), v.state !is Link.State.Off, onChange = on::enable)
     if (v.state is Link.State.On) {
         if (v.phones.isNotEmpty()) LinkedCard(v, on)
@@ -45,7 +45,7 @@ fun PhoneContent(v: PhoneView, on: PhoneEvents) = SettingsPage("Hubungkan HP", "
         }
     }
     SettingGroup("Di latar belakang") {
-        ToggleRow("clock", "Tetap berjalan saat jendela ditutup", "NinoNime tinggal di dekat jam, dan HP masih bisa memutar video di sini.", v.quiet, onChange = on::quiet)
+        ToggleRow("clock", "Tetap berjalan saat jendela ditutup", "NinoNime tetap ada di dekat jam, jadi HP masih bisa memutar video di sini.", v.quiet, onChange = on::quiet)
         ToggleRow("refresh", "Nyala bersama Windows", if (v.canStartup) "Langsung siap di dekat jam, tanpa membuka jendela." else "Tersedia di versi yang dipasang lewat pemasang.", v.startup, v.canStartup, on::startup)
         ToggleRow("eye", "Fullscreen saat menerima video", "Video dari HP langsung memenuhi layar.", v.full, onChange = on::full)
     }

@@ -27,7 +27,7 @@ fun SaveButton(a: Anime) {
         Boot.scope.launch {
             runCatching { if (on) Social.unsave(a.id) else Social.save(a, notifyAllowed(a.category)) }
                 .onSuccess { saved = it.saved; if (!it.saved) Library.remove(a.id); Toasts.show(if (it.saved) "Disimpan ke Favorit" else "Dihapus dari Favorit") }
-                .onFailure { Toasts.show("Belum tersimpan. Periksa koneksi internetmu.") }
+                .onFailure { Toasts.show("Belum tersimpan. Cek internetmu.") }
             busy = false
         }
     }

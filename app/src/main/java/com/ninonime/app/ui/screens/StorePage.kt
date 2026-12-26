@@ -107,7 +107,7 @@ internal fun StorePage() {
         }
         Text(
             if (Wallet.premiumUntil.isNotEmpty()) "Bingkai Trakteer aktif sampai ${Wallet.premiumUntil}, lalu terkunci dan kembali ke bingkai rank."
-            else "Item bertanda Trakteer tidak dijual dengan koin. Sekali top up minimal Rp20.000 membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+            else "Item bertanda Trakteer tidak bisa dibeli dengan koin. Top up minimal Rp20.000 sekali untuk membuka semuanya selama 30 hari.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
     })
 }
 

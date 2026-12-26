@@ -432,7 +432,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     var pulling by remember { mutableStateOf(false) }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = pulling,
-        onRefresh = { sc.launch { pulling = true; try { if (!KomikLibrary.pullRefresh()) NnToast.show("Koleksi baru saja disegarkan. Coba lagi sebentar lagi.") } finally { pulling = false } } },
+        onRefresh = { sc.launch { pulling = true; try { if (!KomikLibrary.pullRefresh()) NnToast.show("Koleksi baru saja diperbarui. Tunggu sebentar, ya.") } finally { pulling = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
     Box(Modifier.fillMaxSize()) {
@@ -503,15 +503,15 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
     }) { NameField(renameTo, "Nama rak") { renameTo = it } }
     if (shelfDelDlg) NkDialog("Hapus rak \"$shelfOn\"?", "Hapus rak", danger = true, onDismiss = { shelfDelDlg = false }, onConfirm = {
         val from = shelfOn; shelfDelDlg = false
-        sc.launch { runCatching { KomikLibrary.renameShelf(from, null) }.onSuccess { filter = ALL; NnToast.show("Rak dihapus, komiknya tetap di Koleksi") }.onFailure(::fail) }
-    }) { DlgText("Komik di dalam rak ini tetap ada di Koleksi, hanya tidak lagi dikelompokkan.") }
+        sc.launch { runCatching { KomikLibrary.renameShelf(from, null) }.onSuccess { filter = ALL; NnToast.show("Rak dihapus. Komiknya masih ada di Koleksi") }.onFailure(::fail) }
+    }) { DlgText("Hanya raknya yang dihapus. Komiknya tetap ada di Koleksi.") }
 }
 
 @Composable
 private fun Empty() {
     Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Tidak ada yang cocok", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("Ubah kata kunci atau filter.", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Coba kata lain atau ganti filternya.", color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -608,7 +608,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
 fun RiwayatPane(q: String, list: LazyListState, onOpen: (String, String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
     if (!gate("Riwayat")) return
     val histAll = KomikLibrary.hist
-    if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca akan muncul di sini."); return }
+    if (histAll.isEmpty()) { Hint("clock", "Belum ada riwayat", "Chapter yang kamu baca muncul di sini."); return }
     val sc = rememberCoroutineScope()
     var sel by remember { mutableStateOf(setOf<String>()) }
     var delDlg by remember { mutableStateOf(false) }

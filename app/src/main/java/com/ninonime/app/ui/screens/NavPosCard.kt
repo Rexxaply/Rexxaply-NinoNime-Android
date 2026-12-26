@@ -26,7 +26,7 @@ import com.ninonime.app.ui.theme.Nn
 @Composable
 internal fun NavPosCard() = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nn.S1).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Text("Letak bilah navigasi", style = MaterialTheme.typography.titleSmall)
-    Text("Bawaan di bawah. Di tablet bisa dipindah ke kanan atau kiri layar.", style = MaterialTheme.typography.bodySmall)
+    Text("Di tablet, menunya bisa dipindah ke kiri atau kanan.", style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (o in NavPos.entries) {
             val on = NavPrefs.pos == o

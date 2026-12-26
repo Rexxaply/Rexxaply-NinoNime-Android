@@ -116,7 +116,7 @@ private fun Controls(r: TrimReady, at: Float, busy: Boolean, onCancel: () -> Uni
     val t = r.trim
     TrimStrip(t, r.thumbs, at, !busy)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Fact("Mulai", clock(t.start)); Fact("Selesai", clock(t.end)); Fact("Durasi", "%.1f dtk".format(t.length / 1000)); Fact("Ukuran", "± %.1f MB".format(BannerRules.estimateBytes(t.video.info, t.length.toLong()) / 1_000_000f)) }
-    Text("Geser pegangan emas untuk memilih bagiannya, dan seret kotak di video untuk memilih yang terlihat. Garis putus-putus kira-kira bagian yang tampil di HP.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
+    Text("Geser pegangan emas untuk memilih waktunya, dan seret kotak untuk memilih gambarnya. Yang terlihat di HP kira-kira sampai garis putus-putus.", fontSize = 13.5.sp, lineHeight = 20.sp, color = Nn.Mu)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         MainButton("Gunakan", busy = busy, onClick = onUse)
         GhostButton("Batal", onClick = onCancel)

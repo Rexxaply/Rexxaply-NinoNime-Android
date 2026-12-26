@@ -231,7 +231,7 @@ fun DramaHubScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 120.dp)) {
                 if (allEmpty) item(key = "empty") {
                     Text(
-                        "Belum ada drama yang bisa ditampilkan. Tarik ke bawah untuk coba lagi.", fontSize = 13.sp, color = Nn.Mu,
+                        "Drama belum bisa dimuat. Tarik ke bawah untuk coba lagi.", fontSize = 13.sp, color = Nn.Mu,
                         modifier = Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 80.dp, bottom = 30.dp),
                     )
                 }

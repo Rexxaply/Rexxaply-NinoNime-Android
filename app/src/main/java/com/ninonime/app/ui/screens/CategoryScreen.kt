@@ -105,12 +105,12 @@ private object CatStore {
 private class CatLook(val accent: Color, val icon: String, val ornament: String, val sub: String, val shift: Float = 0f)
 private val Purple = Color(0xFFA78BFA)
 private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind) {
-    "movie" -> CatLook(Color(0xFF60A5FA), "movie", "movie", "Film layar lebar anime & donghua, dari klasik sampai rilis terbaru.")
-    "end" -> CatLook(Nn.Ok, "end", "end", "Seri anime & donghua yang sudah tamat, tinggal maraton sampai habis.")
-    "anime" -> CatLook(Nn.RedT, "anime", "anime", "Seri anime pilihan, update terbaru dulu.")
-    "donghua" -> CatLook(Color(0xFF4FD1C5), "donghua", "donghua", "Donghua (animasi Tiongkok) pilihan, update terbaru dulu.", .27f)
-    "season" -> CatLook(Color(0xFFFF8A4C), "update", "season", "Anime yang sedang tayang, episode terbaru dulu.")
-    "drama" -> CatLook(Purple, "drama", "drama", "Drama dan film non-anime pilihan, rilis terbaru dulu.")
+    "movie" -> CatLook(Color(0xFF60A5FA), "movie", "movie", "Film anime dan donghua, lama maupun baru.")
+    "end" -> CatLook(Nn.Ok, "end", "end", "Anime dan donghua yang sudah tamat, bisa ditonton sampai habis.")
+    "anime" -> CatLook(Nn.RedT, "anime", "anime", "Seri anime, yang terbaru di atas.")
+    "donghua" -> CatLook(Color(0xFF4FD1C5), "donghua", "donghua", "Donghua (animasi Tiongkok), yang terbaru di atas.", .27f)
+    "season" -> CatLook(Color(0xFFFF8A4C), "update", "season", "Anime yang sedang tayang, episode terbaru di atas.")
+    "drama" -> CatLook(Purple, "drama", "drama", "Drama dan film non-anime, rilis terbaru di atas.")
     DramaShelf.GENRE -> CatLook(Purple, "genre", "genre", "Drama dan film bergenre $name.")
     DramaShelf.COUNTRY -> CatLook(Purple, "country", "country", "Drama dan film asal ${com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.name ?: name}.")
     DramaShelf.SEARCH -> CatLook(Purple, "search", "series", "Drama dan film yang cocok dengan pencarianmu.")
@@ -126,7 +126,7 @@ private fun defaultCat(kind: String) = when {
 /** Keterangan kepala halaman menyesuaikan jenis konten yang dipilih di filter. */
 private fun catSub(base: String, cat: String, kind: String, name: String): String = when (cat) {
     "" -> base
-    "anime" -> if (kind == "genre") "Anime bergenre $name pilihan dari MyAnimeList." else "Anime ($name) pilihan, update terbaru dulu."
+    "anime" -> if (kind == "genre") "Anime bergenre $name pilihan dari MyAnimeList." else "Anime ($name), yang terbaru di atas."
     "donghua" -> "Donghua (animasi Tiongkok) kategori $name."
     else -> base
 }

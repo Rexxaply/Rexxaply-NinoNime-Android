@@ -39,6 +39,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.auth.AuthStage
 import com.ninonime.desktop.ui.auth.Gate
 import com.ninonime.desktop.ui.common.ToastHost
+import com.ninonime.desktop.ui.download.PopWatch
 import com.ninonime.desktop.ui.player.PlayerScreen
 import com.ninonime.desktop.ui.reader.ReaderScreen
 import com.ninonime.desktop.ui.update.UpdateHost
@@ -75,7 +76,7 @@ fun App(nav: Navigator) = BoxWithConstraints(Modifier.fillMaxSize().background(N
             // pulang dari anime ke halaman komiknya: video yang masih melayang ditutup, sama dengan di HP
             LaunchedEffect(nav.backToComic) { if (nav.backToComic > 0 && Player.open) Player.close() }
             LaunchedEffect(gate) { if (gate != null) { Player.close(); Reader.close() } }
-            if (gate == null) SocialPulse()
+            if (gate == null) { SocialPulse(); PopWatch() }
             UpdateHost()
             if (gate != null) WindowButtons(Modifier.align(Alignment.TopEnd).padding(7.dp))
             ToastHost()

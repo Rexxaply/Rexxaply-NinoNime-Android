@@ -101,6 +101,9 @@ object Downloads {
     private fun baseDir(): File = File(app.filesDir, "downloads").apply { mkdirs() }
     private val indexFile get() = File(app.filesDir, "downloads_index.json")
     private val queueFile get() = File(app.filesDir, "downloads_queue.json")
+    internal fun storageDir(): File = baseDir()
+    internal fun animeDir(title: String): File = File(baseDir(), safe(title))
+    internal fun appContext(): Context = app
     private fun safe(s: String): String {
         val r = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]+"""), " ").replace(Regex("\\s+"), " ").trim().take(80)
         return if (r.isBlank() || r.all { it == '.' }) "Tanpa judul" else r
@@ -181,7 +184,79 @@ object Downloads {
         if (f.exists() && f.length() > 0) return f to it
         items.remove(it); saveItems(); return null
     }
-    fun busy(): Boolean = jobs.any { it.state == St.QUEUED || it.state == St.RUNNING }
+    fun busy(): Boolean = jobs.any { it.state == St.QUEUED || it.state == St.RUNNING } || BatchDownload.busy()
+
+    private fun subFileOf(path: String, default: Boolean = false): SubFile? {
+        val f = File(path)
+        if (!f.exists() || !f.isFile) return null
+        return SubFile(f.absolutePath, OfflineSubtitleMatch.labelOf(f.name), OfflineSubtitleMatch.languageOf(f.name), ArchiveExtract.subtitleMime(f.name), default)
+    }
+
+    /** Subtitle softsub di folder offline judul ini yang cocok dengan [episodes], dikelompokkan per nomor episode. */
+    private fun autoSubsByEpisode(title: String, episodes: Collection<Int>): Map<Int, List<SubFile>> {
+        val root = animeDir(title)
+        if (!root.exists() || episodes.isEmpty()) return emptyMap()
+        val files = ArchiveExtract.subtitleFilesUnder(root)
+        if (files.isEmpty()) return emptyMap()
+        val rels = files.map { it.relativeTo(root).path.replace('\\', '/') }
+        return OfflineSubtitleMatch.match(rels, episodes).mapValues { (_, names) ->
+            names.mapIndexedNotNull { idx, rel -> subFileOf(File(root, rel).absolutePath, default = idx == 0) }
+        }
+    }
+
+    /**
+     * Daftarkan berkas video hasil ekstrak Batch Offline ke daftar episode tersimpan (menggantikan catatan episode
+     * yang sama). Subtitle softsub yang sudah ada di folder judul (paket Subtitle) dipasangkan otomatis berdasarkan
+     * nomor episode, dan subtitle milik catatan lama dipertahankan supaya mengunduh video tidak menghapus pasangan subtitle.
+     */
+    @Synchronized
+    internal fun registerBatchItems(newItems: List<Item>) {
+        if (newItems.isEmpty()) return
+        val autoCache = HashMap<String, Map<Int, List<SubFile>>>()
+        for (item in newItems) {
+            val old = items.filter { it.animeId == item.animeId && it.episode == item.episode }
+            val auto = autoCache.getOrPut(item.title) {
+                autoSubsByEpisode(item.title, newItems.filter { it.title == item.title }.map { it.episode }.toSet())
+            }
+            val oldSubs = old.flatMap { it.subs }.filter { File(it.path).exists() }
+            val subs = (auto[item.episode].orEmpty() + oldSubs + item.subs).distinctBy { it.path }
+            val keep = subs.map { it.path }.toSet()
+            for (o in old) {
+                o.subs.filter { it.path !in keep }.forEach { f -> runCatching { File(f.path).delete() } }
+                if (o.path != item.path) runCatching { File(o.path).delete() }
+                items.remove(o)
+            }
+            items.add(if (subs == item.subs) item else item.copy(subs = subs))
+        }
+        saveItems()
+    }
+
+    /**
+     * Pasang subtitle softsub dari folder offline judul ke episode yang sudah tersimpan, berdasarkan nomor episode
+     * pada nama berkas. Mengembalikan jumlah subtitle yang cocok terpasang ke episode.
+     */
+    @Synchronized
+    internal fun attachBatchSubtitles(animeId: Int, title: String): Int {
+        val targets = items.withIndex().filter { it.value.animeId == animeId }
+        if (targets.isEmpty()) return 0
+        val auto = autoSubsByEpisode(title, targets.map { it.value.episode }.toSet())
+        if (auto.isEmpty()) return 0
+        var attached = 0
+        var changed = false
+        for ((i, item) in targets) {
+            val fresh = auto[item.episode].orEmpty()
+            if (fresh.isEmpty()) continue
+            val oldOk = item.subs.filter { s -> File(s.path).exists() }
+            val merged = (fresh + oldOk).distinctBy { it.path }
+            if (merged != item.subs) {
+                items[i] = item.copy(subs = merged, subNone = false)
+                changed = true
+            }
+            attached += fresh.size
+        }
+        if (changed) saveItems()
+        return attached
+    }
 
     private val RES_NUM = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
     private fun resNum(q: String) = RES_NUM.find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0

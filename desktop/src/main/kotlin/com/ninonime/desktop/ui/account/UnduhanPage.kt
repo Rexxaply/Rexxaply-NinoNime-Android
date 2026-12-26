@@ -45,7 +45,12 @@ import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.download.BatchDownload
+import com.ninonime.app.data.download.DlText
 import com.ninonime.app.data.download.Downloads
+import com.ninonime.app.ui.download.DlAct
+import com.ninonime.app.ui.download.DlRow
+import com.ninonime.app.ui.download.actsOf
+import com.ninonime.app.ui.download.lineOf
 import com.ninonime.app.ui.player.serverDisplayName
 import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.theme.Nn
@@ -56,11 +61,8 @@ import com.ninonime.desktop.ui.common.SettingGroup
 import com.ninonime.desktop.ui.common.SettingsPage
 import com.ninonime.desktop.ui.common.Toasts
 import com.ninonime.desktop.ui.common.press
-import com.ninonime.desktop.ui.download.Bar
-import com.ninonime.desktop.ui.download.BatchJobRow
 import com.ninonime.desktop.ui.download.RoundAct
 import com.ninonime.desktop.ui.download.mbText
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Halaman Unduhan: antrean aktif, batch offline, dan episode tersimpan (bisa diputar tanpa internet). */
@@ -78,78 +80,39 @@ internal fun UnduhanPage() {
     val groups = all.groupBy { it.animeId }.values.map { l -> l.sortedBy { it.episode } }.sortedByDescending { l -> l.maxOf { it.at } }
 
     Box(Modifier.fillMaxSize()) {
-        SettingsPage("Unduhan offline", "Episode dan arsip batch yang tersimpan di PC. Bisa diputar tanpa internet.", 860) {
+        SettingsPage("Unduhan", "Episode yang tersimpan di PC ini, bisa diputar tanpa internet.", 860) {
             if (jobs.isEmpty() && batchJobs.isEmpty() && groups.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Ic("down", null, 34.dp, Nn.Mu)
-                    Text("Belum ada unduhan.", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Ic("download", null, 34.dp, Nn.Mu)
+                    Text("Belum ada unduhan", color = Nn.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Unduh episode dari pemutar atau pilih arsip Batch di halaman Info anime untuk menontonnya offline.",
+                        "Pilih Arsip Batch di halaman Info anime, lalu episodenya bisa ditonton dari sini tanpa internet.",
                         color = Nn.Mu, fontSize = 12.5.sp, textAlign = TextAlign.Center,
                     )
                 }
             }
             if (jobs.isNotEmpty()) {
-                SettingGroup("Sedang mengunduh · ${jobs.size} antrean") {
-                    val anyActive = jobs.any { it.state == Downloads.St.RUNNING || it.state == Downloads.St.QUEUED }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionChip(if (anyActive) "Jeda Semua" else "Lanjutkan Semua") { if (anyActive) Downloads.pauseAll() else Downloads.resumeAll() }
-                        ActionChip("Batal Semua", Nn.RedT, Nn.RedT.copy(alpha = .5f)) { askAll = true }
-                    }
-                    jobs.forEach { j ->
-                        val shape = RoundedCornerShape(16.dp)
-                        Row(
-                            Modifier.fillMaxWidth().padding(4.dp).clip(shape).background(Nn.S2).padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.width(46.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) {
-                                Cover(j.cover, j.title, 46f, Modifier.fillMaxSize())
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    EpCode.label(j.category, j.episode) + (if (j.server.isNotEmpty()) " · ${j.resolution} · ${serverDisplayName(j.server)}" else " · ${j.resolution}"),
-                                    fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                Bar(j.fraction, if (j.state == Downloads.St.ERROR) Nn.RedT else if (j.state == Downloads.St.PAUSED) Nn.Mu else Nn.Red)
-                                val info = when (j.state) {
-                                    Downloads.St.QUEUED -> "Menunggu antrean"
-                                    Downloads.St.RUNNING -> (if (j.total > 0) "${(j.fraction * 100).toInt()}% · ${mbText(j.done)} / ${mbText(j.total)}" else mbText(j.done)) +
-                                        if (j.speed > 0) " · ${String.format(Locale.US, "%.1f", j.speed / 1048576.0)} MB/s" else ""
-                                    Downloads.St.PAUSED -> "Dijeda · ${mbText(j.done)}"
-                                    Downloads.St.ERROR -> "Gagal: ${j.err}"
-                                }
-                                Text(info, fontSize = 11.5.sp, color = if (j.state == Downloads.St.ERROR) Nn.RedT else Nn.Mu, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            when (j.state) {
-                                Downloads.St.RUNNING, Downloads.St.QUEUED -> RoundAct("pause", "Jeda") { Downloads.pause(j) }
-                                else -> RoundAct("play", "Lanjutkan", Nn.Gold) { Downloads.resume(j) }
-                            }
-                            RoundAct("x", "Batalkan", Nn.RedT) { askJob = j }
-                        }
-                    }
+                val anyActive = jobs.any { it.state == Downloads.St.RUNNING || it.state == Downloads.St.QUEUED }
+                Head("Antrean · ${jobs.size}") {
+                    ActionChip(if (anyActive) "Jeda semua" else "Lanjutkan semua") { if (anyActive) Downloads.pauseAll() else Downloads.resumeAll() }
+                    ActionChip("Batalkan semua", Nn.RedT, Nn.RedT.copy(alpha = .5f)) { askAll = true }
+                }
+                jobs.forEach { j ->
+                    val running = j.state == Downloads.St.RUNNING || j.state == Downloads.St.QUEUED
+                    DlRow(
+                        j.title, DlText.line(EpCode.label(j.category, j.episode), j.resolution, if (j.server.isEmpty()) "" else serverDisplayName(j.server)), lineOf(j),
+                        listOf(
+                            if (running) DlAct("pause", "Jeda") { Downloads.pause(j) } else DlAct("play", "Lanjutkan", Nn.Gold) { Downloads.resume(j) },
+                            DlAct("x", "Batalkan", Nn.RedT) { askJob = j },
+                        ),
+                    ) { Cover(j.cover, null, 40f, it) }
                 }
             }
             if (batchJobs.isNotEmpty()) {
-                SettingGroup("Batch Offline") {
-                    if (batchJobs.any { it.state == BatchDownload.St.DONE || it.state == BatchDownload.St.ERROR }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
-                            ActionChip("Bersihkan") { BatchDownload.removeFinished() }
-                        }
-                    }
-                    batchJobs.forEach { j ->
-                        val shape = RoundedCornerShape(16.dp)
-                        Column(Modifier.fillMaxWidth().padding(4.dp).clip(shape).background(Nn.S2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.width(46.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(Nn.S2)) {
-                                    Cover(j.cover, j.title, 46f, Modifier.fillMaxSize())
-                                }
-                                Text(j.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            }
-                            BatchJobRow(j)
-                        }
-                    }
+                Head("Arsip batch") {
+                    if (batchJobs.any { it.state == BatchDownload.St.DONE || it.state == BatchDownload.St.ERROR }) ActionChip("Bersihkan yang selesai") { BatchDownload.removeFinished() }
                 }
+                batchJobs.forEach { j -> DlRow(j.title, "Batch ${j.quality}", lineOf(j), actsOf(j)) { Cover(j.cover, null, 40f, it) } }
             }
             if (groups.isNotEmpty()) {
                 SettingGroup("Tersimpan di PC · ${mbText(all.sumOf { it.bytes })}") {
@@ -162,7 +125,7 @@ internal fun UnduhanPage() {
                                 scope.launch {
                                     Toasts.show(when (val r = Downloads.fetchSubtitles(e)) {
                                         is Downloads.SubResult.Ok -> "Subtitle berhasil diunduh"
-                                        Downloads.SubResult.NoSub -> "Episode ini tidak memiliki subtitle eksternal"
+                                        Downloads.SubResult.NoSub -> "Episode ini tidak punya subtitle terpisah"
                                         is Downloads.SubResult.Fail -> r.msg.ifEmpty { "Gagal mengambil subtitle" }
                                     })
                                 }
@@ -178,13 +141,20 @@ internal fun UnduhanPage() {
         askJob?.let { j -> Ask("Batalkan unduhan?", "${j.title} · ${EpCode.label(j.category, j.episode)} akan dihentikan dan file sementaranya dihapus.", "Batalkan", { askJob = null }) {
             askJob = null; Downloads.cancel(j)
         } }
-        askItem?.let { e -> Ask("Hapus episode?", "${e.title} · ${EpCode.label(e.category, e.episode)} (${mbText(e.bytes)}) akan dihapus permanen dari PC.", "Hapus", { askItem = null }) {
+        askItem?.let { e -> Ask("Hapus episode?", "${e.title} · ${EpCode.label(e.category, e.episode)} (${mbText(e.bytes)}) akan dihapus dari PC.", "Hapus", { askItem = null }) {
             askItem = null; Downloads.delete(e)
         } }
-        askAnime?.let { l -> Ask("Hapus semua episode?", "${l.first().title}: ${l.size} episode (${mbText(l.sumOf { it.bytes })}) akan dihapus permanen dari PC.", "Hapus", { askAnime = null }) {
+        askAnime?.let { l -> Ask("Hapus semua episode?", "${l.first().title}: ${l.size} episode (${mbText(l.sumOf { it.bytes })}) akan dihapus dari PC.", "Hapus", { askAnime = null }) {
             askAnime = null; Downloads.deleteAnime(l.first().animeId)
         } }
     }
+}
+
+/** Judul bagian dengan tombolnya di kanan. */
+@Composable
+private fun Head(title: String, actions: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f).padding(start = 4.dp), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Mu)
+    actions()
 }
 
 /** Satu judul tersimpan: sampul + judul + daftar episode (klik = putar offline). */

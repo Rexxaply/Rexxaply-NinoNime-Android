@@ -95,7 +95,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
                 when {
                     room.loading -> Text("Memuat pesan…", Modifier.align(Alignment.Center), fontSize = 14.sp, color = Nn.Mu)
                     room.error != null -> Notice("Chat belum bisa dimuat", room.error.orEmpty(), Modifier.align(Alignment.Center), "refresh", "Coba lagi") { room.kick++ }
-                    room.msgs.isEmpty() -> Notice("Belum ada pesan", "Sapa teman-teman NinoNime duluan.", Modifier.align(Alignment.Center), "msg")
+                    room.msgs.isEmpty() -> Notice("Belum ada pesan", "Belum ada pesan. Sapa duluan, yuk.", Modifier.align(Alignment.Center), "msg")
                     else -> Messages(room, scroll, events)
                 }
             }

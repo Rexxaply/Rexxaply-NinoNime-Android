@@ -79,7 +79,7 @@ internal data class ProfileDraft(val name: String, val username: String, val bio
 @Composable
 internal fun ProfilePage() {
     val info = Profiles.me
-    LaunchedEffect(Unit) { runCatching { Profiles.load() }.onFailure { Toasts.show("Profil belum bisa dimuat. Periksa koneksi internetmu.") } }
+    LaunchedEffect(Unit) { runCatching { Profiles.load() }.onFailure { Toasts.show("Profil belum bisa dimuat. Cek internetmu.") } }
     val saved = ProfileDraft.of(Account.nnName, Account.username, info)
     var base by remember { mutableStateOf(saved) }
     var draft by remember { mutableStateOf(saved) }
@@ -160,7 +160,7 @@ private fun Photos(info: ProfileInfo?, busy: Boolean, run: (String, suspend () -
     Block {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Foto dan banner", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
-            Text("JPG, PNG, WebP, atau GIF. GIF foto paling besar 3 MB, GIF banner 15 MB. Banner juga bisa video MP4 sampai 30 MB, dipangkas paling lama 8 detik.", fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu)
+            Text("JPG, PNG, WebP, atau GIF (foto maks 3 MB, banner maks 15 MB). Banner juga bisa video MP4 sampai 30 MB, dipotong maks 8 detik.", fontSize = 13.sp, lineHeight = 19.sp, color = Nn.Mu)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LinkText(if (busy) "Menyimpan…" else "Ganti foto", icon = "user", enabled = !busy) { pick("Pilih foto profil")?.let { f -> run("Foto profil diganti") { ProfileEdit.photo(f) } } }

@@ -53,7 +53,7 @@ fun DetailScreen(start: Anime, fromComic: Boolean = false) {
             if (fromComic) nav.back() else scope.launch {
                 val t = manga.open()
                 if (t != null) nav.read(t.src, t.id, t.title, t.cover)
-                else { val ask = manga.ask(); nav.findComic(ask); Toasts.show(if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Tidak ada judul yang persis sama. Coba pilih dari hasil ini.") }
+                else { val ask = manga.ask(); nav.findComic(ask); Toasts.show(if (ask.near.isEmpty()) "Komik ini belum ditemukan. Coba kata kunci atau sumber lain." else "Judul yang persis sama tidak ada. Mungkin salah satu dari ini?") }
             }
         },
         need = { t -> scope.launch { need(t) } },

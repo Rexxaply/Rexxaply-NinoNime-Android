@@ -472,4 +472,4 @@ private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: ()
 }
 
 /** Pesan kosong pencarian (sama untuk Tontonan & Komik): hasil yang tidak memuat semua kata kueri sudah dibuang. */
-internal const val SEARCH_EMPTY = "Tidak ditemukan — Coba kata lain, atau pilih sumber lain di atas."
+internal const val SEARCH_EMPTY = "Tidak ditemukan. Coba kata lain, atau ganti sumbernya di atas."

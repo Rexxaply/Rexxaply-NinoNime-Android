@@ -8,12 +8,16 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.download.CustomCovers
+import com.ninonime.app.data.download.DownloadService
 import com.ninonime.app.data.download.DownloadStorage
+import com.ninonime.app.data.download.SpeedMeter
 import com.ninonime.app.data.source.SourceHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +65,15 @@ class DlJob(
     var page by mutableIntStateOf(0)
     var pageTotal by mutableIntStateOf(1)
     var paused by mutableStateOf(false)
+    /** Halaman yang sudah masuk, dan kecepatannya; hanya untuk ditampilkan. */
+    var bytes by mutableLongStateOf(0L)
+        private set
+    var speed by mutableLongStateOf(0L)
+        private set
+    private val meter = SpeedMeter()
+    val key = "k" + System.nanoTime().toString(36)
+    fun got(size: Int) { bytes += size; speed = meter.add(size.toLong(), System.currentTimeMillis()) }
+    fun rest() { meter.reset(); speed = 0 }
     val percent: Float get() = ((index + page.toFloat() / pageTotal.coerceAtLeast(1)) / chapters.size.coerceAtLeast(1)).coerceIn(0f, 1f)
     val range: String get() = chapters.firstOrNull().orEmpty().let { a -> val b = chapters.lastOrNull().orEmpty(); if (a == b) a else "$b-$a" }
 }
@@ -187,6 +200,10 @@ object KomikDownloads {
         (listOfNotNull(active) + pending).filter { it.src == src && it.id == id }
             .flatMap { it.chapters.drop(if (it === active) it.index else 0) }.toSet()
 
+    /** Unduhan tetap jalan dan progresnya tampil di notifikasi walau aplikasinya ditinggalkan. */
+    private fun keepAlive() { runCatching { ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java)) } }
+    fun busy(): Boolean = active?.paused == false
+
     fun enqueue(job: DlJob) {
         if (job.requests.isEmpty()) return
         doneNote = null
@@ -197,9 +214,10 @@ object KomikDownloads {
             pending += job
             startWorker()
         }
+        if (::app.isInitialized) keepAlive()
     }
 
-    fun togglePause() { active?.let { it.paused = !it.paused } }
+    fun togglePause() { active?.let { it.paused = !it.paused; it.rest(); if (!it.paused && ::app.isInitialized) keepAlive() } }
 
     fun cancelActive() {
         if (active != null) {
@@ -507,7 +525,7 @@ object KomikDownloads {
                     zos.putNextEntry(ZipEntry(entryName))
                     zos.write(bytes)
                     zos.closeEntry()
-                    withContext(Dispatchers.Main) { job.page = i + 1 }
+                    withContext(Dispatchers.Main) { job.page = i + 1; job.got(bytes.size) }
                 }
             }
             val outName = "Chapter $chClean.$ext"
@@ -564,7 +582,7 @@ object KomikDownloads {
                         target.pathOrUri
                     }
                 }
-                withContext(Dispatchers.Main) { job.page = i + 1 }
+                withContext(Dispatchers.Main) { job.page = i + 1; job.got(bytes.size) }
             }
             // Bila target di SAF/MediaStore bukan direktori File biasa, kemas salinan CBZ cepat atau pakai folder File
             if (folderRef.startsWith("content://")) {

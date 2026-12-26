@@ -386,10 +386,10 @@ internal fun CosmeticSheet(
                 Text(s?.name ?: "None", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        s == null -> "Lepas dekorasi dari profilmu"
+                        s == null -> "Lepas dari profil"
                         s.id == cur?.id -> "Sedang terpasang"
                         s.id in owned -> "Dimiliki · siap dipasang"
-                        else -> "Buka Toko untuk membeli dan memiliki item ini" + (s.price?.let { " · $it koin" } ?: "")
+                        else -> "Beli item ini di Toko" + (s.price?.let { " · $it koin" } ?: "")
                     }, color = Nn.Mu, fontSize = 12.sp, textAlign = TextAlign.Center,
                 )
             }
@@ -423,7 +423,7 @@ internal fun CosmeticSheet(
             // ---- CTA lengket ----
             val locked = s != null && s.id !in owned
             val same = (s?.id) == cur?.id
-            val label = when { locked -> "Buka Toko"; s == null -> if (cur == null) "Tidak ada yang dilepas" else "Lepas"; same -> "Terpasang"; else -> "Pasang" }
+            val label = when { locked -> "Buka Toko"; s == null -> if (cur == null) "Belum ada yang dipasang" else "Lepas"; same -> "Terpasang"; else -> "Pasang" }
             val enabled = !busy && (locked || !same)
             Text(
                 if (busy) "Menyimpan…" else label, color = if (enabled) Color(0xFF0B1018) else Nn.Mu, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,

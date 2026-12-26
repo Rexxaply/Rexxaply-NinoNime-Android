@@ -193,7 +193,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                         RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
-                            if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu agar Favorit tersimpan di akunmu."); return@RoundBtn }
+                            if (com.ninonime.app.data.Supa.session == null) { NnToast.show("Masuk dulu supaya favoritmu tersimpan."); return@RoundBtn }
                             favScope.launch {
                                 if (fav) runCatching { KomikLibrary.remove(listOf(src to id)) }.onSuccess { NnToast.show("Dihapus dari Favorit") }.onFailure { NnToast.show(it.message ?: "Gagal. Coba lagi.") }
                                 else runCatching { KomikLibrary.add(src, id, x.title, x.cover) }.onSuccess {
@@ -204,7 +204,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             }
                         }
                         RoundBtn("bell", "Notifikasi chapter baru", 48.dp, on = bell, fx = com.ninonime.app.ui.common.ReactKind.BELL) {
-                            if (!fav) { NnToast.show("Simpan ke Favorit dulu untuk menyalakan notifikasi."); return@RoundBtn }
+                            if (!fav) { NnToast.show("Simpan ke Favorit dulu, baru notifikasinya bisa dinyalakan."); return@RoundBtn }
                             favScope.launch {
                                 runCatching { KomikLibrary.setNotify(src, id, !bell) }
                                     .onSuccess { NnToast.show(if (!bell) "Notifikasi chapter baru aktif" else "Notifikasi dimatikan") }
@@ -304,7 +304,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                     Column(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle("Komentar")
-                            Text("Tulis komentar  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { NnToast.show("Komentar seri hadir di tahap berikutnya.") }.padding(4.dp))
+                            Text("Tulis komentar  ›", color = Nn.RedT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { NnToast.show("Komentar untuk komik belum dibuka.") }.padding(4.dp))
                         }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)).padding(16.dp),
@@ -313,7 +313,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             Icon(NnIcons.get("msg", 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
                             Column {
                                 Text("Belum ada komentar", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text("Jadilah yang pertama berkomentar tentang komik ini", color = Nn.Mu, fontSize = 11.5.sp)
+                                Text("Komentar untuk komik belum dibuka.", color = Nn.Mu, fontSize = 11.5.sp)
                             }
                         }
                     }
@@ -556,7 +556,7 @@ private fun OtherSourcesSheet(x: KomikDetail, onClose: () -> Unit, onOpen: (Stri
                         val list = res[s.id]
                         when {
                             !res.containsKey(s.id) -> Text("Mencari\u2026", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
-                            failed[s.id] == true -> Text("Sumber ini sedang tidak bisa dicari", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
+                            failed[s.id] == true -> Text("Sumber ini sedang tidak bisa dibuka", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
                             list.isNullOrEmpty() -> Text("Tidak ditemukan", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp))
                             else -> list.forEach { m ->
                                 Row(

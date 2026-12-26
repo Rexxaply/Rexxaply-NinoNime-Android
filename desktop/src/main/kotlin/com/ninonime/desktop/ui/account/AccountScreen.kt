@@ -68,12 +68,12 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
         SettingRow("user", "Edit Profile", "Foto, banner, bio, musik, dan warna kartu", onClick = { onPage(SettingPage.PROFILE) })
         SettingRow("sparkle", "Dekorasi", "Avatar baru dan klasik, nameplate, efek profil. ${number(Wallet.coins.toLong())} koin", onClick = { onPage(SettingPage.LOOKS) }) { NewMark(ShopNews.hasNew) }
         SettingRow("lock", "Masuk dan keamanan", "Email, password, dan keypass", onClick = { onPage(SettingPage.SECURITY) })
-        SettingRow("phone", "Hubungkan HP", "Pindahkan tontonan antara HP dan PC dengan satu tombol", onClick = onPhone)
+        SettingRow("phone", "Hubungkan HP", "Pindahkan tontonan antara HP dan PC", onClick = onPhone)
     }
     SettingGroup("Tontonan dan bacaan") {
         SettingRow("star", "Level dan rank", "${lv.rank}, level ${lv.lv}", onClick = { onPage(SettingPage.LEVEL) }) { NewMark(Exp.daily?.claimed == false, "KLAIM") }
         SettingRow("trophy", "Top Leaderboard", "Peringkat EXP semua pengguna", onClick = onLeaders)
-        SettingRow("down", "Unduhan offline", "Episode, batch, dan subtitle yang tersimpan di PC", onClick = { onPage(SettingPage.DOWNLOADS) })
+        SettingRow("down", "Unduhan", "Episode yang tersimpan di PC ini", onClick = { onPage(SettingPage.DOWNLOADS) })
         SettingRow("clock", "Riwayat tonton", "${WatchHistory.shown.size} judul", onClick = onWatched)
         SettingRow("read", "Riwayat baca", "Chapter terakhir tiap komik di Ninokuu", onClick = onRead)
     }

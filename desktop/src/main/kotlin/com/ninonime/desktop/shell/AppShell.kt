@@ -27,7 +27,9 @@ import com.ninonime.desktop.nav.Route
 import com.ninonime.desktop.social.Authors
 import com.ninonime.desktop.social.LocalAuthor
 import com.ninonime.desktop.social.Talk
+import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.ui.chat.ChatPanel
+import com.ninonime.desktop.ui.download.PopHost
 import com.ninonime.desktop.ui.player.FloatBar
 import com.ninonime.desktop.ui.profile.ProfileWindow
 import com.ninonime.desktop.ui.talk.PhotoHost
@@ -59,6 +61,8 @@ internal fun ShellFrame(nav: Navigator, chat: @Composable (onClose: () -> Unit) 
                 // di atas halaman, karena melebar menutupinya saat didekati
                 if (!m.compact) SideNav(Modifier.align(Alignment.CenterStart))
                 FloatBar(Modifier.align(Alignment.BottomStart).padding(start = (m.sideNav + m.pad).dp, bottom = (m.bottomNav + 18).dp))
+                // di jendela sempit naik ke atas bilah video yang melayang
+                PopHost(Modifier.align(Alignment.BottomEnd).padding(end = side.dp, bottom = (m.bottomNav + if (Player.open && Player.floating && m.width < 760f) 86 else 0).dp))
             }
         }
         ProfileWindow()

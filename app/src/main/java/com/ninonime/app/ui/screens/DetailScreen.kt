@@ -6,6 +6,7 @@ import com.ninonime.app.ui.cover.EpisodeBadge
 import com.ninonime.app.ui.cover.CoverTitle
 import com.ninonime.app.ui.cover.CoverShape
 import com.ninonime.app.ui.cover.COVER_RATIO
+import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.drama.DramaTransition
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -228,14 +229,20 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
             com.ninonime.app.data.source.drama.DramaConfig.teaser && (category == ContentCategory.DRAMA || a?.category == ContentCategory.DRAMA) -> ComingSoonScreen(onBack)
             // sakelar 18+ mati: judul 18+ tidak boleh tampil sama sekali
             (category == ContentCategory.MATURE || cur?.category == ContentCategory.MATURE) && !com.ninonime.app.data.MatureMode.show ->
-                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan di Akun untuk membukanya.") { onBack() }
+                ErrorBox("Konten 18+ sedang dimatikan.\nNyalakan dulu di Akun.") { onBack() }
             cur == null && err != null -> ErrorBox(err.orEmpty()) { kick++ }
             cur == null -> HeroSkeleton(top)
             else -> {
                 val isDrama = cur.category == ContentCategory.DRAMA
                 // DRAMA: nomor episode = kode season (S2E5 = 2005), jadi daftar diambil dari kode sumber, bukan 1..total
                 val dramaCodes = remember(eps) { eps.map { it.n }.distinct().sorted() }
-                val total = if (isDrama) dramaCodes.size else airedCount(cur, eps.size)
+                // episode tersimpan offline (Batch Offline) ikut tampil di daftar meski sumber online belum memilikinya
+                val offlineEps = if (isDrama || cur.category == ContentCategory.MATURE) emptyList()
+                    else com.ninonime.app.data.download.Downloads.items
+                        .filter { it.animeId == cur.id && it.category != ContentCategory.MATURE.name }
+                        .map { it.episode }.filter { it > 0 }.distinct().sorted()
+                val total = if (isDrama) dramaCodes.size
+                    else com.ninonime.app.data.download.OfflineEpisodes.total(airedCount(cur, eps.size), offlineEps)
                 val groups = remember(dramaCodes) { if (isDrama) SeasonLogic.group(dramaCodes) else emptyList() }
                 val single = isDrama && SeasonLogic.isSingle(cur.type, dramaCodes.size)   // Movie: satu item putar, tanpa daftar episode
                 val lastCode = if (isDrama) dramaCodes.lastOrNull() else total
@@ -252,9 +259,10 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                 fun skipOf(n: Int): Boolean = com.ninonime.app.data.download.Downloads.item(cur.id, n) != null || com.ninonime.app.data.download.Downloads.job(cur.id, n) != null
                 fun toggleSel(n: Int) { if (!skipOf(n)) sel = if (n in sel) sel - n else sel + n }
                 // cari episode: angka = tepat episode itu ("1" hanya episode 1, "12" hanya episode 12); selain angka = potongan judul dari sumber
-                val nums = remember(total, desc, epQ, epMap, dramaCodes, season, groups) {
+                val nums = remember(total, desc, epQ, epMap, dramaCodes, season, groups, offlineEps) {
                     val q = epQ.trim().lowercase().removePrefix("episode").removePrefix("eps").removePrefix("ep").trim()
-                    val base = if (!isDrama) (1..total).toList() else if (SeasonLogic.isFlat(groups)) dramaCodes else dramaCodes.filter { EpCode.season(it) == season }
+                    val base = if (!isDrama) com.ninonime.app.data.download.OfflineEpisodes.merge(airedCount(cur, eps.size), offlineEps)
+                    else if (SeasonLogic.isFlat(groups)) dramaCodes else dramaCodes.filter { EpCode.season(it) == season }
                     // angka dicocokkan dengan nomor di dalam season (S2 E5 → "5")
                     fun numOf(n: Int) = (if (isDrama) EpCode.no(n) else n).toString()
                     base.let { if (desc) it.asReversed() else it }
@@ -307,7 +315,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     item(key = "cta") {
                         Column(Modifier.padding(horizontal = SIDE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             if (err != null) Text(
-                                if (err == SourceRegistry.NOT_FOUND_MSG) err.orEmpty() else "Info lengkap belum bisa dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
+                                if (err == SourceRegistry.NOT_FOUND_MSG) err.orEmpty() else "Info lengkapnya gagal dimuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.clickable { kick++ },
                             )
                             // lanjut dari episode terakhir di Riwayat (18+: selalu dari episode 1, riwayatnya terpisah & tanpa posisi)
@@ -334,6 +342,9 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
                         }
                     }
+                    if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE) item(key = "archive_batch") {
+                        AlqanimeBatchSection(cur, Modifier.padding(horizontal = SIDE))
+                    }
                     if (tabsOn) item(key = "tabs") { DetailTabBar(tab, { tab = it }, Modifier.padding(horizontal = SIDE)) }
                     if (!single && onEpisodes) item(key = "eph") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +357,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SquareBtn("search", epSearch, "Cari episode") { epSearch = !epSearch; if (!epSearch) epQ = "" }
                                 SquareBtn(if (grid) "list" else "grid", false, if (grid) "Tampilan daftar" else "Tampilan kotak") { grid = !grid; DetailPrefs.grid = grid }
-                                SquareBtn("sort", desc, if (desc) "Urutan: terbaru dulu (ketuk untuk terlama dulu)" else "Urutan: terlama dulu (ketuk untuk terbaru dulu)") { desc = !desc; DetailPrefs.desc = desc }
+                                SquareBtn("sort", desc, if (desc) "Episode terbaru di atas. Ketuk untuk membalik" else "Episode pertama di atas. Ketuk untuk membalik") { desc = !desc; DetailPrefs.desc = desc }
                             }
                         }
                     }
@@ -356,7 +367,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     if (!single && onEpisodes && epSearch && total > 0) item(key = "esearch") {
                         com.ninonime.app.ui.common.NnField(
                             "", epQ, { if (it.length <= 40) epQ = it }, Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 2.dp),
-                            placeholder = "Cari episode: nomor atau judul",
+                            placeholder = "Cari nomor atau judul episode",
                         )
                     }
                     if (tabsOn && tab == DetailTab.CAST) castItems(extras, SIDE) { tabScope.launch { extras.refresh(cur, DetailTab.CAST) } }
@@ -369,7 +380,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                         total == 0 -> item(key = "eempty") { Text("Belum ada episode.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = SIDE)) }
                         grid -> itemsIndexed(nums.chunked(GRID_COLS), key = { ri, r -> "g${r.first()}_$ri" }) { ri, row ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEachIndexed { ci, n -> EpCell(cur, n, freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
+                                row.forEachIndexed { ci, n -> EpCell(cur, n, epMap[n], freshOf(n), Modifier.weight(1f).anIn(min(ri * GRID_COLS + ci, 24) * 18, intro, 400), batch, n in sel, skipOf(n)) { if (batch) toggleSel(n) else PlayerHost.open(cur, n, total, epMap) } }
                                 repeat(GRID_COLS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
@@ -599,6 +610,13 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
     ) { Icon(NnIcons.get(icon, 2f), label, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
 }
 
+/** Label episode khusus (OVA/Special dari [EpInfo.noText] non-angka) atau label nomor biasa. */
+private fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String {
+    val noText = info?.noText.orEmpty().trim()
+    if (noText.isNotEmpty() && EpisodeMerge.normNumber(noText) == null) return noText
+    return if (short) EpCode.eps(category, n) else EpCode.label(category, n)
+}
+
 /**
  * Satu baris episode: gambar kecil 16:9, judul + label (NEW bila tayang < 24 jam, TAMAT pada episode terakhir anime yang tamat),
  * tanggal tayang di bawahnya, dan di kanan sudah berapa lama rilis (hanya bila bukan NEW). Aturan sama dengan baris episode Beranda.
@@ -608,7 +626,8 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
 private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Long?, ageH: Long?, last: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val fresh = ageH != null && ageH < 24
-    val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) }.orEmpty()
+    val label = epDisplayLabel(a.category, n, info)
+    val t = info?.title.orEmpty().takeIf { it.isNotEmpty() && !Regex("^episode\\s*\\d+$", RegexOption.IGNORE_CASE).matches(it) && !it.equals(label, true) }.orEmpty()
     val sub = listOf(t, airMs?.let { fmtDateMs(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
         modifier.fillMaxWidth().clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay).padding(8.dp),
@@ -623,7 +642,7 @@ private fun EpRowItem(a: Anime, n: Int, info: EpInfo?, thumb: String, airMs: Lon
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(EpCode.label(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1, softWrap = false)
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1, softWrap = false)
                 if (fresh) NewTag(9f, Modifier.padding(top = 2.dp))
                 if (last) SmallTag("END", Nn.Ok, Color(0x295DD39E), 9f, Modifier.padding(top = 2.dp))
             }
@@ -651,13 +670,14 @@ private fun SmallTag(text: String, fg: Color, bg: Color, size: Float, modifier: 
 private fun NewTag(size: Float, modifier: Modifier = Modifier) = SmallTag("NEW", Color(0xFFE5484D), Color(0x29E5484D), size, modifier)
 
 @Composable
-private fun EpCell(a: Anime, n: Int, fresh: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
+private fun EpCell(a: Anime, n: Int, info: EpInfo?, fresh: Boolean, modifier: Modifier = Modifier, batch: Boolean = false, picked: Boolean = false, skip: Boolean = false, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
+    val label = epDisplayLabel(a.category, n, info, short = true)
     Box(
         modifier.height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onPlay),
         contentAlignment = Alignment.Center,
     ) {
-        Text(EpCode.eps(a.category, n), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, n)) PinkWatched else Nn.Tx, maxLines = 1)
         if (batch) BatchMark(picked, skip, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(18.dp))
         else if (fresh) NewTag(8f, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp)) else Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp).size(7.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(Nn.Gold))
     }

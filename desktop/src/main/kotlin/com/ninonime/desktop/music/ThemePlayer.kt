@@ -181,7 +181,7 @@ object ThemePlayer {
 
     private fun failed(http: Int) {
         val a = audio; val s = source
-        if (why.isEmpty()) why = if (http > 0) "Server menolak audio lagu ini. Coba lagi sebentar lagi." else "Audio lagu terputus. Periksa internet, lalu coba lagi."
+        if (why.isEmpty()) why = if (http > 0) "Server menolak audio lagu ini. Coba lagi sebentar lagi." else "Audio lagu terputus. Cek internetmu, lalu coba lagi."
         resumeMs = posMs
         a?.onFail?.invoke()
         if (a?.onFail != null && s != null && s.again) { s.again = false; queue.addFirst(s) }

@@ -40,7 +40,7 @@ fun SearchContent(result: SearchResult, categories: List<ContentCategory>, onOpe
             SearchFilters(categories)
             Text(titleOf(result.key), fontSize = m.h2.sp, fontWeight = FontWeight.Bold)
             when {
-                result.items == null && result.failed -> Notice("Belum bisa mencari", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi") { result.next() }
+                result.items == null && result.failed -> Notice("Belum bisa mencari", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi") { result.next() }
                 result.items?.isEmpty() == true -> Notice("Tidak ada hasil", "Coba judul lain, atau ganti kategorinya di atas.", icon = "search")
                 else -> ResultGrid(result, grid, onOpen)
             }

@@ -37,7 +37,7 @@ internal fun AnimeAction(route: Route.Comic, info: Comics.Info) {
             val a = s.open(); val ask = s.ask()
             if (nav.current != route) return@launch
             if (a != null) nav.watch(a)
-            else if (ask.words.isNotEmpty()) { nav.findAnime(ask); Toasts.show("Animenya belum ketemu persis. Coba pilih dari hasil ini.") }
+            else if (ask.words.isNotEmpty()) { nav.findAnime(ask); Toasts.show("Judul yang persis sama tidak ada. Mungkin salah satu dari ini?") }
         }
     } else if (soon != null) SoonNote(soon)
 }

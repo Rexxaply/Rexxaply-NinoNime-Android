@@ -103,9 +103,9 @@ internal fun LooksContent(onBuy: (Offer) -> Unit) {
                 wide("tab") { tabs() }
                 when {
                     tab == LooksTab.CLASSIC -> classicCells(fit)
-                    Looks.catalog == null && Looks.failed -> wide("galat") { Notice("Toko belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi") { Looks.loadShop() } }
+                    Looks.catalog == null && Looks.failed -> wide("galat") { Notice("Toko belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi") { Looks.loadShop() } }
                     Looks.catalog == null -> wide("tunggu") { Box(Modifier.fillMaxWidth().height(260.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) } }
-                    tab == LooksTab.BUNDLE -> if (Looks.bundles.isEmpty()) wide("kosong") { Notice("Belum ada bundle", "Bundle baru diumumkan di sini begitu dijual.", icon = "gift") } else items(Looks.bundles, { it.id }) { BundleCard(it, onBuy) }
+                    tab == LooksTab.BUNDLE -> if (Looks.bundles.isEmpty()) wide("kosong") { Notice("Belum ada bundle", "Bundle baru muncul di sini saat dijual.", icon = "gift") } else items(Looks.bundles, { it.id }) { BundleCard(it, onBuy) }
                     else -> {
                         val worn = Looks.equipped.of(tab.type)
                         item("lepas") { NoneCell(tab, fit) }

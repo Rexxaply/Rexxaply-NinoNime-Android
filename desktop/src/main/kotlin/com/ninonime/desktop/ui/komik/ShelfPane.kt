@@ -97,9 +97,9 @@ internal fun ShelfGrid(lib: List<KomikLibItem>, hist: List<KomikHistItem>, lates
                 }
             }
             when {
-                lib.isEmpty() && error != null -> item("galat") { Notice("Koleksi komik belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
+                lib.isEmpty() && error != null -> item("galat") { Notice("Koleksi komik belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry) }
                 lib.isEmpty() && !loaded -> item("tunggu") { Spinner(260) }
-                lib.isEmpty() -> item("kosong") { Notice("Belum ada komik yang disimpan", "Tekan Simpan di halaman komiknya, dan chapter barunya ditandai di sini.", icon = "favorite", action = "Jelajahi komik") { Comics.tab = ComicTab.FIND } }
+                lib.isEmpty() -> item("kosong") { Notice("Belum ada komik yang disimpan", "Tekan Simpan di halaman komiknya. Chapter baru akan ditandai di sini.", icon = "favorite", action = "Jelajahi komik") { Comics.tab = ComicTab.FIND } }
                 rows.isEmpty() -> item("cocok") { Notice("Tidak ada yang cocok", "Ubah pencarian atau pilih rak lain.", icon = "favorite") }
                 else -> items(rows.chunked(m.posters.count), { l -> l.first().item.let { it.src + it.id } }) { line ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp), Arrangement.spacedBy(m.gap.dp)) {

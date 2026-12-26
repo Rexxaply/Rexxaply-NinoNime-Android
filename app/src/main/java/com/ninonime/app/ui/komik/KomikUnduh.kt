@@ -144,7 +144,7 @@ private fun UnduhBody(x: KomikDetail) {
                 }
                 Label("FORMAT", Modifier.padding(top = 18.dp, bottom = 8.dp))
                 Segmented(FORMATS, fmt) { fmt = it }
-                Text("Satu file per chapter, bisa dibuka aplikasi komik lain (Mihon, Tachiyomi, dll).", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("Satu file per chapter. Bisa dibuka juga di Mihon atau Tachiyomi.", color = Nn.Mu, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -183,7 +183,7 @@ private fun UnduhBody(x: KomikDetail) {
                 Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(bg).clickable(enabled = n > 0) {
                     val ch = chapters.filter { it.id in picked }
                     KomikDownloads.enqueue(DlJob(x.src, x.id, x.title, x.cover, ch.map { DlChapterReq(it.id, it.ch.ifEmpty { "?" }) }, fmt))
-                    NnToast.show("$n chapter masuk antrean unduhan"); picked.clear(); mode = "own"
+                    if (!com.ninonime.app.data.download.DownloadPop.speaks) NnToast.show("$n chapter masuk antrean"); picked.clear(); mode = "own"
                 }.padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

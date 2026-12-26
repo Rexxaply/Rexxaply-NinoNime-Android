@@ -63,7 +63,7 @@ internal fun CommentBody(r: CommentRoom, codes: List<Int>, locked: Boolean) {
         when {
             r.error != null -> Column { Text(r.error.orEmpty(), fontSize = 14.sp, color = Nn.RedT); LinkText("Coba lagi", icon = "refresh") { scope.launch { r.load() } } }
             l == null -> Text("Memuat komentar…", fontSize = 14.sp, color = Nn.Mu)
-            l.isEmpty() -> Text("Belum ada komentar. Jadilah yang pertama.", fontSize = 14.sp, color = Nn.Mu)
+            l.isEmpty() -> Text("Belum ada komentar.", fontSize = 14.sp, color = Nn.Mu)
             else -> Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 l.forEach { c -> key(c.id) { CommentThread(r, c) } }
                 if (r.more) LinkText("Muat komentar lama") { scope.launch { r.older() } }

@@ -120,7 +120,7 @@ fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScop
         // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
         if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
             icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f), fx = com.ninonime.app.ui.common.ReactKind.BELL,
-        ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu akan diberi tahu saat episode baru tayang" else "Notifikasi dimatikan" } }
+        ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu dikabari saat episode baru tayang" else "Notifikasi dimatikan" } }
     }
 }
 
@@ -274,7 +274,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         when {
             loading && items.isEmpty() -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall)
             err != null -> Text(err.orEmpty() + " Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { kick++ })
-            items.isEmpty() -> Text("Belum ada komentar. Jadilah yang pertama.", style = MaterialTheme.typography.bodySmall)
+            items.isEmpty() -> Text("Belum ada komentar.", style = MaterialTheme.typography.bodySmall)
             else -> Column(Modifier.animateContentSize(IosSmooth), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 items.forEach { c ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -446,7 +446,7 @@ private fun NotifSheet(onClose: () -> Unit) {
                 err != null -> Text(err.orEmpty(), color = Nn.RedT, style = MaterialTheme.typography.bodySmall)
                 l == null -> Text("Memuat…", style = MaterialTheme.typography.bodySmall)
                 l.isEmpty() -> Text(
-                    "Belum ada notifikasi. Notifikasi dihapus otomatis setelah 2 minggu. Nyalakan \"Beri tahu saya\" di halaman Info anime untuk dapat kabar episode baru.",
+                    "Belum ada notifikasi. Nyalakan \"Beri tahu saya\" di halaman Info anime untuk dapat kabar episode baru. Isinya dihapus setelah 2 minggu.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp),
                 )
                 else -> LazyColumn(Modifier.height((l.size.coerceAtMost(5) * 74).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

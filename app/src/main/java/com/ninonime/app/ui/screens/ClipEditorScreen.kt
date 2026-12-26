@@ -325,7 +325,7 @@ fun ClipEditorScreen(src: ClipSource, startMs: Long, endMs: Long, onClose: () ->
                                         when {
                                             withSub && subState == 5 -> "Memuat subtitle…"
                                             withSub && subState == 1 -> "${src.subtitle.label} ikut tertanam di video hasil"
-                                            subState == 3 -> "Subtitle tidak bisa dimuat, clip dibuat tanpa subtitle"
+                                            subState == 3 -> "Subtitle gagal dimuat, jadi clip dibuat tanpa subtitle"
                                             else -> "Nyalakan untuk menampilkan ${src.subtitle.label} di video hasil"
                                         },
                                         fontSize = 11.5.sp, color = Nn.Mu, maxLines = 2,

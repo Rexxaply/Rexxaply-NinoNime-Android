@@ -50,7 +50,7 @@ internal fun PastPane() {
     PastList(KomikLibrary.hist, KomikLibrary.loaded, KomikLibrary.error, { nav.comic(it.src, it.id, it.title, it.cover) }, { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }) { rows ->
         Boot.scope.launch {
             runCatching { if (rows == null) KomikLibrary.clearHist() else KomikLibrary.removeHist(rows.map { it.src to it.id }) }
-                .onSuccess { Toasts.show(if (rows == null) "Riwayat baca dibersihkan" else "Dihapus dari riwayat") }.onFailure { Toasts.show("Belum terhapus. Periksa koneksi internetmu.") }
+                .onSuccess { Toasts.show(if (rows == null) "Riwayat baca dibersihkan" else "Dihapus dari riwayat") }.onFailure { Toasts.show("Belum terhapus. Cek internetmu.") }
         }
     }
 }
@@ -73,7 +73,7 @@ internal fun PastList(hist: List<KomikHistItem>, loaded: Boolean, error: String?
                 }
             }
             when {
-                hist.isEmpty() && error != null -> item("galat") { Notice("Riwayat baca belum bisa dimuat", "Periksa koneksi internetmu, lalu buka halaman ini lagi.", icon = "refresh") }
+                hist.isEmpty() && error != null -> item("galat") { Notice("Riwayat baca belum bisa dimuat", "Cek internetmu, lalu buka halaman ini lagi.", icon = "refresh") }
                 hist.isEmpty() && !loaded -> item("tunggu") { Spinner(260) }
                 hist.isEmpty() -> item("kosong") { Notice("Belum ada riwayat baca", "Chapter yang kamu baca di HP atau PC muncul di sini.", icon = "history", action = "Jelajahi komik") { Comics.tab = ComicTab.FIND } }
                 rows.isEmpty() -> item("cocok") { Notice("Tidak ada yang cocok dengan \"${find.trim()}\"", "Coba sebagian judulnya saja.", icon = "history") }

@@ -273,8 +273,8 @@ private fun Summary() {
             libNow / libCap.toFloat(), "$libNow/$libCap hari ini", done = libNow >= libCap)
     }
     Text(
-        "EXP & level satu akun dengan Ninokuu: membaca manga di Ninokuu juga menambah EXP di sini. Progres harian dihitung sejak 00.00 WIB; " +
-            "batas harian mencegah EXP didapat dengan cara curang.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp),
+        "Levelnya satu dengan Ninokuu, jadi membaca manga juga menambah EXP. Progres harian dihitung sejak 00.00 WIB, dan " +
+            "EXP per hari ada batasnya.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp),
     )
 }
 
@@ -327,7 +327,7 @@ private fun History() {
     val l = Exp.historyCache
     when {
         l == null -> Text("Memuat riwayat…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
-        l.isEmpty() -> Text(err ?: "Belum ada EXP yang tercatat.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
+        l.isEmpty() -> Text(err ?: "Belum ada EXP. Tonton atau baca sesuatu dulu.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp))
         else -> {
             val today = LocalDate.now(WIB)
             val fmtDay = DateTimeFormatter.ofPattern("EEEE, d MMMM", ID)
@@ -393,7 +393,7 @@ private fun Ladder() {
                 }
                 Text("Tangga level", style = MaterialTheme.typography.titleSmall)
             }
-            Text("Total EXP yang dibutuhkan tiap level. Makin tinggi level, makin besar EXP yang diperlukan.", style = MaterialTheme.typography.bodySmall)
+            Text("Total EXP yang dibutuhkan untuk tiap level.", style = MaterialTheme.typography.bodySmall)
         }
         val state = rememberLazyListState()
         LaunchedEffect(lv.lv) { state.scrollToItem((lv.lv - 2).coerceAtLeast(0)) }

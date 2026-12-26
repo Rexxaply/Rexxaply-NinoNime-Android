@@ -1,3 +1,10 @@
+Baru: Pop-up unduhan untuk anime dan komik. Setelah 5 detik mengecil jadi kartu kecil berisi kecepatan, persentase, dan ukuran. Ketuk untuk membuka Unduhan, geser atau tekan silang untuk menutup
+Baru: Unduhan komik tetap berjalan saat aplikasi ditinggalkan, progresnya tampil di notifikasi
+Baru: Ketuk notifikasi unduhan langsung membuka halaman Unduhan
+Baru: Kartu Arsip Batch dan daftar unduhan tampil lebih rapi, yang sudah diunduh ditandai centang hijau
+Baru: Ninokuu di tablet bisa dipakai miring, layarnya terpakai penuh. Halaman baca Scroll tampil di tengah, Slide dua halaman berdampingan dari kanan ke kiri
+Baru: Beranda Ninokuu punya rak New Update, Manga, Manhwa, dan Manhua. Pilihan sumbernya sekarang tepat di atas New Update
+Baru: Sampul di NinoNime dan Ninokuu tampil utuh tanpa terpotong, dengan bentuk rak yang sama seperti di PC. Banner, Top 10, dan New Update tetap seperti biasa
 Baru: Banner Beranda beranimasi selagi sampulnya dimuat, dan muncul dengan gerakan baru saat dibuka atau pindah antara NinoNime dan Ninokuu
 Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
 Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
@@ -15,7 +22,10 @@ Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC 
 Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
 Baru: Notifikasi episode dan chapter baru tampil dengan sampulnya
 Baru: Ketuk notifikasi pembaruan langsung membuka pembaruannya di dalam aplikasi
+Baru: Alamat Ninokuu pindah ke ninokuu.id. Tautan profil, foto, dan lagu yang lama tetap bisa dibuka
+Perbaikan: Tulisan di banyak halaman dibuat lebih singkat dan jelas
 Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
+Perbaikan: Banner profil berupa GIF bisa disimpan lagi
 Perbaikan: Sampul anime yang disukai di profil muncul lagi
 Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
 Perbaikan: Banner dan Top 10 di Beranda Ninokuu tidak lagi pecah, terutama untuk komik dari Komiku

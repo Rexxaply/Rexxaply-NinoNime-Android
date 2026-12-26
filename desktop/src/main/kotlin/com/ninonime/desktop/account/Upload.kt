@@ -48,7 +48,7 @@ internal object Upload {
         val token = Supa.accessToken() ?: throw ApiError("Masuk dulu.")
         val (code, text) = withContext(Dispatchers.IO) {
             try { http.newCall(Request.Builder().url(to).put(b.toRequestBody(mime.toMediaType())).header("Authorization", "Bearer $token").build()).execute().use { it.code to it.body?.string().orEmpty() } }
-            catch (e: IOException) { throw ApiError("Server unggahan tidak terjangkau. Periksa koneksi internetmu, lalu ulangi.") }
+            catch (e: IOException) { throw ApiError("Server unggahan tidak terjangkau. Cek internetmu, lalu ulangi.") }
         }
         val o = runCatching { Supa.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         if (code !in 200..299) throw ApiError(o?.str("error") ?: "Unggahan belum berhasil (HTTP $code).")

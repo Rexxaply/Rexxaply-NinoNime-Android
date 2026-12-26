@@ -31,7 +31,7 @@ internal class ChatScroll(private val room: ChatRoom, val list: LazyListState) {
     suspend fun jump(id: Long) {
         var i = room.indexOf(id); var tries = 0
         while (i < 0 && room.older && tries++ < 6 && (room.msgs.firstOrNull()?.id ?: 0L) > id) { if (!room.more()) break; i = room.indexOf(id) }
-        if (i < 0) { Toasts.show("Pesan itu sudah tidak tersedia"); return }
+        if (i < 0) { Toasts.show("Pesan itu sudah tidak ada"); return }
         lit = null; reveal(i, .45f); lit = id
     }
 

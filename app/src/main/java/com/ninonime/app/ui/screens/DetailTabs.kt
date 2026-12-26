@@ -586,8 +586,8 @@ private fun ThemeCard(t: ThemeSong, poster: String, modifier: Modifier = Modifie
                                     is YouTubeAudio.Missing -> throw ThemeAudio.NoAudio(
                                         when (r.why) {
                                             YouTubeAudio.Why.NOT_FOUND -> "Lagu ini belum ada di YouTube maupun iTunes."
-                                            YouTubeAudio.Why.REFUSED -> "YouTube menolak audio lagu ini. Coba lagi sebentar lagi."
-                                            YouTubeAudio.Why.OFFLINE -> "Tidak bisa menghubungi YouTube. Periksa internet, lalu coba lagi."
+                                            YouTubeAudio.Why.REFUSED -> "YouTube sedang menolak lagu ini. Coba lagi nanti."
+                                            YouTubeAudio.Why.OFFLINE -> "YouTube tidak bisa dihubungi. Cek internetmu, lalu coba lagi."
                                         },
                                     )
                                 }

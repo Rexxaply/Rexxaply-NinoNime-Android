@@ -16,6 +16,7 @@ import com.ninonime.app.data.Supa
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.download.BatchDownload
+import com.ninonime.app.data.download.DownloadPop
 import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikReadMarks
@@ -42,6 +43,7 @@ import com.ninonime.desktop.ui.favorites.FavoritesView
 import com.ninonime.desktop.ui.home.HomeModel
 import com.ninonime.desktop.ui.schedule.ScheduleModel
 import com.ninonime.desktop.ui.search.SearchQuery
+import com.ninonime.desktop.ui.download.PopLast
 import com.ninonime.desktop.update.Updates
 
 /**
@@ -56,7 +58,7 @@ internal object States {
             Account, Chat, Cosmetics, Exp, FxClock, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache,
             ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
             // aplikasi PC
-            AuthCovers, BatchDownload, ComicCovers, Comics, Downloads, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, Profiles,
+            AuthCovers, BatchDownload, ComicCovers, Comics, DownloadPop, Downloads, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, PopLast, Profiles,
             ReadWindow, Reader, ScheduleModel, SearchQuery, Talk, ThemePlayer, Toasts, Updates, WindowControl,
         )
     }

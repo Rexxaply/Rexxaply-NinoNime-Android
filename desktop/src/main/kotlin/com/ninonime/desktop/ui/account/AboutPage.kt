@@ -34,7 +34,7 @@ internal fun AboutPage() = SettingsPage("Tentang aplikasi") {
             Box(Modifier.width(1.dp).height(28.dp).background(Nn.Line))
             Image(Art.comicsWord, "Ninokuu", Modifier.height(38.dp), filterQuality = FilterQuality.High)
         }
-        Text("Nonton anime, donghua, drama, dan film, serta baca manga, manhwa, dan manhua dalam satu aplikasi.", fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft, textAlign = TextAlign.Center)
+        Text("Nonton anime, donghua, drama, dan film. Baca manga, manhwa, dan manhua juga di sini.", fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft, textAlign = TextAlign.Center)
     }
     VersionCard()
     SettingGroup {

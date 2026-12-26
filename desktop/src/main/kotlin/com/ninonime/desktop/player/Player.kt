@@ -189,7 +189,7 @@ object Player {
             streams = streams + extra.filter(Servers::playable); hidden += extra.count { !Servers.playable(it) }
             pushChoices()
             if (streams.size > from && (phase is Phase.Failed || server < 0)) play(from, start)
-            if (streams.isEmpty()) stage(Phase.Failed(if (hidden > 0) "Episode ini hanya punya server WEB, yang baru bisa diputar di aplikasi HP." else "Belum ada server untuk episode ini. Coba lagi sebentar lagi."))
+            if (streams.isEmpty()) stage(Phase.Failed(if (hidden > 0) "Episode ini hanya punya server WEB. Untuk sekarang, tonton di HP dulu." else "Belum ada server untuk episode ini. Coba lagi sebentar lagi."))
         }
     }
 

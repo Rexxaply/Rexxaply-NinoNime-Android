@@ -55,7 +55,7 @@ internal fun MusicPage(song: ProfileSong?, busy: Boolean, run: (String, suspend 
         if (!top) delay(400)
         found = Found(found.tracks, loading = true)
         found = try { (if (top) MusicSearch.trending() else MusicSearch.search(q)).let { Found(it, if (it.isEmpty()) (if (top) "Tangga lagunya belum bisa dimuat." else "Tidak ada lagu dengan pratinjau untuk \"$q\".") else "") } }
-        catch (e: CancellationException) { throw e } catch (e: Exception) { Found(note = (e as? ApiError)?.message ?: "Pencarian belum berhasil. Periksa koneksi internetmu.") }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { Found(note = (e as? ApiError)?.message ?: "Pencarian belum berhasil. Cek internetmu.") }
     }
     MusicContent(song, busy, rememberSongPlayer(), query, { query = it }, found, run)
 }

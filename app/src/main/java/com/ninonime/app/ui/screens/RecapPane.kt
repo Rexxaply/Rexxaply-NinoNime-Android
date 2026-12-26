@@ -88,10 +88,10 @@ internal fun RecapPage(onBack: () -> Unit) {
             RecapButton("Simpan ke galeri", "image", false, busy, Modifier.fillMaxWidth()) {
                 run { bmp ->
                     val ok = saveToGallery(ctx, bmp, "NinoNime-${label.replace(' ', '-')}")
-                    com.ninonime.app.ui.common.NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Simpan butuh Android 10 ke atas. Pakai Bagikan.")
+                    com.ninonime.app.ui.common.NnToast.show(if (ok) "Tersimpan di galeri (Pictures/NinoNime)." else "Menyimpan butuh Android 10. Pakai Bagikan saja.")
                 }
             }
-            Text("Dibagikan sebagai gambar 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text("Gambarnya 9:16, pas untuk story.", fontSize = 12.sp, color = Nn.Mu, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }

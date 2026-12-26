@@ -97,6 +97,7 @@ import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.MatureMode
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.ui.screens.AlqanimeBatchSheet
 import com.ninonime.app.ui.screens.isWideWindow
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -135,7 +136,9 @@ fun PlayerOverlay() {
     var ccSheet by remember { mutableStateOf(false) }
     var audioSheet by remember { mutableStateOf(false) }
     var settingsSheet by remember { mutableStateOf(false) }
+    var batchSheet by remember { mutableStateOf(false) }
     var reportFirst by remember { mutableStateOf(false) }      // dibuka dari layar galat: langsung ke halaman Lapor rusak
+    val n5Batch = a.takeIf { it.category != ContentCategory.MATURE && it.category != ContentCategory.DRAMA }
     // trek subtitle hilang (video/server berganti) selagi sheet terbuka: tutup, supaya tidak muncul sendiri saat trek ada lagi
     LaunchedEffect(PlayerHost.subtitleTracks.isEmpty()) { if (PlayerHost.subtitleTracks.isEmpty()) ccSheet = false }
     LaunchedEffect(PlayerHost.audioOptions.size > 1) { if (PlayerHost.audioOptions.size <= 1) audioSheet = false }
@@ -226,7 +229,8 @@ fun PlayerOverlay() {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 3f).coerceIn(0f, 1f) }) {
                         PlayerControls(onServer = { serverSheet = true }, onSpeed = { speedSheet = true }, onRes = { resSheet = true }, onCc = { ccSheet = true }, onAudio = { audioSheet = true }, onSettings = { settingsSheet = true })
                     }
-                    if (err != null && p < 0.05f) PlayerError(err, onReport = { settingsSheet = true; reportFirst = true }) { serverSheet = true }
+                    if (err != null && p < 0.05f) PlayerError(err, onReport = { settingsSheet = true; reportFirst = true }, onServer = { serverSheet = true },
+                        onBatch = if (n5Batch != null) ({ batchSheet = true }) else null)
                 }
             }
             // spinner selama memuat daftar server, dan selama halaman embed drama disiapkan (teks status menyertainya)
@@ -244,7 +248,7 @@ fun PlayerOverlay() {
             val waitText = if (waiting) when (waitStage) {
                 0 -> "Mencari server terbaik…"
                 1 -> if (embedWait) "Menyiapkan stream HLS…" else "Menghubungkan ke server…"
-                else -> if (embedWait) "Masih memuat, mohon tunggu…" else "Masih mencari, mohon tunggu…"
+                else -> if (embedWait) "Masih memuat, sebentar lagi…" else "Masih mencari, sebentar lagi…"
             } else null
             val statusLine = PlayerHost.statusText ?: waitText
             val buffering = PlayerHost.buffering && !PlayerHost.isEmbed && !mini && PlayerHost.error == null
@@ -277,6 +281,7 @@ fun PlayerOverlay() {
     }
     if (CastHost.sheet) CastSheet { CastHost.sheet = false }
     if (serverSheet) ServerSheet { serverSheet = false }
+    if (batchSheet && n5Batch != null) AlqanimeBatchSheet(n5Batch) { batchSheet = false }
     if (resSheet) ResolusiSheet { resSheet = false }
     if (speedSheet) SpeedSheet { speedSheet = false }
     if (settingsSheet) PlayerSettingsSheet(reportFirst) { settingsSheet = false; reportFirst = false }
@@ -406,7 +411,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Lanjut otomatis", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-                Text(if (PlayerHost.isLocal) "Putar video berikutnya di folder saat selesai" else "Putar episode berikutnya saat selesai", fontSize = 11.5.sp, color = Nn.Mu)
+                Text(if (PlayerHost.isLocal) "Lanjut ke video berikutnya di folder ini" else "Lanjut ke episode berikutnya otomatis", fontSize = 11.5.sp, color = Nn.Mu)
             }
             Switch(
                 PlayerHost.autoNext, { PlayerHost.setAuto(it) },

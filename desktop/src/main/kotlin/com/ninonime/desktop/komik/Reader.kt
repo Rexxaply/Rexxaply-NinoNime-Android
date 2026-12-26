@@ -100,7 +100,7 @@ object Reader {
                 pages = set.images; jump++; openedAt = System.currentTimeMillis()
                 KomikReadMarks.mark(i.src, i.id, id); KomikReader.setLastChapterId(i.src, i.id, id)
                 note()
-            } catch (e: CancellationException) { throw e } catch (e: KomikError) { error = e.message } catch (e: Exception) { error = "Chapternya belum bisa dimuat. Periksa koneksi internetmu." }
+            } catch (e: CancellationException) { throw e } catch (e: KomikError) { error = e.message } catch (e: Exception) { error = "Chapternya belum bisa dimuat. Cek internetmu." }
         }
     }
 

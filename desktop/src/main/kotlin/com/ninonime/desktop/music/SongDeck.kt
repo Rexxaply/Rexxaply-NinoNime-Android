@@ -76,7 +76,7 @@ class LiveDeck(private val scope: CoroutineScope) : SongDeck {
                         when (r.why) {
                             YouTubeAudio.Why.NOT_FOUND -> "Lagu ini belum ada di YouTube maupun iTunes."
                             YouTubeAudio.Why.REFUSED -> "YouTube menolak audio lagu ini. Coba lagi nanti, atau buka di YouTube."
-                            YouTubeAudio.Why.OFFLINE -> "Tidak bisa menghubungi YouTube. Periksa internet, lalu coba lagi."
+                            YouTubeAudio.Why.OFFLINE -> "Tidak bisa menghubungi YouTube. Cek internetmu, lalu coba lagi."
                         },
                     )
                 }

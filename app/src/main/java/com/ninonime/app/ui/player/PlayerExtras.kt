@@ -66,7 +66,7 @@ internal fun PlayerSettingsSheet(reportFirst: Boolean, onDismiss: () -> Unit) = 
 private fun RootPage(go: (Page) -> Unit) {
     SheetTitle("Pengaturan pemutar", "Tersimpan di perangkat ini")
     val left = PlayerHost.sleepLeftMs
-    Option("Timer tidur", if (left > 0) "Berhenti dalam ${SleepLogic.label(left)}" else if (PlayerHost.sleepAtEnd) (if (PlayerHost.isEmbed) "Akhir episode tidak berlaku di server WEB" else "Berhenti di akhir episode") else "Mati", false) { go(Page.SLEEP) }
+    Option("Timer tidur", if (left > 0) "Berhenti dalam ${SleepLogic.label(left)}" else if (PlayerHost.sleepAtEnd) (if (PlayerHost.isEmbed) "Belum bisa di server WEB" else "Berhenti di akhir episode") else "Mati", false) { go(Page.SLEEP) }
     val s = PlayerHost.subStyle
     Option("Tampilan subtitle", "${SubStyle.SIZE_NAMES[s.size]} · ${SubStyle.COLOR_NAMES[s.color]} · ${SubStyle.POSITION_NAMES[s.position]}", false) { go(Page.SUBTITLE) }
     if (!PlayerHost.isLocal) Option(
@@ -74,7 +74,7 @@ private fun RootPage(go: (Page) -> Unit) {
         "Data seluler dibatasi ${DataSaver.CAP_HEIGHT}p. WiFi dan pilihan resolusi manual tidak dibatasi; server WEB tidak bisa dibatasi.",
         PlayerHost.dataSaver, if (PlayerHost.dataSaver) "Aktif" else "Mati",
     ) { PlayerHost.chooseDataSaver(!PlayerHost.dataSaver) }
-    if (PlayerHost.canReport) Option("Lapor rusak", "Beri tahu developer kalau episode ini bermasalah", false) { go(Page.REPORT) }
+    if (PlayerHost.canReport) Option("Lapor rusak", "Laporkan kalau videonya bermasalah", false) { go(Page.REPORT) }
 }
 
 @Composable
@@ -87,19 +87,19 @@ private fun Back(onBack: () -> Unit) = Text(
 private fun SleepPage(onDismiss: () -> Unit, onBack: () -> Unit) {
     Back(onBack)
     val left = PlayerHost.sleepLeftMs
-    SheetTitle("Timer tidur", if (left > 0) "Sisa ${SleepLogic.label(left)}" else "Pemutaran dijeda saat waktunya habis")
+    SheetTitle("Timer tidur", if (left > 0) "Sisa ${SleepLogic.label(left)}" else "Video dijeda saat waktunya habis")
     val off = left <= 0 && !PlayerHost.sleepAtEnd
     Option("Mati", null, off) { PlayerHost.clearSleep(); onDismiss() }
     SleepLogic.MINUTES.forEach { m -> Option("$m menit", null, false) { PlayerHost.setSleepMinutes(m); onDismiss() } }
     // halaman web tidak memberi tahu kapan videonya selesai
     if (!PlayerHost.isEmbed) Option("Akhir episode ini", "Episode berikutnya tidak diputar otomatis", PlayerHost.sleepAtEnd) { PlayerHost.setSleepEndOfEpisode(); onDismiss() }
-    else Text((if (PlayerHost.sleepAtEnd) "Timer akhir episode tidak berlaku di server WEB, pilih menit. " else "") + "Di server WEB, saat waktu habis pemutar ditutup.", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    else Text((if (PlayerHost.sleepAtEnd) "Di server WEB, pilih timer menit. " else "") + "Pemutarnya ditutup saat waktunya habis.", color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
 private fun SubtitlePage(onBack: () -> Unit) {
     Back(onBack)
-    SheetTitle("Tampilan subtitle", "Teks yang sudah menyatu dengan video tidak bisa diubah")
+    SheetTitle("Tampilan subtitle", "Subtitle yang menyatu dengan video tidak bisa diatur")
     val s = PlayerHost.subStyle
     Preview(s)
     Choice("Ukuran", SubStyle.SIZE_NAMES, s.size) { PlayerHost.chooseSubStyle(s.copy(size = it)) }
@@ -135,6 +135,6 @@ private fun Choice(title: String, names: List<String>, selected: Int, onSelect: 
 @Composable
 private fun ReportPage(onDismiss: () -> Unit, onBack: () -> Unit) {
     Back(onBack)
-    SheetTitle("Lapor rusak", "Judul, episode, dan server yang sedang dipakai ikut terkirim")
+    SheetTitle("Lapor rusak", "Judul, episode, dan servernya ikut terkirim")
     ReportLogic.REASONS.forEach { (code, label) -> Option(label, null, false) { PlayerHost.report(code); onDismiss() } }
 }

@@ -107,7 +107,7 @@ internal fun TopUpCard() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Top up koin", style = MaterialTheme.typography.titleSmall)
-        Text("Rp5.000 = 1.000 koin. Koin masuk otomatis ke akunmu beberapa saat setelah bayar.", style = MaterialTheme.typography.bodySmall)
+        Text("Rp5.000 = 1.000 koin. Koinnya masuk sendiri tidak lama setelah bayar.", style = MaterialTheme.typography.bodySmall)
         // pilih tempat bayar
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PROVIDERS.forEach { pv ->
@@ -158,7 +158,7 @@ internal fun TopUpCard() {
                     )
                 }
             }
-            Text("ID di kolom Pesan wajib diisi supaya koin masuk otomatis. Setelah bayar, balik ke sini dan tekan Cek saldo.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+            Text("Isi ID ini di kolom Pesan, kalau tidak koinnya tidak masuk otomatis. Setelah bayar, balik ke sini dan tekan Cek saldo.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
         }
         // satu tombol: salin ID, lalu buka halaman bayar
         Box(
@@ -184,7 +184,7 @@ internal fun TopUpCard() {
                     }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center,
         ) { Text("Sudah bayar? Cek saldo", fontWeight = FontWeight.Bold, color = Nn.Gold) }
-        Text("ID ini tetap milik akunmu dan bisa dipakai di setiap top up. Trakteer menghitung kelipatan Rp1.000, Saweria per Rp5.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
+        Text("ID-nya selalu sama untuk akunmu. Trakteer menghitung per Rp1.000, Saweria per Rp5.", style = MaterialTheme.typography.bodySmall, color = Nn.Mu)
     }
     }
 }

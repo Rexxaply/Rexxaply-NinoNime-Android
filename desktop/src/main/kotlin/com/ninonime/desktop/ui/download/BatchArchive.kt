@@ -43,9 +43,16 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.download.BatchDownload
+import com.ninonime.app.data.download.DlText
+import com.ninonime.app.data.download.DownloadPop
 import com.ninonime.app.data.source.alqanime.AlqanimeParser
 import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.data.source.kusonime.KusonimeSource
+import com.ninonime.app.ui.download.BatchChips
+import com.ninonime.app.ui.download.BatchHead
+import com.ninonime.app.ui.download.DlRow
+import com.ninonime.app.ui.download.actsOf
+import com.ninonime.app.ui.download.lineOf
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.IconBtn
@@ -53,11 +60,7 @@ import com.ninonime.desktop.ui.common.Toasts
 import java.util.Locale
 
 /** Ukuran berkas ringkas; sama dengan `mbText` di HP. */
-internal fun mbText(b: Long): String {
-    if (b <= 0) return "0 MB"
-    val m = b / 1048576.0
-    return if (m >= 1000) String.format(Locale.US, "%.1f GB", m / 1024) else if (m < 10) String.format(Locale.US, "%.1f MB", m) else "${m.toInt()} MB"
-}
+internal fun mbText(b: Long): String = DlText.size(b)
 
 /** Bagian "Arsip Batch" di Info Anime. Tersembunyi sendiri bila judul tidak punya tautan batch. */
 @Composable
@@ -95,11 +98,11 @@ fun BatchArchiveContent(
         options = null; err = null
         val alqResult: Pair<List<String>, String?> = if (a.sourceId == AlqanimeSource.sourceId) {
             runCatching { AlqanimeSource.batchQualities(a.sourceKey) }
-                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Gagal memeriksa tautan batch NinoNime 5.") })
+                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Arsip dari NinoNime 5 gagal dimuat.") })
         } else emptyList<String>() to null
         val kusResult: Pair<List<String>, String?> =
             runCatching { KusonimeSource.batchQualities(a) }
-                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Gagal memeriksa tautan batch Kusonime.") })
+                .fold({ it to null }, { emptyList<String>() to (it.message ?: "Arsip dari Kusonime gagal dimuat.") })
         val merged = LinkedHashMap<String, String>()
         alqResult.first.forEach { merged[it] = BatchDownload.BATCH_ALQANIME }
         kusResult.first.forEach { if (it !in merged) merged[it] = BatchDownload.BATCH_KUSONIME }
@@ -114,144 +117,43 @@ fun BatchArchiveContent(
     val jobs = BatchDownload.jobs.filter { it.animeId == a.id }
     val show = inSheet || options?.isNotEmpty() == true || jobs.isNotEmpty()
     if (!show && err == null) return
-    val card = RoundedCornerShape(16.dp)
+    val card = RoundedCornerShape(18.dp)
     Column(
         if (inSheet) modifier.fillMaxWidth()
         else modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Ic("cloud", null, 18.dp, Nn.Gold)
-            Column(Modifier.weight(1f)) {
-                Text("Arsip Batch (offline)", fontSize = if (inSheet) 18.sp else 15.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-                Text(if (inSheet) a.title else "Arsip .zip/.rar/.7z atau paket subtitle softsub", fontSize = 12.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (onClose != null) IconBtn("x", "Tutup", size = 38.dp, onClick = onClose)
-        }
+        BatchHead("Arsip Batch", if (inSheet) a.title else "Banyak episode dalam satu unduhan", inSheet, { Ic("download", null, 18.dp, Nn.Gold) }) { if (onClose != null) IconBtn("x", "Tutup", size = 38.dp, onClick = onClose) }
+        val list = options
         when {
-            options == null && err == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            list == null && err == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = Nn.RedT, strokeWidth = 2.dp)
-                Text("Memeriksa tautan batch…", fontSize = 12.5.sp, color = Nn.Soft)
+                Text("Mencari arsip…", fontSize = 12.5.sp, color = Nn.Soft)
             }
-            options == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(err ?: "Tautan batch belum bisa dimuat.", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.weight(1f, fill = false))
-                Text("Coba lagi", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT, modifier = Modifier.clickable { retry++ })
+            list == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(err ?: "Arsip belum bisa dimuat.", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.weight(1f, fill = false))
+                Text("Coba lagi", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.RedT, modifier = Modifier.clip(CircleShape).clickable { retry++ }.padding(horizontal = 10.dp, vertical = 6.dp))
             }
-            options!!.isEmpty() && jobs.isEmpty() -> Text("Belum ada tautan arsip Batch untuk judul ini.", fontSize = 12.5.sp, color = Nn.Mu)
+            list.isEmpty() && jobs.isEmpty() -> Text("Judul ini belum punya arsip batch.", fontSize = 12.5.sp, color = Nn.Mu)
             else -> {
-                if (options!!.isNotEmpty()) {
-                    Text("Pilih resolusi atau paket subtitle", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Nn.Soft)
-                    val chips = options!!.chunked(2)
-                    chips.forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { (q, src) ->
-                                val active = BatchDownload.activeJob(a.id, q) != null
-                                val downloaded = BatchDownload.isDownloaded(a, q)
-                                val locked = active || downloaded
-                                val shape = RoundedCornerShape(14.dp)
-                                val bg = when {
-                                    downloaded -> Nn.Ok.copy(alpha = .14f)
-                                    active -> Nn.Red.copy(alpha = .14f)
-                                    else -> Nn.S2
-                                }
-                                val line = when {
-                                    downloaded -> Nn.Ok.copy(alpha = .45f)
-                                    active -> Nn.RedT.copy(alpha = .5f)
-                                    else -> Nn.Line
-                                }
-                                Row(
-                                    Modifier.weight(1f).clip(shape).background(bg).border(1.dp, line, shape)
-                                        .clickable(enabled = !locked) {
-                                            val j = BatchDownload.start(a, q, src)
-                                            if (j == null) {
-                                                Toasts.show("Batch $q sudah tersimpan offline")
-                                            } else {
-                                                Toasts.show(
-                                                    if (j.state == BatchDownload.St.ERROR) j.err.ifBlank { "Batch $q gagal dimulai" }
-                                                    else "Batch $q masuk antrean unduhan",
-                                                )
-                                                onStarted()
-                                            }
-                                        }.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(q, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = when { downloaded -> Nn.Ok; active -> Nn.RedT; else -> Nn.Tx })
-                                        Text(
-                                            when {
-                                                downloaded -> "Sudah diunduh"
-                                                active -> "Sedang diunduh…"
-                                                src == BatchDownload.BATCH_KUSONIME -> "Kusonime"
-                                                else -> "NinoNime 5"
-                                            },
-                                            fontSize = 10.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (downloaded) Ic("check", "Sudah diunduh", 17.dp, Nn.Ok)
-                                    else Ic("cloud", null, 17.dp, if (active) Nn.RedT else Nn.Gold)
-                                }
-                            }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (list.isNotEmpty()) {
+                    BatchChips(
+                        list.map { (q, src) -> q to if (src == BatchDownload.BATCH_KUSONIME) "Kusonime" else "NinoNime 5" },
+                        job = { BatchDownload.activeJob(a.id, it) }, saved = { BatchDownload.isDownloaded(a, it) }, icon = { Ic("download", null, 17.dp, it) },
+                    ) { q, _ ->
+                        val j = BatchDownload.start(a, q, list.first { it.first == q }.second)
+                        when {
+                            j == null -> Toasts.show("Batch $q sudah tersimpan")
+                            j.state == BatchDownload.St.ERROR -> Toasts.show(j.err.ifBlank { "Batch $q gagal dimulai" })
+                            !DownloadPop.speaks -> Toasts.show("Batch $q masuk antrean")
                         }
+                        if (j != null) onStarted()
                     }
-                    Text(
-                        "Arsip ZIP/RAR/7Z diunduh di latar belakang lalu diekstrak otomatis (password alqanime.net / kusonime.com bila dikunci) dan masuk Unduhan Offline. Paket Subtitle (Softsub) memasangkan .ass/.srt/.vtt ke episode offline sesuai nomor episode.",
-                        fontSize = 11.sp, color = Nn.Mu,
-                    )
+                    Text("Arsipnya dibuka otomatis, lalu episodenya muncul di Unduhan. Paket subtitle dipasangkan ke episode yang sudah tersimpan.", fontSize = 12.sp, lineHeight = 17.sp, color = Nn.Mu)
                 }
-                jobs.forEach { j -> BatchJobRow(j) }
+                jobs.forEach { j -> DlRow("Batch ${j.quality}", "", lineOf(j), actsOf(j)) }
             }
         }
-    }
-}
-
-@Composable
-internal fun BatchJobRow(j: BatchDownload.Job, showTitle: Boolean = false) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Nn.S2).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (showTitle) Text(j.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Batch ${j.quality}", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val info = when (j.state) {
-                    BatchDownload.St.QUEUED -> "Menunggu antrean"
-                    BatchDownload.St.RUNNING -> {
-                        val base = j.statusText.ifBlank { "Mengunduh…" }
-                        if (j.total > 0) "$base ${(j.fraction * 100).toInt()}% · ${mbText(j.done)} / ${mbText(j.total)}" +
-                            if (j.speed > 0) " · ${String.format(Locale.US, "%.1f", j.speed / 1048576.0)} MB/s" else ""
-                        else base
-                    }
-                    BatchDownload.St.PAUSED -> "Dijeda · ${mbText(j.done)}"
-                    BatchDownload.St.DONE -> j.note.ifBlank { "Selesai" }
-                    BatchDownload.St.ERROR -> "Gagal: ${j.err.ifBlank { "Coba lagi" }}"
-                }
-                Text(
-                    info, fontSize = 11.5.sp,
-                    color = when (j.state) {
-                        BatchDownload.St.ERROR -> Nn.RedT
-                        BatchDownload.St.DONE -> Nn.Ok
-                        else -> Nn.Mu
-                    },
-                    maxLines = 3, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            when (j.state) {
-                BatchDownload.St.RUNNING, BatchDownload.St.QUEUED -> RoundAct("pause", "Jeda batch") { BatchDownload.pause(j) }
-                BatchDownload.St.PAUSED, BatchDownload.St.ERROR -> RoundAct("play", "Lanjutkan batch", Nn.Gold) { BatchDownload.resume(j) }
-                BatchDownload.St.DONE -> RoundAct("x", "Tutup pemberitahuan", Nn.Mu) { BatchDownload.cancel(j) }
-            }
-            if (j.state == BatchDownload.St.RUNNING || j.state == BatchDownload.St.QUEUED || j.state == BatchDownload.St.PAUSED)
-                RoundAct("x", "Batalkan batch", Nn.RedT) { BatchDownload.cancel(j) }
-        }
-        if (j.state == BatchDownload.St.RUNNING || j.state == BatchDownload.St.PAUSED) Bar(j.fraction, if (j.state == BatchDownload.St.PAUSED) Nn.Mu else Nn.Red)
-    }
-}
-
-@Composable
-internal fun Bar(frac: Float, color: Color) {
-    val f by animateFloatAsState(frac.coerceIn(0f, 1f), tween(300), label = "bar")
-    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nn.S2)) {
-        Box(Modifier.fillMaxWidth(f).height(5.dp).clip(CircleShape).background(color))
     }
 }
 

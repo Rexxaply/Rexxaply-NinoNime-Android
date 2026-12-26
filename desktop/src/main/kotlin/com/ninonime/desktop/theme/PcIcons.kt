@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 /** Ikon garis yang hanya dibutuhkan di PC, digambar dengan garis yang sama seperti ikon HP. */
 object PcIcons {
     private val paths = mapOf(
+        "download" to "M12 4v11M7 11l5 5 5-5M5 20h14",
         "full" to "M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3",
         "phone" to "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10.500 18.500h3",
         "trophy" to "M7.500 3.500h9v5.500a4.500 4.500 0 0 1-9 0zM7.500 5H4.500v1.500a3 3 0 0 0 3 3M16.500 5h3v1.500a3 3 0 0 1-3 3M12 13.500v3.500M8.500 20.500h7M10 17h4l.8 3.500H9.200z",

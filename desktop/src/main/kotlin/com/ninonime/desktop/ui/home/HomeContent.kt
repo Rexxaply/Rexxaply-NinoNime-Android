@@ -39,7 +39,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
     val m = LocalMetrics.current
     if (data.empty) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Notice("Beranda belum bisa dimuat", "Periksa koneksi internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry)
+            Notice("Beranda belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi", onAction = onRetry)
         }
         return
     }
