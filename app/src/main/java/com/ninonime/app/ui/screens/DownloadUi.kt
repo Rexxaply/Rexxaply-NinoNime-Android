@@ -431,26 +431,55 @@ private fun BatchArchiveContent(a: Anime, inSheet: Boolean, onStarted: () -> Uni
                     chips.forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { (q, src) ->
-                                val on = jobs.any { it.quality == q && it.state != BatchDownload.St.DONE }
+                                val active = BatchDownload.activeJob(a.id, q) != null
+                                val downloaded = BatchDownload.isDownloaded(a, q)
+                                val locked = active || downloaded
                                 val shape = RoundedCornerShape(14.dp)
+                                val bg = when {
+                                    downloaded -> Nn.Ok.copy(alpha = .14f)
+                                    active -> Nn.Red.copy(alpha = .14f)
+                                    else -> Nn.S2
+                                }
+                                val line = when {
+                                    downloaded -> Nn.Ok.copy(alpha = .45f)
+                                    active -> Nn.RedT.copy(alpha = .5f)
+                                    else -> Nn.Line
+                                }
                                 Row(
-                                    Modifier.weight(1f).clip(shape).background(if (on) Nn.Red.copy(alpha = .14f) else Nn.S2)
-                                        .border(1.dp, if (on) Nn.RedT.copy(alpha = .5f) else Nn.Line, shape)
-                                        .clickable {
-                                            BatchDownload.start(a, q, src)
-                                            NnToast.show("Batch $q masuk antrean unduhan")
-                                            onStarted()
+                                    Modifier.weight(1f).clip(shape).background(bg)
+                                        .border(1.dp, line, shape)
+                                        .clickable(enabled = !locked) {
+                                            val j = BatchDownload.start(a, q, src)
+                                            if (j == null) {
+                                                NnToast.show("Batch $q sudah tersimpan offline")
+                                            } else {
+                                                NnToast.show(
+                                                    if (j.state == BatchDownload.St.ERROR) j.err.ifBlank { "Batch $q gagal dimulai" }
+                                                    else "Batch $q masuk antrean unduhan",
+                                                )
+                                                onStarted()
+                                            }
                                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(q, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.RedT else Nn.Tx)
+                                        Text(q, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                            color = when { downloaded -> Nn.Ok; active -> Nn.RedT; else -> Nn.Tx })
                                         Text(
-                                            if (src == BatchDownload.BATCH_KUSONIME) "Kusonime" else "NinoNime 5",
+                                            when {
+                                                downloaded -> "Sudah diunduh"
+                                                active -> "Sedang diunduh…"
+                                                src == BatchDownload.BATCH_KUSONIME -> "Kusonime"
+                                                else -> "NinoNime 5"
+                                            },
                                             fontSize = 10.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Icon(PIcons.get("download", 2.2f), null, tint = if (on) Nn.RedT else Nn.Gold, modifier = Modifier.size(17.dp))
+                                    if (downloaded) {
+                                        Icon(NnIcons.get("check", 2.6f), "Sudah diunduh", tint = Nn.Ok, modifier = Modifier.size(17.dp))
+                                    } else {
+                                        Icon(PIcons.get("download", 2.2f), null, tint = if (active) Nn.RedT else Nn.Gold, modifier = Modifier.size(17.dp))
+                                    }
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))

@@ -12,6 +12,7 @@ import androidx.core.content.FileProvider
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.source.SourceHttp
+import com.ninonime.app.data.source.alqanime.AlqanimeHosters
 import com.ninonime.app.data.source.alqanime.AlqanimeParser
 import com.ninonime.app.data.source.alqanime.AlqanimeSource
 import com.ninonime.app.data.source.kusonime.KusonimeSource
@@ -85,15 +86,36 @@ object BatchDownload {
     fun jobFor(animeId: Int, quality: String = ""): Job? =
         jobs.firstOrNull { it.animeId == animeId && (quality.isEmpty() || it.quality == quality) && it.state != St.DONE }
 
+    /** Pekerjaan batch resolusi ini yang sedang antre/berjalan/dijeda (mencegah unduhan ganda). */
+    fun activeJob(animeId: Int, quality: String): Job? {
+        val q = quality.trim().ifEmpty { "Batch" }
+        return jobs.firstOrNull {
+            it.animeId == animeId && it.quality == q &&
+                (it.state == St.QUEUED || it.state == St.RUNNING || it.state == St.PAUSED)
+        }
+    }
+
+    /** True bila batch [quality] sudah tersimpan offline dan berkasnya masih ada; chip terkunci sampai unduhan dihapus. */
+    fun isDownloaded(a: Anime, quality: String): Boolean {
+        if (a.category == ContentCategory.MATURE) return false
+        val saved = Downloads.items.filter { it.animeId == a.id }
+            .map { BatchOfflineState.Saved(it.resolution, it.server, it.path) }
+        val subs = if (ArchiveExtract.looksLikeSubtitleQuality(quality)) {
+            runCatching {
+                val dir = File(Downloads.animeDir(a.title), "Subtitle (Softsub)")
+                if (dir.exists()) ArchiveExtract.subtitleFilesUnder(dir).map { it.absolutePath } else emptyList()
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        return BatchOfflineState.isDownloaded(quality, saved, subs)
+    }
+
     /** Mulai unduhan batch satu resolusi dari sumber [batchSource] (Alqanime/Kusonime); pakai antrean yang ada bila sama. */
     fun start(a: Anime, quality: String, batchSource: String = BATCH_ALQANIME): Job? {
         if (a.category == ContentCategory.MATURE) return null
         val q = quality.trim().ifEmpty { "Batch" }
         val src = batchSource.ifBlank { BATCH_ALQANIME }
-        jobs.firstOrNull {
-            it.animeId == a.id && it.quality == q && it.batchSource == src &&
-                (it.state == St.QUEUED || it.state == St.RUNNING || it.state == St.PAUSED)
-        }?.let { return it }
+        activeJob(a.id, q)?.let { return it }
+        if (isDownloaded(a, q)) return null
         val j = Job(
             id = System.currentTimeMillis().toString(36) + (0..999).random(),
             animeId = a.id, title = a.title, cover = a.cover, category = a.category.name,
@@ -205,133 +227,149 @@ object BatchDownload {
         val destDir = File(Downloads.animeDir(j.title), if (subtitleOnly) "Subtitle (Softsub)" else "Batch ${safe(j.quality)}")
         var lastErr = ""
         var externalOk = 0
-        for ((idx, f) in files.withIndex()) {
-            handleStopIfRequested(j)
-            val need = if (f.size > 0) f.size * 2 + MIN_MARGIN else MIN_FREE_START
-            if (freeBytes() < need) {
-                throw IOException("Ruang penyimpanan tidak cukup. Butuh sekitar ${fmtBytes(need)}, sisa ${fmtBytes(freeBytes())}.")
-            }
-            j.statusText = "Mengunduh arsip dari ${f.hoster.label}…"
-            val part = partFile(j, idx)
-            try {
-                val servedName = downloadFile(j, f, part)
-                val effectiveName = servedName.ifBlank { f.name }
-                val kind = ArchiveExtract.kindOf(part, effectiveName)
-                when (kind) {
-                    ArchiveExtract.Kind.ZIP, ArchiveExtract.Kind.RAR, ArchiveExtract.Kind.SEVEN_Z -> {
-                        val archiveLabel = when (kind) {
-                            ArchiveExtract.Kind.ZIP -> "ZIP"
-                            ArchiveExtract.Kind.RAR -> "RAR"
-                            else -> "7Z"
-                        }
-                        val uncompressed = if (kind == ArchiveExtract.Kind.ZIP) {
-                            val entries = ArchiveExtract.listZipEntries(part)
-                            entries.filter { !it.isDirectory }.sumOf { it.uncompressedSize.coerceAtLeast(it.compressedSize) }
-                        } else {
-                            ArchiveExtract.uncompressedSize(part, kind, effectiveName)
-                        }
-                        val free = freeBytes()
-                        if (uncompressed > 0 && free < uncompressed + MIN_MARGIN) {
-                            throw IOException("Ruang penyimpanan tidak cukup untuk ekstrak. Butuh ${fmtBytes(uncompressed)}, sisa ${fmtBytes(free)}.")
-                        }
-                        j.statusText = "Mengekstrak arsip…"; j.speed = 0
-                        j.done = 0; j.total = uncompressed.coerceAtLeast(1)
-                        destDir.parentFile?.mkdirs()
-                        var lastUpdate = 0L
-                        val onProgress: (Long, Long) -> Unit = { done, total ->
-                            val now = System.nanoTime()
-                            if (now - lastUpdate > 150_000_000L || done >= total) {
-                                j.done = done; j.total = total; lastUpdate = now
-                            }
-                        }
-                        val extracted = try {
-                            when (kind) {
-                                ArchiveExtract.Kind.ZIP -> ArchiveExtract.extractZip(part, destDir, onProgress = onProgress)
-                                else -> ArchiveExtract.extractArchive(part, kind, destDir, effectiveName, onProgress = onProgress)
-                            }
-                            true
-                        } catch (e: Stop) {
-                            throw e
-                        } catch (e: Exception) {
-                            if (kind == ArchiveExtract.Kind.ZIP) throw e
-                            false
-                        }
-                        if (!extracted) {
-                            // Cadangan terakhir: RAR/7Z yang gagal diekstrak internal dibuka di aplikasi arsip eksternal.
-                            val ext = effectiveName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                            val openName = if (ext == "rar" || ext == "7z") effectiveName
-                            else "batch.${if (kind == ArchiveExtract.Kind.RAR) "rar" else "7z"}"
-                            if (!openExternal(part, openName)) {
-                                lastErr = "Gagal mengekstrak $archiveLabel ($effectiveName)."
-                                runCatching { part.delete() }
-                                continue
-                            }
-                            runCatching { part.delete() }
-                            if (kusonime) {
-                                externalOk++
-                                j.note = "$archiveLabel dibuka di aplikasi eksternal (mis. ZArchiver)."
-                                continue
-                            }
-                            j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
-                            j.note = "$archiveLabel dibuka di aplikasi eksternal (mis. ZArchiver)."
-                            return
-                        }
-                        runCatching { part.delete() }
-                        val videos = if (destDir.exists()) ArchiveExtract.videoFilesUnder(destDir) else emptyList()
-                        val subs = if (destDir.exists()) ArchiveExtract.subtitleFilesUnder(destDir) else emptyList()
-                        if (subtitleOnly) {
-                            if (subs.isEmpty()) {
-                                lastErr = "Arsip subtitle dari ${f.hoster.label} tidak berisi .ass/.srt/.vtt."
-                                continue
-                            }
-                            continue
-                        }
-                        if (videos.isEmpty()) {
-                            lastErr = "Arsip dari ${f.hoster.label} tidak berisi .mp4/.mkv."
-                            continue
-                        }
-                        if (kusonime) continue
-                        j.statusText = "Mendaftarkan video…"
-                        val added = registerVideos(j, videos)
-                        j.filesAdded = added
-                        j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
-                        j.note = "$added video siap ditonton offline"
-                        return
-                    }
-                    ArchiveExtract.Kind.VIDEO -> {
-                        destDir.mkdirs()
-                        val out = File(destDir, safe(effectiveName))
-                        if (out.exists()) out.delete()
-                        if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
-                        if (kusonime) continue
-                        val added = registerVideos(j, listOf(out))
-                        j.filesAdded = added
-                        j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
-                        j.note = "$added video siap ditonton offline"
-                        return
-                    }
-                    ArchiveExtract.Kind.UNKNOWN -> {
-                        if (subtitleOnly && ArchiveExtract.isSubtitleFile(effectiveName)) {
-                            destDir.mkdirs()
-                            val out = File(destDir, safe(effectiveName))
-                            if (out.exists()) out.delete()
-                            if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
-                            continue
-                        }
-                        lastErr = "Jenis arsip dari ${f.hoster.label} tidak dikenal ($effectiveName)."
-                        runCatching { part.delete() }
-                        continue
-                    }
+        var partIdx = 0
+        val rank: (String) -> Int = { name ->
+            val hoster = runCatching { AlqanimeHosters.Hoster.valueOf(name) }.getOrNull()
+            when {
+                hoster == null -> 99
+                kusonime -> when (hoster) {
+                    AlqanimeHosters.Hoster.GDRIVE -> 0
+                    AlqanimeHosters.Hoster.PIXELDRAIN -> 1
+                    AlqanimeHosters.Hoster.ACEFILE -> 2
+                    else -> 9
                 }
-            } catch (e: Stop) {
-                throw e
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                runCatching { part.delete() }
-                lastErr = e.message ?: "Gagal mengunduh dari ${f.hoster.label}"
+                else -> AlqanimeHosters.batchPriority(hoster)
             }
         }
+        // Tiap blok: coba hoster sesuai prioritas; setelah satu hoster berhasil, hoster cadangan di blok itu tidak diunduh.
+        BatchArchiveLogic.firstSuccessPerBlock(
+            candidates = files,
+            blockOf = { it.block },
+            hosterOf = { it.hoster.name },
+            rankOf = rank,
+            attempt = { group ->
+                var ok = false
+                for (f in group) {
+                    handleStopIfRequested(j)
+                    val need = if (f.size > 0) f.size * 2 + MIN_MARGIN else MIN_FREE_START
+                    if (freeBytes() < need) {
+                        throw IOException("Ruang penyimpanan tidak cukup. Butuh sekitar ${fmtBytes(need)}, sisa ${fmtBytes(freeBytes())}.")
+                    }
+                    j.statusText = "Mengunduh arsip dari ${f.hoster.label}…"
+                    val part = partFile(j, partIdx++)
+                    try {
+                        val servedName = downloadFile(j, f, part)
+                        val effectiveName = servedName.ifBlank { f.name }
+                        val kind = ArchiveExtract.kindOf(part, effectiveName)
+                        when (kind) {
+                            ArchiveExtract.Kind.ZIP, ArchiveExtract.Kind.RAR, ArchiveExtract.Kind.SEVEN_Z -> {
+                                val archiveLabel = when (kind) {
+                                    ArchiveExtract.Kind.ZIP -> "ZIP"
+                                    ArchiveExtract.Kind.RAR -> "RAR"
+                                    else -> "7Z"
+                                }
+                                val uncompressed = if (kind == ArchiveExtract.Kind.ZIP) {
+                                    val entries = ArchiveExtract.listZipEntries(part)
+                                    entries.filter { !it.isDirectory }.sumOf { it.uncompressedSize.coerceAtLeast(it.compressedSize) }
+                                } else {
+                                    ArchiveExtract.uncompressedSize(part, kind, effectiveName)
+                                }
+                                val free = freeBytes()
+                                if (uncompressed > 0 && free < uncompressed + MIN_MARGIN) {
+                                    throw IOException("Ruang penyimpanan tidak cukup untuk ekstrak. Butuh ${fmtBytes(uncompressed)}, sisa ${fmtBytes(free)}.")
+                                }
+                                j.statusText = "Mengekstrak arsip…"; j.speed = 0
+                                j.done = 0; j.total = uncompressed.coerceAtLeast(1)
+                                destDir.parentFile?.mkdirs()
+                                var lastUpdate = 0L
+                                val onProgress: (Long, Long) -> Unit = { done, total ->
+                                    val now = System.nanoTime()
+                                    if (now - lastUpdate > 150_000_000L || done >= total) {
+                                        j.done = done; j.total = total; lastUpdate = now
+                                    }
+                                }
+                                val extracted = try {
+                                    when (kind) {
+                                        ArchiveExtract.Kind.ZIP -> ArchiveExtract.extractZip(part, destDir, onProgress = onProgress)
+                                        else -> ArchiveExtract.extractArchive(part, kind, destDir, effectiveName, onProgress = onProgress)
+                                    }
+                                    true
+                                } catch (e: Stop) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    if (kind == ArchiveExtract.Kind.ZIP) throw e
+                                    false
+                                }
+                                if (!extracted) {
+                                    // Cadangan terakhir: RAR/7Z yang gagal diekstrak internal dibuka di aplikasi arsip eksternal.
+                                    val ext = effectiveName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                                    val openName = if (ext == "rar" || ext == "7z") effectiveName
+                                    else "batch.${if (kind == ArchiveExtract.Kind.RAR) "rar" else "7z"}"
+                                    if (!openExternal(part, openName)) {
+                                        lastErr = "Gagal mengekstrak $archiveLabel ($effectiveName)."
+                                        runCatching { part.delete() }
+                                        continue
+                                    }
+                                    runCatching { part.delete() }
+                                    externalOk++
+                                    j.note = "$archiveLabel dibuka di aplikasi eksternal (mis. ZArchiver)."
+                                    ok = true
+                                    continue
+                                }
+                                runCatching { part.delete() }
+                                val videos = if (destDir.exists()) ArchiveExtract.videoFilesUnder(destDir) else emptyList()
+                                val subs = if (destDir.exists()) ArchiveExtract.subtitleFilesUnder(destDir) else emptyList()
+                                if (subtitleOnly) {
+                                    if (subs.isEmpty()) {
+                                        lastErr = "Arsip subtitle dari ${f.hoster.label} tidak berisi .ass/.srt/.vtt."
+                                        continue
+                                    }
+                                    ok = true
+                                    continue
+                                }
+                                if (videos.isEmpty()) {
+                                    lastErr = "Arsip dari ${f.hoster.label} tidak berisi .mp4/.mkv."
+                                    continue
+                                }
+                                ok = true
+                            }
+                            ArchiveExtract.Kind.VIDEO -> {
+                                if (subtitleOnly) {
+                                    lastErr = "Paket subtitle dari ${f.hoster.label} tidak berisi .ass/.srt/.vtt."
+                                    runCatching { part.delete() }
+                                    continue
+                                }
+                                destDir.mkdirs()
+                                val out = File(destDir, safe(effectiveName))
+                                if (out.exists()) out.delete()
+                                if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
+                                ok = true
+                            }
+                            ArchiveExtract.Kind.UNKNOWN -> {
+                                if (subtitleOnly && ArchiveExtract.isSubtitleFile(effectiveName)) {
+                                    destDir.mkdirs()
+                                    val out = File(destDir, safe(effectiveName))
+                                    if (out.exists()) out.delete()
+                                    if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
+                                    ok = true
+                                    continue
+                                }
+                                lastErr = "Jenis arsip dari ${f.hoster.label} tidak dikenal ($effectiveName)."
+                                runCatching { part.delete() }
+                            }
+                        }
+                    } catch (e: Stop) {
+                        throw e
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IOException) {
+                        runCatching { part.delete() }
+                        lastErr = e.message ?: "Gagal mengunduh dari ${f.hoster.label}"
+                    }
+                }
+                if (ok) Unit else null
+            },
+        )
         if (kusonime) {
             if (subtitleOnly) {
                 val subs = if (destDir.exists()) ArchiveExtract.subtitleFilesUnder(destDir) else emptyList()
@@ -353,6 +391,21 @@ object BatchDownload {
                     j.note = "$added video siap ditonton offline"
                     return
                 }
+            }
+            if (externalOk > 0) {
+                j.state = St.DONE; j.speed = 0; j.statusText = ""
+                if (j.note.isBlank()) j.note = "RAR/7Z dibuka di aplikasi eksternal (mis. ZArchiver)."
+                return
+            }
+        } else {
+            val videos = if (destDir.exists()) ArchiveExtract.videoFilesUnder(destDir) else emptyList()
+            if (videos.isNotEmpty()) {
+                j.statusText = "Mendaftarkan video…"
+                val added = registerVideos(j, videos)
+                j.filesAdded = added
+                j.state = St.DONE; j.done = j.total; j.speed = 0; j.statusText = ""
+                j.note = "$added video siap ditonton offline"
+                return
             }
             if (externalOk > 0) {
                 j.state = St.DONE; j.speed = 0; j.statusText = ""

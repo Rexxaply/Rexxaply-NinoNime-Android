@@ -273,9 +273,9 @@ object KusonimeSource {
     }
 
     /**
-     * Berkas arsip batch Kusonime untuk satu resolusi [quality], diurutkan menurut hoster hidup lebih dulu
-     * (Google Drive → PixelDrain → AceFile). Dalam tiap blok hoster cadangan dicoba bila yang utama gagal
-     * (mis. baris Subtitle yang hanya punya tautan AceFile, atau tautan GDrive yang tak bisa diurai).
+     * Berkas arsip batch Kusonime untuk satu resolusi [quality], diurutkan per blok menurut prioritas hoster
+     * (Google Drive → PixelDrain → AceFile). Semua kandidat hoster yang bisa diurai dikembalikan; pengunduh
+     * memilih hoster pertama yang berhasil dan tidak mencoba cadangannya setelah berhasil.
      * Melempar [ApiError] bila tidak ada tautan yang bisa dipakai.
      */
     suspend fun batchFiles(a: Anime, quality: String): List<AlqanimeSource.BatchFile> {
@@ -293,15 +293,15 @@ object KusonimeSource {
             val candidates = group.sortedBy { hostRank(it.hoster ?: AlqanimeHosters.Hoster.ACEFILE) }
             for (t in candidates) {
                 val (files, err) = resolveTarget(t, q)
-                if (files.isNotEmpty()) { out += files; break }
-                if (err != null) errors += err
+                if (files.isNotEmpty()) out += files.map { it.copy(block = t.block) }
+                if (err != null && files.isEmpty()) errors += err
             }
         }
         if (out.isEmpty()) {
             val detailMsg = errors.distinct().joinToString(" ").ifEmpty { "Tautan batch $q di Kusonime memakai hoster yang belum didukung." }
             throw ApiError(detailMsg)
         }
-        return out.distinctBy { "${it.hoster}|${it.url}" }
-            .sortedBy { hostRank(it.hoster) }
+        return out.distinctBy { "${it.block}|${it.hoster}|${it.url}" }
+            .sortedWith(compareBy<AlqanimeSource.BatchFile> { it.block }.thenBy { hostRank(it.hoster) })
     }
 }

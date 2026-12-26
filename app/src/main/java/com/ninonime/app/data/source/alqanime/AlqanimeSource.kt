@@ -128,6 +128,7 @@ object AlqanimeSource : VideoSource {
         val url: String,
         val headers: Map<String, String> = emptyMap(),
         val size: Long = 0L,
+        val block: Int = 0,
     )
 
     private val detailCache = ConcurrentHashMap<String, CachedDetail>()
@@ -1004,18 +1005,18 @@ object AlqanimeSource : VideoSource {
         for (hoster in hosters) {
             val tasks = expanded.filter { it.hoster == hoster }
             if (tasks.isEmpty()) continue
-            val resolved = coroutineScope { tasks.map { t -> async { resolveBatchTarget(t, hoster) } }.awaitAll() }
-            for (r in resolved) {
+            val resolved = coroutineScope { tasks.map { t -> async { t to resolveBatchTarget(t, hoster) } }.awaitAll() }
+            for ((t, r) in resolved) {
                 r.error.takeIf(String::isNotEmpty)?.let { errors += it }
-                out += r.files
+                out += r.files.map { it.copy(block = t.block) }
             }
         }
         if (out.isEmpty()) {
             val detail = errors.distinct().joinToString(" ").ifEmpty { "Tautan batch $quality belum tersedia di NinoNime 5." }
             throw ApiError(detail)
         }
-        return out.distinctBy { "${it.hoster}|${it.url}" }
-            .sortedBy { AlqanimeHosters.batchPriority(it.hoster) }
+        return out.distinctBy { "${it.block}|${it.hoster}|${it.url}" }
+            .sortedWith(compareBy<BatchFile> { it.block }.thenBy { AlqanimeHosters.batchPriority(it.hoster) })
     }
 
     override suspend fun getStreams(episodeKey: String): List<VideoStream> {
