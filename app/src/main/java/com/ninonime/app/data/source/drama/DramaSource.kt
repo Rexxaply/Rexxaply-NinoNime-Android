@@ -12,6 +12,8 @@ import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
+import com.ninonime.app.data.source.tap2play.Tap2PlayFirst
+import com.ninonime.app.data.source.tap2play.Tap2PlaySource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -69,6 +71,24 @@ object DramaSource : VideoSource {
     private const val LIST_TIMEOUT_MS = 4_500L
     /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
     private const val BACKUP_TTL_MS = 60_000L
+    /** Batas waktu Tap2Play (sumber utama Drama & Film) untuk SATU halaman daftar; lewat ini IDLIX dipakai tanpa menunggu. */
+    private const val TP_LIST_TIMEOUT_MS = 4_500L
+
+    /**
+     * Halaman/list dari Tap2Play dulu (sumber utama); kosong/gagal/lambat jatuh ke IDLIX tanpa menunggu lebih lama
+     * (aturan prioritas murni di [Tap2PlayFirst], diuji di jvm-tests).
+     */
+    private suspend fun tpPage(tp: suspend () -> AnimePage, idlix: suspend () -> AnimePage): AnimePage {
+        val t = runCatching { withTimeoutOrNull(TP_LIST_TIMEOUT_MS) { tp() } }.getOrNull()
+        if (Tap2PlayFirst.wins(t?.items)) return t!!
+        return idlix()
+    }
+
+    private suspend fun tpList(tp: suspend () -> List<Anime>, idlix: suspend () -> List<Anime>): List<Anime> {
+        val t = runCatching { withTimeoutOrNull(TP_LIST_TIMEOUT_MS) { tp() } }.getOrNull()
+        if (Tap2PlayFirst.wins(t)) return t!!
+        return idlix()
+    }
 
     /** Cache memori halaman daftar: lengkap (kedua sumber menjawab) 5 menit; sebagian (BlurayUFR terlambat/gagal) 1 menit. */
     private const val PAGE_TTL_MS = 5 * 60_000L
@@ -177,21 +197,39 @@ object DramaSource : VideoSource {
 
     private suspend fun merged(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): AnimePage = mergedFull(primary, extra).page
 
-    override suspend fun getHot(): List<Anime> = pick({ DramaMock.shelf("hot").take(10) }) { DramaFetch.list("hot", 1).items }
+    override suspend fun getHot(): List<Anime> = pick({ DramaMock.shelf("hot").take(10) }) {
+        tpList({ Tap2PlaySource.getHot() }, { DramaFetch.list("hot", 1).items })
+    }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
     override suspend fun latestPage(page: Int): AnimePage = swr("latest|$page",
-        primary = { pick({ slice(DramaMock.shelf("latest"), page) }) { DramaFetch.list("latest", page) } },
+        primary = {
+            pick({ slice(DramaMock.shelf("latest"), page) }) {
+                tpPage({ Tap2PlaySource.latestPage(page) }, { DramaFetch.list("latest", page) })
+            }
+        },
         extra = { extras({ BlurayUfrSource.latestPage(page) }, { VipDramaSource.latestPage(page) }, { KissKhSource.latestPage(page) }) })
-    override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) { DramaFetch.list("completed", page).items }
-    override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) { DramaFetch.list("movies", page).items }
+    override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) {
+        tpList({ Tap2PlaySource.getCompleted(page) }, { DramaFetch.list("completed", page).items })
+    }
+    override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) {
+        tpList({ Tap2PlaySource.getMovies(page) }, { DramaFetch.list("movies", page).items })
+    }
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
 
     private suspend fun genreResults(genre: String, page: Int): AnimePage = swr("genre|${genre.trim().lowercase(Locale.ROOT)}|$page",
-        primary = { pick({ slice(DramaMock.byGenre(genre), page) }) { DramaFetch.byGenre(genre, page) } },
+        primary = {
+            pick({ slice(DramaMock.byGenre(genre), page) }) {
+                tpPage({ Tap2PlaySource.genrePage(genre, page) }, { DramaFetch.byGenre(genre, page) })
+            }
+        },
         extra = { extras({ BlurayUfrSource.genrePage(genre, page) }, { VipDramaSource.genrePage(genre, page) }, { KissKhSource.genrePage(genre, page) }) })
 
     private suspend fun countryResults(code: String, page: Int): AnimePage = swr("country|${code.trim().uppercase(Locale.ROOT)}|$page",
-        primary = { pick({ slice(DramaMock.byCountry(code), page) }) { DramaFetch.byCountry(code, page) } },
+        primary = {
+            pick({ slice(DramaMock.byCountry(code), page) }) {
+                tpPage({ Tap2PlaySource.byCountry(code, page) }, { DramaFetch.byCountry(code, page) })
+            }
+        },
         extra = { extras({ BlurayUfrSource.byCountry(code, page) }, { VipDramaSource.byCountry(code, page) }, { KissKhSource.byCountry(code, page) }) })
 
     // ------------------------------------------------------------------------------------------------------------ Hub Drama
@@ -206,14 +244,20 @@ object DramaSource : VideoSource {
         val page0 = swr("section|${shelf.key}|$page", ok = { animeOk },
             primary = {
                 pick({ slice(DramaMock.section(shelf), page) }) {
-                    coroutineScope {
-                        val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
-                        val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
-                        val slugs = set?.await()
-                        if (country != null && slugs == null) animeOk = false
-                        if (slugs.isNullOrEmpty()) parsed
-                        else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
-                    }
+                    tpPage(
+                        // Tap2Play sudah menyaring jenis TV per negara di situsnya; tanpa saringan anime tambahan
+                        { Tap2PlaySource.section(shelf, page) },
+                        {
+                            coroutineScope {
+                                val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
+                                val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
+                                val slugs = set?.await()
+                                if (country != null && slugs == null) animeOk = false
+                                if (slugs.isNullOrEmpty()) parsed
+                                else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
+                            }
+                        },
+                    )
                 }
             },
             extra = { extras({ BlurayUfrSource.section(shelf, page) }, { VipDramaSource.section(shelf, page) }, { KissKhSource.section(shelf, page) }) })
@@ -236,12 +280,13 @@ object DramaSource : VideoSource {
         val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
         genreListCache.get("genres")?.let { return it }
-        // IDLIX, BlurayUFR, dan VIP paralel; sumber tambahan dibatasi LIST_TIMEOUT_MS
+        // IDLIX, BlurayUFR, VIP, dan Tap2Play paralel; sumber tambahan dibatasi LIST_TIMEOUT_MS
         val all = coroutineScope {
             val primary = async { runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList()) }
             val bluray = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty() }
             val vip = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { VipDramaSource.genres() }.getOrNull() }.orEmpty() }
-            primary.await() + bluray.await() + vip.await()
+            val tp = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { Tap2PlaySource.genres() }.getOrNull() }.orEmpty() }
+            primary.await() + bluray.await() + vip.await() + tp.await()
         }
         val out = all
             .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
@@ -283,7 +328,10 @@ object DramaSource : VideoSource {
         val q = query.trim()
         val res = merged({
             pick({ slice(if (q.isEmpty()) DramaMock.shelf("hot") else DramaMock.search(q), page) }) {
-                if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
+                tpPage(
+                    { Tap2PlaySource.searchPage(q, type, page) },
+                    { if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page) },
+                )
             }
         }) {
             extras({ BlurayUfrSource.searchPage(q, type, page) }, { VipDramaSource.searchPage(q, type, page) }, { KissKhSource.searchPage(q, type, page) })
@@ -293,23 +341,29 @@ object DramaSource : VideoSource {
 
     override suspend fun getDetail(sourceKey: String): ContentDetail =
         pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) {
-            val primary = DramaFetch.detail(sourceKey)
-            if (primary.anime.type == "Movie") return@pick primary
-            // Union episode lintas sumber berdasarkan (season, no): bila cadangan VIP (LK21) update lebih dulu
-            // (mis. Signal S2E4), episode baru otomatis muncul tanpa menimpa season lain.
-            val vipDetail = withTimeoutOrNull(DETAIL_BACKUP_TIMEOUT_MS) {
-                runCatching { VipDramaSource.matchDetail(primary.anime.title, primary.anime.year, movie = false) }.getOrNull()
-            }
-            if (vipDetail == null || vipDetail.episodes.isEmpty()) return@pick primary
-            val pSlots = primary.episodes.map { EpSlot(it.season, it.no, it.key, it.title, it.aired, it.filler) }
-            val vSlots = vipDetail.episodes.map {
-                EpSlot(it.season, it.no, DramaEpisodeMerge.VIP_EP_PREFIX + it.key, it.title, it.aired, it.filler)
-            }
-            val merged = DramaEpisodeMerge.union(pSlots, listOf(vSlots)).map { s ->
-                com.ninonime.app.data.EpInfo(n = s.code, title = s.title, aired = s.aired, filler = s.filler, key = s.key, season = s.season, no = s.no)
-            }
-            primary.copy(anime = primary.anime.copy(eps = merged.size), episodes = merged)
+            if (sourceKey.startsWith("tp|")) return@pick withVipEpisodes(Tap2PlaySource.getDetail(sourceKey))
+            withVipEpisodes(DramaFetch.detail(sourceKey))
         }
+
+    /**
+     * Union episode cadangan VIP (LK21) untuk detail sumber utama mana pun (IDLIX maupun Tap2Play): film langsung
+     * kembali; seri digabung per (season, no) supaya episode yang baru muncul di cadangan ikut tampil.
+     */
+    private suspend fun withVipEpisodes(primary: ContentDetail): ContentDetail {
+        if (primary.anime.type == "Movie") return primary
+        val vipDetail = withTimeoutOrNull(DETAIL_BACKUP_TIMEOUT_MS) {
+            runCatching { VipDramaSource.matchDetail(primary.anime.title, primary.anime.year, movie = false) }.getOrNull()
+        }
+        if (vipDetail == null || vipDetail.episodes.isEmpty()) return primary
+        val pSlots = primary.episodes.map { EpSlot(it.season, it.no, it.key, it.title, it.aired, it.filler) }
+        val vSlots = vipDetail.episodes.map {
+            EpSlot(it.season, it.no, DramaEpisodeMerge.VIP_EP_PREFIX + it.key, it.title, it.aired, it.filler)
+        }
+        val merged = DramaEpisodeMerge.union(pSlots, listOf(vSlots)).map { s ->
+            com.ninonime.app.data.EpInfo(n = s.code, title = s.title, aired = s.aired, filler = s.filler, key = s.key, season = s.season, no = s.no)
+        }
+        return primary.copy(anime = primary.anime.copy(eps = merged.size), episodes = merged)
+    }
 
     /**
      * Penanda episode dari kunci episode Drama apa pun, dipakai mencari episode yang sama di server susulan.
@@ -352,6 +406,14 @@ object DramaSource : VideoSource {
      * supaya judul yang hanya ada di salah satu server susulan tetap bisa diputar.
      */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
+        // Episode Tap2Play (kunci `tp|…`): server NinoNime Play dulu, kosong/gagal → server susulan biasa.
+        if (episodeKey.startsWith("tp|")) {
+            val own = runCatching { Tap2PlaySource.getStreams(episodeKey) }.getOrDefault(emptyList())
+            if (own.isNotEmpty()) return@pick own
+            val extra = backupStreams(episodeKey)
+            if (extra.isNotEmpty()) return@pick extra
+            throw ApiError("Belum ada server untuk episode ini.")
+        }
         // Episode yang hanya tersedia di sumber cadangan (hasil union multi-season) langsung diputar dari sumber cadangannya.
         if (episodeKey.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX)) {
             val vipKey = episodeKey.removePrefix(DramaEpisodeMerge.VIP_EP_PREFIX)

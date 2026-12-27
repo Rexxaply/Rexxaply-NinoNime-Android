@@ -79,4 +79,26 @@ class RemoteConfigRulesTest {
         assertTrue("kusonime" in keys)
         assertTrue("nino4" in keys && "vip_series" in keys)
     }
+
+    @Test fun `tap2play masuk kunci drama panel, whitelist SQL, dan seed remote config`() {
+        assertTrue("tap2play" in RemoteConfigRules.DRAMA_KEYS)
+        assertTrue("tap2play" in RemoteConfigRules.PANEL_KEYS)
+
+        // simpan domain tap2play dinormalkan; http:// ditolak
+        val (payload, err) = RemoteConfigRules.domainsPayload(mapOf("tap2play" to "https://tap2play.st/"))
+        assertNull(err)
+        assertEquals("https://tap2play.st", payload!!["tap2play"]?.jsonPrimitive?.contentOrNull)
+        val (bad, msg) = RemoteConfigRules.domainsPayload(mapOf("tap2play" to "http://tap2play.st"))
+        assertNull(bad)
+        assertTrue(msg.orEmpty().contains("tap2play"))
+
+        // whitelist SQL sudah menyertakan tap2play (diperiksa penuh di uji whitelist di atas)
+        val sql = repoFile("supabase/nn-remote-config-alqanime.sql").readText()
+        assertTrue("'tap2play'" in sql)
+
+        // seed app_remote_config memuat nilai bawaan Tap2Play
+        val seed = repoFile("supabase/remote_config.sql").readText()
+        assertTrue("'tap2play_base_url'" in seed)
+        assertTrue("'https://tap2play.st'" in seed)
+    }
 }

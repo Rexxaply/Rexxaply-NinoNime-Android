@@ -61,6 +61,7 @@ object RemoteConfig {
         "kisskh" to com.ninonime.app.data.source.drama.KissKhSource.DEFAULT_BASE_URL,
         "vip" to com.ninonime.app.data.source.drama.VipDramaSource.DEFAULT_MOVIE_BASE,
         "vip_series" to com.ninonime.app.data.source.drama.VipDramaSource.DEFAULT_SERIES_BASE,
+        "tap2play" to com.ninonime.app.data.source.tap2play.Tap2PlaySource.DEFAULT_BASE_URL,
     )
 
     private const val PREF = "remote_config"
@@ -184,6 +185,7 @@ object RemoteConfig {
         AlqanimeSource.useEnabled(isEnabled("alqanime_enabled", true))
         KusonimeSource.useBaseUrl(pick("kusonime"))
         KusonimeSource.useEnabled(isEnabled("kusonime_enabled", true))
+        com.ninonime.app.data.source.tap2play.Tap2PlaySource.useBaseUrl(pick("tap2play"))
     }
 
     private fun parse(el: kotlinx.serialization.json.JsonElement) {

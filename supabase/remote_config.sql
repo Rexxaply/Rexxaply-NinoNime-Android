@@ -22,7 +22,8 @@ insert into public.app_remote_config (key, value, description) values
   ('animasu_base_url',    'https://animasu.love',                          'Anime: Animasu'),
   ('kusonime_base_url',   'https://kusonime.com',                          'Batch Offline: Kusonime (pendamping NinoNime 5)'),
   ('nekopoi_base_url',    'https://nekopoi.care',                          'Sumber 18+ (hanya dipakai bila Mode Dewasa aktif)'),
-  ('doujindesu_base_url', 'https://doujin.desu.xxx',                       'Sumber 18+ Ninokuu Manga (hanya dipakai bila Mode Dewasa aktif)')
+  ('doujindesu_base_url', 'https://doujin.desu.xxx',                       'Sumber 18+ Ninokuu Manga (hanya dipakai bila Mode Dewasa aktif)'),
+  ('tap2play_base_url',   'https://tap2play.st',                           'Drama & Film: Tap2Play (sumber utama)')
 on conflict (key) do nothing;
 
 -- Nilai harus https:// tanpa garis miring akhir (aplikasi juga memvalidasi dan memakai bawaan bila tidak valid).

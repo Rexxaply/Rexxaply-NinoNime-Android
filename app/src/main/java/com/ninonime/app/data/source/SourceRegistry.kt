@@ -22,6 +22,7 @@ import com.ninonime.app.data.source.kuronime.KuronimeSource
 import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
+import com.ninonime.app.data.source.tap2play.Tap2PlaySource
 import com.ninonime.app.ui.player.ServerPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -46,7 +47,7 @@ object SourceRegistry {
     // yang hasilnya digabung ke facade DramaSource, tetapi Detail/Pemutar item-nya tetap lewat sourceId "blurayufr".
     private val sources: List<VideoSource> = listOf(
         SamehadakuSource, AnimasuSource, KuronimeSource, AnichinSource, NekopoiSource, DramaSource, BlurayUfrSource,
-        KissKhSource, VipDramaSource, MyNimekuSource, AnimeIndoSource, AlqanimeSource,
+        KissKhSource, VipDramaSource, MyNimekuSource, AnimeIndoSource, AlqanimeSource, Tap2PlaySource,
     )
 
     /** Sumber Anime reguler yang saling menjadi cadangan pencarian, episode, dan stream (NinoNime 5 di urutan terakhir). */
@@ -564,6 +565,7 @@ object SourceRegistry {
         val key = episodeKey(a, n, info)
         val backups = when (s) {
             is DramaSource -> DramaSource.backupStreams(key)          // BlurayUFR + VIP + DK
+            is Tap2PlaySource -> DramaSource.backupStreams(key)       // judul dari Tap2Play: cadangan facade biasa
             is VipDramaSource -> KissKhSource.backupStreams(key)      // judul dari VIP: hanya DK yang dicari
             is KissKhSource -> VipDramaSource.backupStreams(key)      // judul dari DK: hanya VIP yang dicari
             else -> emptyList()

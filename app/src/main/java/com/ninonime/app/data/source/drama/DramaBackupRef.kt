@@ -9,6 +9,7 @@ package com.ninonime.app.data.source.drama
  * - MovieBox: `mbep|…|se|no` / `mbaudio|…|se|no|movie` / `mbmovie|…` (judul dari [MovieBoxFetch.metaOf]).
  * - KissKh: `<id drama>|<id episode>|<nomor>` (judul dari detail KissKh; season selalu 0).
  * - VIP: `s:/jalur-season-S-episode-E` / `m:/jalur` (judul dari detail VIP).
+ * - Tap2Play: `tp|movie|<id>` / `tp|tv|<id>|<se>|<no>` (judul dari detail Tap2Play).
  */
 internal data class DramaBackupRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int)
 
@@ -57,6 +58,28 @@ internal object DramaBackupRefs {
                 movie = movie,
                 season = m?.groupValues?.get(1)?.toIntOrNull() ?: 0,
                 no = m?.groupValues?.get(2)?.toIntOrNull() ?: 1,
+            )
+        }
+        // Tap2Play: "tp|movie|<id>" (film) atau "tp|tv|<id>|<se>|<no>" (seri; detail memakai "tp|tv|<id>")
+        if (head == "tp") {
+            val p = key.split('|')
+            val detailKey = when (p.getOrNull(1)) {
+                "movie" -> key
+                "tv" -> {
+                    val id = p.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
+                    com.ninonime.app.data.source.tap2play.Tap2PlayParser.keyOf(false, id)
+                }
+                else -> return null
+            }
+            val detail = runCatching {
+                com.ninonime.app.data.source.tap2play.Tap2PlaySource.getDetail(detailKey)
+            }.getOrNull() ?: return null
+            return DramaBackupRef(
+                title = detail.anime.title,
+                year = detail.anime.year,
+                movie = p.getOrNull(1) == "movie",
+                season = p.getOrNull(3)?.toIntOrNull() ?: 0,
+                no = p.getOrNull(4)?.toIntOrNull() ?: 1,
             )
         }
         return null
