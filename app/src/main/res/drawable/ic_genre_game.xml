@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Genre Game: ikon garis 24x24, tebal 2, warnanya mengikuti tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M7.5 7h9a5 5 0 0 1 4.9 4l.9 4.5a2.7 2.7 0 0 1-4.8 2.1L15.5 15h-7l-2 2.6a2.7 2.7 0 0 1-4.8-2.1l.9-4.5a5 5 0 0 1 4.9-4z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6.5 11h3M8 9.5v3M16 11h.01"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

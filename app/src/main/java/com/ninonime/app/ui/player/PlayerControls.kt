@@ -175,7 +175,8 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     val gesturesOn = PlayerHost.durMs > 0 && PlayerHost.error == null
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerHost.holdSpeedEnd() } }
     // rangkaian lompat ±5 dtk (ketuk ganda lalu ketuk lagi di sisi yang sama); aturannya di SkipFlow
-    var run by remember { mutableStateOf(SkipRun()) }
+    var run by PlayerHost::skipRun
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerHost.skipRun = SkipRun() } }
     var skipLast by remember { mutableStateOf(SkipStack.State(true, 1, 0)) }       // isi overlay selagi animasi keluar
     val tapScope = androidx.compose.runtime.rememberCoroutineScope()
     val tapPending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }          // toggle kendali yang menunggu: batal bila ternyata ketuk ganda
@@ -207,7 +208,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                         run = SkipFlow.single(run); setShown(show); poke++
                     } else {
                         run.stack?.let { skipLast = it }
-                        setShown(false)      // selama animasinya hanya tulisan detiknya yang tampil
+                        setShown(false)      // selama animasinya hanya bilah waktu dan tulisan detiknya yang tampil
                         PlayerHost.seekBy(if (fwd) SkipStack.STEP_MS else -SkipStack.STEP_MS)
                     }
                 },
@@ -314,13 +315,26 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     }
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
-                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
+                BottomButtons(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
                 if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
                 }
             }
         }
-        SkipPill(lifted = shown || seekPrev != null, Modifier.align(Alignment.BottomStart).then(controlInsets(full))) { poke++ }
+        // bilah waktu berdiri sendiri: ketuk ganda dan geser waktu tetap menampilkannya selagi kendali tersembunyi, tanpa berkedip saat berpindah
+        val bar = SkipFlow.seekBar(run, shown, seekPrev != null)
+        AnimatedVisibility(bar, enter = fadeIn(androidx.compose.animation.core.tween(120)), exit = fadeOut(androidx.compose.animation.core.tween(220))) {
+            Box(Modifier.fillMaxSize()) {
+                // tanpa latar gelap kendali, bayangan tipis di dasar menjaga waktunya terbaca di adegan terang
+                val shade by androidx.compose.animation.core.animateFloatAsState(if (bar && !shown) 1f else 0f, androidx.compose.animation.core.tween(200), label = "bayangBilah")
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).graphicsLayer { alpha = shade }
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x80000000)))),
+                )
+                Box(Modifier.fillMaxSize().then(controlInsets(full))) { SeekRow(enabled = shown, { poke++ }, Modifier.align(Alignment.BottomCenter)) }
+            }
+        }
+        SkipPill(lifted = bar, Modifier.align(Alignment.BottomStart).then(controlInsets(full))) { poke++ }
         hud?.let { (side, v) ->
             Column(
                 Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp).width(38.dp).clip(RoundedCornerShape(12.dp))
@@ -339,11 +353,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                 )
             }
         }
-        // kendali tertutup + sedang menggeser: hanya seek bar merah bawaan di dasar (tanpa tombol/bilah atas), hilang lagi saat jari lepas
-        if (!shown && seekPrev != null) Box(Modifier.fillMaxSize().then(controlInsets(full))) {
-            BottomRow({}, {}, Modifier.align(Alignment.BottomCenter), barOnly = true)
-        }
-        // geser-waktu (kendali tertutup): pil tujuan di atas-tengah; bilah merah bawaan ikut bergerak (lihat BottomRow)
+        // geser-waktu (kendali tertutup): pil tujuan di atas-tengah; bilah merah bawaan ikut bergerak (lihat SeekRow)
         if (!shown) seekPrev?.let { (target, start) ->
             val dur = PlayerHost.durMs
             Column(Modifier.align(Alignment.TopCenter).padding(top = if (full) 22.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -514,50 +524,58 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
     }
 }
 
+/** Tinggi bilah waktu dan jaraknya dari dasar video; tombol di atasnya memakai angka yang sama. */
+private val BAR_H = 28.dp
+private val BAR_GAP = 4.dp
+
+/** Tombol kanan bawah (kecepatan, episode sebelum/berikut), tepat di atas [SeekRow]. */
+@Composable
+private fun BottomButtons(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) =
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = BAR_GAP + BAR_H), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.weight(1f))
+        Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
+        if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
+        if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
+    }
+
+/** Bilah waktu + tulisan waktu. [enabled] = bisa digeser (hanya saat kendali tampil; selain itu sentuhannya milik video di belakangnya). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false) {
+private fun SeekRow(enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
-        if (!barOnly) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Spacer(Modifier.weight(1f))
-            Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
-            if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
-            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
-            val scrub = PlayerHost.seekPreview
-            val pos = drag?.let { (it * dur).toLong() } ?: scrub ?: PlayerHost.posMs
-            // lebar label tetap (angka rata, lebar mengikuti durasi total saja) supaya bilah tidak memanjang/memendek saat waktu berganti
-            val lw = if (dur >= 3_600_000) 52.dp else 38.dp
-            val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
-            Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, modifier = Modifier.width(lw))
-            Slider(
-                value = if (dur > 0) (drag ?: ((scrub ?: PlayerHost.posMs).toFloat() / dur)).coerceIn(0f, 1f) else 0f,
-                onValueChange = { drag = it; poke() },
-                onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
-                enabled = dur > 0 && !barOnly,
-                thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
-                track = { st ->
-                    val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
-                    // bilah buffer putih transparan (pre-download di depan posisi putar), di antara latar dan progres merah
-                    val bf = com.ninonime.app.data.clip.ClipMath.bufferFrac(PlayerHost.bufMs, dur, f)
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                        Box(Modifier.fillMaxWidth(bf).fillMaxHeight().background(Color.White.copy(alpha = 0.45f)))
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
-                    }
-                },
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
-            )
-            Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(lw))
-        }
+    LaunchedEffect(enabled) { if (!enabled) drag = null }      // kendali tertutup selagi digeser: bilahnya kembali ke posisi putar
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = BAR_GAP).height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+        // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
+        val scrub = PlayerHost.seekPreview
+        val pos = drag?.let { (it * dur).toLong() } ?: scrub ?: PlayerHost.posMs
+        // lebar label tetap (angka rata, lebar mengikuti durasi total saja) supaya bilah tidak memanjang/memendek saat waktu berganti
+        val lw = if (dur >= 3_600_000) 52.dp else 38.dp
+        val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+        Text(fmtTime(pos), color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, modifier = Modifier.width(lw))
+        Slider(
+            value = if (dur > 0) (drag ?: ((scrub ?: PlayerHost.posMs).toFloat() / dur)).coerceIn(0f, 1f) else 0f,
+            onValueChange = { drag = it; poke() },
+            onValueChangeFinished = { drag?.let { PlayerHost.seekTo((it * dur).toLong()) }; drag = null },
+            enabled = dur > 0 && enabled,
+            thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Nn.Red)) },
+            track = { st ->
+                val f = ((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).coerceIn(0f, 1f)
+                // bilah buffer putih transparan (pre-download di depan posisi putar), di antara latar dan progres merah
+                val bf = com.ninonime.app.data.clip.ClipMath.bufferFrac(PlayerHost.bufMs, dur, f)
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(bf).fillMaxHeight().background(Color.White.copy(alpha = 0.45f)))
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
+                }
+            },
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
+        )
+        Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(lw))
     }
 }
 
 /**
- * Tombol "Lewati Intro (70s)" di pojok kiri bawah video. Tetap ada saat kendali tersembunyi; saat kendali tampil ia naik ke atas bilah waktu.
+ * Tombol "Lewati Intro (70s)" di pojok kiri bawah video. Tetap ada saat kendali tersembunyi; saat bilah waktu tampil ia naik ke atasnya.
  * Letak mendatarnya selalu sama, jadi tidak melompat saat layar diketuk.
  */
 @Composable
@@ -566,7 +584,7 @@ private fun SkipPill(lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
     val label by remember { derivedStateOf { PlayerHost.skipLabel } }
     var last by remember { mutableStateOf("") }      // isi tombol selagi memudar
     LaunchedEffect(label) { if (label.isNotEmpty()) last = label }
-    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) 32.dp else 14.dp, androidx.compose.animation.core.tween(220), label = "lewatiNaik")
+    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) BAR_GAP + BAR_H else 14.dp, androidx.compose.animation.core.tween(220), label = "lewatiNaik")
     val corner = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
     AnimatedVisibility(
         label.isNotEmpty(), modifier.padding(start = 12.dp, bottom = bottom),

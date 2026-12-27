@@ -80,6 +80,7 @@ object SkipStack {
 /**
  * Satu rangkaian ketuk ganda beserta nasib kendali pemutar. [restoreControlsOnEnd] dicatat SEKALI saat rangkaiannya dimulai: ketukan
  * berikutnya (juga pindah sisi) tidak mengubahnya, karena sesudah ketukan pertama kendalinya memang sudah disembunyikan.
+ * Bilah waktu terpisah dari kendali: selama rangkaiannya berjalan bilah itu selalu tampil (lihat [SkipFlow.seekBar]).
  */
 data class SkipRun(
     /** Tumpukan yang sedang tampil; null = tidak ada, atau tulisannya sedang memudar. */
@@ -100,12 +101,28 @@ object SkipFlow {
 
     /**
      * Satu ketukan. Hasil dengan [SkipRun.first] terisi = tunggu dulu [SkipStack.DOUBLE_TAP_MS], jangan mengubah tampilan apa pun;
-     * selain itu ketukan ini melompat 5 detik dan kendalinya disembunyikan.
+     * selain itu ketukan ini melompat 5 detik dan kendalinya disembunyikan; yang tersisa hanya bilah waktunya.
      */
     fun tap(r: SkipRun, fwd: Boolean, now: Long, controlsShown: Boolean): SkipRun {
         val first = r.first?.takeIf { now - it.at <= SkipStack.DOUBLE_TAP_MS }
         if (first == null && !SkipStack.active(r.stack, now)) return r.copy(first = SkipRun.First(now, controlsShown, controlsShown || r.running && r.restoreControlsOnEnd))
         return SkipRun(SkipStack.tap(r.stack, fwd, now), running = true, restoreControlsOnEnd = if (r.running) r.restoreControlsOnEnd else first?.restore ?: controlsShown)
+    }
+
+    /**
+     * Bilah waktu + tulisan waktunya tampil: bersama kendali, selama rangkaian ketuk ganda (sampai tulisannya selesai memudar), dan selama
+     * menggeser waktu. Setelah rangkaiannya selesai ia hanya tinggal bila kendalinya kembali.
+     */
+    fun seekBar(r: SkipRun, controlsShown: Boolean, scrubbing: Boolean = false): Boolean = controlsShown || r.running || scrubbing
+
+    /**
+     * Jarak subtitle dari dasar video (dp) supaya tidak tertutup: setinggi kendali bila tampil atau sebentar lagi kembali (jadi subtitle
+     * tidak naik turun), setinggi bilah waktu bila hanya bilah itu yang tampil.
+     */
+    fun subtitleLift(r: SkipRun, controlsShown: Boolean): Int = when {
+        controlsShown || r.running && r.restoreControlsOnEnd -> 68
+        r.running -> 36
+        else -> 0
     }
 
     /** Ternyata ketukan tunggal: kendalinya dibalik dari yang terlihat saat diketuk. */
