@@ -43,11 +43,44 @@ object KomikuParser {
     }
     fun chapterId(slug: String, number: String) = "$ID_ROOT/$slug-chapter-${number.replace('.', '-')}/"
 
-    /** Slug lama memuat tambahan yang dibuang di situs baru: "komik-one-piece-indo" → "one-piece", "manga-one-punch-man" → "one-punch-man". */
-    fun candidates(slug: String): List<String> {
-        val a = slug.replaceFirst(Regex("^(komik|manga|manhwa|manhua)-"), "")
+    // ---- slug lama → slug situs baru (aturan yang sama dipakai server `ninokuu-api` ≥ 1.9.6)
+    private const val SLUG_MAX = 100
+    private fun cut(s: String) = s.take(SLUG_MAX).trimEnd('-')
+    private fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("%[0-9a-f]{2}"), "").replace(Regex("-{2,}"), "-").trim('-')
+
+    /**
+     * Slug yang mungkin dipakai situs baru untuk slug lama, paling mungkin di depan. Situs baru membuang huruf ber-%XX, memotong slug di 100 huruf,
+     * dan membuang tambahan: "komik-one-piece-indo" → "one-piece", "manga-one-punch-man" → "one-punch-man".
+     */
+    fun guesses(slug: String): List<String> {
+        val n = norm(slug)
+        val a = n.replaceFirst(Regex("^(komik|manga|manhwa|manhua)-"), "")
         val b = a.replaceFirst(Regex("-(bahasa-indonesia|sub-indo|indonesia|indo|id)$"), "")
-        return listOf(b, a).filter { it.isNotEmpty() && it != slug }.distinct()
+        return listOf(n, b, a).map(::cut).filter { it.isNotEmpty() }.distinct()
+    }
+
+    // kata yang penulisannya mungkin berubah di situs baru: "cant" → "can-t", "demons" → "demon-s", "10000" → "10-000"
+    private val SHAKY = Regex("^(im|ive|youre|dont|cant|wont|ill|id)$|\\d|^.{2,}s$")
+
+    /** Kata kunci untuk mencari judul yang slugnya tidak bisa ditebak: tiga kata berurutan terpanjang, lalu satu kata terpanjang. */
+    fun words(slug: String): List<String> {
+        val runs = mutableListOf(mutableListOf<String>())
+        for (w in cut(norm(slug)).split('-')) if (SHAKY.containsMatchIn(w)) runs += mutableListOf<String>() else runs.last() += w
+        val three = runs.flatMap { if (it.size <= 3) listOf(it) else it.windowed(3) }.maxByOrNull { r -> r.sumOf { it.length } }.orEmpty()
+        val one = runs.flatten().maxByOrNull { it.length }.orEmpty()
+        return listOf(three.joinToString(" "), one).filter { it.length >= 3 }.distinct()
+    }
+
+    private fun flat(s: String) = s.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
+
+    /** Slug di hasil cari [o] yang benar-benar komik [slug]: sama persis tanpa tanda hubung (slug sangat panjang boleh terpotong di salah satu sisi). */
+    fun match(slug: String, o: JsonObject): String? {
+        val want = flat(cut(norm(slug)))
+        fun same(x: String) = x.isNotEmpty() && (x == want || minOf(x.length, want.length) >= 70 && (x.startsWith(want) || want.startsWith(x)))
+        return o["items"].arr().firstNotNullOfOrNull { e ->
+            val c = e.obj() ?: return@firstNotNullOfOrNull null
+            c["slug"].str().takeIf { it.isNotEmpty() && (same(flat(it)) || same(flat(c["title"].str()))) }
+        }
     }
 
     private fun num(e: JsonElement?): String = e.str().removeSuffix(".0")

@@ -21,6 +21,8 @@ object KomikuDirect {
     private val parser = Json { ignoreUnknownKeys = true; isLenient = true }
     /** Slug lama → slug di situs baru, untuk judul yang berganti alamat. */
     private val moved = ConcurrentHashMap<String, String>()
+    /** Slug yang sudah dicari dan tidak ada: tidak dicari lagi 30 menit (pencarian situsnya dibatasi per menit). */
+    private val gone = ConcurrentHashMap<String, Long>()
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
@@ -37,11 +39,19 @@ object KomikuDirect {
 
     private suspend fun obj(path: String): JsonObject? = json(path)?.let { it as? JsonObject ?: JsonObject(emptyMap()) }
 
-    /** Coba [slug], lalu bentuk pendeknya bila situs baru tidak mengenalnya ([KomikuParser.candidates]). */
-    private suspend fun <T : Any> find(slug: String, missing: String, ask: suspend (String) -> T?): T {
-        moved[slug]?.let { s -> ask(s)?.let { return it } }
-        for (s in listOf(slug) + KomikuParser.candidates(slug)) ask(s)?.let { if (s != slug) moved[slug] = s; return it }
-        throw KomikError(missing)
+    /** Coba slug yang mungkin dipakai situs baru ([KomikuParser.guesses]); [search] = bila semuanya tidak ada, cari lewat judulnya. */
+    private suspend fun <T : Any> find(slug: String, search: Boolean = true, ask: suspend (String) -> T?): T {
+        suspend fun hit(s: String): T? = ask(s)?.also { if (s != slug) moved[slug] = s }
+        val tried = (listOfNotNull(moved[slug]) + KomikuParser.guesses(slug)).distinct()
+        for (s in tried) hit(s)?.let { return it }
+        if (search && System.currentTimeMillis() - (gone[slug] ?: 0L) > 30 * 60_000L) {
+            for (q in KomikuParser.words(slug)) {
+                val s = obj("/search?q=${enc(q)}&page=1&per_page=30")?.let { KomikuParser.match(slug, it) }
+                if (s != null && s !in tried) hit(s)?.let { return it }
+            }
+            gone[slug] = System.currentTimeMillis()
+        }
+        throw KomikError("Komik ini tidak ada lagi di Komiku. Coba cari judulnya di sumber lain.")
     }
 
     suspend fun browse(q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String>): KomikPageList {
@@ -55,12 +65,11 @@ object KomikuDirect {
     }
 
     private fun slugOf(id: String) = KomikuParser.slug(id) ?: throw KomikError("Link bukan dari Komiku")
-    private const val GONE = "Komik ini tidak ada lagi di Komiku. Coba cari judulnya di sumber lain."
 
     /** Info komik tanpa daftar chapter (satu permintaan saja, untuk sampul tegak). */
-    suspend fun info(id: String): KomikDetail = find(slugOf(id), GONE) { s -> obj("/comics/${enc(s)}")?.let { KomikuParser.detail(id, it, null, site) } }
+    suspend fun info(id: String): KomikDetail = find(slugOf(id), search = false) { s -> obj("/comics/${enc(s)}")?.let { KomikuParser.detail(id, it, null, site) } }
 
-    suspend fun detail(id: String): KomikDetail = find(slugOf(id), GONE) { s ->
+    suspend fun detail(id: String): KomikDetail = find(slugOf(id)) { s ->
         coroutineScope {
             val chapters = async { obj("/comics/${enc(s)}/chapters") }
             val c = obj("/comics/${enc(s)}")
@@ -72,7 +81,13 @@ object KomikuDirect {
     /** Halaman chapter (id chapter = alamat halamannya, bentuk lama maupun baru). */
     suspend fun pages(chapterId: String): KomikPageSet {
         val (slug, n) = KomikuParser.chapterRef(chapterId) ?: throw KomikError("Link bukan dari Komiku")
-        val images = find(slug, "Chapter ini tidak ada lagi di Komiku.") { s -> obj("/comics/${enc(s)}/chapters/$n/pages")?.let(KomikuParser::pages) }
+        suspend fun ask(s: String) = obj("/comics/${enc(s)}/chapters/$n/pages")?.let(KomikuParser::pages)
+        val first = moved[slug] ?: KomikuParser.guesses(slug).firstOrNull() ?: throw KomikError("Link bukan dari Komiku")
+        val images = ask(first) ?: run {
+            // tidak ada: komiknya berganti slug, atau memang chapter ini yang hilang
+            val s = find(slug) { s -> obj("/comics/${enc(s)}")?.let { s } }
+            if (s == first) null else ask(s)
+        } ?: throw KomikError("Chapter ini tidak ada lagi di Komiku.")
         return KomikPageSet("$site/", images)
     }
 

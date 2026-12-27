@@ -1,3 +1,4 @@
+Perbaikan: Judul Komiku lama yang alamatnya berganti di situs barunya bisa dibuka lagi
 Baru: Drama & Film punya sumber cadangan, jadi judul dan server yang bisa dipilih lebih banyak
 Baru: Server Drama & Film diurutkan dari yang paling lancar, dan pindah sendiri menurut urutan itu bila gagal
 Baru: Sampul drama dan film yang gagal dimuat diganti sendiri dari sumber lain
