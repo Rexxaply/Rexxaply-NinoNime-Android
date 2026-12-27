@@ -115,7 +115,7 @@ object KomikHomeState {
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
-/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, lalu rak New Update, Manga, Manhwa, Manhua. */
+/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, lalu rak New Update, Manga, Manhwa, Manhua, Genre Pilihan, dan Diskusi. */
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
@@ -187,6 +187,9 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
                 KomikShelf(if (sort == "update") "New Update" else SORT_NAME[sort] ?: "New Update", src, "", sort, { all("") }, open) { SortButton(src, sort) }
             }
             items(HOME_KINDS, { it.first }) { (type, name) -> KomikShelf(name, src, type, "update", { all(type) }, open) }
+            // urutan penutup sama dengan Beranda NinoNime: Genre Pilihan, lalu Diskusi (seksi yang sama, bukan salinan)
+            item("genre") { KomikGenreSection(src, onSearch) }
+            item("diskusi") { com.ninonime.app.ui.screens.DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
     }

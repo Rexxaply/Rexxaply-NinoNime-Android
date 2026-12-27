@@ -364,17 +364,7 @@ private fun HubGenres(genres: List<DramaGenre>, modifier: Modifier, onPick: (Dra
         Text("Genre Pilihan", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Tx)
         Text("Jelajahi sesuai selera", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            genres.forEach { g ->
-                val shape = RoundedCornerShape(14.dp)
-                Row(
-                    Modifier.clip(shape).background(Brush.linearGradient(listOf(Nn.S2, Nn.S1))).border(1.dp, Nn.Line, shape).clickable { onPick(g) }
-                        .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Icon(NnIcons.get("tag", 2.1f), null, tint = Nn.RedT, modifier = Modifier.size(16.dp))
-                    Text(g.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, softWrap = false)
-                }
-            }
+            genres.forEach { g -> com.ninonime.app.ui.common.GenreChip(g.name) { onPick(g) } }
         }
     }
 }

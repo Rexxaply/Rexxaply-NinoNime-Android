@@ -71,12 +71,18 @@ class SkipFlowTest {
     private class Screen(var shown: Boolean) {
         val F = com.ninonime.app.ui.player.SkipFlow; val S = com.ninonime.app.ui.player.SkipStack
         var run = com.ninonime.app.ui.player.SkipRun(); var seek = 0L; var now = 1_000L
-        val seenShown = ArrayList<Boolean>()      // tiap perubahan tampilan kendali
+        val seenShown = ArrayList<Boolean>()      // tiap perubahan tampilan kendali utama
+        val seenBar = ArrayList<Boolean>()        // tiap perubahan tampilan bilah waktu
+        val bar get() = F.seekBar(run, shown)
+        val lift get() = F.subtitleLift(run, shown)
+        private var lastBar = shown
+        private fun note() { if (bar != lastBar) { lastBar = bar; seenBar += bar } }
         private var fadeAt: Long? = null; private var endAt: Long? = null
         private fun show(v: Boolean) { if (v != shown) { shown = v; seenShown += v } }
         fun tap(fwd: Boolean) {
             run = F.tap(run, fwd, now, shown)
             if (run.first == null) { show(false); seek += if (fwd) S.STEP_MS else -S.STEP_MS; fadeAt = now + S.WINDOW_MS; endAt = null }
+            note()
         }
         fun pass(ms: Long) {
             val until = now + ms
@@ -85,6 +91,7 @@ class SkipFlowTest {
                 run.first?.let { if (now - it.at >= S.DOUBLE_TAP_MS) { val v = F.showAfterSingle(run); run = F.single(run); show(v) } }
                 if (fadeAt == now) { run = F.fade(run); fadeAt = null; endAt = now + F.FADE_MS }
                 if (endAt == now) { if (run.restoreControlsOnEnd) show(true); run = F.end(run); endAt = null }
+                note()
             }
         }
         fun double(fwd: Boolean = true) { tap(fwd); pass(150); tap(fwd) }
@@ -100,6 +107,32 @@ class SkipFlowTest {
         p.pass(20); assertEquals(null, p.label); assertFalse(p.shown)      // tulisannya masih memudar
         p.pass(F.FADE_MS); assertTrue(p.shown); assertFalse(p.run.running)
         assertEquals(listOf(false, true), p.seenShown)
+    }
+
+    @Test fun caseA_seekBarNeverLeaves() {
+        val p = Screen(shown = true); p.double(); assertFalse(p.shown); assertTrue(p.bar)
+        for (n in 2..4) { p.pass(300); p.tap(true); assertFalse(p.shown, "kendali utama"); assertTrue(p.bar, "bilah waktu"); assertEquals(n * 5_000L, p.seek); assertEquals(68, p.lift) }
+        p.pass(660); assertEquals(null, p.label); assertFalse(p.shown); assertTrue(p.bar)      // tulisannya masih memudar
+        p.pass(F.FADE_MS); assertTrue(p.shown); assertTrue(p.bar)
+        assertEquals(listOf(false, true), p.seenShown); assertTrue(p.seenBar.isEmpty(), "bilah waktu sempat berkedip: ${p.seenBar}")
+    }
+
+    @Test fun caseB_onlySeekBarComesAndGoes() {
+        val p = Screen(shown = false); assertFalse(p.bar); assertEquals(0, p.lift)
+        p.tap(true); assertFalse(p.bar)                        // ketukan pertama belum tentu ketuk ganda
+        p.pass(150); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertEquals(36, p.lift)
+        for (n in 2..4) { p.pass(300); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertFalse(p.run.restoreControlsOnEnd) }
+        assertEquals(20_000L, p.seek)
+        p.pass(660); assertTrue(p.bar); p.pass(F.FADE_MS); assertFalse(p.bar); assertFalse(p.shown); assertEquals(0, p.lift)
+        p.pass(5_000); assertEquals(listOf(true, false), p.seenBar); assertTrue(p.seenShown.isEmpty(), "kendali utama sempat berkedip: ${p.seenShown}")
+    }
+
+    @Test fun seekBarFollowsControlsAndScrubOutsideARun() {
+        val idle = com.ninonime.app.ui.player.SkipRun()
+        assertTrue(F.seekBar(idle, controlsShown = true)); assertFalse(F.seekBar(idle, controlsShown = false))
+        assertTrue(F.seekBar(idle, controlsShown = false, scrubbing = true))
+        val p = Screen(shown = false); p.tap(true); p.pass(400); assertTrue(p.shown); assertTrue(p.bar)      // ketukan tunggal: keduanya
+        p.tap(true); p.pass(400); assertFalse(p.shown); assertFalse(p.bar)
     }
 
     @Test fun caseB_controlsStayHidden() {

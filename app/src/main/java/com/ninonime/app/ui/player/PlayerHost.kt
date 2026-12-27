@@ -79,6 +79,8 @@ object PlayerHost {
     var locked by mutableStateOf(false)
     /** Kendali pemutar sedang tampil; di layar penuh bilah status ikut muncul/hilang bersamanya. */
     var controlsShown by mutableStateOf(true)
+    /** Rangkaian ketuk ganda yang sedang berjalan (lihat [SkipFlow]); di sini supaya subtitle ikut menyesuaikan tempatnya. */
+    var skipRun by mutableStateOf(SkipRun())
     /** Senyap (hanya pemutar ini; volume sistem tidak berubah). Berlaku untuk ExoPlayer; stream embed memakai kendali web sendiri. */
     var muted by mutableStateOf(false); private set
     fun mute(v: Boolean) { muted = v; exo?.volume = if (v) 0f else 1f }
