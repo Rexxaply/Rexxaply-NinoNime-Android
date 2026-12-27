@@ -736,8 +736,8 @@ object VipDramaSource : VideoSource {
      * Stream cadangan untuk episode sumber Drama lain: cari judul lewat [matchDetail] → episode dengan `(season, no)` sama →
      * stream hybrid (Direct ExoPlayer dulu, WebView ad-block cadangan bila proteksi MSE/blob).
      */
-    suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        val ref = DramaBackupRefs.of(episodeKey) ?: run {
+    internal suspend fun backupStreams(episodeKey: String, known: DramaBackupRef? = null): List<VideoStream> {
+        val ref = known ?: DramaBackupRefs.of(episodeKey) ?: run {
             DramaBackupLog.step("vip", episodeKey, "penanda judul tak dikenali")
             return emptyList()
         }

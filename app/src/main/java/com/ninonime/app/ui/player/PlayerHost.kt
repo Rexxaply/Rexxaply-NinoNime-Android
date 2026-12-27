@@ -431,7 +431,7 @@ object PlayerHost {
         CastHost.hold()
         pendingPref = null
         castTried += current
-        val next = streams.indices.firstOrNull { it !in castTried && it !in failed && !streams[it].isEmbed && !com.ninonime.app.data.source.drama.StreamSessions.has(streams[it].url) }
+        val next = byPriority().firstOrNull { it !in castTried && it !in failed && !streams[it].isEmbed && !com.ninonime.app.data.source.drama.StreamSessions.has(streams[it].url) }
         if (next != null && !sleepHold) {
             com.ninonime.app.ui.common.NnToast.show("$msg Mencoba server lain…")
             playInternal(next, resume = false, saveServerPref = false)
@@ -1183,6 +1183,8 @@ object PlayerHost {
         catch (e: Exception) { Probe.UNKNOWN }      // timeout / SSL / lainnya: tidak pasti, jangan dianggap mati
     }
 
+    private fun byPriority(): List<Int> = serverOrder(streams.indices.toList(), streams.map { it.serverName }, streams.map { it.isEmbed }, anime?.category)
+
     /** Server gagal: coba server berikutnya yang belum dicoba (ExoPlayer dulu, embed terakhir); habis → tampilkan galat. */
     private fun failover(msg: String) {
         if (revertAudio()) return      // audio pilihan gagal dimuat: kembali ke audio sebelumnya, server tidak dianggap mati
@@ -1203,10 +1205,11 @@ object PlayerHost {
                 playInternal(fb, resume = false, saveServerPref = false); timeoutJob?.cancel(); return      // embed asal sudah pernah termuat: tanpa batas waktu baru
             }
         }
-        val next = streams.indices.firstOrNull { it !in tried && it !in failed }
+        val next = byPriority().firstOrNull { it !in tried && it !in failed }
+        // Drama & Film: server cadangan tidak menjadi bawaan, supaya episode berikutnya tetap mulai dari NinoNime 1
         // perpindahan otomatis tidak menghapus [sleepHold] (timer yang sudah berbunyi tidak boleh membuat video jalan lagi)
         // halaman web memutar sendiri: jangan dibuka selagi timer tidur sudah berbunyi
-        if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = true) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
+        if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = anime?.category != ContentCategory.DRAMA) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
     }
     fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
 

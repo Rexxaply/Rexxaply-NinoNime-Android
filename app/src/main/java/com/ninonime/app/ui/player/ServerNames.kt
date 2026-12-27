@@ -1,6 +1,7 @@
 package com.ninonime.app.ui.player
 
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.source.drama.DramaPriority
 
 /*
  * Aturan tampilan daftar server (murni, diuji di jvm-tests). Nama asli di VideoStream.serverName TIDAK diubah: urutan server,
@@ -41,11 +42,8 @@ fun listedServers(
  * bebas pindah ke server mana pun di lembar Server, dan pilihan terakhir yang sah milik pengguna tetap menang.
  */
 object ServerPolicy {
-    /** Isi di sini bila sudah ada server yang ingin diutamakan, mis. `"drama:drakor" to listOf("NinoNime DK", "NinoNime 2")`. */
-    val RULES: Map<String, List<String>> = mapOf(
-        "drama:drakor" to listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"),
-        "drama" to listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"),
-    )
+    /** Drama & Film (termasuk Drakor) mengikuti [DramaPriority]: NinoNime 1 pertama. Tambahkan `"drama:drakor"` bila Drakor perlu urutan sendiri. */
+    val RULES: Map<String, List<String>> = mapOf("drama" to DramaPriority.SERVERS)
 
     /** Judul berlabel Korea (genre "Korea" / "K-Drama" / "Drakor" / "Drama Korea"), dipakai membedakan katalog Drakor dari Drama lain. */
     fun isDrakor(genres: List<String>): Boolean =
@@ -70,6 +68,13 @@ object ServerPolicy {
         return null
     }
 }
+
+/**
+ * Indeks server menurut prioritas, dipakai lembar Server dan perpindahan otomatis. Server susulan Drama & Film selalu ditambahkan di ujung daftar
+ * (indeks lama tidak boleh bergeser), jadi urutannya dirapikan di sini. Kategori lain tidak berubah.
+ */
+fun serverOrder(indices: List<Int>, names: List<String>, web: List<Boolean>, category: ContentCategory?): List<Int> =
+    if (category != ContentCategory.DRAMA) indices else DramaPriority.order(indices, { names[it] }, { web[it] })
 
 /**
  * Server awal episode: pilihan tersimpan [pref], kecuali ia WEB yang disembunyikan padahal ada Direct; bila tidak ada pilihan sah,

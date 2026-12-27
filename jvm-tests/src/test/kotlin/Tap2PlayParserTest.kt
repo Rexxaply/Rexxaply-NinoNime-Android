@@ -1,4 +1,3 @@
-import com.ninonime.app.data.source.tap2play.Tap2PlayFirst
 import com.ninonime.app.data.source.tap2play.Tap2PlayParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -383,20 +382,5 @@ class Tap2PlayParserTest {
         assertEquals("movie", genres[0].type)
         val countries = Tap2PlayParser.countryTags(html, "https://tap2play.st")
         assertEquals(listOf("JP" to "Japan", "KR" to "South Korea"), countries.map { it.slug to it.name })
-    }
-
-    // ------------------------------------------------------------------------------------------------ prioritas utama/cadangan
-
-    @Test fun `prioritas Tap2Play atas IDLIX`() {
-        // hasil utama tidak kosong selalu menang, cadangan tak dipedulikan
-        assertTrue(Tap2PlayFirst.wins(listOf("a")))
-        assertFalse(Tap2PlayFirst.wins(emptyList<String>()))
-        assertFalse(Tap2PlayFirst.wins<String>(null))
-        assertEquals(listOf("tp"), Tap2PlayFirst.choose(listOf("tp"), listOf("idlix")))
-        // null/kosong → jatuh ke cadangan IDLIX
-        assertEquals(listOf("idlix"), Tap2PlayFirst.choose(null, listOf("idlix")))
-        assertEquals(listOf("idlix"), Tap2PlayFirst.choose(emptyList(), listOf("idlix")))
-        // dua-duanya kosong → tetap kosong (galat diserahkan ke pemanggil)
-        assertTrue(Tap2PlayFirst.choose<String>(null, emptyList()).isEmpty())
     }
 }

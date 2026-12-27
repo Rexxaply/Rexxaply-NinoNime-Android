@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,9 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.WatchEntry
+import com.ninonime.app.data.source.drama.DramaCovers
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.app.ui.common.CoverImage
 
@@ -63,6 +67,7 @@ internal fun WholeImage(url: String, modifier: Modifier = Modifier, headers: Map
         }
         AsyncImage(
             request, null, Modifier.fillMaxSize(), contentScale = if (crop) ContentScale.Crop else NearFit,
+            onError = { DramaCovers.failed(url) },
             onSuccess = { s -> val d = s.result.drawable; if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) shape = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
         )
     }
@@ -85,9 +90,35 @@ internal fun PosterImage(url: String, title: String, modifier: Modifier = Modifi
     if (BuildConfig.DEMO_DATA || !url.startsWith("http")) CoverImage(url, title, modifier) else WholeImage(url, modifier)
 }
 
-/** Alamat sampul tegak: poster Samehadaku yang ditemukan di latar belakang langsung menggantikan cuplikan episodenya. */
+/**
+ * Alamat sampul tegak: poster Samehadaku yang ditemukan di latar belakang langsung menggantikan cuplikan episodenya, dan sampul Drama & Film
+ * yang kosong atau gagal dimuat digantikan sampul judul yang sama dari sumber lain ([DramaCovers]).
+ */
 @Composable
 internal fun uprightCover(a: Anime): String {
+    if (a.category == ContentCategory.DRAMA) return dramaCover(a)
     val posters by SamehadakuSource.posterUpdates.collectAsState()
     return if (a.sourceId == "samehadaku") posters[a.sourceKey] ?: a.cover else a.cover
+}
+
+@Composable
+private fun dramaCover(a: Anime): String {
+    val swaps by DramaCovers.swaps.collectAsState()
+    val slot = remember(a) { DramaCovers.slotOf(a) }
+    if (a.cover.isBlank()) LaunchedEffect(slot) { DramaCovers.fill(a) }
+    return swaps[slot] ?: a.cover
+}
+
+/** Sampul entri Riwayat; Drama & Film ikut memakai pengganti dari sumber lain. */
+@Composable
+internal fun watchCover(e: WatchEntry): String =
+    if (e.category != ContentCategory.DRAMA) e.cover
+    else dramaCover(remember(e.animeId, e.cover) { Anime(id = e.animeId, title = e.title, cover = e.cover, category = e.category, sourceId = e.sourceId, sourceKey = e.sourceKey) })
+
+/** Sampul Drama & Film memenuhi tempatnya (banner Hub); gagal dimuat = pengganti dari sumber lain dicari. */
+@Composable
+internal fun DramaFillCover(a: Anime, modifier: Modifier = Modifier) {
+    val url = uprightCover(a)
+    if (BuildConfig.DEMO_DATA || !url.startsWith("http")) CoverImage(url, a.title, modifier)
+    else AsyncImage(url, null, modifier, contentScale = ContentScale.Crop, onError = { DramaCovers.failed(url) })
 }

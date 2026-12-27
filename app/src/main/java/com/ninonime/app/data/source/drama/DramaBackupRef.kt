@@ -11,7 +11,15 @@ package com.ninonime.app.data.source.drama
  * - VIP: `s:/jalur-season-S-episode-E` / `m:/jalur` (judul dari detail VIP).
  * - Tap2Play: `tp|movie|<id>` / `tp|tv|<id>|<se>|<no>` (judul dari detail Tap2Play).
  */
-internal data class DramaBackupRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int)
+internal data class DramaBackupRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int) {
+    /** Bentuk untuk sumber yang menaruh season di episodenya (MovieBox, Tap2Play, IDLIX): "Judul Season 3" → "Judul", season 3. */
+    fun seasoned(): DramaBackupRef {
+        if (movie) return this
+        val (base, se) = MovieBoxMatch.splitSeason(title, season)
+        // tahun di judul ber-season adalah tahun season itu, bukan tahun serinya
+        return if (base == title) this else copy(title = base, season = se, year = year.takeIf { se <= 1 })
+    }
+}
 
 internal object DramaBackupRefs {
     private val EP = Regex("""-season-?(\d+)-episode-?(\d+)""", RegexOption.IGNORE_CASE)

@@ -490,7 +490,7 @@ private val HERO_FADE = Brush.verticalGradient(
 @Composable
 private fun Backdrop(a: Anime, modifier: Modifier) {
     val ctx = LocalContext.current
-    val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else a.cover.ifEmpty { null }
+    val model: Any? = if (BuildConfig.DEMO_DATA) R.drawable.demo_cover else uprightCover(a).ifEmpty { null }
     Box(modifier.background(Nn.S1)) {
         if (model != null) AsyncImage(
             model = ImageRequest.Builder(ctx).data(model).size(48, 68).build(), contentDescription = null,

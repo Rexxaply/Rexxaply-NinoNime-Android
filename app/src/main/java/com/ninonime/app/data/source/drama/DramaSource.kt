@@ -5,6 +5,8 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimePage
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.EpCode
+import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.SRC_DRAMA
 import com.ninonime.app.data.ScheduleItem
 import com.ninonime.app.data.source.ContentDetail
@@ -12,7 +14,6 @@ import com.ninonime.app.data.source.DemoStreams
 import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
-import com.ninonime.app.data.source.tap2play.Tap2PlayFirst
 import com.ninonime.app.data.source.tap2play.Tap2PlaySource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,8 +66,12 @@ object DramaSource : VideoSource {
     private const val DETAIL_BACKUP_TIMEOUT_MS = 4_500L
     /** Batas waktu server cadangan DK (cari → detail → kkey → HLS). */
     private const val DK_TIMEOUT_MS = 10_000L
-    /** Pagar keseluruhan rantai cadangan; lebih longgar dari tiap batas di atas karena semuanya berjalan bersamaan. */
-    private const val BACKUP_TOTAL_MS = 17_000L
+    /** Batas waktu server NinoNime Play (Tap2Play) sebagai susulan. */
+    private const val TP_STREAM_TIMEOUT_MS = 16_000L
+    /** Batas waktu MovieBox sebagai susulan (lebih longgar dari [MOVIEBOX_FIRST_MS]: video sudah jalan). */
+    private const val MOVIEBOX_TIMEOUT_MS = 12_000L
+    /** Batas waktu membaca judul dari kunci episode bila data judulnya belum lengkap. */
+    private const val REF_TIMEOUT_MS = 6_000L
     /** Batas waktu BlurayUFR sebagai sumber sekunder untuk DAFTAR (rak, genre, negara, cari): lewat ini, hasil IDLIX/MovieBox tampil tanpanya. */
     private const val LIST_TIMEOUT_MS = 4_500L
     /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
@@ -74,21 +79,15 @@ object DramaSource : VideoSource {
     /** Batas waktu Tap2Play (sumber utama Drama & Film) untuk SATU halaman daftar; lewat ini IDLIX dipakai tanpa menunggu. */
     private const val TP_LIST_TIMEOUT_MS = 4_500L
 
-    /**
-     * Halaman/list dari Tap2Play dulu (sumber utama); kosong/gagal/lambat jatuh ke IDLIX tanpa menunggu lebih lama
-     * (aturan prioritas murni di [Tap2PlayFirst], diuji di jvm-tests).
-     */
-    private suspend fun tpPage(tp: suspend () -> AnimePage, idlix: suspend () -> AnimePage): AnimePage {
-        val t = runCatching { withTimeoutOrNull(TP_LIST_TIMEOUT_MS) { tp() } }.getOrNull()
-        if (Tap2PlayFirst.wins(t?.items)) return t!!
-        return idlix()
-    }
+    /** Penanda bahwa sebuah halaman terpaksa memakai IDLIX: disimpan sebentar saja supaya Tap2Play segera dipakai lagi. */
+    private class Origin { @Volatile var backup = false }
 
-    private suspend fun tpList(tp: suspend () -> List<Anime>, idlix: suspend () -> List<Anime>): List<Anime> {
-        val t = runCatching { withTimeoutOrNull(TP_LIST_TIMEOUT_MS) { tp() } }.getOrNull()
-        if (Tap2PlayFirst.wins(t)) return t!!
-        return idlix()
-    }
+    /** Tap2Play dulu, IDLIX hanya bila ia kosong, gagal, atau lewat waktu ([DramaPriority.catalog], diuji di jvm-tests). */
+    private suspend fun tpPage(tp: suspend () -> AnimePage, origin: Origin = Origin(), idlix: suspend () -> AnimePage): AnimePage =
+        DramaPriority.catalog(TP_LIST_TIMEOUT_MS, { it.items.isEmpty() }, tp) { origin.backup = true; idlix() }
+
+    private suspend fun <T> tpList(tp: suspend () -> List<T>, idlix: suspend () -> List<T>): List<T> =
+        DramaPriority.catalog(TP_LIST_TIMEOUT_MS, { it.isEmpty() }, tp, idlix)
 
     /** Cache memori halaman daftar: lengkap (kedua sumber menjawab) 5 menit; sebagian (BlurayUFR terlambat/gagal) 1 menit. */
     private const val PAGE_TTL_MS = 5 * 60_000L
@@ -166,13 +165,19 @@ object DramaSource : VideoSource {
      * Sumber utama gagal/kosong → BlurayUFR jadi cadangan (ditunggu sampai [LIST_TIMEOUT_MS]). [ok] false = jangan simpan di cache.
      */
     private suspend fun swr(
-        key: String, ok: () -> Boolean = { true }, primary: suspend () -> AnimePage, extra: suspend () -> AnimePage,
+        key: String, ok: () -> Boolean = { true }, primary: suspend (Origin) -> AnimePage, extra: suspend () -> AnimePage,
+    ): AnimePage = swrRaw(key, ok, Origin(), primary, extra).let { it.copy(items = DramaCovers.dress(it.items)) }
+
+    private suspend fun swrRaw(
+        key: String, ok: () -> Boolean, origin: Origin, primary: suspend (Origin) -> AnimePage, extra: suspend () -> AnimePage,
     ): AnimePage {
-        if (!live) return primary()
+        if (!live) return primary(origin)
         (pageCache.get(key) ?: partialCache.get(key))?.let { return it }
         val t0 = System.currentTimeMillis()
         val b = bgScope.async { bluray { extra() } }
-        val pr = runCatching { primary() }
+        val pr = runCatching { primary(origin) }
+        // halaman dari IDLIX (Tap2Play sedang bermasalah) hanya disimpan singkat
+        val full = if (origin.backup) partialCache else pageCache
         pr.exceptionOrNull()?.let { if (it is CancellationException) { b.cancel(); throw it } }
         val p = pr.getOrNull()
         if (p == null || p.items.isEmpty()) {
@@ -184,13 +189,13 @@ object DramaSource : VideoSource {
         val e = withTimeoutOrNull(left) { b.await() }
         if (e != null) {
             val m = mergePages(p, e)
-            if (ok()) pageCache.put(key, m)
+            if (ok()) full.put(key, m)
             return m
         }
         if (ok()) partialCache.put(key, p)
         bgScope.launch {
             val late = runCatching { b.await() }.getOrNull() ?: return@launch
-            if (late.items.isNotEmpty() && ok()) pageCache.put(key, mergePages(p, late))
+            if (late.items.isNotEmpty() && ok()) full.put(key, mergePages(p, late))
         }
         return p
     }
@@ -202,9 +207,9 @@ object DramaSource : VideoSource {
     }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
     override suspend fun latestPage(page: Int): AnimePage = swr("latest|$page",
-        primary = {
+        primary = { o ->
             pick({ slice(DramaMock.shelf("latest"), page) }) {
-                tpPage({ Tap2PlaySource.latestPage(page) }, { DramaFetch.list("latest", page) })
+                tpPage({ Tap2PlaySource.latestPage(page) }, o) { DramaFetch.list("latest", page) }
             }
         },
         extra = { extras({ BlurayUfrSource.latestPage(page) }, { VipDramaSource.latestPage(page) }, { KissKhSource.latestPage(page) }) })
@@ -217,17 +222,17 @@ object DramaSource : VideoSource {
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
 
     private suspend fun genreResults(genre: String, page: Int): AnimePage = swr("genre|${genre.trim().lowercase(Locale.ROOT)}|$page",
-        primary = {
+        primary = { o ->
             pick({ slice(DramaMock.byGenre(genre), page) }) {
-                tpPage({ Tap2PlaySource.genrePage(genre, page) }, { DramaFetch.byGenre(genre, page) })
+                tpPage({ Tap2PlaySource.genrePage(genre, page) }, o) { DramaFetch.byGenre(genre, page) }
             }
         },
         extra = { extras({ BlurayUfrSource.genrePage(genre, page) }, { VipDramaSource.genrePage(genre, page) }, { KissKhSource.genrePage(genre, page) }) })
 
     private suspend fun countryResults(code: String, page: Int): AnimePage = swr("country|${code.trim().uppercase(Locale.ROOT)}|$page",
-        primary = {
+        primary = { o ->
             pick({ slice(DramaMock.byCountry(code), page) }) {
-                tpPage({ Tap2PlaySource.byCountry(code, page) }, { DramaFetch.byCountry(code, page) })
+                tpPage({ Tap2PlaySource.byCountry(code, page) }, o) { DramaFetch.byCountry(code, page) }
             }
         },
         extra = { extras({ BlurayUfrSource.byCountry(code, page) }, { VipDramaSource.byCountry(code, page) }, { KissKhSource.byCountry(code, page) }) })
@@ -242,22 +247,19 @@ object DramaSource : VideoSource {
         val country = when (shelf) { DramaShelf.TOP_JAPAN -> "JP"; DramaShelf.TOP_KOREA -> "KR"; else -> null }
         var animeOk = true
         val page0 = swr("section|${shelf.key}|$page", ok = { animeOk },
-            primary = {
+            primary = { o ->
                 pick({ slice(DramaMock.section(shelf), page) }) {
-                    tpPage(
-                        // Tap2Play sudah menyaring jenis TV per negara di situsnya; tanpa saringan anime tambahan
-                        { Tap2PlaySource.section(shelf, page) },
-                        {
-                            coroutineScope {
-                                val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
-                                val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
-                                val slugs = set?.await()
-                                if (country != null && slugs == null) animeOk = false
-                                if (slugs.isNullOrEmpty()) parsed
-                                else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
-                            }
-                        },
-                    )
+                    // Tap2Play sudah menyaring jenis TV per negara di situsnya; tanpa saringan anime tambahan
+                    tpPage({ Tap2PlaySource.section(shelf, page) }, o) {
+                        coroutineScope {
+                            val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
+                            val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
+                            val slugs = set?.await()
+                            if (country != null && slugs == null) animeOk = false
+                            if (slugs.isNullOrEmpty()) parsed
+                            else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
+                        }
+                    }
                 }
             },
             extra = { extras({ BlurayUfrSource.section(shelf, page) }, { VipDramaSource.section(shelf, page) }, { KissKhSource.section(shelf, page) }) })
@@ -274,19 +276,17 @@ object DramaSource : VideoSource {
 
     /**
      * Genre untuk "Genre Pilihan" di Hub. Mode contoh atau sumber gagal/kosong → daftar bawaan `GenreLogic.DRAMA` (tanpa genre dewasa).
-     * Sumber nyata melengkapi lewat [DramaFetch.genres] → [DramaParse.genres].
+     * Sumber nyata: genre Tap2Play (IDLIX hanya bila Tap2Play kosong, sama dengan katalognya), dilengkapi BlurayUFR dan VIP.
      */
     suspend fun genres(): List<DramaGenre> {
         val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
         genreListCache.get("genres")?.let { return it }
-        // IDLIX, BlurayUFR, VIP, dan Tap2Play paralel; sumber tambahan dibatasi LIST_TIMEOUT_MS
         val all = coroutineScope {
-            val primary = async { runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrDefault(emptyList()) }
+            val primary = async { runCatching { tpList({ Tap2PlaySource.genres() }, { DramaParse.genres(DramaFetch.genres()) }) }.getOrDefault(emptyList()) }
             val bluray = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty() }
             val vip = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { VipDramaSource.genres() }.getOrNull() }.orEmpty() }
-            val tp = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { Tap2PlaySource.genres() }.getOrNull() }.orEmpty() }
-            primary.await() + bluray.await() + vip.await() + tp.await()
+            primary.await() + bluray.await() + vip.await()
         }
         val out = all
             .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
@@ -328,16 +328,19 @@ object DramaSource : VideoSource {
         val q = query.trim()
         val res = merged({
             pick({ slice(if (q.isEmpty()) DramaMock.shelf("hot") else DramaMock.search(q), page) }) {
-                tpPage(
-                    { Tap2PlaySource.searchPage(q, type, page) },
-                    { if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page) },
-                )
+                // jenis disaring sebelum dinilai kosong: Tap2Play yang hanya punya film tidak menghalangi seri dari IDLIX
+                tpPage({ typed(Tap2PlaySource.searchPage(q, type, page), type) }) {
+                    if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
+                }
             }
         }) {
             extras({ BlurayUfrSource.searchPage(q, type, page) }, { VipDramaSource.searchPage(q, type, page) }, { KissKhSource.searchPage(q, type, page) })
         }
-        return if (type.isEmpty()) res else AnimePage(res.items.filter { it.type.equals(type, true) }, res.next)
+        return typed(res, type).let { it.copy(items = DramaCovers.dress(it.items)) }
     }
+
+    private fun typed(p: AnimePage, type: String): AnimePage =
+        if (type.isEmpty()) p else AnimePage(p.items.filter { it.type.equals(type, true) }, p.next)
 
     override suspend fun getDetail(sourceKey: String): ContentDetail =
         pick({ DramaMock.detail(sourceKey) ?: throw ApiError("Judul drama tidak ditemukan.") }) {
@@ -366,22 +369,11 @@ object DramaSource : VideoSource {
     }
 
     /**
-     * Penanda episode dari kunci episode Drama apa pun, dipakai mencari episode yang sama di server susulan.
-     * Daftar lengkap bentuk kunci ada di [DramaBackupRefs.of]; kunci asing = null (tanpa cadangan).
-     */
-    private data class EpRef(val title: String, val year: Int?, val movie: Boolean, val season: Int, val no: Int)
-
-    private suspend fun epRefOf(episodeKey: String): EpRef? {
-        val r = DramaBackupRefs.of(episodeKey) ?: return null
-        return EpRef(r.title, r.year, r.movie, r.season, r.no)
-    }
-
-    /**
      * Server Direct Abyss (beserta subtitle .srt/.vtt) dari episode BlurayUFR yang cocok dengan [ref]: cari judul, pilih kandidat
      * terbaik (judul + jenis + tahun lewat [MovieBoxMatch.score]), lalu episode dengan season/no yang sama (film: episode pertama).
      * Kosong = tak ada padanan / bukan stream langsung.
      */
-    private suspend fun blurayBackupStreams(ref: EpRef): List<VideoStream> {
+    private suspend fun blurayBackupStreams(ref: DramaBackupRef): List<VideoStream> {
         val hits = BlurayUfrSource.search(ref.title, 1)
         if (hits.isEmpty()) return emptyList()
         val sameType = hits.filter { (it.type == "Movie") == ref.movie }.ifEmpty { hits }
@@ -400,99 +392,150 @@ object DramaSource : VideoSource {
     }
 
     /**
-     * Stream episode. Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0). Sumber nyata: [DramaFetch.streams] SAJA — hasilnya
-     * langsung dikembalikan tanpa menunggu server susulan, lalu server susulan (NinoNime HD, VIP, DK) dimuat pemutar di latar
-     * belakang lewat [backupStreams]. Bila server utama gagal/kosong, barulah cadangan ditunggu penuh (maks. [BACKUP_TOTAL_MS])
-     * supaya judul yang hanya ada di salah satu server susulan tetap bisa diputar.
+     * Stream episode lewat kunci saja (kontrak [VideoSource]; dipakai unduhan dan pilihan audio): server sumber judulnya, dan bila kosong
+     * atau gagal, server cadangan. Pemutar memakai [playerStreams], yang selalu mendahulukan MovieBox.
+     * Mode contoh: video uji publik (Big Buck Bunny, CC BY 3.0).
      */
     override suspend fun getStreams(episodeKey: String): List<VideoStream> = pick({ DemoStreams.list }) {
-        // Episode Tap2Play (kunci `tp|…`): server NinoNime Play dulu, kosong/gagal → server susulan biasa.
-        if (episodeKey.startsWith("tp|")) {
-            val own = runCatching { Tap2PlaySource.getStreams(episodeKey) }.getOrDefault(emptyList())
-            if (own.isNotEmpty()) return@pick own
-            val extra = backupStreams(episodeKey)
-            if (extra.isNotEmpty()) return@pick extra
-            throw ApiError("Belum ada server untuk episode ini.")
-        }
-        // Episode yang hanya tersedia di sumber cadangan (hasil union multi-season) langsung diputar dari sumber cadangannya.
-        if (episodeKey.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX)) {
-            val vipKey = episodeKey.removePrefix(DramaEpisodeMerge.VIP_EP_PREFIX)
-            val vipStreams = runCatching { VipDramaSource.getStreams(vipKey) }.getOrDefault(emptyList())
-            if (vipStreams.isNotEmpty()) return@pick vipStreams
-            val extra = backupStreams(episodeKey)
-            if (extra.isNotEmpty()) return@pick extra
-            throw ApiError("Belum ada server untuk episode ini.")
-        }
-        if (episodeKey.startsWith(DramaEpisodeMerge.DK_EP_PREFIX)) {
-            val dkKey = episodeKey.removePrefix(DramaEpisodeMerge.DK_EP_PREFIX)
-            val dkStreams = runCatching { KissKhSource.getStreams(dkKey) }.getOrDefault(emptyList())
-            if (dkStreams.isNotEmpty()) return@pick dkStreams
-            val extra = backupStreams(episodeKey)
-            if (extra.isNotEmpty()) return@pick extra
-            throw ApiError("Belum ada server untuk episode ini.")
-        }
-        val primary = runCatching { DramaFetch.streams(episodeKey) }
-        val own = primary.getOrNull()
-        if (!own.isNullOrEmpty()) return@pick own
-        val backup = backupStreams(episodeKey)
-        if (backup.isNotEmpty()) return@pick backup
-        throw primary.exceptionOrNull() ?: ApiError("Belum ada server untuk episode ini.")
+        orBackup({ ownStreams(episodeKey) }) { backup(episodeKey, null, this, ownFailed = true) }
+    }
+
+    /** Server milik sumber asal kunci [episodeKey]; episode gabungan (`vip_ep|`, `dk_ep|`) dibuka di sumber cadangan pemiliknya. */
+    private suspend fun ownStreams(episodeKey: String): List<VideoStream> = when {
+        episodeKey.startsWith("tp|") -> Tap2PlaySource.getStreams(episodeKey)
+        episodeKey.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX) -> VipDramaSource.getStreams(episodeKey.removePrefix(DramaEpisodeMerge.VIP_EP_PREFIX))
+        episodeKey.startsWith(DramaEpisodeMerge.DK_EP_PREFIX) -> KissKhSource.getStreams(episodeKey.removePrefix(DramaEpisodeMerge.DK_EP_PREFIX))
+        else -> DramaFetch.streams(episodeKey)
+    }
+
+    /** [first] bila berisi, selain itu [backup]; keduanya kosong = galat [first]. */
+    private suspend fun orBackup(first: suspend () -> List<VideoStream>, backup: suspend () -> List<VideoStream>): List<VideoStream> {
+        val r = DramaPriority.attempt(first)
+        val out = r.getOrNull().orEmpty().ifEmpty { backup() }
+        if (out.isEmpty()) throw r.exceptionOrNull() ?: ApiError("Belum ada server untuk episode ini.")
+        return ordered(out)
+    }
+
+    private fun ordered(l: List<VideoStream>): List<VideoStream> = DramaPriority.order(l, { it.serverName }, { it.isEmbed })
+
+    /** Paling lama pemutar menunggu MovieBox sebelum memakai server lain (sama dengan jalur IDLIX di [DramaFetch.streams]). */
+    private const val MOVIEBOX_FIRST_MS = 7_000L
+    /** Setelah MovieBox siap, server sumber asal hanya ditunggu sebentar; yang terlambat menyusul lewat [backupStreams]. */
+    private const val OWN_GRACE_MS = 1_200L
+
+    /**
+     * Daftar server pertama untuk pemutar, dari sumber Drama mana pun judul [a] dibuka ([source]): MovieBox (NinoNime 1) di urutan pertama,
+     * lalu server sumber asalnya. Server lain menyusul lewat [backupStreams] setelah video mulai.
+     */
+    suspend fun playerStreams(a: Anime, n: Int, info: EpInfo?, episodeKey: String, source: VideoSource): List<VideoStream> {
+        if (!live) return source.getStreams(episodeKey)
+        val ref = refOf(a, n, info)
+        return orBackup({
+            // kunci IDLIX dan MovieBox sudah mencoba MovieBox lebih dulu di DramaFetch.streams
+            if (source === this && ownerOf(episodeKey, source).let { it == DramaProvider.IDLIX || it == DramaProvider.MOVIEBOX }) ownStreams(episodeKey)
+            else DramaPriority.firstStreams(MOVIEBOX_FIRST_MS, OWN_GRACE_MS, { movieBox(episodeKey, ref) }, { own(episodeKey, source) })
+        }) { backup(episodeKey, ref, source, ownFailed = true) }
     }
 
     /**
-     * Hasil cadangan BlurayUFR per kunci episode, disimpan sebagai [Deferred] supaya panggilan bersamaan untuk episode yang sama
-     * (buka ulang cepat, atau fallback + susulan) berbagi SATU rantai permintaan, bukan mengulanginya. Maksimal
-     * [BACKUP_CACHE_MAX] entri (tertua dibuang) dan entri kedaluwarsa disapu setiap kali menulis, jadi tidak tumbuh liar.
+     * Server cadangan untuk episode yang sama, semuanya BERSAMAAN dengan batas waktu masing-masing, tersusun
+     * menurut [DramaPriority.STREAMS]. Dimuat pemutar setelah server pertama tampil, jadi lambatnya tidak menunda pemutaran. MovieBox ikut
+     * dicoba lagi (hasil yang sudah ada diambil dari ingatan) untuk kasus ia terlambat di [playerStreams].
      */
-    private val backupCache = LinkedHashMap<String, Pair<Long, Deferred<List<VideoStream>>>>()
-    private val backupLock = Mutex()
-    private val backupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private const val BACKUP_CACHE_MAX = 20
+    suspend fun backupStreams(a: Anime, n: Int, info: EpInfo?, episodeKey: String, source: VideoSource): List<VideoStream> =
+        if (live) backup(episodeKey, refOf(a, n, info), source) else emptyList()
+
+    /** Penanda episode dari data judul yang sedang dibuka; null bila jenis atau tahunnya belum diketahui (dibaca dari kuncinya di [backup]). */
+    private fun refOf(a: Anime, n: Int, info: EpInfo?): DramaBackupRef? {
+        if (a.title.isBlank() || a.type.isBlank() || a.year == null) return null
+        val movie = a.type == "Movie"
+        val season = info?.season?.takeIf { it > 0 } ?: EpCode.season(n)
+        val no = info?.no?.takeIf { it in 1..EpCode.MAX_NO } ?: EpCode.no(n)
+        return DramaBackupRef(a.title, a.year, movie, if (movie) 0 else season, if (movie) 1 else no)
+    }
+
+    private fun ownerOf(key: String, source: VideoSource): DramaProvider? = when {
+        DramaPriority.isMovieBoxKey(key) || key.startsWith(MovieBoxFetch.KEY_PREFIX) -> DramaProvider.MOVIEBOX
+        source === Tap2PlaySource || key.startsWith("tp|") -> DramaProvider.TAP2PLAY
+        source === VipDramaSource || key.startsWith(DramaEpisodeMerge.VIP_EP_PREFIX) -> DramaProvider.VIP
+        source === KissKhSource || key.startsWith(DramaEpisodeMerge.DK_EP_PREFIX) -> DramaProvider.KISSKH
+        source === BlurayUfrSource -> DramaProvider.BLURAY
+        source === this -> DramaProvider.IDLIX
+        else -> null
+    }
+
+    private suspend fun movieBox(key: String, known: DramaBackupRef?): List<VideoStream> = when {
+        DramaPriority.isMovieBoxKey(key) -> MovieBoxFetch.streamsFor(key)
+        key.startsWith("movie|") || key.startsWith("episode|") -> MovieBoxFetch.streamsForIdlix(key, DramaTitles.ofKey(key))
+        else -> (known ?: DramaBackupRefs.of(key))?.let { MovieBoxFetch.streamsForRef(it) }.orEmpty()
+    }
+
+    /** Server sumber asal, dibagi antara [playerStreams] dan [backup] supaya permintaan yang masih berjalan tidak diulang. */
+    private suspend fun own(key: String, source: VideoSource): List<VideoStream> =
+        shared("asal|${source.sourceId}|$key", keepEmpty = false) { if (source === this) ownStreams(key) else source.getStreams(key) }
 
     /**
-     * Server susulan (BlurayUFR "NinoNime HD", VIP, DK) untuk [episodeKey], ketiganya BERSAMAAN dengan batas waktu
-     * masing-masing dan pagar [BACKUP_TOTAL_MS]. Hanya dipanggil setelah server utama tampil (lihat [getStreams]), jadi
-     * lambatnya tidak menunda pemutaran. Hasil (termasuk kosong) disimpan [BACKUP_TTL_MS] agar tidak diulang saat episode
-     * dibuka ulang. Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri berhenti maksimal [BACKUP_TOTAL_MS].
+     * Pekerjaan ambil stream yang sedang atau baru saja berjalan, disimpan sebagai [Deferred] supaya panggilan bersamaan untuk episode yang
+     * sama (buka ulang cepat, atau server pertama + susulan) berbagi SATU rantai permintaan. Maksimal [BACKUP_CACHE_MAX] entri (tertua
+     * dibuang) dan entri kedaluwarsa disapu setiap kali menulis, jadi tidak tumbuh liar.
      */
-    suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        if (!live) return emptyList()
-        val job = backupLock.withLock {
+    private val jobs = LinkedHashMap<String, Pair<Long, Deferred<List<VideoStream>>>>()
+    private val jobsLock = Mutex()
+    private val jobsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val BACKUP_CACHE_MAX = 40
+
+    /** Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri jalan terus. Gagal (dan kosong bila ![keepEmpty]) tidak diingat. */
+    private suspend fun shared(key: String, keepEmpty: Boolean, block: suspend () -> List<VideoStream>): List<VideoStream> {
+        val job = jobsLock.withLock {
             val now = System.currentTimeMillis()
-            backupCache.entries.removeAll { now - it.value.first >= BACKUP_TTL_MS }
-            backupCache[episodeKey]?.second ?: backupScope.async { fetchBackup(episodeKey) }.also {
-                if (backupCache.size >= BACKUP_CACHE_MAX) backupCache.remove(backupCache.keys.first())
-                backupCache[episodeKey] = now to it
+            jobs.entries.removeAll { now - it.value.first >= BACKUP_TTL_MS }
+            jobs[key]?.second ?: jobsScope.async { block() }.also {
+                if (jobs.size >= BACKUP_CACHE_MAX) jobs.remove(jobs.keys.first())
+                jobs[key] = now to it
             }
         }
-        // Pembatalan milik pemanggil (pindah episode / tutup pemutar) harus tetap diteruskan, bukan ditelan jadi daftar kosong.
-        return try { job.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        val r = DramaPriority.attempt { job.await() }
+        if (r.isFailure || !keepEmpty && r.getOrNull().isNullOrEmpty()) jobsLock.withLock { if (jobs[key]?.second === job) jobs.remove(key) }
+        return r.getOrThrow()
+    }
+
+    /** [ownFailed] = server sumber asalnya baru saja kosong atau gagal, jadi tidak ditanya lagi. */
+    private suspend fun backup(key: String, known: DramaBackupRef?, source: VideoSource, ownFailed: Boolean = false): List<VideoStream> {
+        if (!live) return emptyList()
+        return DramaPriority.quiet { shared("cadangan|${source.sourceId}|$key", keepEmpty = true) { fetchBackup(key, known, source, ownFailed) } }.orEmpty()
     }
 
     /** Rantai pengambilan cadangan di IO: tidak menyentuh thread UI dan tidak bisa menggantung pemanggil. */
-    private suspend fun fetchBackup(episodeKey: String): List<VideoStream> =
-        withTimeoutOrNull(BACKUP_TOTAL_MS) {
-            val ref = runCatching { epRefOf(episodeKey) }.getOrNull()
-            if (ref == null) {
-                DramaBackupLog.step("cadangan", episodeKey, "penanda judul tak dikenali")
-                return@withTimeoutOrNull emptyList()
-            }
-            // Ketiga server susulan berjalan BERSAMAAN dengan batas waktunya sendiri: satu situs lambat/mati tidak boleh
-            // memakan jatah waktu server lain (dulu berurutan, jadi DK/VIP kerap tak pernah dicoba).
-            coroutineScope {
-                val bluray = async { stepTime("bluray", BLURAY_TIMEOUT_MS) { blurayBackupStreams(ref) } }
-                val vip = async { stepTime("vip", VIP_TIMEOUT_MS) { VipDramaSource.backupStreams(episodeKey) } }
-                val dk = async { stepTime("dk", DK_TIMEOUT_MS) { KissKhSource.backupStreams(episodeKey) } }
-                val (a, b, c) = Triple(bluray.await(), vip.await(), dk.await())
-                DramaBackupLog.step("cadangan", episodeKey, "hasil bluray=${a.size} vip=${b.size} dk=${c.size}")
-                (a + b + c).distinctBy { it.url }
-            }
-        }.orEmpty()
+    private suspend fun fetchBackup(key: String, known: DramaBackupRef?, source: VideoSource, ownFailed: Boolean): List<VideoStream> {
+        val owner = ownerOf(key, source)
+        val ref = known ?: withTimeoutOrNull(REF_TIMEOUT_MS) { DramaPriority.quiet { DramaBackupRefs.of(key) } }
+        if (ref == null) DramaBackupLog.step("cadangan", key, "penanda judul tak dikenali")
+        /** Server [p]: sumber asal memakai hasil yang sudah berjalan, sumber lain dicari lewat judulnya. */
+        suspend fun from(p: DramaProvider): List<VideoStream> = when {
+            p == DramaProvider.MOVIEBOX -> stepTime("moviebox", MOVIEBOX_TIMEOUT_MS) { movieBox(key, ref) }
+            // server IDLIX judul ini sudah ada di daftar pertama
+            p == owner -> if (ownFailed || owner == DramaProvider.IDLIX) emptyList() else stepTime("asal", TP_STREAM_TIMEOUT_MS) { own(key, source) }
+            ref == null -> emptyList()
+            p == DramaProvider.TAP2PLAY -> stepTime("tap2play", TP_STREAM_TIMEOUT_MS) { Tap2PlaySource.backupStreams(ref) }
+            p == DramaProvider.KISSKH -> stepTime("dk", DK_TIMEOUT_MS) { KissKhSource.backupStreams(key, ref) }
+            // satu pencarian untuk VIP film dan VIP Series: jenis judulnya yang menentukan situsnya
+            p == DramaProvider.VIP -> stepTime("vip", VIP_TIMEOUT_MS) { VipDramaSource.backupStreams(key, ref) }
+            p == DramaProvider.IDLIX -> stepTime("idlix", BLURAY_TIMEOUT_MS) { DramaFetch.backupStreams(ref) }
+            p == DramaProvider.BLURAY -> stepTime("bluray", BLURAY_TIMEOUT_MS) { blurayBackupStreams(ref) }
+            else -> emptyList()
+        }
+        // Semua server berjalan BERSAMAAN dengan batas waktunya sendiri: satu situs lambat/mati tidak memakan jatah server lain.
+        return coroutineScope {
+            val all = DramaPriority.STREAMS.map { p -> p to async { from(p) } }.map { (p, d) -> p to d.await() }
+            DramaBackupLog.step("cadangan", key, "hasil " + all.joinToString(" ") { (p, l) -> "$p=${l.size}" })
+            ordered(all.flatMap { it.second }.distinctBy { it.url })
+        }
+    }
 
     /** Satu server susulan dengan batas waktunya sendiri; galat apa pun jadi daftar kosong (dicatat ke log). */
     private suspend fun stepTime(name: String, ms: Long, block: suspend () -> List<VideoStream>): List<VideoStream> =
         withTimeoutOrNull(ms) {
-            runCatching { block() }.onFailure { DramaBackupLog.step(name, "", "gagal: ${it.message}") }.getOrDefault(emptyList())
+            DramaPriority.attempt(block).onFailure { DramaBackupLog.step(name, "", "gagal: ${it.message}") }.getOrDefault(emptyList())
         } ?: run {
             DramaBackupLog.step(name, "", "lewat batas ${ms} ms")
             emptyList()

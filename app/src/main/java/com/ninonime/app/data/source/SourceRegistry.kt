@@ -14,6 +14,8 @@ import com.ninonime.app.data.source.anichin.AnichinSource
 import com.ninonime.app.data.source.animeindo.AnimeIndoSource
 import com.ninonime.app.data.source.animasu.AnimasuSource
 import com.ninonime.app.data.source.drama.BlurayUfrSource
+import com.ninonime.app.data.source.drama.DramaCovers
+import com.ninonime.app.data.source.drama.DramaPriority
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.data.source.drama.DramaSource
 import com.ninonime.app.data.source.drama.KissKhSource
@@ -23,7 +25,6 @@ import com.ninonime.app.data.source.mynimeku.MyNimekuSource
 import com.ninonime.app.data.source.nekopoi.NekopoiSource
 import com.ninonime.app.data.source.samehadaku.SamehadakuSource
 import com.ninonime.app.data.source.tap2play.Tap2PlaySource
-import com.ninonime.app.ui.player.ServerPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -334,8 +335,10 @@ object SourceRegistry {
         val key = sourceKey.ifEmpty { id.toString() }
         val a = s.getInfo(key)
         if (a.category == ContentCategory.MATURE && !MatureMode.show) blocked()
-        val item = if (a.sourceId.isEmpty()) a.copy(sourceId = s.sourceId, sourceKey = a.sourceKey.ifEmpty { sourceKey })
-        else a.copy(sourceKey = a.sourceKey.ifEmpty { sourceKey })
+        val item = DramaCovers.dress(listOf(
+            if (a.sourceId.isEmpty()) a.copy(sourceId = s.sourceId, sourceKey = a.sourceKey.ifEmpty { sourceKey })
+            else a.copy(sourceKey = a.sourceKey.ifEmpty { sourceKey }),
+        )).first()
         MetadataCache.put(item)
         return item
     }
@@ -436,6 +439,7 @@ object SourceRegistry {
      * Stream episode [n] judul [a]: alamat langsung (ExoPlayer) lebih dulu, embed (WebView) di belakang.
      * Episode cadangan (key berawalan `<sumber>|ep|`) diarahkan ke sumber asalnya; sumber Anime reguler lain (Samehadaku,
      * Kuronime, NinoNime 3, NinoNime 4, NinoNime 5) dicari paralel sebagai cadangan server. NinoNime VIP tetap di depan untuk Samehadaku.
+     * Drama & Film: MovieBox (NinoNime 1) selalu pertama, dari sumber mana pun judulnya dibuka ([DramaPriority.STREAMS]).
      */
     suspend fun streams(a: Anime, n: Int, info: EpInfo?, extras: Boolean = true): List<VideoStream> {
         var s = sourceFor(a.id, a.category, a.sourceId)
@@ -445,6 +449,11 @@ object SourceRegistry {
         if (pref != null) key = pref.second
         if (originId.isNullOrEmpty()) originId = info?.originSourceId?.takeIf { it.isNotEmpty() }
         if (!originId.isNullOrEmpty() && originId != s.sourceId) byId(originId)?.let { s = it }
+        if (a.category == ContentCategory.DRAMA) {
+            // pilihan audio MovieBox memakai kunci MovieBox walau judulnya dari sumber lain
+            if (DramaPriority.isMovieBoxKey(key)) s = DramaSource
+            return if (extras) DramaSource.playerStreams(a, n, info, key, s) else DramaPriority.order(s.getStreams(key), { it.serverName }, { it.isEmbed })
+        }
         if (!extras || a.category != ContentCategory.ANIME || s !in ANIME_REGULAR) return s.getStreams(key).sortedBy { it.isEmbed }
         val primaryIsSame = s === SamehadakuSource
         val backups = ANIME_REGULAR.filter { it.sourceId != s.sourceId }
@@ -555,28 +564,10 @@ object SourceRegistry {
     }
 
     /**
-     * Server susulan untuk episode [n] judul [a] (Drama: NinoNime HD dari BlurayUFR, NinoNime VIP, NinoNime DK), dimuat pemutar
-     * SETELAH server utama tampil lalu disisipkan ke daftar "Pilih Server". Untuk judul berlabel Korea (Drakor) server NinoNime DK
-     * didahulukan. Kosong untuk kategori lain atau item tanpa padanan di sumber cadangan.
+     * Server susulan untuk episode [n] judul [a], dimuat pemutar SETELAH server utama tampil lalu disisipkan ke daftar "Pilih Server".
+     * Hanya Drama & Film: semua sumber lain yang punya episode yang sama, tersusun menurut [DramaPriority.STREAMS]. Kosong untuk kategori lain.
      */
-    suspend fun extraStreams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> {
-        if (a.category != ContentCategory.DRAMA) return emptyList()
-        val s = sourceFor(a.id, a.category, a.sourceId)
-        val key = episodeKey(a, n, info)
-        val backups = when (s) {
-            is DramaSource -> DramaSource.backupStreams(key)          // BlurayUFR + VIP + DK
-            is Tap2PlaySource -> DramaSource.backupStreams(key)       // judul dari Tap2Play: cadangan facade biasa
-            is VipDramaSource -> KissKhSource.backupStreams(key)      // judul dari VIP: hanya DK yang dicari
-            is KissKhSource -> VipDramaSource.backupStreams(key)      // judul dari DK: hanya VIP yang dicari
-            else -> emptyList()
-        }
-        // Drakor: DK lebih dulu, lalu VIP; lainnya biarkan urutan sumber.
-        return if (ServerPolicy.isDrakor(a.genres)) backups.sortedBy {
-            when {
-                it.serverName.startsWith("NinoNime DK") -> 0
-                it.serverName.startsWith("NinoNime VIP") -> 1
-                else -> 2
-            }
-        } else backups
-    }
+    suspend fun extraStreams(a: Anime, n: Int, info: EpInfo?): List<VideoStream> =
+        if (a.category != ContentCategory.DRAMA) emptyList()
+        else DramaSource.backupStreams(a, n, info, episodeKey(a, n, info), sourceFor(a.id, a.category, a.sourceId))
 }

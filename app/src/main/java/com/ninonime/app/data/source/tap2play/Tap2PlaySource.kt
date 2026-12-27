@@ -15,9 +15,12 @@ import com.ninonime.app.data.source.SourceRanges
 import com.ninonime.app.data.source.VideoSource
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.drama.DramaBackupLog
+import com.ninonime.app.data.source.drama.DramaBackupRef
 import com.ninonime.app.data.source.drama.DramaGenre
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.data.source.drama.DramaCountries
+import com.ninonime.app.data.source.drama.MbCandidate
+import com.ninonime.app.data.source.drama.MovieBoxMatch
 import com.ninonime.app.data.source.genreToSlug
 import com.ninonime.app.data.source.stableId
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +36,7 @@ import java.util.Locale
 /**
  * Sumber utama Drama & Film baru: `tap2play.st` (kartu TMDB; stream Direct Vip/KeepFast/VidAPI + subtitle opsional).
  * Hasilnya digabung ke facade [com.ninonime.app.data.source.drama.DramaSource] di depan IDLIX; judul yang tidak ada di
- * Tap2Play atau yang Tap2Play-nya gagal/lambat otomatis memakai IDLIX (lihat `Tap2PlayFirst`).
+ * Tap2Play atau yang Tap2Play-nya gagal/lambat otomatis memakai IDLIX (lihat `DramaPriority.catalog`).
  *
  * Kunci judul (`Anime.sourceKey`) berawalan `tp|` supaya facade & cadangan mengetahui asalnya:
  * film `tp|movie|{id}` (film = 1 episode dengan kunci yang sama), seri `tp|tv|{id}`,
@@ -229,12 +232,12 @@ object Tap2PlaySource : VideoSource {
 
     /**
      * Pencarian: halaman 1 lewat API JSON situs (`/api/search`), halaman lanjutan lewat HTML `/search?q=&page=`.
-     * Kata kosong = daftar film terpopuler (sama dengan kebiasaan facade).
+     * Kata kosong = daftar terpopuler: film, atau seri bila [type] = Series. Situs tidak menjawab = galat, bukan daftar kosong.
      */
     override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val q = query.trim()
         val p = page.coerceAtLeast(1)
-        if (q.isEmpty()) return listPage("/movies", p, "search-populer")
+        if (q.isEmpty()) return if (type.equals("Series", true)) listPage("/tv", p, "search-populer-tv") else listPage("/movies", p, "search-populer")
         if (p <= 1) {
             val raw = runCatching {
                 SourceHttp.get(url("/api/search", "q" to q), headers(base + "/", BASE_COOKIE, JSON_ACCEPT))
@@ -244,8 +247,7 @@ object Tap2PlaySource : VideoSource {
                 if (items.isNotEmpty()) return AnimePage(items, true)   // lanjutan lewat halaman HTML
             }
         }
-        val html = runCatching { page(url("/search", "q" to q, "page" to p.toString())) }.getOrNull()
-            ?: return AnimePage(emptyList(), false)
+        val html = getOrThrow(url("/search", "q" to q, "page" to p.toString()), "Pencarian $name kosong.")
         val items = Tap2PlayParser.cards(html, base).map(::toAnime)
         return AnimePage(items, items.isNotEmpty() && Tap2PlayParser.nextPage(html))
     }
@@ -556,7 +558,16 @@ object Tap2PlaySource : VideoSource {
 
     // ------------------------------------------------------------------------------------------------ cadangan
 
-    /** Stream cadangan untuk facade [com.ninonime.app.data.source.drama.DramaSource] (sama dengan [getStreams], galat ditelan). */
-    suspend fun backupStreams(episodeKey: String): List<VideoStream> =
-        runCatching { getStreams(episodeKey) }.getOrDefault(emptyList())
+    /**
+     * Server cadangan untuk judul yang dibuka dari sumber Drama lain: cari judulnya (persis, lihat [MovieBoxMatch.strict]) lalu buka
+     * episode dengan season dan nomor yang sama. Kosong = tidak ada padanan.
+     */
+    internal suspend fun backupStreams(ref: DramaBackupRef): List<VideoStream> {
+        val r = ref.seasoned()
+        val hit = search(r.title, 1).firstOrNull {
+            MovieBoxMatch.strict(MbCandidate(it.title, it.sourceKey, it.year, it.type == "Movie", true), r.title, r.year, r.movie)
+        } ?: return emptyList()
+        val k = Tap2PlayParser.parseKey(hit.sourceKey) ?: return emptyList()
+        return getStreams(if (k.movie) hit.sourceKey else Tap2PlayParser.epKeyOf(k.id, r.season.coerceAtLeast(1), r.no))
+    }
 }

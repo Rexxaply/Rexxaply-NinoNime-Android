@@ -28,6 +28,13 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
   (kartu di Beranda, tab Cari berbadge "Soon"), rute `drama` / `drama-*`, Detail, dan Pemutar Drama diblokir, dan judul Drama disembunyikan dari Riwayat & Favorit.
 - Saklarnya `DramaConfig.RELEASED` (`data/source/drama/DramaConfig.kt`). Sekarang `true` (Drama sudah dirilis ke global sejak v1.3.0). Uji pemetaannya: `jvm-tests` (`DramaGateTest`).
 
+### Prioritas sumber Drama & Film
+- Semua urutannya di `data/source/drama/DramaPriority.kt` (murni, uji `DramaPriorityTest`). Jangan menulis urutan lain di `DramaSource`, `SourceRegistry`, atau `ServerPolicy`.
+- Katalog (Beranda, daftar, genre, pencarian): Tap2Play. IDLIX hanya dipanggil bila Tap2Play kosong, gagal, atau lewat 4,5 detik; halaman dari IDLIX diingat 1 menit saja. KissKH, VIP, dan BlurayUFR tetap menambah judul di belakang.
+- Server: MovieBox (NinoNime 1) selalu pertama, dari sumber mana pun judulnya dibuka (`DramaSource.playerStreams`), lalu Tap2Play, KissKH, VIP, VIP Series, IDLIX, BlurayUFR. Untuk judul dari sumber lain, MovieBox hanya dipakai bila judul, jenis, dan tahunnya cocok persis (`MovieBoxMatch.strict`), supaya tidak memutar judul yang salah.
+- Server susulan ditambahkan di ujung `PlayerHost.streams` (indeks tidak boleh bergeser); urutan tampil dan perpindahan otomatis lewat `serverOrder`. Pindah otomatis di Drama tidak menyimpan server bawaan.
+- Sampul kosong atau gagal dimuat dipinjam dari sumber lain: `DramaCovers` (latar belakang, pola `posterUpdates` Samehadaku) dengan aturan dan ingatan di `DramaCoverFinder` (uji `DramaCoverFinderTest`). Di layar pakai `uprightCover(a)` atau `watchCover(e)`, jangan `a.cover` langsung.
+
 ## Mode Baca (Ninokuu di dalam NinoNime): gerbang `KomikConfig.RELEASED` (JANGAN DILUPAKAN saat merge)
 - Saklarnya `KomikConfig.RELEASED` (`data/komik/KomikConfig.kt`) = **`true`** sejak v2.0.0 (dirilis atas izin Reza). Jangan diubah lagi tanpa izin Reza.
 - Build `dev` (`BuildConfig.DEV`): Mode Baca penuh. Build `main` dengan `RELEASED=false`: tombol "Beralih ke Ninokuu" hanya memunculkan dialog "Segera hadir" (tanpa splash, tanpa layar komik),

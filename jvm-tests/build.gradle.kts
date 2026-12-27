@@ -19,7 +19,7 @@ sourceSets.main {
             "source/samehadaku/MediaFire.kt", "source/alqanime/AlqanimeParser.kt", "source/alqanime/AlqanimeHosters.kt",
             "source/alqanime/AlqanimeAdult.kt",
             "source/kusonime/KusonimeParser.kt",
-            "source/tap2play/Tap2PlayParser.kt", "source/tap2play/Tap2PlayFirst.kt",
+            "source/tap2play/Tap2PlayParser.kt", "source/drama/DramaPriority.kt", "source/drama/DramaCoverFinder.kt",
             "download/DownloadPopLogic.kt", "download/ArchiveExtractLogic.kt", "download/BatchArchiveLogic.kt", "download/OfflineEpisodes.kt", "download/OfflineSubtitleMatch.kt",
         )
     }
