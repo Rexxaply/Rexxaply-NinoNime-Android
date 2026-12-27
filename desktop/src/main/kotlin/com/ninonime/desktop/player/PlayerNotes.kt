@@ -18,7 +18,7 @@ internal object PlayerNotes {
     )
 
     fun episodes(a: Anime, l: EpisodeList, now: Int): Map<String, Any> = mapOf("now" to now, "items" to if (l.single) emptyList() else l.all.takeLast(3_000).map { c ->
-        buildMap<String, Any> { put("code", c); put("label", EpCode.short(a.category, c)); if (a.category == ContentCategory.DRAMA && EpCode.season(c) > 0) { put("season", EpCode.season(c)); put("no", EpCode.no(c)) } }
+        buildMap<String, Any> { put("code", c); put("label", l.short(c)); if (a.category == ContentCategory.DRAMA && EpCode.season(c) > 0) { put("season", EpCode.season(c)); put("no", EpCode.no(c)) } }
     })
 
     fun episodes(l: LinkEpisodes): Map<String, Any> = mapOf("now" to l.now, "items" to l.items.map { e -> buildMap<String, Any> { put("code", e.code); put("label", e.label); if (e.season > 0) { put("season", e.season); put("no", e.no) } } })

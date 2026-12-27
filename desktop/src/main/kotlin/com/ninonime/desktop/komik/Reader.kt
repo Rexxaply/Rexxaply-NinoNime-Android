@@ -113,7 +113,8 @@ object Reader {
     fun start(i: Comics.Info): KomikChapter? = com.ninonime.app.data.MangaStart.of(i.src, i.id, i.detail?.chapters.orEmpty())
     fun resume(i: Comics.Info): KomikChapter? = KomikReader.last(i.src, i.id, i.detail?.chapters.orEmpty())
 
-    fun retry() = go(chapterId.ifEmpty { null })
+    /** Info komiknya ikut dimuat lagi bila tadi gagal; tanpa itu daftar chapternya tidak pernah ada. */
+    fun retry() { info?.load(); go(chapterId.ifEmpty { null }) }
 
     /** Dilaporkan tampilannya saat halaman lain yang terlihat. */
     fun at(p: Int) { val n = pages?.size ?: return; val v = p.coerceIn(1, n); if (v != page) { page = v; note() }; if (v >= n) finish() }

@@ -297,6 +297,14 @@ private fun UnduhanPane(
                 ),
             ) { m -> KomikCover(job.cover, job.src, job.title, m.background(Nn.S2)) }
         }
+        items(KomikDownloads.failed.toList(), key = { "gagal|${it.src}|${it.id}" }) { f ->
+            DlRow(
+                f.title, DlText.line("Chapter ${f.range}", f.format),
+                DlLine(0f, "", "", "", Nn.RedT, "${f.requests.size} chapter gagal diunduh"),
+                listOf(DlAct("refresh", "Coba lagi", Nn.Gold) { KomikDownloads.retryFailed(f) }, DlAct("x", "Hapus dari daftar", Nn.RedT) { KomikDownloads.dropFailed(f) }),
+                Modifier.animateItem(),
+            ) { m -> KomikCover(f.cover, f.src, f.title, m.background(Nn.S2)) }
+        }
         item(key = "auto_del") {
             Column(Modifier.fillMaxWidth().clip(card).background(Nn.S1).border(1.dp, Nn.Line, card).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

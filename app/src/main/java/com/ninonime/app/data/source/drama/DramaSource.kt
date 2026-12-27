@@ -489,7 +489,7 @@ object DramaSource : VideoSource {
 
     /** Server sumber asal, dibagi antara [playerStreams] dan [backup] supaya permintaan yang masih berjalan tidak diulang. */
     private suspend fun own(key: String, source: VideoSource): List<VideoStream> =
-        shared("asal|${source.sourceId}|$key", keepEmpty = false) { if (source === this) ownStreams(key) else source.getStreams(key) }
+        shared("asal|${source.sourceId}|$key") { if (source === this) ownStreams(key) else source.getStreams(key) }
 
     /**
      * Pekerjaan ambil stream yang sedang atau baru saja berjalan, disimpan sebagai [Deferred] supaya panggilan bersamaan untuk episode yang
@@ -501,8 +501,11 @@ object DramaSource : VideoSource {
     private val jobsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val BACKUP_CACHE_MAX = 40
 
-    /** Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri jalan terus. Gagal (dan kosong bila ![keepEmpty]) tidak diingat. */
-    private suspend fun shared(key: String, keepEmpty: Boolean, block: suspend () -> List<VideoStream>): List<VideoStream> {
+    /**
+     * Menunggu hasil bisa dibatalkan kapan saja; pekerjaannya sendiri jalan terus. Gagal atau kosong tidak diingat: daftar kosong bisa saja
+     * karena internetnya sedang putus, dan "Coba lagi" harus benar-benar bertanya lagi.
+     */
+    private suspend fun shared(key: String, block: suspend () -> List<VideoStream>): List<VideoStream> {
         val job = jobsLock.withLock {
             val now = System.currentTimeMillis()
             jobs.entries.removeAll { now - it.value.first >= BACKUP_TTL_MS }
@@ -512,14 +515,14 @@ object DramaSource : VideoSource {
             }
         }
         val r = DramaPriority.attempt { job.await() }
-        if (r.isFailure || !keepEmpty && r.getOrNull().isNullOrEmpty()) jobsLock.withLock { if (jobs[key]?.second === job) jobs.remove(key) }
+        if (r.getOrNull().isNullOrEmpty()) jobsLock.withLock { if (jobs[key]?.second === job) jobs.remove(key) }
         return r.getOrThrow()
     }
 
     /** [ownFailed] = server sumber asalnya baru saja kosong atau gagal, jadi tidak ditanya lagi. */
     private suspend fun backup(key: String, known: DramaBackupRef?, source: VideoSource, ownFailed: Boolean = false): List<VideoStream> {
         if (!live) return emptyList()
-        return DramaPriority.quiet { shared("cadangan|${source.sourceId}|$key", keepEmpty = true) { fetchBackup(key, known, source, ownFailed) } }.orEmpty()
+        return DramaPriority.quiet { shared("cadangan|${source.sourceId}|$key") { fetchBackup(key, known, source, ownFailed) } }.orEmpty()
     }
 
     /** Rantai pengambilan cadangan di IO: tidak menyentuh thread UI dan tidak bisa menggantung pemanggil. */

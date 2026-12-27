@@ -7,6 +7,7 @@ import com.ninonime.desktop.player.mpv.MpvEngine
 import com.ninonime.desktop.player.mpv.MpvEvent
 import com.ninonime.desktop.player.mpv.MpvPlace
 import com.ninonime.desktop.player.mpv.subFormat
+import com.ninonime.desktop.player.mpv.watchedToEnd
 import com.ninonime.desktop.player.mpv.webUrl
 import com.ninonime.desktop.player.net.DnsProxy
 import org.junit.Assume.assumeTrue
@@ -40,9 +41,20 @@ class EngineTest {
                 Thread.sleep(300); e.run("keypress", "n"); assertEquals(MpvEvent.Message(listOf("ninonime-episode", "2")), next())
                 e.load(Media("$host/tolak.mp4", emptyMap(), "Ditolak"), 1f, false); assertEquals(MpvEvent.Failed(403), next())
                 e.load(Media("$host/contoh.mp4", emptyMap(), "Akhir", startMs = 398_500), 1f, true); assertEquals(listOf(MpvEvent.Opened, MpvEvent.Picture, MpvEvent.Ended), List(3) { next() })
+                // subtitle yang ditolak server (403) di dekat akhir: videonya tetap dianggap selesai, bukan gagal
+                e.load(Media("$host/contoh.mp4", emptyMap(), "Subtitle hilang", subs = listOf(MediaSub("$host/hilang.srt", "Indonesia", "id", true)), startMs = 398_500), 1f, false)
+                assertEquals(listOf(MpvEvent.Opened, MpvEvent.Picture, MpvEvent.Ended), List(3) { next() }); assertTrue(s.seen.any { it.first == "/hilang.srt" })
+                e.load(Media("$host/contoh.mp4", emptyMap(), "Akhir", startMs = 398_500), 1f, true); assertEquals(listOf(MpvEvent.Opened, MpvEvent.Picture, MpvEvent.Ended), List(3) { next() })
                 assertEquals(null, s.seen.last().second["x-uji"], "header judul lama terbawa")
             }
         } }
+    }
+
+    @Test fun `video habis hanya bila posisinya di ujung`() {
+        val ep = 24 * 60_000L
+        assertTrue(watchedToEnd(ep, ep)); assertTrue(watchedToEnd(ep - 60_000, ep)); assertTrue(watchedToEnd(ep + 500, ep))
+        assertFalse(watchedToEnd(ep - 90_000, ep)); assertFalse(watchedToEnd(ep / 2, ep)); assertFalse(watchedToEnd(0, ep))
+        assertFalse(watchedToEnd(5_000, 0)); assertFalse(watchedToEnd(0, 0)); assertFalse(watchedToEnd(0, 8_000)); assertTrue(watchedToEnd(4_000, 8_000))
     }
 
     @Test fun `header dipilah dan cookie terikat host`() {

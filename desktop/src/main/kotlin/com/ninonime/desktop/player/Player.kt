@@ -20,6 +20,7 @@ import java.io.File
 import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.app.ui.player.VideoRes
 import com.ninonime.app.ui.player.serverDisplayName
+import com.ninonime.app.ui.player.serverPrefKey
 import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.link.Link
 import com.ninonime.desktop.link.LinkEpisodes
@@ -188,7 +189,7 @@ object Player {
             found = all; hidden = Servers.hidden(found, a.category)
             streams = listOfNotNull(sent) + mine.filter { it.url != sent?.url }
             if (sent != null) { pushChoices(); if (phase is Phase.Failed && mine.isNotEmpty()) play(1.coerceAtMost(streams.lastIndex), start) }
-            else if (streams.isNotEmpty()) play(Servers.first(streams, a, prefs().getString("player_server", null)), start)
+            else if (streams.isNotEmpty()) play(Servers.first(streams, a, prefs().getString(serverPrefKey(a.category), null)), start)
             val more = try { withContext(Dispatchers.IO) { source.more(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val known = streams.mapTo(HashSet()) { it.url }; val from = streams.size
             val extra = more.filter { it.url !in known }
@@ -266,7 +267,7 @@ object Player {
         stage(Phase.Preparing("Menyiapkan ${PlayerNotes.source(group, quality).ifEmpty { serverDisplayName(s.serverName) }}…"))
         pushChoices()
         durMs = 0; savedAt = 0
-        val media = Servers.media(s, variant, if (guest != null) guest!!.payload.title else if (episodes?.single == true) m.anime.title else "${m.anime.title} · ${EpCode.label(m.anime.category, ep)}", from)
+        val media = Servers.media(s, variant, if (guest != null) guest!!.payload.title else if (episodes?.single == true) m.anime.title else "${m.anime.title} · ${episodes?.label(ep) ?: EpCode.label(m.anime.category, ep)}", from)
         guard = scope.launch {
             try {
                 val e = engine()
@@ -361,7 +362,7 @@ object Player {
     private fun started() {
         phase = Phase.Playing; cursor = true
         measure()
-        chosen?.let { prefs().edit().putString("player_server", it).apply(); chosen = null }
+        chosen?.let { prefs().edit().putString(serverPrefKey(model?.anime?.category), it).apply(); chosen = null }
         pushEpisodes()
         val a = model?.anime ?: return
         val s = SkipButton(a, episode).also { skip = it }

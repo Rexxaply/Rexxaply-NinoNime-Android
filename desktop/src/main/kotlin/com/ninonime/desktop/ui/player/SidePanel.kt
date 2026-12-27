@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.EpCode
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.comment.CommentSection
 import com.ninonime.desktop.ui.common.Cover
@@ -45,7 +44,7 @@ fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
             Box(Modifier.size(54.dp, 81.dp).clip(RoundedCornerShape(10.dp))) { Cover(coverOf(v.anime), null, 54f, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Text(v.anime.title, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
+                if (v.episode > 0 && !v.eps.single) Text(v.eps.label(v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             }
         }
         SlideTabs(tabs, at, Modifier.fillMaxWidth().padding(horizontal = 16.dp), if (tabs.size > 3) 12.5f else 14.5f) { picked = it }

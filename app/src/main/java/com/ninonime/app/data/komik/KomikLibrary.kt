@@ -22,9 +22,6 @@ data class KomikLibItem(val src: String, val id: String, val title: String, val 
 /** Satu baris Riwayat baca akun (tabel `history` Ninokuu): posisi terakhir per komik. */
 data class KomikHistItem(val src: String, val id: String, val title: String, val cover: String, val chapter: String, val page: Int, val readAt: String)
 
-/** Chapter terbaru + jenis komik yang diketahui dari sumber (disimpan di HP; server tidak menyimpannya per akun). */
-data class KomikLatest(val ch: String, val at: String, val type: String)
-
 /**
  * Isi baris "Lanjut baca" di HP dan PC: satu kartu per komik, terbaru dulu. Hanya komik dari sumber Ninokuu biasa; Folder 18+ dan sumber yang
  * tidak dikenal tidak pernah ikut, walau barisnya sempat masuk ke riwayat (mis. lewat cadangan yang diimpor).
@@ -46,6 +43,12 @@ fun newChapters(latest: String?, read: String?): Int {
 object KomikLibrary {
     private const val STALE_MS = 3 * 60_000L
     private const val CHECK_MS = 15 * 60_000L
+    /** Paling banyak komik yang chapter terbarunya disimpan di perangkat; isi Koleksi didahulukan. */
+    private const val MAX_LATEST = 4_000
+    private const val PAGE = 500
+    private const val MAX_LIB = 20_000
+    /** Batas riwayat di server (trigger history_trim). */
+    private const val MAX_HIST = 500
     val lib = mutableStateListOf<KomikLibItem>()
     val hist = mutableStateListOf<KomikHistItem>()
     val latest = mutableStateMapOf<String, KomikLatest>()
@@ -80,15 +83,13 @@ object KomikLibrary {
         if (latestLoaded) return
         latestLoaded = true
         val raw = Supa.prefs().getString("nk_fav_latest", null) ?: return
-        raw.split('\n').forEach { ln ->
-            val p = ln.split('\t')
-            if (p.size >= 4) latest[p[0]] = KomikLatest(p[1], p[2], p[3])
-        }
+        raw.split('\n').forEach { ln -> KomikFresh.parse(ln)?.let { (k, v) -> latest[k] = v } }
     }
     /** Chapter terbaru yang sudah tersimpan di perangkat (untuk label "chapter baru"), tanpa mengambil apa pun dari jaringan. */
     fun readLatest() = loadLatest()
     private fun saveLatest() {
-        val s = latest.entries.toList().takeLast(800).joinToString("\n") { (k, v) -> "$k\t${v.ch}\t${v.at}\t${v.type}" }
+        val mine = lib.mapTo(HashSet()) { key(it.src, it.id) }
+        val s = latest.entries.toList().sortedBy { if (it.key in mine) 0 else 1 }.take(MAX_LATEST).joinToString("\n") { (k, v) -> KomikFresh.line(k, v) }
         Supa.prefs().edit().putString("nk_fav_latest", s).apply()
     }
     private fun checkedKey(k: String) = "nk_fav_chk:$k"
@@ -97,32 +98,34 @@ object KomikLibrary {
     fun noteDetail(d: KomikDetail) {
         loadLatest()
         val top = d.chapters.maxByOrNull { it.ch.toDoubleOrNull() ?: -1.0 } ?: return
-        latest[key(d.src, d.id)] = KomikLatest(top.ch, top.at, d.type.ifEmpty { latest[key(d.src, d.id)]?.type.orEmpty() })
+        latest[key(d.src, d.id)] = KomikFresh.fromSource(latest[key(d.src, d.id)], top.ch, top.at, d.type)
         saveLatest()
     }
 
     /**
      * Sinkron ringan dari server: satu panggilan RPC (supabase/nn-komik-latest.sql) membaca comic_state milik komik di koleksi,
-     * yang sudah diperbarui cron ninokuu-api. Hanya MENAIKKAN chapter terbaru (tidak pernah menurunkan). Gagal/belum ada SQL = diam,
-     * cek per komik dari HP tetap jalan.
+     * yang sudah diperbarui cron ninokuu-api. Hanya MENAIKKAN nomor chapter terbaru (tidak pernah menurunkan). Kolom `at`-nya adalah waktu
+     * server mengecek, bukan waktu rilis, jadi tidak dipakai: komiknya langsung ditanyakan ke sumbernya. Gagal/belum ada SQL = diam, cek per
+     * komik dari HP tetap jalan.
      */
     suspend fun syncServerLatest() {
         loadLatest()
         if (Supa.session == null || lib.isEmpty()) return
         val arr = runCatching { Supa.rpc("nn_komik_latest") as? JsonArray }.getOrNull() ?: return
+        val e = Supa.prefs().edit()
+        // sekali saja: versi lama menyimpan waktu cek server sebagai waktu rilis
+        val old = !Supa.prefs().getBoolean("nk_fav_rilis", false)
         var changed = false
         val fresh = HashSet<String>()
-        for (e in arr) {
-            val o = e as? JsonObject ?: continue
+        for (x in arr) {
+            val o = x as? JsonObject ?: continue
             val k = key(o["source"].str(), o["comic_id"].str())
             val ch = o["ch"].str(); if (ch.isEmpty()) continue
             if ((o["age"].str().toLongOrNull() ?: Long.MAX_VALUE) < 3600L) fresh += k
-            val cur = latest[k]
-            val nNew = o["num"].str().toDoubleOrNull() ?: ch.toDoubleOrNull()
-            val nOld = cur?.ch?.toDoubleOrNull()
-            if (cur != null && (cur.ch == ch || nNew == null || (nOld != null && nNew <= nOld))) continue
-            latest[k] = KomikLatest(ch, o["at"].str(), cur?.type.orEmpty()); changed = true
+            if (old) latest[k]?.let { latest[k] = it.copy(at = "", wait = true); e.remove(checkedKey(k)); changed = true }
+            KomikFresh.fromServer(latest[k], ch, o["num"].str().toDoubleOrNull())?.let { latest[k] = it; e.remove(checkedKey(k)); changed = true }
         }
+        e.putBoolean("nk_fav_rilis", true).apply()
         serverFresh.clear(); serverFresh.addAll(fresh)
         if (changed) saveLatest()
     }
@@ -144,8 +147,9 @@ object KomikLibrary {
                 val due = lib.toList().filter { m ->
                     val chk = p.getLong(checkedKey(key(m.src, m.id)), 0L)
                     // lengkapi yang kosong paling cepat 6 jam sekali (sumber yang memang tak punya jenis tidak dicoba terus)
-                    if (incomplete(m)) now - chk > 6 * 3_600_000L else if (key(m.src, m.id) in serverFresh) false else now - chk > CHECK_MS
-                }.sortedBy { if (incomplete(it)) 0 else 1 }.take(12)
+                    if (latest[key(m.src, m.id)]?.wait == true) now - chk > CHECK_MS        // waktu rilisnya belum diambil
+                    else if (incomplete(m)) now - chk > 6 * 3_600_000L else if (key(m.src, m.id) in serverFresh) false else now - chk > CHECK_MS
+                }.sortedBy { if (latest[key(it.src, it.id)]?.wait == true) 0 else if (incomplete(it)) 1 else 2 }.take(12)
                 if (due.isEmpty()) break
                 for (batch in due.chunked(2)) {
                     coroutineScope { batch.map { m -> async { checkOne(m) } }.forEach { it.await() } }
@@ -164,7 +168,7 @@ object KomikLibrary {
             } else {
                 val o = KomikApi.call(buildJsonObject { put("action", "latest"); put("source", m.src); put("comic_id", m.id) })
                 val ch = o["ch"].str()
-                if (ch.isNotEmpty()) latest[k] = KomikLatest(ch, o["at"].str(), latest[k]?.type.orEmpty())
+                if (ch.isNotEmpty()) latest[k] = KomikFresh.fromSource(latest[k], ch, o["at"].str(), "")
             }
         } catch (_: Exception) { /* sumber sedang tidak terjangkau: coba lagi nanti */ }
         Supa.prefs().edit().putLong(checkedKey(k), System.currentTimeMillis()).apply()
@@ -172,7 +176,7 @@ object KomikLibrary {
 
     private fun noteDetailQuiet(d: KomikDetail) {
         val top = d.chapters.maxByOrNull { it.ch.toDoubleOrNull() ?: -1.0 } ?: return
-        latest[key(d.src, d.id)] = KomikLatest(top.ch, top.at, d.type.ifEmpty { latest[key(d.src, d.id)]?.type.orEmpty() })
+        latest[key(d.src, d.id)] = KomikFresh.fromSource(latest[key(d.src, d.id)], top.ch, top.at, d.type)
     }
 
     // ---------- Koleksi & Riwayat dari akun (+ cadangan lokal di HP) ----------
@@ -221,25 +225,29 @@ object KomikLibrary {
     /** Aplikasi kembali dipakai: Koleksi dan Riwayat mungkin berubah di perangkat lain, jadi diambil lagi begitu dibutuhkan. */
     fun expire() { if (System.currentTimeMillis() - at > 15_000L) at = 0L }
 
+    /** Semua baris [path], diambil per [PAGE]. */
+    private suspend fun rows(path: String, max: Int) = readAllPages(PAGE, max) { from ->
+        Supa.rest("$path&limit=$PAGE&offset=$from") as? JsonArray ?: throw com.ninonime.app.data.ApiError("Koleksi belum bisa dimuat. Coba lagi.")
+    }
+
     suspend fun refresh(force: Boolean = false) {
         if (Supa.session == null) { loadLocalSnapshot(); return }
         if (loading || (!force && !stale())) return
         loading = true; error = null
         try {
+            suspend fun shelf(cols: String) = rows("library?select=$cols&order=added_at.desc,comic_id.asc,source.asc", MAX_LIB)
             val l = try {
-                Supa.rest("library?select=source,comic_id,title,cover,notify,shelf,added_at&order=added_at.desc,comic_id.asc&limit=1000") as? JsonArray
-            } catch (e: Exception) {
-                if (e.message?.contains("shelf", true) == true) Supa.rest("library?select=source,comic_id,title,cover,notify,added_at&order=added_at.desc,comic_id.asc&limit=1000") as? JsonArray else throw e
-            }
-            val h = Supa.rest("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc&limit=300") as? JsonArray
-            val ll = l.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+                shelf("source,comic_id,title,cover,notify,shelf,added_at")
+            } catch (e: Exception) { if (e.message?.contains("shelf", true) == true) shelf("source,comic_id,title,cover,notify,added_at") else throw e }
+            val h = rows("history?select=source,comic_id,title,cover,chapter,page,read_at&order=read_at.desc,comic_id.asc,source.asc", MAX_HIST)
+            val ll = l.mapNotNull { (it as? JsonObject)?.let { o ->
                 val id = o["comic_id"].str(); if (id.isEmpty()) null
                 else KomikLibItem(o["source"].str(), id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["notify"].str() == "true", o["shelf"].str(), o["added_at"].str())
-            } }
-            val hh = h.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+            } }.distinctBy { key(it.src, it.id) }
+            val hh = h.mapNotNull { (it as? JsonObject)?.let { o ->
                 val id = o["comic_id"].str(); if (id.isEmpty()) null
                 else KomikHistItem(o["source"].str(), id, o["title"].str(), KomikImg.direct(o["cover"].str()), o["chapter"].str(), o["page"].str().toIntOrNull() ?: 1, o["read_at"].str())
-            } }
+            } }.distinctBy { key(it.src, it.id) }
             // yang baru saja dibaca di sini mungkin belum sampai ke server: jangan dimundurkan
             val mine = hist.firstOrNull()?.takeIf { h -> hh.none { it.src == h.src && it.id == h.id && (KomikTime.epochMs(it.readAt) ?: 0L) >= (KomikTime.epochMs(h.readAt) ?: 0L) } && System.currentTimeMillis() - (KomikTime.epochMs(h.readAt) ?: 0L) < 120_000L }
             lib.clear(); lib.addAll(ll); hist.clear(); hist.addAll(hh)

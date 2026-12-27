@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.ContentCategory
-import com.ninonime.app.data.EpCode
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.player.Phase
 import com.ninonime.desktop.theme.Nn
@@ -45,7 +44,7 @@ fun BoxScope.StageView(v: PlayerView, on: PlayerEvents) {
         Column(Modifier.padding(24.dp).widthIn(max = 560.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             if (p is Phase.Preparing || p is Phase.Idle) CircularProgressIndicator(Modifier.padding(bottom = 8.dp).size(46.dp), Nn.Red, 4.dp, Nn.Tx.copy(alpha = .12f))
             Text(v.anime.title, fontSize = (m.h2 * 1.2f).sp, lineHeight = (m.h2 * 1.55f).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = m.text.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
+            if (v.episode > 0 && !v.eps.single) Text(v.eps.label(v.episode), fontSize = m.text.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)
             when (p) {
                 is Phase.Preparing -> Note(p.note)
                 is Phase.Failed -> {
@@ -57,7 +56,7 @@ fun BoxScope.StageView(v: PlayerView, on: PlayerEvents) {
                     }
                 }
                 Phase.Finished -> Choices {
-                    v.next?.let { n -> MainButton("Tonton " + EpCode.label(v.anime.category, n).replace("Episode", "episode"), icon = "play") { on.episode(n) } }
+                    v.next?.let { n -> MainButton("Tonton " + v.eps.label(n).replace("Episode", "episode"), icon = "play") { on.episode(n) } }
                     GhostButton("Putar ulang", icon = "refresh", onClick = on::replay)
                 }
                 else -> Unit

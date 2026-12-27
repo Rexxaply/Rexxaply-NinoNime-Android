@@ -56,3 +56,6 @@ fun playableUrl(s: String): Boolean = webUrl(s) || localPath(s)
 
 /** Menurut akhiran alamat, selain itu WebVTT; sama dengan pemutar di HP. */
 internal fun subFormat(url: String): String = url.substringBefore('?').substringBefore('#').lowercase().let { p -> when { p.endsWith(".srt") -> "srt"; p.endsWith(".ass") || p.endsWith(".ssa") -> "ass"; else -> "webvtt" } }
+
+/** Posisi terakhirnya sudah di ujung video: sisa paling banyak 10 detik atau 5% dari panjangnya. Panjang yang belum diketahui = belum. */
+internal fun watchedToEnd(posMs: Long, durMs: Long): Boolean = durMs > 0 && posMs >= durMs - maxOf(10_000L, durMs / 20).coerceAtMost(durMs / 2)

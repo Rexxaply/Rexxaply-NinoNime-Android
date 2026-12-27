@@ -1,5 +1,6 @@
 package com.ninonime.desktop.komik
 
+import com.ninonime.app.data.komik.KomikFresh
 import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikLatest
 import com.ninonime.app.data.komik.KomikLibItem
@@ -28,7 +29,7 @@ object ShelfLogic {
             "added" -> rows.sortedByDescending { it.item.addedAt }
             "az" -> rows.sortedBy { it.item.title.lowercase() }
             "za" -> rows.sortedByDescending { it.item.title.lowercase() }
-            else -> rows.sortedWith(compareByDescending<ShelfItem> { it.latest?.at.orEmpty() }.thenByDescending { it.item.addedAt })
+            else -> KomikFresh.order(rows, { it.latest }, { it.item.addedAt }, { it.item.title })
         }
     }
     fun shelves(lib: List<KomikLibItem>) = lib.map { it.shelf }.filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() }

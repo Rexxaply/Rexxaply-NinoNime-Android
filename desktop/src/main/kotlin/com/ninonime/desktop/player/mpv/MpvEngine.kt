@@ -43,6 +43,8 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
     @Volatile private var opened = false
     @Volatile private var pictured = false
     @Volatile private var http = 0
+    @Volatile private var posMs = 0L          // posisi dan panjang terakhir yang dilaporkan mpv, untuk [watchedToEnd]
+    @Volatile private var durMs = 0L
 
     init {
         val args = buildList {
@@ -70,7 +72,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
 
     fun load(m: Media, speed: Float, subOff: Boolean) {
         require(playableUrl(m.url)) { "alamat video tidak sah" }
-        media = m; entry = -1; opened = false; pictured = false; http = 0
+        media = m; entry = -1; opened = false; pictured = false; http = 0; posMs = 0; durMs = 0
         val h = MediaHeaders(m.url, m.headers)
         // semua diisi ulang tiap video (termasuk nilai kosong) supaya header judul sebelumnya tidak terbawa
         set("user-agent", h.agent); set("referrer", h.referer); set("http-header-fields", h.fields); set("stream-lavf-o", if (h.cookies.isEmpty()) emptyMap<String, String>() else mapOf("cookies" to h.cookies))
@@ -92,7 +94,12 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
 
     private fun event(o: JsonObject) {
         when (o.text("event")) {
-            "property-change" -> on(MpvEvent.Prop(o.text("name").orEmpty(), o["data"] ?: kotlinx.serialization.json.JsonNull))
+            "property-change" -> {
+                val name = o.text("name").orEmpty()
+                // setelah videonya habis mpv mengirim nilai kosong: yang terakhir diketahui tetap dipegang
+                if (opened && (name == "time-pos" || name == "duration")) o.text("data")?.toDoubleOrNull()?.let { val ms = (it * 1000).toLong(); if (name == "duration") durMs = ms else posMs = ms }
+                on(MpvEvent.Prop(name, o["data"] ?: kotlinx.serialization.json.JsonNull))
+            }
             "client-message" -> on(MpvEvent.Message((o["args"] as? JsonArray).orEmpty().map { it.jsonPrimitive.contentOrNull.orEmpty() }))
             "log-message" -> HTTP_ERROR.find(o.text("text").orEmpty())?.let { http = it.groupValues[1].toInt() }
             "start-file" -> if (media != null) entry = o["playlist_entry_id"]?.jsonPrimitive?.longOrNull ?: 0
@@ -102,7 +109,8 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
                 val id = o["playlist_entry_id"]?.jsonPrimitive?.longOrNull ?: 0; val reason = o.text("reason")
                 // "stop"/"redirect" = diganti atau ditutup sengaja; entri lama yang baru selesai tidak boleh menimpa video baru
                 if (reason != "eof" && reason != "error" || entry < 0 || entry > 0 && id > 0 && id != entry) return
-                val fine = reason == "eof" && opened && http < 400
+                // satu subtitle atau potongan video yang ditolak server tidak berarti videonya gagal, asalkan sudah terputar sampai habis
+                val fine = reason == "eof" && opened && (http < 400 || watchedToEnd(posMs, durMs))
                 entry = -1; opened = false
                 on(if (fine) MpvEvent.Ended else MpvEvent.Failed(http))
             }

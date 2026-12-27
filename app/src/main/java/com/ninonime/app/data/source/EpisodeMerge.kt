@@ -51,6 +51,24 @@ object EpisodeMerge {
         normNumber(row.noText.ifEmpty { row.n.toString() })
             ?: row.noText.trim().ifEmpty { row.n.toString() }
 
+    /**
+     * Nomor episode di aplikasi untuk tiap baris hasil [merge]. Episode bulat memakai nomornya sendiri; OVA, Special, dan episode desimal
+     * ("12.5") mendapat nomor sesudah episode reguler terakhir, karena satu nomor hanya boleh menunjuk satu episode.
+     */
+    fun codes(rows: List<EpRow>): List<Int> {
+        val whole = rows.map { r -> normNumber(r.noText)?.toIntOrNull() }
+        var next = whole.filterNotNull().maxOrNull() ?: 0
+        return whole.map { it ?: ++next }
+    }
+
+    /** Tulisan episode untuk pengguna: [plain] ("Episode 14") kecuali bila [noText] menyebut "12.5" (jadi "Episode 12.5") atau "OVA". */
+    fun label(noText: String, plain: String): String {
+        val t = noText.trim()
+        val n = normNumber(t) ?: return t.ifEmpty { plain }
+        return if ('.' in n) plain.replace(NUMBER_RE, n) else plain
+    }
+    private val NUMBER_RE = Regex("""\d+$""")
+
     class Group(val sourceId: String, val animeTitle: String, val animeType: String, val episodes: List<EpRow>)
 
     /**

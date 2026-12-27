@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.epAirTime
@@ -44,7 +43,7 @@ fun EpisodeCard(d: DetailData, eps: EpisodeList, n: Int, width: Float, onClick: 
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
     val seen = WatchHistory.watched(a.id, n)
-    val label = EpCode.label(a.category, n)
+    val label = eps.label(n)
     val title = info?.title?.takeIf { it.isNotBlank() && !it.equals(label, true) }
     val ago = remember(a, n, info) { epAirTime(a, n, info?.aired)?.let { (System.currentTimeMillis() - it) / 3_600_000 }?.takeIf { it >= 0 }?.let { agoText(it) } }
     Column(Modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -53,14 +52,14 @@ fun EpisodeCard(d: DetailData, eps: EpisodeList, n: Int, width: Float, onClick: 
             if (thumb.isNotEmpty()) Cover(thumb, null, width, Modifier.fillMaxSize()) else SoftBackdrop(coverOf(a), Modifier.fillMaxSize())
             if (thumb.isEmpty() || src.hovered()) Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .4f)))
             if (src.hovered()) Ic("play", size = 34.dp, tint = Color.White)
-            else if (thumb.isEmpty()) Text(EpCode.cell(a.category, n), fontSize = (m.h2 * 1.2f).sp, fontWeight = FontWeight.Bold)
+            else if (thumb.isEmpty()) Text(eps.cell(n), fontSize = (m.h2 * 1.2f).sp, fontWeight = FontWeight.Bold)
             val last = d.last?.takeIf { it.episode == n && it.durMs > 0 }
             if (last != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .25f))) {
                 Box(Modifier.fillMaxWidth(last.progress).fillMaxHeight().background(Nn.Red))
             }
         }
         Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title?.let { "${EpCode.cell(a.category, n)}. $it" } ?: label, fontSize = m.small.sp, lineHeight = (m.small * 1.35f).sp, fontWeight = FontWeight.Bold,
+            Text(title?.let { "${eps.cell(n)}. $it" } ?: label, fontSize = m.small.sp, lineHeight = (m.small * 1.35f).sp, fontWeight = FontWeight.Bold,
                 color = if (seen) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val note = listOfNotNull(ago?.let { if (it == "baru saja") it else "$it lalu" }, "sudah ditonton".takeIf { seen }).joinToString(", ")
             if (note.isNotEmpty()) Text(note, fontSize = (m.small - 1).sp, color = Nn.Mu, maxLines = 1)

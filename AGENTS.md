@@ -35,7 +35,10 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Server web Tap2Play hanya cadangan: paling banyak 3 (`Tap2PlayParser.embedServers`, Vip dan KeepFast dulu), dan dibuang begitu ada satu server langsung dari sumber mana pun (`DramaPriority.dropSpareWeb`; di lembar Server `spareWebServers`, karena server langsungnya bisa menyusul). Di PC server web tidak bisa diputar; yang cadangan juga tidak ikut dihitung di keterangan "server lain" (`Servers.hidden`).
 - Label resolusi selalu lewat `VideoRes.of(lebar, tinggi)` (`ui/player/VideoRes.kt`, murni, uji `VideoResTest`), jangan dari tinggi saja: film layar lebar 1080p berukuran 1920x800.
 - Abyss di NinoNime VIP mulai dari 1080p (`VipEmbeds.startHeight`, keputusan Reza 27 Desember 2026). NinoNime HD tetap mulai dari 720p.
-- Server susulan ditambahkan di ujung `PlayerHost.streams` (indeks tidak boleh bergeser); urutan tampil dan perpindahan otomatis lewat `serverOrder`. Pindah otomatis di Drama tidak menyimpan server bawaan.
+- Server susulan ditambahkan di ujung `PlayerHost.streams` (indeks tidak boleh bergeser); urutan tampil dan perpindahan otomatis lewat `serverOrder`.
+- Server bawaan (semua kategori, HP dan PC) hanya berubah bila pengguna memilihnya sendiri; pilihan awal, pindah otomatis, Hemat Data, dan "Coba lagi" tidak menyimpannya. Kuncinya lewat `serverPrefKey`: Drama & Film terpisah dari Anime & Donghua (uji `ServerNamesTest`).
+- Batas waktu server di HP: `ui/player/ServerWait.kt` (murni, uji `ServerWaitTest`). ExoPlayer melapor timeline sementara sebelum menghubungi server; jangan menganggapnya jawaban server.
+- Nomor episode hasil gabungan sumber hanya dari `EpisodeMerge.codes` (episode desimal dan OVA bernomor sesudah episode reguler terakhir), tulisannya lewat `EpisodeMerge.label`. Di PC: `EpisodeList.label`, `cell`, `short`.
 - Sampul kosong atau gagal dimuat dipinjam dari sumber lain dengan urutan IDLIX, Tap2Play, MovieBox, KissKH, VIP, VIP Series: `DramaCovers` (latar belakang, pola `posterUpdates` Samehadaku) dengan aturan dan ingatan di `DramaCoverFinder` (uji `DramaCoverFinderTest`). Di layar pakai `uprightCover(a)` atau `watchCover(e)`, jangan `a.cover` langsung. Di PC: `ui/common/DramaCover.kt` (`coverOf`).
 
 ## Mode Baca (Ninokuu di dalam NinoNime): gerbang `KomikConfig.RELEASED` (JANGAN DILUPAKAN saat merge)
@@ -49,6 +52,9 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Data komik: jalurnya dipilih `KomikApi.route`. Kiryuu dan BacaKomik lewat Edge Function `ninokuu-api` (Kiryuu pindah ke `KiryuuDirect` 30 menit bila situsnya menolak server); Komiku dan WestManga lewat jaringan HP dengan cadangan server; Shinigami hanya HP. Gambar langsung dari situs asal (tidak lewat Supabase).
 - Komiku pindah ke `komiku.to` (API JSON `/api/...`, pembaca murni `KomikuParser`, uji `KomikuParserTest`). Id komik dan chapter SENGAJA tetap alamat `komiku.org` supaya favorit, riwayat, dan unduhan tidak putus; jangan diganti. Parser Komiku di server masih untuk tampilan lama (0 chapter), jadi jangan mengembalikan Komiku ke "server dulu" sebelum fungsinya diperbarui. Slug lama dicocokkan `KomikuParser.guesses` (situsnya memotong slug di 100 huruf dan membuang huruf ber-%XX), lalu `words`/`match` lewat pencarian (dibatasi per menit, jadi maksimal dua kali). Aturannya sama dengan server `ninokuu-api` ≥ 1.9.6: ubah keduanya bersama.
 - Gambar chapter Kiryuu: cermin `*.edgerelay.cc` diblokir Cloudflare (403 dari mana pun), dialihkan `KomikImg.liveMirror` ke penyimpanan asalnya, yang menolak permintaan ber-Referer (`KomikImg.prefersNoRef`). Uji `KiryuuParserTest`.
+- NEW UPDATE dan urutan Update terbaru di Koleksi hanya memakai waktu rilis chapter dari sumbernya, kurang dari 24 jam: `KomikFresh` (uji `KomikFreshTest`). Waktu cek server (`at` dari `nn_komik_latest`) tidak boleh dipakai.
+- Daftar akun yang bisa lebih dari 1.000 baris wajib dibaca lewat `readAllPages`; server memotong satu jawaban di 1.000 baris tanpa memberi tahu.
+- Unduhan komik: aturan gagal, coba ulang, dan antrean tersimpan ada di `ChapterBatch.kt` (murni, uji `ChapterBatchTest`). Kabar "Selesai" hanya bila semua chapter tersimpan.
 
 ## Build
 - Tidak perlu Android Studio: **GitHub Actions** (`.github/workflows/apk.yml`) membangun APK setiap push.

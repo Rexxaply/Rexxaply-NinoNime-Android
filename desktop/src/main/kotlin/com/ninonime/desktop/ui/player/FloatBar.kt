@@ -49,7 +49,7 @@ fun FloatBar(modifier: Modifier = Modifier) = AnimatedVisibility(Player.open && 
         Box(Modifier.size(38.dp, 57.dp).clip(RoundedCornerShape(9.dp))) { Cover(coverOf(a), null, 38f, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(3.dp)) {
             Text(a.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val ep = if (Player.episode > 0 && Player.episodes?.single != true) EpCode.label(a.category, Player.episode) + ", " else ""
+            val ep = if (Player.episode > 0 && Player.episodes?.single != true) (Player.episodes?.label(Player.episode) ?: EpCode.label(a.category, Player.episode)) + ", " else ""
             Text(ep + "klik untuk kembali ke sini", fontSize = 12.5.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconBtn("x", "Tutup mini player", tint = Nn.Soft) { Player.close() }

@@ -159,6 +159,9 @@ class LogicTest {
         val hist = listOf(KomikHistItem("komiku", "1", "Bulan", "", "18", 3, "2026-12-02"))
         fun ids(shelf: String?, sort: String, q: String = "") = ShelfLogic.rows(lib, hist, latest, shelf, sort, q).joinToString("") { it.item.id }
         assertEquals("312", ids(null, "update")); assertEquals("231", ids(null, "added")); assertEquals("213", ids(null, "az")); assertEquals("31", ids("Favoritku", "update")); assertEquals("2", ids(null, "az", "aw"))
+        // zona waktu berbeda: yang rilis lebih akhir tetap di depan, walau tulisannya lebih kecil
+        val zones = mapOf("komiku|1" to KomikLatest("1", "2026-12-20T03:00:00Z", ""), "komiku|3" to KomikLatest("1", "2026-12-20T09:00:00+07:00", ""))
+        assertEquals("132", ShelfLogic.rows(lib, hist, zones, null, "update", "").joinToString("") { it.item.id })
         assertEquals(2, ShelfLogic.rows(lib, hist, latest, null, "az", "bulan").single().unread); assertEquals(listOf("Favoritku"), ShelfLogic.shelves(lib))
         assertEquals("8,3", scoreOf("83")); assertEquals("7,8", scoreOf("7.8")); assertEquals("", scoreOf("0")); assertEquals("Chapter 12", chapterName("12")); assertEquals("Prolog", chapterName("Prolog"))
     }
@@ -176,6 +179,12 @@ class LogicTest {
         assertEquals("Lanjutkan S2 · E2", e.playLabel(2002)); assertEquals("Tonton S1 · E1", e.playLabel(null))
         val film = EpisodeList(d.copy(type = "Movie"), listOf(EpInfo(1, "", "", false)))
         assertTrue(film.single); assertEquals("Putar film", film.playLabel(null))
+    }
+
+    @Test fun `episode desimal dan OVA memakai tulisannya sendiri`() {
+        fun e(n: Int, t: String) = EpInfo(n, "", "", false, noText = t)
+        val l = EpisodeList(a(7).copy(eps = 0), listOf(e(1, "1"), e(2, "2"), e(3, "1.5"), e(4, "OVA")))
+        assertEquals(listOf("Episode 1", "Episode 2", "Episode 1.5", "OVA"), (1..4).map(l::label)); assertEquals(listOf("1", "2", "1.5", "OVA"), (1..4).map(l::cell))
     }
 
     @Test fun `episode anime panjang tidak dibaca sebagai season`() {

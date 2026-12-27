@@ -24,7 +24,7 @@ object SettingsRules {
         // pemutar
         Key("player_speed", Kind.NUMBER) { v -> v.toFloatOrNull()?.let { it in .25f..4f } == true },
         flag("player_autonext"), flag("player_sub_off"), flag("player_data_saver"), flag("cast_auto"),
-        Key("player_sub_style", Kind.TEXT) { Regex("\\d,\\d,\\d,\\d").matches(it) }, Key("player_server", Kind.TEXT) { SHORT.matches(it) },
+        Key("player_sub_style", Kind.TEXT) { Regex("\\d,\\d,\\d,\\d").matches(it) }, Key("player_server", Kind.TEXT) { SHORT.matches(it) }, Key("player_server_drama", Kind.TEXT) { SHORT.matches(it) },
         // pembaca komik
         text("nk_set_mode", "scroll", "slide"), text("nk_read_dir", "ltr", "rtl"), flag("nk_set_autohide"), flag("nk_set_longshare"), flag("nk_set_saver"),
         text("nk_set_autoscroll", "off", "1", "2", "3"), text("nk_set_screen", "std", "full"), text("nk_set_autonext", "off", "1", "2", "3", "5"), text("nk_set_avatar", "lite", "normal"),

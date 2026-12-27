@@ -42,6 +42,7 @@ import com.ninonime.app.data.cast.CastState
 import com.ninonime.app.data.download.LocalFolders
 import com.ninonime.app.data.download.LocalVideo
 import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
@@ -98,7 +99,7 @@ object PlayerHost {
      */
     val codes: List<Int> get() = if (anime?.category == ContentCategory.DRAMA) epInfos.keys.sorted().ifEmpty { listOfNotNull(episode.takeIf { it > 0 }) } else (1..total).toList()
     /** Teks tombol episode berikutnya: "Ep 6" (Anime/Donghua) atau "S2 · E1" (DRAMA bersesi). */
-    val nextLabel: String get() = nextCode?.let { c -> if (anime?.category == ContentCategory.DRAMA) EpCode.short(ContentCategory.DRAMA, c) else "Ep $c" }.orEmpty()
+    val nextLabel: String get() = nextCode?.let { c -> if (anime?.category == ContentCategory.DRAMA) EpCode.short(ContentCategory.DRAMA, c) else EpisodeMerge.label(epInfos[c]?.noText.orEmpty(), "Ep $c") }.orEmpty()
     /** Kode episode berikutnya, null bila sudah terakhir. */
     val nextCode: Int? get() = if (anime?.category == ContentCategory.DRAMA) SeasonLogic.nextAfter(codes, episode) else (episode + 1).takeIf { it <= total }
 
@@ -515,7 +516,7 @@ object PlayerHost {
             if (v >= 0 && v != variantIndex && variants[v].height < (variant?.height ?: 0)) playVariant(v, manual = false)
         } else {
             val j = saverPick(current)
-            if (j != current && DataSaver.heightOf(streams[j].quality) < DataSaver.heightOf(stream?.quality.orEmpty())) playInternal(j, resume = false, saveServerPref = true)
+            if (j != current && DataSaver.heightOf(streams[j].quality) < DataSaver.heightOf(stream?.quality.orEmpty())) playInternal(j, resume = false, saveServerPref = false)
         }
     }
 
@@ -586,6 +587,8 @@ object PlayerHost {
     /** Pasangan WEB dari stream Direct yang sedang menyala: disembunyikan dari lembar Server, tetap ada di [streams] sebagai cadangan. */
     var hiddenWeb by mutableStateOf<Set<Int>>(emptySet()); private set
     private var timeoutJob: Job? = null
+    /** Server yang sedang ditunggu [timeoutJob]. */
+    private var wait: ServerWait? = null
     private var probeJob: Job? = null
     /** Pencarian server susulan (Drama: NinoNime HD) di latar belakang; tidak menunda tampilnya server utama. */
     private var extraJob: Job? = null
@@ -726,8 +729,12 @@ object PlayerHost {
                 VideoRes.of(videoSize.width, videoSize.height).takeIf { it > 0 }?.let { detectedHeight = it }
             }
             override fun onPlayerError(err: PlaybackException) { logPlayerError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
-            // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (!timeline.isEmpty && stream?.isEmbed == false) timeoutJob?.cancel() }
+            // isi videonya sudah terbaca walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                val w = wait ?: return
+                w.timeline(timeline.isEmpty, !timeline.isEmpty && timeline.getWindow(0, androidx.media3.common.Timeline.Window()).isPlaceholder)
+                if (w.ready && stream?.isEmbed == false) timeoutJob?.cancel()
+            }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { qualities = readQualities(e); detectedHeight = selectedVideoHeight(e); syncSubtitles(e); syncAudio(e) }
         })
         // Semua galat muat (video ATAU subtitle sideload) yang berupa status HTTP tercatat di Logcat: langsung ketahuan URL mana
@@ -833,8 +840,9 @@ object PlayerHost {
             streams = list
             // Drama: satu halaman embed saja → pengecekan latar (4 detik per host, hanya embed) tak sepadan dengan waktu muat
             if (a.category != ContentCategory.DRAMA && list.size > 1) probe(list)      // pengecekan ringan di latar belakang; tidak menunda pemutaran awal
-            val pref = Supa.prefs().getString("player_server", null)
-            play(saverPick(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres))), resume = true)
+            val pref = Supa.prefs().getString(serverPrefKey(a.category), null)
+            // server pilihan aplikasi tidak menjadi bawaan: episode berikutnya kembali ke server yang diutamakan
+            start(saverPick(startServer(list.map { it.serverName }, list.map { it.isEmbed }, a.category, pref, ServerPolicy.rules(a.category, a.genres))), resume = true, choice = false)
             // Drama: server susulan (NinoNime HD dari BlurayUFR) menyusul di latar belakang — daftar server & pemutaran
             // sudah jalan, jadi lamanya pencarian BlurayUFR tidak lagi menunda buka episode.
             if (a.category == ContentCategory.DRAMA) loadExtraServers(a, n, eps[n], list.size)
@@ -844,6 +852,7 @@ object PlayerHost {
 
     /** Kosongkan daftar server & semua keadaan milik video sebelumnya. */
     private fun clearMedia() {
+        pendingPref = null; wait = null
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; detectedHeight = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
@@ -883,7 +892,7 @@ object PlayerHost {
             // sekali padahal "NinoNime HD" adalah pilihan tersimpan, server itu yang dipakai. Pemutaran yang sudah berjalan
             // tidak diganggu (tidak melompat/restart hanya karena pencarian latar selesai). Pemulihan otomatis ini TIDAK
             // menyimpan preferensi server — bawaan hanya berubah lewat pilihan eksplisit pengguna.
-            val pref = Supa.prefs().getString("player_server", null)
+            val pref = Supa.prefs().getString(serverPrefKey(a.category), null)
             val prefIdx = if (pref == null) -1 else (firstNew until streams.size).firstOrNull { streams[it].serverName == pref } ?: -1
             if (error != null || (prefIdx >= 0 && !playing && posMs == 0L)) {
                 error = null; tried = HashSet()
@@ -933,12 +942,14 @@ object PlayerHost {
     internal fun canSniff(embedUrl: String, m3u8Url: String): Boolean =
         embedUrl.isNotEmpty() && embedUrl !in sniffDisabledEmbeds && m3u8Url !in sniffFailedUrls
 
-    /** Pilih stream ke-[i] (lembar Server & Resolusi). */
-    fun play(i: Int, resume: Boolean = false) {
+    /** Stream ke-[i] dipilih pengguna (lembar Server & Resolusi): servernya menjadi bawaan begitu terbukti jalan. */
+    fun play(i: Int, resume: Boolean = false) = start(i, resume, choice = true)
+
+    private fun start(i: Int, resume: Boolean, choice: Boolean) {
         sniffFallbackIdx = -1
         holdSpeedEnd(); scrubAbort()
         sleepHold = false; castTried.clear()
-        playInternal(i, resume = resume, saveServerPref = true)
+        playInternal(i, resume = resume, saveServerPref = choice)
     }
 
     @OptIn(UnstableApi::class)
@@ -946,16 +957,18 @@ object PlayerHost {
         if (anime == null) return
         val s = streams.getOrNull(i) ?: return
         if (i in failed) failed = failed - i      // dipilih ulang dari lembar: server yang pernah gagal boleh dicoba lagi
-        val keep = if (resume) resumeMs else nowPos()
+        val keep = startPosition(resume, fromWeb = isEmbed && !casting, resumeMs, nowPos())
         current = i; tried.add(i); error = null; statusText = null; qualities = emptyList(); quality = 0; detectedHeight = 0; resetSubtitles(); resetAudio(); endEmbedLoading(); syncAudio(null)
         variantIndex = startVariant(s)      // default = URL stream itu sendiri (mis. Abyss 720p), bukan selalu yang tertinggi
         // server baru jadi bawaan hanya setelah benar-benar siap/berjalan (lihat commitServerPref); server yang langsung gagal tidak lengket
         if (saveServerPref) pendingPref = s.serverName
-        if (!isLocal) startTimeout(i)      // file lokal bisa lambat dibuka (SD Card): tanpa batas waktu server online
+        // file lokal dan unduhan bisa lambat dibuka (SD Card): tanpa batas waktu server online
+        if (!isLocal && !com.ninonime.app.data.clip.ClipMath.isLocal(s.url)) startTimeout(i) else { timeoutJob?.cancel(); wait = null }
         if (s.isEmbed) {
             // NinoNime Desktop membuka judulnya dengan server miliknya sendiri
             if (casting && CastHost.pc?.desktop == true && anime?.category != ContentCategory.MATURE) { castLoad("", emptyMap(), isHls = false, keep = keep); return }
             if (casting) { castOff(stopPc = true); com.ninonime.app.ui.common.NnToast.show("Server WEB tidak bisa di-cast, diputar di HP.") }
+            resumeMs = keep      // ExoPlayer dikosongkan: posisinya diingat di sini untuk server berikutnya
             exo?.stop(); exo?.clearMediaItems(); playing = false
             if (anime?.category == ContentCategory.DRAMA) statusText = "Menyiapkan stream…"
             embedLoading = true
@@ -1031,7 +1044,8 @@ object PlayerHost {
         // subtitle: buang pilihan trek milik media sebelumnya; bila pengguna pernah mematikan CC, teks tetap nonaktif sejak awal
         e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).cap(auto = true, saver = !manual)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subOff).build()
-        e.setMediaSource(com.ninonime.app.data.source.MediaHttp.playerMediaSource(app, url, headers, isHls, subsIn))
+        val w = wait
+        e.setMediaSource(com.ninonime.app.data.source.MediaHttp.playerMediaSource(app, url, headers, isHls, subsIn) { w?.answered(android.os.SystemClock.elapsedRealtime()) })
         e.prepare()
         if (keep > 0) e.seekTo(keep)
         e.playWhenReady = playWhenReady && !sleepHold
@@ -1085,7 +1099,7 @@ object PlayerHost {
     private fun commitServerPref() {
         val n = pendingPref ?: return
         pendingPref = null
-        Supa.prefs().edit().putString("player_server", n).apply()
+        Supa.prefs().edit().putString(serverPrefKey(anime?.category), n).apply()
     }
 
     /** Halaman embed [url] selesai dimuat tanpa galat → server ini sah menjadi bawaan. */
@@ -1118,7 +1132,8 @@ object PlayerHost {
 
     /**
      * Server [i] belum siap dalam batas waktu (ExoPlayer belum READY / halaman embed belum termuat) → dianggap tak merespons,
-     * pindah ke berikutnya. Drama memakai batas lebih pendek: stream langsung 6 detik (token sudah sah), halaman embed 8 detik.
+     * pindah ke berikutnya. Drama memakai batas lebih pendek: stream langsung 6 detik (token sudah sah), halaman embed 8 detik. Server yang
+     * sudah membalas diberi waktu lebih panjang ([ServerWait]).
      */
     private fun startTimeout(i: Int) {
         timeoutJob?.cancel()
@@ -1127,11 +1142,14 @@ object PlayerHost {
             streams.getOrNull(i)?.isEmbed == true -> DRAMA_EMBED_TIMEOUT_MS
             else -> DRAMA_DIRECT_TIMEOUT_MS
         }
+        val w = ServerWait(android.os.SystemClock.elapsedRealtime(), limit)
+        wait = w
         timeoutJob = scope.launch {
-            delay(limit)
+            while (true) { val left = w.left(android.os.SystemClock.elapsedRealtime()); if (left <= 0) break; delay(left) }
             if (current != i || anime == null || i in failed) return@launch
             val e = exo
-            if (e != null && !isEmbed && (e.playbackState == Player.STATE_READY || e.duration > 0 || e.bufferedPosition > 0)) return@launch      // sudah menjawab / siap (termasuk dijeda): jangan dibuang
+            // bufferedPosition ikut maju ke posisi lanjut walau belum ada yang dimuat, jadi yang dilihat hanya isi yang benar-benar tersangga
+            if (e != null && !isEmbed && (e.playbackState == Player.STATE_READY || e.duration > 0 || e.totalBufferedDuration > 0)) return@launch      // sudah menjawab / siap (termasuk dijeda): jangan dibuang
             e?.stop()
             failover("Server ini tidak merespons.")
         }
@@ -1211,12 +1229,12 @@ object PlayerHost {
             }
         }
         val next = byPriority().firstOrNull { it !in tried && it !in failed }
-        // Drama & Film: server cadangan tidak menjadi bawaan, supaya episode berikutnya tetap mulai dari NinoNime 1
+        // server cadangan tidak menjadi bawaan, supaya episode berikutnya tetap mulai dari server yang diutamakan
         // perpindahan otomatis tidak menghapus [sleepHold] (timer yang sudah berbunyi tidak boleh membuat video jalan lagi)
         // halaman web memutar sendiri: jangan dibuka selagi timer tidur sudah berbunyi
-        if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = anime?.category != ContentCategory.DRAMA) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
+        if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = false) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
     }
-    fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else play(current.coerceAtLeast(0), resume = posMs == 0L) }
+    fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else start(current.coerceAtLeast(0), resume = posMs == 0L, choice = false) }
 
     /** [stopPc] = video di PC ikut dihentikan; bawaannya hanya untuk video yang dikirim dari HP ini. */
     fun close(stopPc: Boolean = CastHost.mine) {

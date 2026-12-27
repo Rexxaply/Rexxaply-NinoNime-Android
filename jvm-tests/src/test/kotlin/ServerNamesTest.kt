@@ -2,6 +2,7 @@ import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.ui.player.listedServers
 import com.ninonime.app.ui.player.serverDisplayName
 import com.ninonime.app.ui.player.serverOrder
+import com.ninonime.app.ui.player.serverPrefKey
 import com.ninonime.app.ui.player.startServer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +17,11 @@ class ServerNamesTest {
         assertEquals("NinoNime VIP", serverDisplayName("NinoNime VIP"))
         assertEquals("NinoNime 5", serverDisplayName("NinoNime 5"))
         assertEquals("Blogger", serverDisplayName("Blogger"))
+    }
+
+    @Test fun dramaKeepsItsOwnDefaultServer() {
+        assertEquals("player_server_drama", serverPrefKey(ContentCategory.DRAMA))
+        for (c in listOf(ContentCategory.ANIME, ContentCategory.DONGHUA, null)) assertEquals("player_server", serverPrefKey(c))
     }
 
     @Test fun webHiddenForAnimeAndDonghua() {

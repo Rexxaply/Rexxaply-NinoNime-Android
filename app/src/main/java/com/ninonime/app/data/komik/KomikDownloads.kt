@@ -20,11 +20,14 @@ import com.ninonime.app.data.download.DownloadStorage
 import com.ninonime.app.data.download.SpeedMeter
 import com.ninonime.app.data.source.SourceHttp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
@@ -61,6 +64,10 @@ class DlJob(
     val format: String,
 ) {
     val chapters: List<String> = requests.map { it.ch.ifBlank { "?" } }
+    /** Yang belum terunduh; hanya untuk disimpan di antrean. */
+    internal var left: List<DlChapterReq> = requests
+    /** Unduhan yang sama dengan sebagian chapternya saja; null = tidak ada yang tersisa. */
+    internal fun only(keep: (DlChapterReq) -> Boolean): DlJob? = requests.filter(keep).takeIf { it.isNotEmpty() }?.let { DlJob(src, id, title, cover, it, format) }
     var index by mutableIntStateOf(0)
     var page by mutableIntStateOf(0)
     var pageTotal by mutableIntStateOf(1)
@@ -120,6 +127,8 @@ object KomikDownloads {
     var active by mutableStateOf<DlJob?>(null)
         private set
     val pending = mutableStateListOf<DlJob>()
+    /** Chapter yang gagal diunduh, satu entri per komik; menunggu [retryFailed] atau [dropFailed]. */
+    val failed = mutableStateListOf<DlJob>()
     val saved = mutableStateListOf<DlSaved>()
     var doneNote by mutableStateOf<String?>(null)
         private set
@@ -153,6 +162,8 @@ object KomikDownloads {
     private var workerRunning = false
     @Volatile private var cancelReq = false
     private var doneCount = 0
+    private var failCount = 0
+    private var lastError = ""
 
     // Arsip lepas yang dibuka langsung lewat tombol "Baca dari file CBZ / ZIP di HP" (tidak selalu berada di Ninokuu Manga)
     private val transientLocals = LinkedHashMap<String, DlSaved>()
@@ -174,6 +185,7 @@ object KomikDownloads {
         }
         scope.launch {
             loadSavedFromDisk()
+            try { restoreQueue() } finally { queueRead.complete(Unit) }
             rescanInternal()
         }
     }
@@ -207,6 +219,9 @@ object KomikDownloads {
     fun enqueue(job: DlJob) {
         if (job.requests.isEmpty()) return
         doneNote = null
+        // yang diminta lagi tidak perlu tetap tercatat gagal
+        val ids = job.requests.mapTo(HashSet()) { it.id }
+        failed.toList().filter { it.src == job.src && it.id == job.id }.forEach { f -> failed.remove(f); f.only { it.id !in ids }?.let(failed::add) }
         if (active == null) {
             active = job
             startWorker()
@@ -214,10 +229,19 @@ object KomikDownloads {
             pending += job
             startWorker()
         }
+        saveQueue()
         if (::app.isInitialized) keepAlive()
     }
 
-    fun togglePause() { active?.let { it.paused = !it.paused; it.rest(); if (!it.paused && ::app.isInitialized) keepAlive() } }
+    /** Chapter yang gagal dimasukkan lagi ke antrean. */
+    fun retryFailed(j: DlJob) {
+        failed.remove(j)
+        val have = savedChapters(j.src, j.id)
+        j.only { it.ch !in have }?.let(::enqueue) ?: saveQueue()
+    }
+    fun dropFailed(j: DlJob) { failed.remove(j); saveQueue() }
+
+    fun togglePause() { active?.let { it.paused = !it.paused; it.rest(); saveQueue(); if (!it.paused && ::app.isInitialized) keepAlive() } }
 
     fun cancelActive() {
         if (active != null) {
@@ -434,28 +458,22 @@ object KomikDownloads {
                 while (true) {
                     val job = withContext(Dispatchers.Main) { active ?: pending.removeFirstOrNull()?.also { active = it } } ?: break
                     cancelReq = false
-                    try {
-                        runDownloadJob(job)
-                    } catch (_: CancellationException) {
-                        break
-                    } catch (e: Exception) {
-                        if (!cancelReq) {
-                            withContext(Dispatchers.Main) {
-                                doneNote = e.message?.take(90) ?: "Gagal mengunduh chapter"
-                            }
-                        }
-                    }
+                    val r = try { runDownloadJob(job) } catch (_: CancellationException) { break }
                     withContext(Dispatchers.Main) {
+                        if (!cancelReq) {
+                            job.only { it in r.failed }?.let(::addFailed)
+                            failCount += r.failed.size; if (r.failed.isNotEmpty()) lastError = r.error
+                        }
                         val wasCancelled = cancelReq
                         cancelReq = false
                         active = pending.removeFirstOrNull()
                         if (active == null) {
-                            if (!wasCancelled && doneCount > 0) {
-                                doneNote = "Selesai · $doneCount chapter tersimpan"
-                            }
-                            doneCount = 0
+                            // antrean terakhirnya dibatalkan: yang sudah tersimpan tidak perlu dikabarkan, yang gagal tetap perlu
+                            if (!wasCancelled || failCount > 0) doneNote = ChapterBatch.summary(doneCount, failCount, lastError).ifEmpty { null }
+                            doneCount = 0; failCount = 0; lastError = ""
                         }
                     }
+                    saveQueue()
                 }
             } finally {
                 synchronized(this@KomikDownloads) { workerRunning = false }
@@ -464,21 +482,21 @@ object KomikDownloads {
         }
     }
 
-    private suspend fun runDownloadJob(job: DlJob) {
+    /** Unduh chapter satu per satu; yang gagal dilewati dan dilaporkan di hasilnya. */
+    private suspend fun runDownloadJob(job: DlJob): ChapterBatch.Result<DlChapterReq> {
         val seriesSafe = KomikStorageLogic.safeFileName(job.title)
-        for ((chIdx, req) in job.requests.withIndex()) {
-            if (cancelReq) return
+        return ChapterBatch.run(job.requests) { chIdx, req ->
+            if (cancelReq) return@run false
             withContext(Dispatchers.Main) {
                 job.index = chIdx
                 job.page = 0
                 job.pageTotal = 1
             }
             waitWhilePaused(job)
-            if (cancelReq) return
+            if (cancelReq) return@run false
 
-            val pageSet = KomikApi.pages(job.src, req.id)
-            val urls = pageSet.images
-            if (urls.isEmpty()) continue
+            val pageSet = patient { KomikApi.pages(job.src, req.id) }
+            val urls = pageSet.images.ifEmpty { throw KomikError("Chapter ini tidak berisi gambar.") }
             withContext(Dispatchers.Main) {
                 job.pageTotal = urls.size
                 job.page = 0
@@ -487,15 +505,74 @@ object KomikDownloads {
             val chClean = KomikStorageLogic.safeFileName(req.ch.ifBlank { (chIdx + 1).toString() }, maxLen = 32)
             val fmt = job.format.uppercase(Locale.ROOT)
             val savedChapter: DlChapterFile = if (fmt == "DIR") {
-                downloadChapterAsDirectory(job, seriesSafe, chClean, req.ch, urls, pageSet.ref) ?: return
+                downloadChapterAsDirectory(job, seriesSafe, chClean, req.ch, urls, pageSet.ref) ?: return@run false
             } else {
                 val ext = if (fmt == "ZIP") "zip" else "cbz"
                 val mime = if (fmt == "ZIP") "application/zip" else "application/vnd.comicbook+zip"
-                downloadChapterAsArchive(job, seriesSafe, chClean, req.ch, ext, mime, fmt, urls, pageSet.ref) ?: return
+                downloadChapterAsArchive(job, seriesSafe, chClean, req.ch, ext, mime, fmt, urls, pageSet.ref) ?: return@run false
             }
 
             registerDownloadedChapter(job, savedChapter)
-            doneCount += 1
+            withContext(Dispatchers.Main) { doneCount += 1; job.left = job.requests.drop(chIdx + 1) }
+            saveQueue()
+            true
+        }
+    }
+
+    /** Coba lagi sebentar kemudian bila gangguannya sementara; berhenti menunggu begitu unduhannya dibatalkan. */
+    private suspend fun <T> patient(block: suspend () -> T): T =
+        ChapterBatch.retry({ !cancelReq && passing(it) }, { ms -> val end = System.currentTimeMillis() + ms; while (!cancelReq && System.currentTimeMillis() < end) delay(200) }, block)
+
+    /** Gangguan sementara (jaringan putus, situs membatasi) layak dicoba lagi; chapter terkunci atau halaman hilang tidak. */
+    private fun passing(e: Exception): Boolean = when (e) {
+        is PageError -> ChapterBatch.passing(e.code)
+        is KomikError -> e.blocked || e.cause is IOException
+        is IOException -> true
+        else -> false
+    }
+
+    private fun addFailed(j: DlJob) {
+        val old = failed.firstOrNull { it.src == j.src && it.id == j.id }
+        if (old == null) { failed.add(0, j); return }
+        failed[failed.indexOf(old)] = DlJob(j.src, j.id, j.title, j.cover, (old.requests + j.requests).distinctBy { it.id }, j.format)
+    }
+
+    // ----------------------------------------------------------------------------------------- antrean tersimpan
+
+    private val queueFile: File get() = File(app.filesDir, "komik_antrean.json")
+    /** Antrean lama belum terbaca = jangan ditimpa dulu. */
+    private val queueRead = CompletableDeferred<Unit>()
+    private val queueLock = Mutex()
+
+    private fun entry(j: DlJob, reqs: List<DlChapterReq>) = QueuedComic(j.src, j.id, j.title, j.cover, j.format, j.paused, reqs.map { it.id to it.ch })
+    private fun job(q: QueuedComic, have: Set<String>): DlJob? =
+        q.chapters.filter { it.second !in have }.map { DlChapterReq(it.first, it.second) }.takeIf { it.isNotEmpty() }?.let { DlJob(q.src, q.id, q.title, q.cover, it, q.format).apply { paused = q.paused } }
+
+    private fun saveQueue() {
+        if (!::app.isInitialized) return
+        scope.launch {
+            queueRead.await()
+            queueLock.withLock {
+                val text = withContext(Dispatchers.Main) { ComicQueue((listOfNotNull(active) + pending).map { entry(it, it.left) }, failed.map { entry(it, it.requests) }).encode() }
+                runCatching {
+                    val tmp = File(queueFile.path + ".tmp"); tmp.writeText(text)
+                    if (!tmp.renameTo(queueFile)) { queueFile.delete(); tmp.renameTo(queueFile) }
+                }
+            }
+        }
+    }
+
+    /** Aplikasi dibuka lagi: unduhan yang belum selesai diteruskan. Chapter yang ternyata sudah tersimpan dilewati. */
+    private suspend fun restoreQueue() {
+        val q = ComicQueue.decode(runCatching { queueFile.takeIf { it.isFile }?.readText() }.getOrNull() ?: return)
+        withContext(Dispatchers.Main) {
+            failed += q.failed.mapNotNull { job(it, savedChapters(it.src, it.id)) }
+            val back = q.waiting.mapNotNull { job(it, savedChapters(it.src, it.id)) }
+            if (back.isEmpty()) return@withContext
+            pending += back
+            if (active == null) active = pending.removeFirstOrNull()
+            startWorker()
+            if (busy()) keepAlive()
         }
     }
 
@@ -520,7 +597,7 @@ object KomikDownloads {
                 for ((i, rawUrl) in urls.withIndex()) {
                     waitWhilePaused(job)
                     if (cancelReq) return null
-                    val (bytes, imgExt) = fetchPageBytes(rawUrl, fallbackRef)
+                    val (bytes, imgExt) = patient { fetchPageBytes(rawUrl, fallbackRef) }
                     val entryName = "%03d.%s".format(Locale.US, i + 1, imgExt)
                     zos.putNextEntry(ZipEntry(entryName))
                     zos.write(bytes)
@@ -563,7 +640,7 @@ object KomikDownloads {
             for ((i, rawUrl) in urls.withIndex()) {
                 waitWhilePaused(job)
                 if (cancelReq) return null
-                val (bytes, imgExt) = fetchPageBytes(rawUrl, fallbackRef)
+                val (bytes, imgExt) = patient { fetchPageBytes(rawUrl, fallbackRef) }
                 tmpImg.writeBytes(bytes)
                 val imgName = "%03d.%s".format(Locale.US, i + 1, imgExt)
                 val target = DownloadStorage.saveMangaFile(
@@ -615,13 +692,15 @@ object KomikDownloads {
         return fetchOnce(px, "", false, directUrl)
     }
 
+    private class PageError(val code: Int) : IOException("Gagal memuat halaman (HTTP $code)")
+
     private fun fetchOnce(url: String, ref: String, noRef: Boolean, directUrl: String): Pair<ByteArray, String> {
         val req = Request.Builder().url(url).apply {
             header("User-Agent", SourceHttp.UA)
             if (noRef) header(KomikImg.NO_REF_HEADER, "1") else if (ref.isNotEmpty()) header("Referer", ref)
         }.build()
         SourceHttp.imageClient.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Gagal memuat halaman (HTTP ${r.code})")
+            if (!r.isSuccessful) throw PageError(r.code)
             val ctype = r.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
             val bytes = r.body?.bytes() ?: throw IOException("Gambar kosong")
             if (bytes.isEmpty()) throw IOException("Gambar kosong")
@@ -638,6 +717,11 @@ object KomikDownloads {
         val key = "${job.src}|${job.id}"
         val fallbackCover = job.cover.ifBlank { CbzSupport.firstPageCoverUrl(app, chFile.pathOrUri) }
         withContext(Dispatchers.Main) {
+            // pemindaian folder bisa menemukan file ini lebih dulu dan mencatatnya sebagai komik tersendiri
+            for (o in saved.filter { it.key != key && it.src == LOCAL_SRC && it.files.any { f -> f.pathOrUri == chFile.pathOrUri } }) {
+                val rest = o.files.filter { it.pathOrUri != chFile.pathOrUri }; val at = saved.indexOf(o)
+                if (rest.isEmpty()) saved.removeAt(at) else saved[at] = DlSaved(o.key, o.src, o.id, o.title, o.cover, rest, o.isExternalPick)
+            }
             val idx = saved.indexOfFirst { it.key == key }
             if (idx >= 0) {
                 val cur = saved[idx]
@@ -706,19 +790,20 @@ object KomikDownloads {
     private suspend fun rescanInternal() {
         withContext(Dispatchers.Main) { scanning = true }
         try {
-            // 1. Bersihkan entri yang filenya sudah hilang dari penyimpanan
+            // 1. Cari entri yang filenya sudah hilang dari penyimpanan. Pemindaian bisa lama, jadi hasilnya dicatat dulu dan baru
+            //    diterapkan ke daftar TERBARU di akhir: chapter yang selesai diunduh sementara itu tidak boleh ikut terbuang.
             val current = withContext(Dispatchers.Main) { saved.toList() }
-            val validList = ArrayList<DlSaved>()
+            val gone = HashSet<String>()
+            val sizes = HashMap<String, Long>()
+            val covers = HashMap<String, String>()
             val knownPaths = HashSet<String>()
             for (s in current) {
-                val validFiles = s.files.filter { DownloadStorage.exists(app, it.pathOrUri) }.map { f ->
+                for (f in s.files) {
+                    if (!DownloadStorage.exists(app, f.pathOrUri)) { gone += f.pathOrUri; continue }
                     knownPaths += f.pathOrUri.lowercase(Locale.ROOT)
-                    if (f.bytes > 0L) f else f.copy(bytes = DownloadStorage.lengthOf(app, f.pathOrUri))
+                    if (f.bytes <= 0L) sizes[f.pathOrUri] = DownloadStorage.lengthOf(app, f.pathOrUri)
                 }
-                if (validFiles.isNotEmpty()) {
-                    val cover = s.cover.ifBlank { CbzSupport.firstPageCoverUrl(app, validFiles.first().pathOrUri) }
-                    validList += DlSaved(s.key, s.src, s.id, s.title, cover, validFiles, s.isExternalPick)
-                }
+                if (s.cover.isBlank()) s.files.firstOrNull { it.pathOrUri !in gone }?.let { covers[s.key] = CbzSupport.firstPageCoverUrl(app, it.pathOrUri) }
             }
 
             // 2. Pindai file .cbz / .zip baru di Documents/Ninokuu/Ninokuu Manga
@@ -733,10 +818,8 @@ object KomikDownloads {
                 newByTitle.getOrPut(title) { ArrayList() }.add(arc to chLabel)
             }
 
-            for ((title, list) in newByTitle) {
-                val key = "scan|" + title.lowercase(Locale.ROOT)
-                val existingIdx = validList.indexOfFirst { it.key == key }
-                val addedFiles = list.map { (arc, ch) ->
+            val found = newByTitle.map { (title, list) ->
+                val files = list.map { (arc, ch) ->
                     DlChapterFile(
                         ch = ch,
                         pathOrUri = arc.pathOrUri,
@@ -745,23 +828,28 @@ object KomikDownloads {
                         savedAt = arc.modifiedAt,
                         lastOpenedAt = arc.modifiedAt,
                     )
-                }
-                if (existingIdx >= 0) {
-                    val cur = validList[existingIdx]
-                    val merged = (cur.files + addedFiles)
-                        .distinctBy { it.pathOrUri.lowercase(Locale.ROOT) }
-                        .sortedWith { a, b -> KomikStorageLogic.naturalCompare(a.ch, b.ch) }
-                    validList[existingIdx] = DlSaved(cur.key, cur.src, cur.id, cur.title, cur.cover, merged, cur.isExternalPick)
-                } else {
-                    val sorted = addedFiles.sortedWith { a, b -> KomikStorageLogic.naturalCompare(a.ch, b.ch) }
-                    val cover = CbzSupport.firstPageCoverUrl(app, sorted.first().pathOrUri)
-                    validList += DlSaved(key, LOCAL_SRC, key, title, cover, sorted, isExternalPick = false)
-                }
+                }.sortedWith { a, b -> KomikStorageLogic.naturalCompare(a.ch, b.ch) }
+                Triple(title, files, CbzSupport.firstPageCoverUrl(app, files.first().pathOrUri))
             }
 
             withContext(Dispatchers.Main) {
+                val list = saved.mapNotNullTo(ArrayList()) { s ->
+                    val files = s.files.filter { it.pathOrUri !in gone }.map { f -> sizes[f.pathOrUri]?.let { f.copy(bytes = it) } ?: f }
+                    if (files.isEmpty()) null else DlSaved(s.key, s.src, s.id, s.title, s.cover.ifBlank { covers[s.key].orEmpty() }, files, s.isExternalPick)
+                }
+                val now = list.flatMapTo(HashSet()) { s -> s.files.map { it.pathOrUri.lowercase(Locale.ROOT) } }
+                for ((title, files, cover) in found) {
+                    val fresh = files.filter { it.pathOrUri.lowercase(Locale.ROOT) !in now }
+                    if (fresh.isEmpty()) continue
+                    val key = "scan|" + title.lowercase(Locale.ROOT)
+                    val i = list.indexOfFirst { it.key == key }
+                    if (i < 0) list += DlSaved(key, LOCAL_SRC, key, title, cover, fresh, isExternalPick = false)
+                    else list[i] = list[i].let { cur ->
+                        DlSaved(cur.key, cur.src, cur.id, cur.title, cur.cover, (cur.files + fresh).sortedWith { a, b -> KomikStorageLogic.naturalCompare(a.ch, b.ch) }, cur.isExternalPick)
+                    }
+                }
                 saved.clear()
-                saved.addAll(validList)
+                saved.addAll(list)
             }
             enforceRetention(onExitChapter = null)
             persistSaved()
@@ -781,15 +869,10 @@ object KomikDownloads {
         if (autoMode == "never" && !purge30) return false
 
         val snapshot = withContext(Dispatchers.Main) { saved.toList() }
-        var removedAny = false
-        val keptSeries = ArrayList<DlSaved>()
+        val removed = HashSet<String>()
 
         for (s in snapshot) {
-            if (s.isExternalPick) {
-                keptSeries += s
-                continue
-            }
-            val keptFiles = ArrayList<DlChapterFile>()
+            if (s.isExternalPick) continue
             for (f in s.files) {
                 val dropByRead = when (autoMode) {
                     "now" -> f.finishedReadAt > 0L && (onExitChapter == null || f.pathOrUri == onExitChapter)
@@ -800,23 +883,18 @@ object KomikDownloads {
                 val dropByOld = purge30 && f.lastOpenedAt > 0L && (now - f.lastOpenedAt) >= 30 * DAY_MS
                 if (dropByRead || dropByOld) {
                     DownloadStorage.deleteTarget(app, f.pathOrUri)
-                    removedAny = true
-                } else {
-                    keptFiles += f
+                    removed += f.pathOrUri
                 }
-            }
-            if (keptFiles.isNotEmpty()) {
-                keptSeries += DlSaved(s.key, s.src, s.id, s.title, s.cover, keptFiles, s.isExternalPick)
             }
         }
 
-        if (removedAny) {
-            withContext(Dispatchers.Main) {
-                saved.clear()
-                saved.addAll(keptSeries)
-            }
+        // hanya yang dihapus yang dilepas dari daftar: isinya bisa bertambah selagi file dihapus
+        if (removed.isNotEmpty()) withContext(Dispatchers.Main) {
+            val list = saved.mapNotNull { s -> if (s.files.none { it.pathOrUri in removed }) s else s.files.filter { it.pathOrUri !in removed }.takeIf { it.isNotEmpty() }?.let { DlSaved(s.key, s.src, s.id, s.title, s.cover, it, s.isExternalPick) } }
+            saved.clear()
+            saved.addAll(list)
         }
-        return removedAny
+        return removed.isNotEmpty()
     }
 
     @Synchronized

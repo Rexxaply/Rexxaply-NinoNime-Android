@@ -322,7 +322,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             val last = if (isDrama) lastSeen?.takeIf { it in dramaCodes } else lastSeen?.takeIf { it in 1..total }
                             val first = if (isDrama) dramaCodes.firstOrNull() ?: 1 else 1
                             // "episode 3" untuk nomor biasa, "S2 · E5" untuk Drama bersesi
-                            fun ctaEp(c: Int) = if (isDrama && EpCode.season(c) > 0) EpCode.short(cur.category, c) else "episode ${EpCode.short(cur.category, c)}"
+                            fun ctaEp(c: Int) = if (isDrama && EpCode.season(c) > 0) EpCode.short(cur.category, c) else EpisodeMerge.label(epMap[c]?.noText.orEmpty(), "episode ${EpCode.short(cur.category, c)}")
                             val ctaText = when {
                                 single -> if (last != null) "Lanjutkan film" else "Putar film"
                                 last != null -> "Lanjutkan ${ctaEp(last)}"
@@ -610,12 +610,9 @@ private fun SquareBtn(icon: String, on: Boolean, label: String, onClick: () -> U
     ) { Icon(NnIcons.get(icon, 2f), label, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(17.dp)) }
 }
 
-/** Label episode khusus (OVA/Special dari [EpInfo.noText] non-angka) atau label nomor biasa. */
-internal fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String {
-    val noText = info?.noText.orEmpty().trim()
-    if (noText.isNotEmpty() && EpisodeMerge.normNumber(noText) == null) return noText
-    return if (short) EpCode.eps(category, n) else EpCode.label(category, n)
-}
+/** Label episode khusus (OVA, Special, atau desimal dari [EpInfo.noText]) atau label nomor biasa. */
+internal fun epDisplayLabel(category: ContentCategory, n: Int, info: EpInfo?, short: Boolean = false): String =
+    EpisodeMerge.label(info?.noText.orEmpty(), if (short) EpCode.eps(category, n) else EpCode.label(category, n))
 
 /**
  * Satu baris episode: gambar kecil 16:9, judul + label (NEW bila tayang < 24 jam, TAMAT pada episode terakhir anime yang tamat),

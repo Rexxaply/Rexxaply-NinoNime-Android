@@ -217,10 +217,7 @@ private fun FilterChips(items: List<Triple<String, String, Boolean>>, cur: Strin
 }
 
 
-private fun isFresh(l: com.ninonime.app.data.komik.KomikLatest?): Boolean {
-    val t = l?.let { KomikTime.epochMs(it.at) } ?: return false
-    return System.currentTimeMillis() - t < 86_400_000L
-}
+private fun isFresh(l: com.ninonime.app.data.komik.KomikLatest?): Boolean = com.ninonime.app.data.komik.KomikFresh.isNew(l, System.currentTimeMillis())
 
 private fun typeLabel(t: String) = typeName(t)
 
@@ -383,11 +380,7 @@ fun KoleksiPane(q: String, gridState: LazyGridState, listState: LazyListState, o
         "added" -> all.sortedByDescending { tsOf(it.addedAt) }
         "az" -> all.sortedWith(byTitle)
         "za" -> all.sortedWith(byTitle.reversed())
-        else -> all.sortedWith(Comparator { a, b ->
-            val ta = tsOf(latest[key(a)]?.at).takeIf { it > 0 } ?: tsOf(a.addedAt)
-            val tb = tsOf(latest[key(b)]?.at).takeIf { it > 0 } ?: tsOf(b.addedAt)
-            if (ta != tb) tb.compareTo(ta) else byTitle.compare(a, b)
-        })
+        else -> com.ninonime.app.data.komik.KomikFresh.order(all, { latest[key(it)] }, { it.addedAt }, { it.title })
     }
     val shown = sorted.filter { m ->
         (q.isBlank() || m.title.contains(q.trim(), ignoreCase = true)) &&

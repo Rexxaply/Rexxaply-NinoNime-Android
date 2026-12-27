@@ -14,6 +14,9 @@ private val SERVER_ALIAS_RE = Regex("""\b(?:filedon|pixeldrain)\b""", RegexOptio
 /** Nama server untuk ditampilkan: Filedon → NinoNime 1, PixelDrain → NinoNime 2; akhiran seperti "(HLS)" tetap. */
 fun serverDisplayName(raw: String): String = SERVER_ALIAS_RE.replace(raw) { SERVER_ALIAS.getValue(it.value.lowercase()) }
 
+/** Tempat menyimpan server bawaan. Drama & Film punya server sendiri, jadi pilihannya tidak menimpa pilihan untuk Anime & Donghua. */
+fun serverPrefKey(category: ContentCategory?): String = if (category == ContentCategory.DRAMA) "player_server_drama" else "player_server"
+
 /** Server WEB disembunyikan hanya di Anime & Donghua; Drama (dan 18+) tampil apa adanya. */
 fun hidesWebServers(category: ContentCategory?): Boolean = category == ContentCategory.ANIME || category == ContentCategory.DONGHUA
 

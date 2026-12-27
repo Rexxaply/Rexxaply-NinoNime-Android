@@ -344,7 +344,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
+            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -377,7 +377,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
-                    else com.ninonime.app.data.EpCode.label(a.category, PlayerHost.episode) + (PlayerHost.stream?.let { s ->
+                    else com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]) + (PlayerHost.stream?.let { s ->
                         // resolusi mengikuti varian yang SEDANG dimuat atau resolusi asli yang terdeteksi ExoPlayer
                         " · ${serverDisplayName(s.serverName)} · ${PlayerHost.qualityText()}"
                     } ?: ""),

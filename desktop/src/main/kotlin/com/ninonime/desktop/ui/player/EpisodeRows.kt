@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.desktop.theme.Nn
@@ -76,14 +75,14 @@ private fun EpisodeRow(v: PlayerView, n: Int, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val on = n == v.episode
     val bg by animateColorAsState(if (on) Nn.Red.copy(alpha = .18f) else if (src.hovered()) Nn.S1 else Nn.S1.clear())
-    val label = EpCode.label(v.anime.category, n)
+    val label = v.eps.label(n)
     val title = v.eps.info[n]?.title?.takeIf { it.isNotBlank() && !it.equals(label, true) }
     val seen = WatchHistory.watched(v.anime.id, n)
     Row(Modifier.fillMaxWidth().press(src, RoundedCornerShape(14.dp), onClick = onClick).background(bg).padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(100.dp, 56.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S1), Alignment.Center) {
             val thumb = v.thumbs[n].orEmpty()
             if (thumb.isNotEmpty()) Cover(thumb, null, 100f, Modifier.fillMaxSize())
-            else { SoftBackdrop(coverOf(v.anime), Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f))); Text(EpCode.cell(v.anime.category, n), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+            else { SoftBackdrop(coverOf(v.anime), Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f))); Text(v.eps.cell(n), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
             PlayMark(src.hovered() && !on, 30f)
             if (on) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .25f))) { Box(Modifier.fillMaxSize().drawBehind { drawRect(Nn.Red, size = size.copy(width = size.width * v.progress().coerceIn(0f, 1f))) }) }
         }

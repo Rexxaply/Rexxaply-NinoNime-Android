@@ -67,9 +67,10 @@ object MediaHttp {
      * [MediaItem.SubtitleConfiguration] lalu diurai [DefaultMediaSourceFactory]. Jangan merangkai [SingleSampleMediaSource] sendiri
      * di dalam MergingMediaSource — Media3 1.5 melempar `ERROR_CODE_FAILED_RUNTIME_CHECK` begitu durasi video terbaca.
      * MIME wajib tepat: `.srt` = SubRip, `.vtt` = WebVTT (`.ass`/`.ssa` = SSA), selain itu WebVTT.
+     * [onAnswer] dipanggil (di utas pemuat) tiap server video membalas dengan sukses; berkas subtitle tidak dihitung.
      */
     @androidx.annotation.OptIn(UnstableApi::class)
-    fun playerMediaSource(ctx: Context, url: String, headers: Map<String, String>, isHls: Boolean, subtitles: List<VideoSubtitle>): MediaSource {
+    fun playerMediaSource(ctx: Context, url: String, headers: Map<String, String>, isHls: Boolean, subtitles: List<VideoSubtitle>, onAnswer: () -> Unit = {}): MediaSource {
         val builder = itemBuilder(url, isHls)
         val subs = subtitles.mapNotNull { sub ->
             val uri = runCatching { Uri.parse(sub.url) }.getOrNull() ?: return@mapNotNull null
@@ -89,11 +90,20 @@ object MediaHttp {
         if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
         // Hanya pemutar: galat subtitle ditelan (URL persis dari [subtitles], bukan tebakan ekstensi) dan status transien
         // dicoba ulang. Jumlah retry tetap bawaan Media3, sehingga sumber lain tidak berubah perilakunya.
+        val texts = subtitles.mapTo(HashSet()) { textKey(it.url) }
         val factory = if (ClipMath.isLocal(url)) DefaultMediaSourceFactory(ctx)
         else DefaultMediaSourceFactory(ctx)
-            .setDataSourceFactory(TolerantTextDataSource.Factory(dataSourceFactory(url, headers), subtitles.mapTo(HashSet()) { textKey(it.url) }))
+            .setDataSourceFactory(TolerantTextDataSource.Factory(dataSourceFactory(url, headers).setTransferListener(AnswerListener(texts, onAnswer)), texts))
             .setLoadErrorHandlingPolicy(MediaLoadErrorPolicy())
         return factory.createMediaSource(builder.build())
+    }
+
+    /** OkHttpDataSource baru melapor "mulai" setelah server membalas sukses; tersambung saja atau ditolak (4xx/5xx) tidak sampai ke sini. */
+    private class AnswerListener(private val texts: Set<String>, private val onAnswer: () -> Unit) : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) { if (textKey(dataSpec.uri.toString()) !in texts) onAnswer() }
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
     }
 
     /** Kunci perbandingan URL teks: query & fragment dibuang (token CDN boleh berubah, berkasnya tetap sama). */
