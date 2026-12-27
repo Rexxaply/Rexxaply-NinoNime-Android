@@ -66,10 +66,10 @@ internal fun DevNinokuu() {
     }
     DevHead("Cara ambil data")
     DevCard {
-        Text("• Otomatis: Shinigami langsung dari HP; WestManga dari HP dulu, server bila HP gagal; Komiku lewat server, pindah ke HP 30 menit bila server ditolak Cloudflare.", fontSize = 12.sp, color = Nn.Soft)
+        Text("• Otomatis: Shinigami langsung dari HP; WestManga dari HP dulu, server bila HP gagal; Komiku dari HP dulu, server bila HP gagal; Kiryuu lewat server, pindah ke HP 30 menit bila situsnya menolak server.", fontSize = 12.sp, color = Nn.Soft)
         Text("• Langsung dari HP: jaringan HP pengguna yang membuka situs (hemat server, tapi tiap HP bisa beda hasil).", fontSize = 12.sp, color = Nn.Soft)
         Text("• Lewat server: Edge Function ninokuu-api. Pakai bila jalur HP rusak, selama situsnya tidak menolak server.", fontSize = 12.sp, color = Nn.Soft)
-        Text("Komiku, Shinigami, dan WestManga punya jalur HP. Kiryuu dan BacaKomik selalu lewat server. Untuk WestManga, Otomatis = HP dulu (token kunjungan), server bila HP gagal.", fontSize = 11.5.sp, color = Nn.Mu)
+        Text("Uji = domainnya hidup atau sudah pindah. Uji isi = katalog, daftar chapter, dan gambar chapternya benar-benar terbaca di HP ini. BacaKomik selalu lewat server. Alamat API Komiku hanya dipakai server.", fontSize = 11.5.sp, color = Nn.Mu)
     }
 }
 
@@ -116,6 +116,8 @@ private fun SourceBox(d: KomikSourceConfig.Def, expanded: Boolean, onToggle: () 
                     }
                 }
             }
+            Text("Domain yang sedang dipakai", fontSize = 12.sp, color = Nn.Mu, modifier = Modifier.padding(top = 4.dp))
+            KomikDomainRow(d, showName = false)
             test?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("OK")) Nn.Ok else Nn.RedT) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NnButton("Simpan", {
@@ -128,14 +130,13 @@ private fun SourceBox(d: KomikSourceConfig.Def, expanded: Boolean, onToggle: () 
                         busy = false
                     }
                 }, Modifier.weight(1f), busy = busy)
-                NnButton("Uji", {
+                NnButton("Uji isi", {
                     scope.launch {
                         busy = true; test = null
                         val t0 = System.currentTimeMillis()
-                        test = runCatching { KomikApi.browse(d.id, limit = 5) }.fold(
-                            { "OK · ${it.items.size} komik · ${System.currentTimeMillis() - t0} ms" },
-                            { "Gagal: ${it.message ?: "tidak terjangkau"}" },
-                        )
+                        test = try { "OK · ${KomikApi.check(d.id)} · ${System.currentTimeMillis() - t0} ms" }
+                            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (e: Exception) { "Gagal: ${e.message ?: "tidak terjangkau"}" }
                         busy = false
                     }
                 }, Modifier.weight(1f), primary = false, busy = busy)

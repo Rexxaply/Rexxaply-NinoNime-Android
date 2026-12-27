@@ -19,7 +19,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
-import java.net.URI
 
 /**
  * Poster tegak yang cukup tajam untuk banner Beranda Ninokuu. Gambar di DAFTAR komik dibuat untuk kartu kecil dan tidak layak dibesarkan:
@@ -114,17 +113,12 @@ object KomikPoster {
         else -> null
     }
 
-    /** Poster tegak dan genre di halaman detail Komiku (daftarnya hanya memuat gambar mendatar, tanpa genre). */
+    /** Poster tegak dan genre dari info Komiku (daftar dari server hanya memuat gambar mendatar, tanpa genre). */
     private class Page(val url: String?, val adult: Boolean)
     private val ADULT = setOf("adult", "mature", "smut", "hentai", "dewasa", "18+")
     private suspend fun komiku(id: String): Page? = quiet {
-        val host = URI(id).host.orEmpty()
-        if (!Regex("(^|\\.)komiku\\.(org|to|id)$").containsMatchIn(host)) return@quiet null
-        val d = SourceHttp.doc(id, mapOf("Referer" to "https://$host/"))
-        val im = d.selectFirst(".ims img") ?: d.selectFirst("img[itemprop=image]")
-        val u = im?.let { i -> listOf("data-src", "src").map { i.absUrl(it) }.firstOrNull { it.startsWith("https://") } }
-        val adult = d.select("ul.genre li.genre").any { it.text().trim().lowercase() in ADULT }
-        Page(u?.let { KomikImg.liveThumb(it.substringBefore('?')) }, adult)
+        val d = KomikuDirect.info(id)
+        Page(d.cover.ifEmpty { null }, d.tags.any { it.trim().lowercase() in ADULT })
     }
 
     private const val Q = "query(\$s:String){Page(perPage:10){media(search:\$s,type:MANGA,format:MANGA){isAdult popularity title{romaji english} synonyms coverImage{extraLarge}}}}"

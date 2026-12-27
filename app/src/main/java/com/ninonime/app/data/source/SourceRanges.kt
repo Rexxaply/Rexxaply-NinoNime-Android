@@ -49,7 +49,7 @@ object SourceRanges {
     /** Rentang sumber Anime cadangan NinoNime 5 (Alqanime). */
     const val ALQANIME = 2_100_000_000
     const val ALQANIME_SPAN = 40_000_000
-    /** Rentang sumber utama Drama & Film baru (Tap2Play), tepat di atas Alqanime. */
+    /** Rentang sumber kedua Drama & Film (Tap2Play), tepat di atas Alqanime. */
     const val TAP2PLAY = 2_140_000_000
     const val TAP2PLAY_SPAN = 7_000_000
 

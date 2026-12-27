@@ -34,9 +34,9 @@ import java.time.DayOfWeek
 import java.util.Locale
 
 /**
- * Sumber utama Drama & Film baru: `tap2play.st` (kartu TMDB; stream Direct Vip/KeepFast/VidAPI + subtitle opsional).
- * Hasilnya digabung ke facade [com.ninonime.app.data.source.drama.DramaSource] di depan IDLIX; judul yang tidak ada di
- * Tap2Play atau yang Tap2Play-nya gagal/lambat otomatis memakai IDLIX (lihat `DramaPriority.catalog`).
+ * Sumber kedua Drama & Film: `tap2play.st` (kartu TMDB; stream Direct Vip/KeepFast/VidAPI + subtitle opsional).
+ * Hasilnya digabung ke facade [com.ninonime.app.data.source.drama.DramaSource] di belakang IDLIX (melengkapi
+ * judul yang belum ada) dan menggantikannya bila IDLIX kosong, gagal, atau lambat (lihat `DramaPriority.CATALOG`).
  *
  * Kunci judul (`Anime.sourceKey`) berawalan `tp|` supaya facade & cadangan mengetahui asalnya:
  * film `tp|movie|{id}` (film = 1 episode dengan kunci yang sama), seri `tp|tv|{id}`,

@@ -15,41 +15,76 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Urutan katalog (Tap2Play → IDLIX) dan server pemutar (MovieBox selalu pertama) di Drama & Film. */
+/** Urutan katalog (IDLIX → Tap2Play) dan server pemutar (MovieBox selalu pertama) di Drama & Film. */
 class DramaPriorityTest {
     private data class S(val name: String, val web: Boolean = false)
     private fun order(vararg s: S) = DramaPriority.order(s.toList(), { it.name }, { it.web }).map { it.name + if (it.web) " Web" else "" }
 
     // ---------------------------------------------------------------- katalog
-    private suspend fun catalog(ms: Long = 1_000, backup: suspend () -> List<String> = { listOf("idlix") }, tp: suspend () -> List<String>) =
-        DramaPriority.catalog(ms, { it.isEmpty() }, tp, backup)
+    private suspend fun catalog(ms: Long = 1_000, tp: suspend () -> List<String> = { listOf("tp") }, idlix: suspend () -> List<String>) =
+        DramaPriority.catalog(ms, { it.isEmpty() }, idlix, tp)
 
-    @Test fun catalogOrder() = assertEquals(listOf(DramaProvider.TAP2PLAY, DramaProvider.IDLIX), DramaPriority.CATALOG)
+    @Test fun catalogOrder() = assertEquals(listOf(DramaProvider.IDLIX, DramaProvider.TAP2PLAY), DramaPriority.CATALOG)
 
-    @Test fun tap2PlayWinsAndIdlixIsNotAsked() = runBlocking {
+    @Test fun catalogOrderDoesNotChangeServers() {
+        assertEquals(
+            listOf(
+                DramaProvider.MOVIEBOX, DramaProvider.TAP2PLAY, DramaProvider.KISSKH, DramaProvider.VIP, DramaProvider.VIP_SERIES,
+                DramaProvider.IDLIX, DramaProvider.BLURAY,
+            ), DramaPriority.STREAMS,
+        )
+    }
+
+    @Test fun idlixWinsAndTap2PlayDoesNotReplaceIt() = runBlocking {
         var asked = false
-        assertEquals(listOf("tp"), catalog(backup = { asked = true; listOf("idlix") }) { listOf("tp") })
-        assertFalse(asked, "IDLIX hanya boleh dipanggil saat Tap2Play bermasalah")
+        assertEquals(listOf("idlix"), catalog(tp = { asked = true; listOf("tp") }) { listOf("idlix") })
+        assertFalse(asked)
     }
 
-    @Test fun idlixWhenTap2PlayEmptyFailsOrTimesOut() = runBlocking {
-        assertEquals(listOf("idlix"), catalog { emptyList() })
-        assertEquals(listOf("idlix"), catalog { throw IllegalStateException("HTTP 503") })
+    @Test fun tap2PlayWhenIdlixEmptyFailsOrTimesOut() = runBlocking {
+        assertEquals(listOf("tp"), catalog { emptyList() })
+        assertEquals(listOf("tp"), catalog { throw IllegalStateException("HTTP 503") })
         val t0 = System.nanoTime()
-        assertEquals(listOf("idlix"), catalog(ms = 80) { delay(10_000); listOf("tp") })
-        assertTrue((System.nanoTime() - t0) / 1_000_000 < 3_000, "tidak menunggu Tap2Play sampai selesai")
+        assertEquals(listOf("tp"), catalog(ms = 80) { delay(10_000); listOf("idlix") })
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 3_000, "tidak menunggu IDLIX sampai selesai")
     }
 
-    @Test fun idlixErrorReachesCallerWhenBothFail() = runBlocking<Unit> {
-        assertEquals("idlix", assertFailsWith<IllegalStateException> { catalog(backup = { throw IllegalStateException("idlix") }) { emptyList() } }.message)
+    @Test fun tap2PlayErrorReachesCallerWhenBothFail() = runBlocking<Unit> {
+        assertEquals("tp", assertFailsWith<IllegalStateException> { catalog(tp = { throw IllegalStateException("tp") }) { emptyList() } }.message)
     }
 
-    @Test fun leavingTheScreenDoesNotStartIdlix() = runBlocking {
+    @Test fun leavingTheScreenDoesNotStartTap2Play() = runBlocking {
         var asked = false
         val started = CompletableDeferred<Unit>()
-        val job = async { catalog(ms = 60_000, backup = { asked = true; emptyList() }) { started.complete(Unit); awaitCancellation() } }
+        val job = async { catalog(ms = 60_000, tp = { asked = true; emptyList() }) { started.complete(Unit); awaitCancellation() } }
         started.await(); job.cancelAndJoin()
         assertFalse(asked)
+    }
+
+    // ---------------------------------------------------------------- pelengkap
+    private suspend fun both(ms: Long = 1_000, grace: Long = 80, idlix: suspend () -> List<String>, tp: suspend () -> List<String>) =
+        DramaPriority.complemented(ms, grace, { it.isEmpty() }, idlix, tp) { a, b -> a + (b - a.toSet()) }
+
+    @Test fun tap2PlayFillsInBehindIdlix() = runBlocking {
+        assertEquals(listOf("a", "b", "c"), both(idlix = { delay(30); listOf("a", "b") }, tp = { listOf("c", "b") }))
+    }
+
+    @Test fun troubledComplementNeverHurtsIdlix() = runBlocking {
+        assertEquals(listOf("a"), both(idlix = { listOf("a") }, tp = { throw IllegalStateException("HTTP 403") }))
+        assertEquals(listOf("a"), both(idlix = { listOf("a") }, tp = { emptyList() }))
+        val t0 = System.nanoTime()
+        assertEquals(listOf("a"), both(idlix = { listOf("a") }, tp = { delay(10_000); listOf("b") }))
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 3_000, "pelengkap yang lambat tidak menahan daftar")
+    }
+
+    @Test fun complementReplacesTroubledIdlixAndIsAskedOnce() = runBlocking {
+        var asked = 0
+        val tp: suspend () -> List<String> = { asked++; delay(120); listOf("tp") }          // lebih lambat dari grace: tetap ditunggu
+        assertEquals(listOf("tp"), both(idlix = { emptyList() }, tp = tp))
+        assertEquals(listOf("tp"), both(idlix = { throw IllegalStateException("idlix") }, tp = tp))
+        assertEquals(listOf("tp"), both(ms = 60, idlix = { delay(10_000); listOf("a") }, tp = tp))
+        assertEquals(3, asked)
+        assertEquals("tp", assertFailsWith<IllegalStateException> { both(idlix = { emptyList() }, tp = { throw IllegalStateException("tp") }) }.message)
     }
 
     // ---------------------------------------------------------------- urutan server

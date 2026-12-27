@@ -23,12 +23,12 @@ import java.net.URI
 object KomikSourceConfig {
     data class Entry(val site: String = "", val api: String = "", val cover: String = "", val mode: String = "auto")
 
-    /** Bawaan per sumber (placeholder di panel). [direct] = punya jalur "langsung dari HP" di aplikasi ini. */
+    /** Bawaan per sumber (placeholder di panel). [api] Komiku hanya dipakai server; aplikasi membaca API di domain utamanya. [direct] = punya jalur "langsung dari HP" di aplikasi ini. */
     data class Def(val id: String, val name: String, val site: String, val api: String = "", val cover: String = "", val direct: Boolean = false, val multi: Boolean = false)
 
     val DEFS = listOf(
-        Def("komiku", "Komiku", "https://komiku.org", "https://api.komiku.org", "https://thumbnail.komiku.to", direct = true),
-        Def("kiryuu", "Kiryuu", "https://kiryuu.net"),
+        Def("komiku", "Komiku", KomikuParser.SITE, "https://api.komiku.org", "https://thumbnail.komiku.to", direct = true),
+        Def("kiryuu", "Kiryuu", KiryuuParser.SITE),
         Def("shinigami", "Shinigami", "https://s2.shinigami.mx", "https://api.shinigami.io", direct = true),
         Def("westmanga", "WestManga", "https://v1.westmanga.my,https://v1.westmanga.top", direct = true, multi = true),
         Def("bacakomik", "BacaKomik", "https://bacakomik.my"),

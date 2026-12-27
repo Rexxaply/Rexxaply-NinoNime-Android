@@ -25,14 +25,14 @@ class DramaCoverFinderTest {
     }
 
     @Test fun sourceOrder() = assertEquals(
-        listOf(DramaProvider.TAP2PLAY, DramaProvider.MOVIEBOX, DramaProvider.IDLIX, DramaProvider.KISSKH, DramaProvider.VIP, DramaProvider.VIP_SERIES),
+        listOf(DramaProvider.IDLIX, DramaProvider.TAP2PLAY, DramaProvider.MOVIEBOX, DramaProvider.KISSKH, DramaProvider.VIP, DramaProvider.VIP_SERIES),
         DramaPriority.COVERS,
     )
 
     @Test fun stopsAtFirstMatchAndSkipsOwnSource() = runBlocking {
-        val f = finder(DramaProvider.TAP2PLAY to { listOf(hit(DramaProvider.TAP2PLAY)) }, DramaProvider.MOVIEBOX to { listOf(hit(DramaProvider.MOVIEBOX)) })
-        assertEquals("https://MOVIEBOX.test/a.jpg", f.find(want, skip = DramaProvider.TAP2PLAY))
-        assertEquals(listOf(DramaProvider.MOVIEBOX), asked)
+        val f = finder(DramaProvider.IDLIX to { listOf(hit(DramaProvider.IDLIX)) }, DramaProvider.TAP2PLAY to { listOf(hit(DramaProvider.TAP2PLAY)) })
+        assertEquals("https://TAP2PLAY.test/a.jpg", f.find(want, skip = DramaProvider.IDLIX))
+        assertEquals(listOf(DramaProvider.TAP2PLAY), asked)
     }
 
     @Test fun everySourceBacksUpTheOthers() = runBlocking {
@@ -43,8 +43,8 @@ class DramaCoverFinderTest {
     }
 
     @Test fun answersAreRemembered() = runBlocking {
-        val f = finder(DramaProvider.IDLIX to { listOf(hit(DramaProvider.IDLIX)) })
-        repeat(5) { assertEquals("https://IDLIX.test/a.jpg", f.find(want)) }
+        val f = finder(DramaProvider.MOVIEBOX to { listOf(hit(DramaProvider.MOVIEBOX)) })
+        repeat(5) { assertEquals("https://MOVIEBOX.test/a.jpg", f.find(want)) }
         assertEquals(3, asked.size)
         asked.clear()
         val none = finder()
@@ -67,17 +67,17 @@ class DramaCoverFinderTest {
 
     @Test fun failingSourceIsSkippedThenRested() = runBlocking {
         val f = finder(
-            DramaProvider.TAP2PLAY to { throw IllegalStateException("HTTP 403") },
-            DramaProvider.MOVIEBOX to { delay(5_000); emptyList() },
-            DramaProvider.IDLIX to { listOf(hit(DramaProvider.IDLIX), hit(DramaProvider.IDLIX, "My Demon", 2023)) },
+            DramaProvider.IDLIX to { throw IllegalStateException("HTTP 403") },
+            DramaProvider.TAP2PLAY to { delay(5_000); emptyList() },
+            DramaProvider.MOVIEBOX to { listOf(hit(DramaProvider.MOVIEBOX), hit(DramaProvider.MOVIEBOX, "My Demon", 2023)) },
         )
-        assertEquals("https://IDLIX.test/a.jpg", f.find(want))
+        assertEquals("https://MOVIEBOX.test/a.jpg", f.find(want))
         asked.clear()
         f.find(CoverWant("My Demon", year = 2023, movie = false))
-        assertEquals(listOf(DramaProvider.IDLIX), asked, "sumber yang baru galat tidak ditembak lagi untuk judul berikutnya")
+        assertEquals(listOf(DramaProvider.MOVIEBOX), asked, "sumber yang baru galat tidak ditembak lagi untuk judul berikutnya")
         time += DramaCoverFinder.REST_MS; asked.clear()
         f.find(CoverWant("Judul Lain", year = 2020, movie = false))
-        assertTrue(DramaProvider.TAP2PLAY in asked)
+        assertTrue(DramaProvider.IDLIX in asked)
     }
 
     @Test fun emptyAnswersWhileOthersFailAreKeptShorter() = runBlocking {

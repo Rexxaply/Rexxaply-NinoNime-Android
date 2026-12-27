@@ -23,8 +23,11 @@ enum class DramaProvider(vararg val servers: String) {
  * Mengubah urutan cukup di sini; [DramaSource], `ServerPolicy`, dan [DramaCovers] semuanya membaca dari berkas ini.
  */
 object DramaPriority {
-    /** Beranda, daftar, dan pencarian: yang pertama utama, berikutnya hanya dipakai bila yang sebelumnya kosong, gagal, atau lewat waktu. */
-    val CATALOG = listOf(DramaProvider.TAP2PLAY, DramaProvider.IDLIX)
+    /**
+     * Beranda, daftar, dan pencarian: yang pertama utama. Berikutnya menggantikannya bila kosong, gagal, atau lewat waktu; selebihnya hanya
+     * melengkapi di belakang (judul yang belum ada di sumber utama).
+     */
+    val CATALOG = listOf(DramaProvider.IDLIX, DramaProvider.TAP2PLAY)
 
     /** Server pemutar. BlurayUFR di ujung karena rantai pencariannya paling panjang. */
     val STREAMS = listOf(
@@ -34,7 +37,7 @@ object DramaPriority {
 
     /** Sampul pengganti dicari satu per satu menurut urutan ini, berhenti di yang pertama cocok. */
     val COVERS = listOf(
-        DramaProvider.TAP2PLAY, DramaProvider.MOVIEBOX, DramaProvider.IDLIX, DramaProvider.KISSKH, DramaProvider.VIP, DramaProvider.VIP_SERIES,
+        DramaProvider.IDLIX, DramaProvider.TAP2PLAY, DramaProvider.MOVIEBOX, DramaProvider.KISSKH, DramaProvider.VIP, DramaProvider.VIP_SERIES,
     )
 
     /** Awalan nama server menurut [STREAMS], untuk memilih server awal. */
@@ -61,6 +64,22 @@ object DramaPriority {
     suspend fun <T> catalog(timeoutMs: Long, isEmpty: (T) -> Boolean, primary: suspend () -> T, backup: suspend () -> T): T {
         val t = withTimeoutOrNull(timeoutMs) { quiet { primary() } }
         return if (t != null && !isEmpty(t)) t else backup()
+    }
+
+    /**
+     * Seperti [catalog], tetapi [complement] dimulai bersamaan: sumber utama berisi → [join] dengan pelengkap yang selesai paling lambat [graceMs]
+     * sesudahnya (terlambat, kosong, atau gagal = hasil utama apa adanya); sumber utama bermasalah → pelengkap menggantikannya tanpa mulai dari
+     * nol. Keduanya gagal = galat pelengkap.
+     */
+    suspend fun <T> complemented(
+        timeoutMs: Long, graceMs: Long, isEmpty: (T) -> Boolean, primary: suspend () -> T, complement: suspend () -> T, join: (T, T) -> T,
+    ): T = coroutineScope {
+        val c = async { attempt { complement() } }
+        var replaced = false
+        val p = catalog(timeoutMs, isEmpty, primary) { replaced = true; c.await().getOrThrow() }
+        val extra = if (replaced) null else withTimeoutOrNull(graceMs) { c.await() }?.getOrNull()
+        c.cancel()
+        if (extra == null || isEmpty(extra)) p else join(p, extra)
     }
 
     /**

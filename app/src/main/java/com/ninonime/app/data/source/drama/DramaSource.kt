@@ -21,6 +21,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,22 +75,41 @@ object DramaSource : VideoSource {
     private const val REF_TIMEOUT_MS = 6_000L
     /** Batas waktu BlurayUFR sebagai sumber sekunder untuk DAFTAR (rak, genre, negara, cari): lewat ini, hasil IDLIX/MovieBox tampil tanpanya. */
     private const val LIST_TIMEOUT_MS = 4_500L
+    /** Batas waktu tiap sumber pelengkap, sedikit di bawah [LIST_TIMEOUT_MS] yang membatasi keseluruhannya. */
+    private const val EXTRA_TIMEOUT_MS = 4_200L
     /** Umur hasil cadangan BlurayUFR di [backupCache] (dibuka ulang / pindah server tidak mengulang rantai permintaan). */
     private const val BACKUP_TTL_MS = 60_000L
-    /** Batas waktu Tap2Play (sumber utama Drama & Film) untuk SATU halaman daftar; lewat ini IDLIX dipakai tanpa menunggu. */
-    private const val TP_LIST_TIMEOUT_MS = 4_500L
+    /** Batas waktu IDLIX (sumber utama Drama & Film) untuk SATU halaman daftar; lewat ini Tap2Play, yang sudah jalan paralel, menggantikannya. */
+    private const val IDLIX_LIST_TIMEOUT_MS = 6_000L
+    /** Batas waktu Tap2Play sebagai cadangan dan pelengkap daftar (dihitung sejak keduanya mulai). */
+    private const val TP_LIST_TIMEOUT_MS = 9_000L
 
-    /** Penanda bahwa sebuah halaman terpaksa memakai IDLIX: disimpan sebentar saja supaya Tap2Play segera dipakai lagi. */
+    /** Penanda bahwa sebuah halaman terpaksa memakai Tap2Play: disimpan sebentar saja supaya IDLIX segera dipakai lagi. */
     private class Origin { @Volatile var backup = false }
 
-    /** Tap2Play dulu, IDLIX hanya bila ia kosong, gagal, atau lewat waktu ([DramaPriority.catalog], diuji di jvm-tests). */
-    private suspend fun tpPage(tp: suspend () -> AnimePage, origin: Origin = Origin(), idlix: suspend () -> AnimePage): AnimePage =
-        DramaPriority.catalog(TP_LIST_TIMEOUT_MS, { it.items.isEmpty() }, tp) { origin.backup = true; idlix() }
+    /** IDLIX dulu, dilengkapi Tap2Play di belakang; Tap2Play menggantikan bila IDLIX bermasalah ([DramaPriority.complemented], diuji di jvm-tests). */
+    private suspend fun idlixList(idlix: suspend () -> List<Anime>, tp: suspend () -> List<Anime>): List<Anime> =
+        DramaPriority.complemented(IDLIX_LIST_TIMEOUT_MS, MERGE_WAIT_MS, { it.isEmpty() }, idlix, { tpInTime(tp) }, ::mergeBluray)
 
-    private suspend fun <T> tpList(tp: suspend () -> List<T>, idlix: suspend () -> List<T>): List<T> =
-        DramaPriority.catalog(TP_LIST_TIMEOUT_MS, { it.isEmpty() }, tp, idlix)
+    /** Satu permintaan Tap2Play untuk satu halaman, dipakai bersama sebagai cadangan dan pelengkap (tidak pernah diminta dua kali). */
+    private class Tp(val page: suspend () -> AnimePage) {
+        /** Tidak sempat atau gagal melengkapi: daftarnya hanya disimpan singkat. */
+        @Volatile var missing = false
+    }
 
-    /** Cache memori halaman daftar: lengkap (kedua sumber menjawab) 5 menit; sebagian (BlurayUFR terlambat/gagal) 1 menit. */
+    private fun sharedTp(tp: suspend () -> AnimePage): suspend () -> AnimePage {
+        val job = bgScope.async { tpInTime(tp) }
+        return { job.await() }
+    }
+
+    /** IDLIX, atau halaman Tap2Play yang sama ([tp]) bila IDLIX kosong, gagal, atau lewat waktu ([DramaPriority.catalog]). */
+    private suspend fun idlixPage(idlix: suspend () -> AnimePage, tp: Tp, origin: Origin = Origin()): AnimePage =
+        DramaPriority.catalog(IDLIX_LIST_TIMEOUT_MS, { it.items.isEmpty() }, idlix) { origin.backup = true; tp.page() }
+
+    private suspend fun <T> tpInTime(tp: suspend () -> T): T =
+        withTimeoutOrNull(TP_LIST_TIMEOUT_MS) { tp() } ?: throw ApiError("Sumber Drama & Film sedang lambat. Coba lagi.")
+
+    /** Cache memori halaman daftar: lengkap (semua sumber menjawab) 5 menit; sebagian (pelengkap terlambat/gagal, atau IDLIX diganti Tap2Play) 1 menit. */
     private const val PAGE_TTL_MS = 5 * 60_000L
     private const val PARTIAL_TTL_MS = 60_000L
     private const val GENRES_TTL_MS = 10 * 60_000L
@@ -104,14 +124,14 @@ object DramaSource : VideoSource {
     private suspend fun bluray(block: suspend () -> AnimePage): AnimePage? =
         withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { block() }.getOrNull() }
 
-    /** Gabung hasil tiga sumber tambahan (BlurayUFR, VIP, DK) paralel & toleran galat; urutan gabung tetap mengutamakan sumber utama. */
+    /** Gabung hasil sumber tambahan (Tap2Play, BlurayUFR, VIP, DK) paralel & toleran galat; urutan gabung tetap mengutamakan sumber utama. */
     private suspend fun extras(
+        tp: Tp,
         bluray: suspend () -> AnimePage, vip: suspend () -> AnimePage, dk: suspend () -> AnimePage,
     ): AnimePage = coroutineScope {
-        val a = async { runCatching { bluray() }.getOrNull() }
-        val b = async { runCatching { vip() }.getOrNull() }
-        val c = async { runCatching { dk() }.getOrNull() }
-        listOf(a.await(), b.await(), c.await()).filterNotNull().fold(AnimePage(emptyList(), false)) { acc, p -> mergePages(acc, p) }
+        // batas per sumber: satu yang macet tidak ikut membuang hasil yang lain
+        listOf(tp.page, bluray, vip, dk).map { f -> async { withTimeoutOrNull(EXTRA_TIMEOUT_MS) { runCatching { f() }.getOrNull() } } }.awaitAll()
+            .also { tp.missing = it.first() == null }.filterNotNull().fold(AnimePage(emptyList(), false)) { acc, p -> mergePages(acc, p) }
     }
 
     /** Paling lama hasil utama (IDLIX) menunggu BlurayUFR; sisanya berjalan di latar belakang dan menyempurnakan cache. */
@@ -124,18 +144,19 @@ object DramaSource : VideoSource {
     private class Merged(val page: AnimePage, val complete: Boolean)
 
     /**
-     * Gabung hasil dua sumber utama Drama (IDLIX + MovieBox) dengan BlurayUFR: judul yang sama (dinormalisasi [MovieBoxMatch.norm])
-     * hanya tampil sekali dengan entri utama diutamakan; item BlurayUFR yang judulnya belum ada di kedua sumber utama ditambahkan
+     * Gabung hasil sumber utama Drama (IDLIX + MovieBox) dengan pelengkapnya (Tap2Play, BlurayUFR, VIP, DK): judul yang sama (dinormalisasi [MovieBoxMatch.norm])
+     * hanya tampil sekali dengan entri utama diutamakan; item pelengkap yang judulnya belum ada di kedua sumber utama ditambahkan
      * DI BELAKANG (tanpa diselang-seling) supaya katalog/pencarian tetap mengutamakan sumber utama.
      */
     private fun mergeBluray(primary: List<Anime>, extra: List<Anime>): List<Anime> {
         if (extra.isEmpty()) return primary
         if (primary.isEmpty()) return extra
         val seen = HashSet<String>()
-        primary.forEach { a -> MovieBoxMatch.norm(a.title).takeIf { it.isNotEmpty() }?.let { seen += it } }
+        val ids = HashSet<Int>()          // judul yang sama persis asalnya (Tap2Play sebagai cadangan sekaligus pelengkap) tidak boleh dobel
+        primary.forEach { a -> ids += a.id; MovieBoxMatch.norm(a.title).takeIf { it.isNotEmpty() }?.let { seen += it } }
         val fresh = extra.filter { a ->
             val k = MovieBoxMatch.norm(a.title)
-            k.isEmpty() || seen.add(k)
+            ids.add(a.id) && (k.isEmpty() || seen.add(k))
         }
         return if (fresh.isEmpty()) primary else primary + fresh
     }
@@ -148,11 +169,12 @@ object DramaSource : VideoSource {
      * Jalankan sumber utama dan BlurayUFR PARALEL; sumber utama tidak pernah menunggu BlurayUFR lebih lama dari [LIST_TIMEOUT_MS]
      * (dihitung sejak keduanya mulai). Di mode contoh tidak ada permintaan tambahan.
      */
-    private suspend fun mergedFull(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): Merged {
-        if (!live) return Merged(primary(), true)
+    private suspend fun mergedFull(primary: suspend (Tp) -> AnimePage, tp: suspend () -> AnimePage, extra: suspend (Tp) -> AnimePage): Merged {
+        if (!live) return Merged(primary(Tp { throw ApiError("Mode contoh") }), true)
         return coroutineScope {
-            val b = async { bluray { extra() } }
-            val p = primary()
+            val shared = Tp(sharedTp(tp))
+            val b = async { bluray { extra(shared) } }
+            val p = primary(shared)
             val e = b.await()
             Merged(mergePages(p, e), e != null)
         }
@@ -165,19 +187,20 @@ object DramaSource : VideoSource {
      * Sumber utama gagal/kosong → BlurayUFR jadi cadangan (ditunggu sampai [LIST_TIMEOUT_MS]). [ok] false = jangan simpan di cache.
      */
     private suspend fun swr(
-        key: String, ok: () -> Boolean = { true }, primary: suspend (Origin) -> AnimePage, extra: suspend () -> AnimePage,
-    ): AnimePage = swrRaw(key, ok, Origin(), primary, extra).let { it.copy(items = DramaCovers.dress(it.items)) }
+        key: String, ok: () -> Boolean = { true }, mock: () -> AnimePage, idlix: suspend () -> AnimePage, tp: suspend () -> AnimePage,
+        extra: suspend (Tp) -> AnimePage,
+    ): AnimePage = pick(mock) { swrRaw(key, ok, idlix, tp, extra) }.let { it.copy(items = DramaCovers.dress(it.items)) }
 
     private suspend fun swrRaw(
-        key: String, ok: () -> Boolean, origin: Origin, primary: suspend (Origin) -> AnimePage, extra: suspend () -> AnimePage,
+        key: String, ok: () -> Boolean, idlix: suspend () -> AnimePage, tp: suspend () -> AnimePage, extra: suspend (Tp) -> AnimePage,
     ): AnimePage {
-        if (!live) return primary(origin)
         (pageCache.get(key) ?: partialCache.get(key))?.let { return it }
         val t0 = System.currentTimeMillis()
-        val b = bgScope.async { bluray { extra() } }
-        val pr = runCatching { primary(origin) }
-        // halaman dari IDLIX (Tap2Play sedang bermasalah) hanya disimpan singkat
-        val full = if (origin.backup) partialCache else pageCache
+        val shared = Tp(sharedTp(tp)); val origin = Origin()
+        val b = bgScope.async { bluray { extra(shared) } }
+        val pr = runCatching { idlixPage(idlix, shared, origin) }
+        // halaman dari Tap2Play (IDLIX sedang bermasalah) atau tanpa pelengkapnya hanya disimpan singkat
+        fun save(x: AnimePage) = (if (origin.backup || shared.missing) partialCache else pageCache).put(key, x)
         pr.exceptionOrNull()?.let { if (it is CancellationException) { b.cancel(); throw it } }
         val p = pr.getOrNull()
         if (p == null || p.items.isEmpty()) {
@@ -189,53 +212,48 @@ object DramaSource : VideoSource {
         val e = withTimeoutOrNull(left) { b.await() }
         if (e != null) {
             val m = mergePages(p, e)
-            if (ok()) full.put(key, m)
+            if (ok()) save(m)
             return m
         }
         if (ok()) partialCache.put(key, p)
         bgScope.launch {
             val late = runCatching { b.await() }.getOrNull() ?: return@launch
-            if (late.items.isNotEmpty() && ok()) full.put(key, mergePages(p, late))
+            if (late.items.isNotEmpty() && ok()) save(mergePages(p, late))
         }
         return p
     }
 
-    private suspend fun merged(primary: suspend () -> AnimePage, extra: suspend () -> AnimePage): AnimePage = mergedFull(primary, extra).page
+    private suspend fun merged(primary: suspend (Tp) -> AnimePage, tp: suspend () -> AnimePage, extra: suspend (Tp) -> AnimePage): AnimePage =
+        mergedFull(primary, tp, extra).page
 
     override suspend fun getHot(): List<Anime> = pick({ DramaMock.shelf("hot").take(10) }) {
-        tpList({ Tap2PlaySource.getHot() }, { DramaFetch.list("hot", 1).items })
+        idlixList({ DramaFetch.list("hot", 1).items }, { Tap2PlaySource.getHot() })
     }
     override suspend fun getLatest(page: Int): List<Anime> = latestPage(page).items
     override suspend fun latestPage(page: Int): AnimePage = swr("latest|$page",
-        primary = { o ->
-            pick({ slice(DramaMock.shelf("latest"), page) }) {
-                tpPage({ Tap2PlaySource.latestPage(page) }, o) { DramaFetch.list("latest", page) }
-            }
-        },
-        extra = { extras({ BlurayUfrSource.latestPage(page) }, { VipDramaSource.latestPage(page) }, { KissKhSource.latestPage(page) }) })
+        mock = { slice(DramaMock.shelf("latest"), page) },
+        idlix = { DramaFetch.list("latest", page) },
+        tp = { Tap2PlaySource.latestPage(page) },
+        extra = { t -> extras(t, { BlurayUfrSource.latestPage(page) }, { VipDramaSource.latestPage(page) }, { KissKhSource.latestPage(page) }) })
     override suspend fun getCompleted(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("completed"), page).items }) {
-        tpList({ Tap2PlaySource.getCompleted(page) }, { DramaFetch.list("completed", page).items })
+        idlixList({ DramaFetch.list("completed", page).items }, { Tap2PlaySource.getCompleted(page) })
     }
     override suspend fun getMovies(page: Int): List<Anime> = pick({ slice(DramaMock.shelf("movies"), page).items }) {
-        tpList({ Tap2PlaySource.getMovies(page) }, { DramaFetch.list("movies", page).items })
+        idlixList({ DramaFetch.list("movies", page).items }, { Tap2PlaySource.getMovies(page) })
     }
     override suspend fun getByGenre(genre: String, page: Int): List<Anime> = genreResults(genre, page).items
 
     private suspend fun genreResults(genre: String, page: Int): AnimePage = swr("genre|${genre.trim().lowercase(Locale.ROOT)}|$page",
-        primary = { o ->
-            pick({ slice(DramaMock.byGenre(genre), page) }) {
-                tpPage({ Tap2PlaySource.genrePage(genre, page) }, o) { DramaFetch.byGenre(genre, page) }
-            }
-        },
-        extra = { extras({ BlurayUfrSource.genrePage(genre, page) }, { VipDramaSource.genrePage(genre, page) }, { KissKhSource.genrePage(genre, page) }) })
+        mock = { slice(DramaMock.byGenre(genre), page) },
+        idlix = { DramaFetch.byGenre(genre, page) },
+        tp = { Tap2PlaySource.genrePage(genre, page) },
+        extra = { t -> extras(t, { BlurayUfrSource.genrePage(genre, page) }, { VipDramaSource.genrePage(genre, page) }, { KissKhSource.genrePage(genre, page) }) })
 
     private suspend fun countryResults(code: String, page: Int): AnimePage = swr("country|${code.trim().uppercase(Locale.ROOT)}|$page",
-        primary = { o ->
-            pick({ slice(DramaMock.byCountry(code), page) }) {
-                tpPage({ Tap2PlaySource.byCountry(code, page) }, o) { DramaFetch.byCountry(code, page) }
-            }
-        },
-        extra = { extras({ BlurayUfrSource.byCountry(code, page) }, { VipDramaSource.byCountry(code, page) }, { KissKhSource.byCountry(code, page) }) })
+        mock = { slice(DramaMock.byCountry(code), page) },
+        idlix = { DramaFetch.byCountry(code, page) },
+        tp = { Tap2PlaySource.byCountry(code, page) },
+        extra = { t -> extras(t, { BlurayUfrSource.byCountry(code, page) }, { VipDramaSource.byCountry(code, page) }, { KissKhSource.byCountry(code, page) }) })
 
     // ------------------------------------------------------------------------------------------------------------ Hub Drama
     /**
@@ -247,22 +265,20 @@ object DramaSource : VideoSource {
         val country = when (shelf) { DramaShelf.TOP_JAPAN -> "JP"; DramaShelf.TOP_KOREA -> "KR"; else -> null }
         var animeOk = true
         val page0 = swr("section|${shelf.key}|$page", ok = { animeOk },
-            primary = { o ->
-                pick({ slice(DramaMock.section(shelf), page) }) {
-                    // Tap2Play sudah menyaring jenis TV per negara di situsnya; tanpa saringan anime tambahan
-                    tpPage({ Tap2PlaySource.section(shelf, page) }, o) {
-                        coroutineScope {
-                            val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
-                            val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
-                            val slugs = set?.await()
-                            if (country != null && slugs == null) animeOk = false
-                            if (slugs.isNullOrEmpty()) parsed
-                            else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
-                        }
-                    }
+            mock = { slice(DramaMock.section(shelf), page) },
+            idlix = {
+                coroutineScope {
+                    val set = if (country != null) async { DramaAnimeSet.get(country, ANIME_WAIT_MS) } else null
+                    val parsed = DramaParse.section(shelf, DramaFetch.section(shelf, page))
+                    val slugs = set?.await()
+                    if (country != null && slugs == null) animeOk = false
+                    if (slugs.isNullOrEmpty()) parsed
+                    else parsed.copy(items = parsed.items.filterNot { DramaAnimeSet.slugOf(it.sourceKey) in slugs })
                 }
             },
-            extra = { extras({ BlurayUfrSource.section(shelf, page) }, { VipDramaSource.section(shelf, page) }, { KissKhSource.section(shelf, page) }) })
+            // Tap2Play sudah menyaring jenis TV per negara di situsnya; tanpa saringan anime tambahan
+            tp = { Tap2PlaySource.section(shelf, page) },
+            extra = { t -> extras(t, { BlurayUfrSource.section(shelf, page) }, { VipDramaSource.section(shelf, page) }, { KissKhSource.section(shelf, page) }) })
         // Top Jepang/Korea: hasil gabungan dua sumber diurutkan ulang menurut skor (per halaman); tanpa skor di belakang
         return if (shelf == DramaShelf.TOP_JAPAN || shelf == DramaShelf.TOP_KOREA) page0.copy(items = DramaScore.rank(page0.items) { it.score }) else page0
     }
@@ -276,17 +292,18 @@ object DramaSource : VideoSource {
 
     /**
      * Genre untuk "Genre Pilihan" di Hub. Mode contoh atau sumber gagal/kosong → daftar bawaan `GenreLogic.DRAMA` (tanpa genre dewasa).
-     * Sumber nyata: genre Tap2Play (IDLIX hanya bila Tap2Play kosong, sama dengan katalognya), dilengkapi BlurayUFR dan VIP.
+     * Sumber nyata: genre IDLIX, dilengkapi Tap2Play, BlurayUFR, dan VIP (urutan yang sama dengan katalognya).
      */
     suspend fun genres(): List<DramaGenre> {
         val fallback = GenreLogic.listFor("drama").map { (slug, name) -> DramaGenre(slug, name) }
         if (!live) return fallback
         genreListCache.get("genres")?.let { return it }
         val all = coroutineScope {
-            val primary = async { runCatching { tpList({ Tap2PlaySource.genres() }, { DramaParse.genres(DramaFetch.genres()) }) }.getOrDefault(emptyList()) }
+            val idlix = async { withTimeoutOrNull(IDLIX_LIST_TIMEOUT_MS) { runCatching { DramaParse.genres(DramaFetch.genres()) }.getOrNull() }.orEmpty() }
+            val tp = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { Tap2PlaySource.genres() }.getOrNull() }.orEmpty() }
             val bluray = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { BlurayUfrSource.genres() }.getOrNull() }.orEmpty() }
             val vip = async { withTimeoutOrNull(LIST_TIMEOUT_MS) { runCatching { VipDramaSource.genres() }.getOrNull() }.orEmpty() }
-            primary.await() + bluray.await() + vip.await()
+            idlix.await() + tp.await() + bluray.await() + vip.await()
         }
         val out = all
             .filterNot { GenreLogic.isAdult(it.slug) || GenreLogic.isAdult(it.name) }
@@ -326,15 +343,13 @@ object DramaSource : VideoSource {
     /** Pencarian dengan saringan jenis ("" | Series | Movie); kata kosong = daftar terpopuler. */
     override suspend fun searchPage(query: String, type: String, page: Int): AnimePage {
         val q = query.trim()
-        val res = merged({
+        val res = merged({ tp ->
             pick({ slice(if (q.isEmpty()) DramaMock.shelf("hot") else DramaMock.search(q), page) }) {
-                // jenis disaring sebelum dinilai kosong: Tap2Play yang hanya punya film tidak menghalangi seri dari IDLIX
-                tpPage({ typed(Tap2PlaySource.searchPage(q, type, page), type) }) {
-                    if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page)
-                }
+                // jenis disaring sebelum dinilai kosong: IDLIX yang hanya punya film tidak menghalangi seri dari Tap2Play
+                idlixPage({ typed(if (q.isEmpty()) DramaFetch.list("hot", page) else DramaFetch.search(q, page), type) }, tp)
             }
-        }) {
-            extras({ BlurayUfrSource.searchPage(q, type, page) }, { VipDramaSource.searchPage(q, type, page) }, { KissKhSource.searchPage(q, type, page) })
+        }, { typed(Tap2PlaySource.searchPage(q, type, page), type) }) { tp ->
+            extras(tp, { BlurayUfrSource.searchPage(q, type, page) }, { VipDramaSource.searchPage(q, type, page) }, { KissKhSource.searchPage(q, type, page) })
         }
         return typed(res, type).let { it.copy(items = DramaCovers.dress(it.items)) }
     }

@@ -83,7 +83,7 @@ import kotlin.math.abs
 private fun pageRequest(ctx: android.content.Context, url: String, ref: String, hardware: Boolean): ImageRequest =
     ImageRequest.Builder(ctx).data(KomikImg.direct(url)).apply {
         val r = KomikImg.parts(url).second.ifEmpty { ref }
-        if (r.isNotEmpty()) addHeader("Referer", r)
+        if (KomikImg.prefersNoRef(url)) addHeader(KomikImg.NO_REF_HEADER, "1") else if (r.isNotEmpty()) addHeader("Referer", r)
     }.allowHardware(hardware).build()
 
 private suspend fun loadPage(ctx: android.content.Context, url: String, ref: String): Bitmap? {

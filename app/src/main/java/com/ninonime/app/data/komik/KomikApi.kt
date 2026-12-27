@@ -2,6 +2,7 @@ package com.ninonime.app.data.komik
 
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.source.SourceHttp
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,14 +21,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class KomikSource(val id: String, val name: String, val viaPhone: Boolean = false, val ready: Boolean = true)
 
 val KOMIK_SOURCES = listOf(
-    KomikSource("komiku", "Komiku"), KomikSource("kiryuu", "Kiryuu"), KomikSource("shinigami", "Shinigami", viaPhone = true),
+    KomikSource("komiku", "Komiku"),          // API situs barunya lewat HP ([KomikuDirect]); cadangan lewat server
+    KomikSource("kiryuu", "Kiryuu"), KomikSource("shinigami", "Shinigami", viaPhone = true),
     KomikSource("westmanga", "WestManga"),                      // token kunjungan lewat HP ([KomikWestDirect]); cadangan lewat server
     KomikSource("bacakomik", "BacaKomik"),
 )
 
 /**
- * Pintu data komik: Edge Function `ninokuu-api` (global, sama dengan web Ninokuu) untuk Komiku/Kiryuu/BacaKomik,
- * dan [KomikDirect] (jaringan HP) untuk Shinigami yang menolak server (Cloudflare).
+ * Pintu data komik: Edge Function `ninokuu-api` (global, sama dengan web Ninokuu) untuk Kiryuu/BacaKomik, dan jaringan HP untuk Komiku,
+ * WestManga (server jadi cadangan keduanya), serta Shinigami ([KomikDirect]) yang menolak server (Cloudflare).
  * Gambar tidak pernah lewat Supabase (lihat [KomikImg]).
  */
 object KomikApi {
@@ -54,9 +56,9 @@ object KomikApi {
         } catch (e: IOException) { throw KomikError("Jaringan bermasalah. Coba lagi.") }
     }
 
-    // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP, Komiku lewat server dengan
-    // cadangan HP), "app" = selalu langsung dari HP, "server" = selalu lewat server (cadangan HP dimatikan).
-    // Jalur HP: Komiku (cadangan), Shinigami, WestManga. Kiryuu dan BacaKomik selalu lewat server.
+    // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP; Komiku dan WestManga lewat HP
+    // dengan cadangan server; Kiryuu lewat server dengan cadangan HP), "app" = selalu langsung dari HP, "server" = selalu lewat server
+    // (cadangan HP dimatikan). BacaKomik selalu lewat server.
     private fun isDirect(src: String) = when (KomikSourceConfig.mode(src)) {
         "app" -> src == "shinigami"
         "server" -> false
@@ -64,10 +66,10 @@ object KomikApi {
     }
 
     /**
-     * WestManga: Otomatis = lewat jaringan HP (token kunjungan) lalu server bila HP gagal; Langsung dari HP = hanya HP;
+     * WestManga dan Komiku: Otomatis = lewat jaringan HP lalu server bila HP gagal; Langsung dari HP = hanya HP;
      * Lewat server = hanya server. Dipakai bersama panel Developer → Ninokuu.
      */
-    private suspend fun <T> west(phone: suspend () -> T, server: suspend () -> T): T = when (KomikSourceConfig.mode("westmanga")) {
+    private suspend fun <T> phoneFirst(src: String, phone: suspend () -> T, server: suspend () -> T): T = when (KomikSourceConfig.mode(src)) {
         "app" -> phone()
         "server" -> server()
         else -> try { phone() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: KomikError) {
@@ -77,17 +79,23 @@ object KomikApi {
         }
     }
 
-    // Komiku: server sering ditolak Cloudflare → 30 menit ke depan diambil lewat jaringan HP (seperti Ninokuu APK)
-    @Volatile private var komikuViaPhone = 0L
-    private fun komikuPhone(src: String) = src == "komiku" && (KomikSourceConfig.mode("komiku") == "app" || System.currentTimeMillis() < komikuViaPhone)
-    private suspend fun <T> komikuFallback(src: String, server: suspend () -> T, phone: suspend () -> T): T {
-        if (src == "komiku" && KomikSourceConfig.mode("komiku") == "server") return server()
-        if (komikuPhone(src)) return phone()
+    /** Kiryuu: lewat server; bila situsnya menolak server, HP yang mengambil selama 30 menit. */
+    @Volatile private var kiryuuViaPhone = 0L
+    private suspend fun <T> kiryuu(server: suspend () -> T, phone: suspend () -> T): T {
+        if (KomikSourceConfig.mode("kiryuu") == "server") return server()
+        if (KomikSourceConfig.mode("kiryuu") == "app" || System.currentTimeMillis() < kiryuuViaPhone) return phone()
         return try { server() } catch (e: KomikError) {
-            if (src != "komiku" || !e.blocked) throw e
-            komikuViaPhone = System.currentTimeMillis() + 30 * 60_000L
+            if (!e.blocked) throw e
+            kiryuuViaPhone = System.currentTimeMillis() + 30 * 60_000L
             phone()
         }
+    }
+
+    /** Pilih jalur data [src]: jaringan HP, server, atau salah satunya dengan cadangan. */
+    private suspend fun <T> route(src: String, phone: suspend () -> T, server: suspend () -> T): T = when {
+        src == "westmanga" || src == "komiku" -> phoneFirst(src, phone, server)
+        src == "kiryuu" -> kiryuu(server, phone)
+        else -> server()
     }
 
     /**
@@ -105,14 +113,14 @@ object KomikApi {
 
     private suspend fun browseRaw(src: String, q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String>): KomikPageList {
         if (isDirect(src)) return KomikDirect.browse(q, type, status, sort, page, limit, genres)
-        if (src == "westmanga") return west({ KomikWestDirect.browse(q, type, status, sort, page, limit, genres) }, { serverBrowse(src, q, type, status, sort, page, limit, genres) })
-        return komikuFallback(src, {
-            val o = call(buildJsonObject {
-                put("action", "browse"); put("source", src); put("q", q); put("type", type); put("status", status)
-                put("genres", JsonArray(genres.map { JsonPrimitive(it) })); put("sort", sort); put("page", page); put("limit", limit)
-            })
-            KomikModels.parseBrowse(src, o)
-        }, { KomikuDirect.browse(q, type, status, sort, page, limit, genres) })
+        return route(src, {
+            when (src) {
+                "komiku" -> KomikuDirect.browse(q, type, status, sort, page, limit, genres)
+                "kiryuu" -> KiryuuDirect.browse(q, type, status, sort, page, genres)
+                else -> KomikWestDirect.browse(q, type, status, sort, page, limit, genres)
+            }
+        // genre Komiku bisa berupa beberapa slug sekaligus ("romance,romance-2"); server hanya mengenal satu
+        }, { serverBrowse(src, q, type, status, sort, page, limit, genres.map { it.substringBefore(',') }) })
     }
 
     private suspend fun serverBrowse(src: String, q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String>): KomikPageList {
@@ -131,16 +139,20 @@ object KomikApi {
         val k = "$src|$id"
         if (!fresh) dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
         val serverDetail: suspend () -> KomikDetail = { KomikModels.parseDetail(src, id, call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })) }
-        val d = if (isDirect(src)) KomikDirect.detail(id) else if (src == "westmanga") west({ KomikWestDirect.detail(id) }, serverDetail) else komikuFallback(src, {
-            val o = call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })
-            KomikModels.parseDetail(src, id, o)
-        }, { KomikuDirect.detail(id) })
+        val d = if (isDirect(src)) KomikDirect.detail(id) else route(src, {
+            when (src) { "komiku" -> KomikuDirect.detail(id); "kiryuu" -> KiryuuDirect.detail(id); else -> KomikWestDirect.detail(id) }
+        }, {
+            serverDetail().also {
+                // server masih membaca tampilan situs lama: daftar kosong berarti tidak terbaca, bukan komik tanpa chapter
+                if (src == "komiku" && it.chapters.isEmpty()) throw KomikError("Server belum bisa membaca daftar chapter Komiku yang baru.")
+            }
+        })
         if (dcache.size > 30) dcache.clear()
         dcache[k] = System.currentTimeMillis() to d
         return d
     }
 
-    /** Daftar halaman chapter: server dulu; Shinigami/WestManga/Komiku (ditolak Cloudflare) lewat jaringan HP, sama seperti detail. */
+    /** Daftar halaman chapter, lewat jalur yang sama seperti detail. */
     suspend fun pages(src: String, chapterId: String): KomikPageSet {
         val server: suspend () -> KomikPageSet = {
             val o = call(buildJsonObject { put("action", "pages"); put("source", src); put("chapter_id", chapterId) })
@@ -156,8 +168,31 @@ object KomikApi {
             KomikPageSet(o["ref"].str(), imgs)
         }
         return if (isDirect(src)) KomikDirect.pages(chapterId)
-        else if (src == "westmanga") west({ KomikWestDirect.pages(chapterId) }, server)
-        else komikuFallback(src, server, { KomikuDirect.pages(chapterId) })
+        else route(src, {
+            when (src) { "komiku" -> KomikuDirect.pages(chapterId); "kiryuu" -> KiryuuDirect.pages(chapterId); else -> KomikWestDirect.pages(chapterId) }
+        }, server)
+    }
+
+    /**
+     * Uji isi satu sumber (Panel developer): katalog → daftar chapter → halaman → satu gambar, dengan cara muat yang sama seperti pembaca.
+     * Domain yang hidup belum tentu bisa dibaca, jadi tahap yang gagal disebutkan. Hasilnya ringkasan untuk ditampilkan.
+     */
+    suspend fun check(src: String): String {
+        val list = browse(src, limit = 5).items
+        val first = list.firstOrNull() ?: throw KomikError("katalog kosong")
+        val chapters = try { detail(src, first.id, fresh = true).chapters } catch (e: KomikError) { throw KomikError("info ${first.title}: ${e.message}") }
+        val ch = chapters.firstOrNull() ?: throw KomikError("daftar chapter ${first.title} kosong")
+        val set = try { pages(src, ch.id) } catch (e: KomikError) { throw KomikError("chapter ${ch.ch} ${first.title}: ${e.message}") }
+        val url = set.images.firstOrNull() ?: throw KomikError("chapter ${ch.ch} ${first.title} tanpa gambar")
+        val direct = KomikImg.direct(url); val pref = KomikImg.prefersNoRef(url)
+        var code = 0
+        for (noRef in listOf(pref, !pref)) {
+            val req = Request.Builder().url(direct).apply { if (noRef) header(KomikImg.NO_REF_HEADER, "1") else header("Referer", KomikImg.parts(url).second.ifEmpty { set.ref }) }.build()
+            code = try { SourceHttp.await(SourceHttp.imageClient.newCall(req)) { it.code } } catch (e: IOException) { 0 }
+            if (code in 200..299) break
+        }
+        if (code !in 200..299) throw KomikError("gambar di ${KomikImg.hostOf(url)} ${if (code == 0) "tidak terjangkau" else "ditolak (HTTP $code)"}")
+        return "${list.size} komik · ${chapters.size} chapter · ${set.images.size} halaman"
     }
 
     /** Sambungan daftar chapter untuk seri yang chapternya dipotong server (offset dari [KomikDetail.moreOffset]). */
@@ -170,13 +205,17 @@ object KomikApi {
     private val fmem = HashMap<String, KomikFilterData>()
     suspend fun filters(src: String): KomikFilterData {
         fmem[src]?.let { return it }
-        val sp = Supa.prefs(); val k = "nk_flt_$src"
+        val sp = Supa.prefs(); val k = "nk_flt2_$src"          // 2: genre Komiku dari situs barunya
         runCatching {
             val c = parser.parseToJsonElement(sp.getString(k, null) ?: "").jsonObject
             if (System.currentTimeMillis() - (c["at"] as JsonPrimitive).content.toLong() < 86_400_000) return KomikFilters.parse(c["d"]!!.jsonObject).also { fmem[src] = it }
         }
-        val d = if (src == "westmanga") west({ KomikWestDirect.filters() }, { KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) })) })
-        else KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) }))
+        val server: suspend () -> KomikFilterData = { KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) })) }
+        val d = when (src) {
+            "westmanga" -> phoneFirst(src, { KomikWestDirect.filters() }, server)
+            "komiku" -> phoneFirst(src, { KomikuDirect.filters() }, server)
+            else -> server()
+        }
         val o = buildJsonObject { put("genres", JsonArray(d.genres.map { g -> buildJsonObject { put("id", g.id); put("name", g.name) } })); put("status", JsonArray(d.status.map { JsonPrimitive(it) })); put("maxGenres", d.maxGenres) }
         fmem[src] = d
         sp.edit().putString(k, buildJsonObject { put("at", System.currentTimeMillis()); put("d", o) }.toString()).apply()
