@@ -1,7 +1,11 @@
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.SkipAction
+import com.ninonime.app.data.SkipPlan
 import com.ninonime.app.data.SkipRules
 import com.ninonime.app.data.SkipSegment
 import com.ninonime.app.data.SkipState
 import com.ninonime.app.data.SkipType
+import com.ninonime.app.data.source.SourceRanges
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +16,9 @@ class SkipTimesTest {
     private val op = SkipSegment(SkipType.INTRO, 90_000, 160_000)          // 1:30 sampai 2:40
     private val ed = SkipSegment(SkipType.ENDING, 1_290_000, 1_380_000)
     private val dur = 1_440_000L
+    private fun SkipState.label(posMs: Long, nowMs: Long) = label(posMs, dur, false, nowMs)
+    /** Tujuan lompatan di episode terakhir. */
+    private fun SkipState.skip(posMs: Long, nowMs: Long) = (click(posMs, dur, false, nowMs) as SkipAction.Seek?)?.ms
     private fun result(type: String, from: String, to: String) = """{"interval":{"startTime":$from,"endTime":$to},"skipType":"$type","skipId":"x","episodeLength":1440.022}"""
     private fun body(vararg r: String) = """{"found":true,"results":[${r.joinToString(",")}],"message":"Successfully found skip times","statusCode":200}"""
 
@@ -70,6 +77,85 @@ class SkipTimesTest {
         assertEquals(listOf(ed.copy(endMs = 1_350_000)), SkipRules.fit(listOf(ed), 1_350_000))
         assertEquals(emptyList(), SkipRules.fit(listOf(ed), 1_291_000)); assertEquals(emptyList(), SkipRules.fit(listOf(ed), 600_000)); assertEquals(emptyList(), SkipRules.fit(listOf(op), 0))
         assertEquals(listOf(op, ed), SkipRules.fit(listOf(op, ed), dur))
+    }
+
+    // ---- jenis konten
+    @Test fun planFollowsTheRealSource() {
+        assertEquals(SkipPlan.LOOKUP, SkipRules.plan(ContentCategory.ANIME, 5114)); assertEquals(SkipPlan.GUESS, SkipRules.plan(ContentCategory.DONGHUA, 910_001))
+        for (o in listOf(SourceRanges.KURONIME, SourceRanges.ANIMASU, SourceRanges.SAMEHADAKU, SourceRanges.NINO3, SourceRanges.NINO4, SourceRanges.ALQANIME)) assertEquals(SkipPlan.LOOKUP, SkipRules.plan(ContentCategory.ANIME, o + 7), "$o")
+        assertEquals(SkipPlan.GUESS, SkipRules.plan(ContentCategory.ANIME, SourceRanges.ANICHIN + 7))
+        // judul rintisan tanpa kategori dianggap Anime; idnya tetap menunjukkan Film & Drama
+        for (o in listOf(SourceRanges.KISSKH, SourceRanges.VIP, SourceRanges.BLURAYUFR, SourceRanges.DRAMA, SourceRanges.TAP2PLAY)) for (c in listOf(ContentCategory.DRAMA, ContentCategory.ANIME)) assertEquals(SkipPlan.NONE, SkipRules.plan(c, o + 7), "$o $c")
+        assertEquals(SkipPlan.NONE, SkipRules.plan(ContentCategory.DRAMA, 12)); assertEquals(SkipPlan.NONE, SkipRules.plan(ContentCategory.MATURE, 12))
+    }
+
+    @Test fun dramaNeverHasAButton() {
+        val s = SkipState()
+        for (ms in 0..dur step 1_000) { assertEquals("", s.label(ms, dur, true, 99_999)); assertNull(s.click(ms, dur, true, 99_999)) }
+    }
+
+    // ---- ending pindah episode
+    @Test fun knownEndingGoesToTheNextEpisode() {
+        val s = SkipState(listOf(op, ed), guess = true)
+        assertEquals("Lewati Ending (80s)", s.label(1_300_000, dur, true, 0)); assertEquals(SkipAction.Next, s.click(1_300_000, dur, true, 0))
+        assertEquals("", s.label(1_300_400, dur, true, 400)); assertNull(s.click(1_300_400, dur, true, 400))      // klik ganda tidak melompati dua episode
+        assertEquals(SkipAction.Seek(160_000), s.click(100_000, dur, true, 9_000))      // intro tetap ke akhir bagiannya
+        assertEquals(SkipAction.Seek(1_380_000), SkipState(listOf(ed), guess = true).click(1_300_000, dur, false, 0))      // episode terakhir atau film
+    }
+
+    // ---- tombol cadangan
+    private val guess get() = SkipState(guess = true)
+    @Test fun guessedIntroJumpsNinetySecondsOnce() {
+        val s = guess
+        for (ms in listOf(0L, 60_000L, 299_999L)) assertEquals("Lewati Intro (+90s)", s.label(ms, dur, true, 0), "$ms")
+        assertEquals("", s.label(300_000, dur, true, 0)); assertEquals("", s.label(700_000, dur, true, 0))
+        assertEquals(SkipAction.Seek(100_000), s.click(10_000, dur, true, 0))
+        assertEquals("", s.label(100_000, dur, true, 60_000)); assertEquals("", s.label(0, dur, true, 60_000)); assertNull(s.click(0, dur, true, 60_000))      // sekali per episode
+        assertEquals("Lewati Ending", s.label(dur - 60_000, dur, true, 60_000))      // jenis lain tidak ikut hilang
+        assertEquals("", s.loaded(emptyList()).label(0, dur, true, 60_000))      // ganti server tidak memunculkannya lagi
+    }
+
+    @Test fun guessedIntroNeedsRoom() {
+        for (d in listOf(0L, 60_000L, 300_000L)) assertEquals("", guess.label(0, d, true, 0), "$d")
+        val d = 340_000L      // sisa di bawah 90 detik: lompatannya akan keluar dari video
+        assertEquals("Lewati Intro (+90s)", guess.label(200_000, d, false, 0)); assertEquals("Lewati Intro (+90s)", guess.label(250_000, d, false, 0)); assertEquals("", guess.label(250_001, d, false, 0))
+        assertEquals(SkipAction.Seek(d), guess.click(250_000, d, false, 0))
+    }
+
+    @Test fun guessedEndingOnlyNearTheEndAndOnlyWithANextEpisode() {
+        assertEquals("", guess.label(dur - 120_001, dur, true, 0)); assertEquals("Lewati Ending", guess.label(dur - 120_000, dur, true, 0))
+        assertEquals("Lewati Ending", guess.label(dur - 15_000, dur, true, 0)); assertEquals("", guess.label(dur - 14_999, dur, true, 0))
+        assertEquals("", guess.label(dur - 60_000, dur, false, 0)); assertNull(guess.click(dur - 60_000, dur, false, 0))
+        val s = guess; assertEquals(SkipAction.Next, s.click(dur - 60_000, dur, true, 0)); assertEquals("", s.label(dur - 60_000, dur, true, 60_000)); assertNull(s.click(dur - 60_000, dur, true, 60_000))
+    }
+
+    @Test fun knownTypeHasNoGuess() {
+        val s = SkipState(listOf(op), guess = true)
+        assertEquals("", s.label(10_000, dur, true, 0)); assertEquals("Lewati Intro (70s)", s.label(90_000, dur, true, 0)); assertEquals("", s.label(200_000, dur, true, 0))
+        assertEquals("Lewati Ending", s.label(dur - 60_000, dur, true, 0))
+        val e = SkipState(listOf(ed), guess = true)
+        assertEquals("Lewati Intro (+90s)", e.label(10_000, dur, true, 0)); assertEquals("", e.label(dur - 30_000, dur, true, 0))
+    }
+
+    // ---- selama datanya dicari
+    @Test fun quickAnswerNeverShowsTheGuess() {
+        val s = guess.loading(1_000)
+        for (now in listOf(1_000L, 3_000L, 4_999L)) { assertEquals("", s.label(2_000, dur, true, now)); assertNull(s.click(2_000, dur, true, now)) }
+        assertEquals("", s.loaded(listOf(op)).label(2_000, dur, true, 3_000)); assertEquals("Lewati Intro (70s)", s.loaded(listOf(op)).label(90_000, dur, true, 3_000))
+        assertEquals("Lewati Intro (+90s)", s.loaded(emptyList()).label(2_000, dur, true, 3_000))      // tidak ada datanya: cadangan langsung tampil
+    }
+
+    @Test fun slowAnswerReplacesTheGuessUnlessItWasUsed() {
+        val s = guess.loading(1_000)
+        assertEquals("Lewati Intro (+90s)", s.label(95_000, dur, true, 5_000))
+        assertEquals("Lewati Intro (65s)", s.loaded(listOf(op)).label(95_000, dur, true, 6_000))
+        s.click(10_000, dur, true, 5_500)
+        val l = s.loaded(listOf(op, ed)); assertEquals("", l.label(100_000, dur, true, 9_000)); assertEquals("Lewati Ending (80s)", l.label(1_300_000, dur, true, 9_000))
+    }
+
+    @Test fun chaptersOnlyFillWhatIsMissing() {
+        val other = SkipSegment(SkipType.INTRO, 0, 80_000)
+        assertEquals(listOf(op, ed), SkipRules.fill(listOf(op), listOf(other, ed))); assertEquals(listOf(other, ed), SkipRules.fill(emptyList(), listOf(other, ed))); assertEquals(listOf(op, ed), SkipRules.fill(listOf(op, ed), emptyList()))
     }
 
     // ---- nomor episode

@@ -116,10 +116,12 @@ object SkipFlow {
     fun seekBar(r: SkipRun, controlsShown: Boolean, scrubbing: Boolean = false): Boolean = controlsShown || r.running || scrubbing
 
     /**
-     * Jarak subtitle dari dasar video (dp) supaya tidak tertutup: setinggi kendali bila tampil atau sebentar lagi kembali (jadi subtitle
-     * tidak naik turun), setinggi bilah waktu bila hanya bilah itu yang tampil.
+     * Jarak subtitle dari dasar video (dp) supaya tidak tertutup. Layar penuh ([full]): setinggi kendali bila tampil atau sebentar lagi
+     * kembali (jadi subtitle tidak naik turun), setinggi bilah waktu bila hanya bilah itu yang tampil. Mode tegak: bilah waktunya sudah di bawah
+     * tempat subtitle, jadi cukup sedikit jarak.
      */
-    fun subtitleLift(r: SkipRun, controlsShown: Boolean): Int = when {
+    fun subtitleLift(r: SkipRun, controlsShown: Boolean, full: Boolean): Int = when {
+        !full -> if (seekBar(r, controlsShown)) 8 else 0
         controlsShown || r.running && r.restoreControlsOnEnd -> 68
         r.running -> 36
         else -> 0

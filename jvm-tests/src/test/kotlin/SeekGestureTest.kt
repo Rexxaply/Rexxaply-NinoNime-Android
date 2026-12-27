@@ -74,7 +74,8 @@ class SkipFlowTest {
         val seenShown = ArrayList<Boolean>()      // tiap perubahan tampilan kendali utama
         val seenBar = ArrayList<Boolean>()        // tiap perubahan tampilan bilah waktu
         val bar get() = F.seekBar(run, shown)
-        val lift get() = F.subtitleLift(run, shown)
+        val lift get() = F.subtitleLift(run, shown, full = true)
+        val pageLift get() = F.subtitleLift(run, shown, full = false)
         private var lastBar = shown
         private fun note() { if (bar != lastBar) { lastBar = bar; seenBar += bar } }
         private var fadeAt: Long? = null; private var endAt: Long? = null
@@ -111,19 +112,19 @@ class SkipFlowTest {
 
     @Test fun caseA_seekBarNeverLeaves() {
         val p = Screen(shown = true); p.double(); assertFalse(p.shown); assertTrue(p.bar)
-        for (n in 2..4) { p.pass(300); p.tap(true); assertFalse(p.shown, "kendali utama"); assertTrue(p.bar, "bilah waktu"); assertEquals(n * 5_000L, p.seek); assertEquals(68, p.lift) }
+        for (n in 2..4) { p.pass(300); p.tap(true); assertFalse(p.shown, "kendali utama"); assertTrue(p.bar, "bilah waktu"); assertEquals(n * 5_000L, p.seek); assertEquals(68, p.lift); assertEquals(8, p.pageLift) }
         p.pass(660); assertEquals(null, p.label); assertFalse(p.shown); assertTrue(p.bar)      // tulisannya masih memudar
         p.pass(F.FADE_MS); assertTrue(p.shown); assertTrue(p.bar)
         assertEquals(listOf(false, true), p.seenShown); assertTrue(p.seenBar.isEmpty(), "bilah waktu sempat berkedip: ${p.seenBar}")
     }
 
     @Test fun caseB_onlySeekBarComesAndGoes() {
-        val p = Screen(shown = false); assertFalse(p.bar); assertEquals(0, p.lift)
+        val p = Screen(shown = false); assertFalse(p.bar); assertEquals(0, p.lift); assertEquals(0, p.pageLift)
         p.tap(true); assertFalse(p.bar)                        // ketukan pertama belum tentu ketuk ganda
-        p.pass(150); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertEquals(36, p.lift)
+        p.pass(150); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertEquals(36, p.lift); assertEquals(8, p.pageLift)
         for (n in 2..4) { p.pass(300); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertFalse(p.run.restoreControlsOnEnd) }
         assertEquals(20_000L, p.seek)
-        p.pass(660); assertTrue(p.bar); p.pass(F.FADE_MS); assertFalse(p.bar); assertFalse(p.shown); assertEquals(0, p.lift)
+        p.pass(660); assertTrue(p.bar); p.pass(F.FADE_MS); assertFalse(p.bar); assertFalse(p.shown); assertEquals(0, p.lift); assertEquals(0, p.pageLift)
         p.pass(5_000); assertEquals(listOf(true, false), p.seenBar); assertTrue(p.seenShown.isEmpty(), "kendali utama sempat berkedip: ${p.seenShown}")
     }
 

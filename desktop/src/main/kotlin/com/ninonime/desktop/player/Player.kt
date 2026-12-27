@@ -10,6 +10,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.SkipAction
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.download.Downloads
@@ -365,7 +366,7 @@ object Player {
         chosen?.let { prefs().edit().putString(serverPrefKey(model?.anime?.category), it).apply(); chosen = null }
         pushEpisodes()
         val a = model?.anime ?: return
-        val s = SkipButton(a, episode, episodes?.info?.get(episode)?.noText.orEmpty()).also { skip = it }
+        val s = skip?.takeIf { it.episode == episode } ?: SkipButton(a, episode, episodes?.info?.get(episode)?.noText.orEmpty(), known = guest == null).also { skip = it }
         scope.launch {
             s.load(durMs) { withContext(worker) { runCatching { engine?.run("get_property", "chapter-list") }.getOrNull() } }
             if (skip === s) talk { set("user-data/ninonime/babak", PlayerNotes.chapters(s.segments)) }
@@ -377,7 +378,7 @@ object Player {
         if (e.name == "video-params") { shape = e.value as? JsonObject; if (phase is Phase.Playing) measure(); return }
         val v = e.value.jsonPrimitive
         when (e.name) {
-            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
+            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs, durMs, nextEpisode != null).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
             "duration" -> v.doubleOrNull?.let { durMs = (it * 1000).toLong() }
             "pause" -> { paused = v.booleanOrNull == true; if (paused && phase is Phase.Playing) save() }
             "paused-for-cache" -> buffering = v.booleanOrNull == true
@@ -451,10 +452,15 @@ object Player {
     fun point(x: Int, y: Int) { spot = x to y; if (moving.compareAndSet(false, true)) { val e = engine; if (e == null) moving.set(false) else scope.launch(worker) { moving.set(false); val (a, b) = spot; e.tryRun("mouse", a, b) } } }
     fun click(x: Int, y: Int, down: Boolean) = talk { tryRun("mouse", x, y); tryRun(if (down) "keydown" else "keyup", "MBTN_LEFT") }
 
+    /** Tombol lewati atau tombol S. Pindah episode tidak bergantung pada Lanjut Otomatis; episode ini dicatat selesai ditonton. */
     private fun skipNow() {
-        val to = skip?.target(posMs) ?: return
-        setSkip(""); posMs = to
-        talk { tryRun("seek", to / 1000.0, "absolute+exact") }
+        if (phase !is Phase.Playing) return
+        val next = nextEpisode
+        when (val to = skip?.click(posMs, durMs, next != null)) {
+            is SkipAction.Seek -> { setSkip(""); posMs = to.ms; talk { tryRun("seek", to.ms / 1000.0, "absolute+exact") } }
+            SkipAction.Next -> { setSkip(""); if (next != null) { save(finished = true); openEpisode(next) } }
+            null -> Unit
+        }
     }
 
     private fun setSkip(text: String) { if (text != skipText) { skipText = text; talk { set("user-data/ninonime/lewati", text) } } }

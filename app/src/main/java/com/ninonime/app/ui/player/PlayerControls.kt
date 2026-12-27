@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -315,7 +316,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     }
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
-                BottomButtons(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
+                BottomButtons(full, onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
                 if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
                 }
@@ -331,10 +332,10 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).graphicsLayer { alpha = shade }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x80000000)))),
                 )
-                Box(Modifier.fillMaxSize().then(controlInsets(full))) { SeekRow(enabled = shown, { poke++ }, Modifier.align(Alignment.BottomCenter)) }
+                Box(Modifier.fillMaxSize().then(controlInsets(full))) { SeekRow(full, enabled = shown, { poke++ }, Modifier.align(Alignment.BottomCenter)) }
             }
         }
-        SkipPill(lifted = bar, Modifier.align(Alignment.BottomStart).then(controlInsets(full))) { poke++ }
+        SkipPill(full, lifted = bar, Modifier.align(Alignment.BottomStart).then(controlInsets(full))) { poke++ }
         hud?.let { (side, v) ->
             Column(
                 Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp).width(38.dp).clip(RoundedCornerShape(12.dp))
@@ -524,14 +525,20 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
     }
 }
 
-/** Tinggi bilah waktu dan jaraknya dari dasar video; tombol di atasnya memakai angka yang sama. */
-private val BAR_H = 28.dp
-private val BAR_GAP = 4.dp
+/**
+ * Letak bilah waktu dari dasar video. Mode tegak: videonya pendek dan subtitle yang menyatu dengan gambarnya (tidak bisa digeser) mulai sekitar
+ * 15 dp dari dasar, jadi bilahnya ditaruh di bawahnya (titik merah 0-14 dp) dan tombol di atas dua baris subtitle. [mid] = pusat garisnya,
+ * [touch] = tinggi daerah sentuhnya, [above] = tempat tombol di atasnya.
+ */
+private class BarPlace(val mid: androidx.compose.ui.unit.Dp, val touch: androidx.compose.ui.unit.Dp, val above: androidx.compose.ui.unit.Dp)
+private val BAR_FULL = BarPlace(18.dp, 28.dp, 32.dp)
+private val BAR_PAGE = BarPlace(7.dp, 44.dp, 48.dp)
+private fun barPlace(full: Boolean) = if (full) BAR_FULL else BAR_PAGE
 
 /** Tombol kanan bawah (kecepatan, episode sebelum/berikut), tepat di atas [SeekRow]. */
 @Composable
-private fun BottomButtons(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) =
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = BAR_GAP + BAR_H), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun BottomButtons(full: Boolean, onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier) =
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = barPlace(full).above), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Spacer(Modifier.weight(1f))
         Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
         if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
@@ -541,11 +548,12 @@ private fun BottomButtons(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modif
 /** Bilah waktu + tulisan waktu. [enabled] = bisa digeser (hanya saat kendali tampil; selain itu sentuhannya milik video di belakangnya). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekRow(enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
+private fun SeekRow(full: Boolean, enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(enabled) { if (!enabled) drag = null }      // kendali tertutup selagi digeser: bilahnya kembali ke posisi putar
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = BAR_GAP).height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+    val place = barPlace(full)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = place.touch / 2 - place.mid).height(place.touch), verticalAlignment = Alignment.CenterVertically) {
         // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
         val scrub = PlayerHost.seekPreview
         val pos = drag?.let { (it * dur).toLong() } ?: scrub ?: PlayerHost.posMs
@@ -568,7 +576,7 @@ private fun SeekRow(enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
                     Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Nn.Red))
                 }
             },
-            modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(place.touch),
         )
         Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(lw))
     }
@@ -579,12 +587,12 @@ private fun SeekRow(enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
  * Letak mendatarnya selalu sama, jadi tidak melompat saat layar diketuk.
  */
 @Composable
-private fun SkipPill(lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
+private fun SkipPill(full: Boolean, lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
     // posisi berdetak tiap 0,5 dtk: yang digambar ulang hanya saat tulisannya berganti
     val label by remember { derivedStateOf { PlayerHost.skipLabel } }
     var last by remember { mutableStateOf("") }      // isi tombol selagi memudar
     LaunchedEffect(label) { if (label.isNotEmpty()) last = label }
-    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) BAR_GAP + BAR_H else 14.dp, androidx.compose.animation.core.tween(220), label = "lewatiNaik")
+    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) barPlace(full).above else 14.dp, androidx.compose.animation.core.tween(220), label = "lewatiNaik")
     val corner = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
     AnimatedVisibility(
         label.isNotEmpty(), modifier.padding(start = 12.dp, bottom = bottom),

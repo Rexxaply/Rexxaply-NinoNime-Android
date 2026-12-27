@@ -60,9 +60,8 @@ import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.download.Downloads
 import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.SourceRegistry
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.SeasonChips
-import com.ninonime.app.ui.cover.SoftCover
+import com.ninonime.app.ui.cover.EpisodeArt
 import com.ninonime.app.ui.screens.EpDownloadButton
 import com.ninonime.app.ui.screens.epDisplayLabel
 import com.ninonime.app.ui.theme.Nn
@@ -216,12 +215,7 @@ private fun DetailRow(a: Anime, n: Int, thumb: String) {
 private fun Thumb(a: Anime, n: Int, thumb: String, info: EpInfo?, modifier: Modifier) {
     val on = n == PlayerHost.episode
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Nn.S2), Alignment.Center) {
-        if (thumb.isNotEmpty()) CoverImage(thumb, a.title, Modifier.fillMaxSize())
-        else {
-            SoftCover(a.cover, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f)))
-            if (!on) Text(EpisodeMerge.label(info?.noText.orEmpty(), EpCode.cell(a.category, n)), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
-        }
+        EpisodeArt(a, thumb, EpisodeMerge.label(info?.noText.orEmpty(), EpCode.cell(a.category, n)), dim = on, Modifier.fillMaxSize())
         if (on) Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Nn.Red), Alignment.Center) { Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(15.dp)) }
     }
 }

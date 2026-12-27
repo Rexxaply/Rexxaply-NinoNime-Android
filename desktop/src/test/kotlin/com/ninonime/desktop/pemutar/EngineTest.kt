@@ -2,6 +2,7 @@ package com.ninonime.desktop.pemutar
 
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.SkipAction
 import com.ninonime.app.data.SkipType
 import com.ninonime.desktop.player.SkipButton
 import com.ninonime.desktop.player.mpv.Media
@@ -67,9 +68,23 @@ class EngineTest {
             val b = SkipButton(Anime(id = 5, title = "Uji", category = ContentCategory.DONGHUA), 1, "1")
             runBlocking { b.load((sec("duration") * 1000).toLong()) { e.run("get_property", "chapter-list") } }
             assertEquals(listOf(90_000L to 160_000L, SkipType.INTRO), b.segments.first().let { listOf(it.startMs to it.endMs, it.type) }); assertEquals(SkipType.ENDING, b.segments.last().type)
-            assertEquals("Lewati Intro (50s)", b.label(110_000)); assertEquals("", b.label(20_000))
-            e.run("seek", b.target(110_000)!! / 1000.0, "absolute+exact"); waitFor("mendarat di 2:40") { sec("time-pos") in 159.9..160.1 }
-            val at = sec("time-pos"); assertEquals("", b.label((at * 1000).toLong()))
+            val dur = (sec("duration") * 1000).toLong()
+            assertEquals("Lewati Intro (50s)", b.label(110_000, dur, true)); assertEquals("", b.label(20_000, dur, true))      // jenisnya sudah pasti: tanpa cadangan
+            e.run("seek", (b.click(110_000, dur, true) as SkipAction.Seek).ms / 1000.0, "absolute+exact"); waitFor("mendarat di 2:40") { sec("time-pos") in 159.9..160.1 }
+            val at = sec("time-pos"); assertEquals("", b.label((at * 1000).toLong(), dur, true))
+            val end = b.segments.last().endMs; assertEquals(dur, end)      // bab terakhir berakhir di ujung video
+            assertTrue(b.label(310_000, dur, true).startsWith("Lewati Ending (")); assertEquals(SkipAction.Next, b.click(310_000, dur, true))
+            assertEquals(SkipAction.Seek(end), SkipButton(Anime(id = 5, title = "Uji", category = ContentCategory.DONGHUA), 1, "1").also { runBlocking { it.load(dur) { e.run("get_property", "chapter-list") } } }.click(310_000, dur, false))
+
+            // Film & Drama: babnya sama, tapi tidak dibaca dan tombolnya tidak pernah ada; begitu pula video titipan HP yang tidak dikenal
+            for ((a, known) in listOf(Anime(id = 5, title = "Film", category = ContentCategory.DRAMA) to true, Anime(id = 0, title = "Titipan") to false)) {
+                val d = SkipButton(a, 1, "1", known); runBlocking { d.load(dur) { error("babnya tidak boleh dibaca") } }
+                assertTrue(d.segments.isEmpty()); for (ms in 0L..dur step 5_000) { assertEquals("", d.label(ms, dur, true)); assertEquals(null, d.click(ms, dur, true)) }
+            }
+            // Donghua tanpa bab: tombol cadangan, dan tetap diingat setelah server berganti
+            val g = SkipButton(Anime(id = 5, title = "Uji", category = ContentCategory.DONGHUA), 1, "1"); runBlocking { g.load(dur) { null } }
+            assertEquals("Lewati Intro (+90s)", g.label(5_000, dur, true)); assertEquals("Lewati Ending", g.label(dur - 60_000, dur, true)); assertEquals("", g.label(dur - 60_000, dur, false))
+            assertEquals(SkipAction.Seek(95_000), g.click(5_000, dur, true)); runBlocking { g.load(dur) { null } }; assertEquals("", g.label(5_000, dur, true))
         } }
     }
 
