@@ -12,8 +12,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * Sampul tegak untuk kartu Komiku. Daftarnya hanya memberi gambar mendatar, jadi sampul aslinya diambil sekali per komik langsung dari halaman
- * infonya (tidak lewat Supabase) lalu diingat di HP. Hanya kartu yang tampil di layar yang dicarikan.
+ * Sampul tegak untuk kartu Komiku. Daftarnya hanya memberi gambar mendatar, jadi sampul aslinya diambil sekali per komik langsung dari info
+ * komiknya (tidak lewat Supabase) lalu diingat di HP. Hanya kartu yang tampil di layar yang dicarikan.
  */
 object KomikUpright {
     private const val DAYS = 45
@@ -37,7 +37,7 @@ object KomikUpright {
         scope.launch {
             load(dir)
             if (id in found) return@launch
-            val url = try { gate.withPermit { KomikuDirect.detail(id).cover } } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
+            val url = try { gate.withPermit { KomikuDirect.info(id).cover } } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
             if (url.isBlank() || FLAT in url) missing[id] = true else note(id, url)
         }
     }

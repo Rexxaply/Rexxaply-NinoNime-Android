@@ -28,7 +28,7 @@ object NetFetch : ImageFetch {
         }
     }
 
-    private fun download(url: String): ByteArray? = SourceHttp.imageClient.newCall(Request.Builder().url(url).apply { ComicFetch.refererOf(url)?.let { header("Referer", it) } }.build()).execute().use { r ->
+    private fun download(url: String): ByteArray? = SourceHttp.imageClient.newCall(Request.Builder().url(url).apply { ComicFetch.headers(url).forEach { (k, v) -> header(k, v) } }.build()).execute().use { r ->
         val body = r.body ?: return null
         if (!r.isSuccessful || body.contentLength() > MAX) return null
         body.source().run { request(MAX + 1); if (buffer.size > MAX) null else buffer.readByteArray() }

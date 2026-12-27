@@ -43,6 +43,7 @@ import com.ninonime.desktop.social.ChatDraft
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.MovingCover
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import kotlinx.coroutines.delay
@@ -89,7 +90,7 @@ internal fun HintList(items: List<Hint>, at: Int, onPick: (Hint) -> Unit) {
             Row(Modifier.fillMaxWidth().press(src, RoundedCornerShape(11.dp)) { onPick(h) }.background(if (i == at || src.hovered()) Nn.Line else Nn.S2).padding(horizontal = 9.dp, vertical = 7.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
                 when (h) {
                     is Hint.User -> { Box(Modifier.size(32.dp).clip(CircleShape).background(Nn.S1), Alignment.Center) { if (h.u.avatar.isEmpty()) Text(h.u.name.take(1).uppercase(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Gold) else MovingCover(h.u.avatar, 32f, false, Modifier.fillMaxSize()) }; Words(h.u.name, "@${h.u.username}") }
-                    is Hint.Title -> { Box(Modifier.size(30.dp, 42.dp).clip(RoundedCornerShape(7.dp))) { Cover(h.a.cover, null, 30f, Modifier.fillMaxSize()) }; Words(h.a.title, listOfNotNull(h.a.type.ifEmpty { null }, h.a.year?.toString()).joinToString(" ").ifEmpty { "Anime" }) }
+                    is Hint.Title -> { Box(Modifier.size(30.dp, 42.dp).clip(RoundedCornerShape(7.dp))) { Cover(coverOf(h.a), null, 30f, Modifier.fillMaxSize()) }; Words(h.a.title, listOfNotNull(h.a.type.ifEmpty { null }, h.a.year?.toString()).joinToString(" ").ifEmpty { "Anime" }) }
                     is Hint.Command -> Words(h.name, h.text)
                 }
             }

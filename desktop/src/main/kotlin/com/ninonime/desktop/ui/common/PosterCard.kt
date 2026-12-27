@@ -32,7 +32,7 @@ fun PosterCard(a: Anime, width: Float, modifier: Modifier = Modifier, onClick: (
     val shape = RoundedCornerShape(m.radius.dp)
     Column(modifier.fillMaxWidth().press(src, titled(m.radius), onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
-            Cover(a.cover, null, width, Modifier.fillMaxSize())
+            Cover(coverOf(a), null, width, Modifier.fillMaxSize())
             PlayMark(src.hovered())
             val badge = PosterText.badge(a)
             if (badge.isNotEmpty()) Badge(badge, Modifier.align(Alignment.TopStart).padding(7.dp))

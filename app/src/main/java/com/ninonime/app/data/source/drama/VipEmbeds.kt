@@ -22,6 +22,10 @@ internal object VipEmbeds {
     private val VALUE = Regex("""\bvalue\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val SCHEME = Regex("""^https?://""", RegexOption.IGNORE_CASE)
 
+    /** Resolusi awal Abyss dari [heights] yang tersedia: 1080p, atau yang tertinggi di bawahnya; semuanya di atas 1080p = yang terendah. */
+    fun startHeight(heights: List<Int>): Int =
+        heights.filter { it in 1..1080 }.maxOrNull() ?: heights.filter { it > 0 }.minOrNull() ?: 0
+
     /** Host pemutar yang dikenal (termasuk Hydrax, Abyss, Short.icu); alamat dari host ini diurutkan paling depan. */
     private val PLAYER_HOSTS = listOf(
         "videonode.de", "playcdn.de", "mfw09.org", "sssrr.org",

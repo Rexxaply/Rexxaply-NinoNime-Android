@@ -40,6 +40,7 @@ import com.ninonime.desktop.ui.common.LinkText
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.MetaLine
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.tilt
 
 /** Sampul utuh, judul, keterangan, tombol, dan sinopsis di atas latar buram yang ikut bergerak saat digulir. */
@@ -47,10 +48,10 @@ import com.ninonime.desktop.ui.common.tilt
 fun DetailHeader(d: DetailData, eps: EpisodeList, scrolled: () -> Float, act: DetailActions, manga: MangaView?, save: @Composable () -> Unit) {
     val m = LocalMetrics.current
     Box(Modifier.fillMaxWidth().clipToBounds()) {
-        SoftBackdrop(d.anime.backdrop.ifEmpty { d.anime.cover }, Modifier.matchParentSize().graphicsLayer { scaleX = 1.15f; scaleY = 1.15f; translationY = (scrolled() * .4f).dp.toPx() })
+        SoftBackdrop(d.anime.backdrop.ifEmpty { coverOf(d.anime) }, Modifier.matchParentSize().graphicsLayer { scaleX = 1.15f; scaleY = 1.15f; translationY = (scrolled() * .4f).dp.toPx() })
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .55f), Nn.Bg.copy(alpha = .8f), Nn.Bg))))
         val shape = RoundedCornerShape((m.radius * 1.2f).dp)
-        val poster = @Composable { Box(Modifier.width(m.detailPoster.dp).aspectRatio(2f / 3f).tilt(shape, 4f)) { Cover(d.anime.cover, "Sampul ${d.anime.title}", m.detailPoster, Modifier.fillMaxSize()) } }
+        val poster = @Composable { Box(Modifier.width(m.detailPoster.dp).aspectRatio(2f / 3f).tilt(shape, 4f)) { Cover(coverOf(d.anime), "Sampul ${d.anime.title}", m.detailPoster, Modifier.fillMaxSize()) } }
         BackPill(Modifier.padding(start = m.pad.dp, top = 12.dp))
         if (m.compact) Column(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).padding(top = 60.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             poster(); DetailText(d, eps, act, manga, save)

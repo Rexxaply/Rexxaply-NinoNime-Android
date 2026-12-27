@@ -31,13 +31,16 @@ import com.ninonime.desktop.shell.ShellFrame
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.account.AccountContent
 import com.ninonime.desktop.ui.account.ColorPicker
+import com.ninonime.desktop.ui.account.ComicDomains
 import com.ninonime.desktop.ui.account.DisplayPage
 import com.ninonime.desktop.ui.account.LevelContent
 import com.ninonime.desktop.ui.account.LooksContent
 import com.ninonime.desktop.ui.account.ProfileContent
 import com.ninonime.desktop.ui.account.ProfileDraft
 import com.ninonime.desktop.ui.account.ProfilePage
+import com.ninonime.desktop.ui.account.RemoteConfigAdmin
 import com.ninonime.desktop.ui.account.SecurityPage
+import com.ninonime.desktop.ui.common.SettingsPage
 import com.ninonime.desktop.ui.link.PhoneContent
 import com.ninonime.desktop.ui.link.PhoneEvents
 import com.ninonime.desktop.ui.link.PhoneView
@@ -95,6 +98,11 @@ class AccountTest {
         page("akun-aman", 1300, 900, Route.Settings(SettingPage.SECURITY)) { SecurityPage() }.use { it.shoot() }
         page("akun-level", 1300, 900, Route.Settings(SettingPage.LEVEL)) { LevelContent {} }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
     }
+    /** Panel admin: domain sumber termasuk Tap2Play, lalu domain komik dengan tombol Uji isi. */
+    @Test fun panelAdmin() {
+        for (w in listOf(1300, 420)) page("admin-domain-$w", w, 900, Route.Settings(SettingPage.DATA)) { SettingsPage("Data dan penyimpanan") { RemoteConfigAdmin(); ComicDomains() } }.use { it.shoot(); it.scroll(60f).shoot("komik") }
+    }
+
     @Test fun dekorasi() {
         page("dekorasi-1440", 1440, 900, Route.Settings(SettingPage.LOOKS)) { LooksContent {} }.use { it.run(20).shoot(); it.click(770f, 78f).run(30).shoot("klasik"); it.scroll(8f).run(20).shoot("klasik-gulir") }
         // pratinjau dengan nameplate terpasang, lalu kartu stat di tiap nameplate contoh pada kartu profil terang dan gelap

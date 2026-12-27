@@ -42,6 +42,7 @@ import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.home.remaining
@@ -52,7 +53,7 @@ internal fun LastWatched(e: WatchEntry, onOpen: () -> Unit, onPlay: () -> Unit, 
     val m = LocalMetrics.current
     val h = (m.content * .17f).coerceIn(170f, 300f); val coverH = h - 32
     Box(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).height(h.dp).clip(RoundedCornerShape((m.radius * 1.4f).dp)).background(Nn.S1)) {
-        SoftBackdrop(e.cover, Modifier.fillMaxSize())
+        SoftBackdrop(coverOf(e), Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Nn.Bg.copy(alpha = .62f), Nn.Bg.copy(alpha = .82f), Nn.Bg.copy(alpha = .70f)))))
         Row(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             Thumb(e, coverH, onPlay)
@@ -103,7 +104,7 @@ private fun TitleLink(e: WatchEntry, size: Float, lines: Int, onClick: () -> Uni
 private fun Thumb(e: WatchEntry, height: Float, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape((height * .08f).coerceIn(9f, 18f).dp)
-    Box(Modifier.size((height * 2 / 3).dp, height.dp).press(src, shape, onClick = onClick)) { Cover(e.cover, "Lanjut nonton ${e.title}", height * 2 / 3, Modifier.fillMaxSize()); PlayMark(src.hovered(), height * .24f) }
+    Box(Modifier.size((height * 2 / 3).dp, height.dp).press(src, shape, onClick = onClick)) { Cover(coverOf(e), "Lanjut nonton ${e.title}", height * 2 / 3, Modifier.fillMaxSize()); PlayMark(src.hovered(), height * .24f) }
 }
 
 @Composable

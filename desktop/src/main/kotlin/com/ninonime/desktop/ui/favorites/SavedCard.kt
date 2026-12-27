@@ -32,6 +32,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Badge
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.PlayMark
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
@@ -49,7 +50,7 @@ internal fun SavedCard(r: SavedRow, width: Float, modifier: Modifier = Modifier,
     val a = r.anime; val top = r.ep?.rows?.firstOrNull(); val score = fmtScore(a.score)
     Column(modifier.press(src, titled(m.radius), onClick = onClick), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).tilt(shape)) {
-            Cover(a.cover, null, width, Modifier.fillMaxSize())
+            Cover(coverOf(a), null, width, Modifier.fillMaxSize())
             if (top != null || a.category == ContentCategory.DONGHUA) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.4f).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (top != null) Text(EpCode.eps(a.category, top.n), fontSize = m.small.sp, fontWeight = FontWeight.Bold, color = if (EpState.watched(a.id, top.n)) Seen else Color.White, maxLines = 1)

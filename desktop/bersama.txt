@@ -68,6 +68,8 @@ data/download/DownloadPopLogic.kt
 data/download/OfflineEpisodes.kt
 data/download/OfflineSubtitleMatch.kt
 data/komik/ChapterFind.kt
+data/komik/KiryuuDirect.kt
+data/komik/KiryuuParser.kt
 data/komik/KomikApi.kt
 data/komik/KomikBackup.kt
 data/komik/KomikDirect.kt
@@ -79,6 +81,7 @@ data/komik/KomikReader.kt
 data/komik/KomikSourceConfig.kt
 data/komik/KomikWestDirect.kt
 data/komik/KomikuDirect.kt
+data/komik/KomikuParser.kt
 data/source/AnimeComplement.kt
 data/source/AnimeMerge.kt
 data/source/CoverHd.kt
@@ -110,10 +113,13 @@ data/source/drama/DramaAnimeSet.kt
 data/source/drama/DramaBackupLog.kt
 data/source/drama/DramaBackupRef.kt
 data/source/drama/DramaConfig.kt
+data/source/drama/DramaCoverFinder.kt
+data/source/drama/DramaCovers.kt
 data/source/drama/DramaEpisodeMerge.kt
 data/source/drama/DramaFetch.kt
 data/source/drama/DramaMock.kt
 data/source/drama/DramaParse.kt
+data/source/drama/DramaPriority.kt
 data/source/drama/DramaScore.kt
 data/source/drama/DramaShelf.kt
 data/source/drama/DramaSource.kt
@@ -144,12 +150,15 @@ data/source/samehadaku/MediaFire.kt
 data/source/samehadaku/SameTv.kt
 data/source/samehadaku/SamehadakuSource.kt
 data/source/samehadaku/SearchLogic.kt
+data/source/tap2play/Tap2PlayParser.kt
+data/source/tap2play/Tap2PlaySource.kt
 ui/common/ColorSurface.kt
 ui/download/DownloadParts.kt
 ui/download/DownloadPopCard.kt
 ui/player/PlayerExtrasLogic.kt
 ui/player/ServerNames.kt
 ui/player/SubtitleTracks.kt
+ui/player/VideoRes.kt
 ui/quotes/AnimeQuotes.kt
 ui/screens/AnimatedRankEmblem.kt
 ui/screens/FxClock.kt

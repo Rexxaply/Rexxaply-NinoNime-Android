@@ -18,6 +18,7 @@ import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import java.io.File
 import com.ninonime.app.ui.player.SubStyle
+import com.ninonime.app.ui.player.VideoRes
 import com.ninonime.app.ui.player.serverDisplayName
 import com.ninonime.desktop.music.ThemePlayer
 import com.ninonime.desktop.link.Link
@@ -46,6 +47,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -79,6 +81,9 @@ object Player {
     /** Server yang bisa diputar di PC. [hidden] = jumlah server lain yang hanya bisa di HP. */
     var streams by mutableStateOf<List<VideoStream>>(emptyList()); private set
     var hidden by mutableIntStateOf(0); private set
+    private var found: List<VideoStream> = emptyList()      // semua server episode ini, termasuk yang hanya bisa di HP
+    /** Resolusi yang terbaca dari videonya, per server dan pilihan resolusinya. */
+    private var seen by mutableStateOf<Map<Pick, Int>>(emptyMap())
     var server by mutableIntStateOf(-1); private set
     var variant by mutableIntStateOf(-1); private set
     var failed by mutableStateOf<Set<Int>>(emptySet()); private set
@@ -102,11 +107,12 @@ object Player {
     private var buffering = false
     private var muted = false
     private var tracks: JsonElement? = null
+    private var shape: JsonObject? = null       // video-params terakhir dari mpv
     private var last: JsonObject? = null        // keadaan terakhir setelah ditutup, supaya HP tahu harus lanjut dari mana
     val episodes: EpisodeList? by derivedStateOf { model?.let { EpisodeList(it.anime, it.episodes.orEmpty()) } }
     val nextEpisode: Int? get() = episodes?.all?.let { l -> l.getOrNull(l.indexOf(episode).takeIf { it >= 0 }?.plus(1) ?: -1) }
 
-    val groups: List<ServerGroup> by derivedStateOf { ServerGroups.of(streams, failed) }
+    val groups: List<ServerGroup> by derivedStateOf { ServerGroups.of(streams, failed, Servers.order(streams, model?.anime?.category), seen) }
     val group: ServerGroup? by derivedStateOf { ServerGroups.current(groups, server) }
     val quality: ServerQuality? by derivedStateOf { group?.let { ServerGroups.playing(it, server, variant) } }
 
@@ -153,8 +159,8 @@ object Player {
         val m = model ?: return
         listOf(job, guard, after).forEach { it?.cancel() }
         talk { stop() }
-        streams = emptyList(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip(""); talk { set("user-data/ninonime/babak", emptyList<Any>()) }
-        episode = n ?: 0; castId = maxOf(castId + 1, System.currentTimeMillis()); paused = false; buffering = false; tracks = null
+        streams = emptyList(); found = emptyList(); seen = emptyMap(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip(""); talk { set("user-data/ninonime/babak", emptyList<Any>()) }
+        shape = null; episode = n ?: 0; castId = maxOf(castId + 1, System.currentTimeMillis()); paused = false; buffering = false; tracks = null
         stage(Phase.Preparing("Mencari video…"))
         if (floating) scope.launch { runCatching { engine() } }      // jendelanya langsung muncul, tidak menunggu alamat videonya
         if (guest != null) { sent?.let { streams = listOf(it); play(0, at ?: 0) }; return }
@@ -179,16 +185,16 @@ object Player {
             if (sent != null) { streams = listOf(sent); play(0, start) }
             val all = try { withContext(Dispatchers.IO) { source.streams(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val mine = all.filter(Servers::playable)
-            hidden = all.size - mine.size
+            found = all; hidden = Servers.hidden(found, a.category)
             streams = listOfNotNull(sent) + mine.filter { it.url != sent?.url }
             if (sent != null) { pushChoices(); if (phase is Phase.Failed && mine.isNotEmpty()) play(1.coerceAtMost(streams.lastIndex), start) }
             else if (streams.isNotEmpty()) play(Servers.first(streams, a, prefs().getString("player_server", null)), start)
             val more = try { withContext(Dispatchers.IO) { source.more(a, ep, info) } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val known = streams.mapTo(HashSet()) { it.url }; val from = streams.size
             val extra = more.filter { it.url !in known }
-            streams = streams + extra.filter(Servers::playable); hidden += extra.count { !Servers.playable(it) }
+            streams = streams + extra.filter(Servers::playable); found = found + extra; hidden = Servers.hidden(found, a.category)
             pushChoices()
-            if (streams.size > from && (phase is Phase.Failed || server < 0)) play(from, start)
+            if (streams.size > from && (phase is Phase.Failed || server < 0)) play(Servers.order(streams, a.category).first { it >= from }, start)
             if (streams.isEmpty()) stage(Phase.Failed(if (hidden > 0) "Episode ini hanya punya server WEB. Untuk sekarang, tonton di HP dulu." else "Belum ada server untuk episode ini. Coba lagi sebentar lagi."))
         }
     }
@@ -273,7 +279,7 @@ object Player {
 
     private fun failover(why: String) {
         failed = failed + server
-        val next = Servers.next(streams.size, server, tried)
+        val next = Servers.next(streams, server, tried, model?.anime?.category)
         if (next == null) { talk { stop() }; stage(Phase.Failed("Semua server episode ini $why. Coba lagi, atau pilih server lain.")); return }
         Toasts.show("${nameOf(server)} $why, pindah ke ${nameOf(next)}")
         play(next, here())
@@ -354,6 +360,7 @@ object Player {
 
     private fun started() {
         phase = Phase.Playing; cursor = true
+        measure()
         chosen?.let { prefs().edit().putString("player_server", it).apply(); chosen = null }
         pushEpisodes()
         val a = model?.anime ?: return
@@ -363,6 +370,7 @@ object Player {
 
     private fun property(e: MpvEvent.Prop) {
         if (e.name == "track-list") { tracks = e.value; return }
+        if (e.name == "video-params") { shape = e.value as? JsonObject; if (phase is Phase.Playing) measure(); return }
         val v = e.value.jsonPrimitive
         when (e.name) {
             "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs, durMs, episodes?.single == true).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
@@ -374,6 +382,16 @@ object Player {
             "volume" -> v.doubleOrNull?.let { volume = it.toInt() }
             "speed" -> if (phase is Phase.Playing) v.doubleOrNull?.toFloat()?.let { if (it != speed) { speed = it; prefs().edit().putFloat("player_speed", it).apply() } }
         }
+    }
+
+    /** Ukuran gambar yang benar-benar diputar; server "Otomatis" baru ketahuan resolusinya di sini. */
+    private fun measure() {
+        val o = shape ?: return
+        fun size(k: String) = (o[k] as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 0
+        val res = VideoRes.of(size("w"), size("h")); val now = Pick(server, variant)
+        if (res <= 0 || server < 0 || seen[now] == res) return
+        seen = seen + (now to res)
+        pushChoices()
     }
 
     private fun ended() {

@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.cover.shelfWidth
 import com.ninonime.app.ui.cover.PosterItem
+import com.ninonime.app.ui.cover.DramaFillCover
+import com.ninonime.app.ui.cover.uprightCover
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.source.SourceRegistry
@@ -95,7 +97,6 @@ import com.ninonime.app.data.source.drama.DramaCountries
 import com.ninonime.app.data.source.drama.DramaCountry
 import com.ninonime.app.data.source.drama.DramaGenre
 import com.ninonime.app.data.source.drama.DramaShelf
-import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenCategory
 import com.ninonime.app.ui.common.NnToast
@@ -499,7 +500,7 @@ private fun HeroPage(a: Anime, wide: Boolean, heroA: Reveal, heroS: Reveal, st: 
             val p = press.value
             alpha = heroA.value * (1f - 0.15f * p); scaleX = heroS.value * (1f - 0.015f * p); scaleY = scaleX
         }) {
-            if (land) LandHeroArt(a) else CoverImage(a.cover, a.title, Modifier.fillMaxSize())
+            if (land) LandHeroArt(a) else DramaFillCover(a, Modifier.fillMaxSize())
         }
         if (land) { LandscapeText(a, st); return@Box }
         // scrim atas (ikon Top Bar tetap terbaca) dan bawah (menyatu mulus ke warna latar halaman)
@@ -553,12 +554,14 @@ private fun LandHeroArt(a: Anime) {
         )
         return
     }
-    if (a.cover.isBlank() || com.ninonime.app.BuildConfig.DEMO_DATA) { CoverImage(a.cover, a.title, Modifier.fillMaxSize()); return }
-    val poster = remember(a.cover) { heroPosterUrl(a.cover) }
+    val cover = uprightCover(a)
+    if (cover.isBlank() || com.ninonime.app.BuildConfig.DEMO_DATA) { DramaFillCover(a, Modifier.fillMaxSize()); return }
+    val poster = remember(cover) { heroPosterUrl(cover) }
     Box(Modifier.fillMaxSize()) {
-        val soft = remember(a.cover) { coil.request.ImageRequest.Builder(ctx).data(a.cover).size(48, 72).build() }
+        val soft = remember(cover) { coil.request.ImageRequest.Builder(ctx).data(cover).size(48, 72).build() }
         coil.compose.AsyncImage(
             soft, contentDescription = null, contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            onError = { com.ninonime.app.data.source.drama.DramaCovers.failed(cover) },
             modifier = Modifier.fillMaxSize().blur(28.dp),
         )
         Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f)))

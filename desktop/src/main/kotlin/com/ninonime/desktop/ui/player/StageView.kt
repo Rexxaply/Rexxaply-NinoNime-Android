@@ -32,12 +32,13 @@ import com.ninonime.desktop.ui.common.GhostButton
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.MainButton
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 
 /** Pengganti video selama belum ada gambar: menunggu, gagal, atau selesai. Latarnya sampul buram judul itu. */
 @Composable
 fun BoxScope.StageView(v: PlayerView, on: PlayerEvents) {
     val m = LocalMetrics.current
-    SoftBackdrop(v.anime.cover, Modifier.fillMaxSize())
+    SoftBackdrop(coverOf(v.anime), Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Nn.Bg.copy(alpha = .78f), Nn.Bg.copy(alpha = .60f), Nn.Bg.copy(alpha = .90f)))))
     IconBtn("back", "Kembali", Modifier.align(Alignment.TopStart).padding(16.dp), onClick = on::back)
     AnimatedContent(v.phase, Modifier.align(Alignment.Center), contentAlignment = Alignment.Center, contentKey = { it::class }) { p ->

@@ -1,6 +1,7 @@
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.ui.player.listedServers
 import com.ninonime.app.ui.player.serverDisplayName
+import com.ninonime.app.ui.player.serverOrder
 import com.ninonime.app.ui.player.startServer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,8 +68,36 @@ class ServerNamesTest {
         assertEquals(2, startServer(names, w, ContentCategory.DRAMA, "C", listOf("b")))              // pilihan sah pengguna tetap menang
         assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null, listOf("zzz")))           // tak cocok → server pertama
         assertEquals(0, startServer(names, w, ContentCategory.DRAMA, null))                          // tanpa aturan = perilaku lama
-        // tabel bawaan: Drakor mengutamakan DK lalu VIP; Drama umum mengutamakan NinoNime 1
-        assertEquals(listOf("NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime 1"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea")))
-        assertEquals(listOf("NinoNime 1", "NinoNime 2", "NinoNime VIP", "NinoNime HD"), com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Action")))
+        // tabel bawaan: semua Drama & Film, termasuk Drakor, mulai dari NinoNime 1
+        for (g in listOf("Korea", "Action"))
+            assertEquals(
+                listOf("NinoNime 1", "NinoNime Play", "NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime HD", "BlurayUFR"),
+                com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf(g)),
+            )
+        val drakor = com.ninonime.app.ui.player.ServerPolicy.rules(ContentCategory.DRAMA, listOf("Korea"))
+        assertEquals(1, startServer(listOf("NinoNime DK", "NinoNime 1"), listOf(false, false), ContentCategory.DRAMA, null, drakor))
+    }
+
+    // Server susulan ditambahkan di ujung daftar; lembar Server dan perpindahan otomatis tetap memakai urutan prioritas.
+    @Test fun serverOrderSortsDramaOnly() {
+        val names = listOf("NinoNime 1", "NinoNime 2 Web", "NinoNime Play · Vip", "NinoNime VIP", "NinoNime DK")
+        val w = listOf(false, true, false, false, false)
+        assertEquals(listOf(0, 2, 4, 3, 1), serverOrder(names.indices.toList(), names, w, ContentCategory.DRAMA))
+        assertEquals(listOf(2, 1), serverOrder(listOf(1, 2), names, w, ContentCategory.DRAMA))
+        assertEquals(names.indices.toList(), serverOrder(names.indices.toList(), names, w, ContentCategory.ANIME))
+    }
+
+    // Daftar pertama hanya berisi server web Tap2Play, lalu MovieBox menyusul di ujung (indeks lama tidak bergeser).
+    @Test fun spareWebHiddenOnceDirectArrives() {
+        val names = listOf("NinoNime Play (Web) · Vip", "NinoNime Play (Web) · Keepfast", "NinoNime 2", "NinoNime 1")
+        val w = listOf(true, true, true, false)
+        val drama = ContentCategory.DRAMA
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names.take(3), w.take(3), drama, emptySet()))
+        val hidden = com.ninonime.app.ui.player.spareWebServers(names, w, drama, emptySet())
+        assertEquals(setOf(0, 1), hidden)
+        assertEquals(listOf(2, 3), listedServers(w, drama, 3, emptySet(), hidden))
+        assertEquals(listOf(0, 2, 3), listedServers(w, drama, 0, emptySet(), hidden))      // yang sedang diputar tetap tampil
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names, w, drama, setOf(3)))      // Direct-nya mati: muncul lagi
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names, w, ContentCategory.ANIME, emptySet()))
     }
 }

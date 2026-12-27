@@ -622,7 +622,8 @@ object VipDramaSource : VideoSource {
                 else listOf(same.firstOrNull { it.codec.equals("h264", true) } ?: same.first())
             }.distinctBy { it.url }.sortedByDescending { it.height }
             if (qualities.isNotEmpty()) {
-                val preferred = qualities.firstOrNull { it.height == 720 } ?: qualities.firstOrNull { it.height == 1080 } ?: qualities.first()
+                val start = VipEmbeds.startHeight(qualities.map { it.height })
+                val preferred = qualities.firstOrNull { it.height == start } ?: qualities.first()
                 val hdrs = mapOf("User-Agent" to CHROME_UA, "Referer" to playerOrigin)
                 val isHls = preferred.url.contains(".m3u8", true)
                 val variants = qualities.map { VideoVariant(it.label, it.height, it.url, isHls = it.url.contains(".m3u8", true), headers = hdrs) }
@@ -736,8 +737,8 @@ object VipDramaSource : VideoSource {
      * Stream cadangan untuk episode sumber Drama lain: cari judul lewat [matchDetail] → episode dengan `(season, no)` sama →
      * stream hybrid (Direct ExoPlayer dulu, WebView ad-block cadangan bila proteksi MSE/blob).
      */
-    suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        val ref = DramaBackupRefs.of(episodeKey) ?: run {
+    internal suspend fun backupStreams(episodeKey: String, known: DramaBackupRef? = null): List<VideoStream> {
+        val ref = known ?: DramaBackupRefs.of(episodeKey) ?: run {
             DramaBackupLog.step("vip", episodeKey, "penanda judul tak dikenali")
             return emptyList()
         }

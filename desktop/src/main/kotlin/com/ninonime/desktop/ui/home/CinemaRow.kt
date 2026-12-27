@@ -37,6 +37,7 @@ import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
@@ -76,9 +77,9 @@ fun ScreenCard(a: Anime, width: Float, accent: Color, onClick: () -> Unit) {
         val poster = a.backdrop.isEmpty()
         if (!poster) Cover(a.backdrop, null, width, Modifier.fillMaxSize())
         else {
-            SoftBackdrop(a.cover, Modifier.fillMaxSize())
+            SoftBackdrop(coverOf(a), Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f)))
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(10.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(a.cover, null, width * .34f, Modifier.fillMaxSize()) }
+            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(10.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(coverOf(a), null, width * .34f, Modifier.fillMaxSize()) }
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.4f to Color.Transparent, 1f to Color(0xE60B1018))))
         PlayMark(src.hovered(), accent = accent)

@@ -8,15 +8,15 @@ Satu berkas per seksi, sama seperti aplikasi HP. Jangan mengumpulkan beberapa se
 | `boot/` | menyalakan logika bersama |
 | `layout/` | semua ukuran tampilan dari lebar dan tinggi jendela; diuji di `LayoutTest` |
 | `shell/` | baris atas, menu samping, menu bawah. `WindowFrame.kt` menggambar tombol jendela dan membuat bagian atasnya bisa digeser; bilah judul Windows dihilangkan `platform/TitleBar.kt` (diuji di `FrameTest`) |
-| `ui/common/` | kartu, baris geser, tombol, sampul, parallax |
+| `ui/common/` | kartu, baris geser, tombol, sampul, parallax. Sampul yang bisa berisi Drama & Film diambil lewat `coverOf` (`DramaCover.kt`), supaya yang gagal dimuat diganti dari sumber lain |
 | `ui/home/`, `ui/browse/`, `ui/drama/`, `ui/schedule/`, `ui/favorites/`, `ui/search/`, `ui/detail/`, `ui/account/`, `ui/auth/` | halaman; `*Screen` menyambung data, `*Content` menyusun seksi |
 | `theme/Look.kt` | nama, ikon, dan warna tiap jenis daftar; dipakai Beranda, menu Pintasan, dan "Lihat semua" |
-| `player/`, `ui/player/` | menonton: `Player` mengatur episode, server, dan riwayat; `mpv/` berbicara dengan mpv; `net/` menerjemahkan nama host. `Player.floating` memindahkan mpv ke jendela kecilnya sendiri |
+| `player/`, `ui/player/` | menonton: `Player` mengatur episode, server, dan riwayat; `mpv/` berbicara dengan mpv; `net/` menerjemahkan nama host. `Player.floating` memindahkan mpv ke jendela kecilnya sendiri. Urutan server Drama & Film mengikuti `DramaPriority`, dan resolusi server "Otomatis" dibaca dari videonya (`VideoRes`) |
 | `resources/mpv/pemutar/*.lua` | kontrol di atas video, satu berkas per bagian (daftarnya di `main.lua`); ikonnya dibuat `desktop/alat/ikon.py`. Penerima Cast punya tampilannya sendiri di `pc/cast/tampilan` |
 | `resources/glyph/*.svg` | ikon dua warna buatan sendiri; path berkelas `main` dan `accent`, warnanya diatur saat dipakai |
 | `resources/ornament/*.svg` | hiasan kepala "Lihat semua", satu per jenis (`theme/Ornaments.kt`) |
 | `komik/`, `ui/komik/`, `ui/reader/` | Ninokuu: data dan koleksi (`Comics`), pembaca (`Reader`), halaman, dan tampilan pembaca. Dibuka dari menu samping, Ctrl+B, atau `--ninokuu`. `ReadWindow` + `ReadingWindow.kt` = jendela baca sendiri; `ComicCovers` = sampul tegak Komiku dari halaman infonya; `ComicSearch` = pencarian yang memeriksa beberapa halaman |
-| `account/`, `ui/account/` | dekorasi (`Looks`), profil, cadangan, dan semua halaman pengaturan (`Route.Settings`) |
+| `account/`, `ui/account/` | dekorasi (`Looks`), profil, cadangan, dan semua halaman pengaturan (`Route.Settings`). Panel admin ada di halaman Data dan penyimpanan: `ConfigAdmin` (domain dan sakelar sumber), `ComicDomains` (domain komik, Uji, dan Uji isi), `DomainCheck` (uji domain yang dipakai keduanya) |
 | `boot/Fresh.kt` | riwayat, koleksi, dan pengaturan disamakan dengan HP saat jendela dipakai lagi, ditinggalkan, dan ditutup. Aturan pengaturannya di `data/SettingsSync.kt` milik `:app` |
 | `link/`, `ui/link/` | HP di WiFi yang sama: server HTTPS, pemasangan, dan perpindahan tontonan. Bentuk pesannya di `pc/PROTOKOL.md` |
 | `shell/TrayIcon.kt`, `platform/Startup.kt` | tetap berjalan di dekat jam, dan nyala bersama Windows (`--diam`) |

@@ -302,8 +302,8 @@ object KissKhSource : VideoSource {
      * Pencarian TIDAK dijaga label genre Korea (metadata Moviebox/Idlix seperti "Blind" sering tanpa tag itu); kecocokan
      * judul + tahun/jenis dari [MovieBoxMatch] yang menentukan. Hanya stream Direct yang dikembalikan.
      */
-    suspend fun backupStreams(episodeKey: String): List<VideoStream> {
-        val ref = DramaBackupRefs.of(episodeKey) ?: run {
+    internal suspend fun backupStreams(episodeKey: String, known: DramaBackupRef? = null): List<VideoStream> {
+        val ref = known ?: DramaBackupRefs.of(episodeKey) ?: run {
             DramaBackupLog.step("dk", episodeKey, "penanda judul tak dikenali")
             return emptyList()
         }

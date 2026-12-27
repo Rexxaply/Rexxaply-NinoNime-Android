@@ -46,6 +46,7 @@ import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.Pill
 import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -82,7 +83,7 @@ private fun EpisodeRow(v: PlayerView, n: Int, onClick: () -> Unit) {
         Box(Modifier.size(100.dp, 56.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S1), Alignment.Center) {
             val thumb = v.thumbs[n].orEmpty()
             if (thumb.isNotEmpty()) Cover(thumb, null, 100f, Modifier.fillMaxSize())
-            else { SoftBackdrop(v.anime.cover, Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f))); Text(EpCode.cell(v.anime.category, n), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+            else { SoftBackdrop(coverOf(v.anime), Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f))); Text(EpCode.cell(v.anime.category, n), fontSize = 19.sp, fontWeight = FontWeight.Bold) }
             PlayMark(src.hovered() && !on, 30f)
             if (on) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .25f))) { Box(Modifier.fillMaxSize().drawBehind { drawRect(Nn.Red, size = size.copy(width = size.width * v.progress().coerceIn(0f, 1f))) }) }
         }

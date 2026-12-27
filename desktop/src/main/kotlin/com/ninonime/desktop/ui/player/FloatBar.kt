@@ -32,6 +32,7 @@ import com.ninonime.desktop.player.Player
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.IconBtn
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -45,7 +46,7 @@ fun FloatBar(modifier: Modifier = Modifier) = AnimatedVisibility(Player.open && 
         Modifier.widthIn(max = 380.dp).press(src, shape) { Player.toggleFloat() }.background(if (src.hovered()) Nn.Line else Nn.S2).border(1.dp, Nn.Line, shape).padding(8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(38.dp, 57.dp).clip(RoundedCornerShape(9.dp))) { Cover(a.cover, null, 38f, Modifier.fillMaxSize()) }
+        Box(Modifier.size(38.dp, 57.dp).clip(RoundedCornerShape(9.dp))) { Cover(coverOf(a), null, 38f, Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(3.dp)) {
             Text(a.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val ep = if (Player.episode > 0 && Player.episodes?.single != true) EpCode.label(a.category, Player.episode) + ", " else ""

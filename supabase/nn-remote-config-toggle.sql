@@ -2,7 +2,7 @@
 -- Jalankan SEKALI di Supabase SQL Editor (aman diulang) SETELAH nn-remote-config-alqanime.sql.
 -- Hanya mengganti fungsi nn_config_set: selain `domains` dan `ad_hosts`, konci `alqanime_enabled`/`kusonime_enabled`
 -- menerima nilai boolean (true/false) di app_config. Klien membaca sakelar ini lewat RemoteConfig.isEnabled.
--- Sumber 18+ tetap TIDAK boleh di sini.
+-- Daftar sumbernya sama dengan nn-remote-config-alqanime.sql (termasuk `tap2play`); sumber 18+ tetap TIDAK boleh di sini.
 
 create or replace function public.nn_config_set(p_key text, p_value jsonb)
 returns void language plpgsql security definer set search_path = public as $$
@@ -12,7 +12,7 @@ begin
   if p_key = 'domains' then
     if jsonb_typeof(p_value) <> 'object' then raise exception 'domains harus objek.'; end if;
     for k, v in select * from jsonb_each(p_value) loop
-      if k not in ('samehadaku','kuronime','anichin','animasu','idlix','moviebox','kisskh','vip','vip_series','nino3','nino4','alqanime','kusonime') then raise exception 'Sumber tidak dikenal: %', k; end if;
+      if k not in ('samehadaku','kuronime','anichin','animasu','idlix','moviebox','kisskh','vip','vip_series','nino3','nino4','alqanime','kusonime','tap2play') then raise exception 'Sumber tidak dikenal: %', k; end if;
       if jsonb_typeof(v) <> 'string' or (v #>> '{}') !~* '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]+)?(/[^\s]*)?$' or (v #>> '{}') ~ '/$' then
         raise exception 'Domain % harus diawali https:// tanpa garis miring di akhir.', k;
       end if;

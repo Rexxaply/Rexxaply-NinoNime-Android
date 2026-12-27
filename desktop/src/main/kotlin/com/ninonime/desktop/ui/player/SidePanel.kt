@@ -31,6 +31,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.comment.CommentSection
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.SlideTabs
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.talk.PhotoHost
 
 /** Judul yang ditonton, lalu tab episode, server, dan resolusi. Film tidak punya tab episode. */
@@ -41,7 +42,7 @@ fun SidePanel(v: PlayerView, on: PlayerEvents, modifier: Modifier) {
     val at = picked.coerceIn(0, tabs.lastIndex)
     Box(modifier) { Column(Modifier.fillMaxSize().background(Nn.Bg).padding(top = 16.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(54.dp, 81.dp).clip(RoundedCornerShape(10.dp))) { Cover(v.anime.cover, null, 54f, Modifier.fillMaxSize()) }
+            Box(Modifier.size(54.dp, 81.dp).clip(RoundedCornerShape(10.dp))) { Cover(coverOf(v.anime), null, 54f, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Text(v.anime.title, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (v.episode > 0 && !v.eps.single) Text(EpCode.label(v.anime.category, v.episode), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Nn.Gold)

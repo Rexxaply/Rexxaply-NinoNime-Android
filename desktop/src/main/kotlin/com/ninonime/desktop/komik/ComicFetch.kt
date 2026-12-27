@@ -29,16 +29,22 @@ object ComicFetch {
     fun note(url: String, ref: String) { val h = KomikImg.hostOf(url); if (h.isNotEmpty() && ref.isNotEmpty()) referers[h] = ref }
     fun refererOf(url: String): String? = referers[KomikImg.hostOf(url)]
 
+    /** Header untuk satu gambar: host yang menolak Referer (gambar Kiryuu dan Komiku) diminta tanpa Referer sama sekali. */
+    fun headers(url: String, plain: Boolean = KomikImg.prefersNoRef(url)): Map<String, String> =
+        if (plain) mapOf(KomikImg.NO_REF_HEADER to "1") else refererOf(url)?.let { mapOf("Referer" to it) }.orEmpty()
+
     /** Halaman komik: dengan Referer, tanpa Referer, lalu lewat server Ninokuu sebagai jalan terakhir. */
     fun page(url: String): ByteArray? {
-        val noRef = KomikImg.prefersNoRef(url)
-        for (plain in listOf(noRef, !noRef)) get(url, plain)?.let { KomikImg.learn(url, plain); return it }
-        return KomikImg.proxyFor(url)?.let { get(it, false) }
+        val live = KomikImg.direct(url); val noRef = KomikImg.prefersNoRef(url)      // cermin yang sudah mati diganti penyimpanan aslinya
+        for (plain in listOf(noRef, !noRef)) ask(live, headers(url, plain))?.let { KomikImg.learn(url, plain); return it }
+        return KomikImg.proxyFor(url)?.let { ask(it, headers(it, false)) }
     }
 
-    private fun get(url: String, plain: Boolean): ByteArray? = runCatching {
-        val b = Request.Builder().url(url)
-        if (plain) b.header(KomikImg.NO_REF_HEADER, "1") else refererOf(url)?.let { b.header("Referer", it) }
+    /** Diganti jawaban buatan saat uji. */
+    internal var ask: (String, Map<String, String>) -> ByteArray? = ::get
+
+    private fun get(url: String, headers: Map<String, String>): ByteArray? = runCatching {
+        val b = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }
         SourceHttp.imageClient.newCall(b.build()).execute().use { r ->
             val body = r.body ?: return@use null
             if (!r.isSuccessful || body.contentLength() > MAX) null else body.source().run { request(MAX + 1); if (buffer.size > MAX) null else buffer.readByteArray() }

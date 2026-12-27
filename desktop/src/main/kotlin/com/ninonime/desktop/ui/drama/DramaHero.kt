@@ -35,6 +35,7 @@ import com.ninonime.desktop.layout.Metrics
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.grabX
 import com.ninonime.desktop.ui.common.rememberAutoTurn
 import com.ninonime.desktop.ui.common.rememberImage
@@ -94,10 +95,10 @@ private fun Scene(a: Anime) {
         val b = img
         if (b != null) Image(b, null, Modifier.fillMaxSize(), alignment = BiasAlignment(0f, -.4f), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
         else {
-            SoftBackdrop(a.cover, Modifier.fillMaxSize())
+            SoftBackdrop(coverOf(a), Modifier.fillMaxSize())
             if (a.backdrop.isEmpty()) {
                 val w = if (m.compact) m.content * .5f else m.content * .19f
-                Box(Modifier.align(if (m.compact) BiasAlignment(0f, -.55f) else BiasAlignment(.72f, .05f)).width(w.dp).height((w * 1.5f).dp)) { Cover(a.cover, null, w, Modifier.fillMaxSize()) }
+                Box(Modifier.align(if (m.compact) BiasAlignment(0f, -.55f) else BiasAlignment(.72f, .05f)).width(w.dp).height((w * 1.5f).dp)) { Cover(coverOf(a), null, w, Modifier.fillMaxSize()) }
             }
         }
     }

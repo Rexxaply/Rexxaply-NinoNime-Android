@@ -34,6 +34,7 @@ import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.PlayMark
 import com.ninonime.desktop.ui.common.SectionTitle
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.tilt
@@ -55,10 +56,10 @@ private fun ContinueCard(e: WatchEntry, width: Float, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(m.radius.dp)
     Box(Modifier.fillMaxWidth().press(src, shape, onClick = onClick).aspectRatio(16f / 8f).tilt(shape, 4f).background(Nn.S1)) {
-        SoftBackdrop(e.cover, Modifier.fillMaxSize())
+        SoftBackdrop(coverOf(e), Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .62f)))
         Row(Modifier.fillMaxSize().padding(m.gap.coerceAtMost(16f).dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(e.cover, null, width * .32f, Modifier.fillMaxSize()); PlayMark(src.hovered(), 40f) }
+            Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape((m.radius * .7f).dp))) { Cover(coverOf(e), null, width * .32f, Modifier.fillMaxSize()); PlayMark(src.hovered(), 40f) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(e.title, fontSize = (m.small + 1).sp, lineHeight = (m.small * 1.4f).sp, fontWeight = FontWeight.Bold, color = if (src.hovered()) Nn.RedT else Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val place = EpCode.label(e.category, e.episode) + remaining(e)

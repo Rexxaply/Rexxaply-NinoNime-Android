@@ -1,3 +1,9 @@
+Baru: Drama & Film punya sumber cadangan, jadi judul dan server yang bisa dipilih lebih banyak
+Baru: Server Drama & Film diurutkan dari yang paling lancar, dan pindah sendiri menurut urutan itu bila gagal
+Baru: Sampul drama dan film yang gagal dimuat diganti sendiri dari sumber lain
+Perbaikan: Resolusi yang tertulis sekarang sesuai videonya, film layar lebar 1080p tidak lagi tertulis 800p
+Perbaikan: Gambar chapter Kiryuu dan Komiku muncul lagi
+Perbaikan: Komiku mengikuti situs barunya, koleksi dan riwayat bacamu tetap aman
 Baru: Pencarian anime jauh lebih cepat, hasil pertama langsung tampil dan sisanya menyusul sendiri
 Baru: Tab Unduhan di Favorit, episode yang tersimpan bisa langsung diputar dari sana
 Baru: Di Riwayat, klik sampul untuk lanjut nonton dan klik judul untuk membuka Info

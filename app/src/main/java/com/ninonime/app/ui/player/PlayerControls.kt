@@ -607,10 +607,10 @@ private fun resNum(q: String): Int = RES_NUM.find(q)?.groupValues?.get(1)?.toInt
 internal fun serverGroups(): List<ServerGroup> {
     val st = PlayerHost.streams
     val map = LinkedHashMap<String, MutableList<Int>>()
-    listedServers(
-        st.map { it.isEmbed }, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, PlayerHost.hiddenWeb,
-        PlayerHost.pairedWebIndices(),
-    ).forEach { i ->
+    val web = st.map { it.isEmbed }
+    val hidden = PlayerHost.hiddenWeb + spareWebServers(st.map { it.serverName }, web, PlayerHost.anime?.category, PlayerHost.failed)
+    val listed = listedServers(web, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, hidden, PlayerHost.pairedWebIndices())
+    serverOrder(listed, st.map { it.serverName }, web, PlayerHost.anime?.category).forEach { i ->
         val s = st[i]
         map.getOrPut(s.serverName.replace(DUP_SUFFIX, "") + "|" + s.isEmbed) { mutableListOf() }.add(i)
     }

@@ -28,6 +28,7 @@ import com.ninonime.desktop.account.FeedTab
 import com.ninonime.desktop.account.ProfileFeed
 import com.ninonime.desktop.nav.Navigator
 import com.ninonime.desktop.ui.common.Cover
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.komik.ComicCover
 
 private const val MOST = 20
@@ -38,7 +39,7 @@ internal fun FeedList(tab: FeedTab, feed: ProfileFeed, watched: List<WatchEntry>
     fun go(open: () -> Unit) { nav.profile = null; open() }
     when (tab) {
         FeedTab.WATCH -> if (hidden) Quiet("Riwayat tontonannya disembunyikan.") else Loaded(watched?.take(MOST), feed.failed, "Belum ada tontonan.") { w ->
-            RowPanel({ go { nav.open(w.anime) } }) { CoverLine(w.cover, w.title, listOf(EpCode.label(w.category, w.episode) + ", " + ago(w.at)), w.progress.takeIf { w.durMs > 0 }) }
+            RowPanel({ go { nav.open(w.anime) } }) { CoverLine(coverOf(w), w.title, listOf(EpCode.label(w.category, w.episode) + ", " + ago(w.at)), w.progress.takeIf { w.durMs > 0 }) }
         }
         FeedTab.READ -> if (hidden) Quiet("Riwayat bacaannya disembunyikan.") else Loaded(read?.take(MOST), feed.failed, "Belum ada bacaan.") { r ->
             RowPanel({ go { nav.comic(r.src, r.id, r.title, r.cover) } }) {

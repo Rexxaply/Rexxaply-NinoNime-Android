@@ -39,6 +39,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.BackPill
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.PointerParallax
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.rememberPointerParallax
 import com.ninonime.desktop.ui.common.trackPointer
 import kotlin.math.abs
@@ -78,7 +79,7 @@ private fun BoxScope.Fan(items: List<Anime>, h: Float, pointer: PointerParallax)
                     translationX = (spread * coverW * .5f).dp.toPx() + 14.dp.toPx() * p.x * near
                     translationY = (abs(spread) * coverH * .045f).dp.toPx() + 8.dp.toPx() * p.y * near
                     rotationZ = spread * 7f; shadowElevation = 8.dp.toPx(); shape = RoundedCornerShape(16.dp)
-                }.clip(RoundedCornerShape(16.dp))) { Cover(a.cover, null, coverW, Modifier.fillMaxSize()) }
+                }.clip(RoundedCornerShape(16.dp))) { Cover(coverOf(a), null, coverW, Modifier.fillMaxSize()) }
             }
         }
     }

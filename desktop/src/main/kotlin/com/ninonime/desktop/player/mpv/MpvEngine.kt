@@ -125,7 +125,7 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
     }
 
     companion object {
-        private val WATCHED = listOf("time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "eof-reached", "osd-width", "mute", "track-list")
+        private val WATCHED = listOf("time-pos", "duration", "pause", "paused-for-cache", "volume", "speed", "eof-reached", "osd-width", "mute", "track-list", "video-params")
         private val HTTP_ERROR = Regex("HTTP error (\\d{3})", RegexOption.IGNORE_CASE)
         private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull
     }

@@ -122,4 +122,20 @@ class MovieBoxMatchTest {
         assertEquals(0, MovieBoxMatch.score(items[0], "Blind", "", 2022, false))
         assertNull(MovieBoxMatch.pick(listOf(MbCandidate("Blind War", "war", 2022, true, true)), "Blind", "", 2022, false))
     }
+
+    @Test fun `resolusi tertinggi MovieBox tidak bergantung urutan daftar`() {
+        assertEquals(1080, MovieBoxMatch.topRes("1080"))
+        assertEquals(1080, MovieBoxMatch.topRes("360,720,1080"))
+        assertEquals(1080, MovieBoxMatch.topRes("1080,720,480"))
+        assertEquals(0, MovieBoxMatch.topRes(null))
+        assertEquals(0, MovieBoxMatch.topRes("auto"))
+    }
+
+    @Test fun `1080p yang hanya ada di HLS ikut masuk varian`() {
+        fun merge(mp4: List<Int>, hls: List<Int>) = MovieBoxMatch.withHigher(mp4, hls) { it }
+        assertEquals(listOf(1080, 720, 480), merge(listOf(720, 480), listOf(1080, 720)))
+        assertEquals(listOf(1080, 720), merge(listOf(1080, 720), listOf(1080)))
+        assertEquals(listOf(1080), merge(emptyList(), listOf(1080)))
+        assertEquals(listOf(0), merge(listOf(0), listOf(1080)))
+    }
 }

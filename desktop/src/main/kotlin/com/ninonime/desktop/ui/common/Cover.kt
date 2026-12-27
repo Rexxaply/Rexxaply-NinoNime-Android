@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.ninonime.app.data.source.drama.DramaCovers
 import com.ninonime.desktop.images.ImageStore
 import com.ninonime.desktop.images.edged
 import com.ninonime.desktop.images.rememberMotion
@@ -33,14 +34,14 @@ import com.ninonime.desktop.theme.Nn
 fun rememberImage(url: String, width: Float): State<ImageBitmap?> {
     val px = (width * LocalDensity.current.density).toInt()
     val state = remember(url) { mutableStateOf(ImageStore.cached(url, px)) }
-    LaunchedEffect(url, px) { if (url.isNotEmpty()) ImageStore.load(url, px)?.let { state.value = it } }
+    LaunchedEffect(url, px) { if (url.isNotEmpty()) ImageStore.load(url, px)?.let { state.value = it } ?: DramaCovers.failed(url) }
     return state
 }
 
 @Composable
 fun rememberSoft(url: String): State<ImageBitmap?> {
     val state = remember(url) { mutableStateOf(ImageStore.cachedSoft(url)) }
-    LaunchedEffect(url) { if (url.isNotEmpty() && state.value == null) state.value = ImageStore.soft(url) }
+    LaunchedEffect(url) { if (url.isNotEmpty() && state.value == null) state.value = ImageStore.soft(url).also { if (it == null) DramaCovers.failed(url) } }
     return state
 }
 

@@ -49,6 +49,9 @@ object SourceRanges {
     /** Rentang sumber Anime cadangan NinoNime 5 (Alqanime). */
     const val ALQANIME = 2_100_000_000
     const val ALQANIME_SPAN = 40_000_000
+    /** Rentang sumber kedua Drama & Film (Tap2Play), tepat di atas Alqanime. */
+    const val TAP2PLAY = 2_140_000_000
+    const val TAP2PLAY_SPAN = 7_000_000
 
     class Hit(val sourceId: String, val category: ContentCategory) {
         override fun equals(other: Any?) = other is Hit && other.sourceId == sourceId && other.category == category
@@ -75,6 +78,8 @@ object SourceRanges {
         id < NINO4 + NINO_SPAN -> if (id >= NINO4) Hit("nino4", ContentCategory.ANIME) else null
         id < ALQANIME -> null
         id < ALQANIME + ALQANIME_SPAN -> Hit("alqanime", ContentCategory.ANIME)
+        id < TAP2PLAY -> null
+        id < TAP2PLAY + TAP2PLAY_SPAN -> Hit("tap2play", ContentCategory.DRAMA)
         else -> null
     }
 
@@ -88,7 +93,7 @@ object SourceRanges {
     /** Awal rentang id sumber [sourceId] (offset `stableId`), atau null bila tidak dikenal. */
     fun startOf(sourceId: String): Int? = when (sourceId) {
         "kisskh" -> KISSKH; "vip" -> VIP; "blurayufr" -> BLURAYUFR; "drama" -> DRAMA; "kuronime" -> KURONIME; "anichin" -> ANICHIN; "nekopoi" -> NEKOPOI; "animasu" -> ANIMASU; "samehadaku" -> SAMEHADAKU
-        "nino3" -> NINO3; "nino4" -> NINO4; "alqanime" -> ALQANIME
+        "nino3" -> NINO3; "nino4" -> NINO4; "alqanime" -> ALQANIME; "tap2play" -> TAP2PLAY
         else -> null
     }
 
@@ -96,6 +101,7 @@ object SourceRanges {
     fun spanOf(sourceId: String): Int = when (sourceId) {
         "nino3", "nino4" -> NINO_SPAN
         "alqanime" -> ALQANIME_SPAN
+        "tap2play" -> TAP2PLAY_SPAN
         else -> SPAN
     }
 

@@ -34,11 +34,12 @@ import com.ninonime.app.ui.theme.Nn
 @Composable
 internal fun ContinueCard(e: WatchEntry, modifier: Modifier = Modifier, from: String = "last") {
     val open = LocalOpenAnime.current
+    val cover = watchCover(e)
     Box(modifier.height(124.dp).clip(RoundedCornerShape(16.dp)).background(Nn.S1).clickable { open(e.anime, from) }) {
-        SoftCover(e.cover, Modifier.fillMaxSize())
+        SoftCover(cover, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .62f)))
         Row(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Box(Modifier.fillMaxHeight().sharedCover(coverKey(e.animeId, from)).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) { PosterImage(e.cover, e.title, Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxHeight().sharedCover(coverKey(e.animeId, from)).aspectRatio(COVER_RATIO).clip(RoundedCornerShape(10.dp)).background(Nn.S2)) { PosterImage(cover, e.title, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Text(e.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(EpCode.label(e.category, e.episode) + remaining(e), fontSize = 12.sp, color = Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)

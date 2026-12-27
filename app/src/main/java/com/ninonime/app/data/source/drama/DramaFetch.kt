@@ -343,6 +343,16 @@ internal object DramaFetch {
             "mbaudio" -> parts.getOrNull(6)?.toIntOrNull() ?: 1
             else -> 1
         }
+        return idlixStreams(meta, season, no)
+    }
+
+    /** Server IDLIX untuk judul yang dibuka dari sumber Drama lain; kosong = tidak ada padanan. */
+    suspend fun backupStreams(ref: DramaBackupRef): List<VideoStream> {
+        val r = ref.seasoned()
+        return idlixStreams(DramaTitles.Meta(r.title, r.year, r.movie), if (r.movie) r.season else r.season.coerceAtLeast(1), r.no)
+    }
+
+    private suspend fun idlixStreams(meta: DramaTitles.Meta, season: Int, no: Int): List<VideoStream> {
         val idlixKey = withTimeoutOrNull(10_000) { runCatching { idlixFallback(meta, season, no) }.getOrNull() } ?: return emptyList()
         return withTimeoutOrNull(14_000) {
             runCatching {

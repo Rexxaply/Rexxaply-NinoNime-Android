@@ -455,9 +455,20 @@ internal object MovieBoxFetch {
         if (meta == null) return emptyList()
         val parts = episodeKey.split('|')
         val movie = parts.getOrNull(0) == "movie"
-        val season = parts.getOrNull(2)?.toIntOrNull() ?: 0
-        val no = parts.getOrNull(3)?.toIntOrNull() ?: 1
-        val ck = "idlix:$episodeKey"
+        return streamsByTitle("idlix:$episodeKey", meta, movie, parts.getOrNull(2)?.toIntOrNull() ?: 0, parts.getOrNull(3)?.toIntOrNull() ?: 1, strict = false)
+    }
+
+    /**
+     * MovieBox untuk judul yang dibuka dari sumber lain (Tap2Play, KissKH, VIP, BlurayUFR). Pencocokannya ketat ([MovieBoxMatch.strict])
+     * karena hasilnya menjadi server pertama; ragu = kosong, dan server sumber asalnya yang dipakai.
+     */
+    suspend fun streamsForRef(ref: DramaBackupRef): List<VideoStream> {
+        val r = ref.seasoned()
+        val ck = "ref:${MovieBoxMatch.norm(r.title)}|${r.year ?: 0}|${r.movie}|${r.season}|${r.no}"
+        return streamsByTitle(ck, DramaTitles.Meta(r.title, r.year, r.movie), r.movie, r.season, r.no, strict = true)
+    }
+
+    private suspend fun streamsByTitle(ck: String, meta: DramaTitles.Meta, movie: Boolean, season: Int, no: Int, strict: Boolean): List<VideoStream> {
         streamsCache.get(ck)?.let { return it }
         if (negative.get(ck) != null) return emptyList()
 
@@ -472,12 +483,14 @@ internal object MovieBoxFetch {
                 MbCandidate(title, dp, o.str("releaseDate")?.take(4)?.toIntOrNull(), o.int("subjectType") == 1, o.bool("hasResource") == true)
             }
         issue = null
-        val ranked = candidates.mapNotNull { c -> MovieBoxMatch.score(c, meta.title, "", meta.year, movie).takeIf { it > 0 }?.let { it to c } }
+        val ranked = candidates.filter { !strict || MovieBoxMatch.strict(it, meta.title, meta.year, movie) }
+            .mapNotNull { c -> MovieBoxMatch.score(c, meta.title, "", meta.year, movie).takeIf { it > 0 }?.let { it to c } }
             .sortedByDescending { it.first }
         // entri cari bisa "hasResource" tapi play kosong (belum diunggah): coba beberapa kandidat teratas, bukan menyerah
         for ((_, hit) in ranked.take(4)) {
             val info = runCatching { cached(hit.detailPath) }.getOrNull() ?: continue
             // MovieBox kadang menyimpan film/unggahan satu berkas tanpa grid episode (seasons kosong) walau IDLIX menyebutnya seri
+            if (strict && !movie && info.seasons.isEmpty()) continue      // satu berkas tanpa daftar episode: tidak pasti episode yang diminta
             val movieLike = movie || info.seasons.isEmpty()
             val pair = MovieBoxMatch.episodeOf(info.seasons, season, no, movieLike) ?: continue
             val owned = Owned(hit.detailPath, info.sid, hit.detailPath, info.sid, pair.first, pair.second, movieLike)
@@ -511,10 +524,11 @@ internal object MovieBoxFetch {
             val data = playData(at, se, ep, watch) ?: continue
             if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) continue
 
-            // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS/DASH hanya dipakai bila MP4 tidak ada
+            // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS hanya menambah yang lebih tinggi dari MP4 tertinggi,
+            // DASH hanya dipakai bila keduanya tidak ada
             val mp4 = media(data.arr("streams"), watch, isHls = false)
             val hls = media(data.arr("hls"), watch, isHls = true)
-            val variants = if (mp4.isNotEmpty()) mp4 else if (hls.isNotEmpty()) hls else media(data.arr("dash"), watch, isHls = false)
+            val variants = MovieBoxMatch.withHigher(mp4, hls) { it.height }.ifEmpty { media(data.arr("dash"), watch, isHls = false) }
             val top = variants.firstOrNull() ?: continue
 
             val captions = caption(
@@ -558,14 +572,14 @@ internal object MovieBoxFetch {
 
     /**
      * Varian resolusi dari `streams[]`/`hls[]`/`dash[]`: satu entri per resolusi (h264 diutamakan), maksimal 4, tertinggi
-     * dulu. `resolutions` pada DASH berupa daftar ("1080,720,480") → dipakai angka pertama. Entri pertama = bawaan.
+     * dulu. `resolutions` pada DASH berupa daftar ("1080,720,480") → dipakai angka terbesar. Entri pertama = bawaan.
      */
     private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoVariant> {
         val rows = (arr ?: return emptyList()).mapNotNull { it as? JsonObject }
             .filter { it.bool("vipLocked") != true }
             .mapNotNull { o ->
                 val url = o.str("url")?.let(::streamUrl) ?: return@mapNotNull null
-                val res = o.str("resolutions")?.substringBefore(',')?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+                val res = MovieBoxMatch.topRes(o.str("resolutions"))
                 Triple(o, url, res)
             }
             .groupBy { it.third }

@@ -37,6 +37,15 @@ internal object MovieBoxMatch {
         "tagalog", "tamil", "telugu", "turkish", "italian", "bengali", "kurdish", "ukrainian", "polish",
     )
 
+    /** Resolusi tertinggi dari `resolutions` MovieBox ("1080" atau daftar "360,720,1080"); 0 = tidak disebut. */
+    fun topRes(raw: String?): Int = raw.orEmpty().split(',').maxOf { p -> p.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+
+    /** [base] ditambah isi [other] yang resolusinya di atas semua isi [base], supaya 1080p yang hanya ada di [other] tidak terlewat. */
+    fun <T> withHigher(base: List<T>, other: List<T>, resOf: (T) -> Int): List<T> {
+        val top = base.maxOfOrNull(resOf) ?: return other
+        return if (top <= 0) base else other.filter { resOf(it) > top } + base
+    }
+
     /**
      * Bentuk baku judul: tanpa diakritik, tanda baca, tag `[Indonesian]`/`(2024)`, tahun di ujung, dan akhiran
      * `- Series` (label jenis dari API pencarian LK21).
@@ -95,6 +104,25 @@ internal object MovieBoxMatch {
         if (c.hasResource) s += 5
         if (langTag(c.title) != null) s -= 15      // "[Indonesian]", "(Dub)": kalah dari judul bersih dengan judul dasar sama
         return s
+    }
+
+    /**
+     * Kecocokan ketat: judul persis sama (setelah dinormalisasi), jenis sama, dan tahun tidak berselisih lebih dari satu. Dipakai saat
+     * hasilnya langsung diputar menggantikan sumber asal judul, jadi judul yang hanya mirip tidak boleh lolos.
+     */
+    fun strict(c: MbCandidate, title: String, year: Int?, movie: Boolean): Boolean =
+        norm(title).isNotEmpty() && norm(c.title) == norm(title) && c.movie == movie && score(c, title, "", year, movie) > 0
+
+    private val SEASON_NAME = Regex("""[\s:\-|(]+season\s*(\d{1,2})\)?\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Judul dasar dan nomor season dari judul seri seperti "Taxi Driver Season 3" (KissKH menulis season di judul, bukan di episode).
+     * [season] yang sudah diketahui tetap dipakai.
+     */
+    fun splitSeason(title: String, season: Int): Pair<String, Int> {
+        val m = SEASON_NAME.find(title) ?: return title to season
+        val base = title.substring(0, m.range.first).trim().ifEmpty { return title to season }
+        return base to (if (season > 0) season else m.groupValues[1].toInt())
     }
 
     /** Kandidat terbaik untuk [title]/[alt], atau null bila tak ada yang layak. */

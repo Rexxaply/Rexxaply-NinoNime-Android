@@ -99,17 +99,22 @@ object KomikImg {
      * supaya kuota server tetap hemat.
      */
     private val proxyOf = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun rememberProxy(direct: String, proxy: String) { if (proxyOf.size > 3000) proxyOf.clear(); proxyOf[direct] = proxy }
+    fun rememberProxy(direct: String, proxy: String) {
+        if (liveMirror(direct) != direct) return          // tanda tangannya untuk cermin yang sudah mati: percuma dicoba
+        if (proxyOf.size > 3000) proxyOf.clear(); proxyOf[direct] = proxy
+    }
     fun proxyFor(url: String): String? = proxyOf[url] ?: proxyOf[direct(url)]
 
     /**
      * Cara muat langsung yang terbukti berhasil per host gambar: true = TANPA Referer (seperti <img referrerpolicy="no-referrer">
-     * di Ninokuu), false = dengan Referer situs. Belum diketahui → dengan Referer (perilaku lama). Dipelajari saat salah satu
+     * di Ninokuu), false = dengan Referer situs. Belum diketahui → dengan Referer (perilaku lama), kecuali host di [NO_REF_HOST]. Dipelajari saat salah satu
      * cara berhasil, supaya halaman berikutnya tidak perlu menunggu cara yang gagal dulu.
      */
     private val noRefHost = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     fun hostOf(url: String): String = runCatching { java.net.URI(direct(url)).host.orEmpty().lowercase() }.getOrDefault("")
-    fun prefersNoRef(url: String): Boolean = noRefHost[hostOf(url)] ?: false
+    /** Penyimpanan gambar chapter Kiryuu dan Komiku: menolak (403) permintaan yang membawa Referer situsnya. */
+    private val NO_REF_HOST = Regex("(^|\\.)berkasdrive\\.com$|^image\\d+\\.komiku\\.to$")
+    fun prefersNoRef(url: String): Boolean = hostOf(url).let { noRefHost[it] ?: NO_REF_HOST.containsMatchIn(it) }
     fun learn(url: String, noRef: Boolean) { val h = hostOf(url); if (h.isNotEmpty() && noRefHost[h] != noRef) { if (noRefHost.size > 200) noRefHost.clear(); noRefHost[h] = noRef } }
 
     /** Header penanda untuk klien gambar: kirim permintaan tanpa Referer (penanda dibuang sebelum dikirim). */
@@ -133,8 +138,16 @@ object KomikImg {
     /** (alamat asli, Referer yang diminta proxy atau ""). */
     fun parts(url: String): Pair<String, String> {
         val (a, r) = rawParts(url)
-        return liveKiryuu(liveThumb(a)) to liveKiryuu(r)
+        return liveMirror(liveKiryuu(liveThumb(a))) to liveKiryuu(r)
     }
+
+    private val DEAD_MIRROR = Regex("^https://[a-z0-9-]+\\.edgerelay\\.cc/komikdesu/images/baca/", RegexOption.IGNORE_CASE)
+
+    /**
+     * Cermin gambar chapter Kiryuu `*.edgerelay.cc` ditutup Cloudflare (semua permintaan 403, dari mana pun). Berkas yang sama ada di
+     * penyimpanan asalnya dengan jalur yang sama; situs Kiryuu sendiri pindah ke sana saat cerminnya gagal.
+     */
+    fun liveMirror(u: String): String = DEAD_MIRROR.replaceFirst(u, "https://direct-stor.berkasdrive.com/komikcast_info/gambar_komik/")
 
     private val OLD_KIRYUU = Regex("^https://v7\\.kiryuu\\.to(?=/|$)", RegexOption.IGNORE_CASE)
 

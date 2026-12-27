@@ -32,6 +32,7 @@ import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Cover
 import com.ninonime.desktop.ui.common.Ic
 import com.ninonime.desktop.ui.common.SoftBackdrop
+import com.ninonime.desktop.ui.common.coverOf
 import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 
@@ -49,7 +50,7 @@ fun EpisodeCard(d: DetailData, eps: EpisodeList, n: Int, width: Float, onClick: 
     Column(Modifier.fillMaxWidth().press(src, shape, onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Nn.S1), contentAlignment = Alignment.Center) {
             val thumb = d.thumbs[n].orEmpty()
-            if (thumb.isNotEmpty()) Cover(thumb, null, width, Modifier.fillMaxSize()) else SoftBackdrop(a.cover, Modifier.fillMaxSize())
+            if (thumb.isNotEmpty()) Cover(thumb, null, width, Modifier.fillMaxSize()) else SoftBackdrop(coverOf(a), Modifier.fillMaxSize())
             if (thumb.isEmpty() || src.hovered()) Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .4f)))
             if (src.hovered()) Ic("play", size = 34.dp, tint = Color.White)
             else if (thumb.isEmpty()) Text(EpCode.cell(a.category, n), fontSize = (m.h2 * 1.2f).sp, fontWeight = FontWeight.Bold)

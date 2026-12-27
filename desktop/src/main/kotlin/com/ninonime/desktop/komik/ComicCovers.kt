@@ -60,7 +60,7 @@ object ComicCovers {
         synchronized(this) { runCatching { file.parentFile?.mkdirs(); file.appendText("${today()}\t$k\t$url\n") } }
     }
 
-    private suspend fun fromInfo(id: String): String = try { KomikuDirect.detail(id).cover } catch (e: CancellationException) { throw e } catch (e: Exception) {
+    private suspend fun fromInfo(id: String): String = try { KomikuDirect.info(id).cover } catch (e: CancellationException) { throw e } catch (e: Exception) {
         if (viaServer.incrementAndGet() > SERVER_MAX) "" else KomikApi.detail("komiku", id).cover
     }
 
