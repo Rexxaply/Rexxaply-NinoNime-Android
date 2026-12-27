@@ -112,20 +112,26 @@ class SkipFlowTest {
 
     @Test fun caseA_seekBarNeverLeaves() {
         val p = Screen(shown = true); p.double(); assertFalse(p.shown); assertTrue(p.bar)
-        for (n in 2..4) { p.pass(300); p.tap(true); assertFalse(p.shown, "kendali utama"); assertTrue(p.bar, "bilah waktu"); assertEquals(n * 5_000L, p.seek); assertEquals(68, p.lift); assertEquals(8, p.pageLift) }
+        for (n in 2..4) { p.pass(300); p.tap(true); assertFalse(p.shown, "kendali utama"); assertTrue(p.bar, "bilah waktu"); assertEquals(n * 5_000L, p.seek); assertEquals(68, p.lift); assertEquals(20, p.pageLift) }
         p.pass(660); assertEquals(null, p.label); assertFalse(p.shown); assertTrue(p.bar)      // tulisannya masih memudar
         p.pass(F.FADE_MS); assertTrue(p.shown); assertTrue(p.bar)
         assertEquals(listOf(false, true), p.seenShown); assertTrue(p.seenBar.isEmpty(), "bilah waktu sempat berkedip: ${p.seenBar}")
     }
 
     @Test fun caseB_onlySeekBarComesAndGoes() {
-        val p = Screen(shown = false); assertFalse(p.bar); assertEquals(0, p.lift); assertEquals(0, p.pageLift)
+        val p = Screen(shown = false); assertFalse(p.bar); assertEquals(0, p.lift)
         p.tap(true); assertFalse(p.bar)                        // ketukan pertama belum tentu ketuk ganda
-        p.pass(150); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertEquals(36, p.lift); assertEquals(8, p.pageLift)
+        p.pass(150); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertEquals(36, p.lift); assertEquals(20, p.pageLift)
         for (n in 2..4) { p.pass(300); p.tap(true); assertTrue(p.bar); assertFalse(p.shown); assertFalse(p.run.restoreControlsOnEnd) }
         assertEquals(20_000L, p.seek)
         p.pass(660); assertTrue(p.bar); p.pass(F.FADE_MS); assertFalse(p.bar); assertFalse(p.shown); assertEquals(0, p.lift); assertEquals(0, p.pageLift)
         p.pass(5_000); assertEquals(listOf(true, false), p.seenBar); assertTrue(p.seenShown.isEmpty(), "kendali utama sempat berkedip: ${p.seenShown}")
+    }
+
+    /** Mode tegak: dasar teks CC (jarak ini + 6% tinggi sisanya, bawaan pemutar) sedikit di atas titik merah yang puncaknya 25 dp. */
+    @Test fun pageSubtitleSitsRightAboveTheSeekBar() {
+        val lift = F.subtitleLift(com.ninonime.app.ui.player.SkipRun(), controlsShown = true, full = false)
+        for (h in listOf(202f, 216f, 232f)) assertTrue(lift + .06f * (h - lift) in 30f..34f, "tinggi video $h")
     }
 
     @Test fun seekBarFollowsControlsAndScrubOutsideARun() {
