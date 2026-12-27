@@ -1292,8 +1292,9 @@ object PlayerHost {
         }
     }
 
-    /** Tulisan tombol lewati, misalnya "Lewati Intro (70s)" atau "Lewati Intro (+90s)"; kosong = tidak tampil. File lokal dan halaman web tidak punya tombol ini. */
-    val skipLabel: String get() = if (isLocal || isEmbed || error != null) "" else skips.label(posMs, durMs, hasNext, android.os.SystemClock.elapsedRealtime())
+    /** Tulisan tombol lewati, misalnya "Lewati Intro (70s)" atau "Lewati Intro (+90s)"; kosong = tidak tampil. File lokal dan halaman web tidak punya tombol ini. Kapan tampilnya: [SkipLabel.visible]. */
+    val skipLabel: String get() = if (isLocal || isEmbed || error != null) "" else
+        skips.button(posMs, durMs, hasNext, android.os.SystemClock.elapsedRealtime())?.takeIf { it.visible(controlsShown, locked = fullscreen && locked) }?.text.orEmpty()
     /** Tombol lewati diklik. Pindah episode tidak bergantung pada Lanjut Otomatis; episode ini dicatat selesai ditonton. */
     fun skipSegment() = when (val to = skips.click(posMs, durMs, hasNext, android.os.SystemClock.elapsedRealtime())) {
         is SkipAction.Seek -> seekTo(to.ms)

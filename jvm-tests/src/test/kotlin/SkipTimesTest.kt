@@ -6,6 +6,8 @@ import com.ninonime.app.data.SkipSegment
 import com.ninonime.app.data.SkipState
 import com.ninonime.app.data.SkipType
 import com.ninonime.app.data.source.SourceRanges
+import com.ninonime.app.ui.player.SkipFlow
+import com.ninonime.app.ui.player.SkipRun
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +18,8 @@ class SkipTimesTest {
     private val op = SkipSegment(SkipType.INTRO, 90_000, 160_000)          // 1:30 sampai 2:40
     private val ed = SkipSegment(SkipType.ENDING, 1_290_000, 1_380_000)
     private val dur = 1_440_000L
+    /** Tulisan tombolnya selama kendali tampil. */
+    private fun SkipState.label(posMs: Long, durMs: Long, hasNext: Boolean, nowMs: Long) = button(posMs, durMs, hasNext, nowMs)?.takeIf { it.visible(controls = true) }?.text.orEmpty()
     private fun SkipState.label(posMs: Long, nowMs: Long) = label(posMs, dur, false, nowMs)
     /** Tujuan lompatan di episode terakhir. */
     private fun SkipState.skip(posMs: Long, nowMs: Long) = (click(posMs, dur, false, nowMs) as SkipAction.Seek?)?.ms
@@ -157,6 +161,50 @@ class SkipTimesTest {
         val other = SkipSegment(SkipType.INTRO, 0, 80_000)
         assertEquals(listOf(op, ed), SkipRules.fill(listOf(op), listOf(other, ed))); assertEquals(listOf(other, ed), SkipRules.fill(emptyList(), listOf(other, ed))); assertEquals(listOf(op, ed), SkipRules.fill(listOf(op, ed), emptyList()))
     }
+
+    // ---- kendali tampil atau tersembunyi
+    /** Yang terlihat di layar pada [ms], dengan episode berikutnya tersedia. */
+    private fun SkipState.seen(ms: Long, controls: Boolean, locked: Boolean = false, now: Long = 99_999) = button(ms, dur, true, now)?.takeIf { it.visible(controls, locked) }?.text.orEmpty()
+
+    @Test fun knownButtonStaysWhenControlsHide() {
+        val s = SkipState(listOf(op, ed), guess = true)
+        for (controls in listOf(true, false)) {
+            assertEquals("Lewati Intro (70s)", s.seen(90_000, controls)); assertEquals("Lewati Intro (1s)", s.seen(159_999, controls)); assertEquals("Lewati Ending (80s)", s.seen(1_300_000, controls))
+            assertEquals("", s.seen(89_999, controls)); assertEquals("", s.seen(160_000, controls))      // tidak lewat dari bagiannya
+            assertEquals("", s.seen(100_000, controls, locked = true)); assertEquals("", s.seen(1_300_000, controls, locked = true))
+        }
+        s.click(100_000, dur, true, 99_999); assertEquals("", s.seen(100_100, false))
+    }
+
+    @Test fun guessFollowsTheControls() {
+        val end = dur - 60_000
+        assertEquals("Lewati Intro (+90s)", guess.seen(10_000, true)); assertEquals("Lewati Ending", guess.seen(end, true))
+        for (ms in 0..dur step 1_000) assertEquals("", guess.seen(ms, false), "$ms")
+        assertEquals("", guess.seen(10_000, true, locked = true))
+        val s = guess; assertEquals("", s.seen(10_000, false)); assertEquals("Lewati Intro (+90s)", s.seen(12_000, true))      // muncul lagi bersama kendali
+        val half = SkipState(listOf(op), guess = true); assertEquals("Lewati Intro (70s)", half.seen(90_000, false)); assertEquals("", half.seen(end, false)); assertEquals("Lewati Ending", half.seen(end, true))
+    }
+
+    @Test fun doubleTapDoesNotBringTheGuess() {
+        val known = SkipState(listOf(op), guess = true)
+        for (before in listOf(true, false)) {      // Kasus A dan B
+            var run = SkipFlow.tap(SkipRun(), true, 1_000, before); assertEquals(if (before) "Lewati Intro (+90s)" else "", guess.seen(95_000, before))
+            run = SkipFlow.tap(run, true, 1_150, before)
+            val controls = false      // disembunyikan oleh ketukan kedua
+            assertTrue(SkipFlow.seekBar(run, controls)); assertEquals("", guess.seen(95_000, controls)); assertEquals("", guess.seen(dur - 60_000, controls))
+            assertEquals("Lewati Intro (65s)", known.seen(95_000, controls))
+            assertEquals(before, run.restoreControlsOnEnd); assertEquals(if (before) "Lewati Intro (+90s)" else "", guess.seen(95_000, run.restoreControlsOnEnd))      // sesudahnya
+        }
+    }
+
+    @Test fun lateAnswerShowsEvenWhileControlsAreHidden() {
+        val s = guess.loading(1_000)
+        assertEquals("", s.seen(95_000, false, now = 9_000)); assertEquals("Lewati Intro (+90s)", s.seen(95_000, true, now = 9_000))
+        val l = s.loaded(listOf(op)); assertEquals("Lewati Intro (65s)", l.seen(95_000, false, now = 9_100)); assertEquals("", l.seen(95_000, false, locked = true, now = 9_100)); assertEquals("", l.seen(80_000, true, now = 9_100))
+        val used = guess.loading(1_000); used.click(10_000, dur, true, 6_000); assertEquals("", used.loaded(listOf(op)).seen(100_000, false, now = 9_100))      // sudah diklik
+    }
+
+    @Test fun dramaIsEmptyWithOrWithoutControls() { for (c in listOf(true, false)) for (ms in 0..dur step 5_000) assertEquals("", SkipState().seen(ms, c)) }
 
     // ---- nomor episode
     @Test fun onlyWholeEpisodesAreAsked() {
