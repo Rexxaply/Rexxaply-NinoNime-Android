@@ -398,10 +398,7 @@ object SourceRegistry {
             })
         })
         val keyBySource = groups.associate { it.sourceId to it.sourceKey }
-        var nextSpecialN = merged.mapNotNull { EpisodeMerge.numberValue(it.noText)?.toInt() }.maxOrNull() ?: 0
-        return merged.map { row ->
-            // OVA/Special (noText non-angka) mendapat nomor UI sesudah episode reguler supaya tidak menimpa epMap[n]
-            val n = EpisodeMerge.normNumber(row.noText)?.substringBefore('.')?.toIntOrNull() ?: ++nextSpecialN
+        return merged.zip(EpisodeMerge.codes(merged)).map { (row, n) ->
             val origin = if (row.sourceId != primary.sourceId) row.sourceId else ""
             EpInfo(
                 n = n, title = row.title, aired = row.aired, filler = row.filler, key = row.key,

@@ -53,6 +53,7 @@ import com.ninonime.app.data.SeasonGroup
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.download.Downloads
+import com.ninonime.app.data.source.EpisodeMerge
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.SeasonChips
@@ -175,7 +176,7 @@ private fun DetailRow(a: Anime, n: Int, thumb: String) {
             else {
                 SoftCover(a.cover, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Nn.Bg.copy(alpha = .45f)))
-                if (!on) Text(EpCode.cell(a.category, n), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
+                if (!on) Text(EpisodeMerge.label(info?.noText.orEmpty(), EpCode.cell(a.category, n)), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             }
             if (on) Box(Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Nn.Red), Alignment.Center) { Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(15.dp)) }
         }
@@ -204,5 +205,5 @@ private fun NumberCell(a: Anime, n: Int, modifier: Modifier) {
             .border(1.dp, if (on) Nn.Red else if (seen) Nn.RedT.copy(alpha = .35f) else Nn.Line, shape)
             .clickable(enabled = !on) { PlayerHost.open(a, n) },
         contentAlignment = Alignment.Center,
-    ) { Text(EpCode.cell(a.category, n), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
+    ) { Text(EpisodeMerge.label(PlayerHost.epInfos[n]?.noText.orEmpty(), EpCode.cell(a.category, n)), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else if (seen) Nn.RedT else Nn.Tx) }
 }

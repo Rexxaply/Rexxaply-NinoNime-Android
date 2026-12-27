@@ -183,6 +183,7 @@ object KomikRoute {
 /** Waktu relatif ("4 mnt lalu") dari stempel ISO-8601 dan jam sekarang (ms). Kosong bila tidak terbaca. Murni supaya bisa diuji. */
 object KomikTime {
     fun epochMs(iso: String): Long? = runCatching { java.time.Instant.parse(iso).toEpochMilli() }.getOrNull()
+        ?: runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()      // Android lama menolak "+07:00" di atas
         ?: runCatching { java.time.LocalDate.parse(iso.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
 
     fun ago(iso: String, nowMs: Long): String {
@@ -200,6 +201,67 @@ object KomikTime {
 
     /** "BARU" bila chapter dirilis dalam 7 hari terakhir. */
     fun isNew(iso: String, nowMs: Long): Boolean = epochMs(iso)?.let { nowMs - it in 0..7L * 24 * 3_600_000 } ?: false
+}
+
+/**
+ * Chapter terbaru + jenis komik yang diketahui dari sumber (disimpan di perangkat; server tidak menyimpannya per akun).
+ * [at] = waktu RILIS chapter itu menurut sumbernya, kosong bila belum diketahui. [wait] = server sudah melihat chapter ini, tetapi waktu
+ * rilisnya belum diambil; selama itu [at] masih milik chapter sebelumnya.
+ */
+data class KomikLatest(val ch: String, val at: String, val type: String, val wait: Boolean = false)
+
+/** Aturan "NEW UPDATE" dan urutan "Update terbaru" di Koleksi: hanya waktu rilis chapter dari sumbernya, bukan kapan server atau aplikasi mengeceknya. */
+object KomikFresh {
+    const val DAY_MS = 24 * 3_600_000L
+    /** Jam HP atau situs yang meleset sedikit membuat rilis barusan tampak di masa depan. */
+    private const val SKEW_MS = 3_600_000L
+
+    /** Rilis kurang dari 24 jam yang lalu; tepat 24 jam sudah tidak termasuk. */
+    fun isNew(l: KomikLatest?, nowMs: Long): Boolean {
+        val age = nowMs - (l?.let { KomikTime.epochMs(it.at) } ?: return false)
+        return age >= -SKEW_MS && age < DAY_MS
+    }
+
+    /** Rilis terbaru dulu. Yang waktu rilisnya belum diketahui di belakang semuanya, yang terakhir ditambahkan dulu. */
+    fun <T> order(items: List<T>, latest: (T) -> KomikLatest?, addedAt: (T) -> String, title: (T) -> String): List<T> {
+        class Row(val item: T, val at: Long, val added: Long)
+        return items.map { Row(it, latest(it)?.let { l -> KomikTime.epochMs(l.at) } ?: Long.MIN_VALUE, KomikTime.epochMs(addedAt(it)) ?: 0L) }
+            .sortedWith(compareByDescending<Row> { it.at }.thenByDescending { if (it.at == Long.MIN_VALUE) it.added else 0L }.thenBy(String.CASE_INSENSITIVE_ORDER) { title(it.item) })
+            .map { it.item }
+    }
+
+    /**
+     * Kabar dari server bahwa chapter [ch] sudah ada. Server hanya tahu kapan ia mengecek, jadi waktu rilisnya harus diambil dari sumber
+     * ([KomikLatest.wait]). null = tidak ada yang berubah; nomor chapter tidak pernah diturunkan.
+     */
+    fun fromServer(cur: KomikLatest?, ch: String, num: Double?): KomikLatest? {
+        val new = num ?: ch.toDoubleOrNull(); val old = cur?.ch?.toDoubleOrNull()
+        if (ch.isEmpty() || cur != null && (cur.ch == ch || new == null || old != null && new <= old)) return null
+        return KomikLatest(ch, cur?.at.orEmpty(), cur?.type.orEmpty(), wait = true)
+    }
+
+    /** Chapter terbaru menurut sumbernya, lengkap dengan waktu rilisnya. */
+    fun fromSource(cur: KomikLatest?, ch: String, at: String, type: String): KomikLatest {
+        val kind = type.ifEmpty { cur?.type.orEmpty() }
+        val new = ch.toDoubleOrNull(); val old = cur?.ch?.toDoubleOrNull()
+        // sumbernya masih menampilkan chapter sebelum yang dilihat server (halamannya tersimpan): ditunggu, jangan dimundurkan
+        if (cur != null && cur.wait && new != null && old != null && new < old) return cur.copy(type = kind)
+        return KomikLatest(ch, at.ifEmpty { cur?.at.orEmpty() }, kind)
+    }
+
+    /** Satu baris simpanan di perangkat; simpanan versi lama tidak punya kolom terakhir. */
+    fun line(key: String, l: KomikLatest) = "$key\t${l.ch}\t${l.at}\t${l.type}" + if (l.wait) "\t1" else ""
+    fun parse(line: String): Pair<String, KomikLatest>? = line.split('\t').let { p -> if (p.size < 4) null else p[0] to KomikLatest(p[1], p[2], p[3], p.getOrNull(4) == "1") }
+}
+
+/**
+ * Membaca daftar panjang sepotong demi sepotong sampai habis: server memotong satu jawaban di 1.000 baris tanpa memberi tahu.
+ * [load] melempar galat = seluruhnya gagal, supaya daftar yang baru sebagian tidak dianggap lengkap.
+ */
+suspend fun <T> readAllPages(size: Int, max: Int, load: suspend (offset: Int) -> List<T>): List<T> {
+    val out = ArrayList<T>()
+    while (out.size < max) { val l = load(out.size); out += l; if (l.size < size) break }
+    return out
 }
 
 /** Satu genre dari penyedia (id dipakai saat browse, name untuk tampilan). */

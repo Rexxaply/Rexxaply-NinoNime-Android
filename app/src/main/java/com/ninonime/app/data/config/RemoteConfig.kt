@@ -76,6 +76,7 @@ object RemoteConfig {
     @Volatile private var ads: List<String> = emptyList()
     @Volatile private var kv: Map<String, String> = emptyMap()
     @Volatile private var rawKv: Map<String, String> = emptyMap()
+    @Volatile private var toggles: Map<String, Boolean> = emptyMap()
     @Volatile var updatedAt: Long = 0L
         private set
 
@@ -114,8 +115,11 @@ object RemoteConfig {
         return kv[key] != null
     }
 
-    /** Sakelar teks dari `app_remote_config` (mis. `alqanime_enabled`); nilai tak dikenal memakai [fallback]. */
-    fun isEnabled(key: String, fallback: Boolean = true): Boolean = RemoteUrl.isOn(rawKv[key], fallback)
+    /** Sakelar teks (mis. `alqanime_enabled`): panel `app_config` menang, lalu `app_remote_config`, lalu [fallback]. */
+    fun isEnabled(key: String, fallback: Boolean = true): Boolean = toggles[key] ?: RemoteUrl.isOn(rawKv[key], fallback)
+
+    /** Nilai sakelar saat ini untuk panel developer. */
+    fun currentToggles(): Map<String, Boolean> = RemoteConfigRules.TOGGLE_KEYS.associateWith { isEnabled(it, true) }
 
     /** Alamat base URL dinamis Doujindesu (`doujindesu_base_url` di `app_remote_config`) tanpa garis miring akhir. */
     fun doujindesuBaseUrl(): String =
@@ -159,7 +163,7 @@ object RemoteConfig {
     }
 
     /** Simpan satu kunci lewat RPC khusus admin (nn_config_set), lalu muat ulang & terapkan. Mengembalikan null bila berhasil. */
-    suspend fun save(domainMap: Map<String, String>, adHosts: List<String>): String? {
+    suspend fun save(domainMap: Map<String, String>, adHosts: List<String>, toggles: Map<String, Boolean> = emptyMap()): String? {
         val (payload, err) = RemoteConfigRules.domainsPayload(domainMap)
         if (err != null) return err
         val d = payload ?: return "Domain tidak valid."
@@ -167,6 +171,9 @@ object RemoteConfig {
         return try {
             Supa.rpc("nn_config_set", buildJsonObject { put("p_key", "domains"); put("p_value", d) })
             Supa.rpc("nn_config_set", buildJsonObject { put("p_key", "ad_hosts"); put("p_value", a) })
+            for (k in RemoteConfigRules.TOGGLE_KEYS) toggles[k]?.let { v ->
+                Supa.rpc("nn_config_set", buildJsonObject { put("p_key", k); put("p_value", JsonPrimitive(v)) })
+            }
             refresh()
         } catch (e: Exception) { e.message ?: "Gagal menyimpan." }
     }
@@ -200,7 +207,7 @@ object RemoteConfig {
                 "ad_hosts" -> (v as? JsonArray)?.let { arr -> newAds = arr.mapNotNull { normalizeHost((it as? JsonPrimitive)?.contentOrNull.orEmpty()) }.distinct().take(200) }
             }
         }
-        domains = newDomains; ads = newAds
+        domains = newDomains; ads = newAds; toggles = RemoteConfigRules.parseToggles(el)
     }
 
     /** `https://host[/jalur]` tanpa garis miring penutup; selain itu null. */

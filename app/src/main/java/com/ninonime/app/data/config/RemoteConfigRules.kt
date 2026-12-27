@@ -17,6 +17,8 @@ object RemoteConfigRules {
     val SOURCE_KEYS: List<String> = listOf("samehadaku", "kuronime", "anichin", "animasu", "nino3", "nino4", "alqanime", "kusonime")
     val DRAMA_KEYS: List<String> = listOf("idlix", "moviebox", "kisskh", "vip", "vip_series", "tap2play")
     val PANEL_KEYS: List<String> = SOURCE_KEYS + DRAMA_KEYS
+    /** Sakelar sumber (nilai boolean di `app_config`) yang boleh ditulis panel. */
+    val TOGGLE_KEYS: List<String> = listOf("alqanime_enabled", "kusonime_enabled")
 
     /**
      * Nilai `domains` yang dikirim ke RPC `nn_config_set`: hanya kunci di [PANEL_KEYS], alamat dinormalkan.
@@ -46,6 +48,20 @@ object RemoteConfigRules {
             out = obj.entries.mapNotNull { (k, x) ->
                 if (k !in PANEL_KEYS) null else RemoteUrl.normalize((x as? JsonPrimitive)?.contentOrNull.orEmpty())?.let { k to it }
             }.toMap()
+        }
+        return out
+    }
+
+    /** Baca baris `app_config` (`[{key, value}]`) → sakelar boolean yang dikenal panel; kunci/nilai asing dibuang. */
+    fun parseToggles(el: JsonElement): Map<String, Boolean> {
+        val rows = el as? JsonArray ?: return emptyMap()
+        val out = LinkedHashMap<String, Boolean>()
+        for (r in rows) {
+            val o = r as? JsonObject ?: continue
+            val key = (o["key"] as? JsonPrimitive)?.contentOrNull
+            if (key == null || key !in TOGGLE_KEYS) continue
+            val v = (o["value"] as? JsonPrimitive)?.contentOrNull
+            RemoteUrl.toggle(v)?.let { out[key] = it }
         }
         return out
     }

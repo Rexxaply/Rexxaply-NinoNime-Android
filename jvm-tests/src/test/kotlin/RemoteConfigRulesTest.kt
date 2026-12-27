@@ -80,6 +80,22 @@ class RemoteConfigRulesTest {
         assertTrue("nino4" in keys && "vip_series" in keys)
     }
 
+    @Test fun `sakelar alqanime dan kusonime dibaca dari app_config`() {
+        val rows = Json.parseToJsonElement(
+            """[{"key":"alqanime_enabled","value":true},{"key":"kusonime_enabled","value":false},{"key":"asing_enabled","value":true}]""",
+        )
+        val parsed = RemoteConfigRules.parseToggles(rows)
+        assertEquals(mapOf("alqanime_enabled" to true, "kusonime_enabled" to false), parsed)
+        assertEquals(true, com.ninonime.app.data.config.RemoteUrl.toggle(" true "))
+        assertEquals(false, com.ninonime.app.data.config.RemoteUrl.toggle("off"))
+        assertNull(com.ninonime.app.data.config.RemoteUrl.toggle("mungkin"))
+
+        val sql = repoFile("supabase/nn-remote-config-toggle.sql").readText()
+        for (k in RemoteConfigRules.TOGGLE_KEYS) assertTrue(sql.contains("'$k'"), "SQL sakelar tidak memuat $k")
+        // berkas ini mengganti fungsi yang sama: sumber yang tertinggal di sini membuat Simpan di panel ditolak server
+        for (k in RemoteConfigRules.PANEL_KEYS) assertTrue(sql.contains("'$k'"), "SQL sakelar tidak memuat sumber $k")
+    }
+
     @Test fun `tap2play masuk kunci drama panel, whitelist SQL, dan seed remote config`() {
         assertTrue("tap2play" in RemoteConfigRules.DRAMA_KEYS)
         assertTrue("tap2play" in RemoteConfigRules.PANEL_KEYS)

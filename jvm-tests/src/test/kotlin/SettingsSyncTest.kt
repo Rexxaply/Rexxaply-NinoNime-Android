@@ -24,6 +24,10 @@ class SettingsSyncTest {
         assertEquals(hp.now, pc.now); assertEquals("1.5", pc.now["player_speed"]); assertEquals("rtl", hp.now["nk_read_dir"])
         sync(hp); sync(pc); assertEquals(hp.now, account)
     }
+    @Test fun serverBawaanAnimeDanDramaTerpisah() {
+        val hp = Device(mapOf("player_server" to "NinoNime VIP", "player_server_drama" to "NinoNime 1")); val pc = Device(); sync(hp); sync(pc)
+        assertEquals("NinoNime VIP", pc.now["player_server"]); assertEquals("NinoNime 1", pc.now["player_server_drama"])
+    }
     @Test fun nilaiAsingDitolak() {
         account = mapOf("player_speed" to "99", "nk_set_mode" to "<x>", "session" to "curi", "player_autonext" to "true")
         val d = Device(); sync(d); assertEquals(mapOf("player_autonext" to "true"), d.now)

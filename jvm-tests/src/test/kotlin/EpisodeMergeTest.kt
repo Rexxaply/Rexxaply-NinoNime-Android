@@ -132,4 +132,31 @@ class EpisodeMergeTest {
         assertNull(EpisodeReleaseKey.of("Frieren", "TV", "abc"))
         assertEquals("frieren", EpisodeReleaseKey.animeKey("Frieren Sub Indo", "TV"))
     }
+
+    private fun rows(vararg t: String) = t.map { EpRow(n = it.toDoubleOrNull()?.toInt() ?: 0, title = it, key = it, noText = it) }
+
+    @Test fun decimalEpisodeDoesNotReplaceTheWholeOne() {
+        val r = rows("11", "12", "12.5", "13", "OVA")
+        val codes = EpisodeMerge.codes(r)
+        assertEquals(listOf(11, 12, 14, 13, 15), codes)
+        assertEquals(r.size, codes.toSet().size)
+        assertEquals("12", r[codes.indexOf(12)].key)
+    }
+
+    @Test fun codesForUnusualLists() {
+        assertEquals(listOf(1, 2, 3), EpisodeMerge.codes(rows("01", "002", "3.0")))      // "3.0" tetap episode bulat
+        assertEquals(listOf(1, 2), EpisodeMerge.codes(rows("OVA", "Special")))
+        assertEquals(listOf(0, 1, 2), EpisodeMerge.codes(rows("0", "1", "0.5")))
+        assertEquals(emptyList(), EpisodeMerge.codes(emptyList()))
+    }
+
+    @Test fun decimalAndSpecialKeepTheirOwnLabel() {
+        assertEquals("Episode 12.5", EpisodeMerge.label("12.5", "Episode 14"))
+        assertEquals("Ep 12.5", EpisodeMerge.label(" 012.50 ", "Ep 14"))
+        assertEquals("12.5", EpisodeMerge.label("12.5", "14"))
+        assertEquals("OVA", EpisodeMerge.label("OVA", "Episode 15"))
+        assertEquals("Episode 13", EpisodeMerge.label("13", "Episode 13"))
+        assertEquals("S2 · E5", EpisodeMerge.label("5", "S2 · E5"))
+        assertEquals("Episode 3", EpisodeMerge.label("", "Episode 3"))
+    }
 }

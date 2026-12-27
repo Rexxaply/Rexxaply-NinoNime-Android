@@ -53,7 +53,7 @@ object KomikApi {
                 }
                 o
             }
-        } catch (e: IOException) { throw KomikError("Jaringan bermasalah. Coba lagi.") }
+        } catch (e: IOException) { throw KomikError("Jaringan bermasalah. Coba lagi.").apply { initCause(e) } }
     }
 
     // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP; Komiku dan WestManga lewat HP
