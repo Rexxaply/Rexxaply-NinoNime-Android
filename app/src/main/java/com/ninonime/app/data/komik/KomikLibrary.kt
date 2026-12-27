@@ -16,9 +16,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Satu komik di Koleksi akun (tabel `library` Ninokuu). [shelf] = nama rak (kosong = tanpa rak). */
-data class KomikLibItem(val src: String, val id: String, val title: String, val cover: String, val notify: Boolean, val shelf: String, val addedAt: String)
-
 /** Satu baris Riwayat baca akun (tabel `history` Ninokuu): posisi terakhir per komik. */
 data class KomikHistItem(val src: String, val id: String, val title: String, val cover: String, val chapter: String, val page: Int, val readAt: String)
 

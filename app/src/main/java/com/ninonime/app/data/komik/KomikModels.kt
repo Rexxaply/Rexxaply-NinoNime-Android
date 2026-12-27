@@ -203,6 +203,9 @@ object KomikTime {
     fun isNew(iso: String, nowMs: Long): Boolean = epochMs(iso)?.let { nowMs - it in 0..7L * 24 * 3_600_000 } ?: false
 }
 
+/** Satu komik di Koleksi akun (tabel `library` Ninokuu). [shelf] = nama rak (kosong = tanpa rak). */
+data class KomikLibItem(val src: String, val id: String, val title: String, val cover: String, val notify: Boolean, val shelf: String, val addedAt: String)
+
 /**
  * Chapter terbaru + jenis komik yang diketahui dari sumber (disimpan di perangkat; server tidak menyimpannya per akun).
  * [at] = waktu RILIS chapter itu menurut sumbernya, kosong bila belum diketahui. [wait] = server sudah melihat chapter ini, tetapi waktu

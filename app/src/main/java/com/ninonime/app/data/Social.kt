@@ -225,6 +225,7 @@ object Social {
      * Satu panggilan per halaman melengkapi kategori/sumber/kunci ke [AnimeCache] supaya "Buka info anime" langsung memuat. Baris yang tak cocok
      * dengan rentang id atau dengan rumus id ([SourceRegistry.keyMatches]) dibuang. Gagal / SQL belum dipasang = diam: Info mencari lewat judul.
      */
+    suspend fun learnSource(id: Int, title: String) = enrichSources(listOf(id to title))
     private suspend fun enrichSources(items: List<Pair<Int, String>>) {
         val ids = items.map { it.first }.filter { SourceRanges.of(it) != null && AnimeCache.get(it)?.sourceKey.isNullOrEmpty() }.distinct().take(50)
         if (ids.isEmpty()) return

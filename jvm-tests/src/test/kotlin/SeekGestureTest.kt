@@ -64,3 +64,83 @@ class SkipStackTest {
         assertEquals("-5s", S.label(s)); assertEquals(1, s.count)
     }
 }
+
+/** Rangkaian ketuk ganda dan kendali pemutar. [Screen] meniru pemutarnya: menjalankan hasil [SkipFlow] seperti PlayerControls. */
+class SkipFlowTest {
+    private val F = com.ninonime.app.ui.player.SkipFlow
+    private class Screen(var shown: Boolean) {
+        val F = com.ninonime.app.ui.player.SkipFlow; val S = com.ninonime.app.ui.player.SkipStack
+        var run = com.ninonime.app.ui.player.SkipRun(); var seek = 0L; var now = 1_000L
+        val seenShown = ArrayList<Boolean>()      // tiap perubahan tampilan kendali
+        private var fadeAt: Long? = null; private var endAt: Long? = null
+        private fun show(v: Boolean) { if (v != shown) { shown = v; seenShown += v } }
+        fun tap(fwd: Boolean) {
+            run = F.tap(run, fwd, now, shown)
+            if (run.first == null) { show(false); seek += if (fwd) S.STEP_MS else -S.STEP_MS; fadeAt = now + S.WINDOW_MS; endAt = null }
+        }
+        fun pass(ms: Long) {
+            val until = now + ms
+            while (now < until) {
+                now++
+                run.first?.let { if (now - it.at >= S.DOUBLE_TAP_MS) { val v = F.showAfterSingle(run); run = F.single(run); show(v) } }
+                if (fadeAt == now) { run = F.fade(run); fadeAt = null; endAt = now + F.FADE_MS }
+                if (endAt == now) { if (run.restoreControlsOnEnd) show(true); run = F.end(run); endAt = null }
+            }
+        }
+        fun double(fwd: Boolean = true) { tap(fwd); pass(150); tap(fwd) }
+        val label get() = run.stack?.let(S::label)
+    }
+
+    @Test fun caseA_controlsHideThenComeBack() {
+        val p = Screen(shown = true)
+        p.tap(true); assertTrue(p.shown)                       // ketukan pertama belum mengubah apa pun
+        p.pass(150); p.tap(true)
+        assertFalse(p.shown); assertTrue(p.run.restoreControlsOnEnd); assertEquals("+5s", p.label); assertEquals(5_000L, p.seek)
+        p.pass(640); assertFalse(p.shown)
+        p.pass(20); assertEquals(null, p.label); assertFalse(p.shown)      // tulisannya masih memudar
+        p.pass(F.FADE_MS); assertTrue(p.shown); assertFalse(p.run.running)
+        assertEquals(listOf(false, true), p.seenShown)
+    }
+
+    @Test fun caseB_controlsStayHidden() {
+        val p = Screen(shown = false)
+        p.double(); assertFalse(p.run.restoreControlsOnEnd); assertEquals("+5s", p.label)
+        p.pass(5_000)
+        assertFalse(p.shown); assertTrue(p.seenShown.isEmpty(), "kendali sempat berkedip: ${p.seenShown}"); assertFalse(p.run.running)
+    }
+
+    @Test fun stackingNeverOverwritesRestore() {
+        for (shown in listOf(true, false)) {
+            val p = Screen(shown); p.double()
+            for (n in 2..6) { p.pass(300); p.tap(true); assertEquals("+${n * 5}s", p.label); assertEquals(shown, p.run.restoreControlsOnEnd, "ketukan $n") }
+            assertEquals(30_000L, p.seek); p.pass(2_000); assertEquals(shown, p.shown)
+            assertEquals(if (shown) listOf(false, true) else emptyList(), p.seenShown)
+        }
+    }
+
+    @Test fun switchingSideKeepsRestore() {
+        val p = Screen(shown = true); p.double(true); p.pass(200)
+        p.tap(false); assertEquals("-5s", p.label); assertTrue(p.run.restoreControlsOnEnd)
+        p.pass(200); p.tap(false); assertEquals("-10s", p.label); assertEquals(-5_000L, p.seek)
+        p.pass(2_000); assertTrue(p.shown)
+    }
+
+    @Test fun newDoubleTapWhileFadingKeepsRestore() {
+        for (gap in listOf(660L, 700L, 800L, 860L, 900L)) for (shown in listOf(true, false)) {
+            val p = Screen(shown); p.double(); p.pass(gap); p.double(); assertEquals("+5s", p.label)
+            assertEquals(shown, p.run.restoreControlsOnEnd, "jeda $gap"); p.pass(3_000); assertEquals(shown, p.shown, "jeda $gap")
+        }
+    }
+
+    @Test fun autoHideBetweenTheTwoTapsIsStillCaseA() {
+        val p = Screen(shown = true); p.tap(true); p.pass(100); p.shown = false      // waktu sembunyi otomatis habis di antara dua ketukan
+        p.pass(100); p.tap(true); assertTrue(p.run.restoreControlsOnEnd); p.pass(2_000); assertTrue(p.shown)
+    }
+
+    @Test fun singleTapTogglesOnlyAfterTheWait() {
+        val p = Screen(shown = false); p.tap(true); p.pass(299); assertFalse(p.shown)
+        p.pass(1); assertTrue(p.shown); assertEquals(0L, p.seek)
+        p.pass(1_000); p.tap(false); p.pass(400); assertFalse(p.shown)
+        p.pass(400); p.tap(true); p.pass(350); p.tap(true); p.pass(400); assertEquals(0L, p.seek)      // terlalu lambat: dua ketukan tunggal
+    }
+}

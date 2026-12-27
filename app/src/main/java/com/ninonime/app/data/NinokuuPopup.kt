@@ -34,7 +34,7 @@ object NinokuuPopup {
                 val raw = sp.getString(KEY, null)
                 val seen = NotifLogic.decodeSeen(raw)
                 for (n in NotifLogic.popupCandidates(items, seen, firstRun = raw == null)) {
-                    Push.show(app, NotifLogic.popupTitle(n), n.body, 0, "ninokuu", notifyId = NotifLogic.systemId(n.id), cover = n.cover)
+                    Push.show(app, NotifLogic.popupTitle(n), n.body, 0, "ninokuu", notifyId = NotifLogic.systemId(n.id), cover = n.cover, comic = ComicAsk(n.source, n.comicId, n.link, n.title, n.body))
                 }
                 sp.edit().putString(KEY, NotifLogic.encodeSeen(NotifLogic.nextSeen(items, seen))).apply()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e

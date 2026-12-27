@@ -22,7 +22,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.launch
@@ -60,11 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -86,7 +88,6 @@ internal object PIcons {
         "rew" to listOf("M4 12a8 8 0 1 0 2.3-5.6", "M4 4v4h4"),
         "server" to listOf("M4 5h16v5H4z", "M4 14h16v5H4z", "M7.5 7.5h.01", "M7.5 16.5h.01"),
         "speed" to listOf("M12 13l4-4", "M4.2 17a8 8 0 1 1 15.6 0"),
-        "skip" to listOf("M5 6l7 6-7 6z", "M12 6l7 6-7 6z"),
         "res" to listOf("M3 6h18v12H3z", "M7 10v4", "M7 12h3", "M10 10v4", "M14 10v4h1a2 2 0 0 0 2-2a2 2 0 0 0-2-2z"),
         "clip" to listOf("M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"),
         "cc" to listOf("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10.5 10.2a2.2 2.2 0 1 0 0 3.6", "M17.5 10.2a2.2 2.2 0 1 0 0 3.6"),
@@ -173,18 +174,23 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     val used = remember { booleanArrayOf(false) }                              // gestur ini sudah dipakai: lepas jari tidak boleh jadi ketukan
     val gesturesOn = PlayerHost.durMs > 0 && PlayerHost.error == null
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { PlayerHost.holdSpeedEnd() } }
-    // tumpukan lompat ±5 dtk (ketuk ganda lalu ketuk lagi di sisi yang sama); null = tak ada jendela terbuka
-    var skip by remember { mutableStateOf<SkipStack.State?>(null) }
+    // rangkaian lompat ±5 dtk (ketuk ganda lalu ketuk lagi di sisi yang sama); aturannya di SkipFlow
+    var run by remember { mutableStateOf(SkipRun()) }
     var skipLast by remember { mutableStateOf(SkipStack.State(true, 1, 0)) }       // isi overlay selagi animasi keluar
     val tapScope = androidx.compose.runtime.rememberCoroutineScope()
     val tapPending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }          // toggle kendali yang menunggu: batal bila ternyata ketuk ganda
-    val tapAt = remember { longArrayOf(0L) }
     // layar penuh: geser vertikal separuh kiri = kecerahan, separuh kanan = volume (HUD di sisi yang digeser)
     var hud by remember { mutableStateOf<Pair<Int, Float>?>(null) }   // (-1 kecerahan | 1 volume, nilai 0..1)
     var hudTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(hudTick) { if (hud != null) { delay(900); hud = null } }
-    LaunchedEffect(skip) { if (skip != null) { delay(SkipStack.WINDOW_MS); skip = null } }
-    var toolsW by remember { mutableIntStateOf(0) }      // lebar tombol kecepatan dan episode di atas bilah waktu
+    LaunchedEffect(run.stack) {
+        if (run.stack != null) { delay(SkipStack.WINDOW_MS); run = SkipFlow.fade(run) }
+        else if (run.running) {
+            delay(SkipFlow.FADE_MS)
+            if (run.restoreControlsOnEnd) { setShown(true); poke++ }      // waktu sembunyi otomatisnya mulai dari awal
+            run = SkipFlow.end(run)
+        }
+    }
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
             // ketuk ditangani sendiri (tanpa tunda detectTapGestures): 1× = toggle kendali (ditunda sebentar), 2× cepat = lompat ±5 dtk,
@@ -192,24 +198,17 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
             detectTapGestures(
                 onTap = { o ->
                     if (used[0]) { used[0] = false; return@detectTapGestures }
-                    val now = android.os.SystemClock.uptimeMillis()
                     val fwd = o.x > size.width / 2f
-                    fun stackTap() {
-                        val n = SkipStack.tap(skip, fwd, now)
+                    tapPending[0]?.cancel()
+                    run = SkipFlow.tap(run, fwd, android.os.SystemClock.uptimeMillis(), PlayerHost.controlsShown)
+                    if (run.first != null) tapPending[0] = tapScope.launch {
+                        delay(SkipStack.DOUBLE_TAP_MS)
+                        val show = SkipFlow.showAfterSingle(run)
+                        run = SkipFlow.single(run); setShown(show); poke++
+                    } else {
+                        run.stack?.let { skipLast = it }
+                        setShown(false)      // selama animasinya hanya tulisan detiknya yang tampil
                         PlayerHost.seekBy(if (fwd) SkipStack.STEP_MS else -SkipStack.STEP_MS)
-                        skip = n; skipLast = n
-                    }
-                    when {
-                        SkipStack.active(skip, now) -> { tapPending[0]?.cancel(); tapPending[0] = null; stackTap() }
-                        tapPending[0] != null && now - tapAt[0] <= SkipStack.DOUBLE_TAP_MS -> { tapPending[0]?.cancel(); tapPending[0] = null; stackTap() }
-                        else -> {
-                            tapAt[0] = now
-                            tapPending[0] = tapScope.launch {
-                                delay(SkipStack.DOUBLE_TAP_MS)
-                                tapPending[0] = null
-                                setShown(!PlayerHost.controlsShown); poke++
-                            }
-                        }
                     }
                 },
             )
@@ -300,7 +299,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
             )
         },
     ) {
-        AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(shown, enter = fadeIn(), exit = if (run.running) fadeOut(androidx.compose.animation.core.tween(90)) else fadeOut()) {
             Box(
                 Modifier.fillMaxSize().background(Color(0x73000000))
                     // layar penuh (tablet/HP berponi): kendali tidak masuk ke area poni kamera dan diberi tepi supaya tidak terpotong
@@ -315,13 +314,13 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     }
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
-                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter), onSide = { toolsW = it })
+                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
                 if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
                 }
             }
         }
-        SkipPill(if (shown) toolsW else 0, lifted = shown || seekPrev != null, Modifier.align(Alignment.BottomEnd).then(controlInsets(full))) { poke++ }
+        SkipPill(lifted = shown || seekPrev != null, Modifier.align(Alignment.BottomStart).then(controlInsets(full))) { poke++ }
         hud?.let { (side, v) ->
             Column(
                 Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp).width(38.dp).clip(RoundedCornerShape(12.dp))
@@ -375,10 +374,9 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
         // umpan balik lompat bertumpuk: di ATAS kendali supaya tidak tertutup ikon ±5; pop-up masuk/keluar, angka memantul tiap bertambah
         val sk = skipLast
         AnimatedVisibility(
-            skip != null, modifier = Modifier.align(if (sk.fwd) Alignment.CenterEnd else Alignment.CenterStart),
-            enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.55f, 500f), initialScale = .7f) + fadeIn(androidx.compose.animation.core.tween(120)),
-            exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = .85f) + fadeOut(androidx.compose.animation.core.tween(160)),
-        ) { SkipOverlay(sk, full) }
+            run.stack != null, modifier = Modifier.align(if (sk.fwd) Alignment.CenterEnd else Alignment.CenterStart),
+            enter = fadeIn(androidx.compose.animation.core.tween(100)), exit = fadeOut(androidx.compose.animation.core.tween(SkipFlow.FADE_MS.toInt())),
+        ) { SkipOverlay(sk) }
     }
 }
 
@@ -391,7 +389,7 @@ internal fun controlInsets(full: Boolean): Modifier =
     if (full) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 16.dp, vertical = 6.dp) else Modifier
 
 /**
- * Chevron vektor yang menyala berurutan sambil bergeser sedikit ke arah [fwd] (berulang selama dipasang). Dipakai badge tahan-2x dan overlay lompat.
+ * Chevron vektor yang menyala berurutan sambil bergeser sedikit ke arah [fwd] (berulang selama dipasang). Dipakai badge tahan-2x, overlay lompat, dan tombol lewati.
  */
 @Composable
 private fun FlowChevrons(fwd: Boolean, count: Int, size: androidx.compose.ui.unit.Dp, period: Int, modifier: Modifier = Modifier) {
@@ -401,34 +399,58 @@ private fun FlowChevrons(fwd: Boolean, count: Int, size: androidx.compose.ui.uni
         repeat(count) { i ->
             val k = if (fwd) i else count - 1 - i
             // gelombang menyapu dari chevron pertama ke terakhir menurut arah; tiap chevron: naik lalu turun dalam satu siklus
-            val ph = ((p - k * .22f) % 1f + 1f) % 1f
-            val w = if (ph < .5f) ph * 2f else (1f - ph) * 2f
             Icon(
-                NnIcons.get("chev", 2.6f), null, tint = Color.White.copy(alpha = .3f + .7f * w),
-                modifier = Modifier.size(size).graphicsLayer { rotationZ = if (fwd) 0f else 180f; translationX = (if (fwd) 1 else -1) * 3.dp.toPx() * w },
+                NnIcons.get("chev", 2.6f), null, tint = Color.White,
+                modifier = Modifier.size(size).graphicsLayer {      // dibaca saat menggambar saja: tidak menyusun ulang tampilan tiap bingkai
+                    val ph = ((p - k * .22f) % 1f + 1f) % 1f
+                    val w = if (ph < .5f) ph * 2f else (1f - ph) * 2f
+                    alpha = .3f + .7f * w; rotationZ = if (fwd) 0f else 180f; translationX = (if (fwd) 1 else -1) * 3.dp.toPx() * w
+                },
             )
         }
     }
 }
 
-/** Overlay lompat bertumpuk: setengah lingkaran lembut dari tepi dalam, chevron mengalir, dan total "+10s"; angka memantul tiap bertambah. */
+/**
+ * Overlay lompat bertumpuk: setengah lingkaran yang menempel di tepi video, riak tiap ketukan, chevron mengalir, dan total "+10s" tepat di
+ * tengah tingginya. Lebarnya dibatasi supaya tidak menyentuh bagian tengah video, tegak maupun miring.
+ */
 @Composable
-private fun SkipOverlay(sk: SkipStack.State, full: Boolean) {
+private fun SkipOverlay(sk: SkipStack.State) {
     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+    val ripple = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(sk.count, sk.fwd) {
         pop.snapTo(.82f)
         pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.32f, stiffness = 700f))
     }
-    val shape = if (sk.fwd) RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50) else RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
-    Box(Modifier.fillMaxHeight().fillMaxWidth(.5f).clip(shape).background(Color.White.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-        Column(
-            // mode halaman: naik sedikit supaya tidak tertutup tombol ±5 di tengah
-            Modifier.padding(bottom = if (full) 0.dp else 56.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    LaunchedEffect(sk) { ripple.snapTo(0f); ripple.animateTo(1f, androidx.compose.animation.core.tween(420)) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = if (sk.fwd) Alignment.CenterEnd else Alignment.CenterStart) {
+        val w = minOf(maxWidth * .36f, maxHeight * .62f)
+        Box(
+            Modifier.width(w).fillMaxHeight().drawBehind {
+                // lingkaran yang melewati kedua sudut di tepi video dan menjorok sejauh lebar bidang ini
+                val half = size.height / 2f; val r = (size.width * size.width + half * half) / (2f * size.width)
+                val arc = androidx.compose.ui.graphics.Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(if (sk.fwd) r else size.width - r, half), r))
+                }
+                clipRect {
+                    clipPath(arc) {
+                        drawRect(Color.White.copy(alpha = .16f))
+                        val t = ripple.value
+                        drawCircle(Color.White.copy(alpha = .16f * (1f - t)), size.width * (.3f + .9f * t), androidx.compose.ui.geometry.Offset(size.width / 2f, half))
+                    }
+                }
+            },
+            contentAlignment = Alignment.Center,
         ) {
-            FlowChevrons(fwd = sk.fwd, count = 3, size = 22.dp, period = 800)
-            Text(SkipStack.label(sk), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+            Column(
+                Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FlowChevrons(fwd = sk.fwd, count = 3, size = 22.dp, period = 800)
+                Text(SkipStack.label(sk), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+            }
         }
     }
 }
@@ -492,20 +514,17 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
     }
 }
 
-/** [onSide] = lebar tombol di kanan atas bilah waktu (px), supaya tombol lewati berdiri tepat di sebelahnya. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false, onSide: (Int) -> Unit = {}) {
+private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
         if (!barOnly) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Spacer(Modifier.weight(1f))
-            Row(Modifier.onSizeChanged { onSide(it.width) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
-                if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
-                if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
-            }
+            Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
+            if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
+            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
@@ -538,27 +557,30 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier,
 }
 
 /**
- * Tombol "Lewati Intro (70s)" di pojok kanan bawah video. Tetap ada saat kendali tersembunyi; saat kendali tampil ia naik ke atas bilah
- * waktu, di sebelah kiri tombol yang selebar [side] px.
+ * Tombol "Lewati Intro (70s)" di pojok kiri bawah video. Tetap ada saat kendali tersembunyi; saat kendali tampil ia naik ke atas bilah waktu.
+ * Letak mendatarnya selalu sama, jadi tidak melompat saat layar diketuk.
  */
 @Composable
-private fun SkipPill(side: Int, lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
+private fun SkipPill(lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
     // posisi berdetak tiap 0,5 dtk: yang digambar ulang hanya saat tulisannya berganti
     val label by remember { derivedStateOf { PlayerHost.skipLabel } }
     var last by remember { mutableStateOf("") }      // isi tombol selagi memudar
     LaunchedEffect(label) { if (label.isNotEmpty()) last = label }
-    val beside = with(androidx.compose.ui.platform.LocalDensity.current) { side.toDp() }
-    val end by androidx.compose.animation.core.animateDpAsState(if (side > 0) 18.dp + beside else 12.dp, label = "lewatiKanan")
-    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) 32.dp else 14.dp, label = "lewatiNaik")
-    AnimatedVisibility(label.isNotEmpty(), modifier.padding(end = end, bottom = bottom), enter = fadeIn(), exit = fadeOut()) {
+    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) 32.dp else 14.dp, androidx.compose.animation.core.tween(220), label = "lewatiNaik")
+    val corner = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+    AnimatedVisibility(
+        label.isNotEmpty(), modifier.padding(start = 12.dp, bottom = bottom),
+        enter = fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(260), .86f, corner),
+        exit = fadeOut(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(180), .9f, corner),
+    ) {
         val shape = RoundedCornerShape(50)
         Row(
-            Modifier.clip(shape).background(Color(0x8C0B1018)).border(1.dp, Color(0x40FFFFFF), shape).clickable { PlayerHost.skipSegment(); poke() }.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.clip(shape).background(Color(0x8C0B1018)).border(1.dp, Color(0x40FFFFFF), shape).clickable { PlayerHost.skipSegment(); poke() }.padding(start = 12.dp, end = 9.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(label.ifEmpty { last }, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
-            Icon(PIcons.get("skip"), null, tint = Color.White, modifier = Modifier.size(15.dp))
+            FlowChevrons(fwd = true, count = 2, size = 15.dp, period = 1100)
         }
     }
 }

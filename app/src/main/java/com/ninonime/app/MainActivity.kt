@@ -216,23 +216,21 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); com.ninonime.app.ui.player.PlayerHost.onBackground(); com.ninonime.app.data.WatchSync.flushNow(); com.ninonime.app.data.komik.KomikReader.flush(); com.ninonime.app.data.SettingsSync.flushNow() }
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
-    // ketukan notifikasi push membawa anime_id → App membuka Info anime itu
+    // ketukan notifikasi: App membuka halaman anime, donghua, atau komiknya
     private fun takePush(i: android.content.Intent?) {
-        // MainActivity bisa dipanggil aplikasi lain: terima HANYA Int positif. Id judul Samehadaku/Kuronime/dst. mulai dari 1 miliar
-        // (SourceRanges), jadi batasnya seluruh rentang Int; tipe lain (string/URL/Parcelable), nol, negatif, atau Bundle rusak diabaikan.
-        val id = runCatching {
-            val v = i?.getIntExtra("push_anime", 0) ?: 0      // bukan Int / hilang → 0 (tanpa API deprecated)
-            if (v > 0) v else 0
-        }.getOrDefault(0)
-        val title = runCatching { i?.getStringExtra("push_title") }.getOrNull().orEmpty().trim().take(200)      // hanya kata kunci pencarian
+        // MainActivity bisa dipanggil aplikasi lain: isinya disaring NotifLogic.link, yang janggal diabaikan. Dibuka lagi dari daftar aplikasi
+        // terakhir membawa intent lama yang sama, jadi tidak dianggap ketukan baru.
+        val old = i != null && i.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val link = if (i == null || old) null else runCatching {
+            com.ninonime.app.data.NotifLogic.link { k -> i.getStringExtra(k) ?: i.getIntExtra(k, 0).takeIf { it > 0 }?.toString() }
+        }.getOrNull()
         when (runCatching { i?.getStringExtra("push_kind") }.getOrNull()) {
-            "ninokuu" -> com.ninonime.app.data.PushOpen.notifs.value = true
             "update" -> com.ninonime.app.data.Updater.ask()
             com.ninonime.app.data.download.DownloadService.OPEN_ANIME -> com.ninonime.app.data.download.DownloadPop.open = false
             com.ninonime.app.data.download.DownloadService.OPEN_COMIC -> com.ninonime.app.data.download.DownloadPop.open = true
         }
-        runCatching { i?.removeExtra("push_anime"); i?.removeExtra("push_title"); i?.removeExtra("push_kind") }
-        if (id != 0) { com.ninonime.app.data.PushOpen.animeTitle = title; com.ninonime.app.data.PushOpen.anime.intValue = id }
+        runCatching { for (k in listOf("push_anime", "push_title", "push_kind", "push_comic", "kind", "anime_id")) i?.removeExtra(k) }
+        if (link != null) com.ninonime.app.data.PushOpen.link.value = link
         // tautan balik OAuth dari Custom Tab (tautkan Google): skema varian (BuildConfig.AUTH_SCHEME) + host auth-callback; diproses di Account (hanya bila ada permintaan menunggu)
         val cb = i?.data?.takeIf { it.scheme == com.ninonime.app.BuildConfig.AUTH_SCHEME && it.host == "auth-callback" }
         if (cb != null) {
@@ -376,7 +374,7 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Nn.Bg).nestedScroll(navScroll).dismissKeyboardOnTap()) {
         // isi aplikasi baru disusun saat data siap (di bawah intro yang masih pekat), supaya animasi intro tidak berebut dengan penyusunan layar berat
         if (!intro || introReady) {
-            val pushId = com.ninonime.app.data.PushOpen.anime.intValue
+            val pushLink = com.ninonime.app.data.PushOpen.link.value
             val profId = com.ninonime.app.data.PushOpen.profile.value
             LaunchedEffect(profId, session != null) {
                 if (profId.isNotEmpty() && session != null) {
@@ -386,13 +384,16 @@ fun App() {
                     if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
                 }
             }
-            LaunchedEffect(pushId) {
-                if (pushId == 0) return@LaunchedEffect
-                val title = com.ninonime.app.data.PushOpen.animeTitle
-                com.ninonime.app.data.PushOpen.anime.intValue = 0
-                // notifikasi "siapa cepat" bisa menunjuk judul di sumber lain yang belum pernah dibuka: halaman Info mencarinya lewat judul ini
-                if (AnimeCache.get(pushId) == null) (com.ninonime.app.data.storedAnime(pushId) ?: title.takeIf { it.isNotEmpty() }?.let { Anime(id = pushId, title = it) })?.let { AnimeCache.put(it) }
-                nav.navigate("detail/$pushId/push?cat=ANIME&src=")
+            LaunchedEffect(pushLink) {
+                // sama seperti kode profil: dikosongkan sesudah tujuannya ditemukan, karena mengosongkannya membatalkan efek ini
+                val to = when (pushLink) {
+                    null -> return@LaunchedEffect
+                    is com.ninonime.app.data.NotifLink.Title -> com.ninonime.app.data.NotifOpen.title(pushLink)?.let { "detail/${it.id}/push?cat=${it.category.name}&src=${Uri.encode(it.sourceId)}" }
+                    is com.ninonime.app.data.NotifLink.Comic -> (if (KomikConfig.open) com.ninonime.app.data.NotifOpen.comic(pushLink.ask) else null)?.let { "k-detail/" + KomikRoute.enc(it.first, it.second) }
+                }
+                if (to != null) { com.ninonime.app.ui.player.PlayerHost.minimize(); nav.navigate(to) }      // pemutar penuh menutupi halamannya
+                else if (pushLink is com.ninonime.app.data.NotifLink.Comic) com.ninonime.app.data.PushOpen.notifs.value = true
+                com.ninonime.app.data.PushOpen.link.value = null
             }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         SharedTransitionLayout(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 900.dp)) {
