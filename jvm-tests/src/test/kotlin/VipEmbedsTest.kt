@@ -91,4 +91,14 @@ class VipEmbedsTest {
         assertTrue(urls.all { VipEmbeds.isPlayer(it) })
         assertTrue(urls.all { VipEmbeds.rank(it) == 2 })
     }
+
+    @Test fun `Abyss mulai dari 1080p bila tersedia`() {
+        assertEquals(1080, VipEmbeds.startHeight(listOf(1080, 720, 480)))
+        assertEquals(1080, VipEmbeds.startHeight(listOf(2160, 1080, 720)))
+        assertEquals(720, VipEmbeds.startHeight(listOf(720, 480)))
+        assertEquals(720, VipEmbeds.startHeight(listOf(2160, 720)))
+        assertEquals(2160, VipEmbeds.startHeight(listOf(2160)))
+        assertEquals(0, VipEmbeds.startHeight(listOf(0)))
+        assertEquals(0, VipEmbeds.startHeight(emptyList()))
+    }
 }

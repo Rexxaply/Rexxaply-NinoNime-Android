@@ -86,4 +86,18 @@ class ServerNamesTest {
         assertEquals(listOf(2, 1), serverOrder(listOf(1, 2), names, w, ContentCategory.DRAMA))
         assertEquals(names.indices.toList(), serverOrder(names.indices.toList(), names, w, ContentCategory.ANIME))
     }
+
+    // Daftar pertama hanya berisi server web Tap2Play, lalu MovieBox menyusul di ujung (indeks lama tidak bergeser).
+    @Test fun spareWebHiddenOnceDirectArrives() {
+        val names = listOf("NinoNime Play (Web) · Vip", "NinoNime Play (Web) · Keepfast", "NinoNime 2", "NinoNime 1")
+        val w = listOf(true, true, true, false)
+        val drama = ContentCategory.DRAMA
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names.take(3), w.take(3), drama, emptySet()))
+        val hidden = com.ninonime.app.ui.player.spareWebServers(names, w, drama, emptySet())
+        assertEquals(setOf(0, 1), hidden)
+        assertEquals(listOf(2, 3), listedServers(w, drama, 3, emptySet(), hidden))
+        assertEquals(listOf(0, 2, 3), listedServers(w, drama, 0, emptySet(), hidden))      // yang sedang diputar tetap tampil
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names, w, drama, setOf(3)))      // Direct-nya mati: muncul lagi
+        assertEquals(emptySet(), com.ninonime.app.ui.player.spareWebServers(names, w, ContentCategory.ANIME, emptySet()))
+    }
 }

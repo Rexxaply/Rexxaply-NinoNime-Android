@@ -336,9 +336,9 @@ object Tap2PlaySource : VideoSource {
         val out = ArrayList<VideoStream>()
         directs.forEach { (_, st) -> st?.let(out::add) }
         if (out.isEmpty()) {
-            // Semua Direct gagal: seluruh server embed situs sebagai WebView (urutan situs, bawaan paling depan)
-            w.srvMap.entries.sortedByDescending { it.key == w.srvDef }.forEach { (srv, url) ->
-                out += VideoStream("$EMBED_SERVER · ${serverLabel(srv)}", "Otomatis", url, isEmbed = true)
+            // Semua Direct gagal: beberapa server embed utama saja sebagai WebView
+            Tap2PlayParser.embedServers(w.srvMap, w.srvDef).forEach { srv ->
+                out += VideoStream("$EMBED_SERVER · ${serverLabel(srv)}", "Otomatis", w.srvMap.getValue(srv), isEmbed = true)
             }
         }
         if (out.isEmpty()) throw ApiError("Belum ada server untuk episode ini.")
@@ -380,7 +380,7 @@ object Tap2PlaySource : VideoSource {
         } ?: return null
         val lsv = Tap2PlayParser.lsv(stellaHtml) ?: return null
         val origin = originOf(stella) ?: return null
-        val master = lsv.variants.firstNotNullOfOrNull { v ->
+        val master = Tap2PlayParser.byResolution(lsv.variants).firstNotNullOfOrNull { v ->
             val hash = Tap2PlayParser.variantHash(v)
             val edge = Tap2PlayParser.edgeUrl(origin, hash, lsv.files[hash] ?: lsv.files.values.firstOrNull())
                 ?: return@firstNotNullOfOrNull null

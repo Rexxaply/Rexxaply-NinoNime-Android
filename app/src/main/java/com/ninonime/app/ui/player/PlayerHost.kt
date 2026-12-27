@@ -47,6 +47,7 @@ import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.VideoStream
 import com.ninonime.app.data.source.VideoSubtitle
 import com.ninonime.app.data.source.VideoVariant
+import com.ninonime.app.data.source.drama.DramaPriority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,7 +59,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
-/** Satu pilihan resolusi stream adaptif (HLS): [height] 0 = Otomatis. */
+/** Satu pilihan resolusi stream adaptif (HLS): [height] = kelas resolusi ([VideoRes.of]), 0 = Otomatis. */
 data class QualityOpt(val label: String, val height: Int, val group: Int, val track: Int)
 
 /**
@@ -141,9 +142,9 @@ object PlayerHost {
     private var skipJob: Job? = null
     var durMs by mutableLongStateOf(0L); private set
     var qualities by mutableStateOf<List<QualityOpt>>(emptyList()); private set
-    var quality by mutableIntStateOf(0); private set      // tinggi piksel yang dikunci; 0 = Otomatis
+    var quality by mutableIntStateOf(0); private set      // resolusi yang dikunci; 0 = Otomatis
     /**
-     * Tinggi video yang benar-benar diputar menurut ExoPlayer (0 = belum terbaca). Label dari sumber bisa menyesatkan
+     * Resolusi video yang benar-benar diputar menurut ExoPlayer ([VideoRes.of], 0 = belum terbaca). Label dari sumber bisa menyesatkan
      * (playcdn menamai playlist "480.m3u8" padahal isinya 1080p), jadi teks kualitas memakai angka ini selama resolusi
      * belum dikunci manual.
      */
@@ -705,7 +706,9 @@ object PlayerHost {
         // batas ukuran bawaan DefaultLoadControl tetap berlaku sehingga RAM 3–6 GB tidak membengkak
         DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 60_000, 1_500, 3_000).build(),
     ).build().also { e ->
-        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().cap(auto = true).build()
+        val screen = androidx.media3.common.util.Util.getCurrentDisplayModeSize(app)
+        val (long, short) = VideoRes.autoViewport(screen.x, screen.y)
+        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().setViewportSize(long, short, true).cap(auto = true).build()
         e.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; Pip.update() }
             override fun onPlaybackStateChanged(state: Int) {
@@ -720,7 +723,7 @@ object PlayerHost {
                 if (state == Player.STATE_ENDED) onEnded()
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                if (videoSize.height > 0) detectedHeight = videoSize.height
+                VideoRes.of(videoSize.width, videoSize.height).takeIf { it > 0 }?.let { detectedHeight = it }
             }
             override fun onPlayerError(err: PlaybackException) { logPlayerError(err); statusText = null; failover(if (isLocal) "File ini gagal diputar (${err.errorCodeName})." else "Server ini gagal diputar (${err.errorCodeName}).") }
             // server sudah menjawab (durasi/timeline diketahui) walau belum READY (mis. lompat ke posisi lanjut sedang buffering): bukan "tidak merespons"
@@ -867,7 +870,9 @@ object PlayerHost {
         extraJob = scope.launch {
             val r = runCatching { SourceRegistry.extraStreams(a, n, info) }
             if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
-            val extra = r.getOrNull().orEmpty()
+            var extra = r.getOrNull().orEmpty()
+            // daftar pertama sudah punya server langsung yang hidup: server web cadangan Tap2Play tidak ikut masuk
+            if (streams.indices.any { !streams[it].isEmbed && it !in failed }) extra = extra.filterNot { DramaPriority.isSpareWeb(it.serverName, it.isEmbed) }
             if (extra.isEmpty() || anime?.id != a.id || episode != n || streams.size < baseCount) return@launch
             val seen = streams.mapTo(HashSet()) { it.url }
             val add = extra.filter { seen.add(it.url) }
@@ -1308,7 +1313,7 @@ object PlayerHost {
     fun prev() { if (hasPrev) openLocal(localList, localIdx - 1) }
 
     /**
-     * Kunci resolusi (0 = Otomatis). Grup/trek dicari ulang lewat tinggi bila indeks lama sudah tidak berlaku setelah
+     * Kunci resolusi (0 = Otomatis). Grup/trek dicari ulang lewat resolusinya bila indeks lama sudah tidak berlaku setelah
      * `currentTracks` diperbarui (mis. master HLS dimuat ulang atau daftar varian berubah).
      */
     fun setQuality(q: QualityOpt) {
@@ -1322,7 +1327,7 @@ object PlayerHost {
             else {
                 for (grp in e.currentTracks.groups) {
                     if (grp.type != C.TRACK_TYPE_VIDEO) continue
-                    val t = (0 until grp.length).firstOrNull { grp.isTrackSupported(it) && trackHeight(grp.getTrackFormat(it)) == q.height } ?: continue
+                    val t = (0 until grp.length).firstOrNull { grp.isTrackSupported(it) && trackRes(grp.getTrackFormat(it)) == q.height } ?: continue
                     b.setOverrideForType(TrackSelectionOverride(grp.mediaTrackGroup, t))
                     break
                 }
@@ -1553,36 +1558,32 @@ object PlayerHost {
     }
 
     private fun readQualities(e: ExoPlayer): List<QualityOpt> {
-        val out = ArrayList<QualityOpt>()
+        val found = ArrayList<VideoTrack>()
         e.currentTracks.groups.forEachIndexed { gi, g ->
             if (g.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
             for (t in 0 until g.length) {
                 if (!g.isTrackSupported(t)) continue
                 val f = g.getTrackFormat(t)
-                // tinggi bisa 0 bila master tidak mencantumkan RESOLUTION; ambil petunjuk dari id/label format (mis. "…,720p")
-                val h = trackHeight(f) ?: continue
-                if (out.none { it.height == h }) out += QualityOpt("${h}p", h, gi, t)
+                found += VideoTrack(gi, t, trackRes(f) ?: continue, f.bitrate)
             }
         }
-        if (out.isEmpty()) return emptyList()
-        return listOf(QualityOpt("Otomatis", 0, -1, -1)) + out.sortedByDescending { it.height }
+        if (found.isEmpty()) return emptyList()
+        return listOf(QualityOpt("Otomatis", 0, -1, -1)) + VideoRes.choices(found).map { QualityOpt("${it.res}p", it.res, it.group, it.track) }
     }
 
-    /** Tinggi trek video: Format.height, atau petunjuk dari id/label ("…,720p") bila master tidak mencantumkan RESOLUTION. */
-    private fun trackHeight(f: androidx.media3.common.Format): Int? = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label)
+    /** Resolusi trek video dari ukuran gambarnya, atau petunjuk dari id/label ("…,720p") bila master tidak mencantumkan RESOLUTION. */
+    private fun trackRes(f: androidx.media3.common.Format): Int? = VideoRes.of(f.width, f.height).takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label)
 
     private fun heightHint(raw: String?): Int? =
         Regex("""(?:^|[^\d])(\d{3,4})\s*[pP](?:$|[^\w])""").find(raw.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
 
-    /** Tinggi trek video yang SEDANG dipilih (0 = belum ada); acuan teks kualitas saat resolusi Otomatis. */
+    /** Resolusi trek video yang SEDANG dipilih (0 = belum ada); acuan teks kualitas saat resolusi Otomatis. */
     private fun selectedVideoHeight(e: ExoPlayer): Int {
         e.currentTracks.groups.forEach { g ->
             if (g.type != C.TRACK_TYPE_VIDEO) return@forEach
             for (t in 0 until g.length) {
                 if (!g.isTrackSupported(t) || !g.isTrackSelected(t)) continue
-                val f = g.getTrackFormat(t)
-                val h = f.height.takeIf { it > 0 } ?: heightHint(f.id) ?: heightHint(f.label)
-                if (h != null && h > 0) return h
+                trackRes(g.getTrackFormat(t))?.let { return it }
             }
         }
         return 0

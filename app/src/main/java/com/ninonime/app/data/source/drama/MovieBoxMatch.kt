@@ -37,6 +37,15 @@ internal object MovieBoxMatch {
         "tagalog", "tamil", "telugu", "turkish", "italian", "bengali", "kurdish", "ukrainian", "polish",
     )
 
+    /** Resolusi tertinggi dari `resolutions` MovieBox ("1080" atau daftar "360,720,1080"); 0 = tidak disebut. */
+    fun topRes(raw: String?): Int = raw.orEmpty().split(',').maxOf { p -> p.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+
+    /** [base] ditambah isi [other] yang resolusinya di atas semua isi [base], supaya 1080p yang hanya ada di [other] tidak terlewat. */
+    fun <T> withHigher(base: List<T>, other: List<T>, resOf: (T) -> Int): List<T> {
+        val top = base.maxOfOrNull(resOf) ?: return other
+        return if (top <= 0) base else other.filter { resOf(it) > top } + base
+    }
+
     /**
      * Bentuk baku judul: tanpa diakritik, tanda baca, tag `[Indonesian]`/`(2024)`, tahun di ujung, dan akhiran
      * `- Series` (label jenis dari API pencarian LK21).

@@ -36,6 +36,14 @@ fun listedServers(
 }
 
 /**
+ * Server web cadangan Tap2Play yang tidak ditampilkan karena ada server langsung yang hidup. Perlu dihitung di sini juga: server langsungnya
+ * bisa menyusul setelah daftar pertama yang isinya baru server web, dan indeks daftar itu tidak boleh bergeser.
+ */
+fun spareWebServers(names: List<String>, web: List<Boolean>, category: ContentCategory?, failed: Set<Int>): Set<Int> =
+    if (category != ContentCategory.DRAMA || web.indices.none { !web[it] && it !in failed }) emptySet()
+    else names.indices.filterTo(HashSet()) { DramaPriority.isSpareWeb(names[it], web[it]) }
+
+/**
  * Prioritas server bawaan per kategori (murni). Kunci tabel: `"drama"` | `"drama:drakor"` | `"anime"` | … ; nilai = awalan nama server
  * (tidak peka huruf, dicocokkan ke nama asli DAN nama tampil) dari yang paling diutamakan. Kategori Drakor memakai `"drama:drakor"`
  * dulu, lalu jatuh ke `"drama"`. Tabel kosong (bawaan) = perilaku lama: server pertama. Prioritas hanya memilih server AWAL; pengguna tetap

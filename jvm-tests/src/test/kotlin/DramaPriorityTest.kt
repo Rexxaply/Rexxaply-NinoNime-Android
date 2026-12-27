@@ -162,4 +162,24 @@ class DramaPriorityTest {
         assertEquals("Open Season 2 Lives" to 0, MovieBoxMatch.splitSeason("Open Season 2 Lives", 0))
         assertEquals("Season 2" to 0, MovieBoxMatch.splitSeason("Season 2", 0))
     }
+
+    // ---------------------------------------------------------------- server web cadangan Tap2Play
+    private fun clean(vararg s: S) = DramaPriority.dropSpareWeb(s.toList(), { it.name }, { it.web }).map { it.name }
+
+    @Test fun tap2PlayWebIsDroppedWhenAnyDirectExists() {
+        val web = arrayOf(S("NinoNime Play (Web) · Vip", true), S("NinoNime Play (Web) · Keepfast", true))
+        for (direct in listOf("NinoNime 1", "NinoNime DK", "NinoNime VIP", "NinoNime 2", "NinoNime HD", "NinoNime Play · Vip"))
+            assertEquals(listOf(direct), clean(*web, S(direct)))
+    }
+
+    @Test fun tap2PlayWebStaysWithoutDirect() {
+        assertEquals(
+            listOf("NinoNime Play (Web) · Vip", "NinoNime 2"),
+            clean(S("NinoNime Play (Web) · Vip", true), S("NinoNime 2", true)),
+        )
+        assertEquals(emptyList(), clean())
+    }
+
+    @Test fun otherWebServersAreKept() =
+        assertEquals(listOf("NinoNime 1", "NinoNime 2"), clean(S("NinoNime 1"), S("NinoNime 2", true), S("NinoNime Play (Web) · Vip", true)))
 }

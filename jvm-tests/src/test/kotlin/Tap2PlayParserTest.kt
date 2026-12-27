@@ -383,4 +383,18 @@ class Tap2PlayParserTest {
         val countries = Tap2PlayParser.countryTags(html, "https://tap2play.st")
         assertEquals(listOf("JP" to "Japan", "KR" to "South Korea"), countries.map { it.slug to it.name })
     }
+
+    @Test fun `server web cadangan paling banyak tiga dan mulai dari vip keepfast`() {
+        val map = listOf("111moviesnet", "embedbandit", "keepfast", "vidfast", "vidnest", "vip").associateWith { "u" }
+        assertEquals(listOf("vip", "keepfast", "vidfast"), Tap2PlayParser.embedServers(map, "vidfast"))
+        assertEquals(listOf("vip", "keepfast", "111moviesnet"), Tap2PlayParser.embedServers(map, "keepfast"))
+        assertEquals(listOf("vidnest", "embedbandit"), Tap2PlayParser.embedServers(mapOf("embedbandit" to "u", "vidnest" to "u"), "vidnest"))
+        assertTrue(Tap2PlayParser.embedServers(emptyMap(), "vip").isEmpty())
+    }
+
+    @Test fun `varian keepfast 1080p dicoba sebelum 720p`() {
+        fun v(q: String, label: String = q) = Tap2PlayParser.LsvVar("m", q, label)
+        val order = Tap2PlayParser.byResolution(listOf(v("720p"), v("", ""), v("4K"), v("480p"), v("", "1080p")))
+        assertEquals(listOf("1080p", "720p", "480p", "4K", ""), order.map { it.label })
+    }
 }

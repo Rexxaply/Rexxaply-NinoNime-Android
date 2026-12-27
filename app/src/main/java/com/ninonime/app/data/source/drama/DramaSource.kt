@@ -431,7 +431,9 @@ object DramaSource : VideoSource {
         return ordered(out)
     }
 
-    private fun ordered(l: List<VideoStream>): List<VideoStream> = DramaPriority.order(l, { it.serverName }, { it.isEmbed })
+    /** Daftar server gabungan yang siap tampil: tanpa server web cadangan Tap2Play bila sudah ada server langsung, lalu diurutkan. */
+    private fun ordered(l: List<VideoStream>): List<VideoStream> =
+        DramaPriority.order(DramaPriority.dropSpareWeb(l, { it.serverName }, { it.isEmbed }), { it.serverName }, { it.isEmbed })
 
     /** Paling lama pemutar menunggu MovieBox sebelum memakai server lain (sama dengan jalur IDLIX di [DramaFetch.streams]). */
     private const val MOVIEBOX_FIRST_MS = 7_000L

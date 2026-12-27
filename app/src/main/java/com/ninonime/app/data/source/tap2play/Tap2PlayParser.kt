@@ -45,6 +45,7 @@ object Tap2PlayParser {
     private val JSON = Json { ignoreUnknownKeys = true; isLenient = true }
     private val ID_HREF = Regex("""/(movie|tv)/(\d+)""")
     private val YEAR_RE = Regex("""(?:19|20)\d{2}""")
+    private val RES_RE = Regex("""\d{3,4}""")
     private val M3U8_RE = Regex("""https?://[^"'\s<>\\]+\.m3u8(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
     private val MP4_RE = Regex("""https?://[^"'\s<>\\]+\.mp4(?:\?[^"'\s<>\\]*)?""", RegexOption.IGNORE_CASE)
     private val PAGE_OF = Regex("""Page\s+(\d+)\s+of\s+(\d+)""")
@@ -408,6 +409,13 @@ object Tap2PlayParser {
     fun directServers(srvMap: Map<String, String>): List<String> =
         listOf("vip", "keepfast", "vidapiru").filter { srvMap.containsKey(it) }
 
+    /** Paling banyak server web yang ditawarkan saat semua Direct gagal. */
+    const val MAX_EMBEDS = 3
+
+    /** Server web cadangan: Vip dan KeepFast dulu, lalu bawaan situs ([srvDef]), lalu urutan situs; paling banyak [MAX_EMBEDS]. */
+    fun embedServers(srvMap: Map<String, String>, srvDef: String): List<String> =
+        (listOf("vip", "keepfast", srvDef) + srvMap.keys).distinct().filter { srvMap.containsKey(it) }.take(MAX_EMBEDS)
+
     // ------------------------------------------------------------------------------------------------ KeepFast → Stella → edge
 
     /** Isi `window.__LSV=[...]`: varian kualitas, berkas per-hash, subtitle, dan peta bahasa. */
@@ -436,6 +444,17 @@ object Tap2PlayParser {
         }?.toMap().orEmpty()
         return Lsv(variants, files, subs, langs)
     }
+
+    /**
+     * Varian menurut urutan dicoba: 1080p ke bawah dari yang tertinggi, lalu di atas 1080p, lalu yang tidak menyebut resolusinya.
+     * Urutan situs tidak bisa dipakai: 720p sering ditulis sebelum 1080p.
+     */
+    fun byResolution(variants: List<LsvVar>): List<LsvVar> =
+        variants.sortedBy { v -> val r = resOf(v); if (r == 0) Int.MAX_VALUE else if (r <= 1080) 1080 - r else r }
+
+    private fun resOf(v: LsvVar): Int = listOf(v.q, v.label).firstNotNullOfOrNull { s ->
+        if (s.contains("4k", true)) 2160 else RES_RE.find(s)?.value?.toInt()
+    } ?: 0
 
     /** Hash info-hash magnet varian (`magnet:?xt=urn:btih:HASH`), atau hash pendek `b` bila magnet kosong. */
     fun variantHash(v: LsvVar): String =

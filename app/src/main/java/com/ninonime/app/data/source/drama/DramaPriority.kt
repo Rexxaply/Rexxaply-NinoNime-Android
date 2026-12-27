@@ -53,6 +53,13 @@ object DramaPriority {
     private fun owns(prefix: String, name: String): Boolean =
         name.startsWith(prefix, true) && name.getOrNull(prefix.length)?.isLetterOrDigit() != true
 
+    /** Server web Tap2Play: hanya cadangan bila tidak ada satu pun server langsung. */
+    fun isSpareWeb(name: String, web: Boolean): Boolean = web && rank(name) == STREAMS.indexOf(DramaProvider.TAP2PLAY)
+
+    /** Ada minimal satu server langsung dari sumber mana pun → server web Tap2Play dibuang; server web sumber lain tetap. */
+    fun <T> dropSpareWeb(items: List<T>, nameOf: (T) -> String, webOf: (T) -> Boolean): List<T> =
+        if (items.all(webOf)) items else items.filterNot { isSpareWeb(nameOf(it), webOf(it)) }
+
     /** MovieBox selalu pertama, lalu server langsung menurut [STREAMS], lalu halaman web menurut urutan yang sama. Urutan asli dipertahankan bila setara. */
     fun <T> order(items: List<T>, nameOf: (T) -> String, webOf: (T) -> Boolean): List<T> =
         items.sortedWith(compareBy({ rank(nameOf(it)) != 0 }, { webOf(it) }, { rank(nameOf(it)) }))

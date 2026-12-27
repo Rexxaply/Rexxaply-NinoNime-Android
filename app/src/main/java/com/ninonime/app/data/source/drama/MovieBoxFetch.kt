@@ -524,10 +524,11 @@ internal object MovieBoxFetch {
             val data = playData(at, se, ep, watch) ?: continue
             if (data.bool("hasResource") != true || data.bool("vipLocked") == true || data.bool("limited") == true) continue
 
-            // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS/DASH hanya dipakai bila MP4 tidak ada
+            // satu server untuk semua resolusi: MP4 per resolusi jadi varian, HLS hanya menambah yang lebih tinggi dari MP4 tertinggi,
+            // DASH hanya dipakai bila keduanya tidak ada
             val mp4 = media(data.arr("streams"), watch, isHls = false)
             val hls = media(data.arr("hls"), watch, isHls = true)
-            val variants = if (mp4.isNotEmpty()) mp4 else if (hls.isNotEmpty()) hls else media(data.arr("dash"), watch, isHls = false)
+            val variants = MovieBoxMatch.withHigher(mp4, hls) { it.height }.ifEmpty { media(data.arr("dash"), watch, isHls = false) }
             val top = variants.firstOrNull() ?: continue
 
             val captions = caption(
@@ -571,14 +572,14 @@ internal object MovieBoxFetch {
 
     /**
      * Varian resolusi dari `streams[]`/`hls[]`/`dash[]`: satu entri per resolusi (h264 diutamakan), maksimal 4, tertinggi
-     * dulu. `resolutions` pada DASH berupa daftar ("1080,720,480") → dipakai angka pertama. Entri pertama = bawaan.
+     * dulu. `resolutions` pada DASH berupa daftar ("1080,720,480") → dipakai angka terbesar. Entri pertama = bawaan.
      */
     private fun media(arr: List<kotlinx.serialization.json.JsonElement>?, watch: String, isHls: Boolean): List<VideoVariant> {
         val rows = (arr ?: return emptyList()).mapNotNull { it as? JsonObject }
             .filter { it.bool("vipLocked") != true }
             .mapNotNull { o ->
                 val url = o.str("url")?.let(::streamUrl) ?: return@mapNotNull null
-                val res = o.str("resolutions")?.substringBefore(',')?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+                val res = MovieBoxMatch.topRes(o.str("resolutions"))
                 Triple(o, url, res)
             }
             .groupBy { it.third }

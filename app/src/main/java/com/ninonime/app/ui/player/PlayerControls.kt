@@ -608,7 +608,8 @@ internal fun serverGroups(): List<ServerGroup> {
     val st = PlayerHost.streams
     val map = LinkedHashMap<String, MutableList<Int>>()
     val web = st.map { it.isEmbed }
-    val listed = listedServers(web, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, PlayerHost.hiddenWeb, PlayerHost.pairedWebIndices())
+    val hidden = PlayerHost.hiddenWeb + spareWebServers(st.map { it.serverName }, web, PlayerHost.anime?.category, PlayerHost.failed)
+    val listed = listedServers(web, PlayerHost.anime?.category, PlayerHost.current, PlayerHost.failed, hidden, PlayerHost.pairedWebIndices())
     serverOrder(listed, st.map { it.serverName }, web, PlayerHost.anime?.category).forEach { i ->
         val s = st[i]
         map.getOrPut(s.serverName.replace(DUP_SUFFIX, "") + "|" + s.isEmbed) { mutableListOf() }.add(i)
