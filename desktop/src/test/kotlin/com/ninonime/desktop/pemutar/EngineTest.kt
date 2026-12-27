@@ -1,5 +1,9 @@
 package com.ninonime.desktop.pemutar
 
+import com.ninonime.app.data.Anime
+import com.ninonime.app.data.ContentCategory
+import com.ninonime.app.data.SkipType
+import com.ninonime.desktop.player.SkipButton
 import com.ninonime.desktop.player.mpv.Media
 import com.ninonime.desktop.player.mpv.MediaHeaders
 import com.ninonime.desktop.player.mpv.MediaSub
@@ -11,6 +15,7 @@ import com.ninonime.desktop.player.mpv.watchedToEnd
 import com.ninonime.desktop.player.mpv.webUrl
 import com.ninonime.desktop.player.net.DnsProxy
 import org.junit.Assume.assumeTrue
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
@@ -47,6 +52,24 @@ class EngineTest {
                 e.load(Media("$host/contoh.mp4", emptyMap(), "Akhir", startMs = 398_500), 1f, true); assertEquals(listOf(MpvEvent.Opened, MpvEvent.Picture, MpvEvent.Ended), List(3) { next() })
                 assertEquals(null, s.seen.last().second["x-uji"], "header judul lama terbawa")
             }
+        } }
+    }
+
+    /** Donghua tidak pernah ditanyakan ke AniSkip, jadi yang dipakai bab bawaan videonya. */
+    @Test fun `lewati intro memakai bab video dan mendarat di akhir babnya`() {
+        val bin = System.getenv("NINO_MPV").orEmpty(); assumeTrue("butuh NINO_MPV", File(bin).isFile)
+        val events = LinkedBlockingQueue<MpvEvent>(); val dir = Files.createTempDirectory("nn").toFile()
+        val bab = File(dir, "bab.txt").apply { writeText(";FFMETADATA1\n" + listOf(Triple(0, 90, "Prolog"), Triple(90, 160, "OP"), Triple(160, 300, "Episode"), Triple(300, 390, "Ending")).joinToString("") { (a, b, t) -> "[CHAPTER]\nTIMEBASE=1/1\nSTART=$a\nEND=$b\ntitle=$t\n" }) }
+        VideoServer().use { s -> MpvEngine(File(bin), MpvPlace.Inside(0), dir, null, 80, listOf("--vo=null", "--ao=null", "--chapters-file=${bab.path}")) { if (it !is MpvEvent.Prop && it !is MpvEvent.Message) events.add(it) }.use { e ->
+            e.load(Media("${s.base}/contoh.mp4", emptyMap(), "Bab", startMs = 110_000), 1f, true); assertEquals(MpvEvent.Opened, events.poll(30, TimeUnit.SECONDS)); assertEquals(MpvEvent.Picture, events.poll(30, TimeUnit.SECONDS))
+            e.set("pause", true)
+            fun sec(name: String) = e.run("get_property", name).toString().toDouble()
+            val b = SkipButton(Anime(id = 5, title = "Uji", category = ContentCategory.DONGHUA), 1, "1")
+            runBlocking { b.load((sec("duration") * 1000).toLong()) { e.run("get_property", "chapter-list") } }
+            assertEquals(listOf(90_000L to 160_000L, SkipType.INTRO), b.segments.first().let { listOf(it.startMs to it.endMs, it.type) }); assertEquals(SkipType.ENDING, b.segments.last().type)
+            assertEquals("Lewati Intro (50s)", b.label(110_000)); assertEquals("", b.label(20_000))
+            e.run("seek", b.target(110_000)!! / 1000.0, "absolute+exact"); waitFor("mendarat di 2:40") { sec("time-pos") in 159.9..160.1 }
+            val at = sec("time-pos"); assertEquals("", b.label((at * 1000).toLong()))
         } }
     }
 

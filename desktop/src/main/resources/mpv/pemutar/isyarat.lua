@@ -1,4 +1,4 @@
--- Yang tampil di atas video: lingkaran tunggu, pesan kecil, kedipan putar/jeda, dan tombol lewati lagu pembuka.
+-- Yang tampil di atas video: lingkaran tunggu, pesan kecil, kedipan putar/jeda, dan tombol lewati intro atau ending.
 local G, D, S, Z = require "gaya", require "gambar", require "keadaan", require "zona"
 local M = {}
 local slow
@@ -23,20 +23,21 @@ function M.spinner()
     return true
 end
 
--- ikut muncul dan hilang bersama panel tombolnya; tombol S tetap bisa dipakai kapan saja
+-- selalu tampil selama lagunya, juga saat kontrol tersembunyi; naik ke atas panel bawah ([room]) mengikuti kepekatan kontrolnya (o)
 function M.skip(o, room)
     local label = S.app("lewati")
-    if o <= 0 or not label or label == "" or not S.has() or S.menu then return end
+    if not label or label == "" or not S.has() or S.menu then return end
     local small = S.floating
     local size = small and 13 or 16
-    local h = small and 36 or 48
-    local w = D.width(label, size) + (small and 58 or 76)
-    local x, y = D.w - (small and 16 or G.EDGE) - w, D.h - (small and 24 or 30) - h - room + (small and 4 or 0)
+    local h = small and 34 or 46
+    local w = D.width(label:gsub("%d", "0"), size) + (small and 44 or 56)      -- angka dihitung sama lebar supaya tombolnya tidak bergoyang
+    local rest, up = small and 44 or 50, room + (small and 20 or 30)            -- jarak dari bawah: di atas garis waktu tipis, atau di atas panel
+    local x, y = D.w - (small and 16 or G.EDGE) - w, D.h - h - (rest + (up - rest) * o)
     local hot = Z.add("lewati", x, y, w, h, function() S.host("lewati") end)
-    D.rect(x, y, w, h, hot and G.RED or G.WHITE, o, h * .32)
-    local color = hot and G.WHITE or G.BG
-    D.text(D.clean(label), x + (small and 16 or 20), y + h / 2, size, color, o, 4, true)
-    D.icon("next", x + w - (small and 22 or 28), y + h / 2, small and 19 or 23, color, o)
+    D.plate(x, y, w, h, h / 2, 1, .55)
+    if hot then D.rect(x, y, w, h, G.WHITE, .16, h / 2) end
+    D.text(D.clean(label), x + (small and 16 or 20), y + h / 2, size, G.WHITE, 1, 4, true)
+    D.icon("next", x + w - (small and 20 or 26), y + h / 2, small and 17 or 21, G.WHITE, 1)
 end
 
 function M.pulse(o)

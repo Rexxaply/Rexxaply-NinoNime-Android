@@ -3,7 +3,8 @@ package com.ninonime.desktop.player
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
-import com.ninonime.app.data.SkipTimes
+import com.ninonime.app.data.SkipSegment
+import com.ninonime.app.data.SkipType
 import com.ninonime.app.ui.player.SubStyle
 import com.ninonime.desktop.link.LinkEpisodes
 import com.ninonime.desktop.ui.detail.EpisodeList
@@ -35,8 +36,8 @@ internal object PlayerNotes {
     fun source(g: ServerGroup?, q: ServerQuality?) = listOfNotNull(g?.name, q?.label?.takeIf { it.isNotEmpty() }).joinToString(", ")
 
     /** Lagu pembuka dan penutup di garis waktu, dalam detik. */
-    fun chapters(t: SkipTimes?): List<Map<String, Any>> = listOfNotNull(t?.op?.let { it to "Lagu pembuka" }, t?.ed?.let { it to "Lagu penutup" })
-        .map { (s, name) -> mapOf("from" to s.startMs / 1000.0, "to" to s.endMs / 1000.0, "label" to name) }
+    fun chapters(l: List<SkipSegment>): List<Map<String, Any>> =
+        l.map { mapOf("from" to it.startMs / 1000.0, "to" to it.endMs / 1000.0, "label" to if (it.type == SkipType.INTRO) "Lagu pembuka" else "Lagu penutup") }
 
     /** Keterangan di jendela melayang selama belum ada gambar. */
     fun waiting(title: String, p: Phase): Map<String, Any> = mapOf("title" to title, "busy" to (p is Phase.Preparing), "note" to when (p) {

@@ -52,7 +52,7 @@ val SHORTCUTS = listOf(
 val PLAYER_SHORTCUTS = listOf(
     Shortcut(listOf("Spasi"), "Putar atau jeda"), Shortcut(listOf("F"), "Fullscreen"),
     Shortcut(listOf("←", "→"), "Mundur atau maju 5 detik"), Shortcut(listOf("↑", "↓"), "Volume"),
-    Shortcut(listOf("N"), "Episode berikutnya"), Shortcut(listOf("S"), "Lewati intro"),
+    Shortcut(listOf("N"), "Episode berikutnya"), Shortcut(listOf("S"), "Lewati intro atau ending"),
     Shortcut(listOf("W"), "Mini player"), Shortcut(listOf("C"), "Subtitle"), Shortcut(listOf("M"), "Matikan suara"),
 )
 

@@ -365,8 +365,11 @@ object Player {
         chosen?.let { prefs().edit().putString(serverPrefKey(model?.anime?.category), it).apply(); chosen = null }
         pushEpisodes()
         val a = model?.anime ?: return
-        val s = SkipButton(a, episode).also { skip = it }
-        scope.launch { s.load(durMs); if (skip === s) talk { set("user-data/ninonime/babak", PlayerNotes.chapters(s.times)) } }
+        val s = SkipButton(a, episode, episodes?.info?.get(episode)?.noText.orEmpty()).also { skip = it }
+        scope.launch {
+            s.load(durMs) { withContext(worker) { runCatching { engine?.run("get_property", "chapter-list") }.getOrNull() } }
+            if (skip === s) talk { set("user-data/ninonime/babak", PlayerNotes.chapters(s.segments)) }
+        }
     }
 
     private fun property(e: MpvEvent.Prop) {
@@ -374,7 +377,7 @@ object Player {
         if (e.name == "video-params") { shape = e.value as? JsonObject; if (phase is Phase.Playing) measure(); return }
         val v = e.value.jsonPrimitive
         when (e.name) {
-            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs, durMs, episodes?.single == true).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
+            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
             "duration" -> v.doubleOrNull?.let { durMs = (it * 1000).toLong() }
             "pause" -> { paused = v.booleanOrNull == true; if (paused && phase is Phase.Playing) save() }
             "paused-for-cache" -> buffering = v.booleanOrNull == true
@@ -449,10 +452,9 @@ object Player {
     fun click(x: Int, y: Int, down: Boolean) = talk { tryRun("mouse", x, y); tryRun(if (down) "keydown" else "keyup", "MBTN_LEFT") }
 
     private fun skipNow() {
-        val s = skip?.takeIf { skipText.isNotEmpty() } ?: return
-        val to = s.target(posMs, durMs, nextEpisode != null)
-        setSkip("")
-        if (to == null) nextEpisode?.let { save(finished = true); begin(it) } else { posMs = to; talk { tryRun("seek", to / 1000.0, "absolute+exact") } }
+        val to = skip?.target(posMs) ?: return
+        setSkip(""); posMs = to
+        talk { tryRun("seek", to / 1000.0, "absolute+exact") }
     }
 
     private fun setSkip(text: String) { if (text != skipText) { skipText = text; talk { set("user-data/ninonime/lewati", text) } } }
