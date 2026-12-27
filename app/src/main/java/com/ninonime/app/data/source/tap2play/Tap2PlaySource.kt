@@ -31,7 +31,7 @@ import java.time.DayOfWeek
 import java.util.Locale
 
 /**
- * Sumber utama Drama & Film baru: `tap2play.st` (kartu TMDB, pemutar KeepFast → Stella → lightserv edge, subtitle.opsional).
+ * Sumber utama Drama & Film baru: `tap2play.st` (kartu TMDB; stream Direct Vip/KeepFast/VidAPI + subtitle opsional).
  * Hasilnya digabung ke facade [com.ninonime.app.data.source.drama.DramaSource] di depan IDLIX; judul yang tidak ada di
  * Tap2Play atau yang Tap2Play-nya gagal/lambat otomatis memakai IDLIX (lihat `Tap2PlayFirst`).
  *
@@ -40,8 +40,8 @@ import java.util.Locale
  * episode seri `tp|tv|{id}|{season}|{no}`. Id = `stableId(SourceRanges.TAP2PLAY, kunci)`.
  *
  * Halaman tonton kadang disandingkan "Quick check" (tandingan bot): cookie `hv=1; hv2=1` + token `hv3` per jalur
- * diulang sekali (cache memori per alamat). Stream langsung: data-api KeepFast → `{"src"}` (Stella) → `__LSV`
- * → `/lightserv/edge?h=&p=` → master `.m3u8`; gagal = server embed KeepFast lain (WebView, bebas iklan).
+ * diulang sekali (cache memori per alamat). Stream langsung maksimal 3 server, urutan Vip → KeepFast → VidAPI
+ * (lihat [getStreams]); semuanya gagal = server embed situs (WebView, bebas iklan).
  * Domain dasar diatur Remote Config (`tap2play_base_url`), bawaan `https://tap2play.st`.
  */
 object Tap2PlaySource : VideoSource {
@@ -56,8 +56,9 @@ object Tap2PlaySource : VideoSource {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
     private const val BASE_COOKIE = "hv=1; hv2=1"
     private const val COOKIE_TTL_MS = 6 * 60 * 60_000L
-    private const val STELLA_SERVER = "NinoNime Play"
     private const val EMBED_SERVER = "NinoNime Play (Web)"
+    /** Umur cache token `generate.php` per host playlist (JWT IP-bound, berumur beberapa jam). */
+    private const val TOKEN_TTL_MS = 60 * 60_000L
 
     @Volatile private var baseUrl = DEFAULT_BASE_URL
     private val base: String get() = RemoteConfig.getUrl("tap2play_base_url", baseUrl).trimEnd('/')
@@ -73,6 +74,9 @@ object Tap2PlaySource : VideoSource {
     private val detailCache = GenreLogic.TtlLru<String, ContentDetail>(48, 6 * 60 * 60_000L)
     private val htmlCache = GenreLogic.TtlLru<String, String>(24, 6 * 60 * 60_000L)
     private val streamCache = GenreLogic.TtlLru<String, List<VideoStream>>(48, 30 * 60_000L)
+
+    /** Token playlist per host (`host/generate.php?api_token=…`) → (waktu ambil, token). */
+    private val hostTokens = HashMap<String, Pair<Long, String>>()
 
     /** Token `hv3` per alamat halaman (dari Set-Cookie `__hvtok`); kedaluwarsa dihapus saat menulis. */
     private val cookies = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
@@ -320,16 +324,39 @@ object Tap2PlaySource : VideoSource {
         val w = Tap2PlayParser.watch(html, base, episodeKey)
             ?: throw ApiError("Pemutar $name sedang memeriksa pengunjung. Coba lagi sebentar.")
         DramaBackupLog.step("tap2play", episodeKey, "tonton ok · server=${w.srvMap.size} form=${w.form != null}")
+        // Direct: Vip (utama) → KeepFast → VidAPI; maksimal 3 server langsung, urutan prioritas tetap.
+        // Dikerjakan serempak supaya satu server lambat tidak menunda yang lain; hasil disusun ulang sesuai prioritas.
+        val directs: List<Pair<String, VideoStream?>> = coroutineScope {
+            Tap2PlayParser.directServers(w.srvMap).map { srv ->
+                async { srv to runCatching { withTimeoutOrNull(25_000) { directOf(srv, w) } }.getOrNull() }
+            }.awaitAll()
+        }
         val out = ArrayList<VideoStream>()
-        runCatching { direct(w) }.getOrNull()?.let { out += it }
-        // Server embed (KeepFast & kawan-kawan) sebagai WebView: default paling depan, sisanya mengikuti urutan situs
-        w.srvMap.entries.sortedByDescending { it.key == w.srvDef }.forEach { (srv, url) ->
-            out += VideoStream("$EMBED_SERVER · ${serverLabel(srv)}", "Otomatis", url, isEmbed = true)
+        directs.forEach { (_, st) -> st?.let(out::add) }
+        if (out.isEmpty()) {
+            // Semua Direct gagal: seluruh server embed situs sebagai WebView (urutan situs, bawaan paling depan)
+            w.srvMap.entries.sortedByDescending { it.key == w.srvDef }.forEach { (srv, url) ->
+                out += VideoStream("$EMBED_SERVER · ${serverLabel(srv)}", "Otomatis", url, isEmbed = true)
+            }
         }
         if (out.isEmpty()) throw ApiError("Belum ada server untuk episode ini.")
         streamCache.put(episodeKey, out)
         DramaBackupLog.items("tap2play", episodeKey, out)
         return out
+    }
+
+    /** Satu langkah ekstraksi Direct per server (`vip` / `keepfast` / `vidapiru`). */
+    private suspend fun directOf(srv: String, w: Tap2PlayParser.Watch): VideoStream? = when (srv) {
+        "vip" -> directVip(w)
+        "vidapiru" -> directVidapi(w)
+        else -> directKeepfast(w)
+    }
+
+    /** Nama server Direct yang rapi. */
+    private fun directName(srv: String) = when (srv) {
+        "vip" -> "NinoNime Play · Vip"
+        "vidapiru" -> "NinoNime Play · VidAPI"
+        else -> "NinoNime Play · KeepFast"
     }
 
     /** Nama server embed yang rapi (`keepfast` → "KeepFast"). */
@@ -339,16 +366,15 @@ object Tap2PlaySource : VideoSource {
         }
 
     /**
-     * Stream langsung: halaman KeepFast (`iframe#pf[data-api]`) → balasan `{"src":…}` (Stella) → `window.__LSV`
-     * → `<origin>/lightserv/edge?h=<hash>&p=<kunci>` → master `.m3u8` (varian pertama). Galat apa pun = null
-     * (embed tetap tersedia).
+     * Stream langsung KeepFast: data-api (`data.keepfast.st/embed/src`) → balasan `{"src":…}` (Stella) → `window.__LSV`
+     * → `<origin>/lightserv/edge?h=<hash>&p=<kunci>` → master `.m3u8`. Galat apa pun = null.
      */
-    private suspend fun direct(w: Tap2PlayParser.Watch): VideoStream? {
-        val keepfast = w.srvMap[w.srvDef] ?: return null
+    private suspend fun directKeepfast(w: Tap2PlayParser.Watch): VideoStream? {
+        val keepfast = w.srvMap["keepfast"] ?: return null
         val api = withTimeoutOrNull(10_000) { keepfastApi(keepfast, w) } ?: return null
-        val stella = withTimeoutOrNull(10_000) { stellaSrc(api, keepfast) } ?: return null
+        val stella = withTimeoutOrNull(10_000) { stellaSrc(api, keepfast, bz = true) } ?: return null
         val stellaHtml = withTimeoutOrNull(12_000) {
-            runCatching { SourceHttp.get(stella, headers(keepfast)) }.getOrNull()
+            runCatching { SourceHttp.get(stella, jsonHeaders(keepfast, HTML_ACCEPT)) }.getOrNull()
         } ?: return null
         val lsv = Tap2PlayParser.lsv(stellaHtml) ?: return null
         val origin = originOf(stella) ?: return null
@@ -357,40 +383,160 @@ object Tap2PlaySource : VideoSource {
             val edge = Tap2PlayParser.edgeUrl(origin, hash, lsv.files[hash] ?: lsv.files.values.firstOrNull())
                 ?: return@firstNotNullOfOrNull null
             val raw = withTimeoutOrNull(8_000) {
-                runCatching { SourceHttp.get(edge, headers("$origin/", null, JSON_ACCEPT)) }.getOrNull()
+                runCatching { SourceHttp.get(edge, jsonHeaders("$origin/", JSON_ACCEPT)) }.getOrNull()
             } ?: return@firstNotNullOfOrNull null
             Tap2PlayParser.edge(raw).firstOrNull { it.endsWith(".m3u8", true) || it.contains(".m3u8?", true) || it.endsWith(".mp4", true) }
         } ?: run {
             DramaBackupLog.step("tap2play", w.key, "edge tanpa master (varian=${lsv.variants.size})")
             return null
         }
-        val mediaHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Referer" to "$origin/",
-            "Origin" to origin,
+        return VideoStream(
+            directName("keepfast"), "Otomatis", master, headers = mediaHeaders("$origin/"),
+            isEmbed = false, pairUrl = keepfast, isHls = master.contains(".m3u8", true),
         )
-        return VideoStream(STELLA_SERVER, lsv.variants.firstOrNull()?.label?.takeIf { it.isNotBlank() } ?: "Otomatis", master,
-            headers = mediaHeaders, isEmbed = false, isHls = master.contains(".m3u8", true))
     }
+
+    /**
+     * Stream langsung Vip (utama): embed vidsrc.si → `data-api` (`/vs_src.php`) → `{"src"}` Stella → `window.CFG`
+     * → halaman pemutar `window.CONFIG` → `data.vidsrc.sh/api.php?…&stream_urls&api_token=` → `cast_urls` + `gen_token`
+     * → `<host>/generate.php` → master HLS `/pli/<P>/master.m3u8?token=` (token sudah tertanam di semua varian & segmen).
+     */
+    private suspend fun directVip(w: Tap2PlayParser.Watch): VideoStream? {
+        val embedUrl = w.srvMap["vip"] ?: vipEmbedUrl(w)
+        val embedHtml = getBody(embedUrl, watchReferer(), HTML_ACCEPT) ?: return null
+        val dataApi = absolutize(embedUrl, Tap2PlayParser.embedDataApi(embedHtml)) ?: return null
+        val src = stellaSrc(dataApi, embedUrl) ?: return null
+        val landing = getBody(src, originOf(embedUrl)?.let { "$it/" } ?: watchReferer(), HTML_ACCEPT) ?: return null
+        val playerUrl = absolutize(src, Tap2PlayParser.vsCfg(landing)) ?: return null
+        val playerHtml = getBody(playerUrl, src, HTML_ACCEPT) ?: return null
+        val cfg = Tap2PlayParser.vsConfig(playerHtml) ?: return null
+        val streamUrls = if (w.movie) cfg.api else cfg.streamBase +
+            "&season=${w.season.coerceAtLeast(1)}&episode=${w.no.coerceAtLeast(1)}&stream_urls"
+        val url = streamUrls.takeIf { it.startsWith("http", true) } ?: return null
+        val resp = Tap2PlayParser.streamResp(
+            getBody(withStreamUrls(url) + "&api_token=" + cfg.apiToken, playerUrl) ?: return null,
+        )
+        return streamFromCasts("vip", w, resp.casts, resp.genToken, cfg.apiToken, playerUrl)
+            ?: run { DramaBackupLog.step("tap2play", w.key, "vip tanpa playlist (casts=${resp.casts.size})"); null }
+    }
+
+    /**
+     * Stream langsung VidAPI (vidapi.ru, API data sendiri): embed → `/embed/va_src.php` → `{"src"}` Stella-va
+     * → `const CONFIG` → `streamdata.vaplayer.ru/api.php?tmdb=…&type=…&stream_urls&api_token=` → `cast_urls` + `gen_token`
+     * → `generate.php` → master HLS `/pli/…` (sama dengan Vip).
+     */
+    private suspend fun directVidapi(w: Tap2PlayParser.Watch): VideoStream? {
+        val embedUrl = w.srvMap["vidapiru"] ?: vidapiEmbedUrl(w)
+        val embedHtml = getBody(embedUrl, watchReferer(), HTML_ACCEPT) ?: return null
+        val dataApi = absolutize(embedUrl, Tap2PlayParser.embedDataApi(embedHtml)) ?: return null
+        val src = stellaSrc(dataApi, embedUrl) ?: return null
+        val landing = getBody(src, originOf(embedUrl)?.let { "$it/" } ?: watchReferer(), HTML_ACCEPT) ?: return null
+        val cfg = Tap2PlayParser.vaConfig(landing) ?: return null
+        val q = buildString {
+            append("tmdb=").append(cfg.id)
+            append("&type=").append(if (cfg.movie) "movie" else "tv")
+            if (!cfg.movie) append("&season=${w.season.coerceAtLeast(1)}&episode=${w.no.coerceAtLeast(1)}")
+            append("&stream_urls")
+        }
+        val resp = Tap2PlayParser.streamResp(
+            getBody(cfg.apiUrl + "?" + q + "&api_token=" + cfg.apiToken, src) ?: return null,
+        )
+        return streamFromCasts("vidapiru", w, resp.casts, resp.genToken, cfg.apiToken, src)
+            ?: run { DramaBackupLog.step("tap2play", w.key, "vidapi tanpa playlist (casts=${resp.casts.size})"); null }
+    }
+
+    /** Ekor bersama Vip & VidAPI: token `generate.php` di host playlist → master `/pli/…?token=` → stream Direct. */
+    private suspend fun streamFromCasts(
+        srv: String, w: Tap2PlayParser.Watch, casts: List<String>, genToken: String, apiToken: String, playerUrl: String,
+    ): VideoStream? {
+        val cast = casts.firstOrNull() ?: return null
+        val host = originOf(cast) ?: return null
+        val token = hostToken(host, genToken, apiToken, playerUrl) ?: return null
+        val master = Tap2PlayParser.pliMaster(cast, token) ?: return null
+        return VideoStream(
+            directName(srv), "Otomatis", master, headers = mediaHeaders(playerUrl),
+            isEmbed = false, pairUrl = w.srvMap[srv].orEmpty(), isHls = true,
+        )
+    }
+
+    /** Token playlist host (`generate.php?api_token=`); IP-bound & berumur beberapa jam → di-cache singkat. */
+    private suspend fun hostToken(host: String, genToken: String, apiToken: String, referer: String): String? {
+        val now = System.currentTimeMillis()
+        synchronized(hostTokens) { hostTokens[host]?.takeIf { now - it.first < TOKEN_TTL_MS }?.let { return it.second } }
+        for (at in listOf(genToken, apiToken).filter { it.isNotBlank() }.distinct()) {
+            val tok = getBody("$host/generate.php?api_token=$at", referer)?.trim()
+            if (!tok.isNullOrEmpty() && tok.length > 20) {
+                synchronized(hostTokens) { hostTokens[host] = now to tok }
+                return tok
+            }
+        }
+        return null
+    }
+
+    /** GET kecil untuk rantai Direct: JSON/HTML polos (UA Chrome + Referer), galat/waktu habis = null. */
+    private suspend fun getBody(url: String, referer: String, accept: String = JSON_ACCEPT, timeoutMs: Long = 12_000): String? =
+        withTimeoutOrNull(timeoutMs) {
+            runCatching { SourceHttp.get(url, jsonHeaders(referer, accept)) }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+
+    private fun jsonHeaders(referer: String, accept: String): Map<String, String> = mapOf(
+        "User-Agent" to CHROME_UA,
+        "Accept" to accept,
+        "Accept-Language" to "en-US,en;q=0.9",
+        "Referer" to referer,
+    )
+
+    /** Header media untuk ExoPlayer: asal halaman pemutar Stella (Referer + Origin). */
+    private fun mediaHeaders(playerUrl: String): Map<String, String> = mapOf(
+        "User-Agent" to CHROME_UA,
+        "Referer" to playerUrl,
+        "Origin" to (originOf(playerUrl) ?: playerUrl),
+    )
+
+    /** Path relatif → absolut terhadap [baseUrl]; null bila kosong/bukan path. */
+    private fun absolutize(baseUrl: String, path: String?): String? {
+        val p = path?.trim().orEmpty()
+        if (p.isEmpty()) return null
+        if (p.startsWith("http", true)) return p
+        val origin = originOf(baseUrl) ?: return null
+        return if (p.startsWith("/")) "$origin$p" else "$origin/$p"
+    }
+
+    /** Pastikan URL API memuat parameter `&stream_urls` (CONFIG.api film biasanya sudah). */
+    private fun withStreamUrls(url: String): String =
+        if (url.contains("stream_urls", true)) url else "$url&stream_urls"
+
+    private fun vipEmbedUrl(w: Tap2PlayParser.Watch): String =
+        if (w.movie) "https://embed.vidsrc.si/embed/movie/${w.id}?autoplay=1&ds_lang=en"
+        else "https://embed.vidsrc.si/embed/tv/${w.id}/${w.season.coerceAtLeast(1)}/${w.no.coerceAtLeast(1)}?autoplay=1&ds_lang=en"
+
+    private fun vidapiEmbedUrl(w: Tap2PlayParser.Watch): String =
+        if (w.movie) "https://vaplayer.ru/embed/movie/${w.id}"
+        else "https://vaplayer.ru/embed/tv/${w.id}/${w.season.coerceAtLeast(1)}/${w.no.coerceAtLeast(1)}"
 
     private fun watchReferer(): String = base + "/"
 
-    /** `data-api` iframe KeepFast dari halamannya; form `/api/go` dipakai hanya sebagai cadangan alamat embed. */
+    /**
+     * `data-api` KeepFast: disusun sendiri dari form tonton (pola tetap `data.keepfast.st/embed/src`) supaya
+     * tidak bergantung pada halaman embed; halaman embed hanya diminta bila form tidak ada.
+     */
     private suspend fun keepfastApi(keepfastUrl: String, w: Tap2PlayParser.Watch): String? {
-        val html = runCatching { SourceHttp.get(keepfastUrl, headers(watchReferer())) }.getOrNull()
+        val f = w.form
+        if (f != null && (f.kind == "movie" || f.kind == "tv") && f.id.isNotBlank()) {
+            return "https://data.keepfast.st/embed/src?type=${f.kind}&id=${f.id}" +
+                (if (f.season > 0) "&s=${f.season}" else "") + (if (f.no > 0) "&e=${f.no}" else "")
+        }
+        val html = runCatching { SourceHttp.get(keepfastUrl, jsonHeaders(watchReferer(), HTML_ACCEPT)) }.getOrNull()
             ?: return null
-        Tap2PlayParser.keepfastApi(html)?.let { return it }
-        // cadangan: susun sendiri dari pola keepfast.st/embed/... → data.keepfast.st/embed/src
-        val f = w.form ?: return null
-        return "https://data.keepfast.st/embed/src?type=${f.kind.ifBlank { if (w.movie) "movie" else "tv" }}" +
-            "&id=${f.id}" + (if (f.season > 0) "&s=${f.season}" else "") + (if (f.no > 0) "&e=${f.no}" else "")
+        return absolutize(keepfastUrl, Tap2PlayParser.embedDataApi(html) ?: Tap2PlayParser.keepfastApi(html))
     }
 
     /** Balasan `data-api` (`{"src":…}`) → halaman Stella; `busy` diulang sekali setelah jeda singkat. */
-    private suspend fun stellaSrc(apiUrl: String, keepfastUrl: String): String? {
+    private suspend fun stellaSrc(apiUrl: String, keepfastUrl: String, bz: Boolean = false): String? {
+        val url = if (bz) "$apiUrl&bz=1" else apiUrl
         val h = mapOf("User-Agent" to CHROME_UA, "Accept" to JSON_ACCEPT, "Referer" to keepfastUrl)
         for (attempt in 0..1) {
-            val kf = runCatching { Tap2PlayParser.kf(SourceHttp.get("$apiUrl&bz=1", h)) }.getOrNull()
+            val kf = runCatching { Tap2PlayParser.kf(SourceHttp.get(url, h)) }.getOrNull()
             val src = kf?.src
             if (!src.isNullOrBlank() && src.startsWith("http", true)) return src
             if (kf?.error?.equals("busy", true) == true && attempt == 0) {

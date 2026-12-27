@@ -285,6 +285,90 @@ class Tap2PlayParserTest {
         assertTrue(urls.any { it.endsWith(".mp4") })
     }
 
+    // ------------------------------------------------------------------------------------------------ Direct: Vip & VidAPI
+
+    @Test fun `urutan server direct vip keepfast vidapi`() {
+        val order = Tap2PlayParser.directServers(mapOf("vidapiru" to "u", "keepfast" to "u", "vip" to "u", "vidlux" to "u"))
+        assertEquals(listOf("vip", "keepfast", "vidapiru"), order)
+        assertTrue(Tap2PlayParser.directServers(emptyMap()).isEmpty())
+        assertEquals(listOf("vip", "keepfast"), Tap2PlayParser.directServers(mapOf("keepfast" to "u", "vip" to "u")))
+    }
+
+    @Test fun `data-api embed vip dan vidapi terbaca`() {
+        val vip = Tap2PlayParser.embedDataApi(
+            """<body><script src="/a.js" data-layer="embed"></script><iframe id="player_iframe" data-api="/vs_src.php?type=movie&amp;id=1003596&amp;autoplay=1&amp;ds_lang=en" src="/x"></iframe></body>""",
+        )
+        assertEquals("/vs_src.php?type=movie&id=1003596&autoplay=1&ds_lang=en", vip)
+        val va = Tap2PlayParser.embedDataApi(
+            """<iframe id="pf" data-api="/embed/va_src.php?path=%2Fembed%2Fmovie%2F1003596" referrerpolicy="origin"></iframe>""",
+        )
+        assertEquals("/embed/va_src.php?path=%2Fembed%2Fmovie%2F1003596", va)
+    }
+
+    @Test fun `window CFG playerUrl terbaca`() {
+        val cfg = Tap2PlayParser.vsCfg("""<script>window.CFG = {"metaApi":"https://a/api","playerUrl":"\/pv\/p\/x.html"};</script>""")
+        assertEquals("/pv/p/x.html", cfg)
+        assertNull(Tap2PlayParser.vsCfg("<div>kosong</div>"))
+    }
+
+    @Test fun `window CONFIG vip film dan seri terbaca`() {
+        val film = Tap2PlayParser.vsConfig(
+            """<script>window.CONFIG = {"mediaType":"movie","api":"https://data.vidsrc.sh/api.php?type=movie\u0026tmdb=1003596\u0026stream_urls","metaApi":"https://data.vidsrc.sh/api.php?type=movie","apiToken":"tok.abc"};</script>""",
+        )
+        assertNotNull(film)
+        assertEquals("https://data.vidsrc.sh/api.php?type=movie&tmdb=1003596&stream_urls", film.api)
+        assertEquals("", film.streamBase)
+        assertEquals("tok.abc", film.apiToken)
+        val tv = Tap2PlayParser.vsConfig(
+            """<script>window.CONFIG = {"mediaType":"tv","streamBase":"https://data.vidsrc.sh/api.php?type=tv\u0026tmdb=1396","season":1,"episode":1,"apiToken":"tok.tv"};</script>""",
+        )
+        assertNotNull(tv)
+        assertEquals("", tv.api)
+        assertEquals("https://data.vidsrc.sh/api.php?type=tv&tmdb=1396", tv.streamBase)
+        assertNull(Tap2PlayParser.vsConfig("""<script>window.CONFIG = {"api":"https://a/api"};</script>"""))
+    }
+
+    @Test fun `const CONFIG vidapi terbaca`() {
+        val va = Tap2PlayParser.vaConfig(
+            """<script>const CONFIG = {"mediaType":"tv","mediaId":"1396","idType":"tmdb","season":1,"episode":2,"streamDataApiUrl":"https://streamdata.vaplayer.ru/api.php","apiToken":"tok.va"};</script>""",
+        )
+        assertNotNull(va)
+        assertEquals("https://streamdata.vaplayer.ru/api.php", va.apiUrl)
+        assertEquals("tok.va", va.apiToken)
+        assertEquals("1396", va.id)
+        assertFalse(va.movie)
+        assertEquals(1, va.season)
+        assertEquals(2, va.no)
+        val film = Tap2PlayParser.vaConfig(
+            """<script>const CONFIG = {"mediaType":"movie","mediaId":"1003596","season":null,"episode":null,"streamDataApiUrl":"https://s/api.php","apiToken":"t"};</script>""",
+        )
+        assertNotNull(film)
+        assertTrue(film.movie)
+        assertEquals(0, film.season)
+        assertNull(Tap2PlayParser.vaConfig("""<script>const CONFIG = {"apiToken":"t"};</script>"""))
+    }
+
+    @Test fun `balasan stream_urls cast_urls dan gen_token`() {
+        val r = Tap2PlayParser.streamResp(
+            """{"data":{"cast_urls":["https:\/\/play-a.example\/plac\/ABC123\/master.m3u8","\/rel\/x"],"other":1},"gen_token":"g3n"}""",
+        )
+        assertEquals(listOf("https://play-a.example/plac/ABC123/master.m3u8"), r.casts)
+        assertEquals("g3n", r.genToken)
+        val kosong = Tap2PlayParser.streamResp("""{"data":null,"gen_token":false}""")
+        assertTrue(kosong.casts.isEmpty())
+        assertEquals("", kosong.genToken)
+    }
+
+    @Test fun `master pli dari playlist plac dengan token`() {
+        assertEquals(
+            "https://play-a.example/pli/ABC123/master.m3u8?token=tok",
+            Tap2PlayParser.pliMaster("https://play-a.example/plac/ABC123/master.m3u8", "tok"),
+        )
+        assertNull(Tap2PlayParser.pliMaster("https://play-a.example/plac/ABC123/master.m3u8", ""))
+        assertNull(Tap2PlayParser.pliMaster("https://play-a.example/v/video.mp4", "tok"))
+        assertNull(Tap2PlayParser.pliMaster("https://play-a.example/plac//master.m3u8", "tok"))
+    }
+
     // ------------------------------------------------------------------------------------------------ genre & negara
 
     @Test fun `kartu genre dan negara terbaca`() {

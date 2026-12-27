@@ -33,6 +33,11 @@ import org.jsoup.nodes.Element
  *  - Genre `a.genre-card[href^=/genre/{slug}]`, negara `a.network-card[href^=/country/{iso}]`.
  *  - KeepFast: iframe `#pf[data-api]`; Stella: `window.__LSV=[...]` (varian magnet, berkas per-hash, subtitle, bahasa);
  *    edge: `{"u":["…master.m3u8…"]}`.
+ *  - Vip: iframe `#player_iframe[data-api]` (`/vs_src.php`) → Stella `window.CFG` (`playerUrl`) → pemutar
+ *    `window.CONFIG` (`api` film / `streamBase` seri + `apiToken`) → API `&stream_urls` → `cast_urls` + `gen_token`
+ *    → `generate.php` → playlist `/pli/<P>/master.m3u8?token=` (token juga tertanam di varian & segmen).
+ *  - VidAPI: iframe `#pf[data-api]` (`/embed/va_src.php`) → Stella-va `const CONFIG` (`streamDataApiUrl` +
+ *    `apiToken` + `mediaType`/`mediaId`) → API sama seperti Vip (host data beda).
  */
 object Tap2PlayParser {
     const val PREFIX = "tp"
@@ -113,6 +118,15 @@ object Tap2PlayParser {
 
     /** Balasan API KeepFast (`data-api`): `src` = halaman pemutar Stella, `error` = "busy"/"maintenance"/… */
     data class Kf(val src: String, val error: String)
+
+    /** Konfigurasi pemutar Vip (halaman Stella): API stream film, API dasar seri, token API sekali pakai. */
+    data class VsConfig(val api: String, val streamBase: String, val apiToken: String)
+
+    /** Konfigurasi pemutar VidAPI (vidapi.ru): API data sendiri + token + media yang dimainkan. */
+    data class VaConfig(val apiUrl: String, val apiToken: String, val id: String, val movie: Boolean, val season: Int, val no: Int)
+
+    /** Balasan `&stream_urls`: playlist ber-token (`cast_urls`) + token host (`gen_token`). */
+    data class StreamResp(val casts: List<String>, val genToken: String)
 
     /** Kartu genre/negara dari halaman jelajahnya. [type] "movie"/"tv" dari query tautan. */
     data class Tag(val slug: String, val name: String, val type: String)
@@ -337,6 +351,62 @@ object Tap2PlayParser {
         val a = Jsoup.parse(html).selectFirst("iframe#pf")?.attr("data-api")?.trim().takeIf { !it.isNullOrEmpty() }
         return a?.replace("&amp;", "&")
     }
+
+    /** `data-api` elemen pemutar embed apa pun (KeepFast/VidAPI `iframe#pf`, Vip `iframe#player_iframe`); `&amp;` dibetulkan. */
+    fun embedDataApi(html: String): String? {
+        for (el in Jsoup.parse(html).select("[data-api]")) {
+            val a = el.attr("data-api").replace("&amp;", "&").trim()
+            if (a.isNotEmpty()) return a
+        }
+        return null
+    }
+
+    /** `window.CFG` halaman Stella Vip → `playerUrl` (alamat halaman pemutarnya; bisa relatif). */
+    fun vsCfg(html: String): String? =
+        braceText(html, "window.CFG =", '{', '}')?.let { parseObj(it)?.str("playerUrl")?.takeIf { p -> p.isNotBlank() } }
+
+    /** `window.CONFIG` halaman pemutar Vip: `api` (film, sudah memuat `&stream_urls`), `streamBase` (seri), `apiToken`. */
+    fun vsConfig(html: String): VsConfig? {
+        val o = braceText(html, "window.CONFIG =", '{', '}')?.let { parseObj(it) } ?: return null
+        val tok = o.str("apiToken")?.takeIf { it.isNotBlank() } ?: return null
+        val api = o.str("api").orEmpty()
+        val base = o.str("streamBase").orEmpty()
+        if (api.isBlank() && base.isBlank()) return null
+        return VsConfig(api, base, tok)
+    }
+
+    /** `const CONFIG = {…}` halaman pemutar VidAPI: `streamDataApiUrl` + `apiToken` + media (film/seri). */
+    fun vaConfig(html: String): VaConfig? {
+        val o = braceText(html, "const CONFIG =", '{', '}')?.let { parseObj(it) } ?: return null
+        val url = o.str("streamDataApiUrl")?.takeIf { it.startsWith("http", true) } ?: return null
+        val tok = o.str("apiToken")?.takeIf { it.isNotBlank() } ?: return null
+        val id = o.str("mediaId")?.takeIf { it.isNotBlank() } ?: return null
+        return VaConfig(url, tok, id, o.str("mediaType") != "tv", o.int("season") ?: 0, o.int("episode") ?: 0)
+    }
+
+    /** Balasan `&stream_urls`: `cast_urls` (playlist `/plac/`) + `gen_token` (token host playlist). */
+    fun streamResp(jsonText: String): StreamResp {
+        val o = parseObj(jsonText)
+        val casts = o?.obj("data")?.arr("cast_urls").orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull }
+            .filter { it.startsWith("http", true) }
+        val genToken = (o?.get("gen_token") as? JsonPrimitive)
+            ?.takeIf { it !is JsonNull && it.isString }?.contentOrNull.orEmpty()
+        return StreamResp(casts, genToken)
+    }
+
+    /** Master HLS ber-token di body (varian iOS `/pli/`) dari playlist Chromecast `/plac/<P>/master.m3u8`. null bila bentuk lain. */
+    fun pliMaster(castUrl: String, token: String): String? {
+        val i = castUrl.indexOf("/plac/")
+        if (i < 0 || token.isBlank()) return null
+        val p = castUrl.substring(i + 6).substringBefore('/')
+        if (p.isBlank()) return null
+        return castUrl.substring(0, i) + "/pli/" + p + "/master.m3u8?token=" + token
+    }
+
+    /** Urutan server Direct: Vip (utama) → KeepFast → VidAPI; kunci yang tidak ada di peta dilewati. */
+    fun directServers(srvMap: Map<String, String>): List<String> =
+        listOf("vip", "keepfast", "vidapiru").filter { srvMap.containsKey(it) }
 
     // ------------------------------------------------------------------------------------------------ KeepFast → Stella → edge
 
