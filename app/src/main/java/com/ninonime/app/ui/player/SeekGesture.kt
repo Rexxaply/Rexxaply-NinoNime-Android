@@ -117,11 +117,11 @@ object SkipFlow {
 
     /**
      * Jarak subtitle dari dasar video (dp) supaya tidak tertutup. Layar penuh ([full]): setinggi kendali bila tampil atau sebentar lagi
-     * kembali (jadi subtitle tidak naik turun), setinggi bilah waktu bila hanya bilah itu yang tampil. Mode tegak: bilah waktunya sudah di bawah
-     * tempat subtitle, jadi cukup sedikit jarak.
+     * kembali (jadi subtitle tidak naik turun), setinggi bilah waktu bila hanya bilah itu yang tampil. Mode tegak: videonya pendek, jadi
+     * subtitle cukup duduk tepat di atas bilah waktu dan tidak naik sampai ke tombol tengah.
      */
     fun subtitleLift(r: SkipRun, controlsShown: Boolean, full: Boolean): Int = when {
-        !full -> if (seekBar(r, controlsShown)) 8 else 0
+        !full -> if (seekBar(r, controlsShown)) 20 else 0
         controlsShown || r.running && r.restoreControlsOnEnd -> 68
         r.running -> 36
         else -> 0
