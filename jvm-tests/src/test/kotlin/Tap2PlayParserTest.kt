@@ -54,17 +54,6 @@ class Tap2PlayParserTest {
         assertEquals(false, tv.movie)
     }
 
-    @Test fun `top10 beranda terbaca dari rank dan title`() {
-        val html = """<div><div class="top10-card"><span class="top10-rank">1</span>
-          <a href="/movie/1003596" class="card" title="Avengers: Doomsday">
-            <div class="card-img"><img src="https://image.tmdb.org/t/p/w342/x.jpg" alt="Avengers: Doomsday poster"></div>
-          </a></div></div>"""
-        val cards = Tap2PlayParser.top10(html, "https://tap2play.st")
-        assertEquals(1, cards.size)
-        assertEquals("tp|movie|1003596", cards[0].key)
-        assertEquals("Avengers: Doomsday", cards[0].title)
-    }
-
     @Test fun `paginasi Page N of M dan tautan Next`() {
         assertTrue(Tap2PlayParser.nextPage("<p>Page 1 of 500</p><a href=\"/movies?page=2\">Next</a>"))
         assertFalse(Tap2PlayParser.nextPage("<p>Page 500 of 500</p>"))
@@ -108,15 +97,11 @@ class Tap2PlayParserTest {
     @Test fun `detail film dari JSON-LD dan blok info`() {
         val d = Tap2PlayParser.detail(detailFilm, "https://tap2play.st", "tp|movie|1003596")
         assertNotNull(d)
-        assertEquals("Avengers: Doomsday", d.title)
-        assertEquals(true, d.movie)
-        assertEquals(2026, d.year)
-        assertEquals(6.6, d.score)
+        assertEquals(Tap2PlayParser.Card("tp|movie|1003596", "Avengers: Doomsday", "https://image.tmdb.org/t/p/w500/aa.jpg", 2026, true, 6.6), d.card)
         assertEquals(listOf("Science Fiction", "Action", "Adventure"), d.genres)
-        assertEquals("PG-13", d.contentRating)
-        assertEquals("United States", d.countries.firstOrNull())
+        assertEquals(listOf("United States"), d.countries)
+        assertEquals("2h 32m", d.duration)
         assertTrue(d.synopsis.contains("tiga alam semesta"))
-        assertEquals("https://image.tmdb.org/t/p/w500/aa.jpg", d.cover)
         assertEquals("https://image.tmdb.org/t/p/w1280/aa.jpg", d.backdrop)
         assertTrue(d.seasons.isEmpty())   // film tanpa season
     }
@@ -127,18 +112,20 @@ class Tap2PlayParserTest {
       <a href="/watch/tv/1396/1/1" class="card"><h3>Season 1</h3><p>7 Episodes</p></a>
       <a href="/watch/tv/1396/2/1" class="card"><h3>Season 2</h3><p>13 Episodes</p></a>
       <a href="/watch/tv/1396/3/1" class="card"><h3>Season 3</h3><p>13 Episodes</p></a>
+      <a href="/tv/60059" class="card"><div class="card-info"><h3>Better Call Saul</h3></div></a>
+      <a href="/tv/1396" class="card"><div class="card-info"><h3>Breaking Bad</h3></div></a>
     </body></html>"""
 
     @Test fun `detail seri menemukan TVSeries di dalam graph dan daftar season`() {
         val d = Tap2PlayParser.detail(detailTv, "https://tap2play.st", "tp|tv|1396")
         assertNotNull(d)
-        assertEquals("Breaking Bad", d.title)
-        assertEquals(false, d.movie)
-        assertEquals(2008, d.year)
-        assertEquals(9.0, d.score)
+        assertEquals("Breaking Bad", d.card.title)
+        assertEquals(false, d.card.movie)
+        assertEquals(2008, d.card.year)
+        assertEquals(9.0, d.card.score)
         assertEquals(listOf("Drama", "Crime"), d.genres)
-        assertEquals("TV-MA", d.contentRating)
         assertEquals(listOf(1, 2, 3), d.seasons)
+        assertEquals(listOf("tp|tv|60059"), d.related.map { it.key })   // tanpa judul itu sendiri dan kartu season
     }
 
     // ------------------------------------------------------------------------------------------------ halaman tonton
@@ -164,30 +151,20 @@ class Tap2PlayParserTest {
         <p class="text-xs text-zinc-500 mt-1">Feb 10, 2008 · <span style="color:#facc15">★ 8.2</span></p></a>
     </body></html>"""
 
-    @Test fun `halaman tonton seri - form, peta server, season, dan episode`() {
-        val w = Tap2PlayParser.watch(watchTv, "https://tap2play.st", "tp|tv|1396|1|1")
+    @Test fun `halaman tonton seri - form, peta server, dan episode`() {
+        val w = Tap2PlayParser.watch(watchTv, "https://tap2play.st")
         assertNotNull(w)
         assertEquals("Breaking Bad", w.title)
-        assertEquals(false, w.movie)
-        val f = w.form
-        assertNotNull(f)
-        assertEquals("tv", f.kind); assertEquals("1396", f.id); assertEquals("keepfast", f.server)
-        assertEquals("/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg", f.bd); assertEquals(1, f.season); assertEquals(1, f.no)
+        assertEquals(Tap2PlayParser.Form("tv", "1396", 1, 1), w.form)
         assertEquals(3, w.srvMap.size)
         assertEquals("https://keepfast.st/embed/tv/1396/1/1", w.srvMap[w.srvDef])
         assertEquals("keepfast", w.srvDef)
-        assertEquals(listOf(1 to 7, 2 to 13), w.seasons)
-        assertEquals(2, w.episodes.size)
-        val ep1 = w.episodes[0]
-        assertEquals(1, ep1.season); assertEquals(1, ep1.no)
-        assertEquals("Cat's in the Bag...", ep1.title)
-        assertEquals("2008-01-20", ep1.aired)
-        assertEquals(8.5, ep1.score)
-        assertEquals(8.2, w.episodes[1].score)
-        assertEquals("2008-02-10", w.episodes[1].aired)
+        assertEquals(
+            listOf(Tap2PlayParser.Ep(1, "Cat's in the Bag...", "2008-01-20"), Tap2PlayParser.Ep(2, "Gray Matter", "2008-02-10")), w.episodes,
+        )
     }
 
-    @Test fun `halaman tonton film tanpa season dan episode`() {
+    @Test fun `halaman tonton film tanpa episode`() {
         val filmDoc = """&lt;!doctype html&gt;&lt;html&gt;&lt;body&gt;
       &lt;form method='get' action='/api/go'&gt;&lt;input type='hidden' name='t' value='movie'&gt;&lt;input type='hidden' name='id' value='1003596'&gt;&lt;input type='hidden' name='x' value='keepfast'&gt;&lt;input type='hidden' name='bd' value='/x.jpg'&gt;&lt;/form&gt;
     &lt;/body&gt;&lt;/html&gt;"""
@@ -196,18 +173,16 @@ class Tap2PlayParserTest {
           <iframe id="playerFrame" srcdoc="$filmDoc" data-bd="/x.jpg"></iframe>
           <script>var SRV_MAP={"keepfast":"https://keepfast.st/embed/movie/1003596"};var SRV_DEF="keepfast";</script>
         </body></html>"""
-        val w = Tap2PlayParser.watch(html, "https://tap2play.st", "tp|movie|1003596")
+        val w = Tap2PlayParser.watch(html, "https://tap2play.st")
         assertNotNull(w)
-        assertEquals(true, w.movie)
-        assertEquals(0, w.seasons.size)
-        assertEquals(0, w.episodes.size)
-        assertEquals("movie", w.form?.kind)
+        assertTrue(w.episodes.isEmpty())
+        assertEquals(Tap2PlayParser.Form("movie", "1003596", 0, 0), w.form)
     }
 
     @Test fun `halaman Quick check bukan halaman tonton`() {
         assertTrue(Tap2PlayParser.isQuickCheck("<html><head><title>Quick check</title></head><body></body></html>"))
         assertFalse(Tap2PlayParser.isQuickCheck(watchTv))
-        assertNull(Tap2PlayParser.watch("<html><head><title>Quick check</title></head></html>", "https://tap2play.st", "tp|tv|1396|1|1"))
+        assertNull(Tap2PlayParser.watch("<html><head><title>Quick check</title></head></html>", "https://tap2play.st"))
     }
 
     // ------------------------------------------------------------------------------------------------ KeepFast → Stella → edge
@@ -220,47 +195,31 @@ class Tap2PlayParserTest {
         assertTrue(kosong.isEmpty())
     }
 
-    @Test fun `data-api iframe KeepFast terbaca dan entitas html beres`() {
-        val api = Tap2PlayParser.keepfastApi("""<body><iframe id="pf" title="Player" data-api="https://data.keepfast.st/embed/src?type=tv&amp;id=1396&amp;s=1&amp;e=1"></iframe></body>""")
-        assertEquals("https://data.keepfast.st/embed/src?type=tv&id=1396&s=1&e=1", api)
+    private fun lsv(variants: String, files: String) = """<script>window.__LSV=[[$variants],$files,[{"f":"8C47:7e","n":"s01e01.720p"}],[]];</script>"""
+
+    @Test fun `berkas __LSV dicoba dari 1080p walau situs menulis 720p dulu`() {
+        val html = lsv(
+            """{"m":"magnet:?xt=urn:btih:H720&dn=x","q":"720p","label":"720p","n":true},{"m":"magnet:?xt=urn:btih:HX","q":""},
+               {"m":"magnet:?xt=urn:btih:H4K","q":"4K"},{"m":"magnet:?xt=urn:btih:H480","q":"480p"},{"m":"tanpa hash","q":"1080p"},
+               {"q":"1080p"},{"m":"magnet:?xt=urn:btih:H1080","label":"1080p"}""",
+            """{"H720":{"r":[720],"b":"1c","k":"k720"},"H1080":{"k":"k1080"},"H480":{"b":"tanpa k"}}""",
+        )
+        assertEquals(
+            // hash tanpa berkas memakai kunci berkas pertama; berkas tanpa `k` = tanpa kunci
+            listOf("H1080" to "k1080", "H720" to "k720", "H480" to "", "H4K" to "k720", "HX" to "k720"),
+            Tap2PlayParser.edgeRefs(html).map { it.hash to it.key },
+        )
+        assertTrue(Tap2PlayParser.edgeRefs("<div>kosong</div>").isEmpty())
+        assertTrue(Tap2PlayParser.edgeRefs("<script>window.__LSV=[rusak</script>").isEmpty())
     }
 
-    @Test fun `__LSV urai varian, berkas, subtitle, dan bahasa`() {
-        val html = """<script>window.__LSV=[
-          [{"m":"magnet:?xt=urn:btih:1BEAAf0iJ2Hw1BEAA","q":"720p","label":"720p","n":true},{"m":"magnet:?xt=urn:btih:1BEAAf0iJ2Hw1BEAA","q":"1080p","label":"1080p"}],
-          {"1BEAAf0iJ2Hw1BEAA":{"r":[720,1080],"s":0,"b":"1c8feb7910028910","d":8942,"l":false,"lo":0,"eo":"","k":"208e4744de12f3c4487f","x":[]}},
-          [{"f":"8C47F3B3:7e63db9192d7","n":"breaking.bad.s01e01.720p"}],
-          [],[],[],[],[],[],[],[],[],
-          {"en":"English","id":"Indonesian"}
-        ];</script>"""
-        val lsv = Tap2PlayParser.lsv(html)
-        assertNotNull(lsv)
-        assertEquals(2, lsv.variants.size)
-        assertEquals("magnet:?xt=urn:btih:1BEAAf0iJ2Hw1BEAA", lsv.variants[0].m)
-        assertEquals("720p", lsv.variants[0].label)
-        assertEquals(1, lsv.files.size)
-        val file = lsv.files["1BEAAf0iJ2Hw1BEAA"]
-        assertNotNull(file)
-        assertEquals(listOf(720, 1080), file.r)
-        assertEquals("1c8feb7910028910", file.b)
-        assertEquals("208e4744de12f3c4487f", file.k)
-        assertEquals(1, lsv.subs.size)
-        assertEquals("breaking.bad.s01e01.720p", lsv.subs[0].name)
-        assertEquals("Indonesian", lsv.langs["id"])
-        assertNull(Tap2PlayParser.lsv("<div>kosong</div>"))
+    @Test fun `alamat edge tersusun`() {
+        val o = "https://stellardraftnexus.com"
+        assertEquals("$o/lightserv/edge?h=1BEA&p=208e", Tap2PlayParser.edgeUrl(o, Tap2PlayParser.EdgeRef("1BEA", "208e")))
+        assertEquals("$o/lightserv/edge?h=1BEA", Tap2PlayParser.edgeUrl(o, Tap2PlayParser.EdgeRef("1BEA", "")))
     }
 
-    @Test fun `hash magnet dan alamat edge tersusun`() {
-        val v = Tap2PlayParser.LsvVar("magnet:?xt=urn:btih:1BEAAf0iJ2Hw1BEAA&dn=x", "720p", "720p")
-        assertEquals("1BEAAf0iJ2Hw1BEAA", Tap2PlayParser.variantHash(v))
-        val url = Tap2PlayParser.edgeUrl("https://stellardraftnexus.com/", "1BEAAf0iJ2Hw1BEAA",
-            Tap2PlayParser.LsvFile(emptyList(), "b", "208e4744de12f3c4487f"))
-        assertEquals("https://stellardraftnexus.com/lightserv/edge?h=1BEAAf0iJ2Hw1BEAA&p=208e4744de12f3c4487f", url)
-        assertNull(Tap2PlayParser.edgeUrl("", "abc", null))
-        assertNull(Tap2PlayParser.edgeUrl("https://x.st", "", null))
-    }
-
-    @Test fun `balasan edge keepfast dan subfind`() {
+    @Test fun `balasan edge dan API keepfast`() {
         val edge = Tap2PlayParser.edge("""{"u":["https:\/\/blog2.handmadecare.space\/t2\/h\/master.m3u8?c=ID&n=439.194","https:\/\/nl2.handmadecare.space\/t2\/h\/master.m3u8"]}""")
         assertEquals(2, edge.size)
         assertEquals("https://blog2.handmadecare.space/t2/h/master.m3u8?c=ID&n=439.194", edge[0])
@@ -269,19 +228,6 @@ class Tap2PlayParserTest {
         assertEquals("https://stellardraftnexus.com/embed/p/abc", kf.src)
         assertEquals("", kf.error)
         assertEquals("busy", Tap2PlayParser.kf("""{"error":"busy"}""").error)
-
-        val subs = Tap2PlayParser.subfind("""{"l":[{"f":"8C47F3B3BB7D:7e63db9192d7","n":"breaking.bad.s01e01.720p.brrip.x264-visionx","p":100,"hi":false,"d":105,"i":0}],"s":"st"}""")
-        assertEquals(1, subs.size)
-        assertEquals("breaking.bad.s01e01.720p.brrip.x264-visionx", subs[0].name)
-        assertTrue(Tap2PlayParser.subfind("""{"l":[]}""").isEmpty())
-    }
-
-    @Test fun `alamat media langsung terekstrak`() {
-        val html = """{"src":"https://cdn.example/v/master.m3u8?t=1","alt":"https://cdn.example/v/video.mp4"}"""
-        val urls = Tap2PlayParser.mediaUrls(html)
-        assertEquals(2, urls.size)
-        assertTrue(urls.any { it.endsWith(".m3u8?t=1") })
-        assertTrue(urls.any { it.endsWith(".mp4") })
     }
 
     // ------------------------------------------------------------------------------------------------ Direct: Vip & VidAPI
@@ -293,7 +239,7 @@ class Tap2PlayParserTest {
         assertEquals(listOf("vip", "keepfast"), Tap2PlayParser.directServers(mapOf("keepfast" to "u", "vip" to "u")))
     }
 
-    @Test fun `data-api embed vip dan vidapi terbaca`() {
+    @Test fun `data-api embed vip, vidapi, dan keepfast terbaca`() {
         val vip = Tap2PlayParser.embedDataApi(
             """<body><script src="/a.js" data-layer="embed"></script><iframe id="player_iframe" data-api="/vs_src.php?type=movie&amp;id=1003596&amp;autoplay=1&amp;ds_lang=en" src="/x"></iframe></body>""",
         )
@@ -302,6 +248,9 @@ class Tap2PlayParserTest {
             """<iframe id="pf" data-api="/embed/va_src.php?path=%2Fembed%2Fmovie%2F1003596" referrerpolicy="origin"></iframe>""",
         )
         assertEquals("/embed/va_src.php?path=%2Fembed%2Fmovie%2F1003596", va)
+        val kf = Tap2PlayParser.embedDataApi("""<i data-api=""></i><iframe id="pf" data-api="https://data.keepfast.st/embed/src?type=tv&amp;id=1396"></iframe>""")
+        assertEquals("https://data.keepfast.st/embed/src?type=tv&id=1396", kf)
+        assertNull(Tap2PlayParser.embedDataApi("<iframe id='pf'></iframe>"))
     }
 
     @Test fun `window CFG playerUrl terbaca`() {
@@ -336,14 +285,11 @@ class Tap2PlayParserTest {
         assertEquals("tok.va", va.apiToken)
         assertEquals("1396", va.id)
         assertFalse(va.movie)
-        assertEquals(1, va.season)
-        assertEquals(2, va.no)
         val film = Tap2PlayParser.vaConfig(
             """<script>const CONFIG = {"mediaType":"movie","mediaId":"1003596","season":null,"episode":null,"streamDataApiUrl":"https://s/api.php","apiToken":"t"};</script>""",
         )
         assertNotNull(film)
         assertTrue(film.movie)
-        assertEquals(0, film.season)
         assertNull(Tap2PlayParser.vaConfig("""<script>const CONFIG = {"apiToken":"t"};</script>"""))
     }
 
@@ -370,18 +316,14 @@ class Tap2PlayParserTest {
 
     // ------------------------------------------------------------------------------------------------ genre & negara
 
-    @Test fun `kartu genre dan negara terbaca`() {
+    @Test fun `kartu genre terbaca`() {
         val html = """<div>
           <a href="/genre/action?type=movie" class="genre-card"><h3>Action</h3><span>2,431</span></a>
           <a href="/genre/crime?type=tv" class="genre-card"><h3>Crime</h3><span>812</span></a>
           <a href="/country/jp?type=tv" class="network-card"><h3>Japan</h3><span>1,204</span></a>
-          <a href="/country/kr?type=tv" class="network-card"><h3>South Korea</h3><span>3,044</span></a>
         </div>"""
         val genres = Tap2PlayParser.genreTags(html, "https://tap2play.st")
         assertEquals(listOf("action" to "Action", "crime" to "Crime"), genres.map { it.slug to it.name })
-        assertEquals("movie", genres[0].type)
-        val countries = Tap2PlayParser.countryTags(html, "https://tap2play.st")
-        assertEquals(listOf("JP" to "Japan", "KR" to "South Korea"), countries.map { it.slug to it.name })
     }
 
     @Test fun `server web cadangan paling banyak tiga dan mulai dari vip keepfast`() {
@@ -390,11 +332,5 @@ class Tap2PlayParserTest {
         assertEquals(listOf("vip", "keepfast", "111moviesnet"), Tap2PlayParser.embedServers(map, "keepfast"))
         assertEquals(listOf("vidnest", "embedbandit"), Tap2PlayParser.embedServers(mapOf("embedbandit" to "u", "vidnest" to "u"), "vidnest"))
         assertTrue(Tap2PlayParser.embedServers(emptyMap(), "vip").isEmpty())
-    }
-
-    @Test fun `varian keepfast 1080p dicoba sebelum 720p`() {
-        fun v(q: String, label: String = q) = Tap2PlayParser.LsvVar("m", q, label)
-        val order = Tap2PlayParser.byResolution(listOf(v("720p"), v("", ""), v("4K"), v("480p"), v("", "1080p")))
-        assertEquals(listOf("1080p", "720p", "480p", "4K", ""), order.map { it.label })
     }
 }
