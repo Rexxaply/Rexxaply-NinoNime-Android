@@ -31,6 +31,7 @@ data/MentionNames.kt
 data/MusicSearch.kt
 data/NameFallback.kt
 data/NotifLogic.kt
+data/NotifOpen.kt
 data/PcLoginCode.kt
 data/Preload.kt
 data/PresenceBook.kt

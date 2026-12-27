@@ -34,14 +34,12 @@ import kotlinx.serialization.json.put
  * { title, body, kind, anime_id, episode, cover }. Aplikasi menampilkan notifikasinya sendiri, jadi tampil sama baik saat aplikasi terbuka maupun tertutup.
  * Token perangkat disimpan di nn_push_tokens (supabase/nn-push.sql). Nilai Firebase kosong → semua fungsi di sini diam (push mati).
  */
-/** Anime yang dibuka dari ketukan notifikasi (0 = tidak ada). MainActivity mengisinya, App membukanya sekali lalu mengosongkan. */
 object PushOpen {
-    val anime = androidx.compose.runtime.mutableIntStateOf(0)
-    /** Judul di notifikasi [anime]: dipakai mencari halamannya di sumbernya bila judul itu tidak ada di riwayat/favorit HP ini. */
-    var animeTitle = ""
+    /** Halaman yang dituju notifikasi yang diketuk (pop-up HP lewat MainActivity, atau kotak lonceng). App membukanya sekali lalu mengosongkan. */
+    val link = androidx.compose.runtime.mutableStateOf<NotifLink?>(null)
     /** Kode bagikan profil dari tautan (https://ninokuu.id/ninonime/u/<kode> atau ninonime://u/<kode>); kosong = tidak ada. */
     val profile = androidx.compose.runtime.mutableStateOf("")
-    /** true = ketukan notifikasi Ninokuu: Beranda membuka kotak lonceng (bukan halaman anime). */
+    /** true = komik di notifikasi Ninokuu tidak ditemukan: Beranda membuka kotak lonceng. */
     val notifs = androidx.compose.runtime.mutableStateOf(false)
 }
 
@@ -120,15 +118,17 @@ object Push {
      * Tampilkan notifikasi. [cover] = alamat sampul: teksnya tampil dulu, lalu notifikasi yang sama dilengkapi gambarnya, jadi unduhan yang
      * lambat atau gagal tidak pernah menahan pemberitahuannya. Dengan [cover], panggil bukan dari utas utama (menunggu gambarnya sebentar).
      */
-    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, notifyId: Int? = null, cover: String = "") {
+    internal fun show(ctx: Context, title: String, body: String, animeId: Int, kind: String, notifyId: Int? = null, cover: String = "", comic: ComicAsk? = null) {
         if (!canPost(ctx)) return
         channel(ctx)
         val open = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("push_anime", animeId); putExtra("push_title", title); putExtra("push_kind", kind)
+            putExtra("push_anime", animeId); putExtra("push_title", comic?.title ?: title); putExtra("push_kind", kind)
+            if (comic != null) { putExtra("push_source", comic.src); putExtra("push_comic", comic.id); putExtra("push_link", comic.link); putExtra("push_body", comic.body) }
         }
-        val pi = PendingIntent.getActivity(ctx, (animeId.takeIf { it != 0 } ?: kind.hashCode()), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val id = notifyId ?: System.currentTimeMillis().toInt()
+        // kodenya harus beda tiap notifikasi: dengan kode yang sama, isi notifikasi terbaru menimpa tujuan semua yang lama
+        val pi = PendingIntent.getActivity(ctx, animeId.takeIf { it != 0 } ?: id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(ctx, if (kind == "update") CHANNEL_UPDATE else CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ninonime).setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(pi).setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -175,10 +175,11 @@ class PushService : FirebaseMessagingService() {
             return
         }
         if (kind == "ninokuu") {
-            // notifikasi Ninokuu (id server negatif): id sistem sendiri; tidak membawa anime_id → ketukan membuka kotak lonceng
+            // notifikasi Ninokuu (id server negatif): id sistem sendiri; ketukannya membuka halaman komiknya
             val sid = d["id"]?.toLongOrNull() ?: d["notif_id"]?.toLongOrNull()
             val t = if (title.startsWith("Ninokuu", ignoreCase = true)) title else "Ninokuu · $title"
-            Push.show(applicationContext, t, body, 0, kind, notifyId = sid?.let { NotifLogic.systemId(it) }, cover = cover)
+            Push.show(applicationContext, t, body, 0, kind, notifyId = sid?.let { NotifLogic.systemId(it) }, cover = cover,
+                comic = ComicAsk(d["source"].orEmpty(), d["comic_id"].orEmpty(), d["link"].orEmpty(), title, body))
             return
         }
         Push.show(applicationContext, title, body, d["anime_id"]?.toIntOrNull() ?: 0, kind, cover = cover)

@@ -39,11 +39,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.ninonime.app.data.Anime
 import com.ninonime.app.data.Notif
+import com.ninonime.app.data.NotifLink
 import com.ninonime.app.data.NotifLogic
+import com.ninonime.app.data.NotifOpen
 import com.ninonime.app.data.NotifTap
 import com.ninonime.app.data.Social
+import com.ninonime.desktop.boot.Boot
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
@@ -58,6 +60,7 @@ import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.talk.ago
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Kotak notifikasi di bawah lonceng; membukanya menandai semuanya sudah dibaca, sama dengan di HP. */
@@ -81,13 +84,15 @@ private object UnderBell : PopupPositionProvider {
         IntOffset((anchorBounds.right - popupContentSize.width).coerceAtMost(windowSize.width - popupContentSize.width - 10).coerceAtLeast(10), anchorBounds.bottom + 6)
 }
 
-/** Membuka yang diberitakan: pesan chatnya, halaman Info, atau Ninokuu. */
+/** Membuka yang diberitakan: pesan chatnya, halaman Info, atau halaman komiknya. Kotaknya sudah tertutup, jadi tidak memakai scope-nya. */
 private fun follow(n: Notif, nav: Navigator) {
-    when (NotifLogic.tap(n)) {
-        NotifTap.CHAT -> Talk.jump(n.refId)
-        NotifTap.ANIME -> nav.open(Anime(id = n.animeId ?: 0, title = n.title, cover = n.cover))
-        NotifTap.NINOKUU -> if (nav.inComics) Toasts.show(n.body.ifEmpty { n.title }) else nav.swap()
-        NotifTap.NONE -> Unit
+    if (NotifLogic.tap(n) == NotifTap.CHAT) return Talk.jump(n.refId)
+    Boot.scope.launch(Dispatchers.Main) {
+        when (val link = NotifLogic.link(n)) {
+            is NotifLink.Title -> NotifOpen.title(link)?.let(nav::open)
+            is NotifLink.Comic -> NotifOpen.comic(link.ask)?.let { (src, id) -> nav.comic(src, id, n.title, n.cover) } ?: Toasts.show("Komiknya belum ketemu. Buka lewat Koleksi, ya.")
+            null -> if (n.fromNinokuu) { if (nav.inComics) Toasts.show(n.body.ifEmpty { n.title }) else nav.swap() }
+        }
     }
 }
 

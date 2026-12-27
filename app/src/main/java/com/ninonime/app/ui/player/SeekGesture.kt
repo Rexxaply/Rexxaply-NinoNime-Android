@@ -76,3 +76,44 @@ object SkipStack {
     /** "+5s" / "+10s" / "-15s". */
     fun label(s: State): String = (if (s.fwd) "+" else "-") + (s.count * (STEP_MS / 1000)) + "s"
 }
+
+/**
+ * Satu rangkaian ketuk ganda beserta nasib kendali pemutar. [restoreControlsOnEnd] dicatat SEKALI saat rangkaiannya dimulai: ketukan
+ * berikutnya (juga pindah sisi) tidak mengubahnya, karena sesudah ketukan pertama kendalinya memang sudah disembunyikan.
+ */
+data class SkipRun(
+    /** Tumpukan yang sedang tampil; null = tidak ada, atau tulisannya sedang memudar. */
+    val stack: SkipStack.State? = null,
+    val running: Boolean = false,
+    val restoreControlsOnEnd: Boolean = false,
+    /** Ketukan pertama yang belum jelas tunggal atau ganda. */
+    val first: First? = null,
+) {
+    /** [shown] = kendali tampil saat ketukan ini; [restore] = kendali harus ada setelah rangkaian yang mungkin dimulainya. */
+    data class First(val at: Long, val shown: Boolean, val restore: Boolean)
+}
+
+/** Aturan [SkipRun] (murni, diuji di jvm-tests). */
+object SkipFlow {
+    /** Lama tulisannya memudar; kendali baru dimunculkan lagi sesudahnya. */
+    const val FADE_MS = 200L
+
+    /**
+     * Satu ketukan. Hasil dengan [SkipRun.first] terisi = tunggu dulu [SkipStack.DOUBLE_TAP_MS], jangan mengubah tampilan apa pun;
+     * selain itu ketukan ini melompat 5 detik dan kendalinya disembunyikan.
+     */
+    fun tap(r: SkipRun, fwd: Boolean, now: Long, controlsShown: Boolean): SkipRun {
+        val first = r.first?.takeIf { now - it.at <= SkipStack.DOUBLE_TAP_MS }
+        if (first == null && !SkipStack.active(r.stack, now)) return r.copy(first = SkipRun.First(now, controlsShown, controlsShown || r.running && r.restoreControlsOnEnd))
+        return SkipRun(SkipStack.tap(r.stack, fwd, now), running = true, restoreControlsOnEnd = if (r.running) r.restoreControlsOnEnd else first?.restore ?: controlsShown)
+    }
+
+    /** Ternyata ketukan tunggal: kendalinya dibalik dari yang terlihat saat diketuk. */
+    fun showAfterSingle(r: SkipRun): Boolean = r.first?.shown == false
+    fun single(r: SkipRun): SkipRun = r.copy(first = null)
+
+    /** Tidak ada ketukan lagi: tulisannya mulai memudar, rangkaiannya belum selesai. */
+    fun fade(r: SkipRun): SkipRun = r.copy(stack = null)
+    /** Sudah memudar. Dipanggil setelah [SkipRun.restoreControlsOnEnd] dibaca. */
+    fun end(r: SkipRun): SkipRun = SkipRun(first = r.first)
+}

@@ -404,7 +404,7 @@ fun NotifBell(modifier: Modifier = Modifier) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { Social.refreshUnread(); delay(30_000) } }
     }
-    // ketukan pop-up notifikasi Ninokuu → buka kotak lonceng (aman: tidak membuka halaman anime)
+    // komik di pop-up Ninokuu tidak ditemukan → buka kotak lonceng
     LaunchedEffect(com.ninonime.app.data.PushOpen.notifs.value) { if (com.ninonime.app.data.PushOpen.notifs.value) { com.ninonime.app.data.PushOpen.notifs.value = false; open = true } }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(42.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable { open = true }, contentAlignment = Alignment.Center) {
@@ -420,7 +420,6 @@ fun NotifBell(modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotifSheet(onClose: () -> Unit) {
-    val open = LocalOpenAnime.current
     val openTab = LocalOpenTab.current
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<Notif>?>(null) }
@@ -461,9 +460,12 @@ private fun NotifSheet(onClose: () -> Unit) {
                                     when (NotifLogic.tap(n)) {
                                         // sebutan/balasan di chat publik → buka chat tepat di pesan itu
                                         NotifTap.CHAT -> { Chat.jumpTo = n.refId; onClose(); openTab("chat") }
-                                        NotifTap.ANIME -> { onClose(); open(Anime(id = n.animeId ?: 0, title = n.title, cover = n.cover), "rel") }
-                                        // konten Ninokuu (manga/chapter) tidak ada di NinoNime: jangan buka Info anime, cukup beri tahu
-                                        NotifTap.NINOKUU -> com.ninonime.app.ui.common.NnToast.show(NotifLogic.ninokuuHint(n, com.ninonime.app.data.komik.KomikConfig.open))
+                                        // halaman anime, donghua, atau komiknya; jalurnya sama dengan pop-up HP (dibuka App)
+                                        NotifTap.ANIME, NotifTap.NINOKUU -> {
+                                            val link = NotifLogic.link(n)
+                                            if (link != null && (link !is com.ninonime.app.data.NotifLink.Comic || com.ninonime.app.data.komik.KomikConfig.open)) { onClose(); com.ninonime.app.data.PushOpen.link.value = link }
+                                            else if (n.fromNinokuu) com.ninonime.app.ui.common.NnToast.show(NotifLogic.ninokuuHint(n, com.ninonime.app.data.komik.KomikConfig.open))
+                                        }
                                         NotifTap.NONE -> Unit
                                     }
                                 }.padding(10.dp),
