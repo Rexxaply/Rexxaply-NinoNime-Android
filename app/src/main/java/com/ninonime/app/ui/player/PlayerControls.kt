@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.launch
@@ -183,6 +184,7 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
     var hudTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(hudTick) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(skip) { if (skip != null) { delay(SkipStack.WINDOW_MS); skip = null } }
+    var toolsW by remember { mutableIntStateOf(0) }      // lebar tombol kecepatan dan episode di atas bilah waktu
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
             // ketuk ditangani sendiri (tanpa tunda detectTapGestures): 1× = toggle kendali (ditunda sebentar), 2× cepat = lompat ±5 dtk,
@@ -313,12 +315,13 @@ internal fun PlayerControls(onServer: () -> Unit, onSpeed: () -> Unit, onRes: ()
                     }
                     Seek5(true) { PlayerHost.seekBy(5_000); poke++ }
                 }
-                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter))
+                BottomRow(onSpeed, { poke++ }, Modifier.align(Alignment.BottomCenter), onSide = { toolsW = it })
                 if (full) Box(Modifier.align(Alignment.CenterStart).padding(start = 22.dp)) {
                     CtlBtn(NnIcons.get("lock", 2.2f), "Kunci layar") { PlayerHost.locked = true; PlayerHost.controlsShown = false }
                 }
             }
         }
+        SkipPill(if (shown) toolsW else 0, lifted = shown || seekPrev != null, Modifier.align(Alignment.BottomEnd).then(controlInsets(full))) { poke++ }
         hud?.let { (side, v) ->
             Column(
                 Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp).width(38.dp).clip(RoundedCornerShape(12.dp))
@@ -489,22 +492,20 @@ private fun TopRow(full: Boolean, onServer: () -> Unit, onRes: () -> Unit, onCc:
     }
 }
 
+/** [onSide] = lebar tombol di kanan atas bilah waktu (px), supaya tombol lewati berdiri tepat di sebelahnya. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false) {
+private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier, barOnly: Boolean = false, onSide: (Int) -> Unit = {}) {
     val dur = PlayerHost.durMs
     var drag by remember { mutableStateOf<Float?>(null) }
-    // posisi berdetak tiap 0,5 dtk: dibaca lewat derivedStateOf supaya yang berubah hanya dua boolean ini
-    val showIntro by remember { derivedStateOf { PlayerHost.showSkipIntro } }
-    val showEnding by remember { derivedStateOf { PlayerHost.inEnding } }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
         if (!barOnly) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (showIntro) Pill(PIcons.get("skip"), "Lewati Intro") { PlayerHost.skipIntro(); poke() }
-            if (showEnding) Pill(PIcons.get("skip"), "Lewati Ending") { PlayerHost.skipEnding(); poke() }
             Spacer(Modifier.weight(1f))
-            Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
-            if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
-            if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
+            Row(Modifier.onSizeChanged { onSide(it.width) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill(PIcons.get("speed"), if (PlayerHost.speed == 1f) "1x" else "${PlayerHost.speed}x".replace(".0x", "x"), onSpeed)
+                if (PlayerHost.hasPrev) Pill(NnIcons.get("back", 2.2f), "Sebelumnya") { PlayerHost.prev(); poke() }
+                if (PlayerHost.hasNext) Pill(PIcons.get("next"), if (PlayerHost.isLocal) "Berikutnya" else PlayerHost.nextLabel) { PlayerHost.next(); poke() }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // posisi tampilan: geser Slider > pratinjau geser-layar > posisi putar
@@ -532,6 +533,32 @@ private fun BottomRow(onSpeed: () -> Unit, poke: () -> Unit, modifier: Modifier,
                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp).height(28.dp),
             )
             Text(if (dur > 0) fmtTime(dur) else "--:--", color = Color.White, fontSize = 11.5.sp, style = tnum, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(lw))
+        }
+    }
+}
+
+/**
+ * Tombol "Lewati Intro (70s)" di pojok kanan bawah video. Tetap ada saat kendali tersembunyi; saat kendali tampil ia naik ke atas bilah
+ * waktu, di sebelah kiri tombol yang selebar [side] px.
+ */
+@Composable
+private fun SkipPill(side: Int, lifted: Boolean, modifier: Modifier, poke: () -> Unit) {
+    // posisi berdetak tiap 0,5 dtk: yang digambar ulang hanya saat tulisannya berganti
+    val label by remember { derivedStateOf { PlayerHost.skipLabel } }
+    var last by remember { mutableStateOf("") }      // isi tombol selagi memudar
+    LaunchedEffect(label) { if (label.isNotEmpty()) last = label }
+    val beside = with(androidx.compose.ui.platform.LocalDensity.current) { side.toDp() }
+    val end by androidx.compose.animation.core.animateDpAsState(if (side > 0) 18.dp + beside else 12.dp, label = "lewatiKanan")
+    val bottom by androidx.compose.animation.core.animateDpAsState(if (lifted) 32.dp else 14.dp, label = "lewatiNaik")
+    AnimatedVisibility(label.isNotEmpty(), modifier.padding(end = end, bottom = bottom), enter = fadeIn(), exit = fadeOut()) {
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.clip(shape).background(Color(0x8C0B1018)).border(1.dp, Color(0x40FFFFFF), shape).clickable { PlayerHost.skipSegment(); poke() }.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(label.ifEmpty { last }, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+            Icon(PIcons.get("skip"), null, tint = Color.White, modifier = Modifier.size(15.dp))
         }
     }
 }

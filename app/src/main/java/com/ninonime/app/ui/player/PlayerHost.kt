@@ -32,8 +32,7 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.AniSkipClient
 import com.ninonime.app.data.MatureMode
-import com.ninonime.app.data.SkipRules
-import com.ninonime.app.data.SkipTimes
+import com.ninonime.app.data.SkipState
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchEntry
 import com.ninonime.app.data.WatchHistory
@@ -134,11 +133,8 @@ object PlayerHost {
     var posMs by mutableLongStateOf(0L); private set
     /** Posisi yang sudah tersangga (pre-download) di depan posisi putar, ms; untuk bilah buffer putih di seekbar. */
     var bufMs by mutableLongStateOf(0L); private set
-    /** Penanda Intro/Ending dari AniSkip untuk episode ini (null = belum ada / gagal; objek kosong = AniSkip tak punya datanya). */
-    var skipTimes by mutableStateOf<SkipTimes?>(null); private set
-    private var skipLoading by mutableStateOf(false)
-    /** Tombol manual "Lewati Intro" (tanpa data AniSkip) hanya sekali per episode. */
-    private var introUsed by mutableStateOf(false)
+    /** Bagian intro dan ending episode ini; kosong = belum ada, tidak ada, atau gagal dimuat (tombolnya tidak tampil). */
+    private var skips by mutableStateOf(SkipState())
     private var skipKey: Pair<Int, Int>? = null
     private var skipJob: Job? = null
     var durMs by mutableLongStateOf(0L); private set
@@ -1271,50 +1267,26 @@ object PlayerHost {
     fun seekBy(ms: Long) { if (casting) { seekTo((posMs + ms).coerceIn(0L, durMs.takeIf { it > 0 } ?: Long.MAX_VALUE)); return }; val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
     fun seekTo(ms: Long) { posMs = ms; if (!casting) exo?.seekTo(ms) else if (castDone) castAgain() else CastHost.send("seek", ms.toDouble()) }
     // ---------------------------------------------------------------- Lewati Intro / Ending
-    private fun resetSkip() { skipJob?.cancel(); skipKey = null; skipTimes = null; skipLoading = false; introUsed = false }
+    private fun resetSkip() { skipJob?.cancel(); skipKey = null; skips = SkipState() }
 
-    /** Hanya episode online (bukan file lokal / 18+ / embed WebView) yang punya tombol lewati. */
-    private val skipEligible get() = !isLocal && !isEmbed && anime?.category != ContentCategory.MATURE
-
-    /**
-     * Muat penanda AniSkip sekali per (malId, episode), setelah panjang video diketahui. Hanya kategori Anime dengan malId sah (Donghua / tanpa
-     * malId langsung memakai fallback manual). Gagal diam-diam: tidak mengubah pemutaran dan tidak diulang selama episode yang sama masih terbuka.
-     */
+    /** Muat letak intro dan ending di latar, sekali per episode, setelah panjang videonya diketahui. Pemutaran tidak menunggunya. */
     private fun loadSkipTimes() {
         val a = anime ?: return
-        if (isLocal || a.category != ContentCategory.ANIME || a.id <= 0 || durMs <= 0) return
+        if (isLocal || durMs <= 0) return
         val key = a.id to episode
         if (skipKey == key) return
         skipKey = key
-        AniSkipClient.cached(a.id, episode)?.let { skipTimes = it; skipLoading = false; return }
-        skipLoading = true
         skipJob?.cancel()
         skipJob = scope.launch {
-            val t = AniSkipClient.fetch(a.id, episode, (durMs + 500) / 1000)
-            if (skipKey == key) { skipTimes = t; skipLoading = false }
+            val l = AniSkipClient.load(a, episode, epInfos[episode]?.noText.orEmpty(), durMs)
+            if (skipKey == key) skips = SkipState(l)
         }
     }
 
-    /** Tombol "Lewati Intro": rentang `op` AniSkip, atau (tanpa data) 6 menit pertama sampai dipakai sekali. */
-    val showSkipIntro get() = skipEligible && SkipRules.showIntro(skipTimes, skipLoading, introUsed, posMs, durMs)
-    /** Lewati intro: lompat ke akhir `op`; tanpa data maju 85 detik (panjang lagu pembuka TV pada umumnya) dan tombol hilang. */
-    fun skipIntro() {
-        val op = skipTimes?.op
-        if (op != null) { seekTo(if (durMs > 0) op.endMs.coerceAtMost(durMs) else op.endMs); return }
-        introUsed = true
-        seekBy(SkipRules.FALLBACK_JUMP_MS)
-    }
-    /** Perkiraan lama (tanpa data `ed`): ±100 detik terakhir, hanya episode panjang (> 5 mnt). */
-    private val inEndingGuess get() = durMs > 300_000 && posMs >= durMs - 100_000 && posMs < durMs - 1_500
-    /** Tombol "Lewati Ending": rentang `ed` AniSkip bila ada, selain itu perkiraan lama. */
-    val inEnding get() = skipEligible && (SkipRules.showEnding(skipTimes, posMs) ?: inEndingGuess)
-    /** Lewati ending: ke akhir `ed`; bila rentangnya menyentuh akhir video → episode berikutnya (atau ke ujung bila tidak ada). */
-    fun skipEnding() {
-        val ed = skipTimes?.ed
-        val target = ed?.let { SkipRules.endingTarget(it, durMs) }
-        if (ed != null && target != null) { seekTo(target); return }
-        if (hasNext) next() else seekTo((durMs - 1_000).coerceAtLeast(0))
-    }
+    /** Tulisan tombol lewati, misalnya "Lewati Intro (70s)"; kosong = tidak tampil. File lokal dan halaman web tidak punya tombol ini. */
+    val skipLabel: String get() = if (isLocal || isEmbed || error != null) "" else skips.label(posMs, android.os.SystemClock.elapsedRealtime())
+    /** Lompat ke akhir bagian yang sedang diputar, dari titik mana pun tombolnya diklik. */
+    fun skipSegment() { skips.skip(posMs, android.os.SystemClock.elapsedRealtime())?.let(::seekTo) }
     fun setSpeedTo(s: Float) { speed = s; if (casting) CastHost.send("speed", s.toDouble()) else exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = if (isLocal) localIdx < localList.lastIndex else nextCode != null
