@@ -103,11 +103,45 @@ class KomikuParserTest {
     }
 
     @Test fun renamedSlugs() {
-        assertEquals("one-piece", KomikuParser.candidates("komik-one-piece-indo").first())
-        assertEquals("one-punch-man", KomikuParser.candidates("manga-one-punch-man").first())
-        assertEquals("kimetsu-no-yaiba", KomikuParser.candidates("kimetsu-no-yaiba-indonesia").first())
-        assertEquals("solo-leveling", KomikuParser.candidates("solo-leveling-id").first())
-        assertEquals(emptyList(), KomikuParser.candidates("black-clover"))
+        assertEquals(listOf("komik-one-piece-indo", "one-piece", "one-piece-indo"), KomikuParser.guesses("komik-one-piece-indo"))
+        assertTrue("one-punch-man" in KomikuParser.guesses("manga-one-punch-man"))
+        assertTrue("kimetsu-no-yaiba" in KomikuParser.guesses("kimetsu-no-yaiba-indonesia"))
+        assertTrue("solo-leveling" in KomikuParser.guesses("solo-leveling-id"))
+        assertEquals(listOf("black-clover"), KomikuParser.guesses("black-clover"))
+    }
+
+    /** Situs baru memotong slug di 100 huruf dan membuang huruf ber-%XX (contoh asli dari koleksi pengguna dan katalog komiku.to). */
+    @Test fun longSlugsAreCutLikeTheSite() {
+        fun first(s: String) = KomikuParser.guesses(s).first()
+        assertEquals(
+            "sono-akuyaku-kizoku-mama-heroine-ga-suki-sugiru-shinshi-na-doryoku-de-saikyou-to-nari-fuguu-na-oshi",
+            first("sono-akuyaku-kizoku-mama-heroine-ga-suki-sugiru-shinshi-na-doryoku-de-saikyou-to-nari-fuguu-na-oshi-chara-tasukemakuru"),
+        )
+        assertEquals(
+            "nakama-ni-uragirare-shokei-sareta-necromancer-undead-ka-shiteita-eiyuu-10000-nin-wo-sosei-shi-saikyo",
+            first("nakama-ni-uragirare-shokei-sareta-necromancer-undead-ka-shiteita-eiyuu-10000-nin-wo-sosei-shi-saikyou-no-oukoku-wo-tsukuri-fukushuu-wo-kaishi-suru-anei-no-gyokuza-ni-eirei-wo-tsudou"),
+        )
+        assertEquals("gotoubun-no-hanayome", first("gotoubun-no-hanayome-%ce%b2"))
+        assertEquals("a".repeat(100), first("a".repeat(100)))
+        // id chapter lama membawa slug yang belum dipotong
+        val (s, n) = KomikuParser.chapterRef("https://komiku.org/" + "ab-".repeat(40) + "z-chapter-05-1/")!!
+        assertEquals("5.1", n); assertEquals(("ab-".repeat(34)).take(100).trimEnd('-'), first(s))
+    }
+
+    @Test fun unguessableSlugsAreSearched() {
+        assertEquals("otherworld livestream", KomikuParser.words("the-heavenly-demons-otherworld-livestream").first())
+        assertEquals(listOf("no ikezuna konyakusha", "konyakusha"), KomikuParser.words("boku-no-ikezuna-konyakusha"))
+        val found = j("""{"items":[{"slug":"the-heroine","title":"The Heroine"},{"slug":"the-hero-can-t-rest","title":"The Hero Can't Rest"}]}""")
+        assertEquals("the-hero-can-t-rest", KomikuParser.match("the-hero-cant-rest", found))
+        // judul yang hanya mirip tidak boleh dianggap sama
+        assertNull(KomikuParser.match("the-hero", found))
+        assertNull(KomikuParser.match("alone-leveling-ragnarok", j("""{"items":[{"slug":"solo-leveling-ragnarok","title":"Solo Leveling: Ragnarok"}]}""")))
+        assertEquals(
+            "dungeon-de-tatakaitsuzukete-20-nen-no-doutei-yuusha-chijou-ni-modottara-danjoubi-1-1000-no-sekai-dat",
+            KomikuParser.match("dungeon-de-tatakaitsuzukete-20-nen-no-doutei-yuusha-chijou-ni-modottara-danjoubi-11000-no-sekai-datta",
+                j("""{"items":[{"slug":"dungeon-de-tatakaitsuzukete-20-nen-no-doutei-yuusha-chijou-ni-modottara-danjoubi-1-1000-no-sekai-dat","title":"Dungeon"}]}""")),
+        )
+        assertEquals(emptyList(), KomikuParser.words("10-20"))
     }
 
     @Test fun twinGenresBecomeOne() {
