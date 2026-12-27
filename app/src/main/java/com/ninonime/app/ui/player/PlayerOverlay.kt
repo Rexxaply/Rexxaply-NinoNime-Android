@@ -311,7 +311,7 @@ private fun VideoSurface() {
             val style = PlayerHost.subStyle
             v.subtitleView?.let { if (it.tag != style) { it.applyStyle(style); it.tag = style } }
             // kendali bawah (seekbar + tombol) menutupi tepi bawah video saat tampil: subtitle diangkat setinggi bilah itu, lalu turun lagi saat kendali hilang
-            val lift = if (PlayerHost.mode == PlayerHost.Mode.FULL && !PlayerHost.inPip) (SkipFlow.subtitleLift(PlayerHost.skipRun, PlayerHost.controlsShown) * v.resources.displayMetrics.density).toInt() else 0
+            val lift = if (PlayerHost.mode == PlayerHost.Mode.FULL && !PlayerHost.inPip) (SkipFlow.subtitleLift(PlayerHost.skipRun, PlayerHost.controlsShown, PlayerHost.fullscreen) * v.resources.displayMetrics.density).toInt() else 0
             v.subtitleView?.let { if (it.paddingBottom != lift) it.setPadding(0, 0, 0, lift) }
         },
         onRelease = { v -> v.player = null },

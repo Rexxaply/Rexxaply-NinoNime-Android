@@ -32,6 +32,9 @@ import com.ninonime.app.data.EpInfo
 import com.ninonime.app.data.SeasonLogic
 import com.ninonime.app.data.AniSkipClient
 import com.ninonime.app.data.MatureMode
+import com.ninonime.app.data.SkipAction
+import com.ninonime.app.data.SkipPlan
+import com.ninonime.app.data.SkipRules
 import com.ninonime.app.data.SkipState
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.WatchEntry
@@ -135,7 +138,7 @@ object PlayerHost {
     var posMs by mutableLongStateOf(0L); private set
     /** Posisi yang sudah tersangga (pre-download) di depan posisi putar, ms; untuk bilah buffer putih di seekbar. */
     var bufMs by mutableLongStateOf(0L); private set
-    /** Bagian intro dan ending episode ini; kosong = belum ada, tidak ada, atau gagal dimuat (tombolnya tidak tampil). */
+    /** Tombol lewati intro dan ending episode ini (aturannya di [SkipState]). */
     private var skips by mutableStateOf(SkipState())
     private var skipKey: Pair<Int, Int>? = null
     private var skipJob: Job? = null
@@ -1279,16 +1282,24 @@ object PlayerHost {
         if (skipKey == key) return
         skipKey = key
         skipJob?.cancel()
+        val plan = SkipRules.plan(a.category, a.id)
+        skips = SkipState(guess = plan != SkipPlan.NONE)
+        if (plan != SkipPlan.LOOKUP) return      // Film & Drama tanpa tombol; Donghua langsung memakai tombol cadangan
+        skips = skips.loading(android.os.SystemClock.elapsedRealtime())
         skipJob = scope.launch {
             val l = AniSkipClient.load(a, episode, epInfos[episode]?.noText.orEmpty(), durMs)
-            if (skipKey == key) skips = SkipState(l)
+            if (skipKey == key) skips = skips.loaded(l)
         }
     }
 
-    /** Tulisan tombol lewati, misalnya "Lewati Intro (70s)"; kosong = tidak tampil. File lokal dan halaman web tidak punya tombol ini. */
-    val skipLabel: String get() = if (isLocal || isEmbed || error != null) "" else skips.label(posMs, android.os.SystemClock.elapsedRealtime())
-    /** Lompat ke akhir bagian yang sedang diputar, dari titik mana pun tombolnya diklik. */
-    fun skipSegment() { skips.skip(posMs, android.os.SystemClock.elapsedRealtime())?.let(::seekTo) }
+    /** Tulisan tombol lewati, misalnya "Lewati Intro (70s)" atau "Lewati Intro (+90s)"; kosong = tidak tampil. File lokal dan halaman web tidak punya tombol ini. */
+    val skipLabel: String get() = if (isLocal || isEmbed || error != null) "" else skips.label(posMs, durMs, hasNext, android.os.SystemClock.elapsedRealtime())
+    /** Tombol lewati diklik. Pindah episode tidak bergantung pada Lanjut Otomatis; episode ini dicatat selesai ditonton. */
+    fun skipSegment() = when (val to = skips.click(posMs, durMs, hasNext, android.os.SystemClock.elapsedRealtime())) {
+        is SkipAction.Seek -> seekTo(to.ms)
+        SkipAction.Next -> { saveProgress(finished = true); next() }
+        null -> Unit
+    }
     fun setSpeedTo(s: Float) { speed = s; if (casting) CastHost.send("speed", s.toDouble()) else exo?.setPlaybackSpeed(s); Supa.prefs().edit().putFloat("player_speed", s).apply() }
     fun setAuto(on: Boolean) { autoNext = on; Supa.prefs().edit().putBoolean("player_autonext", on).apply() }
     val hasNext get() = if (isLocal) localIdx < localList.lastIndex else nextCode != null

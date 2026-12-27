@@ -21,9 +21,9 @@ object AniSkipClient {
 
     private val cache = ConcurrentHashMap<Pair<Int, Int>, List<SkipSegment>>()
 
-    /** Bagian yang bisa dilewati di episode ini. Hanya Anime; [durMs] = panjang video yang sedang diputar. */
+    /** Bagian yang bisa dilewati di episode ini. Hanya Anime (lihat [SkipRules.plan]); [durMs] = panjang video yang sedang diputar. */
     suspend fun load(a: Anime, episode: Int, noText: String, durMs: Long): List<SkipSegment> {
-        if (a.category != ContentCategory.ANIME || durMs <= 0) return emptyList()
+        if (SkipRules.plan(a.category, a.id) != SkipPlan.LOOKUP || durMs <= 0) return emptyList()
         val no = SkipRules.episodeNo(episode, noText, a.type) ?: return emptyList()
         val mal = malId(a)
         return if (mal <= 0) emptyList() else SkipRules.fit(fetch(mal, no, (durMs + 500) / 1000), durMs)
