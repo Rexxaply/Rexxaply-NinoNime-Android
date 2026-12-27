@@ -23,10 +23,11 @@ function M.spinner()
     return true
 end
 
--- selalu tampil selama lagunya, juga saat kontrol tersembunyi; naik ke atas panel bawah ([room]) mengikuti kepekatan kontrolnya (o)
+-- yang letaknya pasti selalu tampil selama lagunya, juga saat kontrol tersembunyi; tombol cadangan (ikut) muncul dan memudar bersama kontrolnya. Naik ke atas panel bawah ([room]) mengikuti kepekatan kontrolnya (o)
 function M.skip(o, room)
-    local label = S.app("lewati")
-    if not label or label == "" or not S.has() or S.menu then return end
+    local b = S.app("lewati") or {}
+    local label, k = b.label, b.ikut and o or 1
+    if not label or label == "" or k <= 0 or not S.has() or S.menu then return end
     local small = S.floating
     local size = small and 13 or 16
     local h = small and 34 or 46
@@ -34,10 +35,10 @@ function M.skip(o, room)
     local rest, up = small and 44 or 50, room + (small and 20 or 30)            -- jarak dari bawah: di atas garis waktu tipis, atau di atas panel
     local x, y = D.w - (small and 16 or G.EDGE) - w, D.h - h - (rest + (up - rest) * o)
     local hot = Z.add("lewati", x, y, w, h, function() S.host("lewati") end)
-    D.plate(x, y, w, h, h / 2, 1, .55)
-    if hot then D.rect(x, y, w, h, G.WHITE, .16, h / 2) end
-    D.text(D.clean(label), x + (small and 16 or 20), y + h / 2, size, G.WHITE, 1, 4, true)
-    D.icon("next", x + w - (small and 20 or 26), y + h / 2, small and 17 or 21, G.WHITE, 1)
+    D.plate(x, y, w, h, h / 2, k, .55)
+    if hot then D.rect(x, y, w, h, G.WHITE, .16 * k, h / 2) end
+    D.text(D.clean(label), x + (small and 16 or 20), y + h / 2, size, G.WHITE, k, 4, true)
+    D.icon("next", x + w - (small and 20 or 26), y + h / 2, small and 17 or 21, G.WHITE, k)
 end
 
 function M.pulse(o)

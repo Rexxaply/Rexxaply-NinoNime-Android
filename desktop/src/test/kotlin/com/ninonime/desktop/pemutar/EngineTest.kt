@@ -3,7 +3,9 @@ package com.ninonime.desktop.pemutar
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.SkipAction
+import com.ninonime.app.data.SkipLabel
 import com.ninonime.app.data.SkipType
+import com.ninonime.desktop.player.PlayerNotes
 import com.ninonime.desktop.player.SkipButton
 import com.ninonime.desktop.player.mpv.Media
 import com.ninonime.desktop.player.mpv.MediaHeaders
@@ -23,12 +25,31 @@ import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class EngineTest {
+    private fun SkipButton.label(pos: Long, dur: Long, hasNext: Boolean) = button(pos, dur, hasNext)?.text.orEmpty()
+
+    /** Kontrol tersembunyi: S untuk tombol yang letaknya pasti langsung jalan; untuk cadangan memunculkan kontrolnya dulu, tekanan kedua baru melewati. */
+    @Test fun `tombol S mengikuti tombol lewati yang terlihat`() {
+        val bin = System.getenv("NINO_MPV").orEmpty(); assumeTrue("butuh NINO_MPV", File(bin).isFile)
+        val asked = LinkedBlockingQueue<String>(); val cursor = AtomicReference("tampil")
+        VideoServer().use { s -> MpvEngine(File(bin), MpvPlace.Inside(0), Files.createTempDirectory("nn").toFile(), null, 80, listOf("--vo=null", "--ao=null")) { e ->
+            val m = (e as? MpvEvent.Message)?.args.orEmpty(); if (m.getOrNull(1) == "kursor") cursor.set(m[2]) else m.getOrNull(1)?.let(asked::add)
+        }.use { e ->
+            fun show(b: SkipLabel?) { e.set("user-data/ninonime/lewati", PlayerNotes.skip(b)); Thread.sleep(300) }
+            fun press() = run { e.run("keypress", "s"); asked.poll(700, TimeUnit.MILLISECONDS) }
+            e.load(Media("${s.base}/contoh.mp4", emptyMap(), "Uji"), 1f, false); waitFor("kontrolnya tersembunyi") { cursor.get() == "hilang" }
+            show(SkipLabel("Lewati Intro (70s)", withControls = false)); assertEquals("lewati", press()); assertEquals("hilang", cursor.get())
+            show(SkipLabel("Lewati Intro (+90s)", withControls = true)); assertEquals(null, press()); assertEquals("tampil", cursor.get())
+            assertEquals("lewati", press())
+        } }
+    }
+
     @Test fun `mpv sungguhan memutar, meneruskan header, dan melaporkan kegagalan`() {
         val bin = System.getenv("NINO_MPV").orEmpty(); assumeTrue("butuh NINO_MPV", File(bin).isFile)
         val events = LinkedBlockingQueue<MpvEvent>()
@@ -83,6 +104,7 @@ class EngineTest {
             }
             // Donghua tanpa bab: tombol cadangan, dan tetap diingat setelah server berganti
             val g = SkipButton(Anime(id = 5, title = "Uji", category = ContentCategory.DONGHUA), 1, "1"); runBlocking { g.load(dur) { null } }
+            assertTrue(g.button(5_000, dur, true)!!.withControls); assertFalse(b.button(120_000, dur, true)!!.withControls)      // hanya cadangan yang ikut hilang bersama kontrolnya
             assertEquals("Lewati Intro (+90s)", g.label(5_000, dur, true)); assertEquals("Lewati Ending", g.label(dur - 60_000, dur, true)); assertEquals("", g.label(dur - 60_000, dur, false))
             assertEquals(SkipAction.Seek(95_000), g.click(5_000, dur, true)); runBlocking { g.load(dur) { null } }; assertEquals("", g.label(5_000, dur, true))
         } }

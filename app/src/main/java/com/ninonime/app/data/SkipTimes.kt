@@ -125,6 +125,16 @@ sealed interface SkipAction {
     data object Next : SkipAction
 }
 
+/** Tombol lewati yang berlaku di satu posisi. [withControls] = tombol cadangan: hanya tampil selama kendali utama pemutar tampil. */
+data class SkipLabel(val text: String, val withControls: Boolean) {
+    /**
+     * Tombol yang letaknya diketahui tetap tampil saat kendali tersembunyi, karena rentangnya pendek dan pasti. Cadangan hanya perkiraan dan
+     * jendelanya panjang, jadi ikut tersembunyi. [controls] = kendali utama, bukan bilah waktu yang muncul sebentar saat ketuk ganda.
+     * [locked] = layar HP dikunci.
+     */
+    fun visible(controls: Boolean, locked: Boolean = false): Boolean = !locked && (controls || !withControls)
+}
+
 /**
  * Tombol lewati untuk satu episode: bagian yang letaknya diketahui ([segments]), tombol cadangan bila letaknya tidak diketahui ([guess]),
  * dan ingatan tentang yang sudah diklik. Cadangan ditahan sampai jam [holdUntil] selagi datanya dicari, supaya tombolnya tidak muncul lalu
@@ -161,14 +171,14 @@ class SkipState private constructor(
         return if (type in used || segments.any { it.type == type }) null else Offer(type, null)
     }
 
-    /** Tulisan tombolnya; kosong = tidak tampil. */
-    fun label(posMs: Long, durMs: Long, hasNext: Boolean, nowMs: Long): String {
-        val o = offer(posMs, durMs, hasNext, nowMs) ?: return ""
-        return when {
+    /** Tombol di posisi ini, terlepas dari kendalinya sedang tampil atau tidak ([SkipLabel.visible]); null = tidak ada. */
+    fun button(posMs: Long, durMs: Long, hasNext: Boolean, nowMs: Long): SkipLabel? {
+        val o = offer(posMs, durMs, hasNext, nowMs) ?: return null
+        return SkipLabel(when {
             o.segment != null -> SkipRules.label(o.segment, posMs)
             o.type == SkipType.INTRO -> "${o.type.label} (+${SkipRules.GUESS_JUMP_MS / 1000}s)"
             else -> o.type.label
-        }
+        }, withControls = o.segment == null)
     }
 
     /**

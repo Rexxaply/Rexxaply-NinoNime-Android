@@ -11,6 +11,7 @@ import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.SkipAction
+import com.ninonime.app.data.SkipLabel
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.data.WatchSync
 import com.ninonime.app.data.download.Downloads
@@ -126,7 +127,7 @@ object Player {
     private var guard: Job? = null          // server yang tidak menjawab
     private var after: Job? = null          // lanjut otomatis
     private var skip: SkipButton? = null
-    private var skipText = ""
+    private var skipShown: SkipLabel? = null
     private var tried = HashSet<Int>()
     private var chosen: String? = null      // server pilihan pengguna; disimpan setelah terbukti jalan
     private var speed = 1f
@@ -161,7 +162,7 @@ object Player {
         val m = model ?: return
         listOf(job, guard, after).forEach { it?.cancel() }
         talk { stop() }
-        streams = emptyList(); found = emptyList(); seen = emptyMap(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip(""); talk { set("user-data/ninonime/babak", emptyList<Any>()) }
+        streams = emptyList(); found = emptyList(); seen = emptyMap(); hidden = 0; server = -1; variant = -1; failed = emptySet(); tried = HashSet(); chosen = null; posMs = 0; durMs = 0; skip = null; setSkip(null); talk { set("user-data/ninonime/babak", emptyList<Any>()) }
         shape = null; episode = n ?: 0; castId = maxOf(castId + 1, System.currentTimeMillis()); paused = false; buffering = false; tracks = null
         stage(Phase.Preparing("Mencari video…"))
         if (floating) scope.launch { runCatching { engine() } }      // jendelanya langsung muncul, tidak menunggu alamat videonya
@@ -311,7 +312,7 @@ object Player {
         }
         if (id != turn) { scope.launch(worker) { e.close(); net.close() }; throw CancellationException("tempatnya sudah berganti") }
         engine = e; proxy = net
-        val s = skipText; talk { set("user-data/ninonime/lewati", s) }
+        val s = skipShown; talk { set("user-data/ninonime/lewati", PlayerNotes.skip(s)) }
         pushWindow(); pushEpisodes(); pushChoices(); pushStage(); pushPhone(); pushSubs()
         return e
     }
@@ -378,7 +379,7 @@ object Player {
         if (e.name == "video-params") { shape = e.value as? JsonObject; if (phase is Phase.Playing) measure(); return }
         val v = e.value.jsonPrimitive
         when (e.name) {
-            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.label(posMs, durMs, nextEpisode != null).orEmpty()); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
+            "time-pos" -> if (phase is Phase.Playing) { posMs = lastPos; setSkip(skip?.button(posMs, durMs, nextEpisode != null)); if (kotlin.math.abs(posMs - savedAt) >= 5_000) save() }
             "duration" -> v.doubleOrNull?.let { durMs = (it * 1000).toLong() }
             "pause" -> { paused = v.booleanOrNull == true; if (paused && phase is Phase.Playing) save() }
             "paused-for-cache" -> buffering = v.booleanOrNull == true
@@ -457,13 +458,13 @@ object Player {
         if (phase !is Phase.Playing) return
         val next = nextEpisode
         when (val to = skip?.click(posMs, durMs, next != null)) {
-            is SkipAction.Seek -> { setSkip(""); posMs = to.ms; talk { tryRun("seek", to.ms / 1000.0, "absolute+exact") } }
-            SkipAction.Next -> { setSkip(""); if (next != null) { save(finished = true); openEpisode(next) } }
+            is SkipAction.Seek -> { setSkip(null); posMs = to.ms; talk { tryRun("seek", to.ms / 1000.0, "absolute+exact") } }
+            SkipAction.Next -> { setSkip(null); if (next != null) { save(finished = true); openEpisode(next) } }
             null -> Unit
         }
     }
 
-    private fun setSkip(text: String) { if (text != skipText) { skipText = text; talk { set("user-data/ninonime/lewati", text) } } }
+    private fun setSkip(b: SkipLabel?) { if (b != skipShown) { skipShown = b; talk { set("user-data/ninonime/lewati", PlayerNotes.skip(b)) } } }
 
     /** Pesan kecil di atas video; pesan aplikasi biasa tertutup permukaannya. */
     internal fun tell(text: String) = talk { run("script-message", "pesan", text) }

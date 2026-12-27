@@ -575,7 +575,8 @@ private fun SeekRow(enabled: Boolean, poke: () -> Unit, modifier: Modifier) {
 }
 
 /**
- * Tombol "Lewati Intro (70s)" di pojok kiri bawah video. Tetap ada saat kendali tersembunyi; saat bilah waktu tampil ia naik ke atasnya.
+ * Tombol "Lewati Intro (70s)" di pojok kiri bawah video. Yang letaknya diketahui tetap ada saat kendali tersembunyi; saat bilah waktu
+ * tampil ia naik ke atasnya.
  * Letak mendatarnya selalu sama, jadi tidak melompat saat layar diketuk.
  */
 @Composable

@@ -3,6 +3,7 @@ package com.ninonime.desktop.player
 import com.ninonime.app.data.AniSkipClient
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.SkipAction
+import com.ninonime.app.data.SkipLabel
 import com.ninonime.app.data.SkipPlan
 import com.ninonime.app.data.SkipRules
 import com.ninonime.app.data.SkipSegment
@@ -27,8 +28,8 @@ internal class SkipButton(private val a: Anime, val episode: Int, private val no
         state = state.loaded(if (sure.size == 2) sure else SkipRules.fill(sure, SkipRules.fromChapters(chapters(), durMs)))
     }
 
-    /** Tulisan tombolnya; kosong = tidak tampil. */
-    fun label(pos: Long, dur: Long, hasNext: Boolean): String = state.label(pos, dur, hasNext, now())
+    /** Tombol di posisi ini; null = tidak ada. Yang cadangan disembunyikan bersama kontrolnya oleh `isyarat.lua`, yang tahu kapan kontrolnya tampil. */
+    fun button(pos: Long, dur: Long, hasNext: Boolean): SkipLabel? = state.button(pos, dur, hasNext, now())
     /** Yang harus dikerjakan saat diklik; null = tombolnya sudah tidak tampil. */
     fun click(pos: Long, dur: Long, hasNext: Boolean): SkipAction? = state.click(pos, dur, hasNext, now())
 }

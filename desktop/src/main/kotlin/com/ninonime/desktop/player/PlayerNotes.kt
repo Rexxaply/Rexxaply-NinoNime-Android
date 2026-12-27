@@ -3,6 +3,7 @@ package com.ninonime.desktop.player
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.EpCode
+import com.ninonime.app.data.SkipLabel
 import com.ninonime.app.data.SkipSegment
 import com.ninonime.app.data.SkipType
 import com.ninonime.app.ui.player.SubStyle
@@ -34,6 +35,9 @@ internal object PlayerNotes {
     }
 
     fun source(g: ServerGroup?, q: ServerQuality?) = listOfNotNull(g?.name, q?.label?.takeIf { it.isNotEmpty() }).joinToString(", ")
+
+    /** Tombol lewati; "ikut" = hanya tampil bersama kontrolnya (tombol cadangan). */
+    fun skip(b: SkipLabel?): Map<String, Any> = mapOf("label" to b?.text.orEmpty(), "ikut" to (b?.withControls == true))
 
     /** Lagu pembuka dan penutup di garis waktu, dalam detik. */
     fun chapters(l: List<SkipSegment>): List<Map<String, Any>> =

@@ -67,10 +67,14 @@ end)
 local function hop(d) return function() if S.seekable() then mp.commandv("seek", d, "relative+exact"); S.peek = mp.get_time() + 1.5; S.wake() end end end
 local function subtitle() mp.command("cycle sub-visibility"); S.say(mp.get_property_bool("sub-visibility") and "Subtitle menyala" or "Subtitle mati", "cc") end
 local function ahead() S.ask(S.beside(1)) end
+-- tombol cadangan yang sedang tersembunyi tidak dijalankan diam-diam: tekanan pertama memunculkan kontrolnya, yang kedua melewati
+local function skip()
+    if (S.app("lewati") or {}).ikut and not S.show then if not S.locked then M.poke() end else S.host("lewati") end
+end
 local keys = {
     SPACE = "cycle pause", k = "cycle pause", p = "cycle pause", PLAYPAUSE = "cycle pause", PLAY = "set pause no", PAUSE = "set pause yes",
     LEFT = hop(-G.STEP), RIGHT = hop(G.STEP), j = hop(-10), l = hop(10), UP = "add volume 5", DOWN = "add volume -5", WHEEL_UP = "add volume 2", WHEEL_DOWN = "add volume -2", m = "cycle mute",
-    c = subtitle, s = function() S.host("lewati") end, n = ahead, N = ahead, [">"] = ahead, NEXT = ahead,
+    c = subtitle, s = skip, n = ahead, N = ahead, [">"] = ahead, NEXT = ahead,
 }
 if S.floating then
     keys.CLOSE_WIN = function() S.host("tutup") end
