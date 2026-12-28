@@ -134,6 +134,23 @@ jobs:
           } | ConvertTo-Json -Depth 4 | Set-Content dist\update.json -Encoding utf8NoBOM
           Get-Content dist\update.json
 
+      # Aplikasi menolak update.json tanpa tanda tangan ini. Sesudah langkah ini update.json tidak boleh berubah satu byte pun.
+      # Hasilnya langsung dicek dengan kunci publik di Updater.kt, supaya secret yang salah tidak sempat terbit dan mematikan pembaruan semua orang.
+      - name: Tanda tangani update.json
+        shell: bash
+        env:
+          SIGN_KEY: ${{ secrets.DESKTOP_UPDATE_SIGN_KEY }}
+        run: |
+          set +x
+          [ -n "$SIGN_KEY" ] || { echo "::error::Secret DESKTOP_UPDATE_SIGN_KEY belum diisi."; exit 1; }
+          key="$RUNNER_TEMP/update-sign.pem"; pub="$RUNNER_TEMP/update-sign.pub"
+          trap 'rm -f "$key" "$pub"' EXIT
+          (umask 077; printf '%s\n' "$SIGN_KEY" > "$key"); unset SIGN_KEY
+          openssl pkeyutl -sign -inkey "$key" -rawin -in dist/update.json -out dist/update.json.sig
+          rm -f "$key"
+          grep -oE 'MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=' desktop/src/main/kotlin/com/ninonime/desktop/update/Updater.kt | base64 -d > "$pub"
+          openssl pkeyutl -verify -pubin -keyform DER -inkey "$pub" -rawin -in dist/update.json -sigfile dist/update.json.sig || { echo "::error::Tanda tangan tidak cocok dengan kunci publik di Updater.kt."; exit 1; }
+
       # versi awal (MSI) dipasang dulu, lalu pemasang baru dijalankan sungguhan: tekan Enter di tiap layar, potret, pastikan tidak terpasang ganda
       - name: Coba pemasang
         shell: pwsh
@@ -198,6 +215,7 @@ jobs:
             dist/NinoNime-Setup.exe
             dist/NinoNime-Update.exe
             dist/update.json
+            dist/update.json.sig
           if-no-files-found: error
 
       # versi "lama" dari kode yang sama dipasang dan dibuka, lalu tombol Perbarui di pop-up diklik sungguhan
@@ -223,8 +241,8 @@ jobs:
       - name: Terbitkan pra-rilis desktop-dev
         run: |
           gh run download "$GITHUB_RUN_ID" -n rilis -D dist
-          (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ] && [ "$(jq -r .small.sha256 update.json)" = "$(sha256sum NinoNime-Update.exe | cut -d' ' -f1)" ])
+          (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ] && [ "$(jq -r .small.sha256 update.json)" = "$(sha256sum NinoNime-Update.exe | cut -d' ' -f1)" ] && [ "$(stat -c %s update.json.sig)" = 64 ])
           # dasar yang sama dengan rilis sebelumnya = penggunanya cukup mengunduh pemasang kecil
           echo "dasar sebelumnya: $(gh release download desktop-dev -p update.json -O - 2>/dev/null | jq -r '.small.base // "belum ada"' || true), sekarang: $(jq -r .small.base dist/update.json)"
           gh release delete desktop-dev --yes --cleanup-tag 2>/dev/null || true
-          gh release create desktop-dev dist/NinoNime-Setup.exe dist/NinoNime-Update.exe dist/update.json --prerelease --target "$GITHUB_SHA" --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit). Untuk memasang, unduh NinoNime-Setup.exe; NinoNime-Update.exe hanya dipakai pembaruan dari dalam aplikasi."
+          gh release create desktop-dev dist/NinoNime-Setup.exe dist/NinoNime-Update.exe dist/update.json dist/update.json.sig --prerelease --target "$GITHUB_SHA" --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit). Untuk memasang, unduh NinoNime-Setup.exe; NinoNime-Update.exe hanya dipakai pembaruan dari dalam aplikasi."

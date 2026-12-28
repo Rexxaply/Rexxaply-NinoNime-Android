@@ -6,14 +6,20 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.SignatureException
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
  * Mengecek dan mengunduh versi baru dari rilis GitHub. [base] = folder unduhan rilis, diakhiri "/".
+ * update.json hanya dipercaya bila update.json.sig sah menurut [key]; pemasangnya lalu dicocokkan dengan SHA-256 di dalamnya.
  * [mine] = sidik jari dasar pemasangan ini untuk versi yang ditanyakan; "" = pakai pemasang penuh.
  */
-class Updater(private val base: String, private val current: String, private val dir: File, client: OkHttpClient = OkHttpClient(), private val mine: (String) -> String = { "" }) {
+class Updater(private val base: String, private val current: String, private val dir: File, client: OkHttpClient = OkHttpClient(), private val key: String = KEY, private val mine: (String) -> String = { "" }) {
     // 60 detik tanpa data = terputus, supaya unduhan tidak menggantung selamanya
     private val http = client.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     @Volatile private var call: Call? = null
@@ -33,10 +39,18 @@ class Updater(private val base: String, private val current: String, private val
         return r
     }
 
+    private fun bytes(name: String): ByteArray = get(name).use { r -> r.body!!.source().let { s -> s.request(LIMIT); s.buffer.readByteArray(minOf(s.buffer.size, LIMIT)) } }
+
+    private fun signed(data: ByteArray, sig: ByteArray): Boolean {
+        val pub = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(key)))
+        return try { Signature.getInstance("Ed25519").run { initVerify(pub); update(data); verify(sig) } } catch (e: SignatureException) { false }
+    }
+
     /** Rilis yang lebih baru, atau null bila sudah memakai yang terbaru. */
     fun check(): Release? {
-        val text = get("update.json").use { r -> r.body!!.source().let { s -> s.request(LIMIT); s.buffer.snapshot(minOf(s.buffer.size, LIMIT).toInt()).utf8() } }
-        val r = Release.parse(text)
+        val info = bytes(INFO)
+        if (!signed(info, bytes("$INFO.sig"))) throw Unsigned()      // sebelum isinya dibaca sama sekali
+        val r = Release.parse(info.decodeToString())
         if (!newer(r.version, current)) return null
         if (!r.valid) throw IOException("info update tidak lengkap")
         return r
@@ -72,11 +86,15 @@ class Updater(private val base: String, private val current: String, private val
     fun clean() { File(dir, SETUP).delete(); File(dir, SMALL).delete() }
 
     class Mismatch : IOException("file download tidak cocok dengan rilisnya")
+    class Unsigned : IOException("tanda tangan update.json tidak sah")
     class Refused(code: Int) : IOException("server update membalas $code")
 
     companion object {
         const val SETUP = "NinoNime-Setup.exe"
         const val SMALL = "NinoNime-Update.exe"
+        private const val INFO = "update.json"
         private const val LIMIT = 256L shl 10
+        /** Kunci publik Ed25519 (X.509 DER, Base64). Pasangannya hanya ada di secret DESKTOP_UPDATE_SIGN_KEY; desktop.yml mencocokkan keduanya. */
+        private const val KEY = "MCowBQYDK2VwAyEAy3vK7Pof5U2sIxJ1HxCvMXujRm3tbgnjaZEvpB2ky1Y="
     }
 }
