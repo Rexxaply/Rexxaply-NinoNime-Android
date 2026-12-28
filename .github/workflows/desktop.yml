@@ -147,9 +147,10 @@ jobs:
           trap 'rm -f "$key" "$pub"' EXIT
           (umask 077; printf '%s\n' "$SIGN_KEY" > "$key"); unset SIGN_KEY
           openssl pkeyutl -sign -inkey "$key" -rawin -in dist/update.json -out dist/update.json.sig
+          mine=$(openssl pkey -in "$key" -pubout -outform DER | base64 -w0)      # kunci publik, boleh tampil di log
           rm -f "$key"
           grep -oE 'MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=' desktop/src/main/kotlin/com/ninonime/desktop/update/Updater.kt | base64 -d > "$pub"
-          openssl pkeyutl -verify -pubin -keyform DER -inkey "$pub" -rawin -in dist/update.json -sigfile dist/update.json.sig || { echo "::error::Tanda tangan tidak cocok dengan kunci publik di Updater.kt."; exit 1; }
+          openssl pkeyutl -verify -pubin -keyform DER -inkey "$pub" -rawin -in dist/update.json -sigfile dist/update.json.sig || { echo "::error::Secret tidak cocok dengan kunci publik di Updater.kt. Kunci publik milik secret: $mine"; exit 1; }
 
       # versi awal (MSI) dipasang dulu, lalu pemasang baru dijalankan sungguhan: tekan Enter di tiap layar, potret, pastikan tidak terpasang ganda
       - name: Coba pemasang

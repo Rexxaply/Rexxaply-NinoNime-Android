@@ -42,6 +42,7 @@ class Updater(private val base: String, private val current: String, private val
     private fun bytes(name: String): ByteArray = get(name).use { r -> r.body!!.source().let { s -> s.request(LIMIT); s.buffer.readByteArray(minOf(s.buffer.size, LIMIT)) } }
 
     private fun signed(data: ByteArray, sig: ByteArray): Boolean {
+        if (sig.size != 64) return false      // Java 17 menerima byte nol tambahan di ujungnya
         val pub = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(key)))
         return try { Signature.getInstance("Ed25519").run { initVerify(pub); update(data); verify(sig) } } catch (e: SignatureException) { false }
     }
