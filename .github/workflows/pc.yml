@@ -1,6 +1,9 @@
 # Membangun NinoNime PC (penerima Cast untuk Windows, folder pc/).
 #   push ke dev  → pra-rilis "pc-dev"; push ke main → rilis "pc-terbaru". Berkas: NinoNime-PC-Setup.exe
 # mpv dipatok ke satu rilis + SHA-256. Ganti versi = ubah MPV_URL dan MPV_SHA256 bersamaan.
+# RILIS selalu terbit di repo publik Rexxaply/Rexxaply-NinoNime-Android, juga bila workflow ini berjalan di repo lain (sumber yang dipisah). Alamatnya sengaja
+# ditulis tetap karena dipakai aplikasi yang sudah terpasang. Token: secret RELEASE_REPO_TOKEN (izin Contents: write di repo publik itu);
+# kosong = token bawaan, yang hanya cukup selama sumber dan rilisnya masih satu repo. RELEASE_SHA kosong di repo lain: commitnya tidak ada di sana.
 name: Build PC
 on:
   push:
@@ -56,7 +59,7 @@ jobs:
           $env:CGO_ENABLED = "0"
           $tag = if ($env:GITHUB_REF_NAME -eq "main") { "pc-terbaru" } else { "pc-dev" }
           "TAG=$tag" >> $env:GITHUB_ENV
-          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/"
+          $base = "https://github.com/Rexxaply/Rexxaply-NinoNime-Android/releases/download/$tag/"
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$env:VER -X main.updateBase=$base" -o dist\app\NinoNimePC.exe .
           if ($LASTEXITCODE) { exit 1 }
           go build -trimpath -ldflags "-s -w" -o dist\hp-tiruan.exe ./cmd/hp
@@ -118,6 +121,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
+          retention-days: 1
           name: tampilan-pemasang
           path: pc/dist/layar
 
@@ -175,6 +179,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
+          retention-days: 1
           name: ninonime-pc
           path: |
             pc/dist/NinoNime-PC-Setup.exe
@@ -184,8 +189,9 @@ jobs:
 
       - name: Rilis
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
+          GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
+          RELEASE_SHA: ${{ github.repository == 'Rexxaply/Rexxaply-NinoNime-Android' && github.sha || '' }}
         run: |
           $dev = $env:GITHUB_REF_NAME -ne "main"
           $tag = $env:TAG
@@ -193,5 +199,6 @@ jobs:
           gh release delete $tag --yes --cleanup-tag 2>$null
           $files = @("dist\NinoNime-PC-Setup.exe", "dist\NinoNimePC.exe.gz", "dist\update.json"); $flag = "--latest=false"
           if ($dev) { $files += "dist\hp-tiruan.exe"; $flag = "--prerelease" }
-          gh release create $tag @files $flag --target $env:GITHUB_SHA --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
+          $at = @(if ($env:RELEASE_SHA) { "--target", $env:RELEASE_SHA })
+          gh release create $tag @files $flag @at --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
           exit $LASTEXITCODE

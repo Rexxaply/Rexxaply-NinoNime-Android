@@ -7,6 +7,9 @@
 # APK lama versi Capacitor, jadi bisa dipasang menimpanya).
 # TANDA TANGAN: kunci tetap dari secret ANDROID_KEYSTORE_B64 (sama dengan repo NinoNime lama) → update tanpa hapus-pasang.
 # Opsional: ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS (bawaan: android / androiddebugkey).
+# RILIS selalu terbit di repo publik Rexxaply/Rexxaply-NinoNime-Android, juga bila workflow ini berjalan di repo lain (sumber yang dipisah). Alamatnya sengaja
+# ditulis tetap karena dipakai aplikasi yang sudah terpasang. Token: secret RELEASE_REPO_TOKEN (izin Contents: write di repo publik itu);
+# kosong = token bawaan, yang hanya cukup selama sumber dan rilisnya masih satu repo. RELEASE_SHA kosong di repo lain: commitnya tidak ada di sana.
 name: Build APK
 on:
   push:
@@ -14,6 +17,8 @@ on:
     paths-ignore: ["**.md", "docs/**", "admin/**", "site/**", "pc/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 permissions: {}
+env:
+  RELEASE_SHA: ${{ github.repository == 'Rexxaply/Rexxaply-NinoNime-Android' && github.sha || '' }}
 concurrency:
   group: apk-${{ github.ref_name }}
   cancel-in-progress: true
@@ -99,6 +104,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
+          retention-days: 1
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
 
@@ -107,8 +113,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
+          GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
         run: |
           mkdir -p lama tambal
           gh release download "arsip-$GITHUB_REF_NAME" -D lama -p '*.apk' 2>/dev/null || echo "belum ada arsip"
@@ -121,8 +127,8 @@ jobs:
 
       - name: Rilis
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
+          GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
         run: |
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           MSG="$(git log -1 --pretty=%s)"
@@ -139,16 +145,16 @@ jobs:
           [ -f tambal/teruji ] || { rm -rf tambal; mkdir -p tambal; echo '{}' > tambal/daftar.json; }
           jq --slurpfile p tambal/daftar.json '. + {patches: $p[0]}' update.json > u.json && mv u.json update.json
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
-          gh release create "$TAG" "$OUT" update.json $(ls tambal/*.bin 2>/dev/null) $PRE --target "$GITHUB_SHA" --title "$T" --notes "$NOTE"
+          gh release create "$TAG" "$OUT" update.json $(ls tambal/*.bin 2>/dev/null) $PRE ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "$T" --notes "$NOTE"
 
       - name: Simpan ke arsip untuk tambalan berikutnya
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
+          GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
         run: |
           A="arsip-$GITHUB_REF_NAME"; cp "$OUT" "$CODE.apk"
-          gh release view "$A" >/dev/null 2>&1 || gh release create "$A" --prerelease --target "$GITHUB_SHA" --title "Arsip APK ($GITHUB_REF_NAME)" --notes "APK lama untuk membuat tambalan pembaruan. Untuk memasang, pakai rilis $TAG."
+          gh release view "$A" >/dev/null 2>&1 || gh release create "$A" --prerelease ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "Arsip APK ($GITHUB_REF_NAME)" --notes "APK lama untuk membuat tambalan pembaruan. Untuk memasang, pakai rilis $TAG."
           gh release upload "$A" "$CODE.apk" --clobber
           gh release view "$A" --json assets -q '.assets[].name' | grep -E '^[0-9]+\.apk$' | sort -n | head -n -6 | while read -r f; do gh release delete-asset "$A" "$f" --yes; done
 
