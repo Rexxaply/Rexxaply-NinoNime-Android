@@ -1,39 +1,10 @@
+Baru: Tombol Lewati Intro dan Lewati Ending yang lebih pas, lengkap dengan hitung mundur
 Baru: Pencarian anime jauh lebih cepat, hasil pertama langsung tampil dan sisanya menyusul sendiri
-Baru: Daftar episode di pemutar bisa dipilih, tampilan detail dengan gambar dan judul atau tampilan nomor
-Baru: Sampul komik yang gagal dimuat di Favorit bisa diambil ulang dengan sekali ketuk
-Perbaikan: Kartu di Favorit komik kembali ke desain sebelumnya, sampulnya memenuhi kartu
-Perbaikan: Kartu dan daftar di Favorit komik beranimasi lagi saat difilter, dicari, atau berubah urutan
-Baru: Pop-up unduhan untuk anime dan komik. Setelah 5 detik mengecil jadi kartu kecil berisi kecepatan, persentase, dan ukuran. Ketuk untuk membuka Unduhan, geser atau tekan silang untuk menutup
-Baru: Unduhan komik tetap berjalan saat aplikasi ditinggalkan, progresnya tampil di notifikasi
-Baru: Ketuk notifikasi unduhan langsung membuka halaman Unduhan
-Baru: Kartu Arsip Batch dan daftar unduhan tampil lebih rapi, yang sudah diunduh ditandai centang hijau
-Baru: Ninokuu di tablet bisa dipakai miring, layarnya terpakai penuh. Halaman baca Scroll tampil di tengah, Slide dua halaman berdampingan dari kanan ke kiri
-Baru: Beranda Ninokuu punya rak New Update, Manga, Manhwa, dan Manhua. Pilihan sumbernya sekarang tepat di atas New Update
-Baru: Sampul di NinoNime dan Ninokuu tampil utuh tanpa terpotong, dengan bentuk rak yang sama seperti di PC. Banner, Top 10, dan New Update tetap seperti biasa
-Baru: Banner Beranda beranimasi selagi sampulnya dimuat, dan muncul dengan gerakan baru saat dibuka atau pindah antara NinoNime dan Ninokuu
-Baru: Update dari dalam aplikasi cukup mengunduh bagian yang berubah, biasanya beberapa MB saja. Berlaku mulai update sesudah versi ini
-Baru: Halaman profil baru, warnanya otomatis mengikuti banner kamu. Di tablet tampil dua panel
-Baru: Pemilih warna profil baru, bisa ambil warna langsung dari banner
-Baru: Top Leaderboard tampil baru, nameplate kelihatan jelas di podium, daftar, dan Beranda. Di tablet jadi beberapa kartu
-Baru: Timer tidur di pemutar (15, 30, 60 menit, atau sampai episode selesai)
-Baru: Atur ukuran, warna, latar, dan posisi subtitle
-Baru: Mode hemat data saat memakai data seluler
-Baru: Tombol Lapor rusak untuk video yang bermasalah
-Baru: Banner rekomendasi besar di Beranda NinoNime dan Ninokuu dengan gerak parallax, di tablet berjajar seperti etalase
-Baru: Cast ke PC, putar video di layar komputer dan jadikan HP sebagai remote
-Baru: Pembaruan terpasang langsung dari aplikasi, cukup sekali ketuk tanpa browser
-Baru: Masuk di NinoNime PC cukup dengan memindai kode QR dari HP, tanpa menulis password
-Baru: Pindah tontonan antara HP dan NinoNime PC sekali ketuk, dan kendalikan PC dari HP lewat WiFi yang sama
-Baru: Riwayat bacaan dan pengaturan sama di HP dan PC selama akunnya sama
-Baru: Notifikasi episode dan chapter baru tampil dengan sampulnya
-Baru: Ketuk notifikasi pembaruan langsung membuka pembaruannya di dalam aplikasi
-Baru: Alamat Ninokuu pindah ke ninokuu.id. Tautan profil, foto, dan lagu yang lama tetap bisa dibuka
-Perbaikan: Tulisan di banyak halaman dibuat lebih singkat dan jelas
-Perbaikan: Pilih Resolusi tampil satu daftar saja, tidak ada lagi resolusi yang muncul dua kali
-Perbaikan: Banner profil berupa GIF bisa disimpan lagi
-Perbaikan: Sampul anime yang disukai di profil muncul lagi
-Perbaikan: Mengetuk notifikasi episode baru langsung membuka halaman animenya
-Perbaikan: Banner dan Top 10 di Beranda Ninokuu tidak lagi pecah, terutama untuk komik dari Komiku
-Perbaikan: Lagu di tab Soundtrack diputar penuh. Bila audionya ditolak YouTube, videonya tampil langsung di kartu lagu
-Perbaikan: Lagu yang dinyanyikan pengisi suara karakter lebih mudah ditemukan, dan alasannya disebut bila tidak bisa diputar
-Perbaikan: Halaman Masuk di PC menampilkan PC yang sudah tersambung, lengkap dengan tombol putuskan
+Baru: Timer tidur, atur tampilan subtitle, mode hemat data, dan tombol Lapor rusak di pemutar
+Baru: Dari halaman anime bisa langsung lanjut ke manganya, dan dari komik ke animenya
+Baru: Download banyak episode sekaligus, progresnya tampil di kartu kecil. Download komik tetap jalan walau aplikasinya ditinggal
+Baru: Profil dan Top Leaderboard tampil baru, warna profil otomatis mengikuti banner kamu
+Baru: Beranda Ninokuu lebih lengkap dengan rak Manga, Manhwa, Manhua, Genre Pilihan, dan Diskusi. Di tablet bisa dibaca miring
+Baru: Ketuk notifikasi langsung membuka judulnya, dan update cukup sekali ketuk dari dalam aplikasi
+Perbaikan: Pilihan judul Drama & Film lebih banyak, gambar chapter lebih andal dimuat, dan pilihan resolusi tidak lagi ganda
+Perbaikan: Peningkatan keamanan dan stabilitas aplikasi
