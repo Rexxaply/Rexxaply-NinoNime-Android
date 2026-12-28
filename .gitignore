@@ -19,3 +19,6 @@ security-audit-report.md
 
 # hasil bangun NinoNime PC
 /pc/dist/
+
+# catatan lokal Supabase CLI
+supabase/.temp/
