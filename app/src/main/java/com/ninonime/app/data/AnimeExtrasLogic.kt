@@ -497,6 +497,9 @@ object AnimeExtrasLogic {
     /** Sama, untuk tulisan Jepang yang tidak dipisah spasi. */
     private val OTHER_VERSION_JP = listOf("カラオケ", "ピアノ", "歌ってみた", "弾いてみた", "叩いてみた", "カバー", "オルゴール", "裏側", "できるまで")
 
+    /** Bentuk id video YouTube. Id ini ditulis ke dalam skrip halaman pemutar (ui/player/YtFrame), jadi yang bentuknya lain dibuang. */
+    private val YT_ID = Regex("[A-Za-z0-9_-]{11}")
+
     /** `videoId` terbaik dari [rankYouTubeSearch]; null bila tak yakin. */
     fun parseYouTubeSearch(root: JsonObject, title: String, artist: String): String? = rankYouTubeSearch(root, title, artist).firstOrNull()?.id
 
@@ -520,7 +523,7 @@ object AnimeExtrasLogic {
         val cands = ArrayList<JsonObject>()
         collectVideoRenderers(root, cands)
         for (v in cands) {
-            val id = v.s("videoId")?.takeIf { it.length >= 6 } ?: continue
+            val id = v.s("videoId")?.takeIf { YT_ID.matches(it) } ?: continue
             val tt = runsText(v.o("title"))
             if (tt.isBlank()) continue
             val candVars = titleVariants(tt)

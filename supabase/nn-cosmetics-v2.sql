@@ -324,13 +324,18 @@ begin
 end;
 $$;
 
--- beli bundle: potong koin sekali, seluruh item masuk (yang sudah dimiliki dilewati)
+-- beli bundle: potong koin sekali, seluruh item masuk (yang sudah dimiliki dilewati).
+-- Sama dengan yang terpasang di server (disalin 2026-12-28). Urutannya penting: versi lama mengecek kepemilikan sebelum mengunci dompet,
+-- jadi dua permintaan bersamaan bisa memotong koin dua kali.
 create or replace function public.purchase_bundle(p_bundle_id uuid)
 returns json language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := auth.uid(); b public.cosmetic_bundles; disc int; price int; coins int; added int; total int;
 begin
   if uid is null then raise exception 'login' using errcode = '42501'; end if;
+  -- dompet dikunci PALING AWAL: pembelian ganda berurutan, cek kepemilikan di bawah selalu melihat hasil pembelian sebelumnya
+  insert into public.nn_wallet (user_id) values (uid) on conflict do nothing;
+  select w.coins into coins from public.nn_wallet w where w.user_id = uid for update;
   select * into b from public.cosmetic_bundles where id = p_bundle_id;
   if not found or not b.is_active then return json_build_object('ok', false, 'error', 'Bundle tidak ditemukan.'); end if;
   if (b.available_from is not null and now() < b.available_from) or (b.available_until is not null and now() >= b.available_until) then
@@ -344,15 +349,15 @@ begin
   ) then return json_build_object('ok', false, 'error', 'Kamu sudah punya semua item di bundle ini.'); end if;
   disc := public.get_active_shop_discount();
   price := ceil(b.price_coins * (100 - disc) / 100.0)::int;
-  insert into public.nn_wallet (user_id) values (uid) on conflict do nothing;
-  select w.coins into coins from public.nn_wallet w where w.user_id = uid for update;
   if coins < price then return json_build_object('ok', false, 'error', 'Koinmu belum cukup.', 'coins', coins); end if;
-  update public.nn_wallet set coins = nn_wallet.coins - price where user_id = uid returning nn_wallet.coins into coins;
+  -- item dulu, koin belakangan: tidak ada item baru = tidak ada potongan (mis. staf memberi item yang sama pada saat bersamaan)
   with ins as (
     insert into public.user_cosmetics (user_id, item_id, source)
     select uid, bi.item_id, 'bundle' from public.cosmetic_bundle_items bi where bi.bundle_id = b.id
     on conflict (user_id, item_id) do nothing returning 1)
   select count(*) into added from ins;
+  if added = 0 then return json_build_object('ok', false, 'error', 'Kamu sudah punya semua item di bundle ini.'); end if;
+  update public.nn_wallet set coins = nn_wallet.coins - price where user_id = uid returning nn_wallet.coins into coins;
   insert into public.nn_coin_log (user_id, kind, amount) values (uid, 'bundle:' || b.slug, -price);
   return json_build_object('ok', true, 'coins', coins, 'charged', price, 'discount_percent', disc, 'items_added', added, 'items_total', total);
 end;

@@ -378,23 +378,23 @@ class AnimeExtrasLogicTest {
 
     @Test fun ytSearch_pilihOfficialAudioBukanLiveCoverAtauLoop() {
         val root = ytSearch(
-            ytVideo("liveId", "unravel (Live)", "4:30", "Some Channel"),
-            ytVideo("coverId", "Unravel - Cover", "4:05", "Cover Channel"),
-            ytVideo("loopId", "Unravel 1 Hour Loop", "1:00:00", "Loops"),
-            ytVideo("shortId", "unravel", "0:45", "Shorts"),
-            ytVideo("mvId", "unravel Music Video", "4:03", "TK from Ling tosite sigure"),
-            ytVideo("audioId", "unravel", "4:04", "TK from Ling tosite sigure - Topic", "Official Audio"),
+            ytVideo("liveId_____", "unravel (Live)", "4:30", "Some Channel"),
+            ytVideo("coverId____", "Unravel - Cover", "4:05", "Cover Channel"),
+            ytVideo("loopId_____", "Unravel 1 Hour Loop", "1:00:00", "Loops"),
+            ytVideo("shortId____", "unravel", "0:45", "Shorts"),
+            ytVideo("mvId_______", "unravel Music Video", "4:03", "TK from Ling tosite sigure"),
+            ytVideo("audioId____", "unravel", "4:04", "TK from Ling tosite sigure - Topic", "Official Audio"),
         )
-        assertEquals("audioId", AnimeExtrasLogic.parseYouTubeSearch(root, "unravel", "TK from Ling tosite sigure"))
+        assertEquals("audioId____", AnimeExtrasLogic.parseYouTubeSearch(root, "unravel", "TK from Ling tosite sigure"))
     }
 
     @Test fun ytSearch_judulJepangDalamKurung_cocokLewatVarianKatakana() {
         val root = ytSearch(
-            ytVideo("lyricId", "Ember Torch - SUMIKA (Lirik Lagu)", "3:28", "Kawai Lyrics"),
-            ytVideo("otherId", "エンバートーチ / sumika", "3:31", "Some Channel"),
-            ytVideo("officialMv", "sumika / エンバートーチ【Music Video】", "3:55", "sumika official"),
+            ytVideo("lyricId____", "Ember Torch - SUMIKA (Lirik Lagu)", "3:28", "Kawai Lyrics"),
+            ytVideo("otherId____", "エンバートーチ / sumika", "3:31", "Some Channel"),
+            ytVideo("officialMv_", "sumika / エンバートーチ【Music Video】", "3:55", "sumika official"),
         )
-        assertEquals("officialMv", AnimeExtrasLogic.parseYouTubeSearch(root, "Ember Torch (エンバートーチ)", "sumika"))
+        assertEquals("officialMv_", AnimeExtrasLogic.parseYouTubeSearch(root, "Ember Torch (エンバートーチ)", "sumika"))
     }
 
     // hasil pencarian nyata untuk ED Tsuihou Sareta Cheat Fuyo Majutsushi (dipendekkan)
@@ -403,23 +403,30 @@ class AnimeExtrasLogicTest {
         assertEquals(listOf("Lynn"), AnimeExtrasLogic.voiceNames(cv)); assertEquals("Lynn", AnimeExtrasLogic.performer(cv)); assertEquals("sumika", AnimeExtrasLogic.performer(" sumika "))
         assertEquals(listOf("Foo Bar", "Baz"), AnimeExtrasLogic.voiceNames("A (CV：Foo Bar), B (CV: Baz)"))
         assertEquals(listOf("Role-Playing Life Lynn", "ロールプレイングライフ Lynn"), AnimeExtrasLogic.youTubeQueries("Role-Playing Life (ロールプレイングライフ)", cv))
-        val luov = ytVideo("luovMv", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov")
-        val violin = ytVideo("violin", "The Laid-Off Cheat-Granting Mage ED | “Role-Playing Life” | English Vocal+Violin Arrange", "3:16", "SAKURA Anime Violin")
-        val lynn = ytVideo("lynnTv", "【Lynn】Role-Playing Life / ロールプレイングライフ | Tsuihou sareta Cheat Fuyo Majutsushi ED (Ep 11)", "1:31", "Anigame")
+        val luov = ytVideo("luovMv_____", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov")
+        val violin = ytVideo("violin_____", "The Laid-Off Cheat-Granting Mage ED | “Role-Playing Life” | English Vocal+Violin Arrange", "3:16", "SAKURA Anime Violin")
+        val lynn = ytVideo("lynnTv_____", "【Lynn】Role-Playing Life / ロールプレイングライフ | Tsuihou sareta Cheat Fuyo Majutsushi ED (Ep 11)", "1:31", "Anigame")
         for (t in listOf("Role-Playing Life", "Role-Playing Life (ロールプレイングライフ)")) {
-            assertEquals("lynnTv", AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov, lynn), t, cv))
+            assertEquals("lynnTv_____", AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov, lynn), t, cv))
             assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(violin, luov), t, cv))          // lebih baik kosong daripada penyanyi lain
         }
     }
 
     @Test fun ytSearch_urutanCalon_buatanAiDanPotonganTvDiBelakang() {
         val r = AnimeExtrasLogic.rankYouTubeSearch(ytSearch(
-            ytVideo("aiAlice", "Tendou Alice (BA AI) - Role-Playing Life/ロールプレイングライフ) (By Luov)", "3:33", "Airako"),
-            ytVideo("aniOne", "”Role-Playing Life”- Luov |《The Laid-Off Cheat-Granting Mage》Ani-One", "1:35", "Ani-One Asia"),
+            ytVideo("aiAlice____", "Tendou Alice (BA AI) - Role-Playing Life/ロールプレイングライフ) (By Luov)", "3:33", "Airako"),
+            ytVideo("aniOne_____", "”Role-Playing Life”- Luov |《The Laid-Off Cheat-Granting Mage》Ani-One", "1:35", "Ani-One Asia"),
             ytVideo("lirik", "Ending Full Roleplaying Life by Luov (Lyrics)", "3:32", "Noyami Music"),
-            ytVideo("mv123456", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov"),
+            ytVideo("mv123456___", "Luov「ロールプレイングライフ」Music Video", "3:42", "Luov"),
         ), "Role-Playing Life (ロールプレイングライフ)", "Luov")
-        assertEquals(listOf("mv123456", "aniOne"), r.map { it.id }.filter { it != "lirik" })          // "lirik" (5 huruf) bukan id video yang sah
+        assertEquals(listOf("mv123456___", "aniOne_____"), r.map { it.id }.filter { it != "lirik" })          // "lirik" (5 huruf) bukan id video yang sah
+    }
+
+    /** Id-nya ditulis ke skrip halaman pemutar YouTube: apa pun selain 11 huruf id tidak boleh lolos. */
+    @Test fun ytSearch_idYangBentuknyaLain_dibuang() {
+        fun pick(id: String) = AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo(id, "unravel", "4:04", "TK from Ling tosite sigure - Topic")), "unravel", "TK from Ling tosite sigure")
+        assertEquals("a-B_3456789", pick("a-B_3456789"))
+        for (bad in listOf("", "audioId", "a-B_34567890", "abc'});x()//", "abcdefghij'", "abcdefghij<", "abcdefghij ", "abcdefghij\\n", "abcdefghijé")) assertNull(pick(bad), bad)
     }
 
     @Test fun ytAudio_ukuranBerkasDibawa_dariContentLengthAtauAlamatnya() {
@@ -429,9 +436,9 @@ class AnimeExtrasLogicTest {
     }
 
     @Test fun ytSearch_salahJudulAtauLiveTanpaDurasi_null() {
-        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("x", "Completely Different Song", "3:30", "Channel")), "unravel", "TK"))
-        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("y", "unravel", "LIVE", "TK")), "unravel", "TK"))
-        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("z", "unravel", "4:00", "Channel")), "", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("x__________", "Completely Different Song", "3:30", "Channel")), "unravel", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("y__________", "unravel", "LIVE", "TK")), "unravel", "TK"))
+        assertNull(AnimeExtrasLogic.parseYouTubeSearch(ytSearch(ytVideo("z__________", "unravel", "4:00", "Channel")), "", "TK"))
         assertNull(AnimeExtrasLogic.parseYouTubeSearch(obj("{}"), "unravel", "TK"))
     }
 
