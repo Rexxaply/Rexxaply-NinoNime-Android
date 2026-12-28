@@ -8,6 +8,9 @@ import { promo } from "./views/promo.js";
 import { grant } from "./views/grant.js";
 import { audit } from "./views/audit.js";
 
+// Situs lain tidak boleh menampilkan panel ini di dalam bingkai (clickjacking). GitHub Pages tidak bisa mengirim header frame-ancestors.
+if (self !== top) { document.body.textContent = "Panel tidak boleh dibingkai."; throw new Error("framed"); }
+
 const app = document.getElementById("app");
 const TABS = [
   { id: "katalog", label: "Katalog", view: katalog },
