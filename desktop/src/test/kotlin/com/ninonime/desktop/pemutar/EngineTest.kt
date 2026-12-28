@@ -110,6 +110,20 @@ class EngineTest {
         } }
     }
 
+    @Test fun `playlist dari internet tidak bisa membuka berkas di PC, video unduhan tetap bisa`() {
+        val bin = System.getenv("NINO_MPV").orEmpty(); assumeTrue("butuh NINO_MPV", File(bin).isFile)
+        val events = LinkedBlockingQueue<MpvEvent>(); val dir = Files.createTempDirectory("nn").toFile()
+        val film = File(dir, "film.ts").apply { writeBytes(EngineTest::class.java.getResourceAsStream("/uji/film.ts")!!.readBytes()) }
+        val sub = File(dir, "film.srt").apply { writeText("1\n00:00:00,100 --> 00:00:03,000\nIni contoh subtitle.\n") }
+        VideoServer().use { s -> MpvEngine(File(bin), MpvPlace.Inside(0), dir, null, 80, listOf("--vo=null", "--ao=null")) { if (it !is MpvEvent.Prop && it !is MpvEvent.Message) events += it }.use { e ->
+            s.extra["/jahat.m3u8"] = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nfile:${film.path.replace('\\', '/')}\n#EXT-X-ENDLIST\n".toByteArray()
+            e.load(Media("${s.base}/jahat.m3u8", emptyMap(), "Jahat", hls = true), 1f, false); assertTrue(events.poll(30, TimeUnit.SECONDS) is MpvEvent.Failed, "berkas di PC terbuka")
+            e.load(Media(film.path, emptyMap(), "Unduhan", subs = listOf(MediaSub(sub.path, "Indonesia", "id", true))), 1f, false)
+            assertEquals(MpvEvent.Opened, events.poll(30, TimeUnit.SECONDS)); assertEquals(MpvEvent.Picture, events.poll(30, TimeUnit.SECONDS))
+            assertEquals("1", e.run("get_property", "sid").toString())
+        } }
+    }
+
     @Test fun `video habis hanya bila posisinya di ujung`() {
         val ep = 24 * 60_000L
         assertTrue(watchedToEnd(ep, ep)); assertTrue(watchedToEnd(ep - 60_000, ep)); assertTrue(watchedToEnd(ep + 500, ep))

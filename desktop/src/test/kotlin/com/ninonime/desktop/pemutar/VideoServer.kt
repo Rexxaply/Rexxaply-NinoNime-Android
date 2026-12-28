@@ -18,6 +18,8 @@ class VideoServer : AutoCloseable {
     private val film = VideoServer::class.java.getResourceAsStream("/uji/film.ts")!!.readBytes()
     private val list = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nfilm.ts\n#EXT-X-ENDLIST\n".toByteArray()
     private val vtt = "WEBVTT\n\n00:00:00.100 --> 00:00:03.900\nIni contoh subtitle.\n".toByteArray()
+    /** Alamat tambahan milik satu uji. */
+    val extra = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
     /** Alamat dan header tiap permintaan. */
     val seen = ConcurrentLinkedQueue<Pair<String, Map<String, String>>>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -25,7 +27,7 @@ class VideoServer : AutoCloseable {
         createContext("/") { x ->
             seen += x.requestURI.path to x.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
             val body = when (x.requestURI.path) { "/contoh.mp4" -> video; "/sub.srt" -> sub; "/lagu.ogg" -> song; "/kunci.ogg" -> song.takeIf { x.requestHeaders.getFirst("User-Agent") == "UA Lagu" }; "/sub.vtt" -> vtt
-                "/film.m3u8", "/film.ts" -> (if (x.requestURI.path.endsWith("ts")) film else list).takeIf { FILM.all { (k, v) -> x.requestHeaders.getFirst(k) == v } }; else -> null }
+                "/film.m3u8", "/film.ts" -> (if (x.requestURI.path.endsWith("ts")) film else list).takeIf { FILM.all { (k, v) -> x.requestHeaders.getFirst(k) == v } }; else -> extra[x.requestURI.path] }
             try {
                 if (body == null) x.sendResponseHeaders(403, -1) else {
                     val r = x.requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.split("-")

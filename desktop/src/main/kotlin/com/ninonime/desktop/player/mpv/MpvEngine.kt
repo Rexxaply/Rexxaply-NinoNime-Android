@@ -53,8 +53,9 @@ class MpvEngine(bin: File, place: MpvPlace, work: File, proxy: String?, volume: 
                 "--no-config", "--idle=yes", "--force-window=yes", "--keep-open=no", "--title=NinoNime", "--input-ipc-server=$path", "--ytdl=no", "--load-scripts=no", "--no-terminal",
                 "--save-position-on-quit=no", "--osc=no", "--osd-level=0", "--osd-bar=no", "--input-default-bindings=no", "--cursor-autohide=2000",
                 "--hwdec=auto-safe", "--cache=yes", "--demuxer-max-bytes=150MiB", "--network-timeout=30", "--sub-auto=no", "--audio-file-auto=no", "--slang=id,ind,in,en", "--sub-font=Plus Jakarta Sans", "--sub-font-size=46", "--volume=$volume",
-                // CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol
-                "--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy,file]",
+                // CDN sering menyamarkan segmen sebagai .jpg/.html; berkas lokal tetap dilarang lewat daftar protokol. Jangan menambah "file":
+                // playlist dari internet jadi bisa membuka berkas di PC. Video unduhan dibuka mpv sendiri, tidak lewat daftar ini
+                "--demuxer-lavf-o=allowed_extensions=ALL,extension_picky=0,protocol_whitelist=[http,https,tls,tcp,crypto,data,httpproxy]",
                 "--gpu-shader-cache-dir=${File(work, "shader").apply { mkdirs() }.path}",
             ))
             addAll(place.args)
