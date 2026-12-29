@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
             navigationBarStyle = SystemBarStyle.dark(Nn.Bg.copy(alpha = 0f).toArgb()),
         )
-        takePush(intent)
+        takePush(intent, restored = savedInstanceState != null)
         setContent {
             NinoNimeTheme {
                 App(); com.ninonime.app.ui.common.UpdatePrompt()
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { super.onDestroy(); if (isFinishing) com.ninonime.app.ui.player.PlayerHost.release() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); takePush(intent) }
     // ketukan notifikasi: App membuka halaman anime, donghua, atau komiknya
-    private fun takePush(i: android.content.Intent?) {
+    private fun takePush(i: android.content.Intent?, restored: Boolean = false) {
         // MainActivity bisa dipanggil aplikasi lain: isinya disaring NotifLogic.link, yang janggal diabaikan. Dibuka lagi dari daftar aplikasi
         // terakhir membawa intent lama yang sama, jadi tidak dianggap ketukan baru.
         val old = i != null && i.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
@@ -239,6 +239,16 @@ class MainActivity : ComponentActivity() {
                 val msg = runCatching { Account.handleAuthCallback(cb) }.getOrElse { "Gagal memproses tautan balik. Coba lagi." }
                 com.ninonime.app.ui.common.NnToast.show(msg)
             }
+            return
+        }
+        // tautan chapter komik (https://ninokuu.id/c/<token> atau ninonime://c/<token>): dibuka dan diperiksa ComicLink. Aplikasi yang dipulihkan Android atau dibuka
+        // dari daftar terakhir membawa tautan lama yang sama, jadi tidak dibuka lagi
+        val chLink = runCatching { i?.dataString }.getOrNull()
+        if (com.ninonime.app.data.komik.ComicLink.isLink(chLink)) {
+            i?.data = null
+            if (old || restored) return
+            val t = com.ninonime.app.data.komik.ComicLink.parse(chLink, com.ninonime.app.data.komik.KOMIK_OPEN_IDS)
+            com.ninonime.app.data.PushOpen.chapter.value = t; com.ninonime.app.data.PushOpen.badChapter.value = t == null
             return
         }
         // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.id/ninonime/u/<kode>, domain lama ikut diterima, atau ninonime://u/<kode>), selain itu diabaikan
@@ -383,6 +393,23 @@ fun App() {
                     com.ninonime.app.data.PushOpen.profile.value = ""
                     if (target != null) nav.navigate("profile/$target") else com.ninonime.app.ui.common.NnToast.show("Tautan profil tidak valid.")
                 }
+            }
+            val chLink = com.ninonime.app.data.PushOpen.chapter.value
+            val badLink = com.ninonime.app.data.PushOpen.badChapter.value
+            LaunchedEffect(badLink, intro) {
+                if (!badLink || intro) return@LaunchedEffect          // pesannya menunggu animasi pembuka selesai supaya sempat terbaca
+                com.ninonime.app.ui.common.NnToast.show("Tautan chapter ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang.")
+                com.ninonime.app.data.PushOpen.badChapter.value = false
+            }
+            LaunchedEffect(chLink) {
+                val t = chLink ?: return@LaunchedEffect
+                if (KomikConfig.open) {
+                    com.ninonime.app.ui.player.PlayerHost.close()          // video berhenti sebelum membaca, sama dengan saat Beralih
+                    val ch = com.ninonime.app.ui.komik.KomikResume.stageLink(t)
+                    nav.navigate("k-detail/" + KomikRoute.enc(t.src, t.id))      // di bawah pembaca: Kembali = Info komik, bukan keluar aplikasi
+                    nav.navigate("k-read/" + KomikRoute.enc(t.src, t.id) + "/" + KomikRoute.enc("ch", ch))
+                }
+                com.ninonime.app.data.PushOpen.chapter.value = null
             }
             LaunchedEffect(pushLink) {
                 // sama seperti kode profil: dikosongkan sesudah tujuannya ditemukan, karena mengosongkannya membatalkan efek ini

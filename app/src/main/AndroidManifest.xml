@@ -81,6 +81,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ninonime" android:host="u" />
             </intent-filter>
+            <!-- tautan bagikan chapter komik: https://ninokuu.id/c/<token> (App Link) dan ninonime://c/<token> (tombol di halaman web), lihat ComicLink -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ninokuu.id" android:pathPrefix="/c/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ninonime" android:host="c" />
+            </intent-filter>
             <!-- balik dari OAuth (tautan Google) di Custom Tab: ninonime://auth-callback (release) atau ninonime-dev://auth-callback (dev), skema dari build.gradle.kts -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

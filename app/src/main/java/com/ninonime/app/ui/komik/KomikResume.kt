@@ -14,7 +14,7 @@ import com.ninonime.app.data.komik.KomikReader
 object KomikResume {
     const val AUTO = "__resume__"
 
-    data class Pending(val src: String, val id: String, val title: String, val chapterLabel: String, val page: Int)
+    data class Pending(val src: String, val id: String, val title: String, val chapterLabel: String, val page: Int, val link: com.ninonime.app.data.komik.ChapterRef? = null)
 
     @Volatile private var pending: Pending? = null
     private val titleHints = HashMap<String, String>()
@@ -58,6 +58,16 @@ object KomikResume {
         if (chapterLabel.isBlank()) {
             KomikReader.lastChapterId(src, id)?.let { return it }
         }
+        return AUTO
+    }
+
+    /**
+     * Tautan chapter: Reader dibuka dengan [AUTO] lalu mencari tepat chapter itu di daftar chapternya. Beda dengan [stage], tidak pernah jatuh ke
+     * chapter lain (terakhir dibaca atau pertama) bila chapternya tidak ada.
+     */
+    fun stageLink(t: com.ninonime.app.data.komik.ComicTarget): String {
+        val title = titleHints["${t.src}|${t.id}"] ?: KomikCache.detail(t.src, t.id)?.title.orEmpty()
+        pending = Pending(t.src, t.id, title, t.chapter.label, 1, t.chapter)
         return AUTO
     }
 

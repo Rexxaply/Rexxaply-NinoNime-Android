@@ -126,6 +126,8 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.ninonime.app.data.komik.ChapterRoom
 import com.ninonime.app.data.komik.ChapterSocial
+import com.ninonime.app.data.komik.ComicLink
+import com.ninonime.app.data.komik.KOMIK_OPEN_IDS
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikDetail
 import com.ninonime.app.data.komik.KomikError
@@ -647,14 +649,22 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
             return@LaunchedEffect
         }
-        val curD = d ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
+        val stored = d
+        val curD = stored ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
             .onFailure { if (startId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik." }
             .getOrNull()
         if (curD != null) {
             d = curD
             if (startId == KomikResume.AUTO) {
-                val resolved = KomikResume.resolveFromDetail(src, id, curD, resumeHint?.chapterLabel.orEmpty(), resumeHint?.page ?: 1)
+                val link = resumeHint?.link
+                var resolved = if (link == null) KomikResume.resolveFromDetail(src, id, curD, resumeHint?.chapterLabel.orEmpty(), resumeHint?.page ?: 1) else ComicLink.find(curD.chapters, link)?.id
+                // tautan ke chapter yang baru terbit: daftar di ingatan HP bisa belum memuatnya, jadi diambil ulang sekali
+                if (resolved == null && link != null && stored != null) {
+                    val newer = try { KomikApi.detail(src, id, fresh = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                    if (newer != null) { KomikCache.putDetail(src, id, newer); d = newer; resolved = ComicLink.find(newer.chapters, link)?.id }
+                }
                 if (resolved != null) startId = resolved
+                else if (link != null) detailErr = "Chapter ${link.label} tidak ada di daftar komik ini. Mungkin sudah dihapus dari sumbernya.".replace("  ", " ")
                 else detailErr = "Belum ada chapter untuk dibaca."
             }
         }
@@ -1079,7 +1089,17 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    fun sharePage(n: Int, from: StripPart? = chain.parts.getOrNull(part)) { sharePart = from; shareFor = n }
+    fun sharePage(n: Int) { sharePart = chain.parts.getOrNull(part); shareFor = n }
+    /** Bagikan di kartu pembatas: judul, nomor chapter, dan tautannya. Chapter unduhan memakai tautan komik aslinya. */
+    fun shareChapter(cid: String) {
+        val c = chapters.firstOrNull { it.id == cid }
+        val url = when {
+            c == null -> null
+            isLocal -> com.ninonime.app.data.komik.KomikDownloads.findSaved(id)?.let { ComicLink.url(it.src, it.id, c.copy(id = ""), emptyList(), KOMIK_OPEN_IDS) }
+            else -> ComicLink.url(src, id, c, chapters, KOMIK_OPEN_IDS)
+        }
+        shareChapterText(ctx, ComicLink.text(displayTitle, labelOf(cid), url))
+    }
     fun longSharePage(n: Int) {
         if (!lpShare || menu || chSheet || shareFor != null || zoom.on || set == null || total <= 0) return
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -1146,7 +1166,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                                 // baris sesudah kartu ini: halaman pertama chapter berikutnya, atau tanda sedang disiapkan
                                 onNext = { sc.launch { list.animateScrollToItem(ReaderStrip.divider(chain.parts, row.part) + 1) } },
                                 onComments = { talk = here },
-                                onShare = { chain.parts.getOrNull(row.part)?.let { p -> if (p.total > 0) sharePage(p.total, p) } },
+                                onShare = { shareChapter(row.chapterId) },
                             )
                         }
                         is StripRow.LoadingNextItem -> NextChapterLoading(nextUp?.let { labelOf(it.id) }.orEmpty(), chain.nextError) { chain.retry() }

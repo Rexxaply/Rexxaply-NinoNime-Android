@@ -99,6 +99,13 @@ private fun saveShareUri(ctx: android.content.Context, bmp: Bitmap, fileName: St
     return androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", out)
 }
 
+/** Bagikan teks chapter (judul, nomor, dan tautannya) lewat Android Share Sheet. */
+internal fun shareChapterText(ctx: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text) }
+    runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Bagikan chapter").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { NnToast.show("Tidak bisa membagikan chapter.") }
+}
+
 private fun launchShareChooser(ctx: android.content.Context, uri: android.net.Uri, text: String, title: String) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "image/png"
