@@ -170,7 +170,8 @@ object Social {
             put("p_anime", animeId); put("p_episode", episode); if (before != null) put("p_before", before)
         })).map(::commentOf)
 
-    private fun commentOf(it: JsonObject) = Comment(
+    /** Baris komentar dari server; dipakai juga oleh komentar chapter komik ([com.ninonime.app.data.komik.ChapterSocial]), kolomnya sama. */
+    internal fun commentOf(it: JsonObject) = Comment(
         it.lng("id") ?: 0L, it.str("body").orEmpty(), NameFallback.pick(it.str("name"), it.str("username")), it.str("created_at")?.let(::isoMs), it.bool("mine"),
         it.lng("reply_to"), it.str("reply_name").orEmpty(), it.str("reply_body"),
         it.str("avatar")?.takeIf { p -> p.isNotBlank() }?.let { p -> Supa.publicUrl("avatars", p) }.orEmpty(), it.bool("verified"),

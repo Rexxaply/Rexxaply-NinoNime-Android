@@ -389,12 +389,12 @@ object KomikDownloads {
         )
     }
 
-    /** Buka halaman chapter lokal (`src == "local"`): dari `.cbz`, `.zip`, atau folder gambar `DIR`. */
-    suspend fun localPages(ctx: Context, chapterPathOrUri: String): KomikPageSet = withContext(Dispatchers.IO) {
+    /** Buka halaman chapter lokal (`src == "local"`): dari `.cbz`, `.zip`, atau folder gambar `DIR`. [opened] false = hanya disiapkan, belum dibaca. */
+    suspend fun localPages(ctx: Context, chapterPathOrUri: String, opened: Boolean = true): KomikPageSet = withContext(Dispatchers.IO) {
         init(ctx)
         val imgs = CbzSupport.openPages(app, chapterPathOrUri)
         if (imgs.isEmpty()) throw KomikError("File komik tidak ditemukan atau tidak berisi gambar yang didukung.")
-        noteOpened(chapterPathOrUri)
+        if (opened) noteOpened(chapterPathOrUri)
         KomikPageSet(ref = "", images = imgs)
     }
 

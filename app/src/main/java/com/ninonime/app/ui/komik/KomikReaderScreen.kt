@@ -124,6 +124,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.ninonime.app.data.komik.ChapterRoom
+import com.ninonime.app.data.komik.ChapterSocial
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikDetail
 import com.ninonime.app.data.komik.KomikError
@@ -132,6 +134,12 @@ import com.ninonime.app.data.komik.KomikPageSet
 import com.ninonime.app.data.komik.KomikReadMarks
 import com.ninonime.app.data.komik.KomikReader
 import com.ninonime.app.data.komik.PageSpread
+import com.ninonime.app.data.komik.ReaderGuard
+import com.ninonime.app.data.komik.ReaderStrip
+import com.ninonime.app.data.komik.StripPart
+import com.ninonime.app.data.komik.StripRow
+import com.ninonime.app.data.komik.StripSpot
+import com.ninonime.app.data.komik.StripTail
 import com.ninonime.app.data.komik.ZoomMath
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.theme.Nn
@@ -418,7 +426,9 @@ private fun Modifier.zoomLayer(z: Zoom): Modifier = this.graphicsLayer {
  * Tekan/ketuk jalur atau seret = loncat ke posisi chapter itu secara langsung; saat diseret jempol menebal & merah, plus pil "hal. X / N".
  */
 @Composable
-private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyListState, total: Int, page: Int) {
+private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyListState, first: Int, total: Int, page: Int) {
+    val firstNow by androidx.compose.runtime.rememberUpdatedState(first)
+    val totalNow by androidx.compose.runtime.rememberUpdatedState(total)
     val sc = rememberCoroutineScope()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val d = androidx.compose.ui.platform.LocalDensity.current
@@ -430,10 +440,10 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
     LaunchedEffect(scrolling, dragging) {
         if (scrolling || dragging) visible = true else { kotlinx.coroutines.delay(1200); visible = false }
     }
-    val progress by remember(list) {
+    val progress by remember(list, first, total) {
         derivedStateOf {
             val li = list.layoutInfo; val f = li.visibleItemsInfo.firstOrNull()
-            if (f == null) 0f else ZoomMath.scrubProgress(f.index, (-f.offset / f.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f), li.totalItemsCount)
+            if (f == null) 0f else ZoomMath.scrubProgress((f.index - first).coerceIn(0, total), (-f.offset / f.size.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f), total + 1)
         }
     }
     val width by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 4.dp, tween(150), label = "fsW")
@@ -444,7 +454,8 @@ private fun BoxScope.FastScrollBar(list: androidx.compose.foundation.lazy.LazyLi
     val glow by androidx.compose.animation.core.animateDpAsState(if (dragging) 8.dp else 1.5.dp, tween(150), label = "fsG")
     val glowColor by androidx.compose.animation.animateColorAsState(if (dragging) Color(0xFFE0242B) else Color(0x40000000), tween(150), label = "fsGC")
     fun seek(y: Float) {
-        val (i, f) = ZoomMath.scrubTarget(ZoomMath.scrubRatio(y, trackPx, thumbPx), list.layoutInfo.totalItemsCount)
+        val (n, f) = ZoomMath.scrubTarget(ZoomMath.scrubRatio(y, trackPx, thumbPx), totalNow + 1)      // sampai kartu pembatas chapter ini, tidak lebih
+        val i = firstNow + n
         val size = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 0
         sc.launch { list.scrollToItem(i, (f * size).toInt()) }
     }
@@ -550,7 +561,7 @@ private fun isRandomChapterSlug(s: String): Boolean {
 }
 
 /** Bersihkan pesan error chapter agar URL mentah, slug acak, atau nama kelas exception tidak pernah bocor ke layar pengguna. */
-private fun cleanReaderError(raw: String?): String {
+internal fun cleanReaderError(raw: String?): String {
     val s = raw?.trim().orEmpty()
     if (s.isEmpty() || "http://" in s.lowercase() || "https://" in s.lowercase() || "exception" in s.lowercase() || "socket" in s.lowercase() || "timeout" in s.lowercase() || "unable to resolve" in s.lowercase() || s.length > 140) {
         return "Gagal memuat chapter. Cek internetmu, lalu coba lagi."
@@ -593,7 +604,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
     }
     val resumeHint = remember(src, id) { KomikResume.consume(src, id) }
-    var chId by rememberSaveable { mutableStateOf(startCh) }
+    // [startId] = awal gulungan, chapter yang dipilih pengguna. Chapter yang sedang terlihat adalah chId di bawah; layar yang dibuat ulang mulai dari sana
+    var savedCh by rememberSaveable { mutableStateOf(startCh) }
+    var startId by remember { mutableStateOf(savedCh) }
     var d by remember {
         mutableStateOf(
             when {
@@ -605,48 +618,70 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
     var detailErr by remember(src, id) { mutableStateOf<String?>(null) }
     var detailTick by remember(src, id) { mutableIntStateOf(0) }
-    LaunchedEffect(src, id, chId, detailTick) {
+    LaunchedEffect(src, id, startId, detailTick) {
         detailErr = null
         if (isLocal) {
-            val localD = runCatching { com.ninonime.app.data.komik.KomikDownloads.localDetail(ctx, id, chId) }.getOrNull()
+            val localD = runCatching { com.ninonime.app.data.komik.KomikDownloads.localDetail(ctx, id, startId) }.getOrNull()
             if (localD != null) {
                 d = localD
-                if (chId == KomikResume.AUTO) {
+                if (startId == KomikResume.AUTO) {
                     val resolved = localD.chapters.firstOrNull()?.id
-                    if (!resolved.isNullOrBlank()) chId = resolved
+                    if (!resolved.isNullOrBlank()) startId = resolved
                     else detailErr = "Belum ada chapter tersimpan untuk dibaca."
                 }
-            } else if (chId == KomikResume.AUTO) {
+            } else if (startId == KomikResume.AUTO) {
                 detailErr = "File komiknya tidak ditemukan di HP."
             }
             return@LaunchedEffect
         }
         if (isMature) {
             val curD = d ?: runCatching { com.ninonime.app.data.komik.DoujindesuSource.toKomikDetail(com.ninonime.app.data.komik.DoujindesuSource.detail(id)) }
-                .onFailure { if (chId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik 18+." }
+                .onFailure { if (startId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik 18+." }
                 .getOrNull()
             if (curD != null) {
                 d = curD
-                if (chId == KomikResume.AUTO) {
+                if (startId == KomikResume.AUTO) {
                     val resolved = curD.chapters.lastOrNull()?.id
-                    if (resolved != null) chId = resolved else detailErr = "Belum ada chapter untuk dibaca."
+                    if (resolved != null) startId = resolved else detailErr = "Belum ada chapter untuk dibaca."
                 }
             }
             return@LaunchedEffect
         }
         val curD = d ?: runCatching { KomikApi.detail(src, id).also { KomikCache.putDetail(src, id, it) } }
-            .onFailure { if (chId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik." }
+            .onFailure { if (startId == KomikResume.AUTO) detailErr = it.message ?: "Gagal memuat detail komik." }
             .getOrNull()
         if (curD != null) {
             d = curD
-            if (chId == KomikResume.AUTO) {
+            if (startId == KomikResume.AUTO) {
                 val resolved = KomikResume.resolveFromDetail(src, id, curD, resumeHint?.chapterLabel.orEmpty(), resumeHint?.page ?: 1)
-                if (resolved != null) chId = resolved
+                if (resolved != null) startId = resolved
                 else detailErr = "Belum ada chapter untuk dibaca."
             }
         }
     }
     val chapters = d?.chapters.orEmpty()
+    val mode = KomikSettings.readMode.value   // satu sumber dengan halaman Pengaturan (tersimpan di HP)
+    // slide tidak tersedia untuk manhwa/manhua (strip panjang)
+    val kindText = (d?.type.orEmpty() + " " + d?.tags.orEmpty().joinToString(" ")).lowercase()
+    var stripSeen by remember(id) { mutableStateOf(false) }
+    val longStrip = "manhwa" in kindText || "manhua" in kindText || stripSeen
+    val slide = mode == "slide" && !longStrip
+    // gulungan chapter (ReaderStrip): mode Scroll menyambung ke chapter berikutnya. Slide dan 18+ tetap satu chapter
+    val chained = !slide && !isMature
+    var run by remember { mutableIntStateOf(0) }          // naik = gulungan dimuat ulang
+    var startAt by remember { mutableIntStateOf(0) }      // halaman awal yang diminta; 0 = posisi yang tersimpan
+    var forceId by remember { mutableStateOf("") }        // chapter ini diambil ulang dari situsnya, bukan dari ingatan
+    var hintUsed by remember { mutableStateOf(false) }    // petunjuk "Lanjut baca" hanya untuk chapter pertama
+    val runKey = "$startId|$run"
+    val chain = remember(runKey) { ReaderChain() }
+    val list = remember(runKey) { LazyListState() }
+    val spot by remember(runKey) { derivedStateOf { ReaderStrip.at(chain.parts, list.firstVisibleItemIndex) } }
+    val part = if (chained) spot.part else 0
+    // chapter yang sedang dibaca: berganti begitu halaman pertamanya sampai di atas layar, dan kembali saat digulir naik
+    val chId = chain.parts.getOrNull(part)?.id ?: startId
+    LaunchedEffect(chId) { savedCh = chId }
+    val guard = remember(src, id) { ReaderGuard() }
+    LaunchedEffect(runKey) { guard.restart() }
     val idx = chapters.indexOfFirst { it.id == chId }
     val cur = chapters.getOrNull(idx)
     val prev = if (idx >= 0) chapters.getOrNull(idx + 1) else null        // lebih lama
@@ -658,6 +693,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     var chLikeBusy by remember(src, id, likeChKey) { mutableStateOf(false) }
     LaunchedEffect(src, id, likeChKey, com.ninonime.app.data.Supa.session?.userId) {
         if (isLocal || isMature || likeChKey.isEmpty()) return@LaunchedEffect
+        if (part > 0) delay(350)                          // digulir cepat melewati beberapa chapter: yang hanya lewat tidak ditanyakan
         val info = runCatching { KomikApi.likeInfo(src, id, likeChKey) }.getOrNull()
         if (info != null) { chLiked = info.liked; chLikeCount = info.count }
     }
@@ -692,31 +728,32 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
     }
 
-    var set by remember(chId) { mutableStateOf<KomikPageSet?>(null) }
-    var err by remember(chId) { mutableStateOf<String?>(null) }
-    var tick by remember(chId) { mutableIntStateOf(0) }
-    LaunchedEffect(chId, tick) {
-        if (chId == KomikResume.AUTO) return@LaunchedEffect
-        set = null; err = null
+    val set: KomikPageSet? = chain.parts.getOrNull(part)?.set
+    val firstSet: KomikPageSet? = chain.parts.firstOrNull()?.set
+    var err by remember(runKey) { mutableStateOf<String?>(null) }
+    /** [opened] false = hanya disiapkan di bawah: belum dihitung dibuka. */
+    suspend fun loadPages(cid: String, opened: Boolean, force: Boolean): KomikPageSet = when {
+        isLocal -> com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, cid, opened)
+        isMature -> com.ninonime.app.data.komik.DoujindesuSource.chapterPages(ctx, id, cid)
+        else -> KomikReader.pages(src, cid, force)
+    }
+    LaunchedEffect(runKey) {
+        if (startId == KomikResume.AUTO) return@LaunchedEffect
+        err = null
         try {
-            set = when {
-                isLocal -> com.ninonime.app.data.komik.KomikDownloads.localPages(ctx, chId)
-                isMature -> com.ninonime.app.data.komik.DoujindesuSource.chapterPages(ctx, id, chId)
-                else -> KomikReader.pages(src, chId, force = tick > 0)
-            }
+            chain.start(StripPart(startId, loadPages(startId, opened = true, force = forceId == startId)))
+            forceId = ""
         }
         catch (e: KomikError) { err = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e.message?.takeIf { it.isNotBlank() } ?: "Gagal memuat chapter." }
     }
 
-    val list = remember(chId) { LazyListState() }
-    val zoom = remember(chId) { Zoom() }
+    val zoom = remember(runKey) { Zoom() }
     zoom.sink = { rest -> rest + list.dispatchRawDelta(-rest / zoom.scale) * zoom.scale }
     LaunchedEffect(zoom.kick) { if (zoom.kick > 0) zoom.run() }
     var ui by remember { mutableStateOf(true) }
     LaunchedEffect(zoom.on) { if (zoom.on) ui = false }   // saat zoom layar polos: semua bilah tersembunyi
     val total = set?.images?.size ?: 0
     // pengaturan baca (tersimpan di HP)
-    val mode = KomikSettings.readMode.value   // satu sumber dengan halaman Pengaturan (tersimpan di HP)
     var rtl by remember { mutableStateOf(prefs.getString("nk_read_dir", "ltr") == "rtl") }
     // semua pilihan baca satu sumber dengan halaman Pengaturan (KomikSettings)
     val K = KomikSettings
@@ -728,83 +765,73 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val saver = K.saver.value
     var menu by remember { mutableStateOf(false) }
     var chSheet by remember { mutableStateOf(false) }
-    // slide tidak tersedia untuk manhwa/manhua (strip panjang)
-    val kindText = (d?.type.orEmpty() + " " + d?.tags.orEmpty().joinToString(" ")).lowercase()
-    var stripSeen by remember(id) { mutableStateOf(false) }
-    val longStrip = "manhwa" in kindText || "manhua" in kindText || stripSeen
+    var talk by remember { mutableStateOf<ChapterRoom?>(null) }       // halaman komentar yang sedang terbuka
     zoom.zmax = ZoomMath.MAX_SCALE; zoom.ztap = ZoomMath.DOUBLE_TAP_SCALE
     zoom.cap = 40f * androidx.compose.ui.platform.LocalDensity.current.density
     val onRatio = { rt: Float -> if (rt > 2.3f && !stripSeen) { stripSeen = true; if (mode == "slide") NnToast.show("Halamannya panjang, jadi dipindah ke mode Scroll.") } }
-    val slide = mode == "slide" && !longStrip
     // tablet miring: Scroll di kolom tengah, Slide dua halaman berdampingan
     val wide = com.ninonime.app.ui.screens.isWideWindow()
     val side = readerSide()
     // halaman terakhir yang dilihat, dipakai bersama mode scroll & slide agar posisinya selalu sama saat berganti mode
-    var curPage by remember(chId) {
+    var curPage by remember(runKey) {
+        val hinted = resumeHint?.page?.takeIf { it > 1 && !hintUsed }
         mutableIntStateOf(
-            if (isMature) {
-                resumeHint?.page?.takeIf { it > 1 }
-                    ?: com.ninonime.app.data.komik.DoujinLibrary.lastPageFor(id, chId).takeIf { it > 1 }
-                    ?: 1
-            } else {
-                KomikReader.readPos(src, id, chId).takeIf { it > 1 }
-                    ?: resumeHint?.page?.takeIf { it > 1 }
-                    ?: 1
+            when {
+                startAt > 0 -> startAt
+                isMature -> hinted ?: com.ninonime.app.data.komik.DoujinLibrary.lastPageFor(id, startId).takeIf { it > 1 } ?: 1
+                else -> KomikReader.readPos(src, id, startId).takeIf { it > 1 } ?: hinted ?: 1
             },
         )
     }
-    var slidePage by remember(chId) { mutableIntStateOf(curPage) }
+    var slidePage by remember(runKey) { mutableIntStateOf(curPage) }
     // slide: nilai awal slidePage belum tentu halaman sebenarnya; jangan simpan sebelum pager melaporkan halaman pertamanya (dulu menimpa posisi dengan halaman 1)
-    var slideReported by remember(chId, slide) { mutableStateOf(false) }
-    var resumed by remember(chId) { mutableStateOf(false) }
-    val listPage by remember(chId, total) { derivedStateOf { if (total == 0) 1 else (list.firstVisibleItemIndex + 1).coerceIn(1, total) } }
-    val page = if (slide) slidePage else listPage
+    var slideReported by remember(runKey, slide) { mutableStateOf(false) }
+    var resumed by remember(runKey) { mutableStateOf(false) }
+    val page = if (slide) slidePage else spot.page
+    // chapter berikutnya disiapkan saat sisa halamannya tinggal sedikit; satu efek ini saja yang memintanya, jadi tidak pernah dobel
+    val nextUp = remember(chapters, chain.parts, chained) { if (chained) ReaderStrip.nextOf(chapters, chain.parts) else null }
+    LaunchedEffect(runKey, nextUp?.id, chain.tries) {
+        val n = nextUp ?: return@LaunchedEffect
+        chain.follow(n, at = { if (resumed) spot else StripSpot(0, 1) }) { loadPages(it, opened = false, force = false) }
+    }
 
-    // Sliding-window prefetch (5 panel awal + 5 panel di depan panel aktif, dibatalkan bersih saat ganti chapter)
-    val prefetchDisposables = remember(chId, set, saver) { ArrayList<coil.request.Disposable>() }
-    androidx.compose.runtime.DisposableEffect(chId, set, saver) {
+    // Sliding-window prefetch (5 panel awal + 5 panel di depan panel aktif, menyambung ke chapter berikutnya; dibatalkan bersih saat gulungan diganti)
+    val prefetchDisposables = remember(runKey, saver) { ArrayList<coil.request.Disposable>() }
+    androidx.compose.runtime.DisposableEffect(runKey, saver) {
         onDispose {
             prefetchDisposables.forEach { runCatching { it.dispose() } }
             prefetchDisposables.clear()
         }
     }
-    LaunchedEffect(chId, set, saver) {
-        val s = set ?: return@LaunchedEffect
-        val imgs = s.images
+    LaunchedEffect(runKey, firstSet, saver, slide) {
+        val imgs = firstSet?.images ?: return@LaunchedEffect
         if (imgs.isEmpty()) return@LaunchedEffect
         val loader = coil.Coil.imageLoader(ctx)
         val enqueued = HashSet<String>(imgs.size)
-        fun prefetchRange(startIdx: Int, endIdx: Int) {
-            val lo = startIdx.coerceAtLeast(0)
-            val hi = endIdx.coerceAtMost(imgs.lastIndex)
-            for (i in lo..hi) {
-                val u = imgs[i]
-                if (enqueued.add(u)) {
-                    val req = buildPageImageRequest(ctx, u, s.ref, src, saver, crossfadeMs = 0)
-                    prefetchDisposables.add(loader.enqueue(req))
-                }
-            }
+        fun prefetch(pages: List<Pair<String, String>>) {
+            for ((u, ref) in pages) if (enqueued.add(u)) prefetchDisposables.add(loader.enqueue(buildPageImageRequest(ctx, u, ref, src, saver, crossfadeMs = 0)))
+            if (prefetchDisposables.size > 80) prefetchDisposables.removeAll { it.isDisposed }
         }
-        // 1. Prefetch awal: 5 panel pertama (0..4) + sekitar posisi resume bila membuka dari tengah
-        prefetchRange(0, 4)
+        // 1. Prefetch awal: 5 panel pertama + sekitar posisi resume bila membuka dari tengah
+        prefetch(ReaderStrip.ahead(chain.parts, StripSpot(0, 0), 5))
         val resumeIdx = (curPage - 1).coerceIn(0, imgs.lastIndex)
-        if (resumeIdx > 0) prefetchRange(resumeIdx, resumeIdx + 5)
-        // 2. Sliding-window: pantau indeks panel aktif (mode Gulir & Slide) lalu prefetch 5 panel di depan
-        snapshotFlow {
-            if (slide) (slidePage - 1).coerceIn(0, imgs.lastIndex)
-            else list.firstVisibleItemIndex.coerceIn(0, imgs.lastIndex)
-        }.distinctUntilChanged().collect { activeIdx ->
-            prefetchRange(activeIdx + 1, activeIdx + 5)
-        }
+        if (resumeIdx > 0) prefetch(ReaderStrip.ahead(chain.parts, StripSpot(0, resumeIdx), 6))
+        // 2. Sliding-window: pantau panel aktif (mode Gulir & Slide) lalu prefetch 5 panel di depan
+        snapshotFlow { ReaderStrip.ahead(chain.parts, if (slide) StripSpot(0, slidePage) else spot, 5) }.distinctUntilChanged().collect { prefetch(it) }
     }
     var wasSlide by remember { mutableStateOf(slide) }
     LaunchedEffect(slide) { if (wasSlide && !slide && set != null) list.scrollToItem((curPage - 1).coerceAtLeast(0)); wasSlide = slide }
     val cleanHintCh = resumeHint?.chapterLabel.orEmpty().takeIf {
         !isRandomChapterSlug(it) && !it.startsWith("/") && !it.startsWith("content://", ignoreCase = true) && !it.startsWith("file://", ignoreCase = true)
     }.orEmpty()
-    val fallbackCh = com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(chId).takeUnless(::isRandomChapterSlug).orEmpty()
-    val label = cur?.ch.orEmpty().takeUnless(::isRandomChapterSlug)
-        ?: cleanHintCh.ifEmpty { fallbackCh }
+    fun labelOf(cid: String): String = chapters.firstOrNull { it.id == cid }?.ch.orEmpty().takeUnless(::isRandomChapterSlug)
+        ?: cleanHintCh.takeIf { cid == startId && !hintUsed && it.isNotEmpty() }
+        ?: com.ninonime.app.data.komik.KomikStorageLogic.cleanDisplayChapter(cid).takeUnless(::isRandomChapterSlug).orEmpty()
+    val label = remember(chapters, chId, startId, hintUsed) { labelOf(chId) }
+    /** Ruang reaksi dan komentar chapter [cid]; null = tidak ada (berkas di HP, 18+, atau daftar chapternya belum dimuat). */
+    fun roomOf(cid: String): ChapterRoom? = if (isLocal || isMature) null else chapters.firstOrNull { it.id == cid }?.ch?.takeIf { it.isNotBlank() }?.let { ChapterSocial.room(src, id, it) }
+    val room = remember(chapters, chId, com.ninonime.app.data.Supa.session?.userId) { roomOf(chId) }
+    LaunchedEffect(room) { delay(400); room?.load() }
     val autoHideNow by androidx.compose.runtime.rememberUpdatedState(autoHide)
     val uiNow by androidx.compose.runtime.rememberUpdatedState(ui)
     var uiShownAt by remember { mutableStateOf(0L) }
@@ -812,19 +839,18 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 
     // layar penuh imersif (disembunyikan setelah transisi masuk selesai supaya halaman di belakang tidak melonjak)
     val act = ctx as? Activity
-    LaunchedEffect(act, full, ui, menu, chSheet) {
+    LaunchedEffect(act, full, ui, menu, chSheet, talk != null) {
         if (act == null) return@LaunchedEffect
         val ctl = WindowCompat.getInsetsController(act.window, act.window.decorView)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         // bilah status & navigasi HP disembunyikan lebih dulu saat kontrol ditutup agar tidak tertinggal di atas halaman
         // navigasi usapan: bilah bawah dibiarkan supaya sekali usap langsung pulang ke Home
-        if (full && !ui && !menu && !chSheet) ctl.hide(com.ninonime.app.ui.common.SystemNav.hideable(act)) else ctl.show(WindowInsetsCompat.Type.systemBars())
+        if (full && !ui && !menu && !chSheet && talk == null) ctl.hide(com.ninonime.app.ui.common.SystemNav.hideable(act)) else ctl.show(WindowInsetsCompat.Type.systemBars())
     }
-    val chIdNow by androidx.compose.runtime.rememberUpdatedState(chId)
     DisposableEffect(act, isLocal) {
         onDispose {
             act?.let { WindowCompat.getInsetsController(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }
-            if (isLocal) com.ninonime.app.data.komik.KomikDownloads.onReaderExit(chIdNow) else KomikReader.flush()
+            if (isLocal) guard.chapters.forEach { com.ninonime.app.data.komik.KomikDownloads.onReaderExit(it) } else KomikReader.flush()
         }
     }
     // keluar: bilah status dimunculkan lebih dulu selagi pembaca masih menutupi layar, baru kembali — halaman info tidak "tertekan" turun
@@ -839,8 +865,8 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
 
     // buka chapter: tandai terbaca, ingat sebagai terakhir dibuka, lanjut dari halaman terakhir
-    LaunchedEffect(chId, label, d?.title) {
-        if (chId != KomikResume.AUTO) {
+    LaunchedEffect(runKey, if (isMature) label else "", d?.title) {
+        if (startId != KomikResume.AUTO) {
             if (isMature) {
                 com.ninonime.app.data.komik.DoujinLibrary.recordHistory(
                     slug = id,
@@ -853,25 +879,27 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                     totalPages = set?.images?.size ?: 0,
                 )
             } else {
-                KomikReadMarks.mark(src, id, chId)
-                KomikReader.setLastChapterId(src, id, chId)
+                KomikReadMarks.mark(src, id, startId)
+                KomikReader.setLastChapterId(src, id, startId)
             }
         }
         ui = true
     }
-    LaunchedEffect(set) {
-        val s = set ?: return@LaunchedEffect
-        val at = if (isMature) curPage else KomikReader.readPos(src, id, chId)
-        if (!slide && at > 1 && at < s.images.size) list.scrollToItem(at - 1)
+    LaunchedEffect(runKey, firstSet) {
+        val s = firstSet ?: return@LaunchedEffect
+        val at = if (isMature || startAt > 0) curPage else KomikReader.readPos(src, id, startId)
+        if (!slide && at > 1 && (at < s.images.size || startAt == s.images.size)) list.scrollToItem(at - 1)
         resumed = true
         // bilah tersembunyi sendiri setelah sebentar agar halaman langsung terlihat penuh
         if (!slide && autoHide) { delay(1800); ui = false }
     }
     // posisi halaman → HP seketika, ke akun (riwayat) berkala (18+ terisolasi khusus di DoujinLibrary)
-    LaunchedEffect(set, d?.title, slide) {
+    LaunchedEffect(set, d?.title, slide, chained) {
         val s = set ?: return@LaunchedEffect
+        if (chained) return@LaunchedEffect                // mode Scroll: dicatat efek berikutnya
         val x = d
-        snapshotFlow { if (slide) slidePage else listPage }.collect { p ->
+        guard.enter(chId, android.os.SystemClock.elapsedRealtime())
+        snapshotFlow { if (slide) slidePage else spot.page }.collect { p ->
             if (!resumed && !slide) return@collect
             if (slide && !slideReported) return@collect
             curPage = p
@@ -897,16 +925,62 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             }
         }
     }
+    // mode Scroll: catatan mengikuti chapter yang terlihat. Menggulir naik ke chapter yang sudah lewat tidak mengubah riwayat, dan tiap chapter
+    // hanya sekali ditandai terbaca (ReaderGuard). Chapter yang baru disiapkan di bawah belum dicatat apa pun
+    val noted = remember(runKey) { arrayOf("") }
+    LaunchedEffect(runKey, chained, d?.title) {
+        if (!chained) return@LaunchedEffect
+        val x = d
+        snapshotFlow { if (resumed) spot else null }.collect { s ->
+            val c = chain.parts.getOrNull((s ?: return@collect).part) ?: return@collect
+            if (s.part == 0) curPage = s.page
+            if (guard.enter(c.id, android.os.SystemClock.elapsedRealtime()) && s.part > 0) {
+                KomikReadMarks.mark(src, id, c.id)
+                if (isLocal) com.ninonime.app.data.komik.KomikDownloads.noteOpened(c.id)
+            }
+            if (!guard.ahead(s.part)) return@collect
+            val moved = s.part > 0 && noted[0] != c.id
+            noted[0] = c.id
+            if (moved) {
+                KomikReader.setLastChapterId(src, id, c.id)
+                chain.parts.getOrNull(s.part - 1)?.let { KomikReader.savePos(src, id, it.id, it.total, it.total) }      // selesai: dibuka lagi nanti dari awal
+            }
+            KomikReader.savePos(src, id, c.id, s.page, c.total)
+            if (isLocal) {
+                if (c.total > 0 && s.page >= c.total) com.ninonime.app.data.komik.KomikDownloads.noteFinished(c.id)
+            } else {
+                val name = labelOf(c.id)
+                KomikReader.saveTotal(src, id, name, c.total)
+                if (x != null) { KomikReader.noteRead(src, id, x.title, x.cover, name, s.page); if (moved) KomikReader.flush() }
+            }
+        }
+    }
+    // EXP baca mode Scroll: kartu pembatasnya sudah terlihat dan chapternya dibaca paling sedikit 15 detik, sekali per chapter selama pembaca terbuka
+    var endSeen by remember(runKey) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(runKey, chained) {
+        if (!chained) return@LaunchedEffect
+        snapshotFlow { ReaderStrip.dividers(list.layoutInfo.visibleItemsInfo.map { it.key }) }.collect { ids -> ids.forEach(guard::reachedEnd); endSeen = ids }
+    }
+    LaunchedEffect(runKey, chained, chId, endSeen, resumed) {
+        if (!chained || !resumed) return@LaunchedEffect
+        if (isLocal) { endSeen.forEach { com.ninonime.app.data.komik.KomikDownloads.noteFinished(it) }; return@LaunchedEffect }
+        delay(guard.payIn(chId, android.os.SystemClock.elapsedRealtime()) ?: return@LaunchedEffect)
+        if (guard.pay(chId)) sc.launch {
+            KomikReader.award(src, id, label)
+            runCatching { com.ninonime.app.data.Account.refreshProfile() }
+            runCatching { com.ninonime.app.data.Exp.refresh() }
+        }
+    }
     // akhir chapter terlihat (gulir: item penutup; slide: halaman penutup)
     var endVisible by remember(chId) { mutableStateOf(false) }
-    LaunchedEffect(set, slide) {
+    LaunchedEffect(set, slide, chained) {
         val s = set ?: return@LaunchedEffect
-        if (slide) return@LaunchedEffect
+        if (slide || chained) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == s.images.size }.collect { endVisible = it }
     }
-    // EXP baca: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik (tidak berlaku untuk lokal & 18+)
-    LaunchedEffect(set, isLocal, isMature) {
-        set ?: return@LaunchedEffect
+    // EXP baca mode Slide: akhir chapter terlihat dan chapter sudah terbuka ≥ 15 detik (tidak berlaku untuk lokal & 18+)
+    LaunchedEffect(set, isLocal, isMature, chained) {
+        if (set == null || chained) return@LaunchedEffect
         // waktu chapter dibuka dicatat SAAT chapter selesai dimuat (bukan saat akhir terlihat): 15 dtk dihitung sejak dibuka,
         // jadi yang membaca ≥ 15 dtk langsung dapat EXP begitu sampai akhir (sebelumnya menunggu 15 dtk LAGI setelah akhir)
         val opened = System.currentTimeMillis()
@@ -918,18 +992,27 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         if (isMature) return@LaunchedEffect
         val left = 15_500L - (System.currentTimeMillis() - opened)
         if (left > 0) delay(left)
+        if (!guard.pay(chId)) return@LaunchedEffect
         KomikReader.award(src, id, label)
         // EXP dihitung server (trigger read_log): segarkan profil & EXP supaya angka di layar ikut naik
         runCatching { com.ninonime.app.data.Account.refreshProfile() }
         runCatching { com.ninonime.app.data.Exp.refresh() }
     }
-    fun goChapter(c: String?) { if (c != null) { KomikReader.flush(); chId = c } }
+    /** Buka chapter [c] sebagai awal gulungan yang baru. */
+    fun goChapter(c: String?) {
+        if (c == null || (c == chId && c == startId)) return
+        KomikReader.flush(); startAt = 0; hintUsed = true
+        if (c == startId) run++ else startId = c
+    }
+    /** Ambil ulang chapter yang sedang dibaca dari situsnya, di halaman yang sama. */
+    fun reload() { startAt = if (total > 0) page else 0; forceId = chId; startId = chId; run++ }
     // lanjut otomatis ke chapter berikutnya setelah akhir chapter terlihat selama N detik
     var autoLeft by remember(chId) { mutableIntStateOf(0) }
     var autoNextCancelled by remember(chId) { mutableStateOf(false) }
     val autoProg = remember(chId) { androidx.compose.animation.core.Animatable(0f) }
     var shareFor by remember { mutableStateOf<Int?>(null) }
-    val autoRunning = endVisible && autoNext > 0 && next != null && !autoNextCancelled && !menu && !chSheet && shareFor == null
+    var sharePart by remember { mutableStateOf<StripPart?>(null) }
+    val autoRunning = !chained && endVisible && autoNext > 0 && next != null && !autoNextCancelled && !menu && !chSheet && shareFor == null
     LaunchedEffect(chId, autoRunning, autoNext, next?.id) {
         if (autoRunning && next != null) {
             autoLeft = autoNext
@@ -947,13 +1030,13 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     // - Ketuk Play -> lanjutkan gulir + sembunyikan overlay (ui = false)
     // - Tahan/sentuh layar atau gulir manual -> jeda sementara selama jari menempel (ikon jadi Play), lepas jari -> otomatis lanjut lagi (ikon kembali Pause)
     var readerTouching by remember { mutableStateOf(false) }
-    var autoScrollManualPaused by remember(chId, autoScroll) { mutableStateOf(false) }
+    var autoScrollManualPaused by remember(runKey, autoScroll) { mutableStateOf(false) }
     val autoScrollHoldPaused = readerTouching || list.isScrollInProgress
     val autoScrollPaused by androidx.compose.runtime.rememberUpdatedState(
-        autoScrollManualPaused || autoScrollHoldPaused || menu || chSheet || shareFor != null || zoom.on
+        autoScrollManualPaused || autoScrollHoldPaused || menu || chSheet || shareFor != null || talk != null || zoom.on
     )
-    LaunchedEffect(set, slide, autoScroll) {
-        if (set == null || slide || autoScroll <= 0) return@LaunchedEffect
+    LaunchedEffect(runKey, firstSet == null, slide, autoScroll) {
+        if (firstSet == null || slide || autoScroll <= 0) return@LaunchedEffect
         val perSec = listOf(0f, 60f, 130f, 240f)[autoScroll.coerceIn(0, 3)] * ctx.resources.displayMetrics.density
         var last = androidx.compose.runtime.withFrameNanos { it }
         var wasPaused = false
@@ -996,13 +1079,13 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     }
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    fun sharePage(n: Int) { shareFor = n }
+    fun sharePage(n: Int, from: StripPart? = chain.parts.getOrNull(part)) { sharePart = from; shareFor = n }
     fun longSharePage(n: Int) {
         if (!lpShare || menu || chSheet || shareFor != null || zoom.on || set == null || total <= 0) return
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         sharePage(n.coerceIn(1, total))
     }
-    val onLongShareScroll by androidx.compose.runtime.rememberUpdatedState { longSharePage(listPage) }
+    val onLongShareScroll by androidx.compose.runtime.rememberUpdatedState { longSharePage(spot.page) }
     BackHandler { if (menu) menu = false else exit() }
 
     val backdropLayer = rememberGraphicsLayer()
@@ -1010,6 +1093,9 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05080D))) {
         val s = set
+        val tail = when { !chained -> StripTail.NONE; nextUp != null -> StripTail.NEXT; else -> StripTail.END }
+        val rows = remember(chain.parts, tail) { ReaderStrip.rows(chain.parts, tail) }
+        val partStart = ReaderStrip.first(chain.parts, part)
         val shownErr = err ?: detailErr
         when {
             shownErr != null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1018,7 +1104,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 }
                 Text("Chapter tidak bisa dibuka", color = Nn.Tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                 Text(cleanReaderError(shownErr), color = Nn.Mu, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
-                Text("Coba Lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { if (chId == KomikResume.AUTO) detailTick++ else tick++ }.padding(horizontal = 24.dp, vertical = 12.dp))
+                Text("Coba Lagi", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Nn.Red).clickable { if (startId == KomikResume.AUTO) detailTick++ else reload() }.padding(horizontal = 24.dp, vertical = 12.dp))
             }
             s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1029,7 +1115,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             slide -> androidx.compose.runtime.key(chId, wide) { SlideReader(
                 wide, s, src, displayTitle, backdrop, onRatio, label, startPage = curPage, rtl = rtl, ui = ui, onUi = { ui = it }, autoHide = autoHide, zoom = zoom, onLongPage = { longSharePage(it) },
                 liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() },
-                autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { tick++ }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
+                autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, nextCh = next?.ch, onNext = { goChapter(next?.id) }, onBack = { exit() }, onSettings = { menu = !menu }, onReload = { reload() }, onChapters = { chSheet = true }, onPage = { slidePage = it; slideReported = true }, onEnd = { endVisible = it },
             ) }
             else -> LazyColumn(
                 Modifier.fillMaxSize()
@@ -1046,12 +1132,34 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                     .zoomLayer(zoom).backdropSource(backdrop).nestedScroll(hideOnScroll),
                 state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = side),
             ) {
-                itemsIndexed(s.images, key = { i, _ -> "$chId#$i" }) { i, u -> PageImage(u, s.ref, src, i + 1, onRatio = onRatio) }
-                item(key = "$chId#end") { EndOfChapter(label, next?.ch, showLike = !isLocal && !isMature, backLabel = when { isLocal -> "Kembali ke unduhan"; isMature -> "Kembali ke detail 18+"; else -> "Kembali ke info komik" }, liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() }, autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() }) }
+                items(rows, key = { it.key }, contentType = { it::class }) { row ->
+                    when (row) {
+                        is StripRow.PageItem -> PageImage(row.url, row.ref, src, row.index + 1, onRatio = onRatio)
+                        is StripRow.ChapterDividerItem -> if (isMature) {
+                            EndOfChapter(label, next?.ch, showLike = false, backLabel = "Kembali ke detail 18+", liked = chLiked, likeCount = chLikeCount, onToggleLike = { toggleChLike() }, autoLeft = autoLeft, autoProgress = autoProg.value, autoCancelled = autoNextCancelled, onCancelAuto = { autoNextCancelled = true }, onNext = { goChapter(next?.id) }, onBack = { exit() })
+                        } else {
+                            val at = remember(chapters, row.chapterId) { chapters.indexOfFirst { it.id == row.chapterId } }
+                            val after = if (at > 0) chapters[at - 1] else null
+                            val here = remember(chapters, row.chapterId, com.ninonime.app.data.Supa.session?.userId) { roomOf(row.chapterId) }
+                            ChapterDivider(
+                                labelOf(row.chapterId), here, after, after?.let { labelOf(it.id) }.orEmpty(), d?.cover.orEmpty(), src, displayTitle,
+                                // baris sesudah kartu ini: halaman pertama chapter berikutnya, atau tanda sedang disiapkan
+                                onNext = { sc.launch { list.animateScrollToItem(ReaderStrip.divider(chain.parts, row.part) + 1) } },
+                                onComments = { talk = here },
+                                onShare = { chain.parts.getOrNull(row.part)?.let { p -> if (p.total > 0) sharePage(p.total, p) } },
+                            )
+                        }
+                        is StripRow.LoadingNextItem -> NextChapterLoading(nextUp?.let { labelOf(it.id) }.orEmpty(), chain.nextError) { chain.retry() }
+                        is StripRow.EndOfComicItem -> EndOfComic(
+                            last = chapters.any { it.id == row.afterId }, sub = if (isLocal) "Tidak ada chapter lain yang tersimpan sesudah ini." else "Belum ada chapter baru sesudah ini.",
+                            backLabel = if (isLocal) "Kembali ke unduhan" else "Kembali ke info komik", onBack = { exit() },
+                        )
+                    }
+                }
             }
         }
 
-        if (!slide && s != null && err == null && total > 0) FastScrollBar(list, total, listPage)
+        if (!slide && s != null && err == null && total > 0) FastScrollBar(list, partStart, total, page)
 
         // ---- bilah atas (gulir): seluruh kapsul terkunci tinggi 46.dp agar garis atas & bawah rata sempurna ----
         Scrim(ui && !slide, true, 190.dp)
@@ -1063,7 +1171,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassRound("back", "Kembali", size = 46) { exit() }
                     ReaderTitle(displayTitle, label) { if (chapters.isNotEmpty()) chSheet = true }
-                    GlassRound("refresh", "Muat ulang chapter", size = 46) { if (chId == KomikResume.AUTO) detailTick++ else tick++ }
+                    GlassRound("refresh", "Muat ulang chapter", size = 46) { if (startId == KomikResume.AUTO) detailTick++ else reload() }
                     GlassRound("dots", "Pengaturan baca", size = 46) { menu = !menu }
                 }
             }
@@ -1125,9 +1233,10 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
             enter = fadeIn(tween(120)) + slideInVertically(SpringIn) { it / 2 }, exit = fadeOut(tween(280, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + slideOutVertically(tween(340, delayMillis = 100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 },
         ) {
             ReaderDock(
-                page, total, prev != null, next?.ch, onSeek = { p -> sc.launch { list.scrollToItem((p - 1).coerceIn(0, (total - 1).coerceAtLeast(0))) } },
+                page, total, prev != null, next?.ch, onSeek = { p -> sc.launch { list.scrollToItem(partStart + (p - 1).coerceIn(0, (total - 1).coerceAtLeast(0))) } },
                 onPrev = { goChapter(prev?.id) }, onNext = { goChapter(next?.id) }, onHome = { exit() },
                 like = if (isLocal || isMature) null else ({ ReaderLikeBtn(chLiked, chLikeCount, size = 48) { toggleChLike() } }),
+                comments = if (room == null) null else ({ ReaderTalkBtn(room.comments) { talk = room } }),
             )
         }
 
@@ -1141,8 +1250,12 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         ) {
             ReaderMenu(
                 Modifier.then(if (slide) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(end = 12.dp, bottom = 96.dp) else Modifier.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(end = 12.dp, top = 8.dp + 52.dp + 10.dp, bottom = 12.dp)),
-                mode, rtl, longStrip, label, autoHide, lpShare, full, autoScroll, autoNext,
-                onMode = { m -> KomikSettings.set("mode", KomikSettings.readMode, m) },
+                mode, rtl, longStrip, label, autoHide, lpShare, full, autoScroll, if (chained) null else autoNext,
+                onMode = { m ->
+                    // ke Slide dari chapter sambungan: Slide memegang satu chapter, jadi mulai dari yang sedang dibaca di halaman yang sama
+                    if (m == "slide" && chained && chId != startId) { startAt = page; hintUsed = true; startId = chId }
+                    KomikSettings.set("mode", KomikSettings.readMode, m)
+                },
                 onDir = { r -> rtl = r; prefs.edit().putString("nk_read_dir", if (r) "rtl" else "ltr").apply() },
                 onShare = { menu = false; sharePage(page) },
                 onChapters = { menu = false; chSheet = true },
@@ -1155,16 +1268,22 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
         }
         // saat menu terbuka bilah status HP ikut muncul: latarnya hitam transparan supaya ikon tetap terbaca
         // mode standar: bilah status HP selalu tampak dengan latar hitam pekat. Fullscreen: hitam transparan, muncul & hilang bersama panel
-        val barsShown = !(full && !ui && !menu && !chSheet)
+        val barsShown = !(full && !ui && !menu && !chSheet && talk == null)
         // fullscreen: saat panel muncul bilah status TANPA latar; latar hitam transparan hanya saat bilah ditarik manual (panel tersembunyi)
         val pulled = full && !barsShown && WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current) > 0
         androidx.compose.animation.AnimatedVisibility(!full || pulled, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(220))) {
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(if (full) Color(0x99000000) else Color.Black))
         }
         // pilih bagian = lapisan penuh di atas pembaca (paling atas)
-        val shareSet = set
+        val shareOf = sharePart
         val shareN = shareFor
-        if (shareN != null && shareSet != null) KomikShareFlow(shareSet.images, shareSet.ref, shareN, d?.title.orEmpty(), label) { shareFor = null }
+        if (shareN != null && shareOf != null) KomikShareFlow(shareOf.set.images, shareOf.set.ref, shareN, d?.title.orEmpty(), labelOf(shareOf.id)) { shareFor = null }
+        // komentar chapter: lapisan penuh, posisi baca di bawahnya tidak berubah
+        val talkLast = remember { arrayOfNulls<ChapterRoom>(1) }
+        talk?.let { talkLast[0] = it }
+        AnimatedVisibility(talk != null, enter = fadeIn(tween(160)) + slideInVertically(tween(260)) { it / 6 }, exit = fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 6 }) {
+            talkLast[0]?.let { r -> ChapterComments(r, displayTitle, d?.cover.orEmpty()) { talk = null } }
+        }
     }
     }
     if (chSheet) ChapterSheet(chapters, chId, onPick = { c -> chSheet = false; goChapter(c) }, onClose = { chSheet = false })
@@ -1173,7 +1292,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
 /** Menu "Mode baca": kartu kaca semi-transparan dengan blur lembut sedikit tembus ke latar manga; teks & kontrol tetap kontras. */
 @Composable
 private fun ReaderMenu(
-    modifier: Modifier, mode: String, rtl: Boolean, longStrip: Boolean, label: String, autoHide: Boolean, longPress: Boolean, full: Boolean, autoScroll: Int, autoNext: Int,
+    modifier: Modifier, mode: String, rtl: Boolean, longStrip: Boolean, label: String, autoHide: Boolean, longPress: Boolean, full: Boolean, autoScroll: Int, autoNext: Int?,
     onMode: (String) -> Unit, onDir: (Boolean) -> Unit, onShare: () -> Unit, onChapters: () -> Unit, onAutoHide: (Boolean) -> Unit, onLongPress: (Boolean) -> Unit,
     onFull: (Boolean) -> Unit, onAutoScroll: (Int) -> Unit, onAutoNext: (Int) -> Unit,
 ) {
@@ -1216,8 +1335,8 @@ private fun ReaderMenu(
             MenuRow("Gulir otomatis") { MenuSeg(listOf("0" to "OFF", "1" to "1x", "2" to "2x", "3" to "3x"), autoScroll.toString(), Modifier.height(32.dp), compact = true, padH = 9.dp) { onAutoScroll(it.toInt()) } }
             MenuDivider()
             MenuRow("Layar") { MenuSeg(listOf("std" to "Standar", "full" to "Fullscreen"), if (full) "full" else "std", Modifier.height(32.dp), compact = true, padH = 12.dp) { onFull(it == "full") } }
-            MenuDivider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (autoNext != null) MenuDivider()             // mode Scroll menyambung sendiri, jadi pilihan ini tidak tampil
+            if (autoNext != null) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Lanjut otomatis", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 MenuSeg(listOf("0" to "OFF", "1" to "1 dtk", "2" to "2 dtk", "3" to "3 dtk", "5" to "5 dtk"), autoNext.toString(), Modifier.fillMaxWidth().height(36.dp), compact = true, padH = 4.dp, fillItems = true) { onAutoNext(it.toInt()) }
             }
@@ -1380,6 +1499,19 @@ private fun ReaderLikeBtn(on: Boolean, count: Int, size: Int = 44, onClick: () -
             maxLines = 1,
             softWrap = false,
         )
+    }
+}
+
+/** Tombol komentar chapter di bilah bawah, dengan jumlahnya. */
+@Composable
+private fun ReaderTalkBtn(count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.height(46.dp).widthIn(min = 54.dp).liquidGlass(RoundedCornerShape(20.dp), Color(0xFF2C2F36), alpha = 0.92f).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(horizontal = if (count > 0) 12.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(NnIcons.get("msg", 2.2f), "Komentar chapter ini", tint = Nn.Tx, modifier = Modifier.size(19.dp))
+        if (count > 0) Text(com.ninonime.app.data.komik.shortCount(count), color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1646,12 +1778,13 @@ private fun EndOfChapter(label: String, nextCh: String?, showLike: Boolean = tru
 @Composable
 internal fun SeekTrack(page: Int, total: Int, onSeek: (Int) -> Unit, modifier: Modifier = Modifier) {
     var w by remember { mutableIntStateOf(1) }
+    val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)      // jumlah halamannya bisa sama di chapter lain: jangan memakai tujuan yang basi
     val frac = if (total > 1) (page - 1f) / (total - 1) else 1f
     fun at(x: Float): Int = if (total <= 1) 1 else (((x / w.coerceAtLeast(1)).coerceIn(0f, 1f)) * (total - 1)).roundToInt() + 1
     Canvas(
         modifier.height(44.dp).onSizeChanged { w = it.width }
-            .pointerInput(total) { detectTapGestures { o -> onSeek(at(o.x)) } }
-            .pointerInput(total) { detectHorizontalDragGestures { c, _ -> onSeek(at(c.position.x)) } },
+            .pointerInput(total) { detectTapGestures { o -> seek(at(o.x)) } }
+            .pointerInput(total) { detectHorizontalDragGestures { c, _ -> seek(at(c.position.x)) } },
     ) {
         val cy = size.height / 2f; val th = 4.dp.toPx()
         drawLine(Color(0x33FFFFFF), Offset(0f, cy), Offset(size.width, cy), th, StrokeCap.Round)

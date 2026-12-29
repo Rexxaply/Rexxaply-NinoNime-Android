@@ -120,7 +120,7 @@ private fun SettingsPage() {
         Segmented(listOf("std" to "Mode standar", "full" to "Mode fullscreen"), K.screen.value, Modifier.padding(top = 10.dp)) { K.set("screen", K.screen, it) }
     }
     SetCard {
-        SetLabel("Lanjut otomatis ke chapter berikutnya", "Chapter berikutnya terbuka sendiri setelah jeda ini")
+        SetLabel("Lanjut otomatis ke chapter berikutnya", "Khusus mode Slide. Di mode Scroll chapter berikutnya langsung menyambung")
         Segmented(listOf("off" to "OFF", "1" to "1 dtk", "2" to "2 dtk", "3" to "3 dtk", "5" to "5 dtk"), K.autoNext.value, Modifier.padding(top = 10.dp)) { K.set("autonext", K.autoNext, it) }
     }
     SetHead("TAMPILAN & KUOTA")

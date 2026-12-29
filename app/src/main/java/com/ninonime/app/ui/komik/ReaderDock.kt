@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,11 +66,11 @@ internal fun RowScope.ReaderTitle(title: String, label: String, onClick: () -> U
 
 /**
  * Bilah bawah mode Scroll: posisi halaman, chapter sebelumnya, lanjut, suka, berikutnya. Di tablet miring semuanya satu baris supaya tidak menutupi
- * gambar. [nextCh] null = chapter terakhir; [like] null = chapter ini tidak bisa disukai.
+ * gambar. [nextCh] null = chapter terakhir; [like] null = chapter ini tidak bisa disukai; [comments] null = chapter ini tidak punya komentar.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReaderDock(page: Int, total: Int, hasPrev: Boolean, nextCh: String?, onSeek: (Int) -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onHome: () -> Unit, like: (@Composable () -> Unit)?) {
+internal fun ReaderDock(page: Int, total: Int, hasPrev: Boolean, nextCh: String?, onSeek: (Int) -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onHome: () -> Unit, like: (@Composable () -> Unit)?, comments: (@Composable () -> Unit)? = null) {
     val wide = isWideWindow()
     val seek: @Composable (Modifier) -> Unit = { m ->
         Row(
@@ -96,9 +97,9 @@ internal fun ReaderDock(page: Int, total: Int, hasPrev: Boolean, nextCh: String?
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         val room = Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 16.dp)
         if (wide) Row(room.widthIn(max = 860.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            prev(); seek(Modifier.weight(1f)); like?.invoke(); next(Modifier.width(176.dp)); last()
+            prev(); seek(Modifier.weight(1f)); comments?.invoke(); like?.invoke(); next(Modifier.width(176.dp)); last()
         } else Column(room.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            seek(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { seek(Modifier.weight(1f).heightIn(min = 44.dp)); comments?.invoke() }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { prev(); next(Modifier.weight(1f)); like?.invoke(); last() }
         }
     }

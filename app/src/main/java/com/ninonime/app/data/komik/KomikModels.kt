@@ -24,6 +24,9 @@ data class KomikDetail(
     val chapters: List<KomikChapter>, val moreOffset: Int?, val type: String = "", val publisher: String = "",
 )
 
+/** Halaman satu chapter: [ref] = Referer untuk gambar, [images] = alamat gambar berurutan. */
+data class KomikPageSet(val ref: String, val images: List<String>)
+
 /** Galat dari server/sumber. [blocked] = sumber menolak server (Cloudflare) → coba lewat jaringan HP. */
 class KomikError(message: String, val blocked: Boolean = false) : Exception(message)
 
