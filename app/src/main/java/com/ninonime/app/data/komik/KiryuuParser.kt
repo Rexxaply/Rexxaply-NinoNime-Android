@@ -51,6 +51,9 @@ object KiryuuParser {
         return ID + s + if (n != null) "/chapter/$n" else "/${m.groupValues[2]}"
     }
 
+    /** Nomor kiriman di akhir alamat halaman baca. */
+    fun post(url: String): String = path(url).substringAfterLast('.')
+
     /** Slug komik dari id chapter. */
     fun chapterSlug(id: String): String = path(id).let { CH_ID.find(it) ?: CH_SITE.find(it) }?.let { slug(it.groupValues[1]) }
         ?: throw KomikError("Alamat chapter Kiryuu tidak valid")
@@ -108,11 +111,16 @@ object KiryuuParser {
     // "Chapter 639" hanya mengulang nomornya; judul sungguhan ("Chapter 12 - Pertemuan") tetap dipakai
     private val PLAIN = Regex("^(?:.*\\s)?(?:chapter|ch\\.?)\\s*[\\d.]+$", RegexOption.IGNORE_CASE)
     private val ANY_NUM = Regex(NUM)
-    private fun label(a: Element) = a.select("span").firstNotNullOfOrNull { s -> s.ownText().trim().takeIf { it.isNotEmpty() } }.orEmpty()
+    private fun label(a: Element) = a.select("span").firstNotNullOfOrNull { s -> s.ownText().trim().takeIf { it.isNotEmpty() } } ?: a.ownText().trim()
 
-    fun chapters(html: String, slug: String, site: String): List<KomikChapter> {
+    /**
+     * Daftar chapter, terbaru di atas. Daftar lengkap situsnya sekitar 4,5 KB per chapter (belasan MB untuk ribuan chapter), jadi [html] boleh
+     * hanya bagian atasnya dan sisanya dari [rest]: daftar pilihan chapter yang jauh lebih ringan, tetapi tanpa tanggal.
+     */
+    fun chapters(html: String, slug: String, site: String, rest: String = ""): List<KomikChapter> {
         val seen = HashSet<String>()
-        return Jsoup.parseBodyFragment(html).select("a[href*=/manga/]:has(time)").mapNotNull { a ->
+        val all = Jsoup.parseBodyFragment(html).select("a[href*=/manga/]:has(time)") + if (rest.isEmpty()) emptyList() else Jsoup.parseBodyFragment(rest).select("a[href*=/manga/]")
+        return all.distinctBy { path(it.attr("href")) }.mapNotNull { a ->
             val p = path(a.attr("href")); val m = CH_SITE.find(p) ?: return@mapNotNull null
             val n = CH_NUM.find(m.groupValues[3])?.groupValues?.get(1)
             // nomor yang sama bisa diunggah dua kali: yang kedua memakai jalur aslinya supaya id-nya tidak kembar

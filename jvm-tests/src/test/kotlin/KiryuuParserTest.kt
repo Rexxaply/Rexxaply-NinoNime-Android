@@ -56,6 +56,17 @@ class KiryuuParserTest {
         assertNull(KiryuuParser.chapterPath(l[0].id)); l.forEach { assertEquals(it.id, KiryuuParser.canon(it.id)) }
     }
 
+    /** Martial Peak: 3.872 chapter, daftar lengkapnya 17 MB. Bagian atasnya bertanggal, sisanya dari daftar pilihan chapter. */
+    @Test fun longListsAreCompletedFromTheLightOne() {
+        fun li(p: String, n: String) = """<li><a data-active="0" href="$site/manga/black-clover/$p/" class="x"> $n </a></li>"""
+        val head = ch("chapter-3.33", "Chapter 3") + ch("chapter-2.22", "Chapter 2") + """<div><a href="$site/manga/black-clover/chapter-1.11/"><span>Chap"""
+        val l = KiryuuParser.chapters(head, "black-clover", site, li("chapter-3.33", "Chapter 3") + li("chapter-2.20", "Chapter 2") + li("chapter-2.22", "Chapter 2") + li("chapter-1.11", "Chapter 1"))
+        assertEquals(listOf("3", "2", "2", "1"), l.map { it.ch }); assertEquals(4, l.map { it.id }.toSet().size)
+        assertEquals("https://kiryuu.net/manga/black-clover/chapter/2", l[1].id, "yang bertanggal tetap memakai id utamanya"); assertEquals("$site/manga/black-clover/chapter-2.22/", l[1].url)
+        assertTrue(l[1].at.isNotEmpty()); assertEquals("", l[3].at); assertEquals("", l[3].title); assertEquals("33", KiryuuParser.post(l[0].url))
+        assertEquals(2, KiryuuParser.chapters(head, "black-clover", site).size)
+    }
+
     @Test fun oldChapterIdsAreStillRecognised() {
         val id = "https://kiryuu.net/manga/black-clover/chapter/392"
         for (old in listOf("https://v7.kiryuu.to/manga/black-clover/chapter-392.756898/", "https://kiryuu.net/manga/black-clover/chapter/392", "https://kiryuu.io/manga/black-clover/chapter/392")) assertEquals(id, KiryuuParser.canon(old))

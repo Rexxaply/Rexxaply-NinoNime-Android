@@ -198,6 +198,20 @@ object SourceHttp {
         return text
     }
 
+    /** Seperti [get], tetapi isi yang melewati [max] byte dipotong (nilai kedua true), bukan ditolak. Untuk daftar panjang yang bagian atasnya cukup. */
+    suspend fun getPart(url: String, headers: Map<String, String>, max: Long): Pair<String, Boolean> {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        val part = await(client.newCall(b.build())) { r ->
+            if (!r.isSuccessful) throw com.ninonime.app.data.ApiError("Sumber membalas HTTP ${r.code}", r.code)
+            val src = r.body?.source() ?: return@await "" to false
+            val cut = src.request(max + 1)
+            src.buffer.readString(minOf(src.buffer.size, max), Charsets.UTF_8) to cut
+        }
+        if (SourceBlock.isChallenge(part.first)) throw com.ninonime.app.data.ApiError("Sumber sedang diblokir Cloudflare", 403)
+        return part
+    }
+
     /** GET lalu urai sebagai HTML (Jsoup), dengan alamat dasar untuk tautan relatif. */
     suspend fun doc(url: String, headers: Map<String, String> = emptyMap()): Document = Jsoup.parse(get(url, headers), url)
 

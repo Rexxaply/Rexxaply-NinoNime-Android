@@ -67,6 +67,8 @@ object KiryuuDirect {
         return KiryuuParser.list(rest("manga?per_page=${slugs.size}&slug=${enc(slugs.joinToString(","))}&$CARD"), slugs, next)
     }
 
+    /** Bagian atas daftar chapter yang dibaca: cukup untuk ±450 chapter terbaru beserta tanggalnya. */
+    private const val LIST_BYTES = 2L * 1024 * 1024
     private const val INFO = "_embed=wp:featuredmedia&_fields=id,slug,title,content,metadata,_links.wp:featuredmedia,_embedded"
 
     private suspend fun info(id: String): JsonObject {
@@ -79,8 +81,12 @@ object KiryuuDirect {
     }
 
     private suspend fun chapters(o: JsonObject): List<KomikChapter> {
-        val slug = o["slug"].str()
-        val l = KiryuuParser.chapters(net { SourceHttp.get("$site$AJAX?manga_id=${o["id"].str()}&page=1&action=chapter_list", headers()) }, slug, site)
+        val slug = o["slug"].str(); val id = o["id"].str()
+        val (html, cut) = net { SourceHttp.getPart("$site$AJAX?manga_id=$id&page=1&action=chapter_list", headers(), LIST_BYTES) }
+        var l = KiryuuParser.chapters(html, slug, site)
+        if (cut) l.firstOrNull()?.let { c ->
+            l = KiryuuParser.chapters(html, slug, site, net { SourceHttp.get("$site$AJAX?manga_id=$id&chapter_id=${KiryuuParser.post(c.url)}&type=manga&action=chapter_selects", headers()) })
+        }
         if (paths.size > 30) paths.clear()
         paths[slug] = l.associate { it.id to it.url.removePrefix(site) }
         return l
