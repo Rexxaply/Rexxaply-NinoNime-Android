@@ -96,6 +96,9 @@ class KiryuuParserTest {
         val want = listOf(1, 2, 11).map { "https://cdn.kiryuu.io/ycdn/imgsc/b/black-clover/392/$it.jpg" }
         assertEquals(want, KiryuuParser.pages(ads + "<section data-image-data=\"1\">" + img(1) + img(2) + img(11) + "</section>"))
         assertEquals(want, KiryuuParser.pages(ads + "<div>" + img(1) + img(2) + img(11) + "</div>"))
+        // chapter lama: tanpa teks alt, dan wadahnya bersarang di section lain (Mato Seihei no Slave Ch. 1)
+        val old = listOf(1, 2).map { "https://cdn.kiryuu.io/kuma/mato-seihei-no-slave/chapter-01/$it.jpg" }
+        assertEquals(old, KiryuuParser.pages("<section class='mx-auto'>$ads<section class='w-full' data-image-data='1' style='--c: url($site/d.svg),auto;'>" + old.joinToString("") { "<img src='$it'>" } + "</section>$ads</section>"))
         assertFailsWith<KomikError> { KiryuuParser.pages(ads) }
     }
 

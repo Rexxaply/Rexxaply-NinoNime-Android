@@ -1,10 +1,4 @@
-Baru: Tombol Lewati Intro dan Lewati Ending yang lebih pas, lengkap dengan hitung mundur
-Baru: Pencarian anime jauh lebih cepat, hasil pertama langsung tampil dan sisanya menyusul sendiri
-Baru: Timer tidur, atur tampilan subtitle, mode hemat data, dan tombol Lapor rusak di pemutar
-Baru: Dari halaman anime bisa langsung lanjut ke manganya, dan dari komik ke animenya
-Baru: Download banyak episode sekaligus, progresnya tampil di kartu kecil. Download komik tetap jalan walau aplikasinya ditinggal
-Baru: Profil dan Top Leaderboard tampil baru, warna profil otomatis mengikuti banner kamu
-Baru: Beranda Ninokuu lebih lengkap dengan rak Manga, Manhwa, Manhua, Genre Pilihan, dan Diskusi. Di tablet bisa dibaca miring
-Baru: Ketuk notifikasi langsung membuka judulnya, dan update cukup sekali ketuk dari dalam aplikasi
-Perbaikan: Pilihan judul Drama & Film lebih banyak, gambar chapter lebih andal dimuat, dan pilihan resolusi tidak lagi ganda
-Perbaikan: Peningkatan keamanan dan stabilitas aplikasi
+Perbaikan: Komik dari Kiryuu bisa dibuka lagi, mulai dari New Update, pencarian, sampai baca chapter
+Perbaikan: Koleksi Kiryuu lama yang sempat tidak bisa dibuka kini kembali, tanda bacanya tetap tersimpan
+Perbaikan: Komik dengan ribuan chapter seperti One Piece dan Martial Peak tampil lengkap
+Perbaikan: Sumber komik lebih cepat pulih saat sedang bermasalah
