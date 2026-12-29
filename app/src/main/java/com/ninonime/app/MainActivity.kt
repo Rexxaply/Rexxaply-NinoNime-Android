@@ -677,8 +677,8 @@ fun App() {
         com.ninonime.app.ui.player.PlayerOverlay()
         // pop-up unduhan anime & komik; di atas pemutar karena unduhan juga dimulai dari sana
         if (!intro) com.ninonime.app.ui.download.DownloadPopHost(route, barHidden = barHide >= 0.5f, railLeft = side == NavPos.LEFT, backdrop = backdrop, origin = contentPos) { t ->
-            // tab dibuka bersih: posisi tersimpannya bisa berupa halaman dalam yang justru mau ditinggalkan
-            nav.navigate(t.route) { popUpTo(homeTab.route); launchSingleTop = true }
+            // lewat goTab seperti bilah bawah, lalu halaman dalam yang ikut dipulihkan ditutup: yang dituju daftar unduhannya
+            goTab(nav, t); nav.popBackStack(t.route, inclusive = false)
         }
         // login harian (popup otomatis saat belum diklaim / lewat 00.00 WIB)
         androidx.compose.runtime.SideEffect { com.ninonime.app.data.Updater.ready = !intro }
@@ -698,7 +698,6 @@ fun App() {
     }
 }
 
-/** Pindah tab tanpa menumpuk riwayat (seperti aplikasi Android pada umumnya); posisi tiap tab diingat. */
 /** Ganti mode: kosongkan seluruh tumpukan lalu buka Beranda [t] sebagai satu-satunya dasar. */
 private fun resetHome(nav: androidx.navigation.NavHostController, t: Tab) {
     nav.navigate(t.route) {
@@ -707,12 +706,20 @@ private fun resetHome(nav: androidx.navigation.NavHostController, t: Tab) {
     }
 }
 
+/**
+ * Pindah tab tanpa menumpuk riwayat (seperti aplikasi Android pada umumnya); posisi tiap tab diingat. Semua perpindahan tab lewat sini.
+ * Beranda selalu dituju dengan mundur, tidak pernah dengan restoreState: saat tab lain ditutup, Navigation bisa mencatat isi tab itu sebagai
+ * "simpanan" Beranda, sehingga ketukan Beranda malah memunculkannya lagi (dulu terjadi setelah Favorit dibuka dari kartu unduhan).
+ */
 private fun goTab(nav: androidx.navigation.NavHostController, t: Tab) {
     // dasar tumpukan = Beranda mode aktif (bukan start destination awal NavHost, yang bisa milik mode lain)
     val home = if (AppMode.read) Tab.KHome.route else Tab.Home.route
-    val hasHome = runCatching { nav.getBackStackEntry(home) }.isSuccess
+    fun has(route: String) = runCatching { nav.getBackStackEntry(route) }.isSuccess
+    // tabnya sudah ada di tumpukan (Beranda, atau tab yang sedang dibuka): halaman di atasnya ditutup; tab yang ditinggalkan demi Beranda disimpan
+    if (has(t.route)) { nav.popBackStack(t.route, inclusive = false, saveState = t.route == home); return }
+    if (t == Tab.Home || t == Tab.KHome) { resetHome(nav, t); return }
     nav.navigate(t.route) {
-        if (hasHome) popUpTo(home) { saveState = true } else popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        if (has(home)) popUpTo(home) { saveState = true } else popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
