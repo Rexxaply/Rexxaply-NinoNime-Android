@@ -4,84 +4,146 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.parser.Parser
 import java.net.URI
 import java.util.Locale
 
 /**
- * Pembaca halaman `kiryuu.net` (Laravel + Inertia; murni, diuji di jvm-tests `KiryuuParserTest`). Setiap halaman membawa datanya sebagai JSON di
- * atribut `data-page`. Id sama dengan yang dibuat server `ninokuu-api`: komik = slug, chapter = `<situs>/manga/<slug>/chapter/<nomor>`.
+ * Pembaca Kiryuu, `v8.kiryuu.to` (WordPress; murni, diuji di jvm-tests `KiryuuParserTest`). Info komik dari REST `/wp-json/wp/v2/manga`, urutan
+ * katalog dan daftar chapter dari potongan HTML `/wp-admin/admin-ajax.php`, gambar dari halaman bacanya.
+ *
+ * Id komik = slug, atau nomor WordPress untuk koleksi lama. Id chapter SENGAJA tetap `https://kiryuu.net/manga/<slug>/chapter/<nomor>`
+ * ([canon]) apa pun domainnya: alamat aslinya memuat nomor kiriman dan domain yang berganti-ganti, jadi tanda baca dan unduhan akan putus.
  */
 object KiryuuParser {
-    const val SITE = "https://kiryuu.net"
+    const val SITE = "https://v8.kiryuu.to"
+    private const val ID = "https://kiryuu.net/manga/"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val SLUG = Regex("^[\\p{L}\\p{N}_%][\\p{L}\\p{N}_%.-]{0,299}$")
-    private val CHAPTER = Regex("^manga/([^/]+)/chapter/(\\d{1,6}(?:\\.\\d{1,3})?)$")
-    private val STATUS = mapOf("ongoing" to "ongoing", "completed" to "completed", "tamat" to "completed", "end" to "completed", "on hiatus" to "hiatus", "hiatus" to "hiatus")
+    private const val NUM = "\\d{1,6}(?:\\.\\d{1,3})?"
+    private val CH_ID = Regex("^manga/([^/]+)/chapter/($NUM)$")
+    private val CH_SITE = Regex("^manga/([^/]+)/(([^/]+)\\.\\d+)$")          // chapter-5.1.854991 = chapter 5.1, kiriman 854991
+    private val CH_NUM = Regex("^chapter-($NUM)$", RegexOption.IGNORE_CASE)
+    private val STATUS = mapOf("ongoing" to "ongoing", "completed" to "completed", "on hiatus" to "hiatus", "hiatus" to "hiatus")
+
+    /** Situs yang dibuka. `kiryuu.io` hanya halaman portal dan `kiryuu.net` sudah tutup; keduanya mungkin masih tersimpan di Panel developer. */
+    fun site(configured: String): String {
+        val h = runCatching { URI(configured.trim()).host }.getOrNull()?.lowercase()?.removePrefix("www.").orEmpty()
+        return if (h.isEmpty() || h == "kiryuu.io" || h == "kiryuu.net") SITE else configured.trim().trimEnd('/')
+    }
 
     private fun path(id: String) = if (id.startsWith("http", true)) runCatching { URI(id.trim()).rawPath }.getOrNull().orEmpty().trim('/') else id.trim('/')
 
+    /** Slug (atau nomor WordPress) dari id komik. Situs sebelumnya kadang menulis slug dua kali ("goblin-slayergoblin-slayer"). */
     fun slug(id: String): String {
         val s = path(id).removePrefix("manga/").substringBefore('/')
-        if (s.isNotEmpty() && s.all(Char::isDigit)) throw KomikError("Komik Kiryuu ini berasal dari situs lama. Cari lagi judulnya di Kiryuu.")
         if (!SLUG.matches(s) || ".." in s) throw KomikError("ID Kiryuu tidak valid")
-        return s
+        val half = s.length / 2
+        return if (s.length > 7 && s.length % 2 == 0 && !s.all(Char::isDigit) && s.substring(0, half) == s.substring(half)) s.substring(0, half) else s
     }
 
-    /** Alamat halaman baca di [site] untuk id chapter dari domain mana pun. */
-    fun chapterUrl(id: String, site: String): String {
-        val m = CHAPTER.find(path(id)) ?: throw KomikError("Alamat chapter Kiryuu tidak valid")
-        return "$site/manga/${slug(m.groupValues[1])}/chapter/${m.groupValues[2]}"
+    /** Id chapter yang tetap, dari bentuk id mana pun yang pernah tersimpan. Yang bukan alamat chapter Kiryuu dikembalikan apa adanya. */
+    fun canon(id: String): String {
+        val p = path(id); val m = CH_ID.find(p) ?: CH_SITE.find(p)?.takeUnless { id.startsWith(ID) } ?: return id          // yang terakhir: id unggahan kedua dari [chapters]
+        val n = if (CH_ID.matches(p)) m.groupValues[2] else CH_NUM.find(m.groupValues[3])?.groupValues?.get(1)
+        val s = runCatching { slug(m.groupValues[1]) }.getOrNull() ?: return id
+        return ID + s + if (n != null) "/chapter/$n" else "/${m.groupValues[2]}"
     }
 
-    /** Data halaman; galat (blocked) bila bentuk halamannya berubah atau yang datang halaman tantangan. */
-    fun props(html: String): JsonObject {
-        val d = Jsoup.parse(html)
-        val raw = d.selectFirst("#app[data-page]")?.attr("data-page") ?: d.selectFirst("script[data-page]")?.data()
-        return runCatching { (json.parseToJsonElement(raw!!) as JsonObject)["props"].obj() }.getOrNull()
-            ?: throw KomikError("Halaman Kiryuu tidak dikenali. Mungkin situsnya berubah.", blocked = true)
+    /** Slug komik dari id chapter. */
+    fun chapterSlug(id: String): String = path(id).let { CH_ID.find(it) ?: CH_SITE.find(it) }?.let { slug(it.groupValues[1]) }
+        ?: throw KomikError("Alamat chapter Kiryuu tidak valid")
+
+    /** Jalur halaman bacanya bila id-nya sudah memuat nomor kiriman; null = harus dicari di daftar chapter. */
+    fun chapterPath(id: String): String? = path(id).takeIf { !CH_ID.matches(it) && CH_SITE.matches(it) }?.let { "/$it/" }
+
+    /** Balasan REST berupa daftar; galat (blocked) bila yang datang bukan JSON (situs berubah, portal, atau halaman tantangan). */
+    fun array(text: String): JsonArray = runCatching { json.parseToJsonElement(text) as JsonArray }.getOrNull()
+        ?: throw KomikError("Halaman Kiryuu tidak dikenali. Mungkin situsnya berubah.", blocked = true)
+
+    fun nonce(html: String): String = Jsoup.parseBodyFragment(html).selectFirst("input[name=search_nonce]")?.attr("value").orEmpty()
+        .ifEmpty { throw KomikError("Katalog Kiryuu tidak bisa dibuka. Mungkin situsnya berubah.", blocked = true) }
+
+    /** Slug di hasil katalog menurut urutannya, dan apakah ada halaman berikutnya. */
+    fun cards(html: String): Pair<List<String>, Boolean> {
+        val d = Jsoup.parseBodyFragment(html)
+        val l = d.select("a[href*=/manga/]").mapNotNull { a -> path(a.attr("href")).split('/').takeIf { it.size == 2 && it[0] == "manga" }?.get(1) }.distinct()
+        return l to (d.selectFirst("button:has(svg)") != null)
     }
 
-    private fun type(o: JsonObject) = o["type"].str().lowercase(Locale.ROOT)
-    private fun score(o: JsonObject) = o["rating"].str().toDoubleOrNull()?.takeIf { it > 0 && it <= 10 }?.let { String.format(Locale.ROOT, "%.1f", it).removeSuffix(".0") }.orEmpty()
+    private fun text(s: String) = Parser.unescapeEntities(s, false).trim()
+    private fun meta(o: JsonObject, k: String) = o["metadata"].obj()?.get("meta").obj()?.get(k).str().trim()
+    private fun tax(o: JsonObject, k: String) = o["metadata"].obj()?.get("tax").arr().mapNotNull { it.obj() }.filter { it["taxonomy"].str() == k }.map { text(it["name"].str()) }.filter { it.isNotEmpty() }.distinct()
+    private fun type(o: JsonObject) = tax(o, "type").firstOrNull().orEmpty().lowercase(Locale.ROOT)
+    private fun score(o: JsonObject) = meta(o, "score").toDoubleOrNull()?.takeIf { it > 0 && it <= 10 }?.let { String.format(Locale.ROOT, "%.1f", it).removeSuffix(".0") }.orEmpty()
+    private fun title(o: JsonObject) = text(o["title"].obj()?.get("rendered").str()).ifEmpty { o["slug"].str() }
 
-    fun list(props: JsonObject): KomikPageList {
-        val m = props["mangas"].obj()
-        if (m?.get("data") !is JsonArray) throw KomikError("Halaman Kiryuu tidak dikenali. Mungkin situsnya berubah.", blocked = true)
-        val items = m["data"].arr().mapNotNull { it.obj() }.filter { it["slug"].str().isNotEmpty() && type(it) != "novel" }.map { o ->
-            KomikItem("kiryuu", o["slug"].str(), o["title"].str().ifEmpty { o["slug"].str() }, o["poster"].str(), type(o), score(o), o["alternative_titles"].str())
-        }.distinctBy { it.id }
-        return KomikPageList(items, m["next_page_url"].str().isNotEmpty())
+    /** Sampul: ukuran sedang bila ada. Aslinya sering 1–2 MB; di daftar ([small]) yang sebesar itu diganti ukuran kecilnya. */
+    private fun cover(o: JsonObject, small: Boolean): String {
+        val m = o["_embedded"].obj()?.get("wp:featuredmedia").arr().firstOrNull().obj()
+        val d = m?.get("media_details").obj(); val sizes = d?.get("sizes").obj()
+        fun of(k: String) = sizes?.get(k).obj()?.get("source_url").str()
+        val heavy = (d?.get("filesize").str().toLongOrNull() ?: 0L) > 700_000
+        return of("large").ifEmpty { of("medium_large") }.ifEmpty { if (small && heavy) of("medium") else "" }
+            .ifEmpty { m?.get("source_url").str() }.ifEmpty { meta(o, "thumbnail") }
     }
 
-    // "Lookism Chapter 639" hanya mengulang nomornya; judul sungguhan ("Chapter 12 - Pertemuan") tetap dipakai
+    /** Info [slugs] dari REST (urutannya acak), dikembalikan menurut urutan katalog. Novel dibuang. */
+    fun list(a: JsonArray, slugs: List<String>, hasNext: Boolean): KomikPageList {
+        val by = a.mapNotNull { it.obj() }.associateBy { it["slug"].str() }
+        return KomikPageList(slugs.mapNotNull { by[it] }.filter { type(it) != "novel" }.map { o ->
+            KomikItem("kiryuu", o["slug"].str(), title(o), cover(o, small = true), type(o), score(o), text(meta(o, "alternative_title")))
+        }, hasNext)
+    }
+
+    private fun norm(s: String) = s.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.removePrefix("the")
+
+    /** Komik yang slug-nya berganti ("the-x" menjadi "x"): dicocokkan persis lewat slug, judul, atau judul lainnya. */
+    fun match(slug: String, found: JsonArray): JsonObject? {
+        val want = norm(slug)
+        return found.mapNotNull { it.obj() }.firstOrNull { o -> norm(o["slug"].str()) == want || norm(title(o)) == want || text(meta(o, "alternative_title")).split(',').any { norm(it) == want } }
+    }
+
+    // "Chapter 639" hanya mengulang nomornya; judul sungguhan ("Chapter 12 - Pertemuan") tetap dipakai
     private val PLAIN = Regex("^(?:.*\\s)?(?:chapter|ch\\.?)\\s*[\\d.]+$", RegexOption.IGNORE_CASE)
+    private val ANY_NUM = Regex(NUM)
+    private fun label(a: Element) = a.select("span").firstNotNullOfOrNull { s -> s.ownText().trim().takeIf { it.isNotEmpty() } }.orEmpty()
 
-    fun detail(props: JsonObject, site: String): KomikDetail {
-        val m = props["manga"].obj() ?: throw KomikError("Seri Kiryuu tidak ditemukan")
-        val slug = m["slug"].str().ifEmpty { throw KomikError("Seri Kiryuu tidak ditemukan") }
-        val chapters = m["chapters"].arr().mapNotNull { e ->
-            val c = e.obj() ?: return@mapNotNull null
-            val n = c["chapter_number"].str().removeSuffix(".0"); if (n.toDoubleOrNull() == null) return@mapNotNull null
-            val url = "$site/manga/$slug/chapter/$n"
-            KomikChapter(url, n, c["title"].str().trim().takeUnless { PLAIN.matches(it) }.orEmpty(), c["created_at"].str(), url)
-        }.distinctBy { it.id }
+    fun chapters(html: String, slug: String, site: String): List<KomikChapter> {
+        val seen = HashSet<String>()
+        return Jsoup.parseBodyFragment(html).select("a[href*=/manga/]:has(time)").mapNotNull { a ->
+            val p = path(a.attr("href")); val m = CH_SITE.find(p) ?: return@mapNotNull null
+            val n = CH_NUM.find(m.groupValues[3])?.groupValues?.get(1)
+            // nomor yang sama bisa diunggah dua kali: yang kedua memakai jalur aslinya supaya id-nya tidak kembar
+            val id = (if (n != null) "$ID$slug/chapter/$n" else "$ID$slug/${m.groupValues[2]}").takeIf(seen::add) ?: "$ID$slug/${m.groupValues[2]}".takeIf(seen::add) ?: return@mapNotNull null
+            KomikChapter(id, n ?: ANY_NUM.find(m.groupValues[3])?.value ?: m.groupValues[3], label(a).takeUnless { PLAIN.matches(it) }.orEmpty(),
+                a.selectFirst("time")?.attr("datetime").orEmpty(), "$site/$p/")
+        }
+    }
+
+    /** [id] = id yang diminta aplikasi (slug atau nomor lama), dipertahankan supaya cocok dengan koleksi dan riwayat. */
+    fun detail(id: String, o: JsonObject, chapters: List<KomikChapter>, site: String): KomikDetail {
+        val slug = o["slug"].str().ifEmpty { throw KomikError("Seri Kiryuu tidak ditemukan") }
         return KomikDetail(
-            "kiryuu", slug, m["title"].str().ifEmpty { slug }, m["poster"].str(), m["synopsis"].str().trim(),
-            STATUS[m["status"].str().trim().lowercase(Locale.ROOT)].orEmpty(),
-            m["genres"].arr().mapNotNull { it.obj()?.get("name").str().ifEmpty { null } }.distinct().take(8),
-            listOf(m["author"].str(), m["artist"].str()).map { it.trim() }.filter { it.isNotEmpty() && it != "-" }.distinct().joinToString(", "),
-            score(m), m["views_count"].str(), "$site/manga/$slug", chapters, null, type = type(m),
+            "kiryuu", id, title(o), cover(o, small = false), Jsoup.parse(o["content"].obj()?.get("rendered").str()).wholeText().trim(),
+            STATUS[tax(o, "status").firstOrNull().orEmpty().lowercase(Locale.ROOT)].orEmpty(), tax(o, "genre").take(8),
+            (tax(o, "series-author") + tax(o, "artist")).filter { it != "-" }.distinct().joinToString(", "),
+            score(o), "", "$site/manga/$slug/", chapters, null, type = type(o),
         )
     }
 
-    /** Gambar chapter menurut urutannya. `r2_url` = salinan cepat, `image_path` = asalnya (dipakai situs bila salinannya kosong). */
-    fun pages(props: JsonObject, site: String): List<String> {
-        val c = props["chapter"].obj() ?: throw KomikError("Chapter Kiryuu tidak ditemukan")
-        val l = c["images"].arr().mapNotNull { it.obj() }.sortedBy { it["order"].str().toDoubleOrNull() ?: 0.0 }.mapNotNull { x ->
-            val raw = x["r2_url"].str().ifBlank { x["image_path"].str() }.trim()
-            runCatching { URI(site).resolve(raw).toString() }.getOrNull()?.takeIf { raw.isNotEmpty() && it.startsWith("https://") }?.let(KomikImg::direct)
-        }.distinct()
+    /** Gambar chapter menurut urutan di halaman bacanya (iklan dan logo tidak ikut). */
+    fun pages(html: String): List<String> {
+        val d = Jsoup.parse(html)
+        val l = d.select("section[data-image-data] img").ifEmpty { d.select("img[alt~=(?i)\\bpage \\d+$]") }
+            .map { it.attr("data-src").ifBlank { it.attr("src") }.trim() }.filter { it.startsWith("https://") }.map(KomikImg::direct).distinct()
         if (l.isEmpty()) throw KomikError("Chapter ini tidak berisi gambar.")
         return l
     }
+
+    fun filters(a: JsonArray) = KomikFilterData(
+        a.mapNotNull { it.obj() }.filter { it["slug"].str().isNotEmpty() && (it["count"].str().toIntOrNull() ?: 0) > 0 }.map { KomikGenre(it["slug"].str(), text(it["name"].str())) }.sortedBy { it.name.lowercase(Locale.ROOT) },
+        listOf("ongoing", "completed", "hiatus"), 10,
+    )
 }

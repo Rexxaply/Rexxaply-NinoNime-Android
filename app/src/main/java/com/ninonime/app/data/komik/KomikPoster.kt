@@ -109,7 +109,8 @@ object KomikPoster {
         "shinigami" -> KomikDirect.REFERER
         "westmanga" -> KomikWestDirect.referer
         // sampul Kiryuu & BacaKomik sering menolak permintaan tanpa Referer situsnya
-        "kiryuu", "bacakomik" -> KomikImg.parts(cover).second.ifEmpty { KomikSourceConfig.site(src, KomikSourceConfig.DEFS.first { it.id == src }.site) + "/" }
+        "kiryuu" -> KomikImg.parts(cover).second.ifEmpty { KiryuuDirect.site + "/" }
+        "bacakomik" -> KomikImg.parts(cover).second.ifEmpty { KomikSourceConfig.site(src, KomikSourceConfig.DEFS.first { it.id == src }.site) + "/" }
         else -> null
     }
 

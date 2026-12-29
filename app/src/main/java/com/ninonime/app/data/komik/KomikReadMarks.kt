@@ -23,7 +23,8 @@ object KomikReadMarks {
 
     fun ids(src: String, id: String): Set<String> {
         @Suppress("UNUSED_EXPRESSION") version
-        return Supa.prefs().getString(key(src, id), null)?.split('\n')?.filter { it.isNotEmpty() }?.toHashSet().orEmpty()
+        // Kiryuu: tanda dari alamat domain lama tetap dikenali
+        return Supa.prefs().getString(key(src, id), null)?.split('\n')?.filter { it.isNotEmpty() }?.mapTo(HashSet()) { if (src == "kiryuu") KiryuuParser.canon(it) else it }.orEmpty()
     }
 
     fun mark(src: String, id: String, chapterId: String) {

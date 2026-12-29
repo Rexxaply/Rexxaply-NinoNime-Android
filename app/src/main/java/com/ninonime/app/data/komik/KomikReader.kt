@@ -59,7 +59,7 @@ object KomikReader {
     }
 
     /** chapter_id terakhir dibuka per komik (di HP; tabel history akun hanya menyimpan nomor chapter). */
-    fun lastChapterId(src: String, id: String): String? = Supa.prefs().getString("nk_last:$src|$id", null)?.takeIf { it.isNotEmpty() }
+    fun lastChapterId(src: String, id: String): String? = Supa.prefs().getString("nk_last:$src|$id", null)?.takeIf { it.isNotEmpty() }?.let { if (src == "kiryuu") KiryuuParser.canon(it) else it }
     fun setLastChapterId(src: String, id: String, ch: String) { Supa.prefs().edit().putString("nk_last:$src|$id", ch).apply() }
 
     /** Riwayat akun lebih baru daripada catatan perangkat ini (mis. chapter-nya diteruskan di PC): halamannya diikuti. */

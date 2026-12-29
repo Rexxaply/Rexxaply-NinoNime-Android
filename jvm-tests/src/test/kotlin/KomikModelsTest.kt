@@ -35,9 +35,11 @@ class KomikModelsTest {
         assertEquals("https://cdn.x/a.jpg", KomikImg.direct("https://cdn.x/a.jpg"))
         assertEquals("https://cdn.x/", KomikImg.originOf("https://cdn.x/a/b.jpg"))
         // Kiryuu pindah domain: sampul & Referer lama dialihkan, domain lain tidak disentuh
-        assertEquals("https://kiryuu.net/wp-content/a.jpg", KomikImg.parts("https://v7.kiryuu.to/wp-content/a.jpg").first)
-        assertEquals("https://kiryuu.net/", KomikImg.liveKiryuu("https://v7.kiryuu.to/"))
-        assertEquals("https://kiryuu.net", KomikImg.liveKiryuu("https://v7.kiryuu.to"))
+        assertEquals("https://v8.kiryuu.to/wp-content/a.jpg", KomikImg.parts("https://v7.kiryuu.to/wp-content/a.jpg").first)
+        assertEquals("https://v8.kiryuu.to/", KomikImg.liveKiryuu("https://v7.kiryuu.to/"))
+        assertEquals("https://v8.kiryuu.to", KomikImg.liveKiryuu("https://kiryuu.net"))
+        assertEquals("https://cdn.kiryuu.io/a.jpg", KomikImg.liveKiryuu("https://cdn.kiryuu.io/a.jpg"))
+        try { KomikImg.kiryuuSite = "https://v9.kiryuu.to"; assertEquals("https://v9.kiryuu.to/a.jpg", KomikImg.direct("https://v8.kiryuu.to/a.jpg")) } finally { KomikImg.kiryuuSite = "https://v8.kiryuu.to" }
         assertEquals("https://cdn.x/a.jpg", KomikImg.liveKiryuu("https://cdn.x/a.jpg"))
         assertEquals("https://v7.kiryuu.to.evil.com/a.jpg", KomikImg.liveKiryuu("https://v7.kiryuu.to.evil.com/a.jpg"))
     }
