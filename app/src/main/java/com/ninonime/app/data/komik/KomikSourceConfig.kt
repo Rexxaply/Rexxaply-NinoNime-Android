@@ -17,7 +17,7 @@ import java.net.URI
 /**
  * Domain sumber Ninokuu (baris `sources` di app_config, sama dengan Panel developer Ninokuu PWA → Domain sumber):
  * domain situs, alamat API, domain sampul, dan cara ambil data (Otomatis / Langsung dari HP / Lewat server) per sumber.
- * Disimpan di HP; diperbarui paling sering tiap 6 jam, atau 10 menit sekali bila pengambilan lewat HP gagal (domain mungkin baru pindah).
+ * Disimpan di HP; diperbarui paling sering tiap 6 jam, atau 2 menit sekali bila pengambilan gagal (domain mungkin baru pindah, lihat [retry]).
  * Kosong / tidak valid → nilai bawaan di kode. Hanya https dengan nama domain biasa (bukan IP / localhost); yang dipakai hanya origin-nya.
  */
 object KomikSourceConfig {
@@ -28,7 +28,7 @@ object KomikSourceConfig {
 
     val DEFS = listOf(
         Def("komiku", "Komiku", KomikuParser.SITE, "https://api.komiku.org", "https://thumbnail.komiku.to", direct = true),
-        Def("kiryuu", "Kiryuu", KiryuuParser.SITE),
+        Def("kiryuu", "Kiryuu", KiryuuParser.SITE, direct = true),
         Def("shinigami", "Shinigami", "https://s2.shinigami.mx", "https://api.shinigami.io", direct = true),
         Def("westmanga", "WestManga", "https://v1.westmanga.my,https://v1.westmanga.top", direct = true, multi = true),
         Def("bacakomik", "BacaKomik", "https://bacakomik.my"),
@@ -38,7 +38,7 @@ object KomikSourceConfig {
     private const val K = "nk_srccfg"
     private const val K_AT = "nk_srccfg_at"
     private const val FRESH_MS = 6 * 3600_000L
-    private const val RETRY_MS = 10 * 60_000L
+    private const val RETRY_MS = 2 * 60_000L
 
     /** Isi terkini (state, supaya panel ikut berubah). */
     var all by mutableStateOf<Map<String, Entry>>(emptyMap()); private set
@@ -53,9 +53,12 @@ object KomikSourceConfig {
             loaded = true
             all = parse(Supa.json.parseToJsonElement(sp.getString(K, null) ?: "{}").jsonObject)
             updatedAt = sp.getLong(K_AT, 0L)
-            KomikImg.coverHost = coverHost("komiku")
+            images()
         }
     }
+
+    /** Alamat gambar yang ikut berganti bersama domainnya ([KomikImg] murni, jadi diisi dari sini). */
+    private fun images() { KomikImg.coverHost = coverHost("komiku"); KomikImg.kiryuuSite = KiryuuParser.site(site("kiryuu", KiryuuParser.SITE)) }
 
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun parse(o: JsonObject): Map<String, Entry> = o.mapNotNull { (k, v) ->
@@ -63,7 +66,7 @@ object KomikSourceConfig {
     }.toMap()
 
     private fun store(o: JsonObject) {
-        all = parse(o); KomikImg.coverHost = coverHost("komiku"); updatedAt = System.currentTimeMillis()
+        all = parse(o); images(); updatedAt = System.currentTimeMillis()
         Supa.prefs().edit().putString(K, o.toString()).putLong(K_AT, updatedAt).apply()
     }
 
@@ -94,8 +97,17 @@ object KomikSourceConfig {
         } finally { busy = false }
     }
 
-    /** Dipanggil saat pengambilan lewat HP gagal: muat ulang Domain sumber paling sering tiap 10 menit. */
+    /** Dipanggil saat pengambilan lewat HP gagal: muat ulang Domain sumber paling sering tiap 2 menit. */
     suspend fun onDirectFail() = refresh(RETRY_MS)
+
+    /**
+     * Jalankan [work] untuk sumber [src]. Bila gagal (termasuk situs lama yang menjawab 404/410), domainnya dimuat ulang dari server, dan bila
+     * ternyata sudah diganti di Panel developer, [work] dicoba sekali lagi. Dipakai semua sumber komik lewat [KomikApi].
+     */
+    suspend fun <T> retry(src: String, work: suspend () -> T): T {
+        val before = entry(src)
+        return try { work() } catch (e: KomikError) { onDirectFail(); if (entry(src) == before) throw e; work() }
+    }
 
     /** Simpan dari Panel developer (RPC nn_source_config_set, supabase/nn-dev-ninokuu.sql). Semua kosong + Otomatis = kembali ke bawaan. */
     suspend fun save(src: String, e: Entry) {

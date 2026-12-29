@@ -2,10 +2,14 @@ package com.ninonime.app.data.komik
 
 import com.ninonime.app.BuildConfig
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.config.DomainProbe
+import com.ninonime.app.data.config.ProbeResult
+import com.ninonime.app.data.config.ProbeStatus
 import com.ninonime.app.data.source.SourceHttp
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -22,14 +26,15 @@ data class KomikSource(val id: String, val name: String, val viaPhone: Boolean =
 
 val KOMIK_SOURCES = listOf(
     KomikSource("komiku", "Komiku"),          // API situs barunya lewat HP ([KomikuDirect]); cadangan lewat server
-    KomikSource("kiryuu", "Kiryuu"), KomikSource("shinigami", "Shinigami", viaPhone = true),
+    KomikSource("kiryuu", "Kiryuu"),          // lewat HP ([KiryuuDirect]); cadangan lewat server
+    KomikSource("shinigami", "Shinigami", viaPhone = true),
     KomikSource("westmanga", "WestManga"),                      // token kunjungan lewat HP ([KomikWestDirect]); cadangan lewat server
     KomikSource("bacakomik", "BacaKomik"),
 )
 
 /**
- * Pintu data komik: Edge Function `ninokuu-api` (global, sama dengan web Ninokuu) untuk Kiryuu/BacaKomik, dan jaringan HP untuk Komiku,
- * WestManga (server jadi cadangan keduanya), serta Shinigami ([KomikDirect]) yang menolak server (Cloudflare).
+ * Pintu data komik: Edge Function `ninokuu-api` (global, sama dengan web Ninokuu) untuk BacaKomik, dan jaringan HP untuk Komiku,
+ * Kiryuu, dan WestManga (server jadi cadangan ketiganya), serta Shinigami ([KomikDirect]) yang menolak server (Cloudflare).
  * Gambar tidak pernah lewat Supabase (lihat [KomikImg]).
  */
 object KomikApi {
@@ -56,8 +61,8 @@ object KomikApi {
         } catch (e: IOException) { throw KomikError("Jaringan bermasalah. Coba lagi.").apply { initCause(e) } }
     }
 
-    // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP; Komiku dan WestManga lewat HP
-    // dengan cadangan server; Kiryuu lewat server dengan cadangan HP), "app" = selalu langsung dari HP, "server" = selalu lewat server
+    // cara ambil data per sumber (Panel developer → Domain Ninokuu): "auto" = bawaan (Shinigami lewat HP; Komiku, Kiryuu, dan WestManga
+    // lewat HP dengan cadangan server), "app" = selalu langsung dari HP, "server" = selalu lewat server
     // (cadangan HP dimatikan). BacaKomik selalu lewat server.
     private fun isDirect(src: String) = when (KomikSourceConfig.mode(src)) {
         "app" -> src == "shinigami"
@@ -66,7 +71,7 @@ object KomikApi {
     }
 
     /**
-     * WestManga dan Komiku: Otomatis = lewat jaringan HP lalu server bila HP gagal; Langsung dari HP = hanya HP;
+     * WestManga, Komiku, dan Kiryuu: Otomatis = lewat jaringan HP lalu server bila HP gagal; Langsung dari HP = hanya HP;
      * Lewat server = hanya server. Dipakai bersama panel Developer → Ninokuu.
      */
     private suspend fun <T> phoneFirst(src: String, phone: suspend () -> T, server: suspend () -> T): T = when (KomikSourceConfig.mode(src)) {
@@ -79,22 +84,9 @@ object KomikApi {
         }
     }
 
-    /** Kiryuu: lewat server; bila situsnya menolak server, HP yang mengambil selama 30 menit. */
-    @Volatile private var kiryuuViaPhone = 0L
-    private suspend fun <T> kiryuu(server: suspend () -> T, phone: suspend () -> T): T {
-        if (KomikSourceConfig.mode("kiryuu") == "server") return server()
-        if (KomikSourceConfig.mode("kiryuu") == "app" || System.currentTimeMillis() < kiryuuViaPhone) return phone()
-        return try { server() } catch (e: KomikError) {
-            if (!e.blocked) throw e
-            kiryuuViaPhone = System.currentTimeMillis() + 30 * 60_000L
-            phone()
-        }
-    }
-
     /** Pilih jalur data [src]: jaringan HP, server, atau salah satunya dengan cadangan. */
     private suspend fun <T> route(src: String, phone: suspend () -> T, server: suspend () -> T): T = when {
-        src == "westmanga" || src == "komiku" -> phoneFirst(src, phone, server)
-        src == "kiryuu" -> kiryuu(server, phone)
+        src == "westmanga" || src == "komiku" || src == "kiryuu" -> phoneFirst(src, phone, server)
         else -> server()
     }
 
@@ -104,7 +96,7 @@ object KomikApi {
      * [strict] = false → hasil mentah sumber (pencocokan cadangan Backup BK punya pencocok judul sendiri).
      */
     suspend fun browse(src: String, q: String = "", type: String = "", status: String = "", sort: String = "update", page: Int = 1, limit: Int = 24, genres: List<String> = emptyList(), strict: Boolean = true): KomikPageList {
-        val r = browseRaw(src, q, type, status, sort, page, limit, genres)
+        val r = KomikSourceConfig.retry(src) { browseRaw(src, q, type, status, sort, page, limit, genres) }
         if (!strict || q.isBlank()) return r
         val f = com.ninonime.app.data.source.SearchFilter.filter(q, r.items, { it.title }, { listOf(it.alt, com.ninonime.app.data.source.SearchFilter.slugText(it.id)) })
         // halaman tanpa satu pun hasil yang cocok → berhenti (layar langsung menampilkan "Tidak ditemukan", tidak memuat halaman OR lain)
@@ -139,14 +131,14 @@ object KomikApi {
         val k = "$src|$id"
         if (!fresh) dcache[k]?.let { (t, d) -> if (System.currentTimeMillis() - t < 300_000) return d }
         val serverDetail: suspend () -> KomikDetail = { KomikModels.parseDetail(src, id, call(buildJsonObject { put("action", "detail"); put("source", src); put("comic_id", id) })) }
-        val d = if (isDirect(src)) KomikDirect.detail(id) else route(src, {
+        val d = KomikSourceConfig.retry(src) { if (isDirect(src)) KomikDirect.detail(id) else route(src, {
             when (src) { "komiku" -> KomikuDirect.detail(id); "kiryuu" -> KiryuuDirect.detail(id); else -> KomikWestDirect.detail(id) }
         }, {
             serverDetail().also {
                 // server masih membaca tampilan situs lama: daftar kosong berarti tidak terbaca, bukan komik tanpa chapter
                 if (src == "komiku" && it.chapters.isEmpty()) throw KomikError("Server belum bisa membaca daftar chapter Komiku yang baru.")
             }
-        })
+        }) }
         if (dcache.size > 30) dcache.clear()
         dcache[k] = System.currentTimeMillis() to d
         return d
@@ -167,10 +159,10 @@ object KomikApi {
             if (imgs.isEmpty()) throw KomikError("Tidak menemukan gambar di chapter ini. Mungkin chapter terkunci atau situsnya berubah.")
             KomikPageSet(o["ref"].str(), imgs)
         }
-        return if (isDirect(src)) KomikDirect.pages(chapterId)
+        return KomikSourceConfig.retry(src) { if (isDirect(src)) KomikDirect.pages(chapterId)
         else route(src, {
             when (src) { "komiku" -> KomikuDirect.pages(chapterId); "kiryuu" -> KiryuuDirect.pages(chapterId); else -> KomikWestDirect.pages(chapterId) }
-        }, server)
+        }, server) }
     }
 
     /**
@@ -195,6 +187,22 @@ object KomikApi {
         return "${list.size} komik · ${chapters.size} chapter · ${set.images.size} halaman"
     }
 
+    /**
+     * Lanjutan tombol "Uji" di Panel developer: [home] = hasil uji domainnya. Domain yang hidup diperiksa apakah benar situs bacanya; bila hanya
+     * portal, situs bacanya dicari di tautan halaman itu dan ditawarkan sebagai domain baru.
+     */
+    suspend fun probe(src: String, url: String, home: ProbeResult): ProbeResult {
+        val path = KomikProbe.path(src)
+        if (path == null || home.status != ProbeStatus.OK) return home
+        suspend fun ask(u: String) = withTimeoutOrNull(6_000L) {
+            try { SourceHttp.probe(u, DomainProbe.MAX_REDIRECTS) } catch (e: IOException) { null }
+        }
+        suspend fun reads(site: String) = ask(site + path)?.let { KomikProbe.readable(it.code, it.body) }
+        if (reads(url) != false) return home
+        for (u in KomikProbe.links(src, url, ask(url)?.body.orEmpty())) if (reads(u) == true) return home.copy(status = ProbeStatus.MOVED, detectedUrl = u)
+        return home.copy(status = ProbeStatus.ERROR, reason = "Domainnya hidup, tapi bukan situs baca")
+    }
+
     /** Sambungan daftar chapter untuk seri yang chapternya dipotong server (offset dari [KomikDetail.moreOffset]). */
     suspend fun moreChapters(src: String, id: String, offset: Int): Pair<List<KomikChapter>, Int?> {
         val o = call(buildJsonObject { put("action", "more_chapters"); put("source", src); put("comic_id", id); put("offset", offset) })
@@ -205,17 +213,18 @@ object KomikApi {
     private val fmem = HashMap<String, KomikFilterData>()
     suspend fun filters(src: String): KomikFilterData {
         fmem[src]?.let { return it }
-        val sp = Supa.prefs(); val k = "nk_flt2_$src"          // 2: genre Komiku dari situs barunya
+        val sp = Supa.prefs(); val k = "nk_flt3_$src"          // 3: genre Komiku dan Kiryuu dari situs barunya
         runCatching {
             val c = parser.parseToJsonElement(sp.getString(k, null) ?: "").jsonObject
             if (System.currentTimeMillis() - (c["at"] as JsonPrimitive).content.toLong() < 86_400_000) return KomikFilters.parse(c["d"]!!.jsonObject).also { fmem[src] = it }
         }
         val server: suspend () -> KomikFilterData = { KomikFilters.parse(call(buildJsonObject { put("action", "filters"); put("source", src) })) }
-        val d = when (src) {
+        val d = KomikSourceConfig.retry(src) { when (src) {
             "westmanga" -> phoneFirst(src, { KomikWestDirect.filters() }, server)
             "komiku" -> phoneFirst(src, { KomikuDirect.filters() }, server)
+            "kiryuu" -> phoneFirst(src, { KiryuuDirect.filters() }, server)
             else -> server()
-        }
+        } }
         val o = buildJsonObject { put("genres", JsonArray(d.genres.map { g -> buildJsonObject { put("id", g.id); put("name", g.name) } })); put("status", JsonArray(d.status.map { JsonPrimitive(it) })); put("maxGenres", d.maxGenres) }
         fmem[src] = d
         sp.edit().putString(k, buildJsonObject { put("at", System.currentTimeMillis()); put("d", o) }.toString()).apply()

@@ -1,5 +1,6 @@
 package com.ninonime.desktop.komik
 
+import com.ninonime.app.data.komik.KiryuuDirect
 import com.ninonime.app.data.komik.KomikDirect
 import com.ninonime.app.data.komik.KomikImg
 import com.ninonime.app.data.komik.KomikSourceConfig
@@ -19,7 +20,8 @@ object ComicFetch {
         val ref = when (src) {
             "shinigami" -> KomikDirect.REFERER
             "westmanga" -> KomikWestDirect.referer
-            "kiryuu", "bacakomik" -> KomikImg.parts(url).second.ifEmpty { KomikSourceConfig.DEFS.firstOrNull { it.id == src }?.let { KomikSourceConfig.site(src, it.site) + "/" }.orEmpty() }
+            "kiryuu" -> KomikImg.parts(url).second.ifEmpty { KiryuuDirect.site + "/" }
+            "bacakomik" -> KomikImg.parts(url).second.ifEmpty { KomikSourceConfig.DEFS.firstOrNull { it.id == src }?.let { KomikSourceConfig.site(src, it.site) + "/" }.orEmpty() }
             else -> ""
         }
         if (ref.isNotEmpty()) note(u, ref)

@@ -56,7 +56,7 @@ internal fun DevNinokuu() {
     DevCard {
         Text(
             "Ganti domain tanpa update aplikasi. Kosongkan = alamat bawaan. Berlaku di server ±5 menit dan di HP pengguna saat aplikasi dibuka (paling lama 6 jam, " +
-                "atau 10 menit bila ambil data lewat HP gagal)." + KomikSourceConfig.updatedAt.takeIf { it > 0 }?.let { " Disinkronkan ${fmtWhen(java.time.Instant.ofEpochMilli(it).atOffset(java.time.ZoneOffset.UTC).toString())}." }.orEmpty(),
+                "atau langsung saat sumbernya gagal dibuka)." + KomikSourceConfig.updatedAt.takeIf { it > 0 }?.let { " Disinkronkan ${fmtWhen(java.time.Instant.ofEpochMilli(it).atOffset(java.time.ZoneOffset.UTC).toString())}." }.orEmpty(),
             fontSize = 12.sp, color = Nn.Mu, lineHeight = 17.sp,
         )
         KomikSourceConfig.DEFS.forEach { d ->
@@ -66,10 +66,10 @@ internal fun DevNinokuu() {
     }
     DevHead("Cara ambil data")
     DevCard {
-        Text("• Otomatis: Shinigami langsung dari HP; WestManga dari HP dulu, server bila HP gagal; Komiku dari HP dulu, server bila HP gagal; Kiryuu lewat server, pindah ke HP 30 menit bila situsnya menolak server.", fontSize = 12.sp, color = Nn.Soft)
+        Text("• Otomatis: Shinigami langsung dari HP; WestManga dari HP dulu, server bila HP gagal; Komiku dan Kiryuu dari HP dulu, server bila HP gagal.", fontSize = 12.sp, color = Nn.Soft)
         Text("• Langsung dari HP: jaringan HP pengguna yang membuka situs (hemat server, tapi tiap HP bisa beda hasil).", fontSize = 12.sp, color = Nn.Soft)
         Text("• Lewat server: Edge Function ninokuu-api. Pakai bila jalur HP rusak, selama situsnya tidak menolak server.", fontSize = 12.sp, color = Nn.Soft)
-        Text("Uji = domainnya hidup atau sudah pindah. Uji isi = katalog, daftar chapter, dan gambar chapternya benar-benar terbaca di HP ini. BacaKomik selalu lewat server. Alamat API Komiku hanya dipakai server.", fontSize = 11.5.sp, color = Nn.Mu)
+        Text("Uji = domainnya hidup, sudah pindah, atau hanya halaman portal. Uji isi = katalog, daftar chapter, dan gambar chapternya benar-benar terbaca di HP ini. BacaKomik selalu lewat server. Alamat API Komiku hanya dipakai server.", fontSize = 11.5.sp, color = Nn.Mu)
     }
 }
 

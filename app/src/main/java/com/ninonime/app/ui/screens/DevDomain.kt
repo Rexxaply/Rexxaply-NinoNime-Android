@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.config.DomainProbe
 import com.ninonime.app.data.config.ProbeResult
 import com.ninonime.app.data.config.ProbeStatus
+import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikSourceConfig
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.app.ui.common.NnButton
@@ -91,7 +92,7 @@ internal fun KomikDomainRow(d: KomikSourceConfig.Def, showName: Boolean = true) 
         if (showName) Text(d.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
         Text(url, fontSize = 12.sp, color = if (cur.site.isBlank()) Nn.Mu else Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            NnButton("Uji", { scope.launch { testing = true; result = probeDomain(url); testing = false } }, Modifier.width(92.dp), primary = false, busy = testing)
+            NnButton("Uji", { scope.launch { testing = true; result = KomikApi.probe(d.id, url, probeDomain(url)); testing = false } }, Modifier.width(92.dp), primary = false, busy = testing)
             result?.let { DomainStatus(it, Modifier.weight(1f)) }
         }
         val moved = result?.takeIf { it.status == ProbeStatus.MOVED }?.detectedUrl?.let { KomikSourceConfig.origin(it) }.orEmpty()

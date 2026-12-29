@@ -36,7 +36,7 @@ internal fun ComicDomains() {
     LaunchedEffect(Unit) { KomikSourceConfig.refresh(0) }
     SettingGroup("Domain sumber komik (admin)") {
         Text(
-            "Uji = domainnya hidup atau sudah pindah. Uji isi = katalog, daftar chapter, dan gambar chapternya benar-benar terbaca di PC ini.",
+            "Uji = domainnya hidup, sudah pindah, atau hanya halaman portal. Uji isi = katalog, daftar chapter, dan gambar chapternya benar-benar terbaca di PC ini.",
             Modifier.padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, lineHeight = 18.sp, color = Nn.Mu,
         )
         KomikSourceConfig.DEFS.forEach { ComicDomain(it) }
@@ -57,7 +57,7 @@ private fun ComicDomain(d: KomikSourceConfig.Def) {
         Text(d.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
         Text(url, fontSize = 12.5.sp, color = if (now.site.isBlank()) Nn.Mu else Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            GhostButton(if (busy == "uji") "Menguji…" else "Uji", enabled = busy.isEmpty(), onClick = { run("uji") { probe = probeDomain(url) } })
+            GhostButton(if (busy == "uji") "Menguji…" else "Uji", enabled = busy.isEmpty(), onClick = { run("uji") { probe = KomikApi.probe(d.id, url, probeDomain(url)) } })
             GhostButton(if (busy == "isi") "Membaca…" else "Uji isi", enabled = busy.isEmpty(), onClick = { run("isi") { content = checkContent(d.id) } })
             probe?.let { DomainStatus(it, Modifier.weight(1f)) }
         }

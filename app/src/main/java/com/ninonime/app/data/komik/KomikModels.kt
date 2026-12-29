@@ -149,10 +149,12 @@ object KomikImg {
      */
     fun liveMirror(u: String): String = DEAD_MIRROR.replaceFirst(u, "https://direct-stor.berkasdrive.com/komikcast_info/gambar_komik/")
 
-    private val OLD_KIRYUU = Regex("^https://v7\\.kiryuu\\.to(?=/|$)", RegexOption.IGNORE_CASE)
+    private val ANY_KIRYUU = Regex("^https://(?:v\\d+\\.kiryuu\\.to|kiryuu\\.(?:net|io))(?=/|$)", RegexOption.IGNORE_CASE)
+    /** Situs baca Kiryuu yang berlaku. Diisi [KomikSourceConfig]. */
+    @Volatile var kiryuuSite: String = "https://v8.kiryuu.to"
 
-    /** Kiryuu pindah dari v7.kiryuu.to ke kiryuu.net: sampul & Referer lama yang tersimpan (riwayat/koleksi) dialihkan ke domain baru. */
-    fun liveKiryuu(u: String): String = OLD_KIRYUU.replaceFirst(u, "https://kiryuu.net")
+    /** Kiryuu berganti domain dengan jalur gambar yang sama (v7 → v8.kiryuu.to): sampul & Referer lama yang tersimpan (riwayat/koleksi) dialihkan ke domain yang berlaku. */
+    fun liveKiryuu(u: String): String = ANY_KIRYUU.replaceFirst(u, java.util.regex.Matcher.quoteReplacement(kiryuuSite))
 
     private fun rawParts(url: String): Pair<String, String> {
         val m = PROXY.find(url) ?: return url to ""
