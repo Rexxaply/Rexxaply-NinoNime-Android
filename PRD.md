@@ -117,7 +117,7 @@ Konsekuensi untuk sumber asli: sumber yang kuncinya bukan angka harus memetakan 
 - **Skip ending:** `inEnding` = 100 dtk terakhir, hanya non-embed dan durasi > 300 dtk (perkiraan; sumber tidak memberi penanda). `skipIntro` = +85 dtk.
 - **Ketuk 2x:** kiri/kanan = -5 / +5 dtk (`PlayerHost.seekBy(+-5_000)`), dengan animasi sorot setengah layar.
 - **Riwayat:** `WatchHistory.record(anime, episode, posMs, durMs, finished)` dipanggil saat memulai episode (posisi lanjut) dan berkala/akhir oleh `PlayerHost` (hanya non-embed dan durasi valid). Tersimpan per akun di SharedPreferences (`watch_<userId>`), ikut cadangan `.json` (`exportJson`/`importJson`). `WatchHistory.watched(animeId, ep)` menandai episode yang sudah ditonton di daftar.
-- **EXP tonton** (`WatchExp`): tiap 60 dtk putar **nyata** (bukan jeda/buffer) memanggil `nn_watch_tick`; posisi >= 90% memanggil `nn_episode_done` sekali per episode (setelah >= 3 menit nyata). Batas harian dan anti-curang dijaga server (`nn-exp.sql`). **Tidak dihitung:** stream embed, konten MATURE, dan pengguna belum masuk.
+- **EXP tonton** (`WatchExp`): tiap 60 dtk putar **nyata** (bukan jeda/buffer) memanggil `nn_watch_tick`; posisi >= 90% memanggil `nn_episode_done` sekali per episode (setelah >= 3 menit nyata). Batas harian dan anti-curang dijaga server (`nn-exp.sql`). **Tidak dihitung:** stream embed, konten MATURE, dan pengguna belum masuk. Tanpa internet atau gagal kirim: masuk antrean di HP (`ExpQueue`) lalu dikirim `ExpSync` lewat `nn_watch_offline` dengan batas yang sama.
 - **`MatureLib`** (`data/Mature.kt`): Favorit dan Riwayat khusus 18+ **hanya di HP**, terpisah dari `nn_saved` dan `WatchHistory`; kunci `mature_lib_<userId>`, format `{ "f": [id], "h": [{id, at}] }`.
 
 ---
@@ -148,7 +148,7 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 6. `nn-favorit.sql` kategori, sumber, keadaan tayang pada `nn_saved`
 7. `nn-profil.sql` username, koin, bingkai; lalu `nn-username-kapital.sql`, `nn-username-baru.sql`
 8. `nn-frame-pilih.sql`, `nn-frame-sovereign.sql`, `nn-frame-dev.sql` bingkai/Store
-9. `nn-exp.sql` EXP, koin, like episode, rekap; `nn-koin-mudah.sql` ekonomi koin
+9. `nn-exp.sql` EXP, koin, like episode, rekap; `nn-koin-mudah.sql` ekonomi koin; `nn-exp-offline.sql` EXP menonton offline
 10. `nn-push.sql` token FCM; `nn-episode-notif.sql`; `nn-bot-notif.sql` fungsi untuk Rexxa Bot
 11. `nn-source-key.sql` kolom `source_key` pada `nn_saved` (jalankan sesudah `nn-favorit.sql` dan `nn-bot-notif.sql`)
 12. `nn-topup.sql` (lama) -> `nn-trakteer-frame.sql` -> **`nn-topup-semua.sql`** (gabungan `nn-topup-2.sql` + `nn-topup-id.sql`; jalankan satu kali setelah `nn-trakteer-frame.sql`)
