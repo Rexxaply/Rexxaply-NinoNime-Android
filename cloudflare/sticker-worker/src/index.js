@@ -17,6 +17,8 @@
  *
  * Foto chat (c/) sebaiknya dihapus otomatis setelah 30 hari, sama dengan pesan chat:
  *   R2 → bucket → Settings → Object lifecycle rules → Add rule: prefix "c/", hapus setelah 30 hari.
+ *   GET    /giphy/key         kunci GIPHY untuk akun yang punya keypass. Balasan: {"key"}. Aplikasi lalu memanggil GIPHY sendiri:
+ *                             aturan GIPHY melarang perantara dan cache, jadi Worker ini tidak pernah meneruskan pencariannya.
  *   GET    /admin/orphans     (admin) laporan berkas yatim; POST ?apply=1 menghapus (maks 500)
  *   GET    /                  cek hidup
  *
@@ -39,6 +41,8 @@
  *   MAX_GIF_PER_USER   batas avatar GIF / banner GIF tersimpan per pengguna (masing-masing), bawaan 5
  *   MAX_COVER_BYTES    batas sampul single (byte), bawaan 150000
  *   MAX_COVERS         batas sampul tersimpan per pengguna, bawaan 5
+ * Secret (Settings > Variables and Secrets, jenis Secret; jangan ditulis di wrangler.toml karena repo ini publik):
+ *   GIPHY_API_KEY      kunci dari developers.giphy.com. Kosong = tab GIPHY di aplikasi menulis "belum aktif", yang lain tetap jalan
  * Binding R2: STICKERS
  * Binding Rate Limiting (opsional, hanya lewat wrangler): UPLOAD_LIMIT
  */
@@ -328,6 +332,20 @@ const inner = {
           return fail(429, `Batas ${k.count} ${k.what.toLowerCase()} tercapai, hapus beberapa dulu`);
         }
         return json({ key, url: publicUrl(env, url, key) }, 201);
+      }
+
+      // ---- kunci GIPHY (hanya akun ber-keypass; tidak boleh tersimpan di cache mana pun) ----
+      if (request.method === "GET" && path === "/giphy/key") {
+        const uid = await userIdFrom(request, env, ctx);
+        if (!uid) return fail(401, "Sesi tidak sah, masuk ulang");
+        const ok = await hasKeypass(request, env, ctx);
+        if (ok === null) return fail(503, "Keypass belum bisa diperiksa. Coba lagi sebentar");
+        if (!ok) return fail(403, "Butuh keypass untuk memakai GIPHY");
+        const key = (env.GIPHY_API_KEY || "").trim();
+        if (!key) return fail(404, "GIPHY belum diaktifkan");
+        const res = json({ key });
+        res.headers.set("cache-control", "no-store");
+        return res;
       }
 
       // ---- hapus milik sendiri ----

@@ -68,6 +68,7 @@ import com.ninonime.app.data.AnimeTag
 import com.ninonime.app.data.ChatFlow
 import com.ninonime.app.data.MentionNames
 import com.ninonime.app.data.ChatMsg
+import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.StickerConfig
@@ -230,17 +231,15 @@ internal fun ChatQuote(m: ChatMsg, onTap: () -> Unit) {
             Text(
                 when {
                     gone -> "Pesan yang dibalas sudah dihapus"
-                    m.replySticker != null -> "Stiker"
+                    m.replySticker != null -> GiphyRules.label(m.replySticker)
                     m.replyPhoto != null -> m.replyBody?.takeIf { it.isNotBlank() } ?: "Foto"
                     else -> m.replyBody.orEmpty()
                 },
                 fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (m.replySticker != null) AsyncImage(
-            StickerConfig.url(m.replySticker), null, contentScale = ContentScale.Fit,
-            modifier = Modifier.padding(end = 6.dp).size(32.dp),
-        ) else if (m.replyPhoto != null) AsyncImage(
+        if (m.replySticker != null) StickerThumb(m.replySticker, 32, Modifier.padding(end = 6.dp))
+        else if (m.replyPhoto != null) AsyncImage(
             StickerConfig.url(m.replyPhoto), null, contentScale = ContentScale.Crop,
             modifier = Modifier.padding(end = 6.dp).size(32.dp).clip(RoundedCornerShape(6.dp)),
         )
@@ -258,11 +257,11 @@ internal fun ChatReplyBar(m: ChatMsg, onCancel: () -> Unit) {
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 5.dp)) {
             Text(if (m.mine) "Membalas dirimu sendiri" else "Membalas ${m.name}", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                when { m.sticker != null -> "Stiker"; m.photo != null && m.body.isBlank() -> "Foto"; else -> m.body },
+                when { m.sticker != null -> GiphyRules.label(m.sticker); m.photo != null && m.body.isBlank() -> "Foto"; else -> m.body },
                 fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (m.sticker != null) AsyncImage(StickerConfig.url(m.sticker), null, contentScale = ContentScale.Fit, modifier = Modifier.size(36.dp))
+        if (m.sticker != null) StickerThumb(m.sticker, 36)
         else if (m.photo != null) AsyncImage(m.photo.url, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
         Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
             Icon(NnIcons.get("x", 2.2f), "Batal membalas", tint = Nn.Mu, modifier = Modifier.size(15.dp))
@@ -270,15 +269,17 @@ internal fun ChatReplyBar(m: ChatMsg, onCancel: () -> Unit) {
     }
 }
 
-/** Gambar stiker di chat. Bila berkasnya sudah dihapus pembuatnya, tampil kotak keterangan. */
+/** Gambar stiker di chat dan komentar. Bila berkasnya sudah dihapus pembuatnya, tampil kotak keterangan. GIF GIPHY memakai bentuk aslinya ([ratio]) dan sisi terpanjangnya lebih besar. */
 @Composable
-internal fun StickerImage(key: String, sz: Int, modifier: Modifier = Modifier) {
+internal fun StickerImage(key: String, sz: Int, modifier: Modifier = Modifier, ratio: Float = 1f) {
     var failed by remember(key) { mutableStateOf(false) }
-    Box(modifier.size(sz.dp), contentAlignment = Alignment.Center) {
+    val gif = GiphyRules.isGif(key); val long = if (!gif || ratio == 1f) sz.toFloat() else sz * 1.35f
+    Box(modifier.size(if (gif && ratio < 1f) (long * ratio).dp else long.dp, if (gif && ratio > 1f) (long / ratio).dp else long.dp), contentAlignment = Alignment.Center) {
         if (failed) Box(
             Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).border(1.dp, Nn.Line, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text("Stiker\ndihapus", fontSize = 11.sp, color = Nn.Mu, lineHeight = 14.sp) }
+        ) { Text(if (gif) "GIF tidak\ntersedia" else "Stiker\ndihapus", fontSize = 11.sp, color = Nn.Mu, lineHeight = 14.sp) }
+        else if (gif) GiphyImage(key, Modifier.fillMaxSize()) { failed = true }
         else AsyncImage(StickerConfig.url(key), "Stiker", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onError = { failed = true })
     }
 }
@@ -356,7 +357,7 @@ internal fun ChatBubble(
                 if (m.sticker != null) {
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (m.replyTo != null) Box(Modifier.widthIn(max = 240.dp)) { ChatQuote(m, onQuote) }
-                        StickerImage(m.sticker, 132, Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onSticker, onLongClick = onTap))
+                        StickerImage(m.sticker, 132, Modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onSticker, onLongClick = onTap), m.stickerRatio)
                         Text(clock(m.at), fontSize = 10.sp, color = Nn.Mu, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else {

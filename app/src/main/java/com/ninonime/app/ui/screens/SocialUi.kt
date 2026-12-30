@@ -74,6 +74,7 @@ import com.ninonime.app.data.NotifTap
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.SavedState
 import com.ninonime.app.data.Social
+import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.agoText
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
@@ -184,8 +185,8 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
     }
 
     /** Kirim komentar utama ([to] null) atau balasan. true = terkirim. */
-    suspend fun post(text: String, photo: PendingPhoto?, to: Comment?): Boolean = try {
-        val e = Social.addComment(a, room, text, to?.id, photo)
+    suspend fun post(text: String, photo: PendingPhoto?, to: Comment?, sticker: Sticker? = null): Boolean = try {
+        val e = Social.addComment(a, room, text, to?.id, photo, sticker)
         if (e != null) { com.ninonime.app.ui.common.NnToast.show(e); false }
         else {
             val root = to?.rootId ?: to?.id
@@ -227,7 +228,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
             CommentComposer(
                 placeholder = when { tag != null -> "Tulis balasan…"; c.mine -> "Balas komentarmu…"; else -> "Balas ${c.name}…" },
                 onSend = { t, p -> post(t, p, c) },
-                onCancel = { replying = null }, autoFocus = true, prefix = tag,
+                onCancel = { replying = null }, autoFocus = true, prefix = tag, onSticker = { s -> post("", null, c, s) },
                 modifier = Modifier.padding(start = indent.dp).bringIntoViewRequester(bring).padding(bottom = 10.dp),
             )
         }
@@ -266,7 +267,7 @@ fun CommentSection(a: Anime, totalEps: Int, modifier: Modifier = Modifier, start
         key(room) {
             CommentComposer(
                 placeholder = if (room == 0) "Tambahkan komentar…" else if (a.category == ContentCategory.DRAMA) "Komentar untuk ${com.ninonime.app.data.EpCode.short(a.category, room)}…" else "Komentar untuk episode $room…",
-                onSend = { t, p -> post(t, p, null) },
+                onSend = { t, p -> post(t, p, null) }, onSticker = { s -> post("", null, null, s) },
                 leading = { Avatar(Account.displayName, Social.myAvatar, 36) },
                 modifier = Modifier.onFocusChanged { mainFocus = it.hasFocus }.bringIntoViewRequester(mainBring).padding(bottom = 10.dp),
             )
@@ -364,6 +365,7 @@ private fun CommentItem(c: Comment, small: Boolean, replyingHere: Boolean, onRep
                 fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Soft,
             )
             c.photo?.let { p -> PhotoBox(p, if (small) 200.dp else 240.dp, onPhoto, Modifier.padding(top = 4.dp)) }
+            c.sticker?.let { CommentSticker(it, c.stickerRatio, if (small) 96 else 116, Modifier.padding(top = 4.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 2.dp)) {
                 Text(
                     "Balas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (replyingHere) Nn.Gold else Nn.Mu,

@@ -25,7 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /** Anime yang ditag dengan "#judul" di chat (ketuk → halaman Info). */
 data class AnimeTag(val id: Int, val title: String)
 
-/** Satu pesan chat publik. [sticker] = kunci berkas stiker di R2 (pesan stiker tidak punya teks). */
+/** Satu pesan chat publik. [sticker] = kunci berkas stiker di R2 atau alamat GIF GIPHY (pesan stiker tidak punya teks). */
 data class ChatMsg(
     val id: Long, val body: String, val at: Long?, val mine: Boolean,
     val name: String, val username: String, val avatar: String, val verified: Boolean, val exp: Long, val role: String,
@@ -35,6 +35,8 @@ data class ChatMsg(
     val sChat: Int = -1, val sLabel: Int = -1, val frame: String = "rank",   // gaya chat pilihan pengirim (-1 = ikut rank)
     /** id bingkai avatar kosmetik v2 yang dipasang pengirim (supabase/nn-chat-cosmetic-frame.sql); null = tidak ada → bingkai lama */
     val cf: String? = null,
+    /** Lebar banding tinggi [sticker]; 1 untuk stiker biasa. */
+    val stickerRatio: Float = 1f,
 ) {
     val level: LevelInfo get() = Level.of(exp, role)
 }
@@ -86,6 +88,7 @@ object Chat {
         photo = photoOf(o), replyPhoto = o.str("reply_image")?.takeIf { it.isNotBlank() },
         sChat = o.int("s_chat") ?: -1, sLabel = o.int("s_label") ?: -1, frame = o.str("frame")?.takeIf { it.isNotBlank() } ?: "rank",
         cf = o.str("cf")?.takeIf { it.isNotBlank() },
+        stickerRatio = GiphyRules.ratio(o.int("image_w") ?: 0, o.int("image_h") ?: 0),
     )
 
     private fun photoOf(o: JsonObject): Photo? =
@@ -103,7 +106,7 @@ object Chat {
      * Kirim teks (boleh berisi @username & #judul anime), stiker, atau foto (+ keterangan). Foto diunggah ke R2 dulu;
      * bila server menolak pesannya, berkas foto dihapus lagi. Mengembalikan pesan galat, atau null bila berhasil.
      */
-    suspend fun send(body: String, replyTo: Long?, sticker: String? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null): String? {
+    suspend fun send(body: String, replyTo: Long?, sticker: Sticker? = null, tags: List<AnimeTag> = emptyList(), photo: PendingPhoto? = null): String? {
         val up = photo?.let { Media.upload(it, "chat") }
         val res = try { post(body, replyTo, sticker, tags, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
         val err = res?.str("error")
@@ -136,11 +139,11 @@ object Chat {
         }
     }
 
-    private suspend fun post(body: String, replyTo: Long?, sticker: String?, tags: List<AnimeTag>, photo: Photo?): JsonObject? =
+    private suspend fun post(body: String, replyTo: Long?, sticker: Sticker?, tags: List<AnimeTag>, photo: Photo?): JsonObject? =
         Supa.rpc("nn_chat_add", buildJsonObject {
             put("p_body", body.trim())
             if (replyTo != null) put("p_reply", replyTo)
-            if (sticker != null) put("p_sticker", sticker)
+            if (sticker != null) putSticker(sticker)
             if (tags.isNotEmpty()) put("p_tags", buildJsonArray {
                 tags.forEach { t -> add(buildJsonObject { put("id", t.id); put("t", t.title) }) }
             })

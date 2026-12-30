@@ -171,6 +171,12 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 - Chat di PC hanya memeriksa pesan baru selama panelnya terbuka: 4 detik saat jendelanya dipakai, 30 detik saat ditinggal. Angka belum dibaca tiap 60 detik (`SocialPulse`). Pesan dianggap dibaca hanya bila jendelanya sedang dipakai.
 - Kolom tulis memakai `TalkBar`; selama aktif `InputKind.leave` terisi supaya huruf tidak dianggap pintasan pemutar. Gambar bergerak yang dipakai banyak baris (bingkai, bubble) lewat `rememberShared`, bukan `rememberMotion`.
 
+### Stiker dan GIPHY (Chat Publik, komentar anime/episode/chapter, Diskusi)
+- Satu pemilih untuk semuanya: HP `StickerPanel` (`ChatStickers.kt`, tab GIPHY di `GiphyUi.kt`), PC `StickerTray` + `GiphyTray`. Kolom komentar memanggilnya lewat `onSticker` di `CommentComposer` / `CommentField`. Stiker dikirim sendiri, tanpa teks dan foto.
+- GIPHY dipanggil LANGSUNG dari aplikasi (`data/Giphy.kt`, aturan murni `data/GiphyRules.kt`, uji `GiphyRulesTest`), dipakai HP dan PC. Syarat GIPHY: tanpa perantara, tanpa cache di server maupun disk, alamat tidak diubah, "Powered by GIPHY" selalu tampil. Jadi jangan memindahkan pencariannya ke Worker dan jangan memuat gambarnya lewat Coil biasa (pakai `GiphyImage`).
+- Kuncinya secret `GIPHY_API_KEY` di Worker stiker, diserahkan `GET /giphy/key` hanya ke akun ber-keypass dan hanya dipegang di memori. Kunci gratis 100 panggilan per jam untuk semua pengguna: jeda ketik 700 ms, trending baru dimuat saat tabnya dibuka, dan jatah habis ditulis sebagai pesan biasa.
+- Kunci stiker di database = nama berkas `u/...` atau alamat GIPHY ukuran kecil. Aturannya ada di dua tempat dan harus sama: `GiphyRules.MEDIA` dan `nn_giphy_ok` (`supabase/nn-stiker-giphy.sql`; diuji). `nn_media_used` melewati alamat GIPHY dan ikut membaca stiker di komentar.
+
 ### Kostumisasi tampilan chat
 - `data/Style.kt` menyimpan pilihan bubble / label rank per akun (SharedPreferences, -1 = otomatis ikut rank). UI: `StylePage.kt` (Akun → Profil → Tampilan chat).
 - Indeks tema `Sov.COUNT=28`: 0..7 tema rank (terbuka bila rank sudah terlewat), 8..27 = `sov_01..sov_20` (terbuka bila bingkai dimiliki).

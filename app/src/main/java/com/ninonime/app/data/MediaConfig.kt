@@ -15,7 +15,8 @@ object StickerConfig {
      */
     const val PUBLIC_BASE = "https://stiker.${OwnDomain.HOST}"
 
-    fun url(key: String) = if (PUBLIC_BASE.isEmpty()) "$API/s/$key" else "$PUBLIC_BASE/$key"
+    /** GIF dari GIPHY kuncinya sudah berupa alamat penuh. Alamat lain tetap dianggap nama berkas di server kita, jadi tidak pernah dibuka. */
+    fun url(key: String) = if (GiphyRules.isGif(key)) key else if (PUBLIC_BASE.isEmpty()) "$API/s/$key" else "$PUBLIC_BASE/$key"
 
     /** Nama berkas dari alamat publiknya (domain baru atau lama); null = bukan berkas di server stiker. */
     fun key(url: String): String? = OwnDomain.key(url, "stiker")

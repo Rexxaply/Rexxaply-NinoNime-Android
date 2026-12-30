@@ -25,6 +25,15 @@ lewat Worker ini dengan token login Supabase.
 Worker → **Edit code** → hapus semua isi lama → tempel isi `src/index.js` yang baru → **Deploy**.
 Tambahkan variabel baru bila ada (lihat langkah 4). Bucket, binding dan domain tidak perlu diubah.
 
+## GIPHY (tab GIPHY di pemilih stiker)
+1. Buat kunci di https://developers.giphy.com/dashboard/ (Create an API Key, pilih **API**, bukan SDK).
+2. Worker → **Settings → Variables and Secrets → Add** → jenis **Secret**, nama `GIPHY_API_KEY`, isi kuncinya → Deploy.
+   Lewat terminal: `cd cloudflare/sticker-worker && wrangler secret put GIPHY_API_KEY`.
+
+Worker hanya menyerahkan kuncinya ke akun ber-keypass (`GET /giphy/key`). Pencarian dan gambarnya diambil aplikasi langsung dari GIPHY,
+karena aturan GIPHY melarang perantara dan cache. Kunci gratis dijatah 100 panggilan per jam untuk semua pengguna. Mengganti kunci cukup
+mengganti secret-nya; aplikasi mengambil yang baru sendiri. Tanpa secret, tab GIPHY menulis "belum aktif".
+
 ## Hapus otomatis foto chat (sekali saja)
 Pesan chat publik hanya disimpan 30 hari, fotonya juga perlu ikut terhapus:
 R2 → bucket `ninonime-stickers` → **Settings → Object lifecycle rules → Add rule**
@@ -46,6 +55,7 @@ wrangler deploy
 - Unggah tanpa token → `401`.
 - Unggah stiker, foto chat, atau foto komentar tanpa keypass → `403`. Lebih dari 20 unggahan per menit → `429`.
 - Gambar yang melewati batas piksel → `413`: stiker 512, sampul dan avatar GIF 1024, foto dan banner GIF 2048 per sisi.
+- `GET /giphy/key` tanpa token → `401`, tanpa keypass → `403`, secret belum diisi → `404`.
 - Uji lokal tanpa Cloudflare: `node cloudflare/test/workers.test.mjs`.
 
 ## Batas laju

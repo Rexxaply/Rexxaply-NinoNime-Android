@@ -281,7 +281,7 @@ fun ChatScreen(onBack: () -> Unit) {
         scope.launch {
             try {
                 val t = if (sticker == null) tags.filter { body.contains("#" + it.title) }.distinctBy { it.id }.take(3) else emptyList()
-                val e = Chat.send(body, reply?.id, sticker?.key, t, pic)
+                val e = Chat.send(body, reply?.id, sticker, t, pic)
                 if (e != null) com.ninonime.app.ui.common.NnToast.show(e)
                 else {
                     if (sticker == null) { input = TextFieldValue(""); tags.clear(); photo = null }
@@ -538,7 +538,7 @@ fun ChatScreen(onBack: () -> Unit) {
             key,
             onSend = { s -> stickerOpt = null; send(s) },
             onViewUser = { uid, name -> stickerOpt = null; userStickers = uid to name },
-            onClose = { stickerOpt = null },
+            onClose = { stickerOpt = null }, ratio = msgs.lastOrNull { it.sticker == key }?.stickerRatio ?: 1f,
         )
     }
 }

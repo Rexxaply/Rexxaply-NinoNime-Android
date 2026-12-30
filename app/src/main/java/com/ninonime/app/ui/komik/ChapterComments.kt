@@ -56,6 +56,7 @@ import com.ninonime.app.data.Level
 import com.ninonime.app.data.Media
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
+import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.komik.ChapterComment
@@ -67,6 +68,7 @@ import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.screens.Avatar
 import com.ninonime.app.ui.screens.CommentAvatar
 import com.ninonime.app.ui.screens.CommentComposer
+import com.ninonime.app.ui.screens.CommentSticker
 import com.ninonime.app.ui.screens.NameLine
 import com.ninonime.app.ui.screens.PhotoBox
 import com.ninonime.app.ui.screens.PhotoViewer
@@ -122,10 +124,10 @@ internal fun ChapterComments(room: ChapterRoom, title: String, cover: String, on
             } catch (e: CancellationException) { throw e } catch (e: Exception) { NnToast.show(e.message ?: "Balasan belum bisa dimuat.") }
         }
     }
-    suspend fun send(text: String, photo: PendingPhoto?): Boolean {
+    suspend fun send(text: String, photo: PendingPhoto?, sticker: Sticker? = null): Boolean {
         val to = replying
         return try {
-            val e = ChapterSocial.add(room, title, cover, text, spoiler, to?.c?.id, photo)
+            val e = ChapterSocial.add(room, title, cover, text, spoiler, to?.c?.id, photo, sticker)
             if (e != null) { NnToast.show(e); return false }
             spoiler = false; replying = null
             val root = to?.let { it.c.rootId ?: it.c.id }
@@ -236,7 +238,7 @@ internal fun ChapterComments(room: ChapterRoom, title: String, cover: String, on
                 // kolomnya dibuat ulang saat mulai membalas supaya keyboard langsung terbuka
                 key(replying?.c?.id) {
                     CommentComposer(
-                        placeholder = if (replying != null) "Tulis balasan…" else "Komentar untuk Ch. ${room.chapter}…", onSend = { t, p -> send(t, p) }, autoFocus = replying != null,
+                        placeholder = if (replying != null) "Tulis balasan…" else "Komentar untuk Ch. ${room.chapter}…", onSend = { t, p -> send(t, p) }, onSticker = { s -> send("", null, s) }, autoFocus = replying != null,
                         leading = { Avatar(Account.displayName, Social.myAvatar, 36) },
                     )
                 }
@@ -295,6 +297,7 @@ private fun CommentRow(x: ChapterComment, small: Boolean, open: Boolean, onShow:
                     color = Nn.Soft, fontSize = 14.sp, lineHeight = 20.sp,
                 )
                 c.photo?.let { PhotoBox(it, if (small) 200.dp else 240.dp, onPhoto, Modifier.padding(top = 4.dp)) }
+                c.sticker?.let { CommentSticker(it, c.stickerRatio, if (small) 96 else 116, Modifier.padding(top = 4.dp)) }
             }
             Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 Text("Balas", color = Nn.Mu, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onReply).padding(vertical = 3.dp))

@@ -96,6 +96,15 @@ for (const reply of [() => new Response("", { status: 500 }), () => new Response
   for (const v of cacheMap.values()) assert.ok(!(await v.clone().text()).includes("RAHASIA"));
   cacheOn = false;
 }
+// ---- kunci GIPHY ----
+{
+  const env = setup({ GIPHY_API_KEY: " kunci-uji\n" }); const ask = (e, t, m = "GET") => go(sticker, e, m, "/giphy/key", t);
+  const ok = await ask(env, user(true)); assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { key: "kunci-uji" }); assert.equal(ok.headers.get("cache-control"), "no-store");
+  for (const [token, status] of [[undefined, 401], ["palsu", 401], [user(false), 403]]) { const r = await ask(env, token); assert.equal(r.status, status); assert.ok(!(await r.text()).includes("kunci-uji")); }
+  accessReply = () => new Response("", { status: 500 }); const down = await ask(env, user(true)); assert.equal(down.status, 503); assert.ok(!(await down.text()).includes("kunci-uji")); accessReply = null;
+  assert.equal((await ask(setup(), user(true))).status, 404); assert.equal((await ask(env, user(true), "POST")).status, 404);
+  calls = []; await ask(env, user(true)); assert.ok(calls.every((c) => c.startsWith("/auth/") || c.startsWith("/rest/")));      // Worker tidak pernah menghubungi GIPHY
+}
 // ---- batas laju ----
 for (const [w, path, body, type] of [[sticker, "/upload?kind=chat", webp], [music, "/banner", join(ftyp, box("moov")), "video/mp4"]]) {
   const env = setup(); const t = user();

@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Discussion
+import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
+import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.agoText
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
@@ -173,6 +175,7 @@ private fun DiscussCard(d: Discussion, bodyLines: Int, onOpen: () -> Unit) {
             d.c.body, fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Soft, maxLines = bodyLines, overflow = TextOverflow.Ellipsis,
         )
         d.c.photo?.let { p -> PhotoBox(p, 180.dp, onOpen) }
+        d.c.sticker?.let { StickerImage(it, 104, ratio = d.c.stickerRatio) }
         val btn = RoundedCornerShape(12.dp)
         Row(
             Modifier.fillMaxWidth().clip(btn).background(Nn.S2).border(1.dp, Nn.Line, btn).clickable(onClick = onOpen).padding(vertical = 11.dp),
@@ -393,15 +396,14 @@ fun ThreadScreen(id: Long, onBack: () -> Unit) {
             }
             // membalas sebuah balasan → hasilnya diawali @nama; awalan yang sama tampil di kolom sejak mengetik
             key(t?.id, focusTick) {
+                suspend fun post(text: String, photo: PendingPhoto?, sticker: Sticker?): Boolean = try {
+                    val e = Social.addComment(cur.anime, cur.episode, text, t?.id ?: cur.c.id, photo, sticker)
+                    if (e != null) { com.ninonime.app.ui.common.NnToast.show(e); false }
+                    else { target = null; Social.discussCache = null; reload(true); true }
+                } catch (ex: Exception) { com.ninonime.app.ui.common.NnToast.show(ex.message ?: "Balasan gagal dikirim."); false }
                 CommentComposer(
                     placeholder = if (t != null) "Tulis balasan…" else "Balas diskusi ini…",
-                    onSend = { text, photo ->
-                        try {
-                            val e = Social.addComment(cur.anime, cur.episode, text, t?.id ?: cur.c.id, photo)
-                            if (e != null) { com.ninonime.app.ui.common.NnToast.show(e); false }
-                            else { target = null; Social.discussCache = null; reload(true); true }
-                        } catch (ex: Exception) { com.ninonime.app.ui.common.NnToast.show(ex.message ?: "Balasan gagal dikirim."); false }
-                    },
+                    onSend = { text, photo -> post(text, photo, null) }, onSticker = { s -> post("", null, s) },
                     autoFocus = focusTick > 0, prefix = t?.let { "@${it.name}" },
                 )
             }
@@ -423,6 +425,7 @@ private fun MainPost(d: Discussion, onAnime: () -> Unit, onReply: () -> Unit, on
             AuthorRow(d.c, 38)
             if (d.c.body.isNotBlank()) Text(d.c.body, fontSize = 15.sp, lineHeight = 22.sp, color = Nn.Soft)
             d.c.photo?.let { p -> PhotoBox(p, 260.dp, onPhoto) }
+            d.c.sticker?.let { CommentSticker(it, d.c.stickerRatio, 132) }
             if (d.c.mine) Text(
                 "Hapus diskusi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu,
                 modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp)).clickable(onClick = onDelete).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -467,6 +470,7 @@ private fun ReplyRow(c: Comment, replyingHere: Boolean, onReply: () -> Unit, onD
                 fontSize = 14.sp, lineHeight = 20.sp, color = Nn.Soft,
             )
             c.photo?.let { p -> PhotoBox(p, 220.dp, onPhoto, Modifier.padding(top = 4.dp)) }
+            c.sticker?.let { CommentSticker(it, c.stickerRatio, 104, Modifier.padding(top = 4.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 2.dp)) {
                 Text(
                     "Balas", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (replyingHere) Nn.Gold else Nn.Mu,

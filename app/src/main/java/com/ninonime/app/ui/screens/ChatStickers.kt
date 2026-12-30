@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.Stickers
 import com.ninonime.app.ui.common.NnField
@@ -66,8 +69,8 @@ private val SHEET = Color(0xFF121826)
 private val SCRIM = Color(0x9E03050A)
 
 /**
- * Panel stiker: tab Semua (yang sering kupakai/favorit, urut jumlah pakai) / Populer (semua stiker, urut pemakaian semua pengguna) / Buatanku (+ kotak "Buat"). Ketuk = kirim, tekan lama = lembar opsi.
- * [canCreate] false = tanpa kotak "Buat" (dipakai dari dalam editor). [only] = (id pengguna, nama) → hanya stiker buatan orang itu ("Lihat stiker dari …").
+ * Panel stiker untuk Chat Publik, komentar, dan Diskusi: tab Semua (yang sering kupakai/favorit, urut jumlah pakai) / Populer (semua stiker, urut pemakaian semua pengguna) / Buatanku (+ kotak "Buat") / GIPHY ([GiphyPane]). Ketuk = kirim, tekan lama = lembar opsi.
+ * [canCreate] false = tanpa kotak "Buat" dan tanpa GIPHY (dipakai dari dalam editor). [only] = (id pengguna, nama) → hanya stiker buatan orang itu ("Lihat stiker dari …").
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -132,8 +135,10 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
         else -> Stickers.byUser(null, before)
     }
 
+    val giphy = only == null && tab == 3
     LaunchedEffect(tab, reload, if (tab == 1) searched else "") {
         err = null
+        if (giphy) return@LaunchedEffect
         try { val l = page(null); items = l; more = tab != 0 && l.size >= 60 }
         catch (e: Exception) { err = e.message ?: "Stiker belum bisa dimuat." }
     }
@@ -151,8 +156,8 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             if (only != null) Text(
                 "Stiker dari ${only.second}", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
-            ) else Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Semua", "Populer", "Buatanku").forEachIndexed { i, label ->
+            ) else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOfNotNull("Semua", "Populer", "Buatanku", "GIPHY".takeIf { canCreate }).forEachIndexed { i, label ->
                     val on = tab == i
                     Text(
                         label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Nn.Mu,
@@ -168,6 +173,7 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
             val l = items
             val mineTab = only == null && tab == 2
             when {
+                giphy -> GiphyPane(if (wideSheet) 100 else 76, onPick)
                 err != null -> Text(
                     err.orEmpty() + "\nKetuk untuk coba lagi.", color = Nn.RedT, fontSize = 12.5.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(28.dp).clickable { reload++ },
@@ -242,11 +248,12 @@ internal fun StickerPanel(onPick: (Sticker) -> Unit, onClose: () -> Unit, only: 
 /**
  * Lembar opsi saat stiker diketuk (seperti WhatsApp/Telegram): gambar besar, WATERMARK (hanya di sini, tidak menempel di
  * gambar), pembuat; Tambah/Hapus Favorit, Kirim stiker ini, Lihat stiker dari pembuat, Hapus stiker (milik sendiri).
+ * [onSend] null = tanpa tombol kirim (stiker di komentar). GIF GIPHY tidak ada di katalog stiker, jadi hanya bisa dikirim lagi.
  * [onClose] menerima true bila favorit/stiker berubah (panel memuat ulang).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: ((String, String) -> Unit)?, onClose: (Boolean) -> Unit) {
+internal fun StickerOptions(key: String, onSend: ((Sticker) -> Unit)?, onViewUser: ((String, String) -> Unit)?, onClose: (Boolean) -> Unit, ratio: Float = 1f) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var info by remember(key) { mutableStateOf<Sticker?>(null) }
@@ -254,8 +261,9 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
     var changed by remember(key) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var editTags by remember(key) { mutableStateOf<String?>(null) }
+    val gif = GiphyRules.isGif(key)
     LaunchedEffect(key) {
-        info = runCatching { Stickers.info(key) }.getOrNull()
+        if (!gif) info = runCatching { Stickers.info(key) }.getOrNull()
         loaded = true
     }
     ModalBottomSheet(
@@ -267,7 +275,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 20.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            StickerImage(key, 168)
+            StickerImage(key, 168, ratio = ratio)
             val i = info
             if (i != null) {
                 Text(i.wm, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Nn.Gold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
@@ -277,6 +285,11 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
             Spacer(Modifier.height(16.dp))
             when {
                 !loaded -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                gif -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                    Text(GiphyRules.CREDIT, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Mu)
+                    // ukuran asalnya tidak diingat di sini; bentuknya cukup dari ratio
+                    if (onSend != null) OptRow("send", "Kirim GIF ini", Nn.Tx) { onSend(Sticker(0, key, "", "", "GIPHY", mine = false, fav = false, w = (200 * ratio).toInt(), h = 200)) }
+                }
                 i == null -> Text("Stiker ini sudah dihapus pembuatnya.", fontSize = 12.5.sp, color = Nn.Mu, modifier = Modifier.padding(bottom = 8.dp))
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptRow(if (i.fav) "heartF" else "heart", if (i.fav) "Hapus dari Favorit" else "Tambah ke Favorit", if (i.fav) Nn.RedT else Nn.Tx) {
@@ -289,7 +302,7 @@ internal fun StickerOptions(key: String, onSend: (Sticker) -> Unit, onViewUser: 
                             busy = false
                         }
                     }
-                    OptRow("send", "Kirim stiker ini", Nn.Tx) { onSend(i) }
+                    if (onSend != null) OptRow("send", "Kirim stiker ini", Nn.Tx) { onSend(i) }
                     if (onViewUser != null && !i.mine && i.uid.isNotEmpty()) OptRow("user", "Lihat stiker dari ${i.owner}", Nn.Tx) { onViewUser(i.uid, i.owner) }
                     if (i.mine) OptRow("tag", if (i.tags.isBlank()) "Tambah kata kunci" else "Ubah kata kunci", Nn.Tx) { editTags = i.tags }
                     if (i.mine) OptRow("trash", "Hapus stiker", Nn.RedT) {

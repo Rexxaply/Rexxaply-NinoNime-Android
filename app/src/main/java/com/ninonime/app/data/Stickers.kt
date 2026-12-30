@@ -3,14 +3,22 @@ package com.ninonime.app.data
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Satu stiker. [wm] = watermark, hanya tampil di lembar opsi saat stiker diketuk (tidak menempel di gambar). */
-data class Sticker(val id: Long, val key: String, val wm: String, val uid: String, val owner: String, val mine: Boolean, val fav: Boolean, val tags: String = "") {
+data class Sticker(val id: Long, val key: String, val wm: String, val uid: String, val owner: String, val mine: Boolean, val fav: Boolean, val tags: String = "",
+    /** Hanya untuk GIF dari GIPHY: ukurannya, supaya tempatnya di chat sudah pas sebelum termuat. */
+    val w: Int = 0, val h: Int = 0,
+) {
     val url: String get() = StickerConfig.url(key)
+    companion object {
+        /** GIF GIPHY dikirim lewat jalur stiker; kuncinya alamat gambarnya. */
+        fun of(g: GiphyItem) = Sticker(0, g.url, "", "", "GIPHY", mine = false, fav = false, w = g.w, h = g.h)
+    }
 }
 
 object Stickers {
@@ -85,6 +93,12 @@ object Stickers {
         if (w > 512 || h > 512) return "Ukuran stiker animasi maksimal 512 x 512 piksel."
         return null
     }
+}
+
+/** Isian stiker untuk fungsi kirim di server (chat, komentar, komentar chapter). Ukuran hanya disertakan untuk GIF. */
+internal fun JsonObjectBuilder.putSticker(s: Sticker) {
+    put("p_sticker", s.key)
+    if (s.w > 0 && s.h > 0) { put("p_iw", s.w); put("p_ih", s.h) }
 }
 
 /** Penanda WebP animasi: kontainer VP8X dengan bendera animasi (bit 1 pada byte ke-20). */

@@ -8,7 +8,9 @@ import com.ninonime.app.data.Comment
 import com.ninonime.app.data.Media
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
+import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.Supa
+import com.ninonime.app.data.putSticker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +106,7 @@ object ChapterSocial {
     suspend fun replies(root: Long): List<ChapterComment> = rows(Supa.rpc("nn_chapter_comment_replies", buildJsonObject { put("p_root", root) }))
 
     /** Kirim komentar. Mengembalikan pesan galat dari server (mis. jeda 5 detik), atau null bila terkirim. */
-    suspend fun add(r: ChapterRoom, title: String, cover: String, body: String, spoiler: Boolean, replyTo: Long?, photo: PendingPhoto?): String? {
+    suspend fun add(r: ChapterRoom, title: String, cover: String, body: String, spoiler: Boolean, replyTo: Long?, photo: PendingPhoto?, sticker: Sticker? = null): String? {
         val up = photo?.let { Media.upload(it, "comment") }
         val err = try {
             val o = Supa.rpc("nn_chapter_comment_add", key(r) {
@@ -113,6 +115,7 @@ object ChapterSocial {
                 if (cover.startsWith("https://")) put("p_cover", cover.take(1000))
                 if (replyTo != null) put("p_reply", replyTo)
                 if (up != null) { put("p_image", up.key); put("p_iw", up.w); put("p_ih", up.h) }
+                if (sticker != null) putSticker(sticker)
             }) as? JsonObject
             (o?.get("error") as? JsonPrimitive)?.takeIf { it.isString }?.content
         } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }

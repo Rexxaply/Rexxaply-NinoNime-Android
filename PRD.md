@@ -167,6 +167,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
     6b. `nn-username-display.sql` (username hanya huruf kecil `^[a-z][a-z0-9_.]{2,19}$`; kolom baru `nn_profiles.display_name` = Nama Tampilan NinoNime; `nn_uname` → nama tampilan › nama Ninokuu › username; RPC `nn_set_display_name`, `nn_my_display_name`, `nn_user_names`; username berkapital lama dimigrasi: ditulis kecil, penulisan lamanya jadi nama tampilan bila belum ada nama Ninokuu)
     7. TERAKHIR: `nn-login-revoke.sql` (cabut `nn_login_email` dari anon/authenticated; APK lama kehilangan login username, login email tetap jalan)
 
+15. `nn-stiker-giphy.sql` stiker dan GIF GIPHY di chat, komentar, dan Diskusi. Jalankan paling akhir (sesudah `nn-domain-baru.sql` dan `nn-chapter-sosial.sql`); kepala berkasnya menyebut SQL lama yang tidak boleh dijalankan ulang sesudahnya.
+
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.
