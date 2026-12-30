@@ -40,6 +40,13 @@ object GenreLogic {
         "romance" to "Romance", "sci-fi" to "Sci-Fi", "slice-of-life" to "Slice of Life", "thriller" to "Thriller",
     )
 
+    /** Kind halaman genre dari chip Info ("Lihat semua" dengan nama genre di `Browse.q`): untuk genre di luar Genre Pilihan, dan untuk Donghua. */
+    const val TAG = "tag"
+    const val TAG_DONGHUA = "tag-donghua"
+    fun isTag(kind: String): Boolean = kind == TAG || kind == TAG_DONGHUA
+    /** Urutan halaman kategori ke urutan pencarian. */
+    fun sortOf(sort: String): String = when (sort) { "upd" -> "update"; "new" -> "latest"; "az" -> "title"; else -> "popular" }
+
     fun slug(s: String): String = s.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     fun isAdult(s: String): Boolean = slug(s).let { it in ADULT || it.startsWith("hentai") || it.startsWith("18-") }

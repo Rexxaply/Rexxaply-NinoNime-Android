@@ -241,14 +241,16 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        // tautan chapter komik (https://ninokuu.id/c/<token> atau ninonime://c/<token>): dibuka dan diperiksa ComicLink. Aplikasi yang dipulihkan Android atau dibuka
+        // tautan chapter komik (https://ninokuu.id/c/... atau ninonime://c/...): kode pendek ditanyakan ke server oleh App, token dibuka dan diperiksa ComicLink. Aplikasi yang dipulihkan Android atau dibuka
         // dari daftar terakhir membawa tautan lama yang sama, jadi tidak dibuka lagi
         val chLink = runCatching { i?.dataString }.getOrNull()
         if (com.ninonime.app.data.komik.ComicLink.isLink(chLink)) {
             i?.data = null
             if (old || restored) return
-            val t = com.ninonime.app.data.komik.ComicLink.parse(chLink, com.ninonime.app.data.komik.KOMIK_OPEN_IDS)
-            com.ninonime.app.data.PushOpen.chapter.value = t; com.ninonime.app.data.PushOpen.badChapter.value = t == null
+            val code = com.ninonime.app.data.komik.ComicLink.code(chLink)
+            val t = if (code != null) null else com.ninonime.app.data.komik.ComicLink.parse(chLink, com.ninonime.app.data.komik.KOMIK_OPEN_IDS)
+            com.ninonime.app.data.PushOpen.chapterCode.value = code; com.ninonime.app.data.PushOpen.chapter.value = t
+            com.ninonime.app.data.PushOpen.chapterNote.value = if (code == null && t == null) com.ninonime.app.data.PushOpen.BAD_CHAPTER else null
             return
         }
         // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.id/ninonime/u/<kode>, domain lama ikut diterima, atau ninonime://u/<kode>), selain itu diabaikan
@@ -309,6 +311,10 @@ fun App() {
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    val openGenre: (String, String) -> Unit = { s, g ->
+        // ketukan ganda saat halamannya masih bergeser diabaikan
+        if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("k-genre/" + KomikRoute.enc(s, g))
+    }
     val tab = Tab.entries.firstOrNull { it.route == route }
     // rute tab komik (k-*) selalu berarti Mode Baca: bilah bawah mengikuti rute aktif, jadi isi & tab tidak pernah tidak sinkron
     val routeRead = route?.startsWith("k-") == true
@@ -395,11 +401,24 @@ fun App() {
                 }
             }
             val chLink = com.ninonime.app.data.PushOpen.chapter.value
-            val badLink = com.ninonime.app.data.PushOpen.badChapter.value
-            LaunchedEffect(badLink, intro) {
-                if (!badLink || intro) return@LaunchedEffect          // pesannya menunggu animasi pembuka selesai supaya sempat terbaca
-                com.ninonime.app.ui.common.NnToast.show("Tautan chapter ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang.")
-                com.ninonime.app.data.PushOpen.badChapter.value = false
+            val chNote = com.ninonime.app.data.PushOpen.chapterNote.value
+            LaunchedEffect(chNote, intro) {
+                if (chNote == null || intro) return@LaunchedEffect          // pesannya menunggu animasi pembuka selesai supaya sempat terbaca
+                com.ninonime.app.ui.common.NnToast.show(chNote)
+                com.ninonime.app.data.PushOpen.chapterNote.value = null
+            }
+            val chCode = com.ninonime.app.data.PushOpen.chapterCode.value
+            LaunchedEffect(chCode) {
+                val code = chCode ?: return@LaunchedEffect
+                val slow = launch { delay(700); com.ninonime.app.data.PushOpen.chapterNote.value = "Membuka chapter…" }
+                var note: String? = null
+                try {
+                    val t = com.ninonime.app.data.komik.ChapterShare.open(code, com.ninonime.app.data.komik.KOMIK_OPEN_IDS)
+                    if (t != null) com.ninonime.app.data.PushOpen.chapter.value = t else note = com.ninonime.app.data.PushOpen.BAD_CHAPTER
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { note = "Chapternya belum bisa dibuka. Periksa koneksi, lalu ketuk tautannya lagi." }
+                slow.cancel()
+                com.ninonime.app.data.PushOpen.chapterNote.value = note
+                com.ninonime.app.data.PushOpen.chapterCode.value = null      // terakhir: mengosongkannya membatalkan efek ini
             }
             LaunchedEffect(chLink) {
                 val t = chLink ?: return@LaunchedEffect
@@ -470,7 +489,7 @@ fun App() {
                 CompositionLocalProvider(LocalAnimScope provides this) { Box(Modifier.fillMaxSize().background(Nn.Bg)) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
                     t.isRead -> if (KomikConfig.open) when (t) {
-                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) }, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
+                        Tab.KHome -> KomikHome(onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, onSearch = { goTab(nav, Tab.KCari) }, onGenre = openGenre, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
                         Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                         else -> KomikFavorit({ s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, readComic)
                     } else Box(Modifier.fillMaxSize())
@@ -506,6 +525,7 @@ fun App() {
                         onOpen = { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) },
                         onChapters = { nav.navigate("k-chapters/" + KomikRoute.enc(ref.first, ref.second)) },
                         onRead = { ch -> nav.navigate("k-read/" + KomikRoute.enc(ref.first, ref.second) + "/" + KomikRoute.enc("ch", ch)) },
+                        onGenre = { g -> openGenre(ref.first, g) },
                         // Ninokuu bisa dibuka tanpa keypass, NinoNime tidak
                         watch = if (Account.access != true || Account.needName) null else com.ninonime.app.ui.komik.WatchLink(
                             back = if (e.arguments?.getString("up") == "1") ({ if (nav.currentBackStackEntry == e) nav.popBackStack() }) else null,
@@ -531,6 +551,17 @@ fun App() {
                 val ref = e.arguments?.getString("ref").orEmpty()
                 val ask = remember(ref) { KomikRoute.dec(ref)?.let { (near, words) -> com.ninonime.app.data.MangaAsk(words.split('\n'), near.split(',').filter { it != "-" }) } }
                 if (ask != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikFind(ask, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
+                else LaunchedEffect(Unit) { nav.popBackStack() }
+            }
+            // satu genre komik, terpisah dari tab Pencarian: dari chip di Info komik dan Genre Pilihan di Beranda Ninokuu
+            composable(
+                "k-genre/{ref}", arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) },
+                exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
+            ) { e ->
+                val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
+                if (ref != null && KomikConfig.open) com.ninonime.app.ui.komik.KomikGenreScreen(ref.first, ref.second, onBack = { nav.popBackStack() }) { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             // pencarian NinoNime dari halaman komik; tab Cari sendiri milik Mode Tonton dan tidak bisa ditumpuk di atas Ninokuu
@@ -677,8 +708,10 @@ fun App() {
                     // "Lihat semua": di layar lebar mengetuk anime membuka Info di panel kanan (dua panel), seperti tab utama
                     val kind = e.arguments?.getString("kind").orEmpty()
                     val genre = e.arguments?.getInt("genre") ?: 0
-                    TwoPane("cat/$kind/$genre") {
-                        CategoryScreen(kind, genre, Uri.decode(e.arguments?.getString("name").orEmpty()), onBack = { nav.popBackStack() })
+                    // tiap kunjungan punya ingatan sendiri: genre yang sama bisa dibuka lagi dari Info tanpa mengubah daftar di bawahnya
+                    val visit = androidx.compose.runtime.saveable.rememberSaveable { java.util.UUID.randomUUID().toString() }
+                    TwoPane("cat/$visit") {
+                        CategoryScreen(kind, genre, Uri.decode(e.arguments?.getString("name").orEmpty()), visit, onBack = { nav.popBackStack() })
                     }
                 }
             }
@@ -791,7 +824,7 @@ private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) 
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
 private fun isProfile(route: String?) = route?.startsWith("profile/") == true || route == "profile-edit"
 private fun isCat(route: String?) = route?.startsWith("cat/") == true
-private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("a-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
+private fun isInner(route: String?) = route?.startsWith("detail/") == true || route?.startsWith("k-detail/") == true || route?.startsWith("k-unduh/") == true || route?.startsWith("k-chapters/") == true || route?.startsWith("k-find/") == true || route?.startsWith("k-genre/") == true || route?.startsWith("a-find/") == true || route?.startsWith("k-read/") == true || route == "k-mature" || route?.startsWith("cat/") == true || route == "chat" ||
     route == "discuss" || route == "leader" || route == "profile-edit" || route?.startsWith("profile/") == true || route?.startsWith("thread/") == true
 
 

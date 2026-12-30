@@ -41,8 +41,11 @@ object PushOpen {
     val profile = androidx.compose.runtime.mutableStateOf("")
     /** Chapter komik dari tautan (https://ninokuu.id/c/<token> atau ninonime://c/<token>). Bertahan sampai pengguna selesai masuk akun, lalu dibuka App sekali. */
     val chapter = androidx.compose.runtime.mutableStateOf<com.ninonime.app.data.komik.ComicTarget?>(null)
-    /** true = tautan chapter yang dibuka rusak atau diubah: App menampilkan pesannya begitu layarnya siap. */
-    val badChapter = androidx.compose.runtime.mutableStateOf(false)
+    /** Kode pendek dari tautan chapter (https://ninokuu.id/c/<kode>): App menanyakan isinya ke server lalu mengisi [chapter]. */
+    val chapterCode = androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Kenapa tautan chapter tidak bisa dibuka; App menampilkannya begitu layarnya siap. */
+    val chapterNote = androidx.compose.runtime.mutableStateOf<String?>(null)
+    const val BAD_CHAPTER = "Tautan chapter ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang."
     /** true = komik di notifikasi Ninokuu tidak ditemukan: Beranda membuka kotak lonceng. */
     val notifs = androidx.compose.runtime.mutableStateOf(false)
 }

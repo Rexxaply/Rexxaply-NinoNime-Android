@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Browse
+import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.data.fmtDate
 import com.ninonime.app.data.fmtScore
 import com.ninonime.app.data.statusName
@@ -95,7 +96,10 @@ private object CatPrefs {
 /** Ingatan halaman kategori selama aplikasi hidup: kembali dari Info tidak memuat ulang & tidak lompat ke atas. */
 private object CatStore {
     class Mem(val b: Browse, val items: List<Anime>, val page: Int, val more: Boolean, val scroll: Int, val off: Int)
-    val mem = HashMap<String, Mem>()
+    private val m = object : LinkedHashMap<String, Mem>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Mem>?) = size > 24 }
+    /** Isi kunjungan ini; kunjungan baru dimulai dari isi terakhir halaman yang sama asalkan tanpa filter, jadi filter lama tidak pernah tersangkut. */
+    fun get(visit: String, page: String): Mem? = m[visit] ?: m[page]
+    fun put(visit: String, page: String, v: Mem, plain: Boolean) { m[visit] = v; if (plain) m[page] = v }
 }
 
 /**
@@ -114,13 +118,15 @@ private fun lookOf(kind: String, genre: Int, name: String): CatLook = when (kind
     DramaShelf.GENRE -> CatLook(Purple, "genre", "genre", "Drama dan film bergenre $name.")
     DramaShelf.COUNTRY -> CatLook(Purple, "country", "country", "Drama dan film asal ${com.ninonime.app.data.source.drama.DramaCountries.byCode(name)?.name ?: name}.")
     DramaShelf.SEARCH -> CatLook(Purple, "search", "series", "Drama dan film yang cocok dengan pencarianmu.")
+    GenreLogic.TAG -> CatLook(Nn.RedT, "genre", "genre", "Anime bergenre $name.")
+    GenreLogic.TAG_DONGHUA -> CatLook(Color(0xFF4FD1C5), "genre", "genre", "Donghua (animasi Tiongkok) bergenre $name.")
     else -> DramaShelf.fromKind(kind)?.let { d -> (if (d.moviesOnly) "movie" else if (d == DramaShelf.LATEST_SERIES) "series" else "hot").let { CatLook(Purple, it, it, d.sub + ".") } }
         ?: CatLook(Nn.RedT, "genre", "genre", "Anime bergenre $name pilihan dari MyAnimeList.")
 }
 
 /** Jenis konten bawaan tiap halaman: Movie & Tamat campur Anime + Donghua (""), Donghua, selain itu Anime. */
 private fun defaultCat(kind: String) = when {
-    kind == "movie" || kind == "end" -> ""; kind == "donghua" -> "donghua"; DramaShelf.isDramaKind(kind) -> "drama"; else -> "anime"
+    kind == "movie" || kind == "end" -> ""; kind == "donghua" || kind == GenreLogic.TAG_DONGHUA -> "donghua"; DramaShelf.isDramaKind(kind) -> "drama"; else -> "anime"
 }
 
 /** Keterangan kepala halaman menyesuaikan jenis konten yang dipilih di filter. */
@@ -137,16 +143,18 @@ private fun catSub(base: String, cat: String, kind: String, name: String): Strin
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
+fun CategoryScreen(kind: String, genre: Int, name: String, visit: String, onBack: () -> Unit) {
     // "Lihat semua" Drama dari Beranda → Hub Drama (rak-rak); grid tiap rak memakai kind "drama-<key>" di halaman ini juga
     // build global: seluruh rute Drama (Hub, grid rak, genre, pencarian) ditutup, termasuk lewat jalan pintas / rute lama
     if (DramaShelf.isDramaKind(kind) && com.ninonime.app.data.source.drama.DramaConfig.teaser) { ComingSoonScreen(onBack); return }
     if (kind == DramaShelf.HUB) { DramaHubScreen(onBack); return }
     // grid genre/pencarian Drama: genre atau kata kunci dibawa di `name`; ikut kunci cache supaya hasil tiap genre/kata tidak saling menimpa
-    val q = if (DramaShelf.isQueryKind(kind)) name else ""
+    val tag = GenreLogic.isTag(kind)
+    val q = if (tag || DramaShelf.isQueryKind(kind)) name else ""
     val memKey = if (q.isEmpty()) "$kind/$genre" else "$kind/$genre/$q"
-    val saved = CatStore.mem[memKey]
-    var browse by remember { mutableStateOf(saved?.b ?: Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new", q = q)) }
+    val saved = CatStore.get(visit, memKey)
+    val plain = remember { Browse(kind, genre, sort = if (kind == "anime" || kind == "donghua") "upd" else "new", q = q) }
+    var browse by remember { mutableStateOf(saved?.b ?: plain) }
     val items = remember { mutableStateListOf<Anime>().apply { saved?.items?.let { addAll(it) } } }
     var page by remember { mutableStateOf(saved?.page ?: 1) }
     var more by remember { mutableStateOf(saved?.more ?: true) }
@@ -166,13 +174,23 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     var intro by remember { mutableStateOf(fresh) }
     LaunchedEffect(items.isNotEmpty()) { if (items.isNotEmpty() && intro) { kotlinx.coroutines.delay(2200); intro = false; fresh = false } }
 
+    val turn = remember { IntArray(1) }
     // muat halaman berikutnya (kick bertambah = minta halaman berikut; browse berubah = mulai dari awal)
     LaunchedEffect(browse, kick) {
-        if (loading || !more) return@LaunchedEffect
+        if (!more) return@LaunchedEffect
+        val mine = ++turn[0]           // urutan/filter diganti selagi memuat: hasil dan galat permintaan lama tidak boleh menimpa yang baru
         loading = true; err = null
-        runCatching { com.ninonime.app.data.source.SourceRegistry.browse(browse, page) }
-            .onSuccess { r -> r.items.forEach { n -> if (items.none { it.id == n.id }) items.add(n) }; more = r.next; page++ }
-            .onFailure { err = it.message ?: "Gagal memuat." }
+        val done = runCatching {
+            // halaman tanpa judul baru padahal masih ada lanjutannya dilewati, supaya daftar genre tidak terlihat kosong
+            var skips = 0
+            do {
+                val before = items.size
+                val r = com.ninonime.app.data.source.SourceRegistry.browse(browse, page)
+                r.items.forEach { n -> if (items.none { it.id == n.id }) items.add(n) }; more = r.next; page++
+            } while (tag && more && items.size == before && skips++ < GenreLogic.MAX_EMPTY_SKIPS)
+        }
+        if (mine != turn[0]) return@LaunchedEffect
+        done.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it; err = it.message ?: "Gagal memuat." }
         loading = false
     }
     // metadata kartu detail (genre, sinopsis) dilengkapi seperti di Pencarian: cache langsung dipakai, sisanya diambil di latar belakang
@@ -189,12 +207,12 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
     }
     LaunchedEffect(list) {
         snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (i, o) ->
-            CatStore.mem[memKey] = CatStore.Mem(browse, items.toList(), page, more, i, o)
+            CatStore.put(visit, memKey, CatStore.Mem(browse, items.toList(), page, more, i, o), browse == plain)
         }
     }
     fun restart(b: Browse) {
         browse = b; items.clear(); page = 1; more = true; err = null
-        CatStore.mem[memKey] = CatStore.Mem(b, emptyList(), 1, true, 0, 0)
+        CatStore.put(visit, memKey, CatStore.Mem(b, emptyList(), 1, true, 0, 0), plain = false)
     }
 
     Box(Modifier.fillMaxSize().background(Nn.Bg)) {
@@ -216,7 +234,7 @@ fun CategoryScreen(kind: String, genre: Int, name: String, onBack: () -> Unit) {
                             Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(16.dp))
                         }
                         NnMenu(sortOpen, { sortOpen = false }) {
-                            SORT_OPTS.forEach { (k, label) ->
+                            SORT_OPTS.filter { !tag || it.first != "score" }.forEach { (k, label) ->
                                 NnMenuItem(label, { if (k != browse.sort) restart(browse.copy(sort = k)) }, icon = "sort", selected = k == browse.sort)
                             }
                         }
@@ -388,16 +406,19 @@ private fun FilterSheet(cur: Browse, kind: String, onClose: () -> Unit, onApply:
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
             Text("Filter", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-            if (!DramaShelf.isDramaKind(kind)) {      // Drama punya halaman sendiri dan tidak pernah bercampur dengan Anime/Donghua
+            val tag = GenreLogic.isTag(kind)          // daftar genre dari pencarian: sumbernya hanya bisa menyaring status
+            if (!tag && !DramaShelf.isDramaKind(kind)) {      // Drama punya halaman sendiri dan tidak pernah bercampur dengan Anime/Donghua
                 FilterLabel("Jenis konten")
                 PickRow((if (defCat.isEmpty()) listOf("" to "Semua") else emptyList()) + listOf("anime" to "Anime", "donghua" to "Donghua"), cat) { cat = it }   // Movie & Tamat: campuran Anime + Donghua
             }
             FilterLabel("Status")
             PickRow(listOf("" to "Semua", "on" to "Ongoing", "done" to "Completed"), status) { status = it }
+            if (!tag) {
             FilterLabel("Skor minimal")
             PickRow(listOf(0, 6, 7, 8, 9).map { "$it" to (if (it == 0) "Semua" else "$it+") }, "$score") { score = it.toInt() }
             FilterLabel("Tahun rilis")
             PickRow(listOf("0" to "Semua") + (thisYear downTo thisYear - 15).map { "$it" to "$it" }, "$year", scroll = true) { year = it.toInt() }
+            }
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(PickRed)

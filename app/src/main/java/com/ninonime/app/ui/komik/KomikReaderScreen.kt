@@ -1091,14 +1091,19 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun sharePage(n: Int) { sharePart = chain.parts.getOrNull(part); shareFor = n }
     /** Bagikan di kartu pembatas: judul, nomor chapter, dan tautannya. Chapter unduhan memakai tautan komik aslinya. */
+    var sharing by remember { mutableStateOf(false) }
     fun shareChapter(cid: String) {
-        val c = chapters.firstOrNull { it.id == cid }
-        val url = when {
+        if (sharing) return
+        val c = chapters.firstOrNull { it.id == cid }; val title = displayTitle; val name = labelOf(cid)
+        val what = when {
             c == null -> null
-            isLocal -> com.ninonime.app.data.komik.KomikDownloads.findSaved(id)?.let { ComicLink.url(it.src, it.id, c.copy(id = ""), emptyList(), KOMIK_OPEN_IDS) }
-            else -> ComicLink.url(src, id, c, chapters, KOMIK_OPEN_IDS)
+            isLocal -> com.ninonime.app.data.komik.KomikDownloads.findSaved(id)?.let { ComicLink.share(it.src, it.id, c.copy(id = ""), emptyList(), KOMIK_OPEN_IDS) }
+            else -> ComicLink.share(src, id, c, chapters, KOMIK_OPEN_IDS)
         }
-        shareChapterText(ctx, ComicLink.text(displayTitle, labelOf(cid), url))
+        sharing = true
+        sc.launch {
+            try { shareChapterText(ctx, ComicLink.text(title, name, what?.let { com.ninonime.app.data.komik.ChapterShare.url(it) })) } finally { sharing = false }
+        }
     }
     fun longSharePage(n: Int) {
         if (!lpShare || menu || chSheet || shareFor != null || zoom.on || set == null || total <= 0) return
@@ -1166,7 +1171,7 @@ fun KomikReaderScreen(src: String, id: String, startCh: String, onBack: () -> Un
                                 // baris sesudah kartu ini: halaman pertama chapter berikutnya, atau tanda sedang disiapkan
                                 onNext = { sc.launch { list.animateScrollToItem(ReaderStrip.divider(chain.parts, row.part) + 1) } },
                                 onComments = { talk = here },
-                                onShare = { shareChapter(row.chapterId) },
+                                sharing = sharing, onShare = { shareChapter(row.chapterId) },
                             )
                         }
                         is StripRow.LoadingNextItem -> NextChapterLoading(nextUp?.let { labelOf(it.id) }.orEmpty(), chain.nextError) { chain.retry() }

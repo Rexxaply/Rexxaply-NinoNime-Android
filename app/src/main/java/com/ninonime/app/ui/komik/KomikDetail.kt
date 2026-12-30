@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit, onRead: (String) -> Unit = {}, watch: WatchLink? = null) {
+fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: () -> Unit, onOpen: (String, String) -> Unit, onChapters: () -> Unit, onRead: (String) -> Unit = {}, watch: WatchLink? = null, onGenre: (String) -> Unit = {}) {
     // detail yang baru saja dibuka disimpan di KomikCache: kembali dari daftar chapter / membuka lagi langsung tampil (posisi gulir ikut utuh)
     var d by remember { mutableStateOf(KomikCache.detail(src, id)) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -252,7 +252,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
                 if (wide) item(key = "top") {
                     Column {
-                        WideHead(x, chapters.size, upd, actions)
+                        WideHead(x, chapters.size, upd, onGenre, actions)
                         ChapterTitle(chapters.size, onChapters)
                     }
                 } else item(key = "top") {
@@ -280,7 +280,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             }
                         }
                         actions()
-                        if (x.tags.isNotEmpty()) FlowChips(x.tags, Modifier.padding(top = 14.dp))
+                        if (x.tags.isNotEmpty()) FlowChips(x.tags, Modifier.padding(top = 14.dp), onGenre)
                         if (x.desc.isNotEmpty()) Text(
                             buildAnn("Sinopsis ", x.title, x.desc), color = Nn.Soft, fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 14.dp).clickable { expanded = !expanded },
@@ -501,9 +501,9 @@ private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FlowChips(tags: List<String>, modifier: Modifier) {
+internal fun FlowChips(tags: List<String>, modifier: Modifier, onClick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tags.forEach { Text(it, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp)) }
+        tags.forEach { Text(it, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(50)).clickable { onClick(it) }.padding(horizontal = 12.dp, vertical = 6.dp)) }
     }
 }
 

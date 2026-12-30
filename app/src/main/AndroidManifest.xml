@@ -81,7 +81,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ninonime" android:host="u" />
             </intent-filter>
-            <!-- tautan bagikan chapter komik: https://ninokuu.id/c/<token> (App Link) dan ninonime://c/<token> (tombol di halaman web), lihat ComicLink -->
+            <!-- tautan bagikan chapter komik: https://ninokuu.id/c/<kode atau token> (App Link) dan ninonime://c/... (tombol di halaman web), lihat ComicLink -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

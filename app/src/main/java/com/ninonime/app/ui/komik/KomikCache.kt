@@ -37,13 +37,6 @@ object KomikCache {
     var reads by mutableStateOf<List<com.ninonime.app.data.komik.KomikHistItem>>(emptyList())
     val homeScroll = LazyListState()
 
-    // ---- Cari ----
-    var searchQ by mutableStateOf("")
-    var searchApplied by mutableStateOf("")
-    var searchKey: String? = null
-    val searchList = KomikListState()
-    val searchGrid = LazyGridState()
-
     // ---- Favorit ----
     val favLists = HashMap<String, LazyListState>()
     val favGrids = HashMap<String, LazyGridState>()
@@ -63,6 +56,6 @@ object KomikCache {
     /** Keluar akun / ganti akun: semua simpanan dibuang. */
     fun clear() {
         homeLists.values.forEach { it.reset() }; homeLists.clear(); homeRows.clear(); homeTop.clear(); homeTopErr.clear(); homeTopAt.clear(); reads = emptyList()
-        searchQ = ""; searchApplied = ""; searchKey = null; searchList.reset(); favLists.clear(); favGrids.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
+        KomikSearchState.clear(); KomikVisits.clear(); favLists.clear(); favGrids.clear(); details.clear(); com.ninonime.app.data.komik.KomikLibrary.clear()
     }
 }

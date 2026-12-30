@@ -8,12 +8,17 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0B1018">
 <meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="NinoNime">
-<meta property="og:title" content="Ada chapter yang dibagikan untukmu">
-<meta property="og:description" content="Buka chapter ini di aplikasi NinoNime.">
+<meta property="og:title" content="Buka di NinoNime">
+<meta property="og:description" content="Tautan chapter yang dibagikan dari aplikasi NinoNime">
 <meta property="og:image" content="https://ninokuu.id/img/ninonime.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="256">
+<meta property="og:image:height" content="256">
+<meta name="twitter:card" content="summary">
 <!-- Isi <script> di bawah dikunci dengan sha256 ini. Bila skripnya diubah, hitung ulang; Console Chrome menampilkan nilai barunya. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-JxwbIChsxfw1BtvqcI2G9rATYauh9xBgn915Ml/Ncew='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-VlVbT6vvGJXrnV6klRXe59TEGLzdlAYOGkKS3EVW0xI='; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="/img/favicon.png">
 <style>
 *{box-sizing:border-box;margin:0}
@@ -39,10 +44,10 @@ a:focus-visible{outline:3px solid #F2B33D;outline-offset:2px}
   <a id="dl" href="https://ninokuu.id">Download NinoNime</a>
 </main>
 <script>
-// Token chapter ada di jalur (/c/<token>) atau di belakang # bila halaman ini dibuka lewat pengalihan 404.html (GitHub Pages).
-// Isinya terenkripsi: halaman ini tidak membukanya, hanya meneruskannya ke aplikasi.
+// Kode pendek (8-10 huruf/angka) atau token chapter ada di jalur (/c/<kode>) atau di belakang # bila halaman ini dibuka lewat pengalihan 404.html (GitHub Pages).
+// Halaman ini tidak membuka isinya, hanya meneruskannya ke aplikasi.
 const raw = location.hash.length > 1 ? location.hash.replace(/^#\/?/, "") : location.pathname.replace(/^\/c\/?/, "");
-const m = raw.match(/^([A-Za-z0-9_-]{16,1800})\/?$/);
+const m = raw.match(/^([A-Za-z0-9]{8,10}|[A-Za-z0-9_-]{16,1800})\/?$/);
 const $ = (id) => document.getElementById(id);
 if (!m) {
   $("h").textContent = "Tautan ini tidak lengkap";

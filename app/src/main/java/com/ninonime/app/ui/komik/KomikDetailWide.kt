@@ -37,7 +37,7 @@ import com.ninonime.app.ui.theme.Nn
 
 /** Kepala Info komik di tablet miring: sampul besar di kiri, semua keterangan dan tombol di kanannya. [updated] = umur chapter terbaru. */
 @Composable
-internal fun WideHead(x: KomikDetail, chapters: Int, updated: String, actions: @Composable () -> Unit) {
+internal fun WideHead(x: KomikDetail, chapters: Int, updated: String, onGenre: (String) -> Unit, actions: @Composable () -> Unit) {
     var expanded by remember(x.id) { mutableStateOf(false) }
     Row(Modifier.statusBarsPadding().padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         // sejajar dengan tombol Kembali yang melayang di kiri atas
@@ -63,7 +63,7 @@ internal fun WideHead(x: KomikDetail, chapters: Int, updated: String, actions: @
                 x.desc, Modifier.widthIn(max = 680.dp).clickable { expanded = !expanded }, color = Nn.Soft, fontSize = 13.5.sp, lineHeight = 20.sp,
                 maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
             )
-            if (x.tags.isNotEmpty()) FlowChips(x.tags.take(8), Modifier)
+            if (x.tags.isNotEmpty()) FlowChips(x.tags.take(8), Modifier, onGenre)
             Column(Modifier.widthIn(max = 560.dp)) { actions() }
         }
     }

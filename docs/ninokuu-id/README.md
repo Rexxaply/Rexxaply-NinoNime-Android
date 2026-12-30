@@ -11,8 +11,12 @@ if (chapter) location.replace("/c/#" + chapter[1]);
 else if (!m) {
 ```
 
-Alamat `/c/<token>` tidak punya berkas, jadi GitHub Pages menampilkan `404.html`, yang mengalihkannya ke `/c/#<token>`. Token terenkripsi dan hanya dibuka
-di aplikasi (`data/komik/ComicLink.kt`); halaman ini meneruskannya apa adanya. Di hosting yang bisa rewrite, cukup arahkan `/c/*` ke `/c/index.html`.
+Isi `/c/<...>` adalah kode pendek 8–10 huruf/angka (rinciannya di Supabase, `supabase/nn-chapter-share.sql`) atau token terenkripsi (`data/komik/ComicLink.kt`,
+dipakai saat server tidak terjangkau dan oleh tautan lama). Halaman ini tidak membuka keduanya, hanya meneruskannya ke aplikasi.
+
+Alamatnya tidak punya berkas, jadi GitHub Pages menampilkan `404.html`, yang mengalihkannya ke `/c/#<isi>`. Meta Open Graph ada di kedua berkas, tetapi pembuat
+pratinjau (WhatsApp dan lainnya) biasanya mengabaikan halaman berstatus 404. Supaya kartunya muncul, pasang `cloudflare/tautan-chapter/`, yang menjawab
+`/c/<...>` dengan status 200.
 
 ## assetlinks.json
 

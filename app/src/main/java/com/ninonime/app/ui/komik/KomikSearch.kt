@@ -68,13 +68,27 @@ import kotlinx.coroutines.delay
 private val TYPES = listOf("" to "Semua", "manga" to "Manga", "manhwa" to "Manhwa", "manhua" to "Manhua")
 private val STATUS_NAME = mapOf("" to "Semua", "ongoing" to "Berjalan", "completed" to "Tamat", "hiatus" to "Hiatus")
 
-/** Filter Pencarian aktif (bertahan selama aplikasi terbuka). */
-object KomikSearchState {
-    /** Sumber dipakai bersama Beranda Mode Baca: memilih sumber di salah satu layar langsung terbawa ke yang lain. */
+/** Isi tab Pencarian (bertahan selama aplikasi terbuka). Sumbernya dipakai bersama Beranda Mode Baca. */
+object KomikSearchState : KomikSearchBox()
+
+/**
+ * Keadaan satu layar pencarian komik: kata kunci, filter, hasil, dan posisi gulir. Tab Pencarian memakai [KomikSearchState]; halaman genre dan pencarian
+ * dari anime memakai kotaknya sendiri ([KomikVisits]) dengan sumber sendiri ([own]), jadi tidak pernah mengubah isi tab Pencarian maupun Beranda.
+ */
+open class KomikSearchBox(private val own: String? = null) {
+    private var ownSrc by mutableStateOf(own.orEmpty())
+    /** Tab Pencarian: memilih sumber di sini langsung terbawa ke Beranda, dan sebaliknya. */
     var src: String
-        get() = KomikHomeState.src
-        set(v) { KomikHomeState.src = v }
-    private var lastSrc = KomikHomeState.src
+        get() = if (own == null) KomikHomeState.src else ownSrc
+        set(v) { if (own == null) KomikHomeState.src = v else ownSrc = v }
+    private var lastSrc = src
+    var q by mutableStateOf("")
+    var applied by mutableStateOf("")
+    var key: String? = null
+    val list = KomikListState()
+    val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** Halaman genre: genre pembukanya sudah dicocokkan dengan sumber ini. */
+    var genreSrc by mutableStateOf<String?>(null)
     /** Dipanggil layar Cari: bila sumber berubah dari Beranda, genre & draf filter sumber lama dibuang. */
     fun syncSrc() { if (lastSrc != src) { lastSrc = src; genres.clear(); resetDraft() } }
     var type by mutableStateOf("")
@@ -87,40 +101,50 @@ object KomikSearchState {
     val dGenres = mutableStateListOf<String>()
     val openGroups = mutableStateListOf<String>()
     var scroll = 0
+    fun clear() { q = ""; applied = ""; key = null; list.reset() }
     fun resetDraft() { draftOn = false; openGroups.clear(); scroll = 0 }
     val active: Int get() = (if (type.isNotEmpty()) 1 else 0) + (if (status.isNotEmpty()) 1 else 0) + genres.size
 }
 
+/** Keadaan pencarian tiap kunjungan halaman genre / pencarian dari anime, menurut kunci kunjungannya; yang paling lama tidak dipakai dibuang. */
+internal object KomikVisits {
+    private val boxes = object : LinkedHashMap<String, KomikSearchBox>(8, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, KomikSearchBox>?) = size > 12
+    }
+    fun box(visit: String, make: () -> KomikSearchBox): KomikSearchBox = boxes.getOrPut(visit, make)
+    fun clear() = boxes.clear()
+}
+
 /** Pencarian (susunan Ninokuu): kolom cari + tombol filter (lembar penuh), pemilih sumber menyatu, chip tipe putih, grid/daftar. */
 @Composable
-fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
-    val S = KomikSearchState
-    // kata kunci, hasil, dan posisi gulir disimpan di KomikCache (pindah tab lalu kembali: tetap di tempat yang sama)
+fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencarian", onOpen: (src: String, id: String) -> Unit) {
+    // kata kunci, hasil, dan posisi gulir disimpan di [S] (pindah tab lalu kembali: tetap di tempat yang sama)
     val C = KomikCache
     var filterOpen by remember { mutableStateOf(false) }
-    val st = C.searchList
-    val grid = C.searchGrid
+    val st = S.list
+    val grid = S.grid
     val focus = LocalFocusManager.current
     LaunchedEffect(S.src) { S.syncSrc() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
+        if (S !== KomikSearchState) return@LaunchedEffect
         KomikBrowseState.pendingType?.let { S.type = it; S.draftOn = false; KomikBrowseState.pendingType = null }
         KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() }; KomikBrowseState.pendingSrc = null }
     }
-    LaunchedEffect(C.searchQ) { if (C.searchQ != C.searchApplied) { delay(500); C.searchApplied = C.searchQ } }
+    LaunchedEffect(S.q) { if (S.q != S.applied) { delay(500); S.applied = S.q } }
     val gkey = S.genres.joinToString(",")
-    fun load() = st.more(C.scope) { p -> KomikApi.browse(S.src, q = C.searchApplied.trim(), type = S.type, status = S.status, page = p, genres = S.genres.toList()) }
-    LaunchedEffect(C.searchApplied, S.src, S.type, S.status, gkey) {
-        val key = listOf(C.searchApplied.trim(), S.src, S.type, S.status, gkey).joinToString("|")
+    fun load() = st.more(C.scope) { p -> KomikApi.browse(S.src, q = S.applied.trim(), type = S.type, status = S.status, page = p, genres = S.genres.toList()) }
+    LaunchedEffect(S.applied, S.src, S.type, S.status, gkey) {
+        val key = listOf(S.applied.trim(), S.src, S.type, S.status, gkey).joinToString("|")
         // filter berubah → mulai dari awal (dan gulir ke atas); sama seperti terakhir → pakai yang tersimpan
-        val changed = key != C.searchKey
+        val changed = key != S.key
         if (changed || C.stale(st) || (st.error != null && st.items.isEmpty())) {
-            if (changed && C.searchKey != null) runCatching { grid.scrollToItem(0) }
-            C.searchKey = key; st.reset(); load()
+            if (changed && S.key != null) runCatching { grid.scrollToItem(0) }
+            S.key = key; st.reset(); load()
         } else if (!st.warm) load()
     }
-    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = if (C.searchApplied.isBlank()) "Komik tidak ditemukan." else com.ninonime.app.ui.screens.SEARCH_EMPTY, list = KomikBrowseState.listLayout) {
+    KomikGrid(st, onOpen = { onOpen(it.src, it.id) }, onLoad = ::load, gridState = grid, empty = if (S.applied.isBlank()) "Komik tidak ditemukan." else com.ninonime.app.ui.screens.SEARCH_EMPTY, list = KomikBrowseState.listLayout) {
         Column {
-            Text("Pencarian", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+            if (title != null) Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))
             val shape = RoundedCornerShape(14.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -130,12 +154,12 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
                 ) {
                     Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
                     BasicTextField(
-                        C.searchQ, { C.searchQ = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { C.searchApplied = C.searchQ; focus.clearFocus() }),
+                        S.q, { S.q = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { S.applied = S.q; focus.clearFocus() }),
                         modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> Box { if (C.searchQ.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
+                        decorationBox = { inner -> Box { if (S.q.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
                     )
-                    if (C.searchQ.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { C.searchQ = ""; C.searchApplied = "" })
+                    if (S.q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { S.q = ""; S.applied = "" })
                 }
                 KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
@@ -148,19 +172,18 @@ fun KomikSearch(onOpen: (src: String, id: String) -> Unit) {
             }
             val bits = listOfNotNull(typeName(S.type).ifEmpty { null }, STATUS_NAME[S.status]?.takeIf { S.status.isNotEmpty() }, if (S.genres.isNotEmpty()) "${S.genres.size} genre" else null)
             Text(
-                (if (C.searchApplied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
+                (if (S.applied.isBlank()) "Terbaru di ${srcName(S.src)}" else "Hasil di ${srcName(S.src)}") + bits.joinToString("") { " · $it" },
                 color = Nn.Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
         }
     }
-    if (filterOpen) FilterSheet(onClose = { filterOpen = false })
+    if (filterOpen) FilterSheet(S, onClose = { filterOpen = false })
 }
 
 /** Lembar Filter (Ninokuu filters.js): Tipe komik, Status, Genre, Demografis, Tema, Konten; Reset + Terapkan filter. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FilterSheet(onClose: () -> Unit) {
-    val S = KomikSearchState
+private fun FilterSheet(S: KomikSearchBox, onClose: () -> Unit) {
     // mulai dari draf tersimpan bila ada; kalau tidak, dari filter yang sedang berlaku
     if (!S.draftOn) { S.dType = S.type; S.dStatus = S.status; S.dGenres.clear(); S.dGenres.addAll(S.genres) }
     var type by remember { mutableStateOf(S.dType) }

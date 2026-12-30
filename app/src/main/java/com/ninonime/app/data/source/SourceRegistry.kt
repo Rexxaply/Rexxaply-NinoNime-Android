@@ -189,7 +189,9 @@ object SourceRegistry {
     }
 
     /** Halaman "Lihat semua". Tamat & Movie mencampur Anime + Donghua; "donghua" hanya Donghua; "drama" hanya Drama (tidak pernah bercampur); lainnya Anime. */
-    suspend fun browse(b: Browse, page: Int): AnimePage = if (DramaShelf.isDramaKind(b.kind)) drama?.browse(b, page) ?: AnimePage(emptyList(), false) else when (b.cat) {
+    suspend fun browse(b: Browse, page: Int): AnimePage = if (DramaShelf.isDramaKind(b.kind)) drama?.browse(b, page) ?: AnimePage(emptyList(), false)
+    else if (GenreLogic.isTag(b.kind)) searchGenres(if (b.kind == GenreLogic.TAG_DONGHUA) ContentCategory.DONGHUA else ContentCategory.ANIME, "", "", b.status, GenreLogic.sortOf(b.sort), listOf(b.q), page)
+    else when (b.cat) {
         // jenis konten dipilih di lembar filter: memaksa satu sumber (kind "anime"/"donghua" disesuaikan dengan sumbernya)
         "anime" -> animeBrowse(if (b.kind == "donghua") b.copy(kind = "anime") else b, page)
         "donghua" -> donghua.browse(if (b.kind == "anime") b.copy(kind = "donghua") else b, page)

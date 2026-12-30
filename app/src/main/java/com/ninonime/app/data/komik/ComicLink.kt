@@ -15,14 +15,19 @@ data class ChapterRef(val label: String, val id: String = "")
 /** Isi tautan chapter yang sudah diperiksa: aman langsung dibuka. */
 data class ComicTarget(val src: String, val id: String, val chapter: ChapterRef)
 
+/** Isi tautan sebelum ditulis: sumber, slug komik, nomor chapter, dan id chapter (hanya bila nomornya tidak cukup). Sekaligus kunci kode pendek di server. */
+data class ComicShare(val src: String, val slug: String, val num: String, val chapterId: String)
+
 /**
- * Tautan bagikan chapter komik (murni, uji ComicLinkTest): `https://ninokuu.id/c/<token>` dan `ninonime://c/<token>`.
+ * Tautan bagikan chapter komik (murni, uji ComicLinkTest): `https://ninokuu.id/c/<isi>` dan `ninonime://c/<isi>`. Isinya salah satu dari:
+ * - kode pendek 8–10 huruf/angka ([code]), yang rinciannya disimpan server ([ChapterShare], supabase/nn-chapter-share.sql);
+ * - token terenkripsi (paling sedikit 16 huruf, [parse]), dipakai saat server tidak terjangkau dan untuk tautan lama.
  *
  * Token = Base64URL tanpa `=` dari segel 10 byte + isi terenkripsi AES. Segelnya HMAC-SHA256 dari isinya dan sekaligus menjadi IV, jadi satu huruf saja
- * berubah membuat token ditolak, dan chapter yang sama selalu menghasilkan tautan yang sama. Tidak ada yang disimpan di server.
+ * berubah membuat token ditolak, dan chapter yang sama selalu menghasilkan token yang sama.
  *
  * Kuncinya ikut di aplikasi (repo ini publik), jadi token hanya menyamarkan sumber dan judul dari orang yang melihat tautannya; siapa pun yang membaca kode
- * ini bisa membuat token sendiri. Karena itu isi token tetap diperiksa: hanya sumber yang ada di aplikasi dan slug biasa (bukan alamat situs lain), dan id
+ * ini bisa membuat token sendiri. Karena itu isi token maupun jawaban server tetap diperiksa ([target]): hanya sumber yang ada di aplikasi dan slug biasa (bukan alamat situs lain), dan id
  * chapter tidak pernah dibuka langsung, hanya dicocokkan dengan daftar chapter komiknya ([find]).
  */
 object ComicLink {
@@ -30,6 +35,7 @@ object ComicLink {
     private const val TAG = 10
     private val HEAD = Regex("^(?:https://${Regex.escape(OwnDomain.HOST)}/c/|ninonime://c/)", RegexOption.IGNORE_CASE)
     private val TOKEN = Regex("^[A-Za-z0-9_-]{16,1800}$")
+    private val CODE = Regex("^[A-Za-z0-9]{8,10}$")
     private val LABEL = Regex("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,38}[A-Za-z0-9])?$")
     private val SLUG = Regex("^[\\p{L}\\p{N}_%][\\p{L}\\p{N}_%.-]{0,299}$")
     /** Sandi pendek sumber di dalam token. Hanya boleh ditambah: mengganti isinya mematikan tautan yang sudah beredar. */
@@ -77,16 +83,21 @@ object ComicLink {
     private fun same(a: String, b: String) = a == b || num(a).let { it != null && it == num(b) }
     private fun clean(s: String) = s.length <= 600 && s.none { it.isISOControl() || it == '\uFFFD' }
 
-    /** Tautan chapter [c]; [all] = semua chapter komiknya. null = tidak bisa ditautkan (sumber di luar [sources], atau id-nya janggal). */
-    fun url(src: String, id: String, c: KomikChapter, all: List<KomikChapter>, sources: Set<String>): String? {
+    /** Isi tautan chapter [c]; [all] = semua chapter komiknya. null = tidak bisa ditautkan (sumber di luar [sources], atau id-nya janggal). */
+    fun share(src: String, id: String, c: KomikChapter, all: List<KomikChapter>, sources: Set<String>): ComicShare? {
         if (src !in sources) return null
         val comic = slug(src, id) ?: return null
         val label = c.ch.trim().takeIf { LABEL.matches(it) && ".." !in it }.orEmpty()
         // id chapter hanya ikut bila nomornya tidak cukup (kosong, tidak biasa, atau dipakai lebih dari satu chapter), supaya tautannya tetap pendek
         val chId = if (label.isNotEmpty() && (c.id.isEmpty() || all.count { same(it.ch.trim(), label) } <= 1)) "" else c.id
         if ((label.isEmpty() && chId.isEmpty()) || !clean(chId)) return null
-        return "${OwnDomain.SITE}/c/${encode(listOf(CODES[src] ?: src, comic, label, chId).joinToString("\n"))}".takeIf { it.length <= MAX }
+        return ComicShare(src, comic, label, chId)
     }
+
+    /** Tautan bertoken: panjang, tetapi bisa dibuat tanpa internet. */
+    fun tokenUrl(s: ComicShare): String? = "${OwnDomain.SITE}/c/${encode(listOf(CODES[s.src] ?: s.src, s.slug, s.num, s.chapterId).joinToString("\n"))}".takeIf { it.length <= MAX }
+    /** Tautan berkode pendek; null bila [code] dari server tidak berbentuk kode. */
+    fun codeUrl(code: String?): String? = code?.takeIf { CODE.matches(it) }?.let { "${OwnDomain.SITE}/c/$it" }
 
     /** Teks yang dibagikan: judul dan chapter, lalu tautannya di baris kedua. */
     fun text(title: String, label: String, url: String?): String =
@@ -95,16 +106,24 @@ object ComicLink {
     /** Apakah [url] memang tautan chapter (sah maupun rusak). */
     fun isLink(url: String?): Boolean = url != null && HEAD.containsMatchIn(url)
 
-    /** Isi tautan; null = rusak, diubah, atau menunjuk ke yang tidak boleh dibuka dari luar. */
+    private fun body(url: String?): String? = url?.takeIf { it.length <= MAX }?.let { u ->
+        HEAD.find(u)?.let { u.substring(it.range.last + 1).substringBefore('?').substringBefore('#').trimEnd('/', '.', ',', ')') }
+    }
+
+    /** Kode pendek di [url]; null bila isinya bukan kode (token, atau rusak). */
+    fun code(url: String?): String? = body(url)?.takeIf { CODE.matches(it) }
+
+    /** Isi tautan bertoken; null = rusak, diubah, atau menunjuk ke yang tidak boleh dibuka dari luar. */
     fun parse(url: String?, sources: Set<String>): ComicTarget? {
-        if (url == null || url.length > MAX) return null
-        val head = HEAD.find(url) ?: return null
-        val token = url.substring(head.range.last + 1).substringBefore('?').substringBefore('#').trimEnd('/', '.', ',', ')')
-        val f = (if (TOKEN.matches(token)) decode(token) else null)?.split('\n')?.takeIf { it.size == 4 } ?: return null
-        val src = CODES.entries.firstOrNull { it.value == f[0] }?.key ?: f[0]
+        val f = body(url)?.takeIf { TOKEN.matches(it) }?.let(::decode)?.split('\n')?.takeIf { it.size == 4 } ?: return null
+        return target(ComicShare(CODES.entries.firstOrNull { it.value == f[0] }?.key ?: f[0], f[1], f[2], f[3]), sources)
+    }
+
+    /** Pemeriksaan isi, sama untuk token dan jawaban server: siapa pun bisa membuat keduanya. */
+    fun target(s: ComicShare, sources: Set<String>): ComicTarget? {
+        val src = s.src; val label = s.num; val chId = s.chapterId
         if (src !in sources) return null
-        val slug = f[1].takeIf { SLUG.matches(it) }?.let { slug(src, it) } ?: return null
-        val label = f[2]; val chId = f[3]
+        val slug = s.slug.takeIf { SLUG.matches(it) }?.let { slug(src, it) } ?: return null
         if (label.isNotEmpty() && (!LABEL.matches(label) || ".." in label)) return null
         if ((label.isEmpty() && chId.isBlank()) || !clean(chId)) return null
         return ComicTarget(src, if (src == "komiku") KomikuParser.id(slug) else slug, ChapterRef(label, chId))

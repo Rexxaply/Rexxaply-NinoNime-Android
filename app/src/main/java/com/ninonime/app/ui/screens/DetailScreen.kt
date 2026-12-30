@@ -463,10 +463,13 @@ private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolea
                 listOf(64, 78, 58).forEach { w -> Box(Modifier.size(w.dp, 25.dp).clip(CircleShape).background(Color(0x14FFFFFF))) }
             }
             if (a.genres.isNotEmpty()) FlowRow(Modifier.anIn(220, intro), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val openCat = com.ninonime.app.ui.common.LocalOpenCategory.current
                 a.genres.take(5).forEach { g ->
+                    val page = genrePage(a.category, g)
                     Text(
                         g, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx,
-                        modifier = Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x1AFFFFFF), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.clip(CircleShape).background(Color(0x14FFFFFF)).border(1.dp, Color(0x1AFFFFFF), CircleShape)
+                            .then(if (page != null) Modifier.clickable { openCat(page.first, page.second, page.third) } else Modifier).padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -702,5 +705,16 @@ private fun RelatedSection(items: List<Anime>?, onOpen: (Anime) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Halaman genre untuk chip [g] (kind, id, nama): genre di Genre Pilihan memakai halaman yang sama dengan Beranda. null = tidak bisa dibuka (18+). */
+private fun genrePage(cat: ContentCategory, g: String): Triple<String, Int, String>? {
+    val logic = com.ninonime.app.data.source.GenreLogic
+    if (cat == ContentCategory.MATURE || logic.slug(g).isEmpty() || logic.isAdult(g)) return null
+    return when (cat) {
+        ContentCategory.DRAMA -> Triple(com.ninonime.app.data.source.drama.DramaShelf.GENRE, 0, g)
+        ContentCategory.DONGHUA -> Triple(logic.TAG_DONGHUA, 0, g)
+        else -> com.ninonime.app.data.GENRE_LIST.firstOrNull { logic.slug(it.name) == logic.slug(g) }?.let { Triple("genre", it.id, it.name) } ?: Triple(logic.TAG, 0, g)
     }
 }

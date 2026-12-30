@@ -1,5 +1,6 @@
 import com.ninonime.app.data.komik.ChapterRef
 import com.ninonime.app.data.komik.ComicLink
+import com.ninonime.app.data.komik.ComicShare
 import com.ninonime.app.data.komik.ComicTarget
 import com.ninonime.app.data.komik.KomikChapter
 import kotlin.test.Test
@@ -14,7 +15,7 @@ class ComicLinkTest {
     private val sources = setOf("komiku", "kiryuu", "shinigami", "westmanga", "bacakomik")
     private val base = "https://ninokuu.id/c/"
     private fun ch(n: String, id: String = "id-$n") = KomikChapter(id, n, "", "", "")
-    private fun url(src: String, id: String, c: KomikChapter, all: List<KomikChapter> = listOf(c)) = ComicLink.url(src, id, c, all, sources)
+    private fun url(src: String, id: String, c: KomikChapter, all: List<KomikChapter> = listOf(c)) = ComicLink.share(src, id, c, all, sources)?.let(ComicLink::tokenUrl)
     private fun parse(u: String?) = ComicLink.parse(u, sources)
     private val sample = url("kiryuu", "one-piece", ch("1120"))!!
 
@@ -80,7 +81,7 @@ class ComicLinkTest {
     }
 
     @Test fun `bentuk lama dan sampah ditolak`() {
-        for (u in listOf(base, base + "x", base + "kiryuu/one-piece/1120", base + "komiku/tonikaku-kawaii-panjang-sekali/300", base + "a".repeat(40), base + "a".repeat(5000), base + "%2e%2e%2f".repeat(5), base + "<script>alert(1)</script>")) { assertTrue(ComicLink.isLink(u)); assertNull(parse(u), u.take(80)) }
+        for (u in listOf(base, base + "x", base + "a7K9mP2x", base + "kiryuu/one-piece/1120", base + "komiku/tonikaku-kawaii-panjang-sekali/300", base + "a".repeat(40), base + "a".repeat(5000), base + "%2e%2e%2f".repeat(5), base + "<script>alert(1)</script>")) { assertTrue(ComicLink.isLink(u)); assertNull(parse(u), u.take(80)) }
     }
 
     /** Kunci ada di kode publik: token bersegel sah tetapi isinya jahat harus tetap ditolak. */
@@ -97,7 +98,29 @@ class ComicLinkTest {
     @Test fun `sumber tertutup tidak punya tautan`() {
         assertNull(url("doujindesu", "x", ch("1"))); assertNull(url("local", "x", ch("1"))); assertNull(url("", "x", ch("1"))); assertNull(url("westmanga", "https://jahat.com/x", ch("1")))
         assertNull(url("kiryuu", "x", ch("Extra 3", "")))                      // unduhan tanpa nomor yang aman
-        assertEquals(ChapterRef("12"), parse(ComicLink.url("kiryuu", "x", ch("12", ""), emptyList(), sources))?.chapter)      // unduhan: cukup nomornya
+        assertEquals(ChapterRef("12"), parse(url("kiryuu", "x", ch("12", ""), emptyList()))?.chapter)      // unduhan: cukup nomornya
+    }
+
+    @Test fun `kode pendek dan token dibedakan dari bentuknya`() {
+        for (k in listOf("a7K9mP2x", "ABCDEFGHI", "0123456789")) for (u in listOf(base + k, "$base$k/", "$base$k?fbclid=1", "$base$k#x", "$base$k.", "ninonime://c/$k", "HTTPS://Ninokuu.ID/c/$k")) {
+            assertEquals(k, ComicLink.code(u), u); assertTrue(ComicLink.isLink(u)); assertNull(parse(u), u)
+        }
+        for (u in listOf(null, base, base + "a7K9mP2", base + "a7K9mP2x123", base + "a7K9-P2x", base + "a7K9mP2x/3", base + "a7K9 mP2", "https://jahat.com/c/a7K9mP2x", "https://ninokuu.id/ninonime/u/a7K9mP2x", sample)) assertNull(ComicLink.code(u), "$u")
+        for (n in 1..60) assertTrue(url("kiryuu", "x", ch("$n"))!!.removePrefix(base).length >= 16)      // token terpendek pun tidak bisa dikira kode
+    }
+
+    @Test fun `tautan berkode pendek hanya dari kode yang sah`() {
+        assertEquals("https://ninokuu.id/c/a7K9mP2x", ComicLink.codeUrl("a7K9mP2x"))
+        for (k in listOf(null, "", "pendek", "a7K9mP2x123", "a7K9mP2x\n", "../../a1", "a7K9_P2x")) assertNull(ComicLink.codeUrl(k), "$k")
+    }
+
+    @Test fun `isi kode pendek dari server diperiksa seperti token`() {
+        val s = ComicLink.share("komiku", "https://komiku.org/manga/tonikaku-kawaii/", ch("300"), listOf(ch("300")), sources)!!
+        assertEquals(ComicShare("komiku", "tonikaku-kawaii", "300", ""), s)
+        assertEquals(ComicTarget("komiku", "https://komiku.org/manga/tonikaku-kawaii/", ChapterRef("300")), ComicLink.target(s, sources))
+        assertEquals("tujuh-b", ComicLink.share("kiryuu", "x", ch("7", "tujuh-b"), listOf(ch("7", "tujuh-a"), ch("7", "tujuh-b")), sources)?.chapterId)
+        for (x in listOf(ComicShare("doujindesu", "x", "1", ""), ComicShare("", "x", "1", ""), ComicShare("westmanga", "https://jahat.com/a", "1", ""), ComicShare("kiryuu", "a/../b", "1", ""), ComicShare("kiryuu", "x", "", ""), ComicShare("kiryuu", "x", "<b>", "")))
+            assertNull(ComicLink.target(x, sources), "$x")
     }
 
     @Test fun `mencari chapter yang dimaksud`() {

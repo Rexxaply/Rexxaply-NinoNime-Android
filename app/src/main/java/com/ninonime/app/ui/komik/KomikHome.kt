@@ -117,7 +117,7 @@ object KomikHomeState {
 
 /** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, lalu rak New Update, Manga, Manhwa, Manhua, Genre Pilihan, dan Diskusi. */
 @Composable
-fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
+fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onGenre: (src: String, name: String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
     val sort = KomikHomeState.sortFor(src)?.takeIf { it in SRC_SORTS[src].orEmpty() } ?: "update"
     // isi & posisi gulir disimpan di KomikCache: pindah tab lalu kembali tidak memuat ulang dan tidak melompat ke atas
@@ -188,7 +188,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             }
             items(HOME_KINDS, { it.first }) { (type, name) -> KomikShelf(name, src, type, "update", { all(type) }, open) }
             // urutan penutup sama dengan Beranda NinoNime: Genre Pilihan, lalu Diskusi (seksi yang sama, bukan salinan)
-            item("genre") { KomikGenreSection(src, onSearch) }
+            item("genre") { KomikGenreSection(src, onGenre) }
             item("diskusi") { com.ninonime.app.ui.screens.DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))

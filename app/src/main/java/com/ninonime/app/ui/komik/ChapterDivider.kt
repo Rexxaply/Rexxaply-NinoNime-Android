@@ -64,10 +64,10 @@ private fun art(r: ChapterReact): Int = when (r) {
 
 /**
  * Kartu pembatas di antara dua chapter (mode Scroll): chapter yang baru selesai, reaksi, chapter berikutnya, lalu Komentar dan Bagikan.
- * [room] null = chapter tanpa reaksi dan komentar (berkas di HP). [next] null = tidak ada chapter sesudahnya; [onNext] menggulir ke halaman pertamanya.
+ * [sharing] = tautannya sedang diminta. [room] null = chapter tanpa reaksi dan komentar (berkas di HP). [next] null = tidak ada chapter sesudahnya; [onNext] menggulir ke halaman pertamanya.
  */
 @Composable
-internal fun ChapterDivider(label: String, room: ChapterRoom?, next: KomikChapter?, nextLabel: String, cover: String, src: String, title: String, onNext: () -> Unit, onComments: () -> Unit, onShare: () -> Unit) {
+internal fun ChapterDivider(label: String, room: ChapterRoom?, next: KomikChapter?, nextLabel: String, cover: String, src: String, title: String, onNext: () -> Unit, onComments: () -> Unit, sharing: Boolean, onShare: () -> Unit) {
     if (room != null) LaunchedEffect(room, Supa.session?.userId) { room.load() }
     Box(Modifier.fillMaxWidth().background(Nn.Bg), Alignment.Center) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -81,7 +81,7 @@ internal fun ChapterDivider(label: String, room: ChapterRoom?, next: KomikChapte
             if (next != null) NextCard(next, nextLabel, cover, src, title, onNext)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 if (room != null) DividerBtn("msg", "Komentar" + if (room.comments > 0) " · ${shortCount(room.comments)}" else "", Modifier.weight(1f), onComments)
-                DividerBtn("send", "Bagikan", Modifier.weight(1f), onShare)
+                DividerBtn("send", if (sharing) "Menyiapkan…" else "Bagikan", Modifier.weight(1f), onShare)
             }
         }
     }

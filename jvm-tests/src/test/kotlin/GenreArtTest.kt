@@ -44,6 +44,19 @@ class GenreArtTest {
         assertEquals("sci-fi", GenreArt.find(twins, "Sci-Fi") { it.second }?.first)
     }
 
+    /** Chip di Info komik memakai tulisan sumbernya, yang belum tentu sama dengan daftar filter sumber itu atau sumber lain. */
+    @Test fun `chip info komik dicocokkan dua arah`() {
+        val l = listOf("school-life" to "School Life", "martial-arts" to "Martial Arts", "sci-fi" to "Science Fiction", "slice-of-life" to "Slice of Life", "isekai" to "Isekai")
+        for ((chip, id) in listOf("School" to "school-life", "Martial Art" to "martial-arts", "Sci-fi" to "sci-fi", "slice-of-life" to "slice-of-life", "ISEKAI" to "isekai")) assertEquals(id, GenreArt.find(l, chip) { it.second }?.first, chip)
+        assertEquals(null, GenreArt.find(l, "Harem") { it.second }); assertEquals(null, GenreArt.find(l, "") { it.second })
+    }
+
+    @Test fun `halaman genre anime dari chip info`() {
+        val g = com.ninonime.app.data.source.GenreLogic
+        assertTrue(g.isTag(g.TAG) && g.isTag(g.TAG_DONGHUA)); for (k in listOf("genre", "anime", "donghua", "drama-genre", "season", "")) assertTrue(!g.isTag(k), k)
+        assertEquals(listOf("update", "latest", "title", "popular"), listOf("upd", "new", "az", "pop").map(g::sortOf))
+    }
+
     @Test fun drawablesAndCodeMatch() {
         val names = files.map { it.name.removePrefix("ic_genre_").removeSuffix(".xml") }.toSet()
         assertEquals(GenreArt.ICONS, names)
