@@ -37,7 +37,9 @@ import com.ninonime.desktop.ui.common.hovered
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.leader.Verified
 import com.ninonime.desktop.ui.talk.PhotoArt
+import com.ninonime.desktop.ui.talk.StickerArt
 import com.ninonime.desktop.ui.talk.ago
+import com.ninonime.desktop.ui.talk.stickerSize
 
 /** Foto bulat dengan cincin warna rank. Komentar memang tidak membawa bingkai dekorasi. */
 @Composable
@@ -63,6 +65,7 @@ internal fun CommentRow(c: Comment, small: Boolean, replying: Boolean, onReply: 
                 buildAnnotatedString { if (tag) withStyle(SpanStyle(Nn.Gold, fontWeight = FontWeight.Bold)) { append("@${c.replyName} ") }; append(c.body) }, fontSize = 14.5.sp, lineHeight = 22.sp, color = Nn.Soft,
             )
             c.photo?.let { PhotoArt(it, if (small) 240.dp else 320.dp, Modifier.padding(top = 4.dp)) }
+            c.sticker?.let { StickerArt(it, Looks.moving, Modifier.padding(top = 4.dp).stickerSize(it, c.stickerRatio, if (small) 104 else 124)) }
             Row(Modifier.offset(x = (-7).dp), Arrangement.spacedBy(4.dp)) { Small("Balas", replying, onReply); if (c.mine) Small("Hapus", false, onDelete) }
         }
     }

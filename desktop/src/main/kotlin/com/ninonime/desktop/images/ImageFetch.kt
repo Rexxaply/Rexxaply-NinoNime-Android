@@ -1,5 +1,7 @@
 package com.ninonime.desktop.images
 
+import com.ninonime.app.data.Giphy
+import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.source.SourceHttp
 import com.ninonime.desktop.komik.ComicFetch
 import java.util.concurrent.ConcurrentHashMap
@@ -22,6 +24,7 @@ object NetFetch : ImageFetch {
 
     override suspend fun bytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         if (!url.startsWith("http")) return@withContext null
+        if (GiphyRules.isGif(url)) return@withContext Giphy.bytes(url)        // syarat GIPHY: gambarnya tidak disimpan di disk
         // GIF banner diminta sekaligus untuk diputar, untuk warnanya, dan untuk latarnya: diunduh sekali saja
         ImageDisk.read(url) ?: busy.computeIfAbsent(url) { Mutex() }.withLock {
             try { ImageDisk.read(url) ?: (if (Clips.owns(url)) Clips.still(url) else gate.withPermit { runCatching { download(url) }.getOrNull() })?.also { ImageDisk.write(url, it) } } finally { busy.remove(url) }

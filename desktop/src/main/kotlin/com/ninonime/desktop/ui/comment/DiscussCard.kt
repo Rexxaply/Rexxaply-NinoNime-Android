@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.CommentJump
 import com.ninonime.app.data.Discussion
+import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Supa
 import com.ninonime.desktop.layout.LocalMetrics
@@ -76,7 +77,7 @@ internal fun DiscussCard(d: Discussion, lines: Int, modifier: Modifier = Modifie
                 Text(ago(c.at), fontSize = 12.5.sp, color = Nn.Mu)
             }
         }
-        Text(c.body.ifBlank { "Mengirim foto" }, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Soft, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        Text(c.body.ifBlank { if (c.sticker == null) "Mengirim foto" else "Mengirim ${if (GiphyRules.isGif(c.sticker)) "GIF" else "stiker"}" }, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nn.Soft, maxLines = lines, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.weight(1f, fill = false))
         Text(if (c.replies > 0) "${c.replies} balasan" else "Belum dibalas", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (c.replies > 0) Nn.Gold else Nn.Mu)
     }

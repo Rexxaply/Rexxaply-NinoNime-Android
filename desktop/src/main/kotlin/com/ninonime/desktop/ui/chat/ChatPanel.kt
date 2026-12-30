@@ -74,7 +74,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
     val focus = remember { FocusRequester() }
     var tray by remember { mutableStateOf(false) }; var owner by remember { mutableStateOf<StickerOwner?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }; var asking by remember { mutableStateOf<ChatMsg?>(null) }
-    fun send(s: Sticker?) { scope.launch { if (draft.send(s?.key)) { room.newFrom = null; room.poll(); scroll.toEnd() } } }
+    fun send(s: Sticker?) { scope.launch { if (draft.send(s)) { room.newFrom = null; room.poll(); scroll.toEnd() } } }
     val events = remember(room, draft, scroll) {
         object : BubbleEvents {
             override fun reply(m: ChatMsg) { draft.reply = m; runCatching { focus.requestFocus() } }
@@ -103,7 +103,7 @@ internal fun ChatContent(room: ChatRoom, draft: ChatDraft, scroll: ChatScroll, o
             ChatComposer(draft, focus, tray, { tray = it; if (!it) owner = null }, owner, { owner = it }, { detail = it }, intake, ::send)
         }
         DropHint(over)
-        detail?.let { key -> StickerDetail(key, { detail = null }, { detail = null; owner = it; tray = true }) { detail = null; tray = false; send(it) } }
+        detail?.let { key -> StickerDetail(key, { detail = null }, { detail = null; owner = it; tray = true }, room.msgs.lastOrNull { it.sticker == key }?.stickerRatio ?: 1f) { detail = null; tray = false; send(it) } }
         asking?.let { m ->
             Ask("Hapus pesan ini?", "Pesannya hilang untuk semua orang.", "Hapus", { asking = null }) { asking = null; scope.launch { runCatching { room.delete(m.id) }.onFailure { Toasts.show(it.message ?: "Pesan belum terhapus.") } } }
         }

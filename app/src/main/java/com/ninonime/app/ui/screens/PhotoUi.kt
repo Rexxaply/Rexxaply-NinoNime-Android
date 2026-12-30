@@ -64,6 +64,7 @@ import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.Media
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Photo
+import com.ninonime.app.data.Sticker
 import com.ninonime.app.ui.theme.Jakarta
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -171,20 +172,21 @@ internal fun PhotoViewer(url: String, onClose: () -> Unit) {
 }
 
 /**
- * Kolom tulis komentar: teks multi-baris (geser untuk melihat semua) + foto + kirim.
+ * Kolom tulis komentar: teks multi-baris (geser untuk melihat semua) + stiker + foto + kirim.
  * [onSend] mengembalikan true bila terkirim (kolom lalu dikosongkan). [onCancel] ≠ null → tombol Batal (balasan di tempat).
- * [autoFocus] → keyboard langsung terbuka.
+ * [autoFocus] → keyboard langsung terbuka. [onSticker] → tombol stiker di dalam kolom; stiker langsung terkirim saat dipilih dan ketikannya tidak hilang.
  */
 @Composable
 internal fun CommentComposer(
     placeholder: String, onSend: suspend (String, PendingPhoto?) -> Boolean,
     modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, autoFocus: Boolean = false, leading: (@Composable () -> Unit)? = null,
-    prefix: String? = null,
+    prefix: String? = null, onSticker: (suspend (Sticker) -> Boolean)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var photo by remember { mutableStateOf<PendingPhoto?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var stickers by remember { mutableStateOf(false) }
     val picker = rememberPhotoPicker { photo = it }
     val focus = remember { FocusRequester() }
     LaunchedEffect(autoFocus) { if (autoFocus) runCatching { focus.requestFocus() } }
@@ -221,6 +223,9 @@ internal fun CommentComposer(
                             modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         )
                     }
+                    if (onSticker != null) Box(Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).clickable(enabled = !sending) { stickers = true }, Alignment.Center) {
+                        Icon(NnIcons.get("smile", 2f), "Stiker", tint = Nn.Gold, modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
             PhotoButton(picker)
@@ -242,4 +247,8 @@ internal fun CommentComposer(
             )
         }
     }
+    if (stickers && onSticker != null) StickerPanel(
+        onPick = { s -> stickers = false; if (!sending) { sending = true; scope.launch { try { onSticker(s) } finally { sending = false } } } },
+        onClose = { stickers = false },
+    )
 }

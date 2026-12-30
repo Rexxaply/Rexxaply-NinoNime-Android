@@ -57,7 +57,7 @@ internal fun CommentBody(r: CommentRoom, codes: List<Int>, locked: Boolean) {
         if (!locked && codes.isNotEmpty()) Rooms(r, codes, drama)
         // tiap ruang punya ketikannya sendiri
         key(r.room) {
-            CommentField(if (r.room == 0) "Tulis komentar" else "Komentar untuk ${EpCode.label(r.anime.category, r.room).replace("Episode", "episode")}") { t, p -> r.post(t, p, null) }
+            CommentField(if (r.room == 0) "Tulis komentar" else "Komentar untuk ${EpCode.label(r.anime.category, r.room).replace("Episode", "episode")}", onSticker = { s -> r.post("", null, null, s) }) { t, p -> r.post(t, p, null) }
         }
         val l = r.items
         when {
@@ -96,7 +96,7 @@ internal fun CommentThread(r: CommentRoom, c: Comment) {
             if (sure?.id == x.id) Row(Modifier.padding(start = if (small) 47.dp else 55.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text("Hapus komentar ini?", fontSize = 13.sp, color = Nn.Soft); Small("Ya, hapus", true) { sure = null; scope.launch { r.delete(x) } }; Small("Batal") { sure = null }
             }
-            if (r.replying?.id == x.id) CommentField(if (x.mine) "Balas komentarmu" else "Balas ${x.name}", Modifier.padding(start = if (small) 47.dp else 55.dp), if (x.rootId != null) "@${x.name}" else null, { r.replying = null }) { t, p -> r.post(t, p, x) }
+            if (r.replying?.id == x.id) CommentField(if (x.mine) "Balas komentarmu" else "Balas ${x.name}", Modifier.padding(start = if (small) 47.dp else 55.dp), if (x.rootId != null) "@${x.name}" else null, { r.replying = null }, { s -> r.post("", null, x, s) }) { t, p -> r.post(t, p, x) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {

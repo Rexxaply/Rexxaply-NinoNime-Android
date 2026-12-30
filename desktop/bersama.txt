@@ -21,6 +21,8 @@ data/ColorPick.kt
 data/Cosmetics.kt
 data/Episodes.kt
 data/Exp.kt
+data/Giphy.kt
+data/GiphyRules.kt
 data/Leader.kt
 data/Level.kt
 data/Library.kt

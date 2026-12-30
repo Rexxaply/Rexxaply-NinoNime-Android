@@ -56,6 +56,6 @@ internal fun ThreadContent(d: Discussion, r: CommentRoom, onAnime: () -> Unit) =
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { AboutLine(d) }; GhostButton("Buka info", icon = "info", onClick = onAnime) }
     Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(20.dp)) {
         CommentThread(r, c)
-        CommentField("Balas diskusi ini") { t, p -> r.post(t, p, c) }
+        CommentField("Balas diskusi ini", onSticker = { s -> r.post("", null, c, s) }) { t, p -> r.post(t, p, c) }
     }
 }

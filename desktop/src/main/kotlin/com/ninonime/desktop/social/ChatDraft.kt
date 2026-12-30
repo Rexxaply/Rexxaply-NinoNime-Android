@@ -13,6 +13,7 @@ import com.ninonime.app.data.ChatFlow
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.ChatToken
 import com.ninonime.app.data.PendingPhoto
+import com.ninonime.app.data.Sticker
 import com.ninonime.desktop.ui.common.Toasts
 import kotlinx.coroutines.CancellationException
 
@@ -34,8 +35,8 @@ internal class ChatDraft {
         if (next.length <= MAX_TEXT) input = TextFieldValue(next, TextRange(s + text.length))
     }
 
-    /** true = terkirim. [sticker] = kunci stiker; tulisan yang sedang diketik dibiarkan. */
-    suspend fun send(sticker: String? = null): Boolean {
+    /** true = terkirim. [sticker] = stiker atau GIF GIPHY; tulisan yang sedang diketik dibiarkan. */
+    suspend fun send(sticker: Sticker? = null): Boolean {
         val body = if (sticker == null) input.text.trim() else ""; val pic = if (sticker == null) photo else null
         if (sending || sticker == null && body.isEmpty() && pic == null) return false
         sending = true

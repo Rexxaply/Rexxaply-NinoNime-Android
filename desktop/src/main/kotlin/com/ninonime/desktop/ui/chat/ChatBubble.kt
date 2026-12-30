@@ -50,6 +50,7 @@ import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.rightPress
 import com.ninonime.desktop.ui.talk.PhotoArt
 import com.ninonime.desktop.ui.talk.StickerArt
+import com.ninonime.desktop.ui.talk.stickerSize
 import com.ninonime.desktop.ui.talk.talkText
 
 /** Yang bisa dilakukan pada satu pesan. */
@@ -85,7 +86,7 @@ internal fun ChatBubble(m: ChatMsg, head: Boolean, me: String?, lit: Boolean, fr
                 if (head) ChatHead(m, who, Modifier.padding(bottom = 5.dp))
                 if (m.sticker != null) {
                     if (m.replyTo != null) Box(Modifier.widthIn(max = 250.dp).padding(bottom = 5.dp)) { ChatQuote(m) { m.replyTo?.let(on::jump) } }
-                    Box(here.press(remember { MutableInteractionSource() }, RoundedCornerShape(14.dp)) { m.sticker?.let(on::sticker) }) { StickerArt(m.sticker.orEmpty(), Looks.moving, Modifier.size(136.dp)) }
+                    Box(here.press(remember { MutableInteractionSource() }, RoundedCornerShape(14.dp)) { m.sticker?.let(on::sticker) }) { StickerArt(m.sticker.orEmpty(), Looks.moving, Modifier.stickerSize(m.sticker, m.stickerRatio, 136)) }
                     Text(ChatFlow.clock(m.at), fontSize = 11.5.sp, color = Nn.Mu)
                 } else Body(m, me, themeOf(m, who.tier), on, here)
             }

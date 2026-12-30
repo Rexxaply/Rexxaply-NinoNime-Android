@@ -42,12 +42,14 @@ data class Comment(
     val photo: Photo? = null,
     /** Exp & peran penulis, untuk cincin rank di samping foto. */
     val exp: Long = 0, val role: String = "user",
+    /** Kunci stiker atau alamat GIF GIPHY (komentar stiker tidak punya teks), dan lebar banding tingginya. */
+    val sticker: String? = null, val stickerRatio: Float = 1f,
 )
 
 /** Komentar terbaru untuk Beranda: [episode] 0 = komentar anime, [total] = jumlah komentar di ruang itu. */
 data class RecentComment(
     val id: Long, val body: String, val name: String, val at: Long?, val animeId: Int, val episode: Int,
-    val title: String, val cover: String, val total: Int, val hasPhoto: Boolean = false,
+    val title: String, val cover: String, val total: Int, val hasPhoto: Boolean = false, val sticker: String? = null,
 )
 
 /**
@@ -177,6 +179,7 @@ object Social {
         it.int("replies") ?: 0, it.lng("root_id"),
         it.str("image_key")?.takeIf { k -> k.isNotBlank() }?.let { k -> Photo(k, it.int("image_w") ?: 0, it.int("image_h") ?: 0) },
         it.lng("exp") ?: 0L, it.str("role") ?: "user",
+        it.str("sticker_key")?.takeIf { k -> k.isNotBlank() }, GiphyRules.ratio(it.int("image_w") ?: 0, it.int("image_h") ?: 0),
     )
 
     /** Semua balasan satu komentar utama, lama → baru (utas ala Instagram). */
@@ -189,7 +192,7 @@ object Social {
             RecentComment(
                 it.lng("id") ?: 0L, it.str("body").orEmpty(), NameFallback.pick(it.str("name"), it.str("username")), it.str("created_at")?.let(::isoMs),
                 it.int("anime_id") ?: 0, it.int("episode") ?: 0, it.str("title").orEmpty(), it.str("cover").orEmpty(), it.int("total") ?: 1,
-                !it.str("image_key").isNullOrBlank(),
+                !it.str("image_key").isNullOrBlank(), it.str("sticker_key")?.takeIf { k -> k.isNotBlank() },
             )
         }
 
@@ -208,7 +211,7 @@ object Social {
         } catch (e: Exception) {
             if (before != null) throw e
             recentComments(limit.coerceAtMost(30)).map { r ->
-                Discussion(Comment(r.id, r.body, r.name, r.at, false, replies = (r.total - 1).coerceAtLeast(0)), r.animeId, r.episode, r.title, r.cover, threaded = false)
+                Discussion(Comment(r.id, r.body, r.name, r.at, false, replies = (r.total - 1).coerceAtLeast(0), sticker = r.sticker), r.animeId, r.episode, r.title, r.cover, threaded = false)
             }
         }
         enrichSources(list.map { it.animeId to it.title })
@@ -256,23 +259,24 @@ object Social {
     }
 
     /**
-     * Kirim komentar (teks dan/atau foto). Foto diunggah ke R2 dulu; bila server menolak, berkasnya dihapus lagi.
+     * Kirim komentar (teks dan/atau foto, atau satu [sticker] saja). Foto diunggah ke R2 dulu; bila server menolak, berkasnya dihapus lagi.
      * Mengembalikan pesan galat dari server (mis. jeda 5 detik), atau null bila berhasil.
      */
-    suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null, photo: PendingPhoto? = null): String? {
+    suspend fun addComment(a: Anime, episode: Int, body: String, replyTo: Long? = null, photo: PendingPhoto? = null, sticker: Sticker? = null): String? {
         val up = photo?.let { Media.upload(it, "comment") }
-        val err = try { postComment(a, episode, body, replyTo, up) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
+        val err = try { postComment(a, episode, body, replyTo, up, sticker) } catch (e: Exception) { up?.let { Media.remove(it.key) }; throw e }
         if (err != null) up?.let { Media.remove(it.key) } else registerSource(a)
         return err
     }
 
-    private suspend fun postComment(a: Anime, episode: Int, body: String, replyTo: Long?, photo: Photo?): String? =
+    private suspend fun postComment(a: Anime, episode: Int, body: String, replyTo: Long?, photo: Photo?, sticker: Sticker?): String? =
         Supa.rpc("nn_comment_add", buildJsonObject {
             put("p_anime", a.id); put("p_episode", episode); put("p_body", body.trim())
             if (a.title.isNotEmpty()) put("p_title", a.title)
             if (a.cover.isNotEmpty()) put("p_cover", a.cover)
             if (replyTo != null) put("p_reply", replyTo)
             if (photo != null) { put("p_image", photo.key); put("p_iw", photo.w); put("p_ih", photo.h) }
+            if (sticker != null) putSticker(sticker)
         }).obj()?.str("error")
 
     suspend fun deleteComment(id: Long) { Supa.rpc("nn_comment_delete", buildJsonObject { put("p_id", id) }) }

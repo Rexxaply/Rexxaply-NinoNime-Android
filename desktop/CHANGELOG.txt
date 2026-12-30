@@ -1,3 +1,5 @@
+Baru: Stiker sekarang bisa dikirim di komentar dan diskusi, bukan hanya di chat
+Baru: Tab GIPHY di pemilih stiker, cari stiker dan GIF lalu klik untuk mengirim
 Perbaikan: Sesudah verifikasi email atau ganti password di browser, tombol "Kembali ke NinoNime" membuka aplikasi PC
 Perbaikan: Judul Komiku lama yang alamatnya berganti di situs barunya bisa dibuka lagi
 Baru: Drama & Film punya sumber cadangan, jadi judul dan server yang bisa dipilih lebih banyak

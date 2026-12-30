@@ -27,11 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.ChatMsg
+import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.StickerConfig
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.IconBtn
 import com.ninonime.desktop.ui.common.press
 import com.ninonime.desktop.ui.common.rememberImage
+import com.ninonime.desktop.ui.talk.StickerArt
 
 /** Kutipan pesan yang dibalas, di dalam bubble. Klik = melompat ke pesan aslinya. */
 @Composable
@@ -41,7 +43,7 @@ internal fun ChatQuote(m: ChatMsg, onJump: () -> Unit) {
     Row(Modifier.press(remember { MutableInteractionSource() }, RoundedCornerShape(10.dp), !gone, onClick = onJump).background(Color.White.copy(alpha = .08f)), verticalAlignment = Alignment.CenterVertically) {
         Lines(
             if (gone) "Pesan" else m.replyName.orEmpty(),
-            if (gone) "Pesan yang dibalas sudah dihapus" else if (m.replySticker != null) "Stiker" else m.replyBody?.takeIf { it.isNotBlank() } ?: if (m.replyPhoto != null) "Foto" else "",
+            if (gone) "Pesan yang dibalas sudah dihapus" else if (m.replySticker != null) GiphyRules.label(m.replySticker) else m.replyBody?.takeIf { it.isNotBlank() } ?: if (m.replyPhoto != null) "Foto" else "",
             Modifier.weight(1f, fill = false),
         )
         (m.replySticker ?: m.replyPhoto)?.let { Thumb(it, m.replySticker != null) }
@@ -51,7 +53,7 @@ internal fun ChatQuote(m: ChatMsg, onJump: () -> Unit) {
 /** Yang sedang dibalas, di atas kolom tulis. */
 @Composable
 internal fun ReplyStrip(m: ChatMsg, onCancel: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nn.S1), verticalAlignment = Alignment.CenterVertically) {
-    Lines(if (m.mine) "Membalas dirimu sendiri" else "Membalas ${m.name}", if (m.sticker != null) "Stiker" else m.body.ifBlank { "Foto" }, Modifier.weight(1f))
+    Lines(if (m.mine) "Membalas dirimu sendiri" else "Membalas ${m.name}", if (m.sticker != null) GiphyRules.label(m.sticker) else m.body.ifBlank { "Foto" }, Modifier.weight(1f))
     (m.sticker ?: m.photo?.key)?.let { Thumb(it, m.sticker != null) }
     IconBtn("x", "Batal membalas", tint = Nn.Mu, size = 38.dp, onClick = onCancel)
 }
@@ -67,6 +69,7 @@ private fun Lines(title: String, text: String, modifier: Modifier) = Row(modifie
 
 @Composable
 private fun Thumb(key: String, whole: Boolean) {
+    if (GiphyRules.isGif(key)) { StickerArt(key, false, Modifier.padding(end = 7.dp).size(34.dp)); return }
     val img by rememberImage(StickerConfig.url(key), 60f)
     Box(Modifier.padding(end = 7.dp).size(34.dp).clip(RoundedCornerShape(7.dp))) { img?.let { Image(it, null, Modifier.size(34.dp), contentScale = if (whole) ContentScale.Fit else ContentScale.Crop) } }
 }

@@ -9,6 +9,7 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
+import com.ninonime.app.data.Sticker
 import com.ninonime.desktop.ui.common.Toasts
 import kotlinx.coroutines.CancellationException
 
@@ -52,8 +53,8 @@ internal class CommentRoom(anime: Anime, start: Int) {
     }
 
     /** [to] null = komentar utama. true = terkirim. */
-    suspend fun post(text: String, photo: PendingPhoto?, to: Comment?): Boolean {
-        val trouble = try { Social.addComment(anime, room, text, to?.id, photo) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "Komentar belum terkirim. Coba lagi." }
+    suspend fun post(text: String, photo: PendingPhoto?, to: Comment?, sticker: Sticker? = null): Boolean {
+        val trouble = try { Social.addComment(anime, room, text, to?.id, photo, sticker) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "Komentar belum terkirim. Coba lagi." }
         if (trouble != null) { Toasts.show(trouble); return false }
         Social.discussCache = null
         val root = to?.rootId ?: to?.id
