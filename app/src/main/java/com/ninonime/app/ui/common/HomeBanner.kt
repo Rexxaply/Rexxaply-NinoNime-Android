@@ -104,7 +104,7 @@ class BannerItem(
     val onAction: () -> Unit,
     /** Keterangan pendek di banner lebar (tablet), mis. "Sedang tayang". */
     val chips: List<String> = emptyList(),
-    /** Tampilkan tombol Detail di banner lebar; false bila tombol utamanya memang membuka Detail. */
+    /** Tampilkan tombol Detail di banner lebar. */
     val detail: Boolean = false,
 )
 

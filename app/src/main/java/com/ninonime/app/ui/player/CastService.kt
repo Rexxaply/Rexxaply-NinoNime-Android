@@ -120,7 +120,7 @@ class CastService : Service() {
         val secret = a?.category == ContentCategory.MATURE      // judul & sampul 18+ tidak tampil di notifikasi / layar kunci
         val pc = CastHost.pc?.name ?: "PC"
         val title = if (a == null || secret) "NinoNime" else a.title
-        val text = if (a == null || secret) "Diputar di $pc" else "${EpCode.label(a.category, PlayerHost.episode)} · $pc"
+        val text = if (a == null || secret) "Diputar di $pc" else "${PlayerHost.pickText ?: EpCode.label(a.category, PlayerHost.episode)} · $pc"
         val busy = PlayerHost.loading || PlayerHost.buffering || PlayerHost.durMs <= 0
         val playing = PlayerHost.playing && !busy
         val cover = if (secret) "" else a?.cover.orEmpty()
@@ -205,7 +205,7 @@ class CastService : Service() {
             runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, CastService::class.java)) }
             if (quiet) return      // PC memutar sendiri: cukup kontrol di notifikasi, tanpa pop-up
             val a = PlayerHost.anime
-            val text = if (a == null || a.category == ContentCategory.MATURE) "Kendalikan dari notifikasi ini" else "${a.title} · ${EpCode.label(a.category, PlayerHost.episode)}"
+            val text = if (a == null || a.category == ContentCategory.MATURE) "Kendalikan dari notifikasi ini" else "${a.title} · ${PlayerHost.pickText ?: EpCode.label(a.category, PlayerHost.episode)}"
             popup(ctx, "Diputar di ${CastHost.pc?.name ?: "PC"}", text, listOf(Triple(R.drawable.ic_cast_pause, "Jeda / Putar", TOGGLE), Triple(R.drawable.ic_cast_stop, "Berhenti", STOP)))
         }
 

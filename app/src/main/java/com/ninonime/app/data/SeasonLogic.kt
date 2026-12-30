@@ -91,6 +91,12 @@ object SeasonLogic {
         return if (s != null && groups.any { it.season == s }) s else groups.first().season
     }
 
+    /**
+     * Episode yang dibuka tombol Tonton di banner: yang terakhir ditonton ([lastWatched]) bila masih ada di daftar, selain itu yang paling awal.
+     * null = daftarnya kosong.
+     */
+    fun start(codes: Collection<Int>, lastWatched: Int?): Int? = lastWatched?.takeIf { it in codes } ?: codes.minOrNull()
+
     /** Episode berikutnya yang sebaiknya diputar setelah [current] pada daftar [codes] (null bila sudah yang terakhir / tidak ada). */
     fun nextAfter(codes: Collection<Int>, current: Int): Int? = codes.filter { it > current }.minOrNull()
 

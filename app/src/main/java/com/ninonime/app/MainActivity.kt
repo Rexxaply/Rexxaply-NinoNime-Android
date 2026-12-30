@@ -306,8 +306,11 @@ fun App() {
     val readScope = rememberCoroutineScope()
     // "Lanjut baca": langsung berpindah seketika ke pembaca membawa metadata yang sudah ada (detail & halaman dimuat di dalam Reader)
     val readComic = { s: String, i: String, ch: String, p: Int ->
-        val cid = com.ninonime.app.ui.komik.KomikResume.stage(s, i, ch, p)
-        nav.navigate("k-read/" + KomikRoute.enc(s, i) + "/" + KomikRoute.enc("ch", cid))
+        // ketukan kedua saat pembacanya baru bergeser masuk tidak menumpuk pembaca lagi
+        if (nav.currentBackStackEntry?.destination?.route?.startsWith("k-read/") != true) {
+            val cid = com.ninonime.app.ui.komik.KomikResume.stage(s, i, ch, p)
+            nav.navigate("k-read/" + KomikRoute.enc(s, i) + "/" + KomikRoute.enc("ch", cid))
+        }
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route

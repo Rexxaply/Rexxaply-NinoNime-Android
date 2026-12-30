@@ -122,6 +122,10 @@ object PlayerHost {
 
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    /** Dibuka lewat [openFirst] dan episodenya belum diketahui: [episode] masih 0 dan daftar episodenya kosong. */
+    var picking by mutableStateOf(false); private set
+    /** Pengganti tulisan "Episode N" selama [picking]; null = episodenya sudah diketahui. */
+    val pickText: String? get() = if (!picking) null else if (error == null) "Memuat episode…" else "Episode belum bisa dimuat"
     /** Keterangan singkat di bawah spinner (mis. "Menyiapkan stream…"); null = tanpa keterangan. */
     var statusText by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
@@ -382,7 +386,7 @@ object PlayerHost {
         startTicker()
         if (a.category == ContentCategory.DRAMA) loadDramaEpisodes(a)
         // daftar server dicari diam-diam: dibutuhkan untuk ganti server dan melanjutkan di HP; PC tetap memutar yang sekarang
-        loadJob?.cancel()
+        cancelLoad()
         loadJob = scope.launch {
             val r = runCatching { SourceRegistry.streams(a, c.episode, null) }
             if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
@@ -451,7 +455,7 @@ object PlayerHost {
         val s = stream ?: run {
             // baru disambung lagi dan daftar servernya belum ada; saat [loading] episode berikutnya memang sedang dicari
             val a = anime
-            if (!loading && a != null) { if (play) open(a, episode) else close() }
+            if (!loading && a != null) { if (play) reopen(a) else close() }
             return
         }
         if (loading || s.isEmbed) return      // episode berikutnya sedang dicari: ia akan diputar di HP
@@ -468,7 +472,7 @@ object PlayerHost {
     }
 
     // ---- Lapor rusak
-    val canReport: Boolean get() = !loading && ReportLogic.canReport(anime?.category, isLocal, stream?.serverName)
+    val canReport: Boolean get() = !loading && !picking && ReportLogic.canReport(anime?.category, isLocal, stream?.serverName)
     /** Kirim laporan untuk episode & server yang sedang diputar. Hasilnya disampaikan lewat toast. */
     fun report(reason: String) {
         val a = anime ?: return
@@ -581,6 +585,8 @@ object PlayerHost {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loadJob: Job? = null
+    private var firstJob: Job? = null
+    private fun cancelLoad() { loadJob?.cancel(); firstJob?.cancel(); picking = false }
     private var tickJob: Job? = null
     private var tried = HashSet<Int>()
     /** Indeks server (di [streams]) yang gagal / tak merespons / 404 pada episode ini: disembunyikan dari lembar Server dan dilewati failover. */
@@ -815,7 +821,7 @@ object PlayerHost {
         resumeMs = resumeAt(a, n)
         WatchHistory.record(a, n, resumeMs, WatchHistory.entries.firstOrNull { it.animeId == a.id && it.episode == n }?.durMs ?: 0)
         exo?.stop(); exo?.clearMediaItems()
-        loadJob?.cancel()
+        cancelLoad()
         // episode sudah diunduh: putar file lokal (offline), tanpa permintaan jaringan; tidak mengubah server bawaan
         com.ninonime.app.data.download.Downloads.fileFor(a.id, n)?.let { (f, rec) ->
             loading = false
@@ -850,6 +856,52 @@ object PlayerHost {
         }
         startTicker()
     }
+
+    /**
+     * Tombol Tonton di banner Beranda: halaman pemutar tampil seketika, lalu daftar episodenya diambil di dalamnya ([picking]) dan episodenya
+     * diputar lewat [open]. Yang dipilih = terakhir ditonton, atau yang paling awal ([SeasonLogic.start]), sama dengan tombol di Info.
+     * Menutup pemutar atau membuka judul lain membatalkan pengambilannya.
+     */
+    fun openFirst(a: Anime) {
+        if (a.category == ContentCategory.MATURE && !MatureMode.show) return
+        if (a.category == ContentCategory.DRAMA && com.ninonime.app.data.source.drama.DramaConfig.teaser) return
+        // ketukan ganda, atau judul ini masih terbuka di pemutar kecil: tampilkan yang sudah ada, jangan memuat ulang
+        if (anime?.id == a.id && mode != Mode.HIDDEN && !isLocal && error == null) { docked = 0; mode = Mode.FULL; return }
+        com.ninonime.app.data.AnimeCache.put(a)
+        ThemeAudio.stop()
+        saveProgress()
+        holdSpeedEnd(); scrubAbort()
+        localList = emptyList(); localIdx = -1
+        cancelLoad(); clearMedia()
+        sleepHold = false
+        if (casting) CastHost.hold()
+        castTried.clear(); castSubUrl = null
+        anime = a; episode = 0; total = 0; epInfos = emptyMap(); picking = true
+        posMs = 0; bufMs = 0; durMs = 0; resumeMs = 0; resetSkip()
+        exo?.stop(); exo?.clearMediaItems()
+        playing = false; loading = true; statusText = "Memuat episode…"
+        mode = Mode.FULL; docked = 0
+        firstJob = scope.launch {
+            val r = runCatching { SourceRegistry.episodes(a) }
+            if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException || !isActive) return@launch
+            val eps = r.getOrNull().orEmpty()
+            WatchHistory.ensure()
+            val n = SeasonLogic.start(eps.map { it.n }, WatchHistory.entries.firstOrNull { it.animeId == a.id }?.episode)
+            if (n == null) {
+                loading = false; statusText = null
+                error = r.exceptionOrNull()?.let { it.message ?: "Episode belum bisa dimuat." } ?: "Belum ada episode untuk judul ini."
+                return@launch
+            }
+            // pemutar yang sudah dikecilkan selagi menunggu tetap kecil. anime dikosongkan dulu supaya [open] memperlakukannya sebagai judul baru
+            // (saat cast, judul yang sama hanya dianggap ganti episode dari video yang masih jalan di PC)
+            val was = mode; val side = docked
+            anime = null
+            open(a, n, eps.size, eps.associateBy { it.n })
+            mode = was; docked = side
+        }
+    }
+    /** Buka lagi yang gagal dimuat. */
+    private fun reopen(a: Anime) = if (picking) openFirst(a) else open(a, episode)
 
     /** Kosongkan daftar server & semua keadaan milik video sebelumnya. */
     private fun clearMedia() {
@@ -917,7 +969,7 @@ object PlayerHost {
         episode = idx + 1; total = list.size; epInfos = emptyMap()
         mode = Mode.FULL; docked = 0
         streams = emptyList(); current = -1; error = null; tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); qualities = emptyList(); quality = 0; detectedHeight = 0; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
-        timeoutJob?.cancel(); probeJob?.cancel(); loadJob?.cancel(); extraJob?.cancel()
+        timeoutJob?.cancel(); probeJob?.cancel(); cancelLoad(); extraJob?.cancel()
         synchronized(this) { sniffDisabledEmbeds.clear(); sniffFailedUrls.clear() }
         sniffFallbackIdx = -1
         promoteTries = 0
@@ -1235,7 +1287,7 @@ object PlayerHost {
         // halaman web memutar sendiri: jangan dibuka selagi timer tidur sudah berbunyi
         if (next != null && !(sleepHold && streams[next].isEmbed)) playInternal(saverPick(next), resume = false, saveServerPref = false) else { statusText = null; error = msg; playing = false; com.ninonime.app.data.ErrorLog.report("player", anime?.sourceId.orEmpty().ifBlank { "?" }, msg) }
     }
-    fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) open(a, episode) else start(current.coerceAtLeast(0), resume = posMs == 0L, choice = false) }
+    fun retry() { tried = HashSet(); failed = emptySet(); hiddenWeb = emptySet(); sniffFallbackIdx = -1; val a = anime ?: return; if (streams.isEmpty()) reopen(a) else start(current.coerceAtLeast(0), resume = posMs == 0L, choice = false) }
 
     /** [stopPc] = video di PC ikut dihentikan; bawaannya hanya untuk video yang dikirim dari HP ini. */
     fun close(stopPc: Boolean = CastHost.mine) {
@@ -1243,7 +1295,7 @@ object PlayerHost {
         saveProgress()
         if (casting) castOff(stopPc)
         clearSleep(); sleepHold = false
-        loadJob?.cancel(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
+        cancelLoad(); tickJob?.cancel(); timeoutJob?.cancel(); probeJob?.cancel(); extraJob?.cancel()
         failed = emptySet(); hiddenWeb = emptySet(); if (clipSrc != null) { clipSrc = null; holdVideoForClip(false) }; variantIndex = -1; resetSubtitles(); resetAudio(); endEmbedLoading()
         exo?.stop(); exo?.clearMediaItems()
         webCustomHide?.invoke(); webCustom = null
@@ -1266,7 +1318,7 @@ object PlayerHost {
         }
         toggleLocal()
     }
-    private fun castAgain() { sleepHold = false; val a = anime ?: return; if (stream == null) open(a, episode) else playInternal(current, resume = false, saveServerPref = false) }
+    private fun castAgain() { sleepHold = false; val a = anime ?: return; if (stream == null) reopen(a) else playInternal(current, resume = false, saveServerPref = false) }
     private fun toggleLocal() { val e = exo ?: return; if (e.isPlaying) e.pause() else { sleepHold = false; if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
     fun pause() { if (casting) { CastHost.send("pause"); playing = false } else exo?.pause() }
     fun seekBy(ms: Long) { if (casting) { seekTo((posMs + ms).coerceIn(0L, durMs.takeIf { it > 0 } ?: Long.MAX_VALUE)); return }; val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }

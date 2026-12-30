@@ -344,7 +344,7 @@ private fun MiniBar(modifier: Modifier, drag: Modifier = Modifier) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(a.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (PlayerHost.isLocal) "Folder Lokal" else com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
+            Text(if (PlayerHost.isLocal) "Folder Lokal" else PlayerHost.pickText ?: com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]), fontSize = 10.5.sp, color = Nn.Mu, maxLines = 1)
         }
         if (!PlayerHost.isEmbed) Box(Modifier.size(38.dp).clip(CircleShape).clickable { PlayerHost.toggle() }, contentAlignment = Alignment.Center) {
             Icon(NnIcons.get(if (PlayerHost.playing) "pause" else "play", 2.2f), if (PlayerHost.playing) "Jeda" else "Putar", tint = Nn.Tx, modifier = Modifier.size(20.dp))
@@ -377,7 +377,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
                 Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (PlayerHost.isLocal) "Folder Lokal · ${PlayerHost.localIdx + 1}/${PlayerHost.localList.size}"
-                    else com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]) + (PlayerHost.stream?.let { s ->
+                    else PlayerHost.pickText ?: com.ninonime.app.ui.screens.epDisplayLabel(a.category, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode]) + (PlayerHost.stream?.let { s ->
                         // resolusi mengikuti varian yang SEDANG dimuat atau resolusi asli yang terdeteksi ExoPlayer
                         " · ${serverDisplayName(s.serverName)} · ${PlayerHost.qualityText()}"
                     } ?: ""),
@@ -387,7 +387,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
             if (PlayerHost.canClip) Box(Modifier.size(40.dp).clip(CircleShape).clickable { PlayerHost.openClip() }, contentAlignment = Alignment.Center) {
                 Icon(PIcons.get("clip", 2.2f), "Clip", tint = Nn.Tx, modifier = Modifier.size(20.dp))
             }
-            if (!PlayerHost.isLocal) com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
+            if (!PlayerHost.isLocal && !PlayerHost.picking) com.ninonime.app.ui.screens.EpDownloadButton(a, PlayerHost.episode, PlayerHost.epInfos[PlayerHost.episode], size = 36.dp)
             RoundBtn("down", "Perkecil") { PlayerHost.minimize() }
             RoundBtn("x", "Tutup pemutar") { PlayerHost.close() }
         }
@@ -395,7 +395,7 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         if (syn.isNotEmpty()) PlayerSynopsis(syn, a.id, if (scrollAll) null else 170.dp)
         // Server + Resolusi bersebelahan (Resolusi selebar isinya, Server memakai sisa lebar); Kecepatan ada di kendali pemutar
         if (!PlayerHost.isLocal) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EpisodeLike(a, PlayerHost.episode)
+            if (!PlayerHost.picking) EpisodeLike(a, PlayerHost.episode)
             Chip(PIcons.get("server"), serverLabel(), Modifier.weight(1f)) { serverSheet = true }
             Chip(PIcons.get("res"), resLabel(), Modifier.widthIn(min = 96.dp)) { resSheet = true }
         }
@@ -426,7 +426,9 @@ private fun InfoPanel(modifier: Modifier, header: Boolean = true, list: Boolean 
         var season by remember(a.id) { mutableStateOf(EpCode.season(PlayerHost.episode)) }
         LaunchedEffect(PlayerHost.episode) { if (a.category == ContentCategory.DRAMA) season = EpCode.season(PlayerHost.episode) }
         val shown = if (SeasonLogic.isFlat(groups)) codes else codes.filter { EpCode.season(it) == season }
-        if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat)
+        val wait = PlayerHost.pickText
+        if (wait != null) Text(wait, fontSize = 13.sp, color = Nn.Mu, modifier = Modifier.padding(top = 12.dp))      // like, unduh, dan komentar butuh nomor episodenya
+        else if (tab == 1) PlayerComments(a, Modifier.fillMaxWidth().then(if (flat) Modifier else Modifier.weight(1f)), flat)
         else EpisodePicker(a, shown, groups, season, { season = it }, flat, if (flat) Modifier else Modifier.weight(1f))
         }
     }

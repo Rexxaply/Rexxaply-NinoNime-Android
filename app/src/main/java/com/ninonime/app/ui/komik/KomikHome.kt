@@ -142,7 +142,13 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             key = "${c.src}|${c.id}", cover = c.cover, title = c.title,
             info = listOfNotNull(c.type.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, c.score.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }, srcName(c.src)).joinToString(" · "),
             art = { m, ready -> KomikBannerImage(c, m, ready) },
-            onOpen = { onOpen(c.src, c.id) }, onAction = { onOpen(c.src, c.id) },
+            onOpen = { onOpen(c.src, c.id) },
+            // langsung ke pembaca: lanjut dari riwayat, atau chapter pertama. Daftar chapternya diambil di dalam pembaca
+            onAction = {
+                val h = KomikLibrary.hist.firstOrNull { it.src == c.src && it.id == c.id } ?: KomikCache.reads.firstOrNull { it.src == c.src && it.id == c.id }
+                KomikResume.hintTitle(c.src, c.id, c.title); onRead(c.src, c.id, h?.chapter.orEmpty(), h?.page ?: 1)
+            },
+            detail = true,
         )
     }
     val bannerH = homeBannerHeight()

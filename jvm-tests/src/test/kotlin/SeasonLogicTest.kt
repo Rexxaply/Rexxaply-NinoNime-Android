@@ -67,6 +67,18 @@ class SeasonLogicTest {
         assertEquals("1180", EpCode.short(ContentCategory.ANIME, 1180))
     }
 
+    @Test fun tombolTontonDiBanner() {
+        // belum pernah ditonton: episode paling awal, apa pun urutan daftarnya
+        assertEquals(1, SeasonLogic.start(listOf(12, 3, 1), null))
+        assertEquals(1001, SeasonLogic.start(listOf(2001, 1002, 1001), null))
+        // pernah ditonton: lanjut dari sana, juga di season lain
+        assertEquals(3, SeasonLogic.start(listOf(12, 3, 1), 3))
+        assertEquals(2001, SeasonLogic.start(listOf(2001, 1002, 1001), 2001))
+        // episode di riwayat sudah tidak ada di sumbernya
+        assertEquals(1, SeasonLogic.start(listOf(1, 2), 9))
+        assertNull(SeasonLogic.start(emptyList(), 4))
+    }
+
     @Test fun chip() {
         assertEquals("Season 3", SeasonLogic.chipLabel(3))
         assertEquals("Lainnya", SeasonLogic.chipLabel(0))

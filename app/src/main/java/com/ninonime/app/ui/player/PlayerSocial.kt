@@ -87,7 +87,7 @@ internal fun EpisodeLike(a: Anime, ep: Int, modifier: Modifier = Modifier) {
 /** Tab di halaman pemutar: Episode / Komentar. */
 @Composable
 internal fun PlayerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier) { com.ninonime.app.ui.screens.LvTabs(listOf("Episode (${PlayerHost.total})", "Komentar"), tab, onSel = onTab) }
+    Box(modifier) { com.ninonime.app.ui.screens.LvTabs(listOf(if (PlayerHost.picking) "Episode" else "Episode (${PlayerHost.total})", "Komentar"), tab, onSel = onTab) }
 }
 
 /** Komentar di pemutar: ruang yang SAMA dengan Info anime, tetapi dikunci hanya ke episode yang sedang diputar (tanpa pindah ke anime / episode lain). */

@@ -91,7 +91,6 @@ import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.ui.cover.DramaFillCover
 import com.ninonime.app.ui.cover.uprightCover
 import com.ninonime.app.data.Anime
-import com.ninonime.app.data.AnimeCache
 import com.ninonime.app.data.source.SourceRegistry
 import com.ninonime.app.data.source.drama.DramaCountries
 import com.ninonime.app.data.source.drama.DramaCountry
@@ -99,7 +98,6 @@ import com.ninonime.app.data.source.drama.DramaGenre
 import com.ninonime.app.data.source.drama.DramaShelf
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenCategory
-import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
@@ -372,24 +370,24 @@ private fun HubGenres(genres: List<DramaGenre>, modifier: Modifier, onPick: (Dra
 /**
  * Hero Trending: banner penuh lebar (tanpa padding & sudut) setinggi [h]; judul, info, dan genre rata tengah menyatu dengan latar di
  * bawahnya, lalu tombol Tonton lebar penuh dan titik halaman. Geser sendiri tiap 5 detik; berhenti selama disentuh/digeser, hitungan
- * mulai ulang setelah dilepas. Ketuk sampul/judul = Detail; Tonton = langsung ke pemutar (episode pertama).
+ * mulai ulang setelah dilepas. Ketuk sampul/judul = Detail; Tonton = langsung ke pemutar ([PlayerHost.openFirst]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Boolean, land: Boolean, heroA: Reveal, heroS: Reveal, glow: Reveal, st: List<Reveal>) {
-    val scope = rememberCoroutineScope()
     val pager = rememberPagerState { l.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     val pressed by pager.interactionSource.collectIsPressedAsState()
     var touchTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(dragged, pressed) { if (!dragged && !pressed) touchTick++ }
-    LaunchedEffect(touchTick, pager.settledPage, l.size) {
-        if (l.size < 2) return@LaunchedEffect
+    val covered = PlayerHost.mode == PlayerHost.Mode.FULL      // pemutar menutupi halaman ini: banner diam
+    LaunchedEffect(touchTick, pager.settledPage, l.size, covered) {
+        if (l.size < 2 || covered) return@LaunchedEffect
         delay(5_000)
         if (!dragged && !pressed) pager.animateScrollToPage((pager.currentPage + 1) % l.size)
     }
     if (land) {
-        LandscapeHero(l, h, pager, heroA, heroS, glow, st) { scope.launch { playFirst(l[pager.currentPage]) } }
+        LandscapeHero(l, h, pager, heroA, heroS, glow, st) { PlayerHost.openFirst(l[pager.currentPage]) }
         return
     }
     Column(Modifier.fillMaxWidth()) {
@@ -404,7 +402,7 @@ private fun TrendHero(l: List<Anime>, h: androidx.compose.ui.unit.Dp, wide: Bool
         Box(Modifier.fillMaxWidth().reveal(st[3]), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.widthIn(max = if (wide) 400.dp else 560.dp).fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(Nn.Red)
-                    .clickable { scope.launch { playFirst(l[pager.currentPage]) } }.padding(vertical = 14.dp),
+                    .clickable { PlayerHost.openFirst(l[pager.currentPage]) }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(NnIcons.get("play", 2.2f), null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -624,20 +622,6 @@ private fun infoLine(a: Anime): String {
         "Film" + (m?.takeIf { it > 0 }?.let { " · ${if (it >= 60) "${it / 60} j " else ""}${it % 60} m" } ?: "")
     } else "Series" + (a.eps?.takeIf { it > 0 }?.let { " · $it eps" } ?: "")
     return listOfNotNull(a.year?.toString(), tail).joinToString(" • ")
-}
-
-/** Putar episode pertama (film: satu-satunya) langsung dari banner; daftar episode diambil sekali dari sumber. */
-internal suspend fun playFirst(a: Anime, resume: Boolean = false) {
-    AnimeCache.put(a)
-    runCatching { SourceRegistry.episodes(a) }
-        .onSuccess { eps ->
-            // [resume]: sudah pernah ditonton → lanjut dari episode terakhir (sama dengan tombol di Info), bukan mulai lagi dari episode 1
-            val last = if (resume) com.ninonime.app.data.WatchHistory.entries.firstOrNull { it.animeId == a.id }?.episode else null
-            val first = eps.firstOrNull { it.n == last } ?: eps.minByOrNull { it.n }
-            if (first == null) NnToast.show("Belum ada episode untuk judul ini.")
-            else PlayerHost.open(a, first.n, eps.size, eps.associateBy { it.n })
-        }
-        .onFailure { NnToast.show(it.message ?: "Episode belum bisa dimuat.") }
 }
 
 /** Mulai animasi masuk elemen [a] begitu elemennya tampil (rak yang datang belakangan atau baru terlihat setelah digulir); sudah 1 → tidak ada animasi. */
