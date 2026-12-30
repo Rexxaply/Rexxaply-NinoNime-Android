@@ -50,12 +50,23 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      ver: ${{ steps.nomor.outputs.ver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Nomor versi
+        id: nomor
+        shell: bash
+        env:
+          BUILD_OFFSET: ${{ vars.BUILD_OFFSET }}
+        run: |
+          N="$(tr -d '\r' < .github/nomor-build.sh | bash)"
+          echo "VER=2.1.$N" >> "$GITHUB_ENV"; echo "ver=2.1.$N" >> "$GITHUB_OUTPUT"
 
       # berkas dan sidik jarinya sama dengan yang dipakai penerima Cast (pc.yml)
       - name: Ambil mpv
@@ -84,7 +95,7 @@ jobs:
 
       - name: Bangun aplikasi
         shell: bash
-        run: ./gradlew :desktop:createDistributable :desktop:packageMsi "-PpcVersion=2.1.${{ github.run_number }}" "-PupdateBase=https://github.com/Rexxaply/Rexxaply-NinoNime-Android/releases/download/desktop-dev/" --no-daemon
+        run: ./gradlew :desktop:createDistributable :desktop:packageMsi "-PpcVersion=$VER" "-PupdateBase=https://github.com/Rexxaply/Rexxaply-NinoNime-Android/releases/download/desktop-dev/" --no-daemon
 
       - name: Coba buka aplikasinya
         shell: pwsh
@@ -121,7 +132,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $base = ./desktop/dasar.ps1 -App $app -Small kecil -List dist\isi.txt
           "dasar $base"; Get-Content dist\isi.txt | Where-Object { $_ -notmatch " runtime/" }
-          $opt = "/Qp", "/DNinoVer=2.1.${{ github.run_number }}", "/DNeedMB=$mb", "/DOutDir=$PWD\dist"
+          $opt = "/Qp", "/DNinoVer=$env:VER", "/DNeedMB=$mb", "/DOutDir=$PWD\dist"
           & $iscc @opt "/DAppDir=$app" desktop\pemasang.iss
           if ($LASTEXITCODE) { exit 1 }
           & $iscc @opt "/DAppDir=$PWD\kecil" /DSmall "/DBase=$base" desktop\pemasang.iss
@@ -131,7 +142,7 @@ jobs:
           "ukuran terpasang $mb MB, pemasang $([math]::Round((Get-Item dist\NinoNime-Setup.exe).Length / 1MB)) MB"
           $f = Get-Item dist\NinoNime-Setup.exe
           @{
-            version = "2.1.${{ github.run_number }}"
+            version = $env:VER
             notes   = @(Get-Content desktop\CHANGELOG.txt -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 8)
             setup   = @{ size = $f.Length; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
             small   = @{ size = $s.Length; sha256 = (Get-FileHash $s -Algorithm SHA256).Hash.ToLower(); base = $base }
@@ -232,7 +243,7 @@ jobs:
         run: ./gradlew :desktop:createDistributable "-PpcVersion=2.1.1" "-PupdateBase=http://127.0.0.1:8123/" --no-daemon
       - name: Coba pembaruan otomatis
         shell: pwsh
-        run: ./desktop/uji-pembaruan.ps1 -Version "2.1.${{ github.run_number }}"
+        run: ./desktop/uji-pembaruan.ps1 -Version $env:VER
 
   rilis:
     needs: [uji, build]
@@ -245,7 +256,7 @@ jobs:
       GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
       GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
       RELEASE_SHA: ${{ github.repository == 'Rexxaply/Rexxaply-NinoNime-Android' && github.sha || '' }}
-      VER: 2.1.${{ github.run_number }}
+      VER: ${{ needs.build.outputs.ver }}
     steps:
       # artefaknya ada di repo tempat workflow ini berjalan, bukan di repo rilis
       - name: Ambil hasil build
@@ -259,5 +270,12 @@ jobs:
           (cd dist && [ "$(jq -r .setup.sha256 update.json)" = "$(sha256sum NinoNime-Setup.exe | cut -d' ' -f1)" ] && [ "$(jq -r .small.sha256 update.json)" = "$(sha256sum NinoNime-Update.exe | cut -d' ' -f1)" ] && [ "$(stat -c %s update.json.sig)" = 64 ])
           # dasar yang sama dengan rilis sebelumnya = penggunanya cukup mengunduh pemasang kecil
           echo "dasar sebelumnya: $(gh release download desktop-dev -p update.json -O - 2>/dev/null | jq -r '.small.base // "belum ada"' || true), sekarang: $(jq -r .small.base dist/update.json)"
+          # semua berkas diunggah dulu ke draf; rilis lama baru dihapus setelah drafnya lengkap, jadi unggahan yang gagal tidak menghilangkan rilis yang ada
+          gh release delete desktop-dev-siap --yes 2>/dev/null || true
+          gh release create desktop-dev-siap --draft dist/NinoNime-Setup.exe dist/NinoNime-Update.exe dist/update.json dist/update.json.sig --prerelease ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit). Untuk memasang, unduh NinoNime-Setup.exe; NinoNime-Update.exe hanya dipakai pembaruan dari dalam aplikasi."
           gh release delete desktop-dev --yes --cleanup-tag 2>/dev/null || true
-          gh release create desktop-dev dist/NinoNime-Setup.exe dist/NinoNime-Update.exe dist/update.json dist/update.json.sig --prerelease ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "NinoNime Desktop Dev v$VER" --notes "Aplikasi NinoNime penuh untuk Windows 10/11 (64-bit). Untuk memasang, unduh NinoNime-Setup.exe; NinoNime-Update.exe hanya dipakai pembaruan dari dalam aplikasi."
+          for i in 1 2 3 4 5; do
+            gh release edit desktop-dev-siap --tag desktop-dev --draft=false && exit 0
+            sleep $((i * 3))
+          done
+          echo "::error::Draf desktop-dev-siap lengkap tetapi belum terbit. Terbitkan dari halaman Releases dengan tag desktop-dev."; exit 1

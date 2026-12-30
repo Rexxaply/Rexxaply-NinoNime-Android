@@ -4,8 +4,9 @@
 #   manual: tab Actions → Build APK → Run workflow (pilih cabang)
 # Nomor versi: main = isi berkas VERSION apa adanya (naikkan VERSION sebelum tiap rilis agar pop-up pembaruan muncul);
 #   dev = <VERSION mayor.minor>.<nomor build>-dev. versionCode = 1000 + nomor build (selalu lebih besar dari
-# APK lama versi Capacitor, jadi bisa dipasang menimpanya).
-# TANDA TANGAN: kunci tetap dari secret ANDROID_KEYSTORE_B64 (sama dengan repo NinoNime lama) → update tanpa hapus-pasang.
+# APK lama versi Capacitor, jadi bisa dipasang menimpanya). Nomor build dihitung .github/nomor-build.sh (nomor run + variabel repo BUILD_OFFSET).
+# TANDA TANGAN: kunci tetap dari secret ANDROID_KEYSTORE_B64 (sama dengan repo NinoNime lama) → update tanpa hapus-pasang. Wajib ada, dan sidik jarinya
+# harus sama dengan assetlinks.json di ninokuu.id; selain itu build berhenti sebelum merilis.
 # Opsional: ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS (bawaan: android / androiddebugkey).
 # RILIS selalu terbit di repo publik Rexxaply/Rexxaply-NinoNime-Android, juga bila workflow ini berjalan di repo lain (sumber yang dipisah). Alamatnya sengaja
 # ditulis tetap karena dipakai aplikasi yang sudah terpasang. Token: secret RELEASE_REPO_TOKEN (izin Contents: write di repo publik itu);
@@ -21,7 +22,7 @@ env:
   RELEASE_SHA: ${{ github.repository == 'Rexxaply/Rexxaply-NinoNime-Android' && github.sha || '' }}
 concurrency:
   group: apk-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_name != 'main' }}      # rilis main tidak diputus di tengah penggantian
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,16 +36,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Identitas & versi
+        env:
+          BUILD_OFFSET: ${{ vars.BUILD_OFFSET }}
         run: |
+          N="$(tr -d '\r' < .github/nomor-build.sh | bash)"
           BASE="$(cut -d. -f1,2 VERSION)"
           if [ "$GITHUB_REF_NAME" = "main" ]; then
             echo "APP_ID=com.ninonime.app" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime" >> "$GITHUB_ENV"
             echo "VER=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"; echo "TAG=apk-terbaru" >> "$GITHUB_ENV"; echo "OUT=ninonime.apk" >> "$GITHUB_ENV"
           else
             echo "APP_ID=com.ninonime.dev" >> "$GITHUB_ENV"; echo "APP_NAME=NinoNime Dev" >> "$GITHUB_ENV"
-            echo "VER=$BASE.$GITHUB_RUN_NUMBER-dev" >> "$GITHUB_ENV"; echo "TAG=apk-dev" >> "$GITHUB_ENV"; echo "OUT=ninonime-dev.apk" >> "$GITHUB_ENV"
+            echo "VER=$BASE.$N-dev" >> "$GITHUB_ENV"; echo "TAG=apk-dev" >> "$GITHUB_ENV"; echo "OUT=ninonime-dev.apk" >> "$GITHUB_ENV"
           fi
-          echo "CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "CODE=$((1000 + N))" >> "$GITHUB_ENV"
 
       - name: Kunci tanda tangan tetap
         env:
@@ -54,8 +58,7 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           if [ -z "$KS" ]; then
-            echo "::warning::Secret ANDROID_KEYSTORE_B64 belum diisi: APK ini memakai kunci acak dan TIDAK bisa menimpa versi lain."
-            exit 0
+            echo "::error::Secret ANDROID_KEYSTORE_B64 belum diisi: APK dengan kunci acak TIDAK bisa menimpa versi lain, jadi tidak dirilis."; exit 1
           fi
           F="$RUNNER_TEMP/ninonime.keystore"
           echo "$KS" | tr -d ' \r\n' | base64 -d > "$F"
@@ -63,8 +66,12 @@ jobs:
           if ! keytool -list -keystore "$F" -storepass "$P" -alias "$A" >/dev/null 2>&1; then
             echo "::error::Keystore dari secret tidak bisa dibuka (kata sandi/alias salah?)."; exit 1
           fi
-          echo "Sidik jari kunci (harus SAMA di setiap build):"
-          keytool -list -v -keystore "$F" -storepass "$P" -alias "$A" | grep -E "SHA256:"
+          # sidik jari sertifikat rilis (publik, sama dengan .well-known/assetlinks.json); dicocokkan lagi pada APK yang sudah jadi
+          WANT="6F:16:7D:C8:80:05:D2:67:DC:9A:73:4F:91:84:A8:C7:B0:4F:EE:DD:F4:C9:1B:AF:DD:C0:ED:62:4B:E7:CC:F4"
+          GOT="$(keytool -list -v -keystore "$F" -storepass "$P" -alias "$A" 2>/dev/null | sed -n 's/^.*SHA256: //p' | head -1)"
+          echo "Sidik jari kunci: $GOT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::Kunci di secret bukan kunci rilis NinoNime (seharusnya $WANT)."; exit 1; }
+          echo "SIGN_CERT=$(echo "$WANT" | tr -d ':' | tr 'A-F' 'a-f')" >> "$GITHUB_ENV"
           # hanya lokasi berkas & alias (bukan rahasia) yang diteruskan lewat GITHUB_ENV; kata sandi dioper lewat env: di langkah build saja
           echo "SIGN_FILE=$F" >> "$GITHUB_ENV"
           echo "SIGN_ALIAS=$A" >> "$GITHUB_ENV"
@@ -82,11 +89,8 @@ jobs:
           # Client ID OAuth tipe Web (masuk dengan Google); dibaca build.gradle.kts → BuildConfig.GOOGLE_WEB_CLIENT_ID (kosong = masuk Google mati)
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
-          SIGN_ARGS=""
-          if [ -n "$SIGN_FILE" ]; then
-            P="${KS_PASS:-android}"; K="${KEY_PASS:-$P}"
-            SIGN_ARGS="-Pandroid.injected.signing.store.file=$SIGN_FILE -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$SIGN_ALIAS -Pandroid.injected.signing.key.password=$K"
-          fi
+          P="${KS_PASS:-android}"; K="${KEY_PASS:-$P}"
+          SIGN_ARGS="-Pandroid.injected.signing.store.file=$SIGN_FILE -Pandroid.injected.signing.store.password=$P -Pandroid.injected.signing.key.alias=$SIGN_ALIAS -Pandroid.injected.signing.key.password=$K"
           # FCM untuk rilis global (com.ninonime.app): App ID bawaan di bawah; variabel atau secret repo FCM_APP_ID_MAIN (dan FCM_API_KEY_MAIN bila beda) menimpanya.
           FCM_ARGS=""
           if [ "$GITHUB_REF_NAME" = "main" ]; then
@@ -99,8 +103,9 @@ jobs:
             -PninoAppId="$APP_ID" -PninoAppName="$APP_NAME" -PninoVersionCode="$CODE" -PninoVersionName="$VER" $SIGN_ARGS $FCM_ARGS
           cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$OUT" | grep -E "SHA-256" || true
-          if [ -n "$SIGN_FILE" ]; then rm -f "$SIGN_FILE"; fi      # berkas keystore tidak dibiarkan untuk langkah berikutnya
+          rm -f "$SIGN_FILE"      # berkas keystore tidak dibiarkan untuk langkah berikutnya
+          CERT="$("$BT/apksigner" verify --print-certs "$OUT")"; echo "$CERT" | grep -E "SHA-256"
+          echo "$CERT" | grep -qi "certificate SHA-256 digest: $SIGN_CERT" || { echo "::error::APK tidak ditandatangani dengan kunci rilis NinoNime."; exit 1; }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -108,16 +113,23 @@ jobs:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
 
-      # tambalan dari enam APK terakhir, supaya pembaruan di HP cukup mengunduh yang berubah. Gagal = rilis tetap jalan, HP mengunduh penuh
-      - name: Tambalan dari versi sebelumnya
+      # tambalan dari enam APK terakhir, supaya pembaruan di HP cukup mengunduh yang berubah. Gagal = rilis tetap jalan, HP mengunduh penuh.
+      # Token rilis hanya ada di langkah pengambilan arsip; paket pip dan uji di langkah sesudahnya berjalan tanpa token
+      - name: Ambil arsip untuk tambalan
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 6
         env:
           GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
           GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
         run: |
           mkdir -p lama tambal
           gh release download "arsip-$GITHUB_REF_NAME" -D lama -p '*.apk' 2>/dev/null || echo "belum ada arsip"
+
+      - name: Tambalan dari versi sebelumnya
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          mkdir -p lama tambal
           ls lama | sort -n | head -n -6 | while read -r f; do rm "lama/$f"; done
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" -q install --require-hashes --only-binary :all: -r tools/tambalan/requirements.txt
           "$RUNNER_TEMP/py/bin/python" tools/tambalan/buat.py "$OUT" lama tambal
@@ -130,7 +142,6 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN || github.token }}
           GH_REPO: Rexxaply/Rexxaply-NinoNime-Android
         run: |
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           MSG="$(git log -1 --pretty=%s)"
           NOTE="v$VER: $MSG"
           # info pembaruan untuk aplikasi: diambil lewat tautan unduhan biasa (tidak kena batas permintaan API GitHub)
@@ -145,7 +156,15 @@ jobs:
           [ -f tambal/teruji ] || { rm -rf tambal; mkdir -p tambal; echo '{}' > tambal/daftar.json; }
           jq --slurpfile p tambal/daftar.json '. + {patches: $p[0]}' update.json > u.json && mv u.json update.json
           if [ "$TAG" = "apk-dev" ]; then PRE="--prerelease"; T="NinoNime Dev v$VER"; else PRE=""; T="NinoNime v$VER"; fi
-          gh release create "$TAG" "$OUT" update.json $(ls tambal/*.bin 2>/dev/null) $PRE ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "$T" --notes "$NOTE"
+          # semua berkas diunggah dulu ke draf; rilis lama baru dihapus setelah drafnya lengkap, jadi unggahan yang gagal tidak menghilangkan rilis yang ada
+          gh release delete "$TAG-siap" --yes 2>/dev/null || true
+          gh release create "$TAG-siap" --draft "$OUT" update.json $(ls tambal/*.bin 2>/dev/null) $PRE ${RELEASE_SHA:+--target "$RELEASE_SHA"} --title "$T" --notes "$NOTE"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          for i in 1 2 3 4 5; do
+            gh release edit "$TAG-siap" --tag "$TAG" --draft=false && exit 0
+            sleep $((i * 3))
+          done
+          echo "::error::Draf $TAG-siap lengkap tetapi belum terbit. Terbitkan dari halaman Releases dengan tag $TAG."; exit 1
 
       - name: Simpan ke arsip untuk tambalan berikutnya
         continue-on-error: true
