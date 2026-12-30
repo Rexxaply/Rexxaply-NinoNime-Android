@@ -13,7 +13,7 @@ on:
 permissions: {}
 concurrency:
   group: pc-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_name != 'main' }}      # rilis main tidak diputus di tengah penggantian
 jobs:
   build:
     runs-on: windows-latest
@@ -25,10 +25,18 @@ jobs:
     env:
       MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-x86_64-20261111-git-bcde6b93cc.7z
       MPV_SHA256: f259b5fd4b5c395617c948a4fadcdf55bba1c5282fb7c13e88626b3f71072baf
-      VER: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
+
+      - name: Nomor versi
+        shell: bash
+        working-directory: .
+        env:
+          BUILD_OFFSET: ${{ vars.BUILD_OFFSET }}
+        run: |
+          N="$(tr -d '\r' < .github/nomor-build.sh | bash)"
+          echo "VER=0.1.$N" >> "$GITHUB_ENV"
 
       - name: Ambil mpv
         run: |
@@ -196,9 +204,19 @@ jobs:
           $dev = $env:GITHUB_REF_NAME -ne "main"
           $tag = $env:TAG
           $title = if ($dev) { "NinoNime PC Dev v$env:VER" } else { "NinoNime PC v$env:VER" }
-          gh release delete $tag --yes --cleanup-tag 2>$null
-          $files = @("dist\NinoNime-PC-Setup.exe", "dist\NinoNimePC.exe.gz", "dist\update.json"); $flag = "--latest=false"
-          if ($dev) { $files += "dist\hp-tiruan.exe"; $flag = "--prerelease" }
+          $files = @("dist\NinoNime-PC-Setup.exe", "dist\NinoNimePC.exe.gz", "dist\update.json"); $pre = @()
+          if ($dev) { $files += "dist\hp-tiruan.exe"; $pre = @("--prerelease") }
           $at = @(if ($env:RELEASE_SHA) { "--target", $env:RELEASE_SHA })
-          gh release create $tag @files $flag @at --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
-          exit $LASTEXITCODE
+          # semua berkas diunggah dulu ke draf; rilis lama baru dihapus setelah drafnya lengkap
+          $draft = "$tag-siap"; $pub = if ($dev) { "--prerelease" } else { "--latest=false" }
+          gh release delete $draft --yes 2>$null
+          gh release create $draft --draft @files @pre @at --title $title --notes "Penerima Cast NinoNime untuk Windows 10/11 (64-bit)."
+          if ($LASTEXITCODE) { exit 1 }
+          gh release delete $tag --yes --cleanup-tag 2>$null
+          foreach ($i in 1..5) {
+            gh release edit $draft --tag $tag --draft=false $pub
+            if (-not $LASTEXITCODE) { exit 0 }
+            Start-Sleep ($i * 3)
+          }
+          Write-Host "::error::Draf $draft lengkap tetapi belum terbit. Terbitkan dari halaman Releases dengan tag $tag."
+          exit 1

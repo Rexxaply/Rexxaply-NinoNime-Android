@@ -22,3 +22,15 @@ security-audit-report.md
 
 # catatan lokal Supabase CLI
 supabase/.temp/
+
+# rahasia: kunci, token, dan berkas akun layanan jangan pernah ter-commit
+.env
+.env.*
+!.env.example
+.dev.vars*
+*.pem
+*.key
+*.p12
+google-services.json
+*firebase-adminsdk*.json
+service-account*.json

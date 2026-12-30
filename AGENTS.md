@@ -78,7 +78,7 @@ akun memakai Supabase yang SAMA dengan Ninokuu (aplikasi baca manga, repo `Rexxa
 - Identitas & versi dari properti Gradle (`gradle.properties`, ditimpa workflow dengan `-P`):
   `ninoAppId`, `ninoAppName`, `ninoVersionCode`, `ninoVersionName`. Berkas `VERSION`: build `main` memakai isinya apa adanya (naikkan sebelum tiap rilis supaya pop-up pembaruan muncul), build `dev` memakai mayor.minor + nomor build.
 - Tanda tangan: secret `ANDROID_KEYSTORE_B64` (kunci SAMA dengan APK lama → bisa dipasang menimpa).
-  versionCode = 1000 + nomor build (selalu lebih besar dari APK lama).
+  versionCode = 1000 + nomor build (selalu lebih besar dari APK lama). Nomor build = nomor run Actions + variabel repo `BUILD_OFFSET` (`.github/nomor-build.sh`), wajib diisi bila repo dibuat baru atau berganti nama.
 
 ## Struktur
 ~~~~
