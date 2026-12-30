@@ -1,4 +1,8 @@
-Perbaikan: Komik dari Kiryuu bisa dibuka lagi, mulai dari New Update, pencarian, sampai baca chapter
-Perbaikan: Koleksi Kiryuu lama yang sempat tidak bisa dibuka kini kembali, tanda bacanya tetap tersimpan
-Perbaikan: Komik dengan ribuan chapter seperti One Piece dan Martial Peak tampil lengkap
-Perbaikan: Sumber komik lebih cepat pulih saat sedang bermasalah
+Baru: Pembaca komik menyambung ke chapter berikutnya saat digulir, jadi tidak perlu keluar masuk chapter
+Baru: Beri reaksi dan komentar di tiap chapter, lengkap dengan balasan, suka, tanda spoiler, dan foto
+Baru: Bagikan chapter lewat tautan ninokuu.id yang langsung membuka pembacanya
+Baru: Tombol Tonton dan Baca di Highlight langsung membuka pemutar atau pembaca, lanjut dari riwayatmu
+Baru: Halaman genre sendiri yang terpisah dari Pencarian
+Baru: Menonton anime dari Unduhan tanpa internet tetap menambah EXP, dikirim saat kamu online lagi
+Baru: Peringkatmu di Leaderboard selalu terlihat di bawah daftar, dan bingkai avatar kini bergerak di semua peringkat
+Perbaikan: Tab Beranda bisa dibuka lagi setelah membuka Favorit dari kartu unduhan
