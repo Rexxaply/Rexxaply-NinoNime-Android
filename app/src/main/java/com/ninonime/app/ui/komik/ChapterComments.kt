@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.Media
 import com.ninonime.app.data.PendingPhoto
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Supa
@@ -136,6 +137,7 @@ internal fun ChapterComments(room: ChapterRoom, title: String, cover: String, on
         scope.launch {
             try {
                 ChapterSocial.delete(c.c.id)
+                if (c.c.mine) c.c.photo?.let { p -> scope.launch { Media.remove(p.key) } }      // fotonya ikut dihapus dari R2; gagal = dibereskan pembersih berkas yatim
                 if (replying?.c?.id == c.c.id) replying = null
                 val root = c.c.rootId
                 if (root != null) { loadThread(root); room.load(force = true) } else kick++

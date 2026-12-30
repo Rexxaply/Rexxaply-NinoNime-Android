@@ -344,7 +344,8 @@ const inner = {
       if (path === "/admin/orphans" && (request.method === "GET" || request.method === "POST")) {
         const apply = url.searchParams.get("apply") === "1";
         if (apply && request.method !== "POST") return fail(405, "Penghapusan harus lewat POST. Perbarui aplikasinya dulu");
-        return orphanReport(request, env, env.STICKERS, ["u/", "a/", "g/", "p/"], apply);
+        // k/ = foto komentar chapter; nn_media_used() di Supabase harus sudah membaca nn_chapter_comments.image_key, kalau belum fotonya dianggap yatim
+        return orphanReport(request, env, env.STICKERS, ["u/", "a/", "g/", "p/", "k/"], apply);
       }
 
       return fail(404, "Tidak ada");

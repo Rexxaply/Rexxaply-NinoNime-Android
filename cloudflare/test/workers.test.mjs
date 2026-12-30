@@ -123,7 +123,7 @@ for (const [kind, px] of [["avatar", 1024], ["banner", 2048]]) {
 }
 for (const b of [riff("VP8 "), riff("VP8L"), riff("ABCD"), text("RIFF\0\0\0\0WEBP")]) assert.equal((await go(sticker, setup(), "PUT", "/upload?kind=chat", user(), b)).status, 415);
 // ---- berkas yatim ----
-for (const [w, bind, key, live] of [[sticker, "STICKERS", "u/lama", "u/dipakai"], [music, "MUSIC", "m/lama", "m/dipakai"]]) {
+for (const [w, bind, key, live] of [[sticker, "STICKERS", "u/lama", "u/dipakai"], [sticker, "STICKERS", "k/lama", "k/dipakai"], [music, "MUSIC", "m/lama", "m/dipakai"]]) {
   const env = setup(); const old = new Date(Date.now() - 9 * 864e5); used = [live];
   for (const k of [key, live]) env[bind].m.set(k, { key: k, size: 5, uploaded: old });
   const adm = user(true, true);
