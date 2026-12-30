@@ -73,7 +73,7 @@ create trigger nn_chapter_comments_coin after insert on public.nn_chapter_commen
 -- Sah bila sumbernya sumber komik biasa: berkas di HP ('local') dan komik 18+ ('doujindesu') tidak punya reaksi maupun komentar.
 create or replace function public.nn_chapter_ref_ok(p_source text, p_comic text, p_chapter text)
 returns boolean language sql immutable set search_path to '' as $$
-  select coalesce(p_source ~ '^[a-z0-9_-]{2,40}$' and p_source not in ('local', 'doujindesu')
+  select coalesce(p_source in ('komiku', 'kiryuu', 'shinigami', 'westmanga', 'bacakomik')
     and pg_catalog.btrim(p_comic) <> '' and pg_catalog.char_length(p_comic) <= 300 and p_comic !~ '[[:cntrl:]]'
     and pg_catalog.btrim(p_chapter) <> '' and pg_catalog.char_length(p_chapter) <= 40 and p_chapter !~ '[[:cntrl:]]', false);
 $$;
@@ -164,6 +164,14 @@ returns json language sql stable security definer set search_path to 'public' as
     order by c.id limit 300)) x;
 $$;
 
+-- batas komentar dicatat terpisah, supaya menghapus komentar tidak mengembalikan jatahnya
+create table if not exists public.nn_chapter_comment_rate (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  last_at timestamptz not null, hour_at timestamptz not null, n integer not null
+);
+alter table public.nn_chapter_comment_rate enable row level security;
+revoke all on public.nn_chapter_comment_rate from public, anon, authenticated;
+
 create or replace function public.nn_chapter_comment_add(
   p_source text, p_comic text, p_chapter text, p_body text, p_spoiler boolean default false, p_title text default null, p_cover text default null,
   p_reply bigint default null, p_image text default null, p_iw integer default null, p_ih integer default null)
@@ -177,8 +185,9 @@ begin
   if not public.nn_has_keypass() then return json_build_object('error', 'Butuh keypass untuk berkomentar'); end if;
   if not public.nn_chapter_ref_ok(p_source, p_comic, p_chapter) then return json_build_object('error', 'Chapter tidak sah'); end if;
   perform pg_advisory_xact_lock(hashtextextended('nnchcmt:' || uid::text, 0));
-  select max(created_at), count(*) filter (where created_at > now() - interval '1 hour') into v_last, v_hour
-  from public.nn_chapter_comments where user_id = uid;
+  -- dicatat terpisah dari komentarnya, supaya kirim lalu hapus tidak mengosongkan hitungan
+  select t.last_at, case when t.hour_at > now() - interval '1 hour' then t.n else 0 end into v_last, v_hour
+  from public.nn_chapter_comment_rate t where t.user_id = uid;
   if v_last > now() - interval '5 seconds' then return json_build_object('error', 'Tunggu sebentar sebelum berkomentar lagi'); end if;
   if v_hour >= 20 then return json_build_object('error', 'Terlalu banyak komentar, coba lagi nanti'); end if;
   if p_image is not null and (p_image !~ '^k/[0-9a-f-]{36}/[0-9a-f-]{36}\.webp$' or split_part(p_image, '/', 2) <> uid::text) then
@@ -195,6 +204,10 @@ begin
           p_image, case when p_image is not null then least(greatest(coalesce(p_iw, 0), 0), 10000) end,
           case when p_image is not null then least(greatest(coalesce(p_ih, 0), 0), 10000) end)
   returning id into v_id;
+  insert into public.nn_chapter_comment_rate as t (user_id, last_at, hour_at, n) values (uid, now(), now(), 1)
+  on conflict (user_id) do update set last_at = now(),
+    n = case when t.hour_at > now() - interval '1 hour' then t.n + 1 else 1 end,
+    hour_at = case when t.hour_at > now() - interval '1 hour' then t.hour_at else now() end;
   -- kabari pemilik komentar yang dibalas lewat lonceng Ninokuu (ketuk = buka komiknya); isi spoiler tidak dibocorkan
   if v_owner is not null and v_owner <> uid and public.nn_notify_gate(uid, v_owner) then
     insert into public.notifications (user_id, title, body, cover, source, comic_id, chapter, link)

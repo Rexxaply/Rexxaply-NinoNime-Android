@@ -116,6 +116,8 @@ begin
     select array_agg(distinct k) from (
       select s.key as k from public.nn_stickers s
       union all select c.sticker_key from public.nn_chat c where c.sticker_key is not null
+      union all select c.image_key from public.nn_comments c where c.image_key is not null
+      union all select c.image_key from public.nn_chapter_comments c where c.image_key is not null
       union all select substring(x.u from '^https://(?:stiker|musik)\.ninokuu\.(?:id|site)/(.+)$') from (
         select avatar_path as u from public.profiles
         union all select unnest(array[np.banner_path, np.banner_video, np.profile_music_url, np.profile_music_artwork]) from public.nn_profiles np

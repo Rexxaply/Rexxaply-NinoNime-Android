@@ -41,7 +41,7 @@ declare
 begin
   if uid is null then raise exception 'Masuk dulu untuk membagikan chapter.'; end if;
   -- 'local' = berkas di HP, 'doujindesu' = 18+: tidak pernah punya tautan
-  if p_source is null or p_source !~ '^[a-z0-9_-]{2,40}$' or p_source in ('local', 'doujindesu')
+  if p_source is null or p_source not in ('komiku', 'kiryuu', 'shinigami', 'westmanga', 'bacakomik')
      or p_comic_id is null or pg_catalog.char_length(p_comic_id) > 300 or p_comic_id !~ '^[^/\\:?#<>"[:space:][:cntrl:]]+$' or p_comic_id like '%..%'
      or (v_num <> '' and (v_num !~ '^[A-Za-z0-9]([A-Za-z0-9._-]{0,38}[A-Za-z0-9])?$' or v_num like '%..%'))
      or pg_catalog.octet_length(v_id) > 600 or v_id ~ '[[:cntrl:]]' or (v_num = '' and pg_catalog.btrim(v_id) = '') then
