@@ -118,12 +118,12 @@ internal fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.d
 /**
  * Baris anggota gaya Discord: nameplate membentang selebar baris (sudut membulat) dengan ilustrasi di kanan, isi baris di kiri.
  * Susunan: [nomor] [avatar] nama, lalu label rank dan EXP di bawahnya. Dipakai papan peringkat dan pratinjau Dekorasi supaya identik.
- * [rank] null = tanpa kolom nomor (pratinjau). [mine] = baris milik sendiri (garis emas + tanda "Kamu").
+ * [rank] null = tanpa kolom nomor (pratinjau). [mine] = baris milik sendiri (garis emas + tanda "Kamu"). [note] = tulisan pengganti EXP.
  */
 @Composable
 internal fun MemberRow(
     rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long,
-    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, avatar: @Composable () -> Unit,
+    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, note: String? = null, avatar: @Composable () -> Unit,
 ) {
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
     val shape = RoundedCornerShape(18.dp)
@@ -139,7 +139,7 @@ internal fun MemberRow(
             Modifier.fillMaxWidth().height(ROW_H).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (rank != null) Text(rank, color = Nn.Soft, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false)
+            if (rank != null) Text(rank, color = Nn.Soft, fontSize = com.ninonime.app.data.LeaderRules.rankSize(rank).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false)
             // slot avatar berukuran tetap: bingkai berbeda-beda ukuran layoutnya (sayap/api), tanpa ini nama bergeser antar baris
             Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { avatar() }
@@ -152,7 +152,7 @@ internal fun MemberRow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RankChip(lvi)
-                    Text("${fmtExp(exp)} EXP", color = Nn.Gold, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = onPlate())
+                    Text(note ?: "${fmtExp(exp)} EXP", color = if (note != null) Nn.Mu else Nn.Gold, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = onPlate())
                 }
             }
         }
