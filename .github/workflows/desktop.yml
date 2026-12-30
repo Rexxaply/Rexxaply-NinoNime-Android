@@ -206,8 +206,17 @@ jobs:
           $run = Get-Process NinoNime -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
           if (-not $run) { throw "aplikasi tidak terbuka setelah dipasang" }
           "terbuka dari $exe"
+          # tautan ninonime:// dari browser: memunculkan yang sudah terbuka (bukan yang kedua), dan membuka yang tertutup
+          function Running { @(Get-Process NinoNime -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count }
+          $n = Running; Start-Process "ninonime://masuk"; Start-Sleep 15
+          if ((Running) -ne $n) { throw "tautan membuka NinoNime kedua: $n menjadi $(Running)" }
+          Start-Process $exe -ArgumentList "--keluar" -Wait; foreach ($i in 1..30) { if (-not (Running)) { break }; Start-Sleep 1 }
+          if (Running) { throw "NinoNime tidak menutup" }
+          Start-Process "ninonime://masuk"; Start-Sleep 20
+          if (-not (Running)) { throw "tautan tidak membuka NinoNime" }
+          "tautan ninonime:// berfungsi"
           Start-Process (Join-Path (Split-Path $exe) "unins000.exe") -ArgumentList "/VERYSILENT" -Wait; Start-Sleep 5
-          if ((Test-Path $exe) -or (Get-Process NinoNime -ErrorAction SilentlyContinue)) { throw "tidak tercopot bersih" }
+          if ((Test-Path $exe) -or (Get-Process NinoNime -ErrorAction SilentlyContinue) -or (Test-Path "HKCU:\Software\Classes\ninonime")) { throw "tidak tercopot bersih" }
 
       - name: Zip portabel
         shell: pwsh

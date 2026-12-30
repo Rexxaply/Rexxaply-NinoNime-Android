@@ -82,6 +82,11 @@ Filename: "{app}\NinoNime.exe"; Flags: nowait; Check: IsUpdate
 ; dinyalakan dari dalam aplikasi (Hubungkan HP); di sini hanya dibersihkan saat dicopot
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "NinoNime"; Flags: uninsdeletevalue dontcreatekey
 
+; tautan ninonime:// dari browser, misalnya tombol "Kembali ke NinoNime" sesudah verifikasi email. Isinya tidak dibaca aplikasi (platform/Startup.kt)
+Root: HKCU; Subkey: "Software\Classes\ninonime"; ValueType: string; ValueData: "URL:NinoNime"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ninonime"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\ninonime\shell\open\command"; ValueType: string; ValueData: """{app}\NinoNime.exe"" --tautan ""%1"""
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\NinoNime"
 Type: filesandordirs; Name: "{localappdata}\NinoNime Cache"

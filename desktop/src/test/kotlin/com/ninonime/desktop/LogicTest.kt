@@ -3,6 +3,7 @@ package com.ninonime.desktop
 import com.ninonime.app.data.ThemeKind
 import com.ninonime.app.data.ThemeSong
 import com.ninonime.desktop.music.LiveDeck
+import com.ninonime.desktop.platform.Startup
 import com.ninonime.desktop.ui.detail.InfoTab
 import com.ninonime.app.data.komik.readingRow
 import android.content.Context
@@ -56,6 +57,12 @@ class LogicTest {
         assertEquals("NK-ABCD-EFGH-JKLM" to true, AuthForm.keypass("nkabcdefghjklm"))
         assertEquals("NK-AB" to false, AuthForm.keypass("NK-AB"))
         assertEquals("NK-ABCD-EFGH-JKLM", AuthForm.keypass(AuthForm.keypass("nk abcd efgh jklm").first).first)
+    }
+
+    @Test fun `tautan dari browser tidak bisa membawa perintah`() {
+        assertEquals(0, Startup.args(arrayOf(Startup.LINK, "ninonime://masuk")).size)
+        assertEquals(0, Startup.args(arrayOf(Startup.LINK, "ninonime://x", "--keluar")).size)
+        assertEquals(listOf("--ninokuu"), Startup.args(arrayOf("--ninokuu")).toList()); assertEquals(0, Startup.args(emptyArray()).size)
     }
 
     @Test fun `email diperiksa`() {

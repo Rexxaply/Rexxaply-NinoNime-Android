@@ -31,7 +31,8 @@ import javax.swing.SwingUtilities
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalComposeUiApi::class)
-fun main(args: Array<String>) {
+fun main(all: Array<String>) {
+    val args = Startup.args(all)
     // dipanggil pemasang: menutup NinoNime yang sedang berjalan, termasuk yang tinggal ikon di dekat jam
     if ("--keluar" in args) { SingleInstance.ask(Dirs.data, SingleInstance.QUIT); return }
     Crash.install(BuildConfig.VERSION_NAME)
