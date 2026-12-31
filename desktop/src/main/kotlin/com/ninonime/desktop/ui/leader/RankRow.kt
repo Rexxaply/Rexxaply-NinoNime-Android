@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.LeaderRules
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.screens.leader.LevelText
 import com.ninonime.app.ui.screens.leader.RankChip
 import com.ninonime.app.ui.screens.leader.onPlate
@@ -64,7 +65,7 @@ internal fun RankRow(who: Person, rank: Int?, exp: Long?, tile: Boolean = false,
             Box(Modifier.size(56.dp), Alignment.Center) { Face(who, 42f, Modifier.requiredSize(63.dp), move) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(who.name, Modifier.weight(1f, fill = false), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 1, overflow = TextOverflow.Ellipsis, style = onPlate())
+                    NameText(who.name, who.look(), 15f, Nn.Tx, Modifier.weight(1f, fill = false), style = onPlate(), lineHeight = 19.sp)
                     if (who.verified) Verified(15)
                     if (who.mine && !tile) Text("Kamu", Modifier.background(Nn.Gold, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A1200), maxLines = 1, softWrap = false)
                 }

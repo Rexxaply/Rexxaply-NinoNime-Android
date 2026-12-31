@@ -23,7 +23,9 @@ import com.ninonime.app.data.Account
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Exp
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.Wallet
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Profiles
 import com.ninonime.desktop.theme.Nn
@@ -48,7 +50,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(8.dp)) {
                     Avatar(96f, Modifier.lifted(70f), deco = fit.deco, classic = fit.classic)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(Account.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameText(Account.displayName, if (tab == LooksTab.NAME) fit.name.look else NameLooks.mine, 22f, Nn.Tx)
                         RankLabel(lv, 46f)
                         StatCard(lv.lv, p?.exp ?: 0, Exp.daily?.streak ?: 0, fit.plate, base = Nn.S2)
                     }
@@ -56,7 +58,7 @@ internal fun Preview(tab: LooksTab, fit: Fitting, onBuy: (Offer) -> Unit) {
             }
             fit.effect?.let { Effect(it, Modifier.matchParentSize()) }
         }
-        if (tab != LooksTab.BUNDLE && !tall) Action(tab, fit, onBuy)
+        if (tab != LooksTab.BUNDLE && tab != LooksTab.NAME && !tall) Action(tab, fit, onBuy)
     } }
 }
 

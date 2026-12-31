@@ -97,8 +97,8 @@ class TalkTest {
     /** Latar chat: semua pilihan tergambar, dan yang diklik langsung terpasang. */
     @Test fun latarChat() {
         assertEquals(ChatWall.DOODLE, ChatWalls.now)
-        Screen("latar-pilihan", 380, 720) { Box(Modifier.fillMaxSize().padding(16.dp)) { WallPicker(ChatWalls.now, ChatWalls::pick) } }.run().use { s ->
-            s.shoot(); s.click(290f, 170f); assertEquals(ChatWall.LANTERN, ChatWalls.now); s.shoot("dipilih")
+        Screen("latar-pilihan", 380, 720) { Box(Modifier.fillMaxSize().padding(16.dp)) { WallPicker(ChatWalls.now, {}, ChatWalls::pick) } }.run().use { s ->
+            s.shoot(); s.click(290f, 245f); assertEquals(ChatWall.LANTERN, ChatWalls.now); s.shoot("dipilih")
         }
         for (w in listOf(ChatWall.SAKURA, ChatWall.LANTERN, ChatWall.CITY, ChatWall.WAVE)) {
             ChatWalls.pick(w); Talk.chat = true; val r = room(); val d = ChatDraft()

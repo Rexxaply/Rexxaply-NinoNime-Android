@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Exp
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.account.Person
 import com.ninonime.desktop.account.ProfileInfo
@@ -97,7 +98,7 @@ internal fun ProfileFront(who: Person, p: ProfileInfo, last: Boolean = true) {
                         // nama panjang: ranknya turun ke baris berikutnya
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(Modifier.height(38.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                                Text(who.name.ifBlank { who.username.ifBlank { "Tanpa nama" } }, Modifier.weight(1f, fill = false), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = k.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                NameText(who.name.ifBlank { who.username.ifBlank { "Tanpa nama" } }, who.look(), 24f, k.text, Modifier.weight(1f, fill = false))
                                 if (p.verified) Box(Modifier.size(19.dp).background(Color(0xFF0A84FF), CircleShape), Alignment.Center) { Ic("check", "Terverifikasi", 12.dp, Color.White) }
                             }
                             Box(Modifier.height(38.dp), Alignment.CenterStart) { RankLabel(lv, 34f) }

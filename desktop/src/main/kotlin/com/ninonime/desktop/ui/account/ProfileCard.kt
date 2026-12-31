@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.Supa
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
@@ -53,7 +55,7 @@ fun ProfileCard(onOpen: () -> Unit) {
             Avatar(if (m.compact) 64f else 92f)
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Account.displayName, Modifier.weight(1f, fill = false), fontSize = (m.h2 * 1.05f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NameText(Account.displayName, NameLooks.mine, m.h2 * 1.05f, Nn.Tx, Modifier.weight(1f, fill = false))
                     when (p?.role) { "developer" -> RoleTag("DEV", Nn.Gold); "moderator" -> RoleTag("MOD", Color(0xFF6FC3F2)) }
                 }
                 Text(listOfNotNull(Account.username?.takeIf { it.isNotBlank() }?.let { "@$it" }, Supa.session?.email?.takeIf { !m.compact }).joinToString("   "), fontSize = 13.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)

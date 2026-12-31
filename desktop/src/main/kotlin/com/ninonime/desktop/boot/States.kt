@@ -8,6 +8,7 @@ import com.ninonime.app.data.Leader
 import com.ninonime.app.data.Library
 import com.ninonime.app.data.MangaStart
 import com.ninonime.app.data.MentionNames
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.ScheduleCache
 import com.ninonime.app.data.ShopNews
 import com.ninonime.app.data.Social
@@ -57,7 +58,7 @@ internal object States {
     val all: List<Any> by lazy {
         listOf(
             // aplikasi HP
-            Account, Chat, ChatWalls, Cosmetics, Exp, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache,
+            Account, Chat, ChatWalls, Cosmetics, Exp, FxClock, KomikFacts, KomikLibrary, KomikReadMarks, KomikSourceConfig, Leader, Library, MangaStart, MentionNames, MetadataCache, NameLooks,
             ScheduleCache, ShopNews, Social, Style, Supa, Wallet, WatchHistory,
             // aplikasi PC
             AuthCovers, BatchDownload, ComicCovers, Comics, DownloadPop, Downloads, DramaModel, FavoritesModel, FavoritesView, Fresh, HomeModel, InputKind, Link, Looks, Player, PopLast, Profiles,

@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Comment
 import com.ninonime.app.data.Level
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.social.LocalAuthor
 import com.ninonime.desktop.theme.Nn
@@ -56,7 +58,7 @@ internal fun CommentRow(c: Comment, small: Boolean, replying: Boolean, onReply: 
         RingFace(c.name, c.avatar, c.exp, c.role, if (small) 34f else 42f, Modifier.press(remember { MutableInteractionSource() }, CircleShape, open != null, onClick = who))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, Modifier.weight(1f, fill = false).press(remember { MutableInteractionSource() }, RoundedCornerShape(6.dp), open != null, onClick = who), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(c.name, lookOf("comment", "${c.id}", c.mine), 14f, Nn.Tx, Modifier.weight(1f, fill = false).press(remember { MutableInteractionSource() }, RoundedCornerShape(6.dp), open != null, cut = false, onClick = who))
                 if (c.verified) Verified(14)
                 Text(ago(c.at), fontSize = 12.5.sp, color = Nn.Mu, maxLines = 1)
             }

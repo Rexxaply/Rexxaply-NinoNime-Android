@@ -66,7 +66,7 @@ internal fun AccountContent(onPage: (SettingPage) -> Unit, onPhone: () -> Unit, 
     ProfileCard(onProfile)
     SettingGroup("Akun") {
         SettingRow("user", "Edit Profile", "Foto, banner, bio, musik, dan warna kartu", onClick = { onPage(SettingPage.PROFILE) })
-        SettingRow("sparkle", "Dekorasi", "Avatar baru dan klasik, nameplate, efek profil. ${number(Wallet.coins.toLong())} koin", onClick = { onPage(SettingPage.LOOKS) }) { NewMark(ShopNews.hasNew) }
+        SettingRow("sparkle", "Dekorasi", "Avatar baru dan klasik, gaya nama, nameplate, efek profil. ${number(Wallet.coins.toLong())} koin", onClick = { onPage(SettingPage.LOOKS) }) { NewMark(ShopNews.hasNew) }
         SettingRow("lock", "Masuk dan keamanan", "Email, password, dan keypass", onClick = { onPage(SettingPage.SECURITY) })
         SettingRow("phone", "Hubungkan HP", "Pindahkan tontonan antara HP dan PC", onClick = onPhone)
     }

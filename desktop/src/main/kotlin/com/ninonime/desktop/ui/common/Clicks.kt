@@ -36,13 +36,13 @@ import com.ninonime.desktop.theme.Nn
 fun titled(radius: Float) = RoundedCornerShape(radius.dp, radius.dp, 4.dp, 4.dp)
 
 /** Bisa diklik dengan tetikus maupun papan ketik: menyusut sedikit saat ditekan, dan bercahaya emas saat dipilih lewat Tab. */
-fun Modifier.press(source: MutableInteractionSource, shape: Shape, enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit) = composed {
+fun Modifier.press(source: MutableInteractionSource, shape: Shape, enabled: Boolean = true, role: Role = Role.Button, cut: Boolean = true, onClick: () -> Unit) = composed {
     val down by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (down) .97f else 1f, spring(dampingRatio = .55f, stiffness = 700f))
     this
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .focusGlow(source, shape)
-        .clip(shape)
+        .then(if (cut) Modifier.clip(shape) else Modifier)
         .hoverable(source)
         .clickable(source, null, enabled, role = role, onClick = onClick)
         .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)

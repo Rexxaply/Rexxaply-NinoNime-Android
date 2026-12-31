@@ -33,6 +33,8 @@ import com.ninonime.app.data.Discussion
 import com.ninonime.app.data.GiphyRules
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.Supa
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.nav.LocalNavigator
 import com.ninonime.desktop.nav.Navigator
@@ -73,7 +75,7 @@ internal fun DiscussCard(d: Discussion, lines: Int, modifier: Modifier = Modifie
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RingFace(c.name, c.avatar, c.exp, c.role, 36f)
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Text(c.name, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.verified) Verified(14) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { NameText(c.name, lookOf("comment", "${c.id}", c.mine), 14f, Nn.Tx, Modifier.weight(1f, fill = false)); if (c.verified) Verified(14) }
                 Text(ago(c.at), fontSize = 12.5.sp, color = Nn.Mu)
             }
         }

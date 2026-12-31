@@ -63,6 +63,9 @@ sourceSets.main {
     }
 }
 
+// Huruf gaya nama ikut .jar kodenya, bukan .jar aset: ukurannya kecil dan pembaruannya tetap ringan.
+tasks.processResources { from(rootProject.file("app/src/main/res/font")) { into("font"); exclude("poppins_bold.ttf") } }
+
 // Kode aplikasi dan aset besarnya dipisah jadi dua .jar. Berkas aset yang isinya sama harus sama persis di setiap build, karena pembaruan kecil
 // hanya membawa .jar kodenya (lihat dasar.ps1). Tanpa kompresi supaya pemasangnya bisa memampatkannya lebih baik.
 tasks.jar { archiveBaseName = "ninonime-pc"; entryCompression = ZipEntryCompression.STORED }

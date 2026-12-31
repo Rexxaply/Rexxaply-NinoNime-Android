@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,9 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.ninonime.app.data.Account
 import com.ninonime.app.data.ChatWall
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.ui.common.ChatWallpaper
 import com.ninonime.app.ui.common.ChatWalls
+import com.ninonime.app.ui.common.NameDraft
+import com.ninonime.app.ui.common.NameEditor
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.desktop.platform.Idle
 import com.ninonime.desktop.theme.Nn
 import com.ninonime.desktop.ui.common.Ic
@@ -53,16 +59,40 @@ import com.ninonime.desktop.ui.common.press
 internal fun ChatLook() = Box {
     var open by remember { mutableStateOf(false) }
     IconBtn("palette", "Pengaturan chat", tint = if (open) Nn.Tx else Nn.Mu) { open = true }
-    if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 48.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) { WallPicker(ChatWalls.now, ChatWalls::pick) }
+    if (open) Popup(Alignment.TopEnd, IntOffset(0, with(LocalDensity.current) { 48.dp.roundToPx() }), { open = false }, PopupProperties(focusable = true)) { ChatOptions() }
+}
+
+/** Isi pengaturan chat: latar, atau gaya nama. */
+@Composable
+internal fun ChatOptions() {
+    var naming by remember { mutableStateOf(false) }
+    if (naming) NamePicker { naming = false } else WallPicker(ChatWalls.now, { naming = true }, ChatWalls::pick)
 }
 
 @Composable
-internal fun WallPicker(now: ChatWall, onPick: (ChatWall) -> Unit) {
+private fun NamePicker(onBack: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp); val draft = remember { NameDraft() }
+    Column(Modifier.width(380.dp).heightIn(max = 700.dp).background(Nn.S2, shape).border(1.dp, Nn.Line, shape).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { IconBtn("back", "Kembali", size = 34.dp, onClick = onBack); Text("Gaya nama", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        NameEditor(Account.displayName, draft, scroll = true, Modifier.weight(1f, fill = false))
+    }
+}
+
+@Composable
+internal fun WallPicker(now: ChatWall, onName: () -> Unit, onPick: (ChatWall) -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.width(348.dp).heightIn(max = 620.dp).background(Nn.S2, shape).border(1.dp, Nn.Line, shape).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Pengaturan chat", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text("Pilih latar chatmu. Hanya kamu yang melihatnya, dan ikut terpasang di HP dan PC.", Modifier.padding(top = 3.dp, bottom = 14.dp), fontSize = 12.5.sp, lineHeight = 18.sp, color = Nn.Mu)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val src = remember { MutableInteractionSource() }; val cell = RoundedCornerShape(13.dp)
+        Row(Modifier.fillMaxWidth().press(src, cell, onClick = onName).background(if (src.hovered()) Nn.S1 else Color.Transparent).border(1.dp, Nn.Line, cell).padding(horizontal = 13.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Gaya nama", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                Text("Terlihat oleh semua orang", fontSize = 12.sp, color = Nn.Mu)
+            }
+            NameText(Account.displayName, NameLooks.mine, 14f, Nn.Tx, Modifier.widthIn(max = 120.dp)); Ic("chev", size = 14.dp, tint = Nn.Mu)
+        }
+        Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp)) {
             ChatWall.entries.chunked(3).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { w -> Tile(w, w == now, Modifier.weight(1f)) { onPick(w) } } } }
         }
     }

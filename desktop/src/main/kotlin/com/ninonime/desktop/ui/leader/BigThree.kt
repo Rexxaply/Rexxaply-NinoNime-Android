@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.LeaderEntry
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.screens.leader.Arc
 import com.ninonime.app.ui.screens.leader.FitText
 import com.ninonime.app.ui.screens.leader.LevelText
@@ -79,7 +80,8 @@ private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>, si
         if (e != null) {
             val who = remember(e) { Person.of(e, null) }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                FitText(who.name, Color.White, fs * 1.18f, fs * .8f, FontWeight.Bold, Modifier.weight(1f, fill = false))
+                val look = who.look(); val room = Modifier.weight(1f, fill = false)
+                if (look == null) FitText(who.name, Color.White, fs * 1.18f, fs * .8f, FontWeight.Bold, room) else NameText(who.name, look, fs * 1.18f, Color.White, room, min = fs * .8f)
                 if (who.verified) Verified(fs.toInt())
             }
             LevelText(who.level, fs * .92f, Modifier.padding(top = 1.dp))

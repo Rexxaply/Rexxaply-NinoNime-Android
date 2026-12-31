@@ -72,8 +72,9 @@ object Account {
         }
         Wallet.loadCached()
         com.ninonime.app.data.Style.load()
+        NameLooks.load()
     }
-    fun clear() { identityList = null; com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear() }
+    fun clear() { identityList = null; com.ninonime.app.ui.komik.KomikCache.clear(); access = null; keypass = ""; username = null; nnName = null; profile = null; isAdmin = false; needName = false; Library.forget(); MentionNames.clear(); Wallet.clear(); com.ninonime.app.data.Style.clear(); NameLooks.clear() }
 
     private fun saveAccess(a: Boolean, code: String) {
         access = a; keypass = code

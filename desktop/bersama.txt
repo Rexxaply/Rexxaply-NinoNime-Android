@@ -38,6 +38,8 @@ data/OwnDomain.kt
 data/MentionNames.kt
 data/MusicSearch.kt
 data/NameFallback.kt
+data/NameLook.kt
+data/NameLooks.kt
 data/NotifLogic.kt
 data/NotifOpen.kt
 data/PcLoginCode.kt
@@ -169,6 +171,8 @@ ui/common/ChatWallView.kt
 ui/common/ColorSurface.kt
 ui/common/GachaFlow.kt
 ui/common/GachaStage.kt
+ui/common/NameEditor.kt
+ui/common/NameView.kt
 ui/download/DownloadParts.kt
 ui/download/DownloadPopCard.kt
 ui/player/PlayerExtrasLogic.kt

@@ -18,13 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.ChatMsg
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.Style
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.RankFrame
 import com.ninonime.app.ui.screens.SovTheme
 import com.ninonime.desktop.account.Person
@@ -63,9 +64,9 @@ internal fun ChatHead(m: ChatMsg, who: Person, modifier: Modifier = Modifier) {
     val open = LocalAuthor.current; val l = who.level
     val label = (if (m.mine) Style.labelOr(who.tier) else m.sLabel.takeIf { it >= 0 } ?: who.tier).takeIf { it < 8 } ?: who.tier
     Row(modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Text(
-            if (m.mine) "Kamu" else m.name, Modifier.weight(1f, fill = false).press(remember { MutableInteractionSource() }, RoundedCornerShape(6.dp), open != null) { open?.invoke("chat", m.id, m.mine) },
-            color = if (m.mine) Nn.Tx else l.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        NameText(
+            if (m.mine) "Kamu" else m.name, lookOf("name", m.username, m.mine), 13f, if (m.mine) Nn.Tx else l.color,
+            Modifier.weight(1f, fill = false).press(remember { MutableInteractionSource() }, RoundedCornerShape(6.dp), open != null, cut = false) { open?.invoke("chat", m.id, m.mine) },
         )
         if (m.verified) Verified(14)
         RolePill(m.role)

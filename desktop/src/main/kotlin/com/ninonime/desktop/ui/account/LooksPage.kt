@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -36,9 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.Account
 import com.ninonime.app.data.CosmeticItem
 import com.ninonime.app.data.Cosmetics
 import com.ninonime.app.data.Wallet
+import com.ninonime.app.ui.common.NameDraft
+import com.ninonime.app.ui.common.NameEditor
 import com.ninonime.desktop.account.Looks
 import com.ninonime.desktop.layout.LocalMetrics
 import com.ninonime.desktop.theme.Nn
@@ -49,13 +53,14 @@ import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.Pill
 
 internal enum class LooksTab(val label: String, val type: String) {
-    FRAME("Avatar baru", Cosmetics.FRAME), CLASSIC("Avatar klasik", ""), PLATE("Nameplate", Cosmetics.NAMEPLATE), EFFECT("Efek profil", Cosmetics.EFFECT), BUNDLE("Bundle", "")
+    FRAME("Avatar baru", Cosmetics.FRAME), CLASSIC("Avatar klasik", ""), NAME("Gaya nama", ""), PLATE("Nameplate", Cosmetics.NAMEPLATE), EFFECT("Efek profil", Cosmetics.EFFECT), BUNDLE("Bundle", "")
 }
 
 /** Yang sedang dicoba di pratinjau, sebelum dipakai atau dibeli. */
 internal class Fitting {
     var deco by mutableStateOf<CosmeticItem?>(null); var classic by mutableStateOf("rank")
     var plate by mutableStateOf<CosmeticItem?>(null); var effect by mutableStateOf<CosmeticItem?>(null)
+    val name = NameDraft()
     fun reset() { deco = Looks.equipped.frame; classic = Wallet.frame; plate = Looks.equipped.nameplate; effect = Looks.equipped.effect }
 }
 
@@ -103,6 +108,7 @@ internal fun LooksContent(onBuy: (Offer) -> Unit) {
                 wide("tab") { tabs() }
                 when {
                     tab == LooksTab.CLASSIC -> classicCells(fit)
+                    tab == LooksTab.NAME -> wide("nama") { NameEditor(Account.displayName, fit.name, scroll = false, Modifier.widthIn(max = 760.dp)) }
                     Looks.catalog == null && Looks.failed -> wide("galat") { Notice("Toko belum bisa dimuat", "Cek internetmu, lalu coba lagi.", icon = "refresh", action = "Coba lagi") { Looks.loadShop() } }
                     Looks.catalog == null -> wide("tunggu") { Box(Modifier.fillMaxWidth().height(260.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Nn.Red, 3.dp) } }
                     tab == LooksTab.BUNDLE -> if (Looks.bundles.isEmpty()) wide("kosong") { Notice("Belum ada bundle", "Bundle baru muncul di sini saat dijual.", icon = "gift") } else items(Looks.bundles, { it.id }) { BundleCard(it, onBuy) }
