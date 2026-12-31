@@ -88,6 +88,9 @@ import com.ninonime.app.data.Social
 import com.ninonime.app.data.Sticker
 import com.ninonime.app.data.UserHit
 import com.ninonime.app.data.source.SourceRegistry
+import com.ninonime.app.ui.common.ChatWallpaper
+import com.ninonime.app.ui.common.ChatWalls
+import com.ninonime.app.ui.common.reduceMotion
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.theme.Jakarta
@@ -142,6 +145,9 @@ fun ChatScreen(onBack: () -> Unit) {
     var viewing by remember { mutableStateOf<String?>(null) }
     val picker = rememberPhotoPicker { photo = it }
     var stickers by remember { mutableStateOf(false) }
+    var walls by remember { mutableStateOf(false) }
+    remember { ChatWalls.load() }
+    val still = reduceMotion()
     var stickerOpt by remember { mutableStateOf<String?>(null) }
     var userStickers by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -322,11 +328,18 @@ fun ChatScreen(onBack: () -> Unit) {
                     } else Text("Ngobrol bareng semua pengguna NinoNime", fontSize = 11.5.sp, color = Nn.Mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).clickable { walls = true }, contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("palette", 2f), "Pengaturan chat", tint = Nn.Soft, modifier = Modifier.size(22.dp))
+            }
         }
+        if (walls) ChatWallSheet { walls = false }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ChatPinBanner()
 
-        // ---- daftar pesan ----
+        // ---- daftar pesan ---- (latarnya sampai ke balik baris yang sedang mengetik)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        ChatWallpaper(ChatWalls.now, !still, Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 loading -> CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.align(Alignment.Center).size(28.dp))
@@ -412,6 +425,8 @@ fun ChatScreen(onBack: () -> Unit) {
         }
 
         TypingBar(Chat.typers)
+        }
+        }
 
         // ---- saran @username / #anime ----
         val token = remember(input, tags.toList()) { tokenAt(input, tags) }

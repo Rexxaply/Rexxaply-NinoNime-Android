@@ -308,7 +308,7 @@ fun App() {
     }
     // pengaturan sama di semua perangkat akun ini: diambil saat masuk, perubahan dikirim selagi aplikasi terlihat
     LaunchedEffect(presenceOwner, session.userId) {
-        com.ninonime.app.data.SettingsSync.onApplied = { com.ninonime.app.ui.player.PlayerHost.reloadPrefs(); com.ninonime.app.ui.komik.KomikSettings.reload(); com.ninonime.app.data.komik.KomikLibrary.readPrefs(true) }
+        com.ninonime.app.data.SettingsSync.onApplied = { com.ninonime.app.ui.player.PlayerHost.reloadPrefs(); com.ninonime.app.ui.komik.KomikSettings.reload(); com.ninonime.app.data.komik.KomikLibrary.readPrefs(true); com.ninonime.app.ui.common.ChatWalls.load() }
         com.ninonime.app.data.SettingsSync.sync()
         presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.SettingsSync.watch() }
     }

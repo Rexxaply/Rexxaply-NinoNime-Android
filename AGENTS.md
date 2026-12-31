@@ -168,6 +168,7 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
 ## Bingkai Sovereign (WebP animasi, semua lokal, nol egress)
 - Semua bingkai lama (lukisan PNG, painter Kotlin, WebP Ninokuu/toko lama) sudah dihapus. Sekarang satu sistem: `ui/screens/Sov.kt` (pemuat + gambar 9-slice/3-slice) dengan WebP di `res/raw/sov_*`.
 - Avatar: `sov_av_r1..r8` (rank) dan `sov_av_s01..s20` (toko, id `sov_01..sov_20` di `nn_frame_shop`); kanvas 256, lubang foto r=60. `FrameUi.kt` (`frameRing`).
+- Latar Chat Publik: gambarnya rumus murni `data/ChatWall.kt` (`ChatWall` = daftar pilihan, `ChatWallArt.back` diam dan `front` bergerak), ditampilkan `ui/common/ChatWallView.kt` (`ChatWallpaper`, pilihan di `ChatWalls`, kunci `chat_wall` di `SettingsSync`). Dipakai bersama HP (`ChatWallSheet`) dan PC (`ui/chat/ChatLook.kt`), jadi harus sama di `dev` dan `desktop`. Bawaannya Coretan anime; `id` jangan diganti. Menambah latar = satu baris di `ChatWall` dan satu fungsi gambar.
 - Bubble chat (`ChatFrame.kt`, `Modifier.chatFrame`): isi gradien warna rank (`Sov.theme`) + `sov_cx_rN` (partikel, menutup) + `sov_cf_rN` (bingkai 9-slice melar) + `sov_co_rN` (ornamen tetap). Rank 1–3 hanya bingkai tipis.
 - Label rank (`RankPlate.kt`): `sov_lb_rN` 3-slice, teks digambar Compose.
 - Bake ulang: `tools/sovereign` (engine2.js = mesin Canvas; `bake.py` avatar, `bake4.py` bubble/label; harness*.html). Jalur kerja di `/tmp/sov`; keluaran disalin ke `res/raw`. Tema spesial hanya avatar; bubble chat mengikuti rank.

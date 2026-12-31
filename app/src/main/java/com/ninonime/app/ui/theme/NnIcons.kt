@@ -78,6 +78,7 @@ object NnIcons {
         "sparkle" to listOf("M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" to false, "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" to false),
         "layers" to listOf("m12 3 9 5-9 5-9-5z" to false, "m3 13 9 5 9-5" to false),
         "smile" to listOf("M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0" to false, "M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8" to false, "M9 9.5h.01" to false, "M15 9.5h.01" to false),
+        "palette" to listOf("M12 3.500a8.500 8.500 0 1 0 0 17c1.700 0 2.300-1.200 1.800-2.500-.6-1.500.3-2.800 1.900-2.800h2c1.700 0 2.800-1.200 2.800-3.100C20.500 7.100 16.700 3.500 12 3.500z" to false, "M7.700 12.500h.01M9.500 8.300h.01M14 7.700h.01" to false),
         "image" to listOf("M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" to false, "m3 16 5-5 4 4 3-3 6 6" to false, "M8.5 9h.01" to false),
         "bell" to listOf("M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" to false, "M10 21h4" to false),
         "check" to listOf("m5 12 4 4 10-10" to false),

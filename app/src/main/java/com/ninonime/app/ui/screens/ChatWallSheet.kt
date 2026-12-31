@@ -1,0 +1,92 @@
+package com.ninonime.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ninonime.app.data.ChatWall
+import com.ninonime.app.ui.common.ChatWallpaper
+import com.ninonime.app.ui.common.ChatWalls
+import com.ninonime.app.ui.common.reduceMotion
+import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
+
+/** Pengaturan Chat Publik: latar yang dipilih langsung terpasang. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatWallSheet(onClose: () -> Unit) {
+    val still = reduceMotion()
+    ModalBottomSheet(
+        onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .82f).dp).navigationBarsPadding()) {
+            val cols = ((maxWidth.value - 40f) / 118f).toInt().coerceIn(3, 6)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+                Text("Pengaturan chat", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+                Text("Pilih latar chatmu. Hanya kamu yang melihatnya, dan ikut terpasang di HP dan PC.", fontSize = 13.sp, lineHeight = 18.sp, color = Nn.Mu, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ChatWall.entries.chunked(cols).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { w -> WallTile(w, w == ChatWalls.now, !still, Modifier.weight(1f)) { ChatWalls.pick(w) } }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallTile(w: ChatWall, on: Boolean, moving: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.clip(shape).semantics { selected = on }.clickable(onClickLabel = "Pakai latar ini", onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.64f).clip(shape)) {
+            ChatWallpaper(w, moving, Modifier.fillMaxSize(), view = 340f)
+            Box(Modifier.fillMaxSize().border(if (on) 2.5.dp else 1.dp, if (on) Nn.Red else Nn.Line, shape))
+            if (w.moves) Text(
+                "Bergerak", fontSize = 9.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomStart).padding(7.dp).clip(CircleShape).background(Color(0xB30B1018)).padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+            if (on) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
+                Icon(NnIcons.get("check", 3f), "Dipakai", tint = Color.White, modifier = Modifier.size(13.dp))
+            }
+        }
+        Text(w.title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (on) Nn.Tx else Nn.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp, bottom = 3.dp))
+    }
+}
