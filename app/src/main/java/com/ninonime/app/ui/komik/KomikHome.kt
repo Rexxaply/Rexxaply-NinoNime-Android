@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.komik.KomikApi
+import com.ninonime.app.data.komik.KomikPoster
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
 import com.ninonime.app.data.komik.KomikTime
@@ -145,7 +146,9 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
         BannerItem(
             key = "${c.src}|${c.id}", cover = c.cover, title = c.title,
             info = listOfNotNull(c.type.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }, c.score.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }, srcName(c.src)).joinToString(" · "),
-            art = { m, ready -> KomikBannerImage(c, m, ready) },
+            art = { m, ready ->
+                Box(m.bookCover(c.src, c.id, 14.dp) { b -> if (KomikPoster.urls["${c.src}|${c.id}"] != null) KomikBannerImage(c, b) else KomikCover(c.cover, c.src, c.title, b, 600) }) { KomikBannerImage(c, Modifier.fillMaxSize(), ready) }
+            },
             onOpen = { onOpen(c.src, c.id) },
             // langsung ke pembaca: lanjut dari riwayat, atau chapter pertama. Daftar chapternya diambil di dalam pembaca
             onAction = { read(c) },

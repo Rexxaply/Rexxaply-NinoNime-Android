@@ -84,6 +84,10 @@ private fun infoOf(c: KomikItem): Info {
 @Composable
 private fun Art(c: KomikItem, modifier: Modifier) = ComicImage(c.src, c.id, c.cover, c.title, modifier, w = 420)
 
+/** Sampul ini membuka seperti buku saat kartunya diketuk. */
+@Composable
+private fun Modifier.opens(c: KomikItem, radius: Dp) = bookCover(c.src, c.id, radius) { m -> ComicImage(c.src, c.id, c.cover, c.title, m, w = 420, crop = true) }
+
 @Composable
 private fun SoftComic(c: KomikItem, modifier: Modifier) {
     val url = remember(c.cover) { KomikImg.direct(c.cover) }
@@ -104,7 +108,7 @@ private val COL_GAP = 14.dp
 
 /** Sampul utuh bergaya buku: lipatan punggung di tepi kiri. */
 @Composable
-private fun Book(c: KomikItem, modifier: Modifier) = Box(modifier.aspectRatio(COVER_RATIO).clip(BookShape).background(Nn.S2)) {
+private fun Book(c: KomikItem, modifier: Modifier) = Box(modifier.aspectRatio(COVER_RATIO).opens(c, 6.dp).clip(BookShape).background(Nn.S2)) {
     Art(c, Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(SPINE))
 }
@@ -205,7 +209,7 @@ private fun TallShelf(items: List<KomikItem>, row: LazyListState, onOpen: (Komik
 private fun TallCard(c: KomikItem, modifier: Modifier, onOpen: () -> Unit) {
     val info = infoOf(c)
     Column(modifier.clip(TallShape).background(Nn.S1).clickable(onClick = onOpen)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).opens(c, 18.dp)) {
             Art(c, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(MELT))
             if (info.score.isNotEmpty()) CoverBadge("★ ${info.score}", Modifier.align(Alignment.TopEnd).padding(9.dp))
@@ -249,7 +253,7 @@ private fun TicketShelf(items: List<KomikItem>, row: LazyListState, onOpen: (Kom
 private fun Ticket(c: KomikItem, onOpen: () -> Unit) {
     val info = infoOf(c)
     Row(Modifier.fillMaxWidth().height(TICKET_H).clip(TicketShape).background(Nn.S1).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-        Art(c, Modifier.fillMaxHeight().aspectRatio(COVER_RATIO).background(Nn.S2))
+        Art(c, Modifier.fillMaxHeight().aspectRatio(COVER_RATIO).opens(c, 8.dp).background(Nn.S2))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp)) {
             Text(c.title, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Nn.Tx, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Small(info.genres.take(3).joinToString(" · "))

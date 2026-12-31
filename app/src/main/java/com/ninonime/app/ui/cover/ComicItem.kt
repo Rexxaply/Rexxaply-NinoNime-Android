@@ -22,6 +22,7 @@ import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikPoster
 import com.ninonime.app.data.komik.KomikUpright
 import com.ninonime.app.ui.komik.KomikCover
+import com.ninonime.app.ui.komik.bookCover
 import com.ninonime.app.ui.komik.scoreText
 import com.ninonime.app.ui.theme.Nn
 
@@ -51,7 +52,7 @@ internal fun ComicImage(src: String, id: String, cover: String, title: String, m
 @Composable
 internal fun ComicItem(c: KomikItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.clip(CoverShape).clickable(onClick = onClick), Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).clip(CoverShape).background(Nn.S2)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_RATIO).bookCover(c.src, c.id, 12.dp) { m -> ComicImage(c.src, c.id, c.cover, c.title, m, crop = true) }.clip(CoverShape).background(Nn.S2)) {
             ComicImage(c.src, c.id, c.cover, c.title, Modifier.fillMaxSize())
             TypeRibbon(c.type, Modifier.align(Alignment.TopStart))
             scoreText(c.score, c.src).takeIf { it.isNotEmpty() }?.let { CoverBadge(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
