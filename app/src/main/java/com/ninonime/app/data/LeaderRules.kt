@@ -8,12 +8,18 @@ object LeaderRules {
     /** Ukuran huruf nomor peringkat (sp) supaya tetap utuh di kolom 28 dp. Tiga angka ke atas hanya mungkin di baris sendiri. */
     fun rankSize(text: String): Float = when (text.length) { 0, 1, 2 -> 16f; 3 -> 14f; 4 -> 10.5f; else -> 8.5f }
 
-    /** Pengganti EXP di baris sendiri selama peringkatnya tidak ada; null = peringkatnya ada, tampilkan EXP. */
-    fun mineNote(ranked: Boolean, loaded: Boolean, failed: Boolean, role: String): String? = when {
-        ranked -> null
-        role == "developer" -> "Tidak ikut peringkat"
-        loaded -> "Belum ada EXP"
-        failed -> "Belum bisa dimuat"
-        else -> "Memuat…"
+    /**
+     * Kalimat di baris peringkat sendiri: seberapa jauh ke peringkat di atasnya, atau kenapa peringkatnya tidak ada.
+     * [rank] null = tidak ada peringkat. [above] = EXP peringkat tepat di atasnya, [last] = EXP peringkat terbawah yang tampil; null = tidak diketahui.
+     */
+    fun mineLine(rank: Int?, exp: Long, above: Long?, last: Long?, loaded: Boolean, failed: Boolean, role: String, fmt: (Long) -> String): String = when {
+        rank == 1 -> "Kamu di puncak"
+        rank != null && above != null -> "${fmt((above - exp).coerceAtLeast(1))} EXP lagi untuk naik ke #${rank - 1}"
+        rank != null && rank > MAX && last != null -> "${fmt((last - exp).coerceAtLeast(1))} EXP lagi untuk masuk $MAX besar"
+        rank != null -> "Peringkatmu saat ini"
+        role == "developer" -> "Akun developer tidak ikut peringkat"
+        loaded -> "Belum ada EXP di periode ini"
+        failed -> "Peringkatmu belum bisa dimuat"
+        else -> "Memuat peringkatmu…"
     }
 }
