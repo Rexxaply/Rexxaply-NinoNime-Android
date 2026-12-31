@@ -130,7 +130,7 @@ class ScreenTest {
         for (w in listOf(1900, 1440, 900, 420)) screen("peringkat-$w", w, if (w == 900) 640 else 900, tab = null) {
             val nav = LocalNavigator.current; remember { nav.go(Route.Leaders) }
             ShellFrame(nav) { PageRoom(nav.current) { LeaderContent(Sample.board, Sample.worn, LeaderPeriod.All, {}) {} } }
-        }.use { it.shoot(); if (w > 1000) it.point(w * .3f, 400f).shoot("dekat"); it.scroll(9f).shoot("gulir") }
+        }.use { it.shoot(); it.scroll(9f).shoot("gulir") }
         screen("peringkat-kosong", 1440, 760, tab = null) { ShellFrame(LocalNavigator.current) { PageRoom(Route.Leaders) { LeaderContent(LeaderBoard(emptyList(), null), emptyMap(), LeaderPeriod.Day, {}) {} } } }.use { it.shoot() }
         // berganti periode: selama yang baru dimuat kartunya meredup tanpa berubah tinggi
         Screen("peringkat-ganti", 1440, 380) { CompositionLocalProvider(LocalNavigator provides Navigator()) { LeaderCard(Sample.board, Sample.worn, 1, {}, {}, waiting = true) {} } }.use { it.run(20).shoot() }

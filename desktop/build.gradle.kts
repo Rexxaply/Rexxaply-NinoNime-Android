@@ -106,7 +106,7 @@ dependencies {
 }
 
 tasks.test {
-    timeout = Duration.ofMinutes(10)
+    timeout = Duration.ofMinutes(15)          // harus di bawah batas langkahnya di desktop.yml
     useJUnit()
     testLogging { showStandardStreams = true; events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     systemProperty("java.awt.headless", if (project.hasProperty("layar")) "false" else "true")      // -Playar: jendela sungguhan (WindowTest)

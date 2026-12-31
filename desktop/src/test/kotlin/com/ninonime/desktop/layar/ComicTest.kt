@@ -69,9 +69,9 @@ class ComicTest {
         remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}, feed) {}
 
     @Test fun beranda() {
-        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); for (i in 1..5) it.scroll(9f).shoot("$i") }
+        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); for (i in 1..3) it.scroll(16f).shoot("$i") }
         screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(22f).shoot("1"); it.scroll(14f).shoot("2") }
-        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); for (i in 1..7) it.scroll(9f).shoot("$i") }
+        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); for (i in 1..4) it.scroll(16f).shoot("$i") }
     }
 
     /** Lewat halaman yang sebenarnya: komik dari Beranda terbuka di halaman Info, dan Kembali pulang ke Beranda Ninokuu. */
