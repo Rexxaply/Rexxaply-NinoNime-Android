@@ -73,7 +73,7 @@ internal fun <T : Any> GachaPanel(state: GachaState<T>, kit: GachaKit<T>, accent
         val shape = RoundedCornerShape((m.radius * 1.3f).dp)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = m.pad.dp).clip(shape).background(Brush.horizontalGradient(listOf(Color(0xFF1D2740), Nn.S1))).border(1.dp, Nn.Line, shape)) {
             // panggungnya ikut membesar di monitor lebar; kartunya selalu 150 x 225 dp di dalam ukurannya sendiri
-            val zoom = (m.content / 1250f).coerceIn(.92f, 1.45f); val tall = 330f * zoom
+            val zoom = (m.content / 1250f).coerceIn(.92f, 1.45f); val tall = 330f * zoom; val room = maxWidth.value
             val stage: @Composable (Modifier) -> Unit = { mod ->
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(d.density * zoom, d.fontScale)) {
@@ -84,8 +84,8 @@ internal fun <T : Any> GachaPanel(state: GachaState<T>, kit: GachaKit<T>, accent
                     )
                 }
             }
-            if (maxWidth >= 680.dp) Row(Modifier.fillMaxWidth().height(tall.dp).padding(end = (m.pad * 1.4f).dp), Arrangement.spacedBy((m.pad * .9f).dp), Alignment.CenterVertically) {
-                stage(Modifier.width(((maxWidth.value * .44f).coerceIn(330f, 480f * zoom) / zoom).dp).fillMaxHeight())
+            if (room >= 680f) Row(Modifier.fillMaxWidth().height(tall.dp).padding(end = (m.pad * 1.4f).dp), Arrangement.spacedBy((m.pad * .9f).dp), Alignment.CenterVertically) {
+                stage(Modifier.width(((room * .44f).coerceIn(330f, 480f * zoom) / zoom).dp).fillMaxHeight())
                 Column(Modifier.weight(1f).widthIn(max = 900.dp)) { Words(state, kit, flow, center = false) }
             } else Column(Modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 stage(Modifier.fillMaxWidth().height(305.dp))
