@@ -106,6 +106,7 @@ import com.ninonime.app.data.EpRow
 import com.ninonime.app.data.EpState
 import com.ninonime.app.data.EpSummary
 import com.ninonime.app.data.HomeStore
+import com.ninonime.app.data.UpdateListState
 import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.agoText
 import com.ninonime.app.data.episodeSummary
@@ -551,7 +552,15 @@ private fun SeasonSection() {
     var filter by remember { mutableStateOf(HomeStore.seasonFilter.takeIf { k -> filters().any { it.key == k } } ?: "all") }
     var fsheet by remember { mutableStateOf(false) }
     var dong by remember { mutableStateOf(HomeStore.donghuaSeason) }
-    LaunchedEffect(Unit) { if (dong == null) runCatching { com.ninonime.app.data.source.SourceRegistry.donghuaLatest() }.onSuccess { dong = it; HomeStore.donghuaSeason = it } }
+    var dongLoading by remember { mutableStateOf(false) }
+    var dongFailed by remember { mutableStateOf(false) }
+    var dongKick by remember { mutableStateOf(0) }
+    LaunchedEffect(dongKick) {
+        if (dong != null) return@LaunchedEffect
+        dongLoading = true; dongFailed = false
+        runCatching { com.ninonime.app.data.source.SourceRegistry.donghuaLatest() }.onSuccess { dong = it; HomeStore.donghuaSeason = it }.onFailure { dongFailed = true }
+        dongLoading = false
+    }
     val openTab = LocalOpenTab.current
     LaunchedEffect(kick) {
         if (loading || !more) return@LaunchedEffect
@@ -616,10 +625,12 @@ private fun SeasonSection() {
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
     LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
+    val state = UpdateListState.of(filter, shown.size, limit, more, loading, failed, dongLoading, dongFailed)
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
-        Crossfade(grid, animationSpec = tween(300, easing = FlyEase), label = "seasonView") { g ->
+        if (state.skeleton) SeasonSkeleton(grid, cols)
+        else Crossfade(grid, animationSpec = tween(300, easing = FlyEase), label = "seasonView") { g ->
             val per2 = if (g) cols * 3 else 3
             Column(verticalArrangement = Arrangement.spacedBy(if (g) 14.dp else 12.dp)) {
                 shown.take(blocks * per2).chunked(per2).forEachIndexed { b, chunk ->
@@ -638,7 +649,7 @@ private fun SeasonSection() {
             }
         }
     }
-    if ((list.isNotEmpty() || dl.isNotEmpty()) && (shown.size > limit || (more && filter != "donghua"))) {
+    if (state.button) {
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
@@ -651,10 +662,13 @@ private fun SeasonSection() {
         }
     }
 
-    when {
-        loading && list.isEmpty() -> Skeleton(260)
-        loading -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
-        failed -> Text("Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp).clickable { failed = false; kick++ })
+    when (state.foot) {
+        UpdateListState.Foot.LOADING -> Text("Memuat…", color = Nn.Mu, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 14.dp))
+        UpdateListState.Foot.FAILED -> Text(
+            "Gagal memuat. Ketuk untuk coba lagi.", color = Nn.RedT, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 14.dp).clickable { if (failed) { failed = false; kick++ }; if (dongFailed) { dongFailed = false; dongKick++ } },
+        )
+        UpdateListState.Foot.NONE -> Unit
     }
 
     if (sheet) OptionSheet("Urutkan", "New Update", SORTS, sort, onPick = { sort = it; HomeStore.seasonSort = it; sheet = false }, onClose = { sheet = false })
@@ -662,6 +676,26 @@ private fun SeasonSection() {
         "Saring", "New Update", filters(), filter,
         onPick = { filter = it; HomeStore.seasonFilter = it; blocks = 1; HomeStore.seasonBlocks = 1; fsheet = false }, onClose = { fsheet = false },
     )
+}
+
+/** Pengganti satu blok kartu New Update selama kartunya belum ada; bentuknya sama dengan kartu aslinya supaya tidak terbaca sebagai kotak kosong. */
+@Composable
+private fun SeasonSkeleton(grid: Boolean, cols: Int) = Column(verticalArrangement = Arrangement.spacedBy(if (grid) 14.dp else 12.dp)) {
+    repeat(3) {
+        if (grid) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(cols) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).clip(RoundedCornerShape(12.dp)).background(Nn.S1))
+                    Box(Modifier.fillMaxWidth(.75f).height(10.dp).clip(CircleShape).background(Nn.S1))
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Nn.S1).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(110.dp).aspectRatio(CARD_RATIO).clip(RoundedCornerShape(16.dp)).background(Nn.S2))
+            Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (w in listOf(.9f, .6f, .4f)) Box(Modifier.fillMaxWidth(w).height(12.dp).clip(CircleShape).background(Nn.S2))
+            }
+        }
+    }
 }
 
 /** Kartu New Update. Grid 3 kolom: sampul + chip "Eps N" (+ NEW / END) di bawahnya, judul satu baris. */
