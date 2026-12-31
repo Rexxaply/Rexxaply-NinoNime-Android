@@ -40,8 +40,8 @@ import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.coverKey
 import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.common.sharedCover
-import com.ninonime.app.ui.cover.BentoShelf
-import com.ninonime.app.ui.cover.BentoSkeleton
+import com.ninonime.app.ui.cover.BentoStripShelf
+import com.ninonime.app.ui.cover.BentoStripSkeleton
 import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.ui.cover.CoverShape
 import com.ninonime.app.ui.cover.CoverTitle
@@ -55,12 +55,13 @@ import com.ninonime.app.ui.cover.SpotlightSkeleton
 import com.ninonime.app.ui.cover.StripShelf
 import com.ninonime.app.ui.cover.StripSkeleton
 import com.ninonime.app.ui.cover.Tile
+import com.ninonime.app.ui.cover.marathon
 import com.ninonime.app.ui.cover.uprightCover
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.launch
 
-/** Rak Beranda NinoNime yang punya susunan sendiri di HP: Anime = strip ringkas, Donghua = Bento, Movie = Spotlight, Tamat = daftar bernomor. */
+/** Rak Beranda NinoNime yang punya susunan sendiri di HP: Anime = strip ringkas, Donghua = Bento + strip, Movie = Spotlight, Tamat = daftar bernomor. */
 internal val PHONE_SHELVES = setOf("anime", "donghua", "movie", "end")
 
 /** "Ep 12 · ★ 8,1"; Movie: "2026 · ★ 8,1". */
@@ -70,12 +71,17 @@ private fun lineOf(a: Anime, ep: EpSummary?): String = listOfNotNull(
     fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { "★ $it" },
 ).joinToString(" · ")
 
+/** Tamat: perkiraan lama maraton ("13 eps, ±5 jam") menggantikan nomor episode; Movie dan yang jumlah episodenya belum diketahui tetap seperti [lineOf]. */
+private fun marathonOf(a: Anime, ep: EpSummary?): String = marathon(a, a.eps?.takeIf { it > 0 } ?: ep?.rows?.firstOrNull()?.n ?: 0).takeIf { '±' in it }.orEmpty()
+
 @Composable
 private fun tileOf(a: Anime, ep: EpSummary?, from: String): Tile {
     val open = LocalOpenAnime.current
     return remember(a, ep, from, open) {
+        val note = if (from == "end") marathonOf(a, ep) else ""
         Tile(
-            key = "${a.id}", title = a.title, line = lineOf(a, ep), genres = a.genres.take(3).joinToString(", "),
+            key = "${a.id}", title = a.title, genres = a.genres.take(3).joinToString(", "), note = note,
+            line = if (note.isEmpty()) lineOf(a, ep) else fmtScore(a.score).takeIf { it.isNotEmpty() }?.let { "★ $it" }.orEmpty(),
             art = { m -> Box(Modifier.sharedCover(coverKey(a.id, from), 12.dp).then(m)) { PosterImage(uprightCover(a), a.title, Modifier.fillMaxSize()) } },
             soft = { m -> SoftCover(uprightCover(a), m) },
             badge = { m -> EpisodeBadge(a, ep, null, m) },
@@ -89,7 +95,7 @@ internal fun PhoneShelf(kind: String, list: List<Anime>, eps: Map<Int, EpSummary
     val tiles = list.map { tileOf(it, eps[it.id], kind) }
     val wide = Modifier.edgeToEdge(20.dp)
     when (kind) {
-        "donghua" -> BentoShelf(tiles, state, wide)
+        "donghua" -> BentoStripShelf(tiles, state, wide)
         "movie" -> SpotlightShelf(tiles, state, "Tonton", "Film pilihan", wide)
         "end" -> NumberedShelf(tiles)
         else -> StripShelf(tiles, state, wide)
@@ -98,7 +104,7 @@ internal fun PhoneShelf(kind: String, list: List<Anime>, eps: Map<Int, EpSummary
 
 @Composable
 internal fun PhoneShelfSkeleton(kind: String) = when (kind) {
-    "donghua" -> BentoSkeleton()
+    "donghua" -> BentoStripSkeleton()
     "movie" -> SpotlightSkeleton()
     "end" -> NumberedSkeleton()
     else -> StripSkeleton()

@@ -57,8 +57,8 @@ private fun Sheet(scale: Float, down: Float, strength: Float) = Box(
 )
 
 /** "12 episode, ±5 jam": perkiraan 24 menit per episode. */
-internal fun marathon(a: Anime): String {
-    val n = a.eps ?: 0
+internal fun marathon(a: Anime, count: Int = a.eps ?: 0): String {
+    val n = count
     if (n < 2 || a.type.equals("Movie", true)) return "Tamat"
     val hours = n * 24 / 60f
     return "$n eps, ±${if (hours < 1) "${n * 24} mnt" else "${hours.roundToInt()} jam"}"

@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -58,6 +59,7 @@ import com.ninonime.app.data.SoonLogic
 import com.ninonime.app.data.SoonReminder
 import com.ninonime.app.data.SoonStore
 import com.ninonime.app.data.TitleShare
+import com.ninonime.app.data.TrailerPage
 import com.ninonime.app.data.toAnime
 import com.ninonime.app.ui.common.NnToast
 import com.ninonime.app.ui.common.coverKey
@@ -184,33 +186,55 @@ private fun SoonButton(icon: String, label: String, on: Boolean, enabled: Boolea
     }
 }
 
-/** Trailer YouTube: gambar kecilnya dulu, pemutarnya baru dibuat setelah diketuk. Yang tidak boleh disematkan dibuka di YouTube. */
+/** Trailer YouTube: gambar kecilnya dulu, pemutarnya baru dibuat setelah diketuk. Yang ditolak YouTube atau tidak kunjung termuat dibuka di YouTube. */
 @Composable
 private fun TrailerCard(id: String, modifier: Modifier) {
     val ctx = LocalContext.current
     var play by rememberSaveable(id) { mutableStateOf(false) }
-    var blocked by rememberSaveable(id) { mutableStateOf(false) }
+    var ready by remember(id) { mutableStateOf(false) }
+    var fail by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     val out = { if (!openTrailer(ctx, id)) NnToast.show("Trailernya tidak bisa dibuka.") }
+    val start = { PlayerHost.close(); ready = false; fail = null; play = true }
+    val live = play && fail == null
+    // YouTube tidak menjawab sama sekali: jangan memuat tanpa akhir
+    LaunchedEffect(live, ready) { if (live && !ready) { delay(20_000); fail = -1 } }
     Column(modifier, Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text("Trailer", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Nn.Tx)
             Text("Buka di YouTube", Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = out).padding(horizontal = 6.dp, vertical = 6.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Nn.Gold)
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black), Alignment.Center) {
-            if (play && !blocked) TrailerFrame(id, Modifier.fillMaxSize()) { blocked = true }
-            else {
+            if (live) TrailerFrame(id, Modifier.fillMaxSize(), onReady = { ready = true }) { fail = it }
+            // gambar kecilnya menutupi pemutar sampai benar-benar tampil, jadi tidak pernah ada kotak hitam kosong
+            if (!live || !ready) {
                 AsyncImage("https://i.ytimg.com/vi/$id/hqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { if (blocked) out() else { PlayerHost.close(); play = true } })
-                Row(
-                    Modifier.clip(CircleShape).background(Nn.Red).padding(start = 16.dp, end = 20.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-                ) {
-                    Icon(NnIcons.get("play", 2.2f), null, Modifier.size(17.dp), Color.White)
-                    Text(if (blocked) "Tonton di YouTube" else "Putar Trailer", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Box(Modifier.fillMaxSize().background(if (fail != null) Color(0xB3000000) else Color(0x66000000)))
+            }
+            val code = fail
+            when {
+                live && !ready -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
+                    Text("Memuat trailer…", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
+                code != null -> Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                    Text(TrailerPage.reason(code), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!TrailerPage.final(code)) TrailerButton("refresh", "Coba lagi", Color(0x33FFFFFF), start)
+                        TrailerButton("play", "Buka di YouTube", Nn.Red, out)
+                    }
+                }
+                !play -> TrailerButton("play", "Putar Trailer", Nn.Red, start)
             }
         }
-        if (blocked) Text("Trailer ini tidak bisa diputar di dalam aplikasi.", fontSize = 12.sp, color = Nn.Mu)
     }
+}
+
+@Composable
+private fun TrailerButton(icon: String, label: String, color: Color, onClick: () -> Unit) = Row(
+    Modifier.clip(CircleShape).background(color).clickable(onClick = onClick).padding(start = 14.dp, end = 18.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Icon(NnIcons.get(icon, 2.2f), null, Modifier.size(16.dp), Color.White)
+    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
 }
 
 @Composable

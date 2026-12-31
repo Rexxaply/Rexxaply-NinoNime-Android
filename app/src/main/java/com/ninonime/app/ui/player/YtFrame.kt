@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -43,6 +44,8 @@ internal fun YtFrame(id: String, modifier: Modifier = Modifier) = key(id) {
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                // tinggi WRAP_CONTENT membuat halamannya dihitung setinggi 0 (kotak hitam), lihat TrailerFrame
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 val main = Handler(Looper.getMainLooper())
                 val control = YtControl(this, id)
                 settings.javaScriptEnabled = true

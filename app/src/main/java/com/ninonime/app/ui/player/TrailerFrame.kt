@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -18,15 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-
-private const val HOME = "${com.ninonime.app.data.OwnDomain.SITE}/"
-
-private fun page(id: String) = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body,#v{margin:0;width:100%;height:100%;background:#000;overflow:hidden;border:0}</style></head>
-<body><div id="v"></div><script>
-function onYouTubeIframeAPIReady(){new YT.Player('v',{width:'100%',height:'100%',videoId:'$id',host:'https://www.youtube-nocookie.com',
-playerVars:{autoplay:1,playsinline:1,rel:0,fs:0,origin:'${HOME.trimEnd('/')}'},events:{onReady:function(e){e.target.playVideo()},onError:function(){NN.error()}}})}
-</script><script src="https://www.youtube.com/iframe_api" onerror="NN.error()"></script></body></html>"""
+import com.ninonime.app.data.TrailerPage
 
 /** Membuka trailer di aplikasi YouTube atau browser. false = tidak ada yang bisa membukanya. */
 internal fun openTrailer(ctx: android.content.Context, id: String): Boolean =
@@ -34,12 +30,13 @@ internal fun openTrailer(ctx: android.content.Context, id: String): Boolean =
 
 /**
  * Pemutar resmi YouTube untuk trailer di halaman Segera Tayang; terpisah dari [YtFrame], yang keadaannya terikat ke tab Soundtrack. [id] wajib sudah berbentuk
- * id video 11 huruf (SoonLogic). [onBlocked] dipanggil bila videonya tidak boleh disematkan, dihapus, atau YouTube tidak terjangkau.
+ * id video 11 huruf (SoonLogic); halamannya di [TrailerPage]. [onReady] = pemutarnya sudah tampil, [onFail] = ditolak atau tidak terjangkau (kode [TrailerPage]).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun TrailerFrame(id: String, modifier: Modifier = Modifier, onBlocked: () -> Unit) = key(id) {
-    val blocked by rememberUpdatedState(onBlocked)
+internal fun TrailerFrame(id: String, modifier: Modifier = Modifier, onReady: () -> Unit, onFail: (Int) -> Unit) = key(id) {
+    val shown by rememberUpdatedState(onReady)
+    val fail by rememberUpdatedState(onFail)
     // aplikasi ke latar belakang: trailernya ikut berhenti
     var web by remember { mutableStateOf<WebView?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -54,25 +51,35 @@ internal fun TrailerFrame(id: String, modifier: Modifier = Modifier, onBlocked: 
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                // tanpa ini tingginya WRAP_CONTENT, dan WebView menghitung tinggi halamannya 0: pemutarnya ada tetapi tidak terlihat (kotak hitam)
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 val main = Handler(Looper.getMainLooper())
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false       // sudah diminta lewat tombol Putar Trailer
                 settings.allowFileAccess = false; settings.allowContentAccess = false
                 setBackgroundColor(android.graphics.Color.BLACK)
-                addJavascriptInterface(object { @JavascriptInterface fun error() { main.post { blocked() } } }, "NN")
+                addJavascriptInterface(object {
+                    @JavascriptInterface fun ready() { main.post { shown() } }
+                    @JavascriptInterface fun error(code: Int) { main.post { fail(code) } }
+                }, "NN")
+                webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
                     // "Tonton di YouTube" dibuka di luar; halaman kecil ini sendiri tidak pernah berpindah
                     override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
                         val h = r.url.host.orEmpty()
-                        if (!r.isForMainFrame && r.url.scheme == "https") return false
+                        if (!r.isForMainFrame && (r.url.scheme == "https" || r.url.scheme == "about")) return false
                         if (r.hasGesture() && r.url.scheme == "https" && (h == "youtu.be" || h == "youtube.com" || h.endsWith(".youtube.com")))
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         return true
                     }
+                    override fun onReceivedError(view: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.url.path.orEmpty().startsWith("/embed/")) fail(-1) }
+                    // proses halamannya dimatikan sistem (memori penuh): tanpa ini seluruh aplikasi ikut tertutup
+                    override fun onRenderProcessGone(view: WebView, d: RenderProcessGoneDetail): Boolean { fail(-1); return true }
                 }
                 web = this
-                loadDataWithBaseURL(HOME, page(id), "text/html", "utf-8", null)
+                val html = TrailerPage.html(id)
+                if (html == null) main.post { fail(100) } else loadDataWithBaseURL(TrailerPage.HOME, html, "text/html", "utf-8", null)
             }
         },
         onRelease = { w -> web = null; w.removeJavascriptInterface("NN"); w.stopLoading(); w.destroy() },
