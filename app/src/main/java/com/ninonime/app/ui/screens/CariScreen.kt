@@ -70,6 +70,7 @@ import com.ninonime.app.data.source.MetadataCache
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.airLabel
 import com.ninonime.app.data.airShort
+import com.ninonime.app.ui.common.GenreSheet
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.NnButton
 import com.ninonime.app.ui.common.NnField
@@ -277,9 +278,10 @@ fun CariScreen() {
             }
         }
         if (soon) { ComingSoonPane(Modifier.weight(1f)); return@Column }
+        // daftarnya mengikuti tab Anime/Donghua dan tidak pernah memuat genre 18+
         if (genreOpen) GenreSheet(
-            cat, genres, onClose = { genreOpen = false },
-            onChange = { SearchStore.genres[cat] = it },
+            "Genre ${cat.label().replaceFirstChar { it.uppercase() }}", com.ninonime.app.data.source.GenreLogic.listFor(genreKind(cat)), genres, com.ninonime.app.data.source.GenreLogic.MAX,
+            onToggle = { SearchStore.genres[cat] = com.ninonime.app.data.source.GenreLogic.toggle(genres, it) }, onClear = { SearchStore.genres[cat] = emptyList() }, onClose = { genreOpen = false },
         )
         if (filterOpen) SearchFilterSheet(
             cat, type, status, sort, onClose = { filterOpen = false },
@@ -453,52 +455,6 @@ private fun SearchFilterSheet(cat: ContentCategory, type0: String, status0: Stri
                     Modifier.weight(1f).height(56.dp).clip(CircleShape).background(PickRed).clickable { onApply(type, status, sort) },
                     contentAlignment = Alignment.Center,
                 ) { Text("Terapkan", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
-            }
-        }
-    }
-}
-
-/** Lembar pilih genre (maks. [com.ninonime.app.data.source.GenreLogic.MAX]); daftar mengikuti tab Anime/Donghua dan tak pernah memuat genre 18+. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun GenreSheet(cat: ContentCategory, selected: List<String>, onClose: () -> Unit, onChange: (List<String>) -> Unit) {
-    val all = remember(cat) { com.ninonime.app.data.source.GenreLogic.listFor(genreKind(cat)) }
-    val max = com.ninonime.app.data.source.GenreLogic.MAX
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF1A1D29), scrimColor = Color(0x9E03050A), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3F52))) },
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Genre ${cat.label().replaceFirstChar { it.uppercase() }}", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Text("Maks. $max genre (${selected.size}/$max)", fontSize = 12.5.sp, color = if (selected.size >= max) Nn.Gold else Nn.Mu)
-            }
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(top = 14.dp).height(300.dp).verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                all.forEach { (slug, name) ->
-                    val on = slug in selected
-                    val blocked = !on && selected.size >= max
-                    Text(
-                        name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                        color = if (blocked) Color(0xFF6B7186) else Color.White,
-                        modifier = Modifier.clip(CircleShape).background(if (on) PickRed else Color(0xFF2A2E3D))
-                            .then(if (blocked) Modifier else Modifier.clickable { onChange(com.ninonime.app.data.source.GenreLogic.toggle(selected, slug)) })
-                            .padding(horizontal = 18.dp, vertical = 11.dp),
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(Color(0xFF2A2E3D)).clickable { onChange(emptyList()) },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Hapus", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
-                Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(PickRed).clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Selesai", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
             }
         }
     }

@@ -63,8 +63,26 @@ object GachaMotion {
     const val GATHER = .60f
     /** Lama satu kocokan: tumpukan dibelah dua, lalu disatukan lagi berselang-seling. */
     const val STEP = 1.0f
-    /** Lama satu kartu ditarik lalu maju ke tengah. */
-    const val PICK = 1.25f
+    /** Cara satu kartu diambil dari kipasnya. */
+    enum class Take {
+        /** Ditarik ke atas. */ UP,
+        /** Ditarik dari bawah. */ DOWN,
+        /** Digeser keluar ke samping. */ SIDE,
+        /** Ditarik ke atas, lalu berputar sekali selagi maju. */ TWIRL,
+        /** Kartu terangkat bergiliran seperti sedang dipilih, lalu satu diambil. */ SCAN,
+    }
+    private const val SCAN_S = 1.6f
+    private fun goEnd(t: Take) = if (t == Take.TWIRL) 1.45f else 1.15f
+    /** Lama pengambilan sampai kartunya diam di tengah. */
+    fun takeTime(t: Take): Float = goEnd(t) + .10f + if (t == Take.SCAN) SCAN_S else 0f
+
+    /** Cara mengocok satu kali. */
+    enum class Mix {
+        /** Dibelah dua ke kiri dan kanan. */ SPLIT,
+        /** Dibelah dua, satu naik dan satu turun. */ CROSS,
+        /** Satu kartu keluar lalu diselipkan di tempat lain. */ SINGLE,
+        /** Dirapatkan jadi satu tumpukan lalu dikembangkan lagi. */ STACK,
+    }
 
     /** Letak satu kartu. x, y dalam dp dari tengah panggung; [z] = makin besar makin di depan; [turn] = sudut balik (0 "?", 180 sampul); [dim] = redup. */
     class Pose(val x: Float, val y: Float, val z: Float, val rot: Float, val scale: Float, val turn: Float, val dim: Float)
@@ -92,8 +110,16 @@ object GachaMotion {
     /** Panggung menunggu: kartu tengah tertutup dan melayang pelan, yang lain memperlihatkan sampulnya. */
     fun idle(slot: Int, t: Float): Pose = rest(slot, if (slot == MID) 0f else 180f).let { Pose(it.x, it.y + (if (slot == MID) 4f else 3f) * idleFloat(t + slot * 1.3f), it.z, it.rot, it.scale, it.turn, it.dim) }
 
-    /** Belahan tumpukan saat dikocok: [side] -1 kiri / 1 kanan, [i] = urutannya di belahan itu. Kedua belahan tidak bersentuhan, jadi urutan depan-belakangnya bisa berganti tanpa terlihat meloncat. */
-    fun half(side: Int, i: Int, z: Float): Pose = Pose(side * 78f + (i - 1) * 5f, side * 7f - i * 3f, z, side * 5f + (i - 1) * 2f, .80f, 0f, 0f)
+    /**
+     * Letak kartu di tengah satu kocokan. [side] -1 kiri / 1 kanan, [i] = urutannya di belahan itu, [alone] = ia satu-satunya di sana, [tilt] = arah miringnya (1 atau -1). Kedua belahan
+     * tidak bersentuhan, jadi urutan depan-belakangnya bisa berganti tanpa terlihat meloncat.
+     */
+    fun half(mix: Mix, side: Int, i: Int, alone: Boolean, tilt: Int, z: Float): Pose = when (mix) {
+        Mix.SPLIT -> Pose(side * 78f + (i - 1) * 5f, side * 7f * tilt - i * 3f, z, side * 5f * tilt + (i - 1) * 2f, .80f, 0f, 0f)
+        Mix.CROSS -> Pose(side * 82f + (i - 1) * 5f, side * 24f * tilt - i * 2f, z, side * -4f * tilt + (i - 1) * 1.5f, .80f, 0f, 0f)
+        Mix.SINGLE -> if (alone) Pose(side * 100f, -14f * tilt, z, side * 12f * tilt, .80f, 0f, 0f) else Pose(side * 48f + (i - 1) * 5f, 6f - i * 2f, z, side * 2f + (i - 1) * 2f, .80f, 0f, 0f)
+        Mix.STACK -> Pose((i - 3) * 3f, 4f - i * 3f, z, (i - 3) * -1.5f * tilt, .88f, 0f, 0f)
+    }
 
     /** Mengocok, mulai dari tempat diamnya ([home]): [open] = kartu tengahnya sedang terbuka (sisa gacha sebelumnya), [stop] = kocokan terakhir. */
     fun shuffle(deck: GachaDeck, id: Int, home: Int, s: Float, open: Boolean, stop: Int): Pose {
@@ -102,58 +128,88 @@ object GachaMotion {
         val from = fan(deck.slot(n, id))
         if (p == 0f) return from
         val to = fan(deck.slot(n + 1, id)); val pile = deck.pile(n, id)
-        val mid = half(if (pile < 0) -1 else 1, abs(pile) - 1, if (p < .5f) from.z else to.z)
+        val mid = half(deck.mix(n), if (pile < 0) -1 else 1, abs(pile) - 1, deck.alone(n, id), deck.tilt(n), if (p < .5f) from.z else to.z)
         return (if (p < .5f) mix(from, mid, soft(p * 2f)) else mix(mid, to, soft(p * 2f - 1f))).let { Pose(it.x, it.y, mid.z, it.rot, it.scale, 0f, 0f) }
     }
 
-    /** Pengambilan: kartu di kanannya menepi membuka celah selagi kartu terpilih ([hero] = tempatnya di kipas) ditarik ke atas, lalu ia maju ke tengah dan yang lain mengecil ke belakang. */
-    fun pick(from: Int, to: Int, hero: Int, q: Float): Pose {
-        val a = fan(from); val lift = soft(part(q, 0f, .48f))
-        if (from != hero) {
-            val k = soft(part(q, .50f, 1.15f)); val aside = if (from > hero) 64f else 0f
-            return mix(a, rest(to, 0f), k).let { Pose(it.x + aside * lift * (1f - k), it.y + 8f * lift * (1f - k), it.z, it.rot, it.scale, 0f, it.dim) }
+    /**
+     * Pengambilan dengan cara [take], arah putar dan arah memilihnya [dir] (1 atau -1): kartu yang menutupi kartu terpilih ([hero] = tempatnya di kipas) menepi membuka celah, kartunya keluar dari
+     * tumpukan, lalu maju ke tengah dan yang lain mengecil ke belakang.
+     */
+    fun pick(from: Int, to: Int, hero: Int, take: Take, time: Float, dir: Int = 1): Pose {
+        val a = fan(from)
+        // giliran terangkat: dari satu ujung ke ujung lain, lalu kembali dan berhenti di kartu terpilih
+        if (take == Take.SCAN && time < SCAN_S) {
+            val d = (8f - if (dir > 0) hero else 4 - hero) * soft(time / SCAN_S); val far = if (d <= 4f) d else 8f - d; val at = if (dir > 0) far else 4f - far
+            return Pose(a.x, a.y - HOP * soft(part(time, 0f, .35f)) * (1f - abs(at - from)).coerceAtLeast(0f), a.z, a.rot, a.scale, 0f, 0f)
         }
-        val go = soft(part(q, .50f, 1.15f))
-        return Pose(mix(a.x - (if (hero < CARDS - 1) 30f else -12f) * lift, 0f, go), mix(a.y - 54f * lift, 0f, go), if (go > 0f) 6f else a.z, a.rot * (1f - lift), mix(a.scale + .05f * lift, 1f, go) + .06f * sin(PI.toFloat() * go), 0f, 0f)
+        val q = if (take == Take.SCAN) time - SCAN_S else time; val hop = if (take == Take.SCAN) HOP else 0f
+        val lift = soft(part(q, 0f, .48f)); val go = soft(part(q, .50f, goEnd(take)))
+        if (from != hero) {
+            val aside = if (from > hero) 64f else 0f; val push = if (take == Take.DOWN) -8f else if (take == Take.SIDE) 0f else 8f
+            val near = hop * (1f - abs(hero - from)).coerceAtLeast(0f)
+            return mix(a, rest(to, 0f), go).let { Pose(it.x + aside * lift * (1f - go), it.y - near + push * lift * (1f - go), it.z, it.rot, it.scale, 0f, it.dim) }
+        }
+        val last = hero == CARDS - 1; val side = if (last) 1f else -1f
+        val x = when { take == Take.SIDE -> side * if (hero == 0) 36f else 60f; last -> 12f; else -> -30f }
+        val y = when (take) { Take.DOWN -> 50f; Take.SIDE -> 4f; else -> -54f }
+        val lean = if (take == Take.SIDE) side * 9f else 0f
+        return Pose(
+            mix(a.x + x * lift, 0f, go), mix(a.y - hop + (y + hop) * lift, 0f, go), if (go > 0f) 6f else a.z,
+            mix(a.rot + (lean - a.rot) * lift, if (take == Take.TWIRL) 360f * dir else 0f, go), mix(a.scale + .05f * lift, 1f, go) + .06f * sin(PI.toFloat() * go), 0f, 0f,
+        )
     }
+    private const val HOP = 16f
 
-    /** Terbuka: kartu tengah meletup, lalu yang lain ikut membuka sampulnya bergantian. */
-    fun reveal(slot: Int, r: Float, t: Float): Pose {
-        if (slot == MID) return Pose(0f, 0f, 6f, 0f, popScale(r), flip(r), 0f)
+    /** Terbuka: kartu tengah berbalik ke arah [flip] (1 kanan, -1 kiri) dan meletup, lalu yang lain ikut membuka sampulnya bergantian. */
+    fun reveal(slot: Int, r: Float, t: Float, flip: Float = 1f): Pose {
+        if (slot == MID) return Pose(0f, 0f, 6f, 0f, popScale(r), flip(r) * flip, 0f)
         val o = rest(slot, 180f * soft(part(r, 1.35f + slot * .12f, 1.95f + slot * .12f))); val k = spreadPop(r)
         return Pose(o.x * k, o.y + 3f * idleFloat(t + slot * 1.3f) * part(r, 1f, 3f), o.z, o.rot * k, o.scale, o.turn, o.dim)
     }
 }
 
 /**
- * Urutan kocokan lima kartu. Tiap kocokan membelah tumpukan jadi dua (urutan di dalam belahannya tetap), lalu menyisipkannya berselang-seling.
- * [start] = tempat tiap kartu saat mulai. Dibuat sesuai kebutuhan, karena lama mengocok mengikuti lama mengambil datanya.
+ * Urutan kocokan lima kartu. Tiap kocokan memakai cara yang berbeda dari sebelumnya ([GachaMotion.Mix]); urutan di dalam satu belahan tetap, dan yang
+ * berselang-seling hanya antarbelahan. [start] = tempat tiap kartu saat mulai. Dibuat sesuai kebutuhan, karena lama mengocok mengikuti lama mengambil datanya.
  */
 class GachaDeck(start: IntArray, private val roll: (Int) -> Int) {
     private val steps = arrayListOf(start.copyOf())
     private val piles = ArrayList<IntArray>()
+    private val mixes = ArrayList<GachaMotion.Mix>()
+    private val tilts = ArrayList<Int>()
 
     private fun grow(n: Int) {
         while (steps.size <= n) {
-            val now = steps.last(); val order = now.indices.sortedBy { now[it] }
-            var next = order; val pile = IntArray(now.size)
-            while (next == order) {
-                val some = order.toMutableList().also { l -> repeat(3 - roll(2)) { l.removeAt(roll(l.size)) } }      // 2 atau 3 kartu ke satu belahan
+            val now = steps.last(); val order = now.indices.sortedBy { now[it] }; val pile = IntArray(now.size)
+            // tumpukan rapat tidak mengubah urutan, jadi tidak pernah jadi pembuka
+            val mix = GachaMotion.Mix.entries.filter { it != mixes.lastOrNull() && (mixes.isNotEmpty() || it != GachaMotion.Mix.STACK) }.let { it[roll(it.size)] }
+            var next = order
+            if (mix == GachaMotion.Mix.STACK) order.forEachIndexed { i, id -> pile[id] = i + 1 }
+            else while (next == order) {
+                val out = if (mix == GachaMotion.Mix.SINGLE) order.size - 1 else 3 - roll(2)          // kartu yang tidak ikut belahan ini
+                val some = order.toMutableList().also { l -> repeat(out) { l.removeAt(roll(l.size)) } }
                 val left = if (roll(2) == 0) some else order - some.toSet(); val right = order - left.toSet()
                 left.forEachIndexed { i, id -> pile[id] = -(i + 1) }; right.forEachIndexed { i, id -> pile[id] = i + 1 }
                 val a = left.toMutableList(); val b = right.toMutableList()
                 next = List(order.size) { if (b.isEmpty() || a.isNotEmpty() && roll(2) == 0) a.removeAt(0) else b.removeAt(0) }
             }
-            steps += IntArray(now.size).also { s -> next.forEachIndexed { i, id -> s[id] = i } }; piles += pile
+            steps += IntArray(now.size).also { s -> next.forEachIndexed { i, id -> s[id] = i } }; piles += pile; mixes += mix; tilts += if (roll(2) == 0) 1 else -1
         }
     }
     fun slot(n: Int, id: Int): Int { grow(n); return steps[n][id] }
     /** Belahan kartu pada kocokan ke-[n]: negatif = kiri, positif = kanan; besarnya = urutan di belahan itu mulai 1. */
     fun pile(n: Int, id: Int): Int { grow(n + 1); return piles[n][id] }
+    fun alone(n: Int, id: Int): Boolean { val p = pile(n, id); return piles[n].count { it * p > 0 } == 1 }
+    fun mix(n: Int): GachaMotion.Mix { grow(n + 1); return mixes[n] }
+    fun tilt(n: Int): Int { grow(n + 1); return tilts[n] }
     fun slots(n: Int): IntArray { grow(n); return steps[n].copyOf() }
 
-    /** Kocokan pertama sejak [n] yang kartu [id]-nya tidak di tengah: yang terambil selalu dari samping. */
-    fun side(n: Int, id: Int): Int { var k = n; while (slot(k, id) == GachaMotion.MID) k++; return k }
+    /** Kocokan pertama sejak [n] yang kartu [id]-nya tidak di tengah, jadi yang terambil selalu dari samping. Letak [last] (pengambilan sebelumnya) juga dihindari bila cukup menunggu dua kocokan. */
+    fun side(n: Int, id: Int, last: Int = -1): Int {
+        (n..n + 2).firstOrNull { slot(it, id) != GachaMotion.MID && slot(it, id) != last }?.let { return it }
+        var k = n; while (slot(k, id) == GachaMotion.MID) k++; return k
+    }
 
     companion object {
         /** Tempat awal di kipas dari tempat diam [to]. Urutan depan-belakangnya sama, jadi tidak ada kartu yang meloncat ke depan saat berkumpul. */

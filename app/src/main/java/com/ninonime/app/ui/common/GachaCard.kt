@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,13 +55,17 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.GachaDeck
+import com.ninonime.app.data.GachaEmpty
 import com.ninonime.app.data.GachaLogic
 import com.ninonime.app.data.GachaMotion
+import com.ninonime.app.data.source.GenreLogic
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
+import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.ceil
@@ -74,23 +82,36 @@ class GachaState<T : Any> {
     var phase by mutableStateOf(Phase.IDLE)
     var pick by mutableStateOf<T?>(null)
     var name by mutableStateOf("")
-    var failed by mutableStateOf(false)
+    /** Pesan bila tidak dapat judul; kosong = tidak ada masalah. */
+    var failed by mutableStateOf("")
+    /** Genre pilihan (id dan nama), paling banyak [GenreLogic.MAX]. Kosong = semua genre. */
+    var genres by mutableStateOf<List<Pair<String, String>>>(emptyList())
     /** Hasil yang belum lama keluar, supaya tidak langsung keluar lagi. */
     val recent = ArrayDeque<String>()
     fun note(key: String) { recent.remove(key); recent.addLast(key); while (recent.size > 30) recent.removeFirst() }
 }
 
-private const val DRAW_MS = 14_000L
+/** Gerakan yang baru dipakai di Gacha mana pun, supaya yang berikutnya terlihat berbeda. */
+private object Moves {
+    private val takes = ArrayDeque<GachaMotion.Take>()
+    /** Letak kartu yang terakhir diambil di kipasnya. */
+    var slot = -1
+    fun take(): GachaMotion.Take = GachaLogic.other(GachaMotion.Take.entries, takes) { Random.nextInt(it) }.also { takes.addLast(it); if (takes.size > 2) takes.removeFirst() }
+}
+
+private const val DRAW_MS = 24_000L
 
 /**
- * Gacha untuk yang bingung memilih: lima kartu dikocok selagi judul-judul lewat di bawahnya, satu diambil acak dari kipasnya, maju ke
- * tengah, lalu berputar dan meletup menjadi sampul dengan rating dan sinopsisnya. [draw] mengundi satu judul dan melengkapi keterangannya; kartunya terus mengacak sampai hasilnya siap. [pool] = judul
- * yang sudah dimuat, untuk nama yang lewat dan kartu samping. Gambarnya di [GachaStage]. Animasi HP dimatikan = langsung terbuka.
+ * Gacha untuk yang bingung memilih: lima kartu dikocok selagi judul-judul lewat di bawahnya, satu diambil dari kipasnya dengan cara
+ * yang selalu berganti ([GachaMotion.Take]), maju ke tengah, lalu berputar dan meletup menjadi sampul dengan rating dan sinopsisnya. [draw] mengundi satu
+ * judul bergenre `want` dan melengkapi keterangannya ([GachaEmpty] = tidak ada yang cocok); kartunya terus mengacak sampai hasilnya siap. [pool] = judul
+ * yang sudah dimuat, untuk nama yang lewat dan kartu samping. [genres] = daftar genre (id dan nama), diminta saat lembarnya dibuka. Gambarnya di [GachaStage]. Animasi HP dimatikan = langsung terbuka.
  */
 @Composable
 fun <T : Any> GachaCard(
     state: GachaState<T>, prompt: String, play: String, playIcon: String,
-    keyOf: (T) -> String, faceOf: (T) -> GachaFace, pool: () -> List<T>, draw: suspend (recent: List<String>) -> T?,
+    keyOf: (T) -> String, faceOf: (T) -> GachaFace, pool: () -> List<T>, draw: suspend (recent: List<String>, want: List<String>) -> T?,
+    genreTitle: String, genres: suspend () -> List<Pair<String, String>>,
     art: @Composable (T, Modifier) -> Unit, onOpen: (T) -> Unit, onPlay: (T) -> Unit, modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -126,10 +147,13 @@ fun <T : Any> GachaCard(
 
     fun spin() {
         if (state.phase == GachaState.Phase.SPIN) return
-        state.phase = GachaState.Phase.SPIN; state.failed = false; state.name = "Mengacak…"
+        state.phase = GachaState.Phase.SPIN; state.failed = ""; state.name = "Mengacak…"
         scope.launch {
+            var why = "Belum dapat judul. Periksa internet, lalu coba lagi."
+            val want = state.genres.map { it.first }
             val got = async {
-                try { withTimeoutOrNull(DRAW_MS) { draw(state.recent.toList()) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                // batas waktu di dalam sumbernya juga berupa pembatalan; yang benar-benar dibatalkan hanya bila kartunya sudah tidak tampil
+                try { withTimeoutOrNull(DRAW_MS) { draw(state.recent.toList(), want) } } catch (e: CancellationException) { ensureActive(); null } catch (e: GachaEmpty) { why = e.message.orEmpty(); null } catch (e: Exception) { null }
             }
             val all = pool(); val names = all.map { faceOf(it).title }
             val deck = GachaDeck(GachaDeck.gather(hand.to)) { Random.nextInt(it) }; val chosen = Random.nextInt(GachaMotion.CARDS)
@@ -142,29 +166,30 @@ fun <T : Any> GachaCard(
                 val hit = got.await()
                 if (hit != null) faces = faces.mapIndexed { i, t -> if (i == chosen) hit else t }
             }
-            var i = 0
-            while (i < (if (still) 1 else GachaLogic.TURNS) || !got.isCompleted) {
+            val turns = GachaLogic.turns { Random.nextInt(it) }; var i = 0
+            while (i < (if (still) 1 else turns) || !got.isCompleted) {
                 state.name = GachaLogic.next(names, state.name) { Random.nextInt(it) }
                 delay(if (still) 260L else GachaLogic.pace(i)); i++
             }
             val hit = got.await()
             // kocokannya diselesaikan dulu sampai satu pertukaran penuh; kartu yang diambil selalu dari samping, bukan dari tengah
             val past = (clock.floatValue - hand.at - GachaMotion.GATHER) / GachaMotion.STEP
-            val n = deck.side(ceil(past.coerceAtLeast(0f)).toInt(), chosen)
-            hand = hand.with(stop = n)
+            val n = deck.side(ceil(past.coerceAtLeast(0f)).toInt(), chosen, Moves.slot)
+            hand = hand.stopAt(n)
             if (!still) delay(((n - past) * GachaMotion.STEP * 1000).toLong().coerceIn(0L, 6_000L))
-            val fan = deck.slots(n); val rest = GachaDeck.settle(fan, chosen)
+            val fan = deck.slots(n); Moves.slot = fan[chosen]; val rest = GachaDeck.settle(fan, chosen)
             if (hit == null) {
-                hand = GachaHand(GachaScene.BACK, clock.floatValue, rest); state.name = ""; state.failed = true; state.phase = GachaState.Phase.IDLE
+                hand = GachaHand(GachaScene.BACK, clock.floatValue, rest); state.name = ""; state.failed = why; state.phase = GachaState.Phase.IDLE
                 return@launch
             }
             state.note(keyOf(hit))
             if (!still) {
                 state.name = "Dapat satu!"
-                hand = GachaHand(GachaScene.PICK, clock.floatValue, rest, chosen, fan)
-                delay((GachaMotion.PICK * 1000).toLong())
+                val take = Moves.take()
+                hand = GachaHand(GachaScene.PICK, clock.floatValue, rest, chosen, fan, take = take, dir = if (Random.nextBoolean()) 1 else -1)
+                delay((GachaMotion.takeTime(take) * 1000).toLong())
             }
-            hand = GachaHand(GachaScene.REVEAL, if (still) -100f else clock.floatValue, rest)
+            hand = GachaHand(GachaScene.REVEAL, if (still) -100f else clock.floatValue, rest, flip = if (Random.nextBoolean()) 1f else -1f)
             if (!still) {
                 delay((GachaMotion.POP * 1000).toLong()); haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 delay(((GachaMotion.TEXT_AT - GachaMotion.POP) * 1000).toLong())
@@ -172,6 +197,9 @@ fun <T : Any> GachaCard(
             fresh = !still; state.pick = hit; state.phase = GachaState.Phase.SHOW
         }
     }
+
+    var picking by remember { mutableStateOf(false) }
+    if (picking) GachaGenres(state, genreTitle, genres) { picking = false }
 
     val shape = RoundedCornerShape(22.dp)
     BoxWithConstraints(
@@ -188,13 +216,14 @@ fun <T : Any> GachaCard(
         val body: @Composable (Modifier, Boolean) -> Unit = { m, center ->
             Column(m, horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
                 val done = state.pick?.takeIf { state.phase == GachaState.Phase.SHOW }
-                if (done != null) Result(faceOf(done), center, play, playIcon, fresh = fresh, onAgain = { spin() }, onPlay = { onPlay(done) })
+                if (done != null) Result(faceOf(done), center, play, playIcon, fresh = fresh, onAgain = { spin() }, onPlay = { onPlay(done) }) { GenrePill(state.genres, true) { picking = true } }
                 else {
                     Text(prompt, color = Nn.Mu, fontSize = 13.sp, lineHeight = 19.sp, textAlign = if (center) TextAlign.Center else TextAlign.Start)
+                    Box(Modifier.padding(top = 14.dp)) { GenrePill(state.genres, state.phase == GachaState.Phase.IDLE) { picking = true } }
                     if (state.phase == GachaState.Phase.SPIN) Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
                         Text(state.name, color = Nn.Tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
-                        if (state.failed) Text("Belum dapat judul. Periksa internet, lalu coba lagi.", color = Nn.RedT, fontSize = 12.5.sp, textAlign = if (center) TextAlign.Center else TextAlign.Start, modifier = Modifier.padding(top = 10.dp))
+                        if (state.failed.isNotEmpty()) Text(state.failed, color = Nn.RedT, fontSize = 12.5.sp, textAlign = if (center) TextAlign.Center else TextAlign.Start, modifier = Modifier.padding(top = 10.dp))
                         NnButton("Acak", { spin() }, Modifier.padding(top = 14.dp).widthIn(max = 360.dp))
                     }
                 }
@@ -209,7 +238,7 @@ fun <T : Any> GachaCard(
 
 /** Judul, rating, sinopsis, dan tombol hasilnya. [fresh] = kartunya baru saja terbuka: isinya ikut melompat masuk. */
 @Composable
-private fun Result(f: GachaFace, center: Boolean, play: String, playIcon: String, fresh: Boolean, onAgain: () -> Unit, onPlay: () -> Unit) {
+private fun Result(f: GachaFace, center: Boolean, play: String, playIcon: String, fresh: Boolean, onAgain: () -> Unit, onPlay: () -> Unit, genre: @Composable () -> Unit) {
     val pop = remember(f.title) { Animatable(if (fresh) 0f else 1f) }
     LaunchedEffect(f.title) { pop.animateTo(1f, spring(dampingRatio = .55f, stiffness = 380f)) }
     val enter = Modifier.graphicsLayer { val v = pop.value; alpha = v.coerceIn(0f, 1f); val k = .82f + .18f * v; scaleX = k; scaleY = k; translationY = (1f - v) * 22.dp.toPx() }
@@ -228,8 +257,41 @@ private fun Result(f: GachaFace, center: Boolean, play: String, playIcon: String
         maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
         modifier = enter.padding(top = 12.dp).clickable(remember { MutableInteractionSource() }, null, enabled = f.synopsis.isNotEmpty()) { open = !open },
     )
-    Row(enter.padding(top = 18.dp).widthIn(max = 420.dp), Arrangement.spacedBy(10.dp)) {
+    Box(enter.padding(top = 16.dp)) { genre() }
+    Row(enter.padding(top = 14.dp).widthIn(max = 420.dp), Arrangement.spacedBy(10.dp)) {
         NnButton("Acak lagi", onAgain, Modifier.weight(1f), primary = false)
         NnButton(play, onPlay, Modifier.weight(1f), icon = playIcon)
     }
+}
+
+/** Tombol genre di kartu: "Semua genre", atau nama yang dipilih. */
+@Composable
+private fun GenrePill(sel: List<Pair<String, String>>, enabled: Boolean, onClick: () -> Unit) {
+    val on = sel.isNotEmpty()
+    Row(
+        Modifier.clip(CircleShape).background(if (on) Nn.Red.copy(alpha = .16f) else Color.White.copy(alpha = .05f)).border(1.dp, if (on) Nn.Red.copy(alpha = .6f) else Nn.Line, CircleShape)
+            .clickable(enabled = enabled, onClickLabel = "Pilih genre", onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Icon(NnIcons.get("filter", 2f), null, tint = if (on) Nn.RedT else Nn.Soft, modifier = Modifier.size(16.dp))
+        Text(if (on) sel.joinToString(" · ") { it.second } else "Semua genre", color = if (on) Nn.Tx else Nn.Soft, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Lembar genre untuk Gacha. Pilihan yang tidak ada di daftarnya (sumber sudah diganti) dilepas, supaya tidak memakan jatah tanpa terlihat. */
+@Composable
+private fun <T : Any> GachaGenres(state: GachaState<T>, title: String, load: suspend () -> List<Pair<String, String>>, onClose: () -> Unit) {
+    var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) {
+        note = null
+        val l = try { load() } catch (e: CancellationException) { ensureActive(); emptyList() } catch (_: Exception) { emptyList() }
+        if (l.isEmpty()) note = "Genre belum bisa dimuat." else { all = l; state.genres = state.genres.filter { it in l } }
+    }
+    GenreSheet(
+        title, all, state.genres.map { it.first }, GenreLogic.MAX,
+        onToggle = { id -> all?.firstOrNull { it.first == id }?.let { state.genres = GachaLogic.toggle(state.genres, it, GenreLogic.MAX) } },
+        onClear = { state.genres = emptyList() }, onClose = onClose, note = note, onRetry = { tick++ },
+    )
 }

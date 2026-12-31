@@ -46,22 +46,24 @@ internal enum class GachaScene { BACK, SPIN, PICK, REVEAL }
 
 /**
  * Susunan lima kartu untuk satu adegan. [from] = tempat tiap kartu di kipas saat pengambilan, [to] = tempat diamnya, [hero] = kartu yang terbuka.
- * Kocokannya mengikuti [deck]; [open] = kartu tengahnya masih terbuka saat mulai, [stop] = langkah terakhirnya.
+ * Kocokannya mengikuti [deck]; [open] = kartu tengahnya masih terbuka saat mulai, [stop] = langkah terakhirnya, [take] = cara
+ * mengambilnya, [dir] dan [flip] = arah memutar dan berbaliknya.
  */
 internal class GachaHand(
     val scene: GachaScene, val at: Float, val to: IntArray, val hero: Int = to.indexOf(GachaMotion.MID), val from: IntArray = to,
     val deck: GachaDeck? = null, val open: Boolean = false, val stop: Int = Int.MAX_VALUE,
+    val take: GachaMotion.Take = GachaMotion.Take.UP, val flip: Float = 1f, val dir: Int = 1,
 ) {
     fun pose(id: Int, t: Float): GachaMotion.Pose {
         val a = (t - at).coerceAtLeast(0f)
         return when (scene) {
             GachaScene.BACK -> GachaMotion.idle(to[id], t)
             GachaScene.SPIN -> deck?.let { GachaMotion.shuffle(it, id, to[id], a, open, stop) } ?: GachaMotion.idle(to[id], t)
-            GachaScene.PICK -> GachaMotion.pick(from[id], to[id], from[hero], a)
-            GachaScene.REVEAL -> GachaMotion.reveal(to[id], a, t)
+            GachaScene.PICK -> GachaMotion.pick(from[id], to[id], from[hero], take, a, dir)
+            GachaScene.REVEAL -> GachaMotion.reveal(to[id], a, t, flip)
         }
     }
-    fun with(scene: GachaScene = this.scene, at: Float = this.at, stop: Int = this.stop) = GachaHand(scene, at, to, hero, from, deck, open, stop)
+    fun stopAt(n: Int) = GachaHand(scene, at, to, hero, from, deck, open, n, take, flip, dir)
 }
 
 private val CardShape = RoundedCornerShape(14.dp)

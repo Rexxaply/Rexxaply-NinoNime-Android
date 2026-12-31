@@ -126,7 +126,7 @@ private fun Modifier.reveal(p: Reveal): Modifier = graphicsLayer { alpha = p.val
 
 /**
  * Hub Drama (ala beranda mini streaming): banner "Lagi Trend Sekarang" penuh layar yang bergeser sendiri tiap 5 detik di bawah Top Bar
- * mengambang, rak horizontal (Top Jepang/Korea, Box Movies, Series/Film Terbaru), lalu Genre Pilihan. Setiap rak punya "Lihat semua" →
+ * mengambang, rak horizontal (Top Jepang/Korea, Box Movies, Series/Film Terbaru), Gacha, lalu Genre Pilihan. Setiap rak punya "Lihat semua" →
  * grid kategori yang sama dengan Anime (kind `drama-<key>`, lihat [DramaShelf]). Dibuka dari "Lihat semua" rak Drama di Beranda
  * (kind "drama") lewat [CategoryScreen]. Rak yang gagal atau kosong disembunyikan, bukan galat satu halaman.
  */
@@ -156,11 +156,11 @@ fun DramaHubScreen(onBack: () -> Unit) {
     val heroA = remember { Animatable(if (fresh) 0f else 1f) }
     val heroS = remember { Animatable(if (fresh) 1.08f else 1f) }
     val glow = remember { Animatable(0f) }
-    // 0 judul · 1 info · 2 genre · 3 tombol Tonton · 4 titik halaman · 5..9 rak · 10 Genre Pilihan · 11 Jelajahi Negara
+    // 0 judul · 1 info · 2 genre · 3 tombol Tonton · 4 titik halaman · 5..9 rak · 10 Genre Pilihan · 11 Jelajahi Negara · 12 Gacha
     // rak/genre yang BELUM ada saat Hub dibuka mulai dari 0 dan memudar masuk begitu datanya tiba (tidak muncul mendadak)
     val st = remember {
         val others = DramaShelf.values().filter { it != DramaShelf.TRENDING }
-        List(12) { i ->
+        List(13) { i ->
             val have = when (i) {
                 in 5..9 -> others.getOrNull(i - 5)?.let { DramaHubStore.shelves[it] != null } ?: true
                 10 -> DramaHubStore.genres != null
@@ -248,6 +248,7 @@ fun DramaHubScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+                if (!allEmpty) item(key = "gacha") { RevealOnShow(st[12], 0L) { DramaGacha(Modifier.reveal(st[12])) } }
                 val genres = DramaHubStore.genres
                 if (!genres.isNullOrEmpty()) item(key = "genres") {
                     RevealOnShow(st[10], 0L) { HubGenres(genres, Modifier.reveal(st[10])) { openCat(DramaShelf.GENRE, 0, it.name) } }
