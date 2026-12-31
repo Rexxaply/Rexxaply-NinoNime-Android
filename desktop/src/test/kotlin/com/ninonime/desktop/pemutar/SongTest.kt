@@ -52,7 +52,8 @@ class SongTest {
     @Test fun `pemutar berbunyi atau gagal dengan rapi`() = runBlocking(Dispatchers.Default) {
         val p = SongPlayer(this); var why: String? = null
         p.play("a", onFail = { why = it }) { ByteArray(SongFiles.RATE * 4 * 2) }
-        delay(1_200)
+        // membuka perangkat suara di mesin uji kadang lama, jadi ditunggu sampai berbunyi atau gagal
+        for (i in 1..100) { if (why != null || p.bands() != null) break; delay(60) }
         if (why == null) { assertTrue(p.playing, "tidak berbunyi"); assertTrue(p.bands() != null); p.pause(); assertFalse(p.playing); assertEquals("a", p.id); p.toggle(); assertTrue(p.playing) } else println("tanpa perangkat suara: $why")
         p.stop(); assertNull(p.id); assertFalse(p.playing)
     }

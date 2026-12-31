@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,7 +104,7 @@ internal fun LeaderContent(board: LeaderBoard?, worn: Map<String, Equipped>, per
                     // garisnya batas atas panggung, supaya lampunya tidak tampak terpotong
                     Column(Modifier.fillMaxWidth().background(STAGE_GLOW).lamp().drawBehind { drawRect(Nn.Line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = m.pad.dp).padding(top = 14.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         Periods(period, m.content - 2 * m.pad, Modifier.zIndex(1f), onPeriod)
-                        Top(board, worn, waiting, m.content - 2 * m.pad, m.body * 1.4f, onOpen)
+                        Top(board, worn, waiting, m.content - 2 * m.pad, m.body * .85f, onOpen)
                     }
                 }
                 if (rest.isNotEmpty()) item("kepala") { Box(Modifier.padding(horizontal = m.pad.dp).widthIn(max = ROW_MAX.dp)) { RestTitle(period) } }
@@ -132,7 +133,7 @@ private fun Heading() = Column(verticalArrangement = Arrangement.spacedBy(4.dp))
 @Composable
 private fun Periods(now: LeaderPeriod, room: Float, modifier: Modifier, onPick: (LeaderPeriod) -> Unit) {
     val each = ((room - 6f) / LeaderPeriod.entries.size).coerceAtMost(122f)
-    PeriodSwitch(LeaderPeriod.entries.map { if (each >= 96f) it.label else it.short }, now.ordinal, each.dp, modifier, Nn.Gold) { onPick(LeaderPeriod.entries[it]) }
+    PeriodSwitch(LeaderPeriod.entries.map { if (each >= 96f) it.label else it.short }, now.ordinal, each.dp, modifier.background(Nn.S1, CircleShape), Nn.Gold) { onPick(LeaderPeriod.entries[it]) }
 }
 
 /** Kepala daftar: isi daftarnya di kiri, periode EXP-nya di kanan. */
