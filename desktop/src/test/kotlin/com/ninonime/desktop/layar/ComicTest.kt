@@ -69,9 +69,9 @@ class ComicTest {
         remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}) {}
 
     @Test fun beranda() {
-        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); it.scroll(9f).shoot("manga") }
-        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(20f).shoot("manga") }
-        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(16f).shoot("manga") }
+        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); it.scroll(14f).shoot("manga") }
+        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(28f).shoot("manga") }
+        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(34f).shoot("manga") }
     }
 
     /** Lewat halaman yang sebenarnya: komik dari rak Manga membuka seperti buku, dan Kembali menutupnya di Beranda Ninokuu. */

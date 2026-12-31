@@ -47,6 +47,7 @@ import com.ninonime.desktop.ui.browse.BrowseKey
 import com.ninonime.desktop.ui.browse.BrowseList
 import com.ninonime.desktop.ui.drama.DramaContent
 import com.ninonime.desktop.ui.favorites.FavoritesContent
+import com.ninonime.desktop.ui.home.AnimeStage
 import com.ninonime.desktop.ui.home.PosterRow
 import com.ninonime.desktop.ui.schedule.ScheduleContent
 import com.ninonime.desktop.ui.schedule.ScheduleData
@@ -99,6 +100,16 @@ class ScreenTest {
         Screen("geser", 1200, 320) { CompositionLocalProvider(LocalNavigator provides Navigator()) { PosterRow("Uji", Sample.related) { opened++ } } }.run(26).use {
             val before = it.pixels(); it.drag(900f, 150f, 300f, 150f); assertEquals(0, opened); assertFalse(before.contentEquals(it.pixels())); it.shoot()
             it.click(300f, 150f); assertEquals(1, opened)
+        }
+    }
+
+    /** Panggung Anime: digeser berganti poster depan tanpa membuka Info, klik poster dan tombolnya membuka yang benar. */
+    @Test fun panggungAnime() {
+        val opened = mutableListOf<Int>(); val played = mutableListOf<Int>()
+        Screen("panggung", 1360, 900) { CompositionLocalProvider(LocalNavigator provides Navigator()) { AnimeStage(Sample.related, { played += it.id }) { opened += it.id } } }.run(20).use {
+            it.shoot(); it.drag(900f, 200f, 800f, 200f); assertEquals(emptyList(), opened); it.shoot("geser")
+            it.click(150f, 200f); assertEquals(listOf(Sample.related[1].id), opened)
+            it.click(340f, 325f); assertEquals(listOf(Sample.related[1].id), played)
         }
     }
 

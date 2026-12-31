@@ -18,7 +18,7 @@ internal fun Route.visit(): String = System.identityHashCode(this).toString()
 
 /** Pergantian halaman saat bukunya membuka atau menutup; null = bukan buku, pakai gerakan biasa. Gambarnya diurus `BookPage`. */
 internal fun bookMove(from: Route, to: Route, deeper: Boolean): ContentTransform? = when {
-    deeper && ComicBooks.of(to.visit()) != null -> ContentTransform(EnterTransition.None, fadeOut(tween(BookMotion.OPEN_MS), targetAlpha = 1f))      // Beranda tetap terlihat di bawahnya
+    deeper && ComicBooks.of(to.visit()) != null -> ContentTransform(EnterTransition.None, fadeOut(tween(BookMotion.OPEN_MS), targetAlpha = .99f))      // Beranda tetap terlihat di bawahnya; tepat 1 = tidak ada yang dianimasikan, jadi langsung dilepas
     !deeper && to == Route.Comics && ComicBooks.of(from.visit()) != null -> ContentTransform(EnterTransition.None, ExitTransition.None, targetContentZIndex = -1f)
     else -> null
 }
