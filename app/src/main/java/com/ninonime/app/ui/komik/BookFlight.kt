@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.komik.BookBox
+import com.ninonime.app.data.komik.BookDesk
 import com.ninonime.app.data.komik.BookMotion
+import com.ninonime.app.data.komik.ComicEnter
 import com.ninonime.app.ui.theme.Nn
 import kotlin.math.roundToInt
 
@@ -76,9 +78,8 @@ internal class BookSpot {
     }
 }
 
-/** Satu buku yang dibuka: kartu asalnya, dan halaman Info miliknya ([entry]). */
+/** Satu buku yang dibuka, beserta kartu asalnya. */
 class BookFlight internal constructor(internal val key: String, from: BookBox, internal val radius: Dp, internal val art: @Composable (Modifier) -> Unit) {
-    internal var entry: String? = null
     internal var card by mutableStateOf(from)
     internal var screen: IntSize? = null
     internal var opened = false
@@ -89,24 +90,24 @@ class BookFlight internal constructor(internal val key: String, from: BookBox, i
 class BookShelf(private val ctx: Context) {
     private val spots = mutableListOf<BookSpot>()
     internal var touch = Offset.Zero
-    private var flight: BookFlight? = null
+    private val desk = BookDesk<BookFlight>()
     /** Ketukan ini datang dari rak Manga. Rak lain memakai transisi memudar. */
-    internal var asBook = false
+    internal var asBook by desk::asBook
 
     /** Animasi dimatikan di setelan HP. */
     fun still(): Boolean = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     /** Pindah ke Info lewat [go], yang mengembalikan id halaman barunya. */
-    fun open(src: String, id: String, go: () -> String?) {
-        val key = "$src|$id"
-        val near = if (!asBook || still()) emptyList() else spots.filter { it.key == key }.mapNotNull { s -> s.box()?.let { s to it } }
-        val hit = BookMotion.pick(near.map { it.second }, touch.x, touch.y)?.let { near[it] }
-        flight = hit?.let { (s, box) -> BookFlight(key, box, s.radius, s.art) }
-        asBook = false
-        flight?.entry = go()
+    fun open(src: String, id: String, go: () -> String?) = desk.open({ if (still()) null else find("$src|$id") }, go)
+
+    private fun find(key: String): BookFlight? {
+        val near = spots.filter { it.key == key }.mapNotNull { s -> s.box()?.let { s to it } }
+        val (spot, box) = near[BookMotion.pick(near.map { it.second }, touch.x, touch.y) ?: return null]
+        return BookFlight(key, box, spot.radius, spot.art)
     }
 
-    fun of(entry: String): BookFlight? = flight?.takeIf { it.entry == entry }
+    fun of(entry: String): BookFlight? = desk.of(entry)
+    fun enter(entry: String, fromHome: Boolean): ComicEnter = desk.enter(entry, still(), fromHome)
 
     internal fun land(f: BookFlight, sameScreen: Boolean) {
         val to = BookMotion.landing(f.card, sameScreen, spots.filter { it.key == f.key }.mapNotNull { it.box() }, spots.any { it.box() != null })

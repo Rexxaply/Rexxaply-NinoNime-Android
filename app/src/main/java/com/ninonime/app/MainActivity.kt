@@ -98,6 +98,7 @@ import com.ninonime.app.data.komik.KomikConfig
 import com.ninonime.app.data.komik.KomikGate
 import com.ninonime.app.data.komik.KomikRoute
 import com.ninonime.app.ui.komik.KomikDetailScreen
+import com.ninonime.app.data.komik.ComicEnter
 import com.ninonime.app.ui.komik.BookPage
 import com.ninonime.app.ui.komik.KomikHome
 import com.ninonime.app.ui.komik.KomikSearch
@@ -563,7 +564,13 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "k-detail/{ref}?up={up}", arguments = listOf(navArgument("ref") { type = NavType.StringType }, navArgument("up") { type = NavType.StringType; defaultValue = "" }),
-                enterTransition = { if (books.of(targetState.id) != null || books.still()) EnterTransition.None else if (initialState.destination.route == Tab.KHome.route) comicIn else slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                enterTransition = {
+                    when (books.enter(targetState.id, initialState.destination.route == Tab.KHome.route)) {
+                        ComicEnter.NONE, ComicEnter.BOOK -> EnterTransition.None      // buku digambar sendiri oleh BookPage
+                        ComicEnter.FADE -> comicIn
+                        ComicEnter.SLIDE -> slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2))
+                    }
+                },
                 popExitTransition = { if (books.still() || (books.of(initialState.id) != null && targetState.destination.route == Tab.KHome.route)) ExitTransition.None else if (targetState.destination.route?.startsWith("detail/") == true) slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) else comicOut },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->

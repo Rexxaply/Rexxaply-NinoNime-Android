@@ -1,5 +1,7 @@
 import com.ninonime.app.data.komik.BookBox
+import com.ninonime.app.data.komik.BookDesk
 import com.ninonime.app.data.komik.BookMotion
+import com.ninonime.app.data.komik.ComicEnter
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -90,4 +92,48 @@ class BookMotionTest {
         assertTrue(!card.copy(top = h).meets(w, h))
         assertTrue(!card.copy(width = 0f).meets(w, h))
     }
+}
+
+/** v2.3.600-dev: kartu selain rak Manga tidak berpindah halaman sama sekali. */
+class BookDeskTest {
+    private val desk = BookDesk<String>()
+    private var moves = 0
+    private fun tap(manga: Boolean, page: String, cover: String? = "sampul") {
+        if (manga) desk.asBook = true
+        desk.open({ cover }) { moves++; page }
+    }
+
+    @Test fun kartu_selain_rak_manga_tetap_membuka_info_dengan_memudar() {
+        tap(manga = false, page = "info")
+        assertEquals(1, moves)
+        assertNull(desk.of("info"))
+        assertEquals(ComicEnter.FADE, desk.enter("info", still = false, fromHome = true))
+    }
+
+    @Test fun kartu_rak_manga_membuka_sebagai_buku() {
+        tap(manga = true, page = "info")
+        assertEquals(1, moves)
+        assertEquals(ComicEnter.BOOK, desk.enter("info", still = false, fromHome = true))
+    }
+
+    @Test fun rak_lain_setelah_rak_manga_tidak_ikut_jadi_buku() {
+        tap(manga = true, page = "a"); tap(manga = false, page = "b")
+        assertEquals(2, moves)
+        assertEquals(ComicEnter.FADE, desk.enter("b", still = false, fromHome = true))
+        assertNull(desk.of("a"))
+    }
+
+    @Test fun rak_manga_tanpa_sampul_yang_ditemukan_tetap_berpindah() {
+        tap(manga = true, page = "info", cover = null)
+        assertEquals(1, moves)
+        assertEquals(ComicEnter.FADE, desk.enter("info", still = false, fromHome = true))
+    }
+
+    @Test fun animasi_hp_dimatikan_langsung_pindah() {
+        tap(manga = true, page = "info", cover = null)
+        assertEquals(1, moves)
+        assertEquals(ComicEnter.NONE, desk.enter("info", still = true, fromHome = true))
+    }
+
+    @Test fun dari_luar_beranda_tetap_bergeser() = assertEquals(ComicEnter.SLIDE, desk.enter("info", still = false, fromHome = false))
 }

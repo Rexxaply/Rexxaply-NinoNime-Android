@@ -66,3 +66,32 @@ object BookMotion {
         else -> saved
     }
 }
+
+/** Cara halaman Info komik masuk. */
+enum class ComicEnter { NONE, BOOK, FADE, SLIDE }
+
+/** Mencatat buku yang sedang dibuka dan halaman miliknya. Murni, supaya janji "setiap ketukan pasti berpindah halaman" bisa diuji. */
+class BookDesk<T : Any> {
+    private var book: T? = null
+    private var page: String? = null
+
+    /** Ketukan ini datang dari rak Manga; hanya berlaku untuk satu ketukan. */
+    var asBook = false
+
+    /** [go] pindah halaman dan SELALU dijalankan tepat sekali, ada bukunya atau tidak. [find] mencari sampul yang diketuk, null = tidak ada. */
+    fun open(find: () -> T?, go: () -> String?) {
+        val found = if (asBook) find() else null
+        asBook = false
+        page = go()
+        book = found
+    }
+
+    fun of(entry: String): T? = book?.takeIf { page == entry }
+
+    fun enter(entry: String, still: Boolean, fromHome: Boolean): ComicEnter = when {
+        still -> ComicEnter.NONE
+        of(entry) != null -> ComicEnter.BOOK
+        fromHome -> ComicEnter.FADE
+        else -> ComicEnter.SLIDE
+    }
+}
