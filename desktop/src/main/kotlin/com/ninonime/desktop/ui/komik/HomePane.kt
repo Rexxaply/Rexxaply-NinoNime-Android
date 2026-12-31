@@ -82,7 +82,7 @@ internal fun HomeRows(
             if (feed != null) {
                 item("terbanyak") { MostList(feed, onOpen) }
                 feed.alike?.let { (last, list) -> item("mirip") { SimilarRow(last, list, onOpen) } }
-                item("tamat") { CoverRow("Sudah tamat", "end", Color(0xFF5DD39E), "Bisa dibaca sampai habis", feed.done.ready(), { find(status = "completed", sort = "popular") }, onOpen = onOpen) }
+                item("tamat") { CoverRow("Sudah tamat", "end", Color(0xFF5DD39E), "", feed.done.ready(), { find(status = "completed", sort = "popular") }, onOpen = onOpen) }
                 feed.genre?.let { (name, list) -> item("genre") { CoverRow("Genre hari ini: $name", "genre", Color(0xFFB9A2FF), "Berganti setiap hari", list.ready(), { find(genre = name) }, onOpen = onOpen) } }
             }
         }

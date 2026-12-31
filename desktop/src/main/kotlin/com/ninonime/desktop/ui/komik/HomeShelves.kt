@@ -167,7 +167,7 @@ internal fun CoverRow(title: String, icon: String, accent: Color, note: String, 
     if (list.size < 3) return
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SectionTitle(title, icon, accent, onAll)
-        Note(note)
+        if (note.isNotEmpty()) Note(note)
         DragRow(title, list, fit, { it.src + it.id }, Modifier.padding(top = 10.dp)) { c, _ -> Tile(c, fit.width, if (stars) KomikPicks.label(c) else "") { onOpen(c) } }
     }
 }
@@ -202,5 +202,5 @@ internal fun MostList(feed: HomeFeed, onOpen: (KomikItem) -> Unit) {
 internal fun SimilarRow(last: KomikHistItem, list: ComicList, onOpen: (KomikItem) -> Unit) {
     val read = remember(KomikLibrary.hist) { KomikLibrary.hist.mapTo(HashSet()) { "${it.src}|${it.id}" } }
     val items = list.ready()
-    CoverRow("Mirip bacaanmu", "history", Nn.RedT, "Karena kamu baca ${last.title}", remember(items, read) { items?.filter { "${it.src}|${it.id}" !in read } }, null, onOpen = onOpen)
+    CoverRow("Mirip bacaanmu", "history", Nn.RedT, "", remember(items, read) { items?.filter { "${it.src}|${it.id}" !in read } }, null, onOpen = onOpen)
 }
