@@ -145,7 +145,8 @@ object NameFxArt {
         p.glow(b.w / 2, -s * .4f, b.w * .55f + s * .3f, 0xFF4A14, .22f + .05f * wave(t, 1.1f), .7f, add = true)
         for (i in 0 until n) flame(i, 1f)
         p.edge(0x4A0D08, s * .07f); p.paint(stops(0f to 0xFF3D18, .45f to 0xFF9A24, 1f to 0xFFF3B0), 0f, -s * .8f, 0f, s * .08f)
-        for (i in 0 until n * 3 / 10) flame(i + 300, .55f)
+        // nama kecil harus tetap terbaca, jadi api di depan hurufnya sedikit saja
+        for (i in 0 until n * (if (dense < 1f) 1 else 3) / 10) flame(i + 300, .55f)
         for (i in 0 until (9 * dense).toInt().coerceAtLeast(4)) { val q = fr(t * .5f + rnd(i, 9)); p.dot(rnd(i, 8) * b.w + wave(t, 1.7f, rnd(i, 7)) * s * .12f, -s * .5f - q * s * 1.15f, s * .022f, 0xFFC860, 1f - q) }
     }
 

@@ -155,8 +155,8 @@ private fun <T> Tiles(list: List<T>, least: Dp, tall: Dp, on: (T) -> Boolean, la
 private fun Effects(list: List<NameFx>, look: NameLook, level: Int, onPick: (NameLook) -> Unit) =
     Tiles(list, 104.dp, 66.dp, { it == look.fx }, { x -> x.title + if (level < NameLooks.need(x)) ", terbuka di level ${NameLooks.need(x)}" else "" }, { onPick(look.copy(fx = it)) }) { x, _ ->
         val need = NameLooks.need(x); val shut = level < need
-        FxWhenVisible { Box(Modifier.alpha(if (shut) .62f else 1f)) { NameText(x.title, look.copy(fx = x), 18f, Bright, min = 11f) } }
-        if (shut) Box(Modifier.fillMaxWidth().height(66.dp).padding(bottom = 5.dp), Alignment.BottomCenter) {
+        FxWhenVisible { Box(if (shut) Modifier.padding(bottom = 15.dp).alpha(.8f) else Modifier) { NameText(x.title, look.copy(fx = x), 18f, Bright, min = 11f) } }
+        if (shut) Box(Modifier.fillMaxWidth().height(66.dp).padding(bottom = 6.dp), Alignment.BottomCenter) {
             Text("Lv. $need", Modifier.background(Color(0xE6232A3B), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), color = Faint, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }

@@ -121,7 +121,7 @@ private class NameGear {
     private fun measure(l: TextLayoutResult, s: Float) {
         val text = l.layoutInput.text.text; val left = l.getLineLeft(0); val end = l.getLineEnd(0, true).coerceIn(0, text.length)
         // tanda "…" tidak selalu dihitung sebagai bagian barisnya
-        val wide = (if (l.isLineEllipsized(0)) maxOf(l.getLineRight(0), l.size.width.toFloat()) else l.getLineRight(0)) - left
+        val wide = (if (l.hasVisualOverflow) maxOf(l.getLineRight(0), l.size.width.toFloat()) else l.getLineRight(0)) - left
         val spans = ArrayList<Float>(); val list = ArrayList<String>(); var x = 0f; var plain = true
         for (i in 0 until end) {
             val r = l.getBoundingBox(i); val a = r.left - left; val b = r.right - left
