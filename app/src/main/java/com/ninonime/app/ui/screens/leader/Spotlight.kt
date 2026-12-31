@@ -1,11 +1,20 @@
 package com.ninonime.app.ui.screens.leader
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
+import com.ninonime.app.ui.screens.LocalFxOn
+import com.ninonime.app.ui.screens.fxTick
+import com.ninonime.app.ui.screens.rememberFxTick
+
+/** Cahaya kebiruan dari tepi atas halaman, melebur sebelum daftarnya. */
+internal val STAGE_GLOW = Brush.verticalGradient(0f to Color(0xFF3DD6EE).copy(alpha = .20f), .55f to Color(0xFF3DD6EE).copy(alpha = .07f), 1f to Color.Transparent)
 
 private class Rise(val x: Float, val phase: Float, val speed: Float, val r: Float, val color: Color)
 private val RISERS = listOf(
@@ -16,7 +25,7 @@ private val RISERS = listOf(
 )
 
 /**
- * Latar kartu: sorot cahaya dari atas tepat ke juara 1 (kerucut melebar + inti terang, bernapas pelan, dengan kolam cahaya di blok juara 1)
+ * Latar panggung: sorot cahaya dari atas tepat ke juara 1 (kerucut melebar + inti terang, bernapas pelan, dengan kolam cahaya di blok juara 1)
  * dan bintang-bintang kecil yang naik pelan lalu memudar. [t] = detik (dari jam efek bersama); 0 = diam.
  */
 internal fun DrawScope.spotlight(t: Float) {
@@ -48,4 +57,11 @@ internal fun DrawScope.spotlight(t: Float) {
         drawLine(p.color.copy(alpha = .95f * tw), Offset(cx - d * 2.2f, cy), Offset(cx + d * 2.2f, cy), d * .55f)
         drawLine(p.color.copy(alpha = .95f * tw), Offset(cx, cy - d * 2.2f), Offset(cx, cy + d * 2.2f), d * .55f)
     }
+}
+
+/** Lampu [spotlight] yang bergerak dan permata gantung [hangings], memenuhi tempatnya: ujung kerucutnya tepat di tepi atas. */
+@Composable
+internal fun Modifier.lamp(): Modifier {
+    val tick = rememberFxTick(); val fxOn = LocalFxOn.current // satu jam efek bersama; dibaca hanya saat menggambar
+    return drawBehind { val t = fxTick(tick, fxOn) * 0.04f; spotlight(t); hangings(t) }
 }

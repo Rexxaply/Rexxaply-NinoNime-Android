@@ -57,7 +57,7 @@ internal fun LeaderCard(board: LeaderBoard?, worn: Map<String, Equipped>, at: In
         SectionTitle("Top Leaderboard", "leader", Teal, onAll)
         Box(Modifier.padding(horizontal = m.pad.dp).fillMaxWidth().clip(shape).background(TealBack).border(1.dp, Teal.copy(alpha = .4f), shape)) {
             val items = board?.items.orEmpty()
-            val rest = @Composable { b: LeaderBoard? -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) { b?.items.orEmpty().drop(3).take(3).forEach { LeaderRow(it, worn[it.uid], false, Color.Black.copy(alpha = .24f)) { onOpen(it.uid) } } } }
+            val rest = @Composable { b: LeaderBoard? -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp)) { b?.items.orEmpty().drop(3).take(3).forEach { LeaderRow(it, worn[it.uid], Color.Black.copy(alpha = .24f)) { onOpen(it.uid) } } } }
             val switch = @Composable { PeriodSwitch(SHORT, at, 54.dp, onPick = onPeriod) }
             when {
                 // selama dimuat tingginya sudah seperti kartu yang terisi, jadi isi di bawahnya tidak terdorong
@@ -66,11 +66,11 @@ internal fun LeaderCard(board: LeaderBoard?, worn: Map<String, Equipped>, at: In
                     Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Text(if (board != null) "Belum ada peringkat di periode ini." else if (Leader.failed) "Peringkat belum bisa dimuat." else "Memuat peringkat…", fontSize = 14.sp, color = TealText, textAlign = TextAlign.Center) }
                 }
                 side -> Row(Modifier.padding(start = 26.dp, end = 22.dp, top = 18.dp), Arrangement.spacedBy(30.dp), Alignment.Bottom) {
-                    BoardSwap(board, waiting, Modifier.weight(1.15f)) { b -> Podium(b?.items.orEmpty(), worn, false, onOpen = onOpen) }
+                    BoardSwap(board, waiting, Modifier.weight(1.15f)) { b -> Podium(b?.items.orEmpty(), worn, onOpen = onOpen) }
                     Column(Modifier.weight(1f).padding(bottom = 22.dp), Arrangement.spacedBy(16.dp), Alignment.End) { switch(); BoardSwap(board, waiting) { rest(it) } }
                 }
                 else -> Column(Modifier.padding(horizontal = 14.dp).padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                    switch(); BoardSwap(board, waiting) { b -> Podium(b?.items.orEmpty(), worn, false, onOpen = onOpen) }; if (items.size > 3) Box(Modifier.padding(bottom = 14.dp)) { BoardSwap(board, waiting) { rest(it) } }
+                    switch(); BoardSwap(board, waiting) { b -> Podium(b?.items.orEmpty(), worn, onOpen = onOpen) }; if (items.size > 3) Box(Modifier.padding(bottom = 14.dp)) { BoardSwap(board, waiting) { rest(it) } }
                 }
             }
         }

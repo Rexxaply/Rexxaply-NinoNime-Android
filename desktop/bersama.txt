@@ -24,6 +24,7 @@ data/Exp.kt
 data/Giphy.kt
 data/GiphyRules.kt
 data/Leader.kt
+data/LeaderRules.kt
 data/Level.kt
 data/Library.kt
 data/LibraryDisk.kt
@@ -173,5 +174,8 @@ ui/screens/RankBadgeV2.kt
 ui/screens/RankFrame.kt
 ui/screens/RankPlate.kt
 ui/screens/StatIcons.kt
+ui/screens/leader/Ornaments.kt
+ui/screens/leader/RankTag.kt
+ui/screens/leader/Spotlight.kt
 ui/screens/SovTheme.kt
 ui/theme/NnIcons.kt

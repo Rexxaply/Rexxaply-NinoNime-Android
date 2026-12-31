@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Level
 import com.ninonime.app.ui.common.AvatarImage
+import com.ninonime.app.ui.screens.leader.LevelText
 import com.ninonime.app.ui.screens.leader.MeTag
 import com.ninonime.app.ui.screens.leader.onPlate
 import com.ninonime.app.ui.screens.leader.PLATE_ASPECT
@@ -117,13 +118,14 @@ internal fun RankBadge(rank: Int, modifier: Modifier = Modifier, size: Dp = 22.d
 
 /**
  * Baris anggota gaya Discord: nameplate membentang selebar baris (sudut membulat) dengan ilustrasi di kanan, isi baris di kiri.
- * Susunan: [nomor] [avatar] nama, lalu label rank dan EXP di bawahnya. Dipakai papan peringkat dan pratinjau Dekorasi supaya identik.
- * [rank] null = tanpa kolom nomor (pratinjau). [mine] = baris milik sendiri (garis emas + tanda "Kamu").
+ * Susunan: [nomor] [avatar] nama dengan label rank di bawahnya, lalu EXP dan level di kanan. Dipakai papan peringkat dan pratinjau Dekorasi supaya identik.
+ * [rank] null = tanpa kolom nomor (pratinjau). [exp] null = tanpa EXP, hanya level. [mine] = baris milik sendiri (garis emas + tanda "Kamu");
+ * [tile] = nomornya di kotak emas (baris yang menempel di bawah), jadi tanda "Kamu" tidak perlu lagi.
  */
 @Composable
 internal fun MemberRow(
-    rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long,
-    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, avatar: @Composable () -> Unit,
+    rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long?,
+    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, tile: Boolean = false, avatar: @Composable () -> Unit,
 ) {
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
     val shape = RoundedCornerShape(18.dp)
@@ -132,28 +134,39 @@ internal fun MemberRow(
         Box(Modifier.matchParentSize().clip(shape).background(Nn.S1)) { if (plate != null) NameplateBg(plate, Modifier.matchParentSize(), animated = false, cover = true) }
         Box(Modifier.matchParentSize().border(if (mine) 2.dp else 1.dp, if (mine) Nn.Gold else if (plate != null) Color.White.copy(alpha = .09f) else Nn.Line, shape))
         // gambar nameplate setinggi baris, ilustrasinya mengisi [reserve] dari lebar gambar di sisi kanan: nama dipotong sebelum ilustrasi, tapi tidak pernah lebih sempit dari 130 dp
-        val left = 14.dp + (if (rank != null) 38.dp else 0.dp) + 68.dp
+        val left = 14.dp + (if (rank == null) 0.dp else if (tile) 52.dp else 38.dp) + 68.dp
         val free = (maxWidth - left - 14.dp).coerceAtLeast(0.dp)
         val nameMax = if (plate != null) (maxWidth - ROW_H * PLATE_ASPECT * reserve - left).coerceIn(minOf(130.dp, free), free) else free
         Row(
             Modifier.fillMaxWidth().height(ROW_H).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (rank != null) Text(rank, color = Nn.Soft, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false)
+            if (rank != null && tile) Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Nn.Gold), Alignment.Center) {
+                Text(rank, color = Color(0xFF1A1200), fontSize = (com.ninonime.app.data.LeaderRules.rankSize(rank.drop(1)) + 1f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            } else if (rank != null) Text(rank, color = Nn.Soft, fontSize = com.ninonime.app.data.LeaderRules.rankSize(rank).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp), maxLines = 1, softWrap = false)
             // slot avatar berukuran tetap: bingkai berbeda-beda ukuran layoutnya (sayap/api), tanpa ini nama bergeser antar baris
-            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (tile) 50.dp else 58.dp, 58.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { avatar() }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.widthIn(max = nameMax), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(name, color = Nn.Tx, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = onPlate(), modifier = Modifier.weight(1f, fill = false))
                     if (verified) VerifiedBadge(14.dp)
-                    if (mine) MeTag()
+                    if (mine && !tile) MeTag()
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RankChip(lvi)
-                    Text("${fmtExp(exp)} EXP", color = Nn.Gold, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, style = onPlate())
+                RankChip(lvi, emblem = true)
+            }
+            // di atas gambar nameplate angkanya diberi alas gelap kecil; nameplate-nya sendiri tidak digelapkan
+            Column(
+                if (plate != null) Modifier.clip(RoundedCornerShape(11.dp)).background(Color(0x8C06080E)).padding(horizontal = 8.dp, vertical = 5.dp) else Modifier,
+                horizontalAlignment = Alignment.End,
+            ) {
+                if (exp != null) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(fmtExp(exp), color = if (mine) Nn.Gold else Nn.Tx, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    // angka jutaan butuh tempatnya; satuannya sudah tertulis di kepala daftar
+                    if (exp < 1_000_000) Text("EXP", color = Nn.Soft, fontSize = 10.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
+                LevelText(lvi, 12f)
             }
         }
     }

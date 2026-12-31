@@ -139,7 +139,7 @@ private fun Small(e: LeaderEntry, rank: Int, eq: Equipped?, hold: Boolean, onOpe
         // EXP berhenti sebelum gambar nameplate
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp + (35.dp * PLATE_ASPECT * art).coerceAtMost(52.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$rank", color = Nn.Soft, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 21.dp, animated = false, hold = hold) } }
+            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 21.dp, animated = true, hold = hold) } }
             Text(e.name, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = onPlate(), modifier = Modifier.weight(1f))
             Text(fmtExpShort(e.exp), color = Nn.Gold, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, style = onPlate())
         }

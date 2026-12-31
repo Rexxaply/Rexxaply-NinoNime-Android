@@ -88,15 +88,15 @@ internal fun BoardSwap(board: LeaderBoard?, waiting: Boolean, modifier: Modifier
     AnimatedContent(board, modifier.graphicsLayer { alpha = glow }, { fadeIn(tween(240, 60)) togetherWith fadeOut(tween(160)) using SizeTransform(clip = false) }, label = "papan") { content(it) }
 }
 
-/** Pilihan periode dengan penanda yang meluncur. */
+/** Pilihan periode dengan penanda yang meluncur. [tint] = warna penandanya. */
 @Composable
-internal fun PeriodSwitch(labels: List<String>, now: Int, each: Dp, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+internal fun PeriodSwitch(labels: List<String>, now: Int, each: Dp, modifier: Modifier = Modifier, tint: Color = Teal, onPick: (Int) -> Unit) {
     val at by animateFloatAsState(now.toFloat(), spring(dampingRatio = .74f, stiffness = 420f))
-    Row(modifier.height(38.dp).background(Color.Black.copy(alpha = .28f), CircleShape).padding(3.dp).drawBehind { drawRoundRect(Teal, Offset(at * each.toPx(), 0f), Size(each.toPx(), size.height), CornerRadius(size.height / 2)) }) {
+    Row(modifier.height(38.dp).background(Color.Black.copy(alpha = .28f), CircleShape).padding(3.dp).drawBehind { drawRoundRect(tint, Offset(at * each.toPx(), 0f), Size(each.toPx(), size.height), CornerRadius(size.height / 2)) }) {
         labels.forEachIndexed { i, t ->
             val src = remember { MutableInteractionSource() }
-            val tint by animateColorAsState(if (i == now) Color(0xFF062B36) else if (src.hovered()) Color.White else Color(0xFF8FB9C4))
-            Box(Modifier.width(each).fillMaxHeight().semantics { selected = i == now }.press(src, CircleShape) { onPick(i) }, Alignment.Center) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tint, maxLines = 1, softWrap = false) }
+            val ink by animateColorAsState(if (i == now) Color(0xFF062B36) else if (src.hovered()) Color.White else Color(0xFF8FB9C4))
+            Box(Modifier.width(each).fillMaxHeight().semantics { selected = i == now }.press(src, CircleShape) { onPick(i) }, Alignment.Center) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, softWrap = false) }
         }
     }
 }
