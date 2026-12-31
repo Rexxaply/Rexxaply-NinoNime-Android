@@ -238,12 +238,12 @@ internal fun MostShelf(src: String, onOpen: (KomikItem) -> Unit) {
 @Composable
 internal fun SimilarShelf(last: KomikHistItem, read: Set<String>, onOpen: (KomikItem) -> Unit) {
     val items = shelfOf(last.src, "@mirip:${last.id}", "popular") { KomikHomeFeed.similar(last.src, last.id) }.first.ready()
-    CoverRow("Mirip bacaanmu", "Karena kamu baca ${last.title}", remember(items, read) { items?.filter { "${it.src}|${it.id}" !in read } }, null, onOpen = onOpen)
+    CoverRow("Mirip bacaanmu", "", remember(items, read) { items?.filter { "${it.src}|${it.id}" !in read } }, null, onOpen = onOpen)
 }
 
 @Composable
 internal fun DoneShelf(src: String, onAll: () -> Unit, onOpen: (KomikItem) -> Unit) =
-    CoverRow("Sudah tamat", "Bisa dibaca sampai habis", shelfOf(src, "@tamat", "popular") { p -> KomikHomeFeed.done(src, p) }.first.ready(), onAll, onOpen = onOpen)
+    CoverRow("Sudah tamat", "", shelfOf(src, "@tamat", "popular") { p -> KomikHomeFeed.done(src, p) }.first.ready(), onAll, onOpen = onOpen)
 
 /** Satu genre yang berganti tiap hari. */
 @Composable
