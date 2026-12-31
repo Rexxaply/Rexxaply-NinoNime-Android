@@ -53,6 +53,9 @@ class Screen(val name: String, private val w: Int, private val h: Int, private v
 
     fun pixels(): IntArray = scene.render(time).use { img -> org.jetbrains.skia.Bitmap.makeFromImage(img).use { b -> b.readPixels()!!.let { p -> IntArray(p.size / 4) { p[it * 4].toInt() } } } }
 
+    /** Banyaknya piksel terang (salah satu warnanya di atas 150). */
+    fun bright(): Int = scene.render(time).use { img -> org.jetbrains.skia.Bitmap.makeFromImage(img).use { b -> val p = b.readPixels()!!; (0 until p.size / 4).count { i -> (0..2).any { p[i * 4 + it].toInt() and 255 > 150 } } } }
+
     /** Ditekan, digeser bertahap, lalu dilepas. */
     fun drag(x0: Float, y0: Float, x1: Float, y1: Float): Screen {
         fun at(t: Float) = Offset((x0 + (x1 - x0) * t) * density, (y0 + (y1 - y0) * t) * density)

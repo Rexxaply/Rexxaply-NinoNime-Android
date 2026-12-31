@@ -119,17 +119,25 @@ private class NameGear {
     }
 
     private fun measure(l: TextLayoutResult, s: Float) {
-        val text = l.layoutInput.text.text; val left = l.getLineLeft(0); val wide = l.getLineRight(0) - left; val end = l.getLineEnd(0, true).coerceIn(0, text.length)
+        val text = l.layoutInput.text.text; val left = l.getLineLeft(0); val end = l.getLineEnd(0, true).coerceIn(0, text.length)
+        // tanda "…" tidak selalu dihitung sebagai bagian barisnya
+        val wide = (if (l.isLineEllipsized(0)) maxOf(l.getLineRight(0), l.size.width.toFloat()) else l.getLineRight(0)) - left
         val spans = ArrayList<Float>(); val list = ArrayList<String>(); var x = 0f; var plain = true
         for (i in 0 until end) {
             val r = l.getBoundingBox(i); val a = r.left - left; val b = r.right - left
             // emoji dan huruf gabungan memakai beberapa karakter untuk satu gambar
-            if (list.isNotEmpty() && b - x < .5f && b >= x - 1f) list[list.size - 1] += text[i].toString() else { if (a < x - 1.5f) plain = false; spans += a; spans += b; list += text[i].toString(); x = b }
+            if (list.isNotEmpty() && (joins(text, i) || b - x < .5f && b >= x - 1f)) { list[list.size - 1] += text[i].toString(); if (b > x) { spans[spans.size - 1] = b; x = b } } else { if (a < x - 1.5f) plain = false; spans += a; spans += b; list += text[i].toString(); x = b }
         }
         if (wide - x > 1f) { spans += x; spans += wide; list += "…" }
         // tulisan dari kanan ke kiri atau yang hurufnya saling menyambung digambar utuh
         if (!plain || list.isEmpty()) { spans.clear(); spans += 0f; spans += wide; list.clear(); list += text }
         parts = list; box = NameBox(wide, s, spans.toFloatArray(), list.joinToString("") { it.take(1) })
+    }
+
+    /** Karakter ke-[i] bagian dari gambar yang sama dengan sebelumnya. */
+    private fun joins(text: String, i: Int): Boolean {
+        val c = text[i]
+        return c.isLowSurrogate() || c == '\u200D' || c == '\uFE0F' || text[i - 1] == '\u200D' || (c == '\uD83C' && text.getOrNull(i + 1) in '\uDFFB'..'\uDFFF') || Character.getType(c) == Character.NON_SPACING_MARK.toInt()
     }
 
     private fun measurer(l: TextLayoutResult) = TextMeasurer(l.layoutInput.fontFamilyResolver, l.layoutInput.density, l.layoutInput.layoutDirection, 0)
@@ -156,8 +164,9 @@ private class TextPen(private val d: DrawScope, main: TextLayoutResult, private 
         Brush.linearGradient(*Array(stops.size) { stops[it].at to rgb(stops[it].color, stops[it].a) }, start = Offset(x0, y0), end = Offset(x1, y1))
 
     override fun text(color: Int, a: Float, dx: Float, dy: Float) = put(rgb(color, a), at + Offset(dx, dy))
+    // tanpa alpha yang disebut, gradiennya ikut tembus pandang seperti tulisannya
     override fun paint(stops: List<NamePen.Stop>, x0: Float, y0: Float, x1: Float, y1: Float) =
-        d.drawText(now, brush(stops, x0 - at.x, y0 - at.y, x1 - at.x, y1 - at.y), at, shadow = Shadow.None, textDecoration = TextDecoration.None, drawStyle = Fill)
+        d.drawText(now, brush(stops, x0 - at.x, y0 - at.y, x1 - at.x, y1 - at.y), at, 1f, Shadow.None, textDecoration = TextDecoration.None, drawStyle = Fill)
     // hurufnya nyaris tembus pandang, jadi yang terlihat hanya cahayanya
     override fun halo(color: Int, r: Float, a: Float) = put(rgb(color, .012f), shadow = Shadow(rgb(color, a.coerceAtMost(.99f)), Offset.Zero, r * .87f))
     override fun edge(color: Int, width: Float, a: Float) = put(rgb(color, a), style = Stroke(width, join = StrokeJoin.Round))

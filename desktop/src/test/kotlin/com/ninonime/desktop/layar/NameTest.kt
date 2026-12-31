@@ -74,6 +74,14 @@ class NameTest {
         }
     }
 
+    /** Isi hurufnya benar-benar tergambar di tiap efek, bukan hanya tepi dan percikannya. */
+    @Test fun hurufnyaTerlihat() {
+        val plain = Screen("nama-polos", 260, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(NameFont.BOLD, NameFx.PLAIN, 0xFFFFFF, 0xFFFFFF), 40f, Nn.Tx) } }.run(4).use { it.bright() }
+        for (fx in NameFx.entries) Screen("nama-${fx.id}", 260, 90) { Box(Modifier.fillMaxSize(), Alignment.Center) { NameText("Rexxaply", NameLook(NameFont.BOLD, fx, 0xFFD36B, 0xFF6B70), 40f, Nn.Tx, still = true) } }.run(4).use {
+            val n = it.bright(); assertTrue(n > plain * (if (fx == NameFx.GALAXY) .25f else if (fx == NameFx.DEMON) .5f else .62f), "${fx.title}: $n dari $plain")
+        }
+    }
+
     /** Emoji, nama yang kepanjangan, huruf Arab dan Jepang, serta nama satu huruf tidak merusak apa pun. */
     @Test fun namaAneh() {
         Screen("nama-aneh", 900, 700) {
@@ -102,7 +110,7 @@ class NameTest {
     @Test fun pengaturan() {
         mine(NameLook(NameFont.SWEET, NameFx.SHINE, 0xFFD36B, 0xFF5FA8))
         for (w in listOf(1440, 420)) Screen("nama-atur-$w", w, 900) { CompositionLocalProvider(LocalNavigator provides remember { Navigator() }) { LooksContent {} } }.run(20).use { s ->
-            if (w == 1440) s.click(860f, 34f).run(20).shoot() else s.shoot()
+            if (w == 1440) s.click(759f, 29f).run(20).shoot() else s.click(304f, 586f).run(20).shoot()
         }
         Screen("nama-atur-chat", 420, 760) { Box(Modifier.fillMaxSize().background(Color(0xFF0B1018)).padding(10.dp), Alignment.TopCenter) { ChatOptions() } }.run(16).use { it.shoot(); it.click(200f, 130f).run(20).shoot("nama") }
     }
