@@ -27,13 +27,14 @@ import com.ninonime.desktop.ui.browse.BrowseHeader
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.SectionTitle
+import com.ninonime.desktop.ui.gacha.DramaGacha
 import com.ninonime.desktop.ui.home.CinemaRow
 import com.ninonime.desktop.ui.home.PosterRow
 import com.ninonime.desktop.ui.home.RankRow
 import com.ninonime.desktop.ui.home.TicketRow
 import kotlinx.coroutines.launch
 
-/** Beranda khusus Drama & Film: banner tren, peringkat Jepang dan Korea, film, negara, dan genre. */
+/** Beranda khusus Drama & Film: banner tren, peringkat Jepang dan Korea, film, negara, gacha, dan genre. */
 @Composable
 fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit, onBrowse: (String, String) -> Unit, onRetry: () -> Unit) {
     val m = LocalMetrics.current
@@ -57,6 +58,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
             if (d.shelves[s]?.isEmpty() != true) add(s.key)
             if (s == DramaShelf.TOP_KOREA) add(COUNTRY)
         }
+        add(GACHA)
         if (d.genres.isNotEmpty()) add(GENRE)
     }
     fun jump(key: String) { val i = order.indexOf(key); if (i >= 0) scope.launch { list.animateScrollToItem(i, -(m.topBar * density.density).toInt()) } }
@@ -67,6 +69,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
                     "sela" -> item(key) { Spacer(Modifier.height((m.topBar * 2).dp)) }
                     HERO -> item(key) { if (trend == null) DramaHeroSkeleton() else DramaHero(trend.take(8), scrolled, onPlay, onOpen) }
                     COUNTRY -> item(key) { CountryRow { onBrowse(DramaShelf.COUNTRY, it) } }
+                    GACHA -> item(key) { DramaGacha(d.shelves.values.flatten(), d.genres, onOpen, onPlay) }
                     GENRE -> item(key) { GenreCloud(d.genres, look.accent) { onBrowse(DramaShelf.GENRE, it) } }
                     else -> item(key) { Shelf(DramaShelf.entries.first { it.key == key }, d, onOpen, onBrowse) }
                 }
@@ -80,6 +83,7 @@ fun DramaContent(d: DramaData, onOpen: (Anime) -> Unit, onPlay: (Anime) -> Unit,
 private const val HERO = "tren"
 private const val COUNTRY = "negara"
 private const val GENRE = "genre"
+private const val GACHA = "gacha"
 
 @Composable
 private fun Shelf(s: DramaShelf, d: DramaData, onOpen: (Anime) -> Unit, onBrowse: (String, String) -> Unit) {

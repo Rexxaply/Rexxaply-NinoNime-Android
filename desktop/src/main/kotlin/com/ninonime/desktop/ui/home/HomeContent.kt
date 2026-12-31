@@ -31,6 +31,7 @@ import com.ninonime.desktop.ui.comment.DiscussSection
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.rememberTint
+import com.ninonime.desktop.ui.gacha.AnimeGacha
 import com.ninonime.desktop.ui.leader.LeaderSection
 
 /** Susunan Beranda; tiap seksi ada di berkasnya sendiri. */
@@ -60,6 +61,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
             item("terbaru") {
                 if (data.latest == null) RowSkeleton("New Update", m.updates, 1.06f) else if (data.latest.isNotEmpty()) LatestRow(data.latest, onOpen) { onAll("season") }
             }
+            item("gacha") { AnimeGacha(data.hero.orEmpty() + data.hot.orEmpty() + data.latest.orEmpty() + data.shelves.values.flatten(), onOpen, onPlay) }
             item("quote") { QuoteLine() }
             item("hot") { if (data.hot == null) RowSkeleton(HOT_TITLE, m.ranks, 1.04f) else if (data.hot.isNotEmpty()) HotRow(data.hot, onOpen) { onAll("hot") } }
             Shelf.entries.forEach { s ->

@@ -21,6 +21,9 @@ data/ColorPick.kt
 data/Cosmetics.kt
 data/Episodes.kt
 data/Exp.kt
+data/GachaDraw.kt
+data/GachaLogic.kt
+data/GachaMotion.kt
 data/GenreArt.kt
 data/Giphy.kt
 data/GiphyRules.kt
@@ -162,6 +165,8 @@ data/source/samehadaku/SearchLogic.kt
 data/source/tap2play/Tap2PlayParser.kt
 data/source/tap2play/Tap2PlaySource.kt
 ui/common/ColorSurface.kt
+ui/common/GachaFlow.kt
+ui/common/GachaStage.kt
 ui/download/DownloadParts.kt
 ui/download/DownloadPopCard.kt
 ui/player/PlayerExtrasLogic.kt

@@ -36,6 +36,7 @@ import com.ninonime.desktop.ui.common.DragRow
 import com.ninonime.desktop.ui.common.Notice
 import com.ninonime.desktop.ui.common.RowSkeleton
 import com.ninonime.desktop.ui.common.SectionTitle
+import com.ninonime.desktop.ui.gacha.ComicGacha
 import com.ninonime.desktop.ui.leader.LeaderSection
 
 /** Beranda Ninokuu: lanjutan bacaan, Top 10, lalu rak-raknya. Susunannya sama dengan di HP. */
@@ -77,6 +78,7 @@ internal fun HomeRows(
             if (fresh.items == null && error != null && popular.items == null) item("galat") { Notice("${Comics.sourceName(Comics.query.src)} belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain di kanan atas.", icon = "refresh", action = "Coba lagi") { popular.next(); fresh.next(); kinds.forEach { it.third.next() } } }
             popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Top 10 populer", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(KomikPicks.TOP), onOpen) } }
             item("baru") { FreshList(fresh, onOpen) }
+            item("gacha") { ComicGacha(Comics.query.src, popular.items.orEmpty() + fresh.items.orEmpty() + kinds.flatMap { it.third.items.orEmpty() }, onOpen) }
             if (feed != null) item("terbaik") { BestRow(feed, onOpen) }
             item("koleksi") { KindGrid(kinds, onOpen) }
             if (feed != null) {
