@@ -169,6 +169,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 
 15. `nn-stiker-giphy.sql` stiker dan GIF GIPHY di chat, komentar, dan Diskusi. Jalankan paling akhir (sesudah `nn-domain-baru.sql` dan `nn-chapter-sosial.sql`); kepala berkasnya menyebut SQL lama yang tidak boleh dijalankan ulang sesudahnya.
 
+16. `nn-title-share.sql` tautan bagikan halaman Info (`/i/`). Jalankan sesudah `nn-chapter-share.sql`; memakai kuota harian yang sama.
+
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.

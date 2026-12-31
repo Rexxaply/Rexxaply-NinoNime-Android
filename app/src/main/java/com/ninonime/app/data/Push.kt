@@ -46,6 +46,10 @@ object PushOpen {
     /** Kenapa tautan chapter tidak bisa dibuka; App menampilkannya begitu layarnya siap. */
     val chapterNote = androidx.compose.runtime.mutableStateOf<String?>(null)
     const val BAD_CHAPTER = "Tautan chapter ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang."
+    /** Halaman Info dari tautan (https://ninokuu.id/i/<kode>): kodenya ditanyakan App ke server, lalu tujuannya mengisi [title]. */
+    val titleCode = androidx.compose.runtime.mutableStateOf<String?>(null)
+    val title = androidx.compose.runtime.mutableStateOf<TitleTarget?>(null)
+    const val BAD_TITLE = "Tautan ini rusak atau tidak lengkap. Minta pengirimnya membagikan ulang."
     /** true = komik di notifikasi Ninokuu tidak ditemukan: Beranda membuka kotak lonceng. */
     val notifs = androidx.compose.runtime.mutableStateOf(false)
 }
@@ -157,7 +161,7 @@ object Push {
             fun shown() = sys.activeNotifications.any { it.id == id }
             if (!shown()) { Thread.sleep(400); if (!shown()) return }
             b.setLargeIcon(PushImage.square(art)).setOnlyAlertOnce(true)
-            if (kind == "episode" || kind == "ninokuu") b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(PushImage.wide(art)).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(body))
+            if (kind == "episode" || kind == "ninokuu" || kind == "soon") b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(PushImage.wide(art)).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(body))
             nm.notify(id, b.build())
         }
     }

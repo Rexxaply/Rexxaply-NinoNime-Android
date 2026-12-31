@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.cover.ComicItem
+import com.ninonime.app.ui.cover.phoneLayout
 import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.data.komik.KomikApi
 import com.ninonime.app.data.komik.KomikItem
@@ -40,7 +41,7 @@ internal val HOME_KINDS = listOf("manga" to "Manga", "manhwa" to "Manhwa", "manh
  * halaman berikutnya saat digeser mendekati ujung. [tools] = tombol tambahan di kanan judul.
  */
 @Composable
-internal fun KomikShelf(title: String, src: String, type: String, sort: String, onAll: () -> Unit, onOpen: (KomikItem) -> Unit, tools: @Composable () -> Unit = {}) {
+internal fun KomikShelf(title: String, src: String, type: String, sort: String, onAll: () -> Unit, onOpen: (KomikItem) -> Unit, onRead: (KomikItem) -> Unit = onOpen, tools: @Composable () -> Unit = {}) {
     val st = KomikCache.homeList(src, type, sort)
     val row = KomikCache.homeRow(src, type, sort)
     fun load() = st.more(KomikCache.scope) { p -> KomikApi.browse(src, type = type, sort = sort, page = p, limit = 15) }
@@ -48,7 +49,9 @@ internal fun KomikShelf(title: String, src: String, type: String, sort: String, 
         if (KomikCache.stale(st) || (st.error != null && st.items.isEmpty())) st.reset()
         if (!st.warm) load()
     }
-    val nearEnd by remember(row) { derivedStateOf { val l = row.layoutInfo; l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - 4 } }
+    // di HP tegak tiap jenis punya susunannya sendiri; satu item daftarnya bisa memuat 2-3 komik, jadi halaman berikutnya diminta lebih dekat ke ujung
+    val phone = type.isNotEmpty() && phoneLayout()
+    val nearEnd by remember(row, phone) { derivedStateOf { val l = row.layoutInfo; l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - if (phone) 2 else 4 } }
     LaunchedEffect(nearEnd, st.items.size) { if (nearEnd && st.items.isNotEmpty() && st.error == null) load() }
     // sumbernya tidak punya jenis ini: raknya tidak ditampilkan
     if (st.loadedAt > 0L && st.items.isEmpty() && !st.loading) return
@@ -61,6 +64,10 @@ internal fun KomikShelf(title: String, src: String, type: String, sort: String, 
         }
         val err = st.error
         if (st.items.isEmpty() && err != null) KomikMessage(err, retry = ::load)
+        else if (phone && (st.items.isEmpty() || st.items.size >= 3)) {
+            if (st.items.isEmpty()) PhoneKomikSkeleton(type) else PhoneKomikShelf(type, st.items, row, onOpen, onRead)
+            if (st.items.isNotEmpty() && err != null) KomikMessage(err, retry = ::load)
+        }
         else LazyRow(Modifier.edgeToEdge(20.dp), row, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (st.items.isEmpty()) items(10, key = { "sk$it" }) { Box(Modifier.width(w)) { SkeletonCard(shimmerBrush(), if (type.isEmpty()) .72f else COVER_RATIO) } }
             itemsIndexed(st.items, key = { i, c -> "${c.src}|${c.id}_$i" }) { _, c ->

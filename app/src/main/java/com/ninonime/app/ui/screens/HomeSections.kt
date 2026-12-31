@@ -95,6 +95,7 @@ import com.ninonime.app.ui.cover.Showcase
 import com.ninonime.app.ui.cover.SHOWCASE_H
 import com.ninonime.app.ui.cover.PosterItem
 import com.ninonime.app.ui.cover.CoverTitle
+import com.ninonime.app.ui.cover.phoneLayout
 import com.ninonime.app.ui.cover.COVER_RATIO
 import com.ninonime.app.ui.cover.ContinueCard
 import com.ninonime.app.ui.cover.CinemaRow
@@ -166,6 +167,7 @@ private fun showcaseFits() = isWideWindow() && (LocalContentWidth.current ?: 900
 /** Kerangka rak Beranda: bentuk dan tingginya sama dengan kartu aslinya, jadi isi di bawahnya tidak melompat saat rak terisi. */
 @Composable
 private fun ShelfSkeleton(kind: String) {
+    if (kind in PHONE_SHELVES && phoneLayout()) { PhoneShelfSkeleton(kind); return }
     if (kind == "donghua" && showcaseFits()) { Box(Modifier.fillMaxWidth().height(SHOWCASE_H).clip(RoundedCornerShape(20.dp)).background(Nn.S1)); return }
     val wide = kind == "drama" || kind == "movie"
     Row(
@@ -209,6 +211,8 @@ fun LazyListScope.homeSections() {
     item(key = "leader", contentType = "leader") { Column { com.ninonime.app.ui.screens.leader.TopLeaderSection(); SectionDivider() } }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
     item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
+    // Segera Tayang: hanya di HP (tablet memakai susunan lamanya)
+    item(key = "soon", contentType = "soon") { if (phoneLayout()) SoonSection() }
     item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }
     item(key = "shelf_donghua", contentType = "shelf") {
         Column {
@@ -245,7 +249,7 @@ private val shelfTick = mutableStateOf(0)
 
 /** Garis putih tipis pembatas antarbagian Beranda, supaya Musim ini / Tamat / Movie / Genre mudah dibedakan. */
 @Composable
-private fun SectionDivider() = Box(
+internal fun SectionDivider() = Box(
     Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 4.dp).height(1.dp)
         .background(Brush.horizontalGradient(listOf(Color(0x14FFFFFF), Color(0x66FFFFFF), Color(0x14FFFFFF)))),
 )
@@ -803,6 +807,7 @@ private fun ShelfSection(kind: String) {
             val list = shown.distinctBy { it.id }
             // tiap rak punya bentuk sampulnya sendiri, sama dengan di PC
             when {
+                kind in PHONE_SHELVES && phoneLayout() && list.size >= 3 -> PhoneShelf(kind, list, eps, st)
                 kind == "drama" -> CinemaRow(list, st, Modifier.fullBleed(20.dp), from = kind)
                 kind == "donghua" && showcaseFits() && list.size >= 4 -> Showcase(list, eps, from = kind)
                 else -> LazyRow(

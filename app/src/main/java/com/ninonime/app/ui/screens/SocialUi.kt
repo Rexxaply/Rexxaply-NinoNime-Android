@@ -97,31 +97,18 @@ private fun ago(ms: Long?): String = if (ms == null) "" else agoText(((System.cu
 
 @Composable
 fun SaveBar(a: Anime, modifier: Modifier = Modifier, extra: (@Composable RowScope.() -> Unit)? = null) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var st by remember(a.id) { mutableStateOf(SavedState()) }
-    var busy by remember(a.id) { mutableStateOf(false) }
-    LaunchedEffect(a.id) { runCatching { st = Social.savedState(a.id) } }
-
-    fun act(block: suspend () -> SavedState, done: (SavedState) -> String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try { val s = block(); st = s; com.ninonime.app.ui.common.NnToast.show(done(s)) }
-            catch (e: Exception) { com.ninonime.app.ui.common.NnToast.show(e.message ?: "Gagal menyimpan. Coba lagi.") }
-            busy = false
-        }
-    }
+    val save = rememberSaveState(a.id)
+    val st = save.st
 
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillBtn(
             icon = if (st.saved) "heartF" else "heart", label = if (st.saved) "Tersimpan" else "Simpan", on = st.saved, modifier = Modifier.weight(1f), fx = com.ninonime.app.ui.common.ReactKind.HEART,
-        ) { act({ if (st.saved) Social.unsave(a.id) else Social.save(a) }) { if (it.saved) "Disimpan di Favorit" else "Dihapus dari Favorit" } }
+        ) { save.toggleSave(a) }
         extra?.invoke(this)   // tombol tambahan sebaris (Drama: Unduh Batch)
         // lonceng episode baru hanya untuk Anime/Donghua; Drama tidak punya pengecek episode, jadi tombolnya tidak ditampilkan
         if (com.ninonime.app.data.notifyAllowed(a.category)) PillBtn(
             icon = "bell", label = if (st.notify) "Notifikasi aktif" else "Beri tahu saya", on = st.notify, modifier = Modifier.weight(1f), fx = com.ninonime.app.ui.common.ReactKind.BELL,
-        ) { act({ Social.save(a, notify = !st.notify) }) { if (it.notify) "Kamu dikabari saat episode baru tayang" else "Notifikasi dimatikan" } }
+        ) { save.toggleBell(a) }
     }
 }
 

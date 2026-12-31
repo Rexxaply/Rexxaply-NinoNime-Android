@@ -79,6 +79,11 @@ object ComicLink {
         else -> id
     }?.takeIf { SLUG.matches(it) && ".." !in it }
 
+    /** Slug dan id komik untuk tautan halaman Info ([com.ninonime.app.data.TitleLink]), dengan pemeriksaan yang sama. */
+    internal fun comicSlug(src: String, id: String, sources: Set<String>): String? = if (src in sources) slug(src, id) else null
+    internal fun comicId(src: String, item: String, sources: Set<String>): String? =
+        item.takeIf { src in sources && SLUG.matches(it) }?.let { slug(src, it) }?.let { if (src == "komiku") KomikuParser.id(it) else it }
+
     private fun num(s: String) = s.trim().replace(',', '.').toBigDecimalOrNull()?.stripTrailingZeros()
     private fun same(a: String, b: String) = a == b || num(a).let { it != null && it == num(b) }
     private fun clean(s: String) = s.length <= 600 && s.none { it.isISOControl() || it == '\uFFFD' }

@@ -272,6 +272,10 @@ fun BatchButton(on: Boolean, modifier: Modifier = Modifier, compact: Boolean = f
     }
 }
 
+/** Ikon "Unduh batch" untuk baris aksi HP. */
+@Composable
+internal fun BatchIcon(on: Boolean) = Icon(PIcons.get("download", 2.1f), null, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(21.dp))
+
 /** Kotak centang di baris / kotak episode saat mode batch. [skip] = sudah terunduh / di antrean (tidak bisa dipilih). */
 @Composable
 fun BatchMark(picked: Boolean, skip: Boolean, modifier: Modifier = Modifier) {

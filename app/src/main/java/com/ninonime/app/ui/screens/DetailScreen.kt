@@ -150,7 +150,10 @@ private object DetailPrefs { var desc = false; var grid = false }
  * Tombol Tonton & ketuk episode menunggu pemutar (tahap 6); Simpan, lonceng, dan komentar lewat supabase/nn-social.sql.
  */
 @Composable
-fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCategory.ANIME, sourceId: String = "", onBack: () -> Unit) {
+fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCategory.ANIME, sourceId: String = "", onBack: () -> Unit, preset: Anime? = null) {
+    // belum tayang: halaman Segera Tayang, yang berganti sendiri ke sini (dengan [preset]) setelah episodenya ada di sumber streaming
+    if (preset == null && com.ninonime.app.data.SoonStore.isSoon(id, sourceId)) { SoonDetail(id, from, onBack); return }
+    if (preset != null) remember(id) { if (AnimeCache.get(id)?.sourceKey.isNullOrEmpty()) AnimeCache.put(preset) }
     val open = LocalOpenAnime.current
     // halaman dipulihkan setelah aplikasi dimatikan sistem: cache RAM kosong → ambil sumber & kunci judul dari riwayat/favorit di HP
     remember(id) { if (AnimeCache.get(id) == null) com.ninonime.app.data.storedAnime(id)?.let { AnimeCache.put(it) } }
@@ -268,6 +271,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                     base.let { if (desc) it.asReversed() else it }
                         .let { all -> if (q.isEmpty()) all else all.filter { n -> if (q.all { it.isDigit() }) numOf(n) == q.trimStart('0') else epMap[n]?.title.orEmpty().lowercase().contains(q) } }
                 }
+                val phone = com.ninonime.app.ui.cover.phoneLayout()
                 var synOpen by remember(id) { mutableStateOf(false) }
                 // Tab EPISODE / KARAKTER & STAFF / SOUNDTRACK: hanya untuk Anime & Donghua (Drama bukan dari MAL; 18+ tidak boleh memanggil layanan luar)
                 val tabsOn = cur.category == ContentCategory.ANIME || cur.category == ContentCategory.DONGHUA
@@ -331,21 +335,41 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
                             PlayButton(ctaText, Modifier.anIn(260, intro), enabled = total > 0) {
                                 PlayerHost.open(cur, last ?: first, total, epMap)
                             }
-                            // Unduh Batch: nonaktif untuk konten 18+ (isolasi 18+ hanya di RAM)
-                            // Drama: sebaris dengan Simpan dan selalu tampil sejak awal (redup sampai episode termuat), jadi tata letak tidak bergeser
-                            if (cur.category != ContentCategory.MATURE && !isDrama && total > 0) BatchButton(batch, Modifier.anIn(270, intro)) { batch = !batch; sel = emptySet() }
-                            val dramaBatch: (@Composable RowScope.() -> Unit)? =
-                                if (isDrama) ({ BatchButton(batch, Modifier.weight(1f), compact = true, enabled = total > 0 || batch) { batch = !batch; sel = emptySet() } }) else null
-                            // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
-                            if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro), extra = dramaBatch)
-                            if (manga.rel != null) MangaNextButton(manga)
-                            Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
+                            if (phone && cur.category != ContentCategory.MATURE) {
+                                val save = rememberSaveState(cur.id)
+                                val batchOn = { batch = !batch; sel = emptySet() }
+                                InfoActionRow(
+                                    listOfNotNull(
+                                        InfoAction(if (batch) "Batal pilih" else "Unduh batch", on = batch, enabled = total > 0 || batch, draw = { BatchIcon(batch) }, onClick = batchOn),
+                                        saveAction(save, cur),
+                                        // lonceng hanya untuk Anime/Donghua; Drama tidak punya pengecek episode
+                                        if (com.ninonime.app.data.notifyAllowed(cur.category)) InfoAction(if (save.st.notify) "Notif aktif" else "Beri tahu", "bell", save.st.notify, fx = com.ninonime.app.ui.common.ReactKind.BELL) { save.toggleBell(cur) } else null,
+                                        if (manga.rel != null) mangaAction(manga) else null,
+                                        shareAction(if (full) com.ninonime.app.data.TitleShare.of(cur) else null, cur.title, cur.cover),
+                                    ),
+                                    Modifier.anIn(280, intro),
+                                )
+                                if (manga.rel != null) manga.note?.let { Text(it, color = Nn.Mu, fontSize = 12.sp, lineHeight = 17.sp) }
+                                PlainSynopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
+                            } else {
+                                // Unduh Batch: nonaktif untuk konten 18+ (isolasi 18+ hanya di RAM)
+                                // Drama: sebaris dengan Simpan dan selalu tampil sejak awal (redup sampai episode termuat), jadi tata letak tidak bergeser
+                                if (cur.category != ContentCategory.MATURE && !isDrama && total > 0) BatchButton(batch, Modifier.anIn(270, intro)) { batch = !batch; sel = emptySet() }
+                                val dramaBatch: (@Composable RowScope.() -> Unit)? =
+                                    if (isDrama) ({ BatchButton(batch, Modifier.weight(1f), compact = true, enabled = total > 0 || batch) { batch = !batch; sel = emptySet() } }) else null
+                                // 18+: Favorit lokal saja (tidak ke nn_saved, tanpa lonceng)
+                                if (cur.category == ContentCategory.MATURE) MatureSaveBar(cur, Modifier.anIn(280, intro)) else SaveBar(cur, Modifier.anIn(280, intro), extra = dramaBatch)
+                                if (manga.rel != null) MangaNextButton(manga)
+                                Synopsis(cur.synopsis, synOpen, Modifier.anIn(300, intro)) { synOpen = !synOpen }
+                            }
                         }
                     }
-                    if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE) item(key = "archive_batch") {
-                        AlqanimeBatchSection(cur, Modifier.padding(horizontal = SIDE))
+                    val archive: () -> Unit = {
+                        if (onEpisodes && !isDrama && cur.category != ContentCategory.MATURE) item(key = "archive_batch") { AlqanimeBatchSection(cur, Modifier.padding(horizontal = SIDE)) }
                     }
+                    if (!phone) archive()
                     if (tabsOn) item(key = "tabs") { DetailTabBar(tab, { tab = it }, Modifier.padding(horizontal = SIDE)) }
+                    if (phone) archive()          // di bawah tab, supaya baris tab tidak terdorong ke luar layar
                     if (!single && onEpisodes) item(key = "eph") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -423,7 +447,7 @@ fun DetailScreen(id: Int, from: String, category: ContentCategory = ContentCateg
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean, loading: Boolean = false) {
+internal fun Hero(a: Anime, key: String, top: Dp, off: () -> Float, intro: Boolean, loading: Boolean = false) {
     // tinggi hero dijaga mulus: selagi info lengkap dimuat, baris yang belum ada diberi penanda kosong supaya latar tidak "turun" saat data tiba
     Box(Modifier.fillMaxWidth().clipToBounds().animateContentSize(tween(260))) {
         // hanya gambar yang bergeser/membesar (parallax kuat: latar hanya bergerak ±15% dari kecepatan gulir); gradasi pelebur di bawah TIDAK ikut diskala,
@@ -503,11 +527,15 @@ private fun Backdrop(a: Anime, modifier: Modifier) {
     }
 }
 
+/** Poster kepala halaman: di HP sedikit lebih kecil supaya tab EPISODE terlihat tanpa menggulir jauh. */
+@Composable
+private fun posterSize(): Modifier = if (com.ninonime.app.ui.cover.phoneLayout()) Modifier.size(156.dp, 234.dp) else Modifier.size(186.dp, 279.dp)
+
 @Composable
 private fun Poster(a: Anime, key: String) {
     val shape = RoundedCornerShape(18.dp)
     Box(
-        Modifier.sharedCover(key).size(186.dp, 279.dp)
+        Modifier.sharedCover(key).then(posterSize())
             .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape).background(Nn.S2)
             .border(1.dp, Color(0x14FFFFFF), shape),
     ) {
@@ -530,16 +558,16 @@ private fun Poster(a: Anime, key: String) {
 }
 
 @Composable
-private fun HeroSkeleton(top: Dp) {
+internal fun HeroSkeleton(top: Dp) {
     Column(Modifier.fillMaxWidth().padding(top = top + 70.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(186.dp, 279.dp).clip(RoundedCornerShape(18.dp)).background(Nn.S1))
+        Box(posterSize().clip(RoundedCornerShape(18.dp)).background(Nn.S1))
         Box(Modifier.fillMaxWidth(0.7f).height(18.dp).clip(RoundedCornerShape(9.dp)).background(Nn.S1))
         Box(Modifier.fillMaxWidth(0.45f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Nn.S1))
     }
 }
 
 @Composable
-private fun ErrorBox(msg: String, onRetry: () -> Unit) {
+internal fun ErrorBox(msg: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(msg, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
         Text(
@@ -554,7 +582,7 @@ private fun ErrorBox(msg: String, onRetry: () -> Unit) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
+internal fun TopBar(title: String, barA: State<Float>, onBack: () -> Unit) {
     Box(Modifier.fillMaxWidth().drawBehind { drawRect(Color(0xDB0B1018), alpha = barA.value); drawRect(Nn.Line, topLeft = Offset(0f, size.height - 1f), size = Size(size.width, 1f), alpha = barA.value) }) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(

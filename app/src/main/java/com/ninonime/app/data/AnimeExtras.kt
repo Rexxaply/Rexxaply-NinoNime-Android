@@ -92,6 +92,9 @@ object AnimeExtras {
         }
     }
 
+    /** Kueri dari luar berkas ini (Segera Tayang), lewat antrean dan pengulangan yang sama. */
+    internal suspend fun ask(query: String, vars: JsonObject): JsonObject = gql(query, vars, force = true)
+
     private fun vars(id: Int) = buildJsonObject { put("id", id) }
 
     private const val Q_BY_MAL =
@@ -149,7 +152,7 @@ object AnimeExtras {
             if (now - at < MISS_MS) return null
         }
         var found: AniMatch? = null
-        if (a.sourceId == SRC_JIKAN) {
+        if (a.sourceId == SRC_JIKAN || a.sourceId == SRC_SOON) {
             found = AnimeExtrasLogic.parseMatch(AnimeExtrasLogic.media(gql(Q_BY_MAL, vars(a.id), force)))
         }
         if (found == null) {

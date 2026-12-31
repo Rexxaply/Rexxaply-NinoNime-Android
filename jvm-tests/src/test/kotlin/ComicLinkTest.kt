@@ -19,6 +19,11 @@ class ComicLinkTest {
     private fun parse(u: String?) = ComicLink.parse(u, sources)
     private val sample = url("kiryuu", "one-piece", ch("1120"))!!
 
+    @Test fun `tautan halaman Info bukan tautan chapter, dan sebaliknya`() {
+        for (u in listOf("https://ninokuu.id/i/a7K9mP2x", "ninonime://i/a7K9mP2x")) { assertFalse(ComicLink.isLink(u)); assertNull(ComicLink.code(u)); assertNull(parse(u)) }
+        for (u in listOf("https://ninokuu.id/c/a7K9mP2x", "ninonime://c/a7K9mP2x", sample)) { assertTrue(ComicLink.isLink(u)); assertFalse(com.ninonime.app.data.TitleLink.isLink(u)); assertNull(com.ninonime.app.data.TitleLink.code(u)) }
+    }
+
     @Test fun `tautan tidak menampilkan sumber, judul, maupun nomor`() {
         val u = url("komiku", "https://komiku.org/manga/tonikaku-kawaii/", ch("300"))!!
         assertTrue(Regex("^https://ninokuu\\.id/c/[A-Za-z0-9_-]+$").matches(u), u)

@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- cast ke PC: HP tetap menjawab PC (episode berikutnya) saat layarnya mati -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- pengingat Segera Tayang dipasang ulang setelah HP dinyalakan -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- pembaruan langsung dari aplikasi (AppUpdate): memasang APK NinoNime sendiri; Android 12+ tanpa layar konfirmasi -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -37,6 +39,14 @@
         <!-- hasil pemasangan pembaruan, dan tanda aplikasi baru saja diganti versinya -->
         <receiver android:name=".data.UpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+
+        <!-- pengingat tayang perdana (alarm di HP) -->
+        <receiver android:name=".data.SoonReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <!-- notifikasi push dari server (FCM) -->
@@ -93,6 +103,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ninonime" android:host="c" />
+            </intent-filter>
+            <!-- halaman Info yang dibagikan: https://ninokuu.id/i/<kode> dan ninonime://i/<kode> -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ninokuu.id" android:pathPrefix="/i/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ninonime" android:host="i" />
             </intent-filter>
             <!-- balik dari OAuth (tautan Google) di Custom Tab: ninonime://auth-callback (release) atau ninonime-dev://auth-callback (dev), skema dari build.gradle.kts -->
             <intent-filter>

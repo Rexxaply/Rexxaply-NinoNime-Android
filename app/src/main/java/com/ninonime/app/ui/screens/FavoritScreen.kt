@@ -69,6 +69,7 @@ import com.ninonime.app.data.AirState
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Library
 import com.ninonime.app.data.SavedItem
+import com.ninonime.app.data.toAnime
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.WatchHistory
 import com.ninonime.app.ui.common.CoverImage
@@ -94,6 +95,7 @@ private val FILTERS = listOf("Semua", "Ongoing", "Tamat")
 /** Sesuai filter: Ongoing = sedang tayang (termasuk ditunda), Tamat = sudah tamat. Yang keadaan tayangnya belum diketahui hanya muncul di Semua. */
 private fun matches(s: SavedItem, f: Int): Boolean {
     if (f == 0) return true
+    if (s.sourceId == com.ninonime.app.data.SRC_SOON) return false          // belum tayang: hanya di Semua
     val a = Library.airOf(s) ?: return false
     return if (f == 1) a == AirState.ONGOING || a == AirState.DITUNDA else a == AirState.TAMAT
 }
@@ -173,6 +175,8 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(all?.map { it.id }) {
         for (s in all.orEmpty()) {
+            // belum tayang: rinciannya bukan dari sumber streaming
+            if (s.sourceId == com.ninonime.app.data.SRC_SOON) { com.ninonime.app.data.SoonStore.info(s.id)?.let { AnimeCache.put(it.toAnime()); tick++ }; continue }
             val c = AnimeCache.get(s.id)
             if (c != null && c.status.isNotEmpty() && (!c.airing || !com.ninonime.app.data.LibraryDisk.fresh.add(s.id))) continue      // yang sedang tayang disegarkan sekali per sesi
             runCatching { com.ninonime.app.data.source.SourceRegistry.info(s.id, s.category, s.sourceId, s.sourceKey) }.onSuccess { AnimeCache.put(it.copy(category = s.category, sourceId = s.sourceId.ifEmpty { it.sourceId })); tick++ }
@@ -198,7 +202,7 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
     val q = FavStore.qK
     val sortKey = FavStore.sort
     // saring + urut + kelompok hanya dihitung ulang bila bahannya berubah (bukan tiap rekomposisi)
-    class Grouped(val shown: List<Row>, val ongoing: List<Row>, val tamat: List<Row>, val other: List<Row>)
+    class Grouped(val shown: List<Row>, val ongoing: List<Row>, val tamat: List<Row>, val other: List<Row>, val soon: List<Row>)
     val g = remember(rows, f, q, sortKey) {
         val shown = rows.filter { matches(it.s, f) && (q.isBlank() || it.a.title.contains(q.trim(), true) || it.a.alt.contains(q.trim(), true)) }.let { l ->
             when (sortKey) {
@@ -210,9 +214,10 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
         }
         Grouped(
             shown,
-            shown.filter { it.air == AirState.ONGOING || it.air == AirState.DITUNDA },
+            shown.filter { it.s.sourceId != com.ninonime.app.data.SRC_SOON && (it.air == AirState.ONGOING || it.air == AirState.DITUNDA) },
             shown.filter { it.air == AirState.TAMAT },
-            shown.filter { it.air == null || it.air == AirState.OTHER },
+            shown.filter { it.s.sourceId != com.ninonime.app.data.SRC_SOON && (it.air == null || it.air == AirState.OTHER) },
+            shown.filter { it.s.sourceId == com.ninonime.app.data.SRC_SOON },
         )
     }
     val shown = g.shown
@@ -281,14 +286,19 @@ private fun KoleksiPane(state: androidx.compose.foundation.lazy.grid.LazyGridSta
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "head", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.layout { m, c -> val p = m.measure(c.copy(maxWidth = c.maxWidth + 40.dp.roundToPx())); layout(c.maxWidth, p.height) { p.place(-20.dp.roundToPx(), 0) } }) { head() } }
-            val firstKey = if (ongoing.isNotEmpty()) "ongoing" else if (tamat.isNotEmpty()) "tamat" else "other"
+            val firstKey = if (ongoing.isNotEmpty()) "ongoing" else if (tamat.isNotEmpty()) "tamat" else if (g.soon.isNotEmpty()) "soon" else "other"
             fun section(key: String, title: String, l: List<Row>) {
                 if (l.isEmpty()) return
                 item(key = "h-$key", span = { GridItemSpan(maxLineSpan) }) { SectionHead(title, topGap = key != firstKey) }
-                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r -> PosterItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", showCat = true) }
+                gridItems(l.distinctBy { it.s.id }, key = { "$key-${it.s.id}" }, contentType = { "anime" }) { r ->
+                    // belum tayang: lencananya tanggal tayang, bukan nomor episode
+                    val soon = if (r.s.sourceId == com.ninonime.app.data.SRC_SOON) com.ninonime.app.data.SoonStore.cached(r.s.id)?.let { com.ninonime.app.data.SoonLogic.shortDate(it, System.currentTimeMillis()) } ?: "Segera" else null
+                    PosterItem(r.a, r.ep, Modifier.fillMaxWidth(), from = "fav", label = soon, showCat = true)
+                }
             }
             section("ongoing", "Ongoing", ongoing)
             section("tamat", "Tamat", tamat)
+            section("soon", "Segera tayang", g.soon)
             section("other", "Lainnya", other)
         }
     }

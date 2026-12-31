@@ -29,6 +29,8 @@ import java.util.concurrent.TimeUnit
 
 /** Id sumber data. Kosong = belum diketahui (item rintisan dari komentar/chat/notifikasi; [AnimeCache] melengkapinya). */
 const val SRC_JIKAN = "jikan"
+/** Anime yang belum tayang ([SoonAnime]); id-nya nomor MyAnimeList dan tidak punya episode di sumber mana pun. */
+const val SRC_SOON = "mal"
 const val SRC_DEMO = "demo"
 const val SRC_DEMO_DONGHUA = "demo-donghua"
 /** Id sumber kategori DRAMA (lihat data/source/drama/). */

@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
         )
         com.ninonime.app.data.AnimeApi.init(applicationContext)
         com.ninonime.app.data.HomeStore.init(applicationContext)
+        com.ninonime.app.data.SoonStore.init(applicationContext)
         com.ninonime.app.data.source.MetadataCache.init(applicationContext)
         com.ninonime.app.data.source.animasu.AnimasuSource.init(applicationContext)
         com.ninonime.app.data.source.samehadaku.SamehadakuSource.init(applicationContext)
@@ -251,6 +252,15 @@ class MainActivity : ComponentActivity() {
             val t = if (code != null) null else com.ninonime.app.data.komik.ComicLink.parse(chLink, com.ninonime.app.data.komik.KOMIK_OPEN_IDS)
             com.ninonime.app.data.PushOpen.chapterCode.value = code; com.ninonime.app.data.PushOpen.chapter.value = t
             com.ninonime.app.data.PushOpen.chapterNote.value = if (code == null && t == null) com.ninonime.app.data.PushOpen.BAD_CHAPTER else null
+            return
+        }
+        // tautan halaman Info (https://ninokuu.id/i/<kode> atau ninonime://i/<kode>): isinya ditanyakan ke server oleh App, aturannya sama dengan tautan chapter
+        if (com.ninonime.app.data.TitleLink.isLink(chLink)) {
+            i?.data = null
+            if (old || restored) return
+            val code = com.ninonime.app.data.TitleLink.code(chLink)
+            com.ninonime.app.data.PushOpen.titleCode.value = code
+            if (code == null) com.ninonime.app.data.PushOpen.chapterNote.value = com.ninonime.app.data.PushOpen.BAD_TITLE
             return
         }
         // tautan bagikan profil: hanya kode 12 heks yang diterima (https://ninokuu.id/ninonime/u/<kode>, domain lama ikut diterima, atau ninonime://u/<kode>), selain itu diabaikan
@@ -422,6 +432,37 @@ fun App() {
                 slow.cancel()
                 com.ninonime.app.data.PushOpen.chapterNote.value = note
                 com.ninonime.app.data.PushOpen.chapterCode.value = null      // terakhir: mengosongkannya membatalkan efek ini
+            }
+            val titleCode = com.ninonime.app.data.PushOpen.titleCode.value
+            LaunchedEffect(titleCode) {
+                val code = titleCode ?: return@LaunchedEffect
+                val slow = launch { delay(700); com.ninonime.app.data.PushOpen.chapterNote.value = "Membuka halamannya…" }
+                var note: String? = null
+                try {
+                    val t = com.ninonime.app.data.TitleShare.open(code)
+                    if (t != null) com.ninonime.app.data.PushOpen.title.value = t else note = com.ninonime.app.data.PushOpen.BAD_TITLE
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { note = "Halamannya belum bisa dibuka. Periksa koneksi, lalu ketuk tautannya lagi." }
+                slow.cancel()
+                com.ninonime.app.data.PushOpen.chapterNote.value = note
+                com.ninonime.app.data.PushOpen.titleCode.value = null
+            }
+            val titleTo = com.ninonime.app.data.PushOpen.title.value
+            LaunchedEffect(titleTo, Account.access, Account.needName) {
+                val t = titleTo ?: return@LaunchedEffect
+                val to = when (t) {
+                    is com.ninonime.app.data.TitleTarget.Comic -> if (KomikConfig.open) "k-detail/" + KomikRoute.enc(t.src, t.id) else null
+                    is com.ninonime.app.data.TitleTarget.Watch -> {
+                        if (Account.access == null) return@LaunchedEffect          // izin akunnya masih diperiksa; efek ini berjalan lagi setelah diketahui
+                        // tanpa keypass (atau Nama Asli) gerbangnya tampil di Beranda, sama seperti membuka aplikasi biasa
+                        if (Account.access == false || Account.needName) { com.ninonime.app.data.PushOpen.chapterNote.value = "Lengkapi akses NinoNime dulu, lalu buka tautannya lagi."; null }
+                        else {
+                            if (AnimeCache.get(t.id)?.sourceKey.isNullOrEmpty()) AnimeCache.put(Anime(id = t.id, title = t.title, cover = t.cover, category = t.category, sourceId = t.source, sourceKey = t.key))
+                            "detail/${t.id}/link?cat=${t.category.name}&src=${Uri.encode(t.source)}"
+                        }
+                    }
+                }
+                if (to != null) { com.ninonime.app.ui.player.PlayerHost.minimize(); nav.navigate(to) }
+                com.ninonime.app.data.PushOpen.title.value = null
             }
             LaunchedEffect(chLink) {
                 val t = chLink ?: return@LaunchedEffect

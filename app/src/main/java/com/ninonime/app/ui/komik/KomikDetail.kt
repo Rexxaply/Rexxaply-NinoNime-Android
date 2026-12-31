@@ -136,6 +136,9 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     // terakhir dibaca = riwayat akun (HP, PC, dan web Ninokuu); tanpa akun memakai catatan di HP ini
     val histChNum = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty()
     val lastCh = remember(chapters, histChNum, readVer) { com.ninonime.app.data.komik.KomikReader.last(src, id, chapters)?.id }
+    // tombol Bagikan halaman ini: hanya di HP, susunan tablet tidak berubah
+    val phone = com.ninonime.app.ui.cover.phoneLayout()
+    val (sharing, share) = com.ninonime.app.ui.screens.rememberShare(remember(src, id, x == null) { if (x == null) null else com.ninonime.app.data.TitleShare.ofComic(src, id) }, x?.title.orEmpty(), x?.cover.orEmpty())
     val openCh = { c: com.ninonime.app.data.komik.KomikChapter -> com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
     // sumber kebenaran tunggal untuk tombol utama, bar bawah, dan pratinjau TERAKHIR DIBACA
     val resumeChapter = remember(chapters, lastCh) { lastCh?.let { lc -> chapters.firstOrNull { it.id == lc } } }
@@ -243,10 +246,10 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                     if (watch != null) AnimeNextButton(src, x.title, watch)
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable { otherSheet = true },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                    ) { Icon(NnIcons.get("updown", 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  Cari di sumber lain", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
+                        PlainBtn("updown", "Cari di sumber lain", Modifier.weight(1f)) { otherSheet = true }
+                        if (phone) PlainBtn("send", if (sharing) "Menyiapkan…" else "Bagikan", onClick = share)
+                    }
                 }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
@@ -472,6 +475,13 @@ internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit
         else Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(isz))
     }
 }
+
+/** Tombol mendatar polos di bawah baris aksi. */
+@Composable
+private fun PlainBtn(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+) { Icon(NnIcons.get(icon, 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  $label", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 
 @Composable
 private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {

@@ -137,6 +137,10 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
     // banner: peringkat 11-15 supaya tidak dobel dengan Top 10; sumber yang halamannya pendek memakai peringkat terbawah
     val picks = (if (top.size >= 10 + BANNER_COUNT) top.drop(10) else top.takeLast(BANNER_COUNT)).take(BANNER_COUNT)
     LaunchedEffect(picks) { if (picks.isNotEmpty()) com.ninonime.app.data.komik.KomikPoster.prepare(picks) }
+    val read = { c: KomikItem ->
+        val h = KomikLibrary.hist.firstOrNull { it.src == c.src && it.id == c.id } ?: KomikCache.reads.firstOrNull { it.src == c.src && it.id == c.id }
+        KomikResume.hintTitle(c.src, c.id, c.title); onRead(c.src, c.id, h?.chapter.orEmpty(), h?.page ?: 1)
+    }
     val banner = picks.map { c ->
         BannerItem(
             key = "${c.src}|${c.id}", cover = c.cover, title = c.title,
@@ -144,10 +148,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             art = { m, ready -> KomikBannerImage(c, m, ready) },
             onOpen = { onOpen(c.src, c.id) },
             // langsung ke pembaca: lanjut dari riwayat, atau chapter pertama. Daftar chapternya diambil di dalam pembaca
-            onAction = {
-                val h = KomikLibrary.hist.firstOrNull { it.src == c.src && it.id == c.id } ?: KomikCache.reads.firstOrNull { it.src == c.src && it.id == c.id }
-                KomikResume.hintTitle(c.src, c.id, c.title); onRead(c.src, c.id, h?.chapter.orEmpty(), h?.page ?: 1)
-            },
+            onAction = { read(c) },
             detail = true,
         )
     }
@@ -192,7 +193,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             item("baru") {
                 KomikShelf(if (sort == "update") "New Update" else SORT_NAME[sort] ?: "New Update", src, "", sort, { all("") }, open) { SortButton(src, sort) }
             }
-            items(HOME_KINDS, { it.first }) { (type, name) -> KomikShelf(name, src, type, "update", { all(type) }, open) }
+            items(HOME_KINDS, { it.first }) { (type, name) -> KomikShelf(name, src, type, "update", { all(type) }, open, read) }
             // urutan penutup sama dengan Beranda NinoNime: Genre Pilihan, lalu Diskusi (seksi yang sama, bukan salinan)
             item("genre") { KomikGenreSection(src, onGenre) }
             item("diskusi") { com.ninonime.app.ui.screens.DiscussHomeSection() }
