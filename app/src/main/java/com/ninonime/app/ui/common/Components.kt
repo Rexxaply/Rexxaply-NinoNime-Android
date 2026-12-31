@@ -157,7 +157,7 @@ fun NnButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, p
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
         else {
-            if (icon != null) { Icon(NnIcons.get(icon, 2f), null, tint = Color.White, modifier = Modifier.size(17.dp)); Box(Modifier.size(8.dp)) }
+            if (icon != null) { Icon(com.ninonime.app.ui.komik.KomikIcons.get(icon, 2f), null, tint = Color.White, modifier = Modifier.size(if (icon == com.ninonime.app.ui.komik.KomikIcons.READ) 19.dp else 17.dp)); Box(Modifier.size(8.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center)
         }
     }

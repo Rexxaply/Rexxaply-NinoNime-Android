@@ -231,3 +231,17 @@ Perubahan di sini butuh izin eksplisit Reza (lihat batas lingkup di `AGENTS.md`)
 5. RPC `security definer`: tinjau tiap fungsi (cek `auth.uid()`, `search_path`, `grant`/`revoke`), terutama `nn_topup_credit`, `nn_bot_*`, `nn_wallet_*`, fungsi panel developer.
 6. Egress Supabase Cloud (paket gratis 5 GB/bulan) dan kebijakan polling (`TopUpWatch`, `Updater`).
 7. Uji yang belum dilakukan: Trakteer `quantity` pecahan (apakah `price` total atau satuan), top up >= Rp20.000 membuka bingkai premium 30 hari, build `main` memakai App ID FCM `com.ninonime.app`.
+
+---
+
+## 7. Aturan tampilan
+
+### 7.1 Ikon Baca
+
+Berlaku untuk semua layar Ninokuu di HP dan tablet, termasuk yang dibuat nanti.
+
+- **Yang dipakai:** buku terbuka dua nada, `KomikIcons.get(KomikIcons.READ)`: halaman kiri terisi, kanan bergaris. Bentuknya sama dengan tombol Mulai baca di PC (`PcIcons` "read"), jadi keduanya diubah bersama. Untuk Baca, Mulai baca, Lanjut baca, Lanjut ke chapter berikutnya, dan penanda bacaan (riwayat EXP, notifikasi, unduhan).
+- **Jangan dipakai lagi:** ikon `book` (kotak mirip penanda buku) di mana pun, dan segitiga putar (`play`) untuk tombol membaca.
+- **Segitiga putar** hanya untuk yang benar-benar diputar: Tonton, trailer, musik, gulir otomatis, dan melanjutkan unduhan.
+- Tombol yang tulisannya bisa Tonton atau Baca memilih ikonnya lewat `KomikIcons.action(tulisan)`.
+- Dijaga tes `ReadIconTest`: build gagal bila ikon `book` muncul lagi di `ui/`.

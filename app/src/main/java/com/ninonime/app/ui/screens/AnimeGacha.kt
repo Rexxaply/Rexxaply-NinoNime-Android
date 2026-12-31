@@ -77,7 +77,7 @@ internal fun AnimeGacha() {
                     a.synopsis.trim(),
                 )
             },
-            names = { homePool().map { it.title } }, draw = ::drawAnime,
+            pool = ::homePool, draw = ::drawAnime,
             art = { a, m -> PosterImage(uprightCover(a), a.title, m) },
             onOpen = { open(it, "gacha") }, onPlay = { PlayerHost.openFirst(it) },
         )

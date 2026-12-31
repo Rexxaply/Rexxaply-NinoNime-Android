@@ -88,7 +88,7 @@ internal fun ReaderDock(page: Int, total: Int, hasPrev: Boolean, nextCh: String?
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val c = if (on) Color.White else Nn.Mu
-            Icon(NnIcons.get(if (on) "play" else "check", 2f), null, tint = c, modifier = Modifier.size(16.dp))
+            Icon(KomikIcons.get(if (on) KomikIcons.READ else "check", 2f), null, tint = c, modifier = Modifier.size(if (on) 18.dp else 16.dp))
             Text(if (on) "  Lanjut Ch. $nextCh" else "  Chapter terakhir", color = c, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

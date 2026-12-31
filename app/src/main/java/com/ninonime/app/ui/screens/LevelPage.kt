@@ -257,7 +257,7 @@ private fun Summary() {
             modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp),
         )
         val readNow = t?.read ?: 0; val readCap = t?.readCap ?: 100
-        Way("book", Color(0xFF6FC3F2), "Baca chapter sampai habis", "+5 EXP", "Sekali per chapter",
+        Way(com.ninonime.app.ui.komik.KomikIcons.READ, Color(0xFF6FC3F2), "Baca chapter sampai habis", "+5 EXP", "Sekali per chapter",
             readNow / readCap.toFloat(), "$readNow/$readCap hari ini", done = readNow >= readCap)
         WayDiv()
         val likeComicNow = t?.likeComic ?: 0; val likeComicCap = t?.likeComicCap ?: 20
@@ -303,7 +303,7 @@ private fun Way(icon: String, tint: Color, title: String, gain: String, sub: Str
     val f by animateFloatAsState(frac.coerceIn(0f, 1f), tween(700), label = "way")
     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(tint.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get(icon, 2.2f), null, tint = tint, modifier = Modifier.size(18.dp))
+            Icon(com.ninonime.app.ui.komik.KomikIcons.get(icon, 2.2f), null, tint = tint, modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,7 +358,7 @@ private fun HistRow(e: Exp.Entry, time: String) {
     }
     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get(Exp.icon(e.kind), 2.2f), null, tint = tint, modifier = Modifier.size(19.dp))
+            Icon(com.ninonime.app.ui.komik.KomikIcons.get(if (e.kind == "read") com.ninonime.app.ui.komik.KomikIcons.READ else Exp.icon(e.kind), 2.2f), null, tint = tint, modifier = Modifier.size(19.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

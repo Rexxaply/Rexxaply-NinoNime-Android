@@ -3,7 +3,7 @@ package com.ninonime.app.data
 /** Pengundian Gacha Beranda (murni, diuji jvm-tests). [roll] = angka acak 0 sampai sebelum batasnya. */
 object GachaLogic {
     /** Banyaknya nama yang lewat sebelum kartunya boleh dibuka. */
-    const val TURNS = 20
+    const val TURNS = 24
 
     /**
      * Satu judul acak. Yang belum pernah dibuka ([seen]) dan belum baru saja keluar ([recent]) didahulukan; kalau habis, yang pernah dibuka

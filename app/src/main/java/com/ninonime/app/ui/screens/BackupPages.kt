@@ -125,7 +125,7 @@ internal fun CacheDialog(onClose: () -> Unit, komik: Boolean = false) {
             }
             CacheLine("image", if (komik) "Gambar sampul & halaman" else "Gambar sampul & avatar", fmtSize(img))
             Box(Modifier.height(8.dp))
-            if (komik) CacheLine("book", "Daftar & detail komik", "di memori") else CacheLine("tv", "Data anime & jadwal", fmtSize(data))
+            if (komik) CacheLine(com.ninonime.app.ui.komik.KomikIcons.READ, "Daftar & detail komik", "di memori") else CacheLine("tv", "Data anime & jadwal", fmtSize(data))
             Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 Icon(NnIcons.get("shield", 2f), null, tint = Color(0xFF5DD39E), modifier = Modifier.size(20.dp))
                 Text(if (komik) "Koleksi, riwayat & login tetap aman" else "Favorit, riwayat & login tetap aman", style = MaterialTheme.typography.bodyMedium, color = Nn.Soft)
@@ -154,7 +154,7 @@ internal fun CacheDialog(onClose: () -> Unit, komik: Boolean = false) {
 @Composable
 private fun CacheLine(icon: String, label: String, size: String) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nn.S2).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(NnIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
+        Icon(com.ninonime.app.ui.komik.KomikIcons.get(icon, 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(size, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
     }

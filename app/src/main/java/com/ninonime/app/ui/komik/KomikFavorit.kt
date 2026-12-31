@@ -298,7 +298,7 @@ private fun UnduhanPane(
                     CircularProgressIndicator(Modifier.size(16.dp), color = Nn.Gold, strokeWidth = 2.dp)
                     Text("  Membuka file CBZ / ZIP…", color = Nn.Mu, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 } else {
-                    Icon(NnIcons.get("book", 2f), null, tint = Nn.Tx, modifier = Modifier.size(16.dp))
+                    Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Nn.Tx, modifier = Modifier.size(18.dp))
                     Text("  Baca dari file CBZ / ZIP di HP", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -458,7 +458,7 @@ private fun UnduhanPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(NnIcons.get("book", 2f), null, tint = Nn.RedT, modifier = Modifier.size(16.dp))
+                            Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Nn.RedT, modifier = Modifier.size(17.dp))
                             Text("Chapter ${f.ch}", color = Nn.Tx, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text("${f.format} · ${"%.1f".format(f.bytes / (1024f * 1024f))} MB", color = Nn.Mu, fontSize = 11.5.sp)
                         }

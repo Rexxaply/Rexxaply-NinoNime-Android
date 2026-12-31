@@ -596,7 +596,7 @@ private fun LibRow(m: KomikLibItem, lt: com.ninonime.app.data.komik.KomikLatest?
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text("+$gap", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(10.dp))
+                Icon(KomikIcons.get(KomikIcons.READ, 2.4f), null, tint = Color.White, modifier = Modifier.size(13.dp))
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line.copy(alpha = .6f)))
@@ -722,7 +722,7 @@ private fun HistHero(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLate
                     Modifier.padding(top = 10.dp).height(40.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onPlay).padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Icon(KomikIcons.get(KomikIcons.READ, 2.2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Text("Lanjut baca", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -754,7 +754,7 @@ private fun HistRow(h: KomikHistItem, lt: com.ninonime.app.data.komik.KomikLates
                 Modifier.height(36.dp).clip(CircleShape).background(Nn.Red).clickable(onClick = onPlay).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(NnIcons.get("play", 2.4f), null, tint = Color.White, modifier = Modifier.size(12.dp))
+                Icon(KomikIcons.get(KomikIcons.READ, 2.2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
                 Text("Lanjut", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             }
             DotsBtn(onMore)

@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
-import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -359,7 +358,8 @@ private fun PlayPill(text: String, pad: Dp, onClick: () -> Unit, enabled: Boolea
     Modifier.clip(RoundedCornerShape(12.dp)).background(Nn.Red).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 30.dp, vertical = pad),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Icon(NnIcons.get("play", 2.2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
+    val icon = com.ninonime.app.ui.komik.KomikIcons.action(text)
+    Icon(com.ninonime.app.ui.komik.KomikIcons.get(icon, 2.2f), null, tint = Color.White, modifier = Modifier.size(if (icon == com.ninonime.app.ui.komik.KomikIcons.READ) 18.dp else 15.dp))
     Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
 }
 

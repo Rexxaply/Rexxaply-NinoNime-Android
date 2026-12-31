@@ -314,7 +314,7 @@ internal fun SpotlightShelf(tiles: List<Tile>, state: LazyListState, label: Stri
                     Modifier.clip(CircleShape).background(Nn.Red).clickable(onClick = t.onPlay).padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
                     Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
                 ) {
-                    Icon(NnIcons.get("play", 2.2f), null, Modifier.size(15.dp), Color.White)
+                    Icon(com.ninonime.app.ui.komik.KomikIcons.get(com.ninonime.app.ui.komik.KomikIcons.action(label), 2.2f), null, Modifier.size(15.dp), Color.White)
                     Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                 }
             }

@@ -295,7 +295,7 @@ internal fun DoujinDetailPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
                             ) {
-                                Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Color.White, modifier = Modifier.size(19.dp))
                                 Text(
                                     if (resumeCh != null) "  Lanjut baca · Ch. ${resumeCh.number.ifBlank { "?" }}"
                                     else "  Mulai baca · Ch. ${targetCh.number.ifBlank { "1" }}",
@@ -375,7 +375,7 @@ internal fun DoujinDetailPane(
                                     .border(0.8.dp, DoujinAccent.copy(alpha = 0.45f), RoundedCornerShape(9.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(NnIcons.get("book", 2f), null, tint = DoujinAccent, modifier = Modifier.size(15.dp))
+                                Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = DoujinAccent, modifier = Modifier.size(16.dp))
                             }
                             Text(
                                 "List Chapter (${d.chapters.size})",

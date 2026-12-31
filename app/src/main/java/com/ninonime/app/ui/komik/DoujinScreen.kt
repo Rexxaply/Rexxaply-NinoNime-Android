@@ -191,7 +191,7 @@ private val DOUJIN_CATEGORIES = listOf(
     DoujinCategoryDef("genres", "Genre", "Semua genre dan tema", "Search genre...", "tag"),
     DoujinCategoryDef("authors", "Authors", "Daftar kreator & artist", "Search authors...", "user"),
     DoujinCategoryDef("groups", "Groups", "Circle dan grup doujin", "Search groups...", "layers"),
-    DoujinCategoryDef("series", "Series", "Parodi dan seri asalnya", "Search series...", "book"),
+    DoujinCategoryDef("series", "Series", "Parodi dan seri asalnya", "Search series...", KomikIcons.READ),
     DoujinCategoryDef("characters", "Characters", "Daftar karakter favorit", "Search characters...", "star"),
 )
 
@@ -480,7 +480,7 @@ private fun DoujinHomeTab(
                             Modifier.size(34.dp).clip(CircleShape).background(DoujinAccent),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(NnIcons.get("play", 2.2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(14.dp))
+                            Icon(KomikIcons.get(KomikIcons.READ, 2.2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(17.dp))
                         }
                     }
                 }
@@ -843,7 +843,7 @@ private fun DoujinHistoryHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(NnIcons.get("play", 2.2f), null, tint = Color.White, modifier = Modifier.size(12.dp))
+                Icon(KomikIcons.get(KomikIcons.READ, 2.2f), null, tint = Color.White, modifier = Modifier.size(15.dp))
                 Text("Lanjut baca", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -909,7 +909,7 @@ private fun DoujinHistoryRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(NnIcons.get("play", 2.2f), null, tint = Color.White, modifier = Modifier.size(11.dp))
+            Icon(KomikIcons.get(KomikIcons.READ, 2.2f), null, tint = Color.White, modifier = Modifier.size(14.dp))
             Text("Lanjut", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
         }
         Box(
@@ -948,7 +948,7 @@ private fun DoujinEmptyHint(icon: String, title: String, subtitle: String) {
                 .border(1.dp, Nn.Line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(NnIcons.get(icon, 2f), null, tint = Nn.Mu, modifier = Modifier.size(26.dp))
+            Icon(KomikIcons.get(icon, 2f), null, tint = Nn.Mu, modifier = Modifier.size(26.dp))
         }
         Text(title, color = Nn.Tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
         Text(subtitle, color = Nn.Mu, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
@@ -1227,7 +1227,7 @@ private fun DoujinCategoriesTab(onOpenCategory: (DoujinCategoryDef) -> Unit) {
                         .border(0.8.dp, DoujinAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(NnIcons.get(cat.icon, 2f), null, tint = DoujinAccent, modifier = Modifier.size(20.dp))
+                    Icon(KomikIcons.get(cat.icon, 2f), null, tint = DoujinAccent, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(cat.title, color = Nn.Tx, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
@@ -1499,7 +1499,7 @@ private fun DoujinFullListPane(
                 data != null -> {
                     val d = data!!
                     if (d.items.isEmpty()) {
-                        DoujinEmptyHint("book", "Belum ada judul", "Belum ada judul di halaman ini.")
+                        DoujinEmptyHint(KomikIcons.READ, "Belum ada judul", "Belum ada judul di halaman ini.")
                     } else {
                         Spacer(Modifier.height(4.dp))
                         // Grid responsif (3 kolom HP, 4–5 kolom tablet), 24 item per halaman

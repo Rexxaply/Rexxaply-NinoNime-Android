@@ -190,7 +190,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                             Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).clickable(onClick = readSoon),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(ACTION_ICON))
+                            Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Color.White, modifier = Modifier.size(ACTION_ICON))
                             Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                         RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
@@ -408,7 +408,7 @@ private fun ReadFab(label: String, ch: String, wide: Boolean, onClick: () -> Uni
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x2EE0242B)), contentAlignment = Alignment.Center) {
-                Icon(NnIcons.get("play", 2f), null, tint = Nn.RedT, modifier = Modifier.size(18.dp))
+                Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Nn.RedT, modifier = Modifier.size(20.dp))
             }
             Text(label, color = Nn.RedT, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("Chapter $ch", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

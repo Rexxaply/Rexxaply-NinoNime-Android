@@ -463,7 +463,7 @@ private fun NotifSheet(onClose: () -> Unit) {
                             if (n.kind == "chat" || n.kind == "topup" || (n.fromNinokuu && n.cover.isEmpty())) Box(
                                 Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.Gold.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(NnIcons.get(if (n.kind == "topup") "star" else if (n.fromNinokuu) "book" else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
+                            ) { Icon(com.ninonime.app.ui.komik.KomikIcons.get(if (n.kind == "topup") "star" else if (n.fromNinokuu) com.ninonime.app.ui.komik.KomikIcons.READ else "msg", 2f), null, tint = Nn.Gold, modifier = Modifier.size(20.dp)) }
                             else CoverImage(n.cover, n.title, Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

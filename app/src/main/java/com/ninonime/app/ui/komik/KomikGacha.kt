@@ -54,7 +54,7 @@ private suspend fun drawKomik(src: String, recent: List<String>): Drawn? {
 internal fun KomikGacha(src: String, modifier: Modifier, onOpen: (KomikItem) -> Unit, onRead: (KomikItem) -> Unit) = Column(modifier) {
     SectionTitle("Gacha Komik", Modifier.padding(bottom = 12.dp))
     GachaCard(
-        komikGacha, "Bingung mau baca apa? Acak kartunya, nanti dipilihkan satu.", "Baca", "book",
+        komikGacha, "Bingung mau baca apa? Acak kartunya, nanti dipilihkan satu.", "Baca", KomikIcons.READ,
         keyOf = { keyOf(it.item) },
         faceOf = { g ->
             val c = g.item; val d = g.detail
@@ -65,7 +65,7 @@ internal fun KomikGacha(src: String, modifier: Modifier, onOpen: (KomikItem) -> 
                 d?.desc.orEmpty().trim(),
             )
         },
-        names = { homePool(src).map { it.title } }, draw = { drawKomik(src, it) },
+        pool = { homePool(src).map { Drawn(it, null) } }, draw = { drawKomik(src, it) },
         art = { g, m -> ComicImage(g.item.src, g.item.id, g.item.cover, g.item.title, m, w = 360) },
         onOpen = { onOpen(it.item) }, onPlay = { onRead(it.item) },
     )

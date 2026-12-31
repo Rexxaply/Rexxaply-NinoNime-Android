@@ -72,7 +72,7 @@ private fun ResumeCard(h: KomikHistItem, modifier: Modifier, onOpen: () -> Unit,
             ProgressBar(KomikReader.pageFrac(h.src, h.id, h.chapter, h.page) ?: 0.04f, Nn.Red, Modifier.padding(top = 5.dp))
         }
         Box(Modifier.size(40.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
-            Icon(KomikIcons.get("read", 2.2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(KomikIcons.get(KomikIcons.READ, 2.2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(19.dp))
         }
     }
 }

@@ -1786,7 +1786,7 @@ private fun EndOfChapter(label: String, nextCh: String?, showLike: Boolean = tru
                             Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(Nn.Red).clickable(onClick = onNext),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(KomikIcons.get(KomikIcons.READ, 2f), null, tint = Color.White, modifier = Modifier.size(19.dp))
                             Text("  Lanjut ke Chapter $nextCh", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
