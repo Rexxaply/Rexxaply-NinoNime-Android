@@ -49,7 +49,7 @@ internal fun ProfilePreviewCard(d: PreviewData, eq: Equipped, modifier: Modifier
                     }
                 }
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(13.dp)) {
-                    Identity(d.name.ifBlank { "Nama tampilan" }, d.username, d.verified, d.role, lv, mine = false, d.bio)
+                    Identity(d.name.ifBlank { "Nama tampilan" }, d.username, d.verified, d.role, lv, mine = false, d.bio, own = true)
                     Box(Modifier.fillMaxWidth().clip(PanelShape).background(d.skin.panel)) { StatCardBody(lv.lv, d.exp, d.skin.tint, d.streak, eq.nameplate, d.role) }
                 }
             }

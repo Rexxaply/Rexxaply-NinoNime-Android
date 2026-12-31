@@ -1,5 +1,7 @@
 package com.ninonime.app.ui.screens
 
+import com.ninonime.app.data.NameLooks
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnTextButton
 
@@ -54,6 +56,7 @@ internal fun ProfilSection() {
     var busy by remember { mutableStateOf(false) }
     var askName by remember { mutableStateOf(false) }
     var askDisplay by remember { mutableStateOf(false) }
+    var askStyle by remember { mutableStateOf(false) }
     val p = Account.profile
     val lv = Level.of(p?.exp ?: 0, p?.role.orEmpty())
     fun toast(s: String) = com.ninonime.app.ui.common.NnToast.show(s)
@@ -69,7 +72,7 @@ internal fun ProfilSection() {
             LevelAvatar(p, lv.color, lv.lv, 96.dp, Account.displayName)
             if (busy) CircularProgressIndicator(color = Nn.Gold, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
         }
-        Text(Account.displayName, style = MaterialTheme.typography.titleMedium)
+        MaterialTheme.typography.titleMedium.let { NameText(Account.displayName, NameLooks.mine, it.fontSize.value, Nn.Tx, weight = it.fontWeight ?: FontWeight.Bold, style = it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DevBtn(if (p?.avatar != null) "Ganti foto" else "Pilih foto", Nn.Gold) { if (!busy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             if (p?.avatar != null) DevBtn("Hapus foto", Nn.RedT) {
@@ -83,6 +86,8 @@ internal fun ProfilSection() {
         ProfRow("user", "Username", Account.username?.let { "@$it" } ?: "Belum ada", "Ubah") { askName = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("user", "Nama tampilan", Account.nnName ?: "Belum diatur · tampil: ${Account.displayName}", "Ubah") { askDisplay = true }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
+        ProfRow("sparkle", "Gaya nama", NameLooks.mine?.let { "${it.font.title} · ${it.fx.title}" } ?: "Huruf, warna, dan efek", "Atur") { askStyle = true }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nn.Line))
         ProfRow("copy", "UID", topId ?: "Memuat…", "Salin") {
             topId?.let { id ->
@@ -101,6 +106,7 @@ internal fun ProfilSection() {
         "Koin didapat dari bonus harian, menonton, chat, dan komentar. Tukar di Store dengan bingkai avatar dan gaya chat.",
         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
     )
+    if (askStyle) NameStyleSheet { askStyle = false }
     if (askName) UsernameDialog(onDone = { askName = false })
     if (askDisplay) DisplayNameDialog(onDone = { askDisplay = false })
 }

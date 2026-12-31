@@ -269,7 +269,7 @@ private fun CommentRow(x: ChapterComment, small: Boolean, open: Boolean, onShow:
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false).openAuthor("komik", c.id))
+                    NameLine(c, 13f, modifier = Modifier.weight(1f, fill = false).openAuthor("komik", c.id), kind = "komik")
                     RankChip(Level.of(c.exp, c.role), 7.5f)
                     c.at?.let { Text(agoText(((System.currentTimeMillis() - it) / 3_600_000L).coerceAtLeast(0)), color = Nn.Mu, fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
                 }

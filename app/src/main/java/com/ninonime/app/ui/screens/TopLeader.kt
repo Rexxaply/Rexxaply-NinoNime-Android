@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Level
 import com.ninonime.app.ui.common.AvatarImage
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.screens.leader.LevelText
 import com.ninonime.app.ui.screens.leader.MeTag
 import com.ninonime.app.ui.screens.leader.onPlate
@@ -107,7 +108,7 @@ internal fun CrownIcon(width: Dp, modifier: Modifier = Modifier) {
 @Composable
 internal fun MemberRow(
     rank: String?, name: String, verified: Boolean, lvi: com.ninonime.app.data.LevelInfo, exp: Long?,
-    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, tile: Boolean = false, avatar: @Composable () -> Unit,
+    plate: com.ninonime.app.data.CosmeticItem?, modifier: Modifier = Modifier, mine: Boolean = false, tile: Boolean = false, look: com.ninonime.app.data.NameLook? = null, avatar: @Composable () -> Unit,
 ) {
     val reserve = plate?.let { rememberNameplateInfo(it.staticUrl).reserve } ?: 0f
     val shape = RoundedCornerShape(18.dp)
@@ -132,7 +133,7 @@ internal fun MemberRow(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.widthIn(max = nameMax), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(name, color = Nn.Tx, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = onPlate(), modifier = Modifier.weight(1f, fill = false))
+                    NameText(name, look, 14.5f, Nn.Tx, Modifier.weight(1f, fill = false), FontWeight.ExtraBold, onPlate(), lineHeight = 18.sp)
                     if (verified) VerifiedBadge(14.dp)
                     if (mine && !tile) MeTag()
                 }

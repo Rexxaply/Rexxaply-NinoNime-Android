@@ -29,6 +29,7 @@ import com.ninonime.app.data.Leader
 import com.ninonime.app.data.LeaderBoard
 import com.ninonime.app.data.LeaderRules
 import com.ninonime.app.data.Level
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.Supa
 import com.ninonime.app.data.Wallet
 import com.ninonime.app.ui.screens.CosmeticAvatar
@@ -62,7 +63,7 @@ internal fun MineBar(board: LeaderBoard?, worn: Equipped?, hold: Boolean, max: D
     ) {
         Column(Modifier.widthIn(max = max).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(line, color = Nn.Soft, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-            MemberRow(me?.let { "#${it.rank}" }, name, me?.verified ?: p?.verified ?: false, lvi, me?.exp, worn?.nameplate, Modifier.tap { onOpen(uid) }, mine = true, tile = true) {
+            MemberRow(me?.let { "#${it.rank}" }, name, me?.verified ?: p?.verified ?: false, lvi, me?.exp, worn?.nameplate, Modifier.tap { onOpen(uid) }, mine = true, tile = true, look = NameLooks.mine) {
                 CosmeticAvatar(name, me?.avatar ?: p?.avatar.orEmpty(), me?.frame ?: Wallet.frame, total, role, worn?.frame, 42.dp, animated = true, hold = hold)
             }
         }

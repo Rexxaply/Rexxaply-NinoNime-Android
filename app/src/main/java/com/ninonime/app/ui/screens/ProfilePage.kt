@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.ninonime.app.data.Account
 import com.ninonime.app.data.ApiError
 import com.ninonime.app.data.Exp
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.ProfilEdit
 import com.ninonime.app.data.PublicProfile
 import com.ninonime.app.data.PublicProfiles
@@ -190,6 +191,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var owned by remember { mutableStateOf<Set<String>>(emptySet()) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var legacy by remember { mutableStateOf<String?>(null) }
+    var styling by remember { mutableStateOf(false) }
     val openTab = com.ninonime.app.ui.common.LocalOpenTab.current
     LaunchedEffect(Unit) { eq = com.ninonime.app.data.Cosmetics.equippedOf(com.ninonime.app.data.Supa.session?.userId.orEmpty()) }
     LaunchedEffect(sheet) {
@@ -387,6 +389,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 DecoRow("Bingkai lama", "Bingkai rank & bingkai toko lama", "shield") { legacy = "frame" }
                 DecoRow("Tampilan chat", "Bubble & label rank", "msg") { legacy = "style" }
+                DecoRow("Gaya nama", NameLooks.mine?.let { "${it.font.title} · ${it.fx.title}" } ?: "Huruf, warna, dan efek", "text") { styling = true }
                 if (eq.nameplate != null) Text("Nameplate jadi latar kartu statistikmu dan barismu di Peringkat.", color = Nn.Mu, fontSize = 11.sp)
             }
             EditBlock("Musik Profil") {
@@ -403,6 +406,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
             )
         }
     }
+    if (styling) NameStyleSheet { styling = false }
     legacy?.let { k ->
         @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
         androidx.compose.material3.ModalBottomSheet(

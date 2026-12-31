@@ -29,6 +29,8 @@ import androidx.compose.ui.zIndex
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.LeaderEntry
 import com.ninonime.app.data.Level
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.CosmeticAvatar
 import com.ninonime.app.ui.screens.CrownIcon
 import com.ninonime.app.ui.screens.VerifiedBadge
@@ -72,7 +74,8 @@ private fun Champion(e: LeaderEntry?, rank: Int, worn: Map<String, Equipped>?, s
         if (e != null) {
             val fs = if (first) size.label else size.label * .92f
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                FitText(e.name, Color.White, fs * 1.18f, fs * .8f, FontWeight.ExtraBold, Modifier.weight(1f, fill = false))
+                val look = lookOf("user", e.uid, isMe(e.uid)); val room = Modifier.weight(1f, fill = false)
+                if (look == null) FitText(e.name, Color.White, fs * 1.18f, fs * .8f, FontWeight.ExtraBold, room) else NameText(e.name, look, fs * 1.18f, Color.White, room, FontWeight.ExtraBold, min = fs * .8f)
                 if (e.verified) VerifiedBadge(fs.dp)
             }
             val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }

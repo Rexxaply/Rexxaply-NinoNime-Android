@@ -46,8 +46,10 @@ import coil.compose.AsyncImage
 import com.ninonime.app.data.Equipped
 import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Wallet
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.common.NnMenu
 import com.ninonime.app.ui.common.NnToast
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.BannerVideoGate
 import com.ninonime.app.ui.screens.CosmeticAvatar
 import com.ninonime.app.ui.screens.Frames
@@ -92,16 +94,16 @@ internal fun BannerFace(image: String, video: String, height: Dp, still: ImageBi
     }
 }
 
-/** Nama dengan rank di sebelahnya (turun ke baris berikutnya bila namanya panjang), username, lalu bio. */
+/** Nama dengan rank di sebelahnya (turun ke baris berikutnya bila namanya panjang), username, lalu bio. [own] = namanya memakai gaya nama sendiri. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Identity(name: String, username: String, verified: Boolean, role: String, lv: LevelInfo, mine: Boolean, bio: String = "", animated: Boolean = true, bioLines: Int = Int.MAX_VALUE) {
+internal fun Identity(name: String, username: String, verified: Boolean, role: String, lv: LevelInfo, mine: Boolean, bio: String = "", animated: Boolean = true, bioLines: Int = Int.MAX_VALUE, own: Boolean = mine) {
     val k = LocalProfileSkin.current
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(name, Modifier.weight(1f, fill = false), color = k.text, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NameText(name, lookOf("name", username, own), 25f, k.text, Modifier.weight(1f, fill = false), FontWeight.ExtraBold, letterSpacing = (-.4).sp, still = !animated)
                     if (verified) VerifiedBadge(20.dp)
                 }
                 Row(Modifier.height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

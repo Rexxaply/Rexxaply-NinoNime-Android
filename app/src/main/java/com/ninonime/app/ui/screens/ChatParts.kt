@@ -73,6 +73,8 @@ import com.ninonime.app.data.LevelInfo
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.StickerConfig
 import com.ninonime.app.data.Style
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -164,10 +166,9 @@ internal fun ChatHead(m: ChatMsg, onName: () -> Unit, modifier: Modifier = Modif
     // milik sendiri mengikuti kostumisasi (Akun → Tampilan chat), pesan orang lain mengikuti rank mereka
     val lbIdx = if (m.mine) Style.labelOr(tier) else m.sLabel.takeIf { it in 0 until Sov.COUNT } ?: tier
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(
-            if (m.mine) "Kamu" else m.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (m.mine) Nn.Tx else l.color,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
+        NameText(
+            if (m.mine) "Kamu" else m.name, lookOf("name", m.username, m.mine), 12.5f, if (m.mine) Nn.Tx else l.color,
+            Modifier.weight(1f, fill = false).clickable(enabled = !m.mine && m.username.isNotEmpty(), onClick = onName),
         )
         if (m.verified) VerifiedDot()
         RolePill(m.role)

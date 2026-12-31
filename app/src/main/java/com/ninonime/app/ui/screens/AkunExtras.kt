@@ -39,9 +39,11 @@ import com.ninonime.app.data.Anime
 import com.ninonime.app.data.ContentCategory
 import com.ninonime.app.data.Level
 import com.ninonime.app.data.Library
+import com.ninonime.app.data.NameLooks
 import com.ninonime.app.data.SavedItem
 import com.ninonime.app.data.Social
 import com.ninonime.app.data.WatchHistory
+import com.ninonime.app.ui.common.NameText
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.launch
@@ -71,7 +73,7 @@ fun ProfileCard(onOpen: () -> Unit) {
         LevelAvatar(p, lv.color, lv.lv, 56.dp, Account.displayName)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(Account.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                MaterialTheme.typography.titleMedium.let { NameText(Account.displayName, NameLooks.mine, it.fontSize.value, Nn.Tx, Modifier.weight(1f, fill = false), it.fontWeight ?: FontWeight.Bold, it) }
                 when (role) {
                     "developer" -> Badge("DEV", Nn.Gold)
                     "moderator" -> Badge("MOD", Color(0xFF6FC3F2))

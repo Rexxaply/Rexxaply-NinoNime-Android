@@ -79,6 +79,8 @@ import com.ninonime.app.data.agoText
 import com.ninonime.app.ui.common.CoverImage
 import com.ninonime.app.ui.common.LocalOpenAnime
 import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.theme.Nn
 import com.ninonime.app.ui.theme.NnIcons
 import kotlinx.coroutines.delay
@@ -323,11 +325,11 @@ internal fun Avatar(name: String, url: String = "", sz: Int = 34) {
     }
 }
 
-/** Nama + centang (bila terverifikasi). */
+/** Nama + centang (bila terverifikasi). [kind] = jenis komentarnya, untuk mencari gaya namanya: "comment" atau "komik". */
 @Composable
-internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifier: Modifier = Modifier) {
+internal fun NameLine(c: Comment, fs: Float = 13f, color: Color = Nn.Tx, modifier: Modifier = Modifier, kind: String = "comment") {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(c.name, fontSize = fs.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        NameText(c.name, lookOf(kind, "${c.id}", c.mine), fs, color, Modifier.weight(1f, fill = false))
         if (c.verified) VerifiedBadge((fs + 1).dp)
     }
 }

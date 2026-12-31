@@ -53,6 +53,7 @@ import com.ninonime.app.data.Level
 import com.ninonime.app.data.Supa
 import com.ninonime.app.ui.common.LocalOpenTab
 import com.ninonime.app.ui.common.edgeToEdge
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.CosmeticAvatar
 import com.ninonime.app.ui.screens.MemberRow
 import com.ninonime.app.ui.screens.PageFrameFixed
@@ -164,7 +165,7 @@ private fun RestTitle(period: LeaderPeriod) = Row(Modifier.fillMaxWidth().paddin
 @Composable
 private fun LeaderRow(e: LeaderEntry, eq: Equipped?, hold: Boolean, onClick: () -> Unit) {
     val lvi = remember(e.total, e.role) { Level.of(e.total, e.role) }
-    MemberRow("${e.rank}", e.name, e.verified, lvi, e.exp, eq?.nameplate, Modifier.tap(onClick), mine = isMe(e.uid)) {
+    MemberRow("${e.rank}", e.name, e.verified, lvi, e.exp, eq?.nameplate, Modifier.tap(onClick), mine = isMe(e.uid), look = lookOf("user", e.uid, isMe(e.uid))) {
         CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 42.dp, animated = true, hold = hold)
     }
 }

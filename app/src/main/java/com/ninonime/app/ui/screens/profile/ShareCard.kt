@@ -33,7 +33,7 @@ internal fun ShareCard(me: PublicProfile, frame: String, lv: LevelInfo, streak: 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(k.page)) {
         BannerFace(me.banner, "", 160.dp, still) { m -> Face(me.name, me.avatar, frame, me.exp, me.role, eq, m, animated = false) }
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), Arrangement.spacedBy(13.dp), Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth()) { Identity(me.name, me.username, me.verified, me.role, lv, mine = false, me.bio, animated = false, bioLines = 3) }
+            Box(Modifier.fillMaxWidth()) { Identity(me.name, me.username, me.verified, me.role, lv, mine = false, me.bio, animated = false, bioLines = 3, own = me.mine) }
             Box(Modifier.fillMaxWidth().clip(PanelShape).background(k.panel)) { StatCardBody(lv.lv, me.exp, k.tint, streak, eq.nameplate, me.role, animated = false) }
             me.song?.let { ProfileMusicCardStatic(it, days = days) } ?: days?.let { JoinCard(it) }
             // mengikuti pengaturan privasi riwayat

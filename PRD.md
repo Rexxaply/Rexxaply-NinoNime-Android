@@ -171,6 +171,8 @@ Prasyarat: `schema.sql` versi web NinoNime (`nn_keypass`, `nn_profiles`, `nn_adm
 
 16. `nn-title-share.sql` tautan bagikan halaman Info (`/i/`). Jalankan sesudah `nn-chapter-share.sql`; memakai kuota harian yang sama.
 
+17. `nn-gaya-nama.sql` gaya nama: kolom `nn_profiles.name_look` dan fungsi `nn_name_look_get`, `nn_name_look_set`, `nn_name_looks`. Berdiri sendiri. Sudah dijalankan 1 Januari 2027.
+
 ### 5.2 Edge Functions (`supabase/functions/`, verify_jwt mati)
 
 - `trakteer-webhook`: payload `type "tip"`, `transaction_id`, `supporter_message`, `price`, `quantity`. Harga dihitung `price = round(raw == UNIT ? UNIT * qty : raw)` dengan `UNIT = 5000` (cendol; `quantity` bisa pecahan). Mencari kode `TU-XXXXXXXX` di pesan. Memanggil `nn_topup_credit(p_provider = 'trakteer')`.

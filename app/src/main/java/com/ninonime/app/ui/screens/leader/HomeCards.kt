@@ -43,6 +43,8 @@ import com.ninonime.app.data.Leader
 import com.ninonime.app.data.LeaderEntry
 import com.ninonime.app.data.LeaderPeriod
 import com.ninonime.app.ui.common.LocalOpenTab
+import com.ninonime.app.ui.common.NameText
+import com.ninonime.app.ui.common.lookOf
 import com.ninonime.app.ui.screens.CosmeticAvatar
 import com.ninonime.app.ui.screens.NameplateBg
 import com.ninonime.app.ui.screens.fmtExpShort
@@ -162,7 +164,7 @@ private fun Small(e: LeaderEntry, rank: Int, eq: Equipped?, hold: Boolean, onOpe
         Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp + (ROW_H * PLATE_ASPECT * art).coerceAtMost(56.dp)), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Text("$rank", color = Nn.Soft, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             Box(Modifier.size(28.dp), Alignment.Center) { Box(Modifier.wrapContentSize(Alignment.Center, unbounded = true)) { CosmeticAvatar(e.name, e.avatar, e.frame, e.total, e.role, eq?.frame, 23.dp, animated = true, hold = hold) } }
-            Text(e.name, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = onPlate(), modifier = Modifier.weight(1f))
+            NameText(e.name, lookOf("user", e.uid, isMe(e.uid)), 13f, Nn.Tx, Modifier.weight(1f), style = onPlate())
             Text(fmtExpShort(e.exp), color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, style = onPlate())
         }
     }
