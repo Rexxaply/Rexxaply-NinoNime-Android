@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,14 +45,14 @@ internal fun AnimeNextButton(src: String, title: String, link: WatchLink) {
     AnimatedVisibility(link.back != null || s.ready || soon != null, enter = fadeIn() + expandVertically()) {
         if (link.back == null && !s.ready) Text(soon.orEmpty(), color = Nn.Mu, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, start = 2.dp))
         else {
-            val shape = RoundedCornerShape(14.dp)
+            val shape = CircleShape
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Gold.copy(alpha = .45f), shape)
+                Modifier.fillMaxWidth().padding(top = 10.dp).height(ACTION_H).clip(shape).background(ACTION_BG).border(1.dp, Nn.Line, shape)
                     .clickable(enabled = !s.busy) { link.back?.invoke() ?: scope.launch { val a = s.open(); link.open(a, s.ask()) } },
                 Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
-                if (s.busy) CircularProgressIndicator(Modifier.size(18.dp), color = Nn.Gold, strokeWidth = 2.dp) else Glyph("anime", Nn.Gold, size = 20.dp)
-                Text(if (s.busy) "Mencari animenya…" else s.label, color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (s.busy) CircularProgressIndicator(Modifier.size(ACTION_ICON), color = Nn.Gold, strokeWidth = 2.dp) else Glyph("anime", Nn.Gold, size = ACTION_ICON)
+                Text(if (s.busy) "Mencari animenya…" else s.label, color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

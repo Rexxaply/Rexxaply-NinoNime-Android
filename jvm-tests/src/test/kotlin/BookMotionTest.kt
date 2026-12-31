@@ -64,13 +64,12 @@ class BookMotionTest {
         assertTrue(BookMotion.OPEN_MS in 350..420); assertTrue(BookMotion.CLOSE_MS in 300..350)
     }
 
-    @Test fun komik_di_beberapa_rak_memakai_sampul_yang_diketuk() {
+    @Test fun komik_yang_tampil_dua_kali_memakai_sampul_yang_diketuk() {
         val lower = card.copy(top = 1800f)
-        assertEquals(1, BookMotion.pick(listOf(card, lower), 100f, 1900f, w))
-        assertEquals(1, BookMotion.pick(listOf(card, lower), 100f, 2300f, w))          // jari di judul, di bawah sampulnya
-        assertEquals(1, BookMotion.pick(listOf(BookBox(0f, 0f, w, h), card), 100f, 1000f, w))          // bertumpuk: yang kecil
-        assertNull(BookMotion.pick(emptyList(), 0f, 0f, w))
-        assertEquals(1, BookMotion.pick(listOf(BookBox(-162f, 0f, w * 1.3f, h), card), 900f, 100f, w))          // tombol Detail di banner lebar
+        assertEquals(1, BookMotion.pick(listOf(card, lower), 100f, 1900f))
+        assertEquals(1, BookMotion.pick(listOf(card, lower), 100f, 2300f))          // jari di judul, di bawah sampulnya
+        assertEquals(1, BookMotion.pick(listOf(BookBox(0f, 0f, w, h), card), 100f, 1000f))          // bertumpuk: yang kecil
+        assertNull(BookMotion.pick(emptyList(), 0f, 0f))
     }
 
     @Test fun menutup_pulang_ke_letak_kartu_sekarang() {

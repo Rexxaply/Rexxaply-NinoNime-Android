@@ -136,7 +136,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
     // terakhir dibaca = riwayat akun (HP, PC, dan web Ninokuu); tanpa akun memakai catatan di HP ini
     val histChNum = KomikLibrary.hist.firstOrNull { it.src == src && it.id == id }?.chapter.orEmpty()
     val lastCh = remember(chapters, histChNum, readVer) { com.ninonime.app.data.komik.KomikReader.last(src, id, chapters)?.id }
-    // tombol Bagikan halaman ini: hanya di HP, susunan tablet tidak berubah
+    // tombol Bagikan di bilah atas: hanya di HP, susunan tablet tidak berubah
     val phone = com.ninonime.app.ui.cover.phoneLayout()
     val (sharing, share) = com.ninonime.app.ui.screens.rememberShare(remember(src, id, x == null) { if (x == null) null else com.ninonime.app.data.TitleShare.ofComic(src, id) }, x?.title.orEmpty(), x?.cover.orEmpty())
     val openCh = { c: com.ninonime.app.data.komik.KomikChapter -> com.ninonime.app.data.komik.KomikReader.adopt(src, id, c); onRead(c.id) }
@@ -187,12 +187,12 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
             val actions: @Composable () -> Unit = {
                 Column {
                     // baris aksi: [Mulai baca] [Favorit] [Lonceng] [Like]
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(
-                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).clickable(onClick = readSoon),
+                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nn.Red).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)).clickable(onClick = readSoon),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(NnIcons.get("play", 2f), null, tint = Color.White, modifier = Modifier.size(ACTION_ICON))
                             Text(if (isResume) "  Lanjut baca" else if (startChapter != null) "  Mulai ch. ${startChapter.ch}" else "  Mulai baca", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                         RoundBtn("heart", "Favorit", 48.dp, on = fav, fx = com.ninonime.app.ui.common.ReactKind.HEART) {
@@ -246,10 +246,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                         }
                     }
                     if (watch != null) AnimeNextButton(src, x.title, watch)
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
-                        PlainBtn("updown", "Cari di sumber lain", Modifier.weight(1f)) { otherSheet = true }
-                        if (phone) PlainBtn("send", if (sharing) "Menyiapkan…" else "Bagikan", onClick = share)
-                    }
+                    PlainBtn("updown", "Cari di sumber lain", Modifier.padding(top = 10.dp).fillMaxWidth()) { otherSheet = true }
                 }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 130.dp)) {
@@ -355,6 +352,7 @@ fun KomikDetailScreen(src: String, id: String, onBack: () -> Unit, onDownload: (
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (phone) RoundBtn("send", if (sharing) "Menyiapkan tautan" else "Bagikan", 42.dp, busy = sharing, onClick = share)
                     RoundBtn("download", "Unduh chapter", 42.dp) { if (x != null) onDownload() }
                 }
             }
@@ -464,14 +462,21 @@ private fun buildAnn(label: String, title: String, desc: String): androidx.compo
     append("\n"); append(desc)
 }
 
+/* Tombol dan chip di Info komik memakai satu gaya: pil atau bulat, latar lembut [ACTION_BG], garis tepi 1 dp Nn.Line, tulisan dan ikon Nn.Tx.
+   Tombol utama hanya beda warna. */
+internal val ACTION_BG = Color(0x99141B27)
+internal val ACTION_H = 48.dp
+internal val ACTION_ICON = 20.dp
+
 @Composable
-internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit.Dp, on: Boolean = false, fx: com.ninonime.app.ui.common.ReactKind? = null, onClick: () -> Unit) {
+internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit.Dp, on: Boolean = false, fx: com.ninonime.app.ui.common.ReactKind? = null, busy: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (on) Color(0x33E0242B) else Color(0x99141B27)).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape).clickable(onClick = onClick),
+        Modifier.size(size).clip(CircleShape).background(if (on) Color(0x33E0242B) else ACTION_BG).border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val isz = if (size > 44.dp) 20.dp else 19.dp
-        if (fx != null) com.ninonime.app.ui.common.ReactIcon(fx, on, KomikIcons.get(icon), desc, Nn.RedT, Nn.Tx, isz)
+        val isz = if (size > 44.dp) ACTION_ICON else 19.dp
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(isz), color = Nn.Tx, strokeWidth = 2.dp)
+        else if (fx != null) com.ninonime.app.ui.common.ReactIcon(fx, on, KomikIcons.get(icon), desc, Nn.RedT, Nn.Tx, isz)
         else Icon(KomikIcons.get(icon), desc, tint = if (on) Nn.RedT else Nn.Tx, modifier = Modifier.size(isz))
     }
 }
@@ -479,25 +484,25 @@ internal fun RoundBtn(icon: String, desc: String, size: androidx.compose.ui.unit
 /** Tombol mendatar polos di bawah baris aksi. */
 @Composable
 private fun PlainBtn(icon: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
-    modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    modifier.height(ACTION_H).clip(CircleShape).background(ACTION_BG).border(1.dp, Nn.Line, CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-) { Icon(NnIcons.get(icon, 2f), null, tint = Nn.Tx, modifier = Modifier.size(15.dp)); Text("  $label", color = Nn.Tx, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+) { Icon(NnIcons.get(icon, 2f), null, tint = Nn.Tx, modifier = Modifier.size(ACTION_ICON)); Text("  $label", color = Nn.Tx, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
 @Composable
 private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {
     Row(
         Modifier
-            .height(48.dp)
-            .widthIn(min = 48.dp)
+            .height(ACTION_H)
+            .widthIn(min = ACTION_H)
             .clip(CircleShape)
-            .background(if (on) Color(0x33E0242B) else Color(0x99141B27))
+            .background(if (on) Color(0x33E0242B) else ACTION_BG)
             .border(1.dp, if (on) Color(0x66E0242B) else Nn.Line, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = if (count > 0) 14.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.LIKE, on, KomikIcons.get("like"), "Suka seri ini", Nn.RedT, Nn.Tx, 20.dp)
+        com.ninonime.app.ui.common.ReactIcon(com.ninonime.app.ui.common.ReactKind.LIKE, on, KomikIcons.get("like"), "Suka seri ini", Nn.RedT, Nn.Tx, ACTION_ICON)
         if (count > 0) Text(
             if (count >= 1000) "%.1f rb".format(count / 1000.0) else count.toString(),
             color = if (on) Nn.RedT else Nn.Tx,
@@ -513,7 +518,7 @@ private fun LikeBtn(on: Boolean, count: Int, onClick: () -> Unit) {
 @Composable
 internal fun FlowChips(tags: List<String>, modifier: Modifier, onClick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tags.forEach { Text(it, color = Nn.Soft, fontSize = 11.5.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(50)).clickable { onClick(it) }.padding(horizontal = 12.dp, vertical = 6.dp)) }
+        tags.forEach { Text(it, color = Nn.Tx, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(ACTION_BG).border(1.dp, Nn.Line, CircleShape).clickable { onClick(it) }.padding(horizontal = 13.dp, vertical = 7.dp)) }
     }
 }
 

@@ -53,7 +53,7 @@ import com.ninonime.app.data.komik.BookMotion
 import com.ninonime.app.ui.theme.Nn
 import kotlin.math.roundToInt
 
-/* Membuka komik dari Beranda Ninokuu seperti membuka buku, dan menutupnya kembali saat pulang. Hitungannya di data/komik/BookMotion.kt.
+/* Membuka komik dari rak Manga di Beranda Ninokuu seperti membuka buku, dan menutupnya kembali saat pulang. Hitungannya di data/komik/BookMotion.kt.
    Kemajuannya menumpang transisi halaman NavHost, bukan pengatur waktu sendiri: Kembali di tengah jalan membalik animasinya dari posisi itu juga. */
 
 /** Hanya disediakan Beranda Ninokuu; di layar lain [bookCover] tidak berbuat apa-apa. */
@@ -90,6 +90,8 @@ class BookShelf(private val ctx: Context) {
     private val spots = mutableListOf<BookSpot>()
     internal var touch = Offset.Zero
     private var flight: BookFlight? = null
+    /** Ketukan ini datang dari rak Manga. Rak lain memakai transisi memudar. */
+    internal var asBook = false
 
     /** Animasi dimatikan di setelan HP. */
     fun still(): Boolean = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -97,9 +99,10 @@ class BookShelf(private val ctx: Context) {
     /** Pindah ke Info lewat [go], yang mengembalikan id halaman barunya. */
     fun open(src: String, id: String, go: () -> String?) {
         val key = "$src|$id"
-        val near = if (still()) emptyList() else spots.filter { it.key == key }.mapNotNull { s -> s.box()?.let { s to it } }
-        val hit = BookMotion.pick(near.map { it.second }, touch.x, touch.y, ctx.resources.displayMetrics.widthPixels.toFloat())?.let { near[it] }
+        val near = if (!asBook || still()) emptyList() else spots.filter { it.key == key }.mapNotNull { s -> s.box()?.let { s to it } }
+        val hit = BookMotion.pick(near.map { it.second }, touch.x, touch.y)?.let { near[it] }
         flight = hit?.let { (s, box) -> BookFlight(key, box, s.radius, s.art) }
+        asBook = false
         flight?.entry = go()
     }
 

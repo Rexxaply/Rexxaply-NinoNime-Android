@@ -15,7 +15,7 @@ data class BookBox(val left: Float, val top: Float, val width: Float, val height
 }
 
 /**
- * Hitungan animasi buku Beranda Ninokuu → Info komik (gambarnya di `ui/komik/BookFlight.kt`). Semua fungsi memakai `v`: 0 = masih kartu di Beranda,
+ * Hitungan animasi buku rak Manga di Beranda Ninokuu → Info komik (gambarnya di `ui/komik/BookFlight.kt`). Semua fungsi memakai `v`: 0 = masih kartu di Beranda,
  * 1 = Info memenuhi layar. Menutup memakai angka yang sama dari 1 ke 0, jadi keduanya selalu cermin satu sama lain.
  */
 object BookMotion {
@@ -51,10 +51,9 @@ object BookMotion {
     /** Jarak kamera mengikuti lebar sampul: terlalu dekat = sampul yang terbuka meledak melewati layar. Satu satuan = 72 px. */
     fun camera(width: Float): Float = max(8f, width * 3.2f / 72f)
 
-    /** Komik yang sama bisa ada di beberapa rak: dipilih sampul yang paling dekat dengan jari, lalu yang paling kecil. Gambar latar banner
-     * lebar (lebih lebar dari layar [w]) baru dipakai kalau tidak ada sampul lain. null = tidak ada. */
-    fun pick(boxes: List<BookBox>, x: Float, y: Float, w: Float): Int? =
-        boxes.indices.minWithOrNull(compareBy({ boxes[it].width > w * 1.15f }, { boxes[it].far(x, y) }, { boxes[it].width * boxes[it].height }))
+    /** Komik yang sama bisa tampil lebih dari sekali: dipilih sampul yang paling dekat dengan jari, lalu yang paling kecil. null = tidak ada. */
+    fun pick(boxes: List<BookBox>, x: Float, y: Float): Int? =
+        boxes.indices.minWithOrNull(compareBy({ boxes[it].far(x, y) }, { boxes[it].width * boxes[it].height }))
 
     /**
      * Tempat pulang sampul saat Info ditutup, atau null = tutup dengan memudar. [live] = letak sampul komik itu sekarang di Beranda (hanya yang terlihat),

@@ -151,7 +151,7 @@ fun ScoreTag(score: String, src: String, modifier: Modifier = Modifier) {
 @Composable
 fun KomikCard(item: KomikItem, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).bookCover(item.src, item.id, 12.dp) { m -> KomikCover(item.cover, item.src, item.title, m) }.clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
             KomikCover(item.cover, item.src, item.title, Modifier.fillMaxSize())
             ScoreTag(item.score, item.src, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }

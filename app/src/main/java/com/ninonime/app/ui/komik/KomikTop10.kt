@@ -131,7 +131,6 @@ private fun TopCard(page: Int, rank: Int, it: KomikItem, cw: Dp, dist: () -> Flo
                     val k = rg.alpha * fa
                     if (k > 0.01f) { glow(rg, k, 26.dp.toPx(), 10.dp.toPx(), 22.dp.toPx()); glow(rg, k, 18.dp.toPx(), 0f, 22.dp.toPx()) }
                 }
-                .bookCover(it.src, it.id, 22.dp) { m -> KomikCover(it.cover, it.src, it.title, m, w = 600) }
                 .clip(shape).background(Nn.S1).border(2.dp, rc.copy(alpha = rc.alpha * fa), shape),
         ) {
             // parallax: sampul diperbesar sedikit dan bergeser berlawanan arah geser (seperti carousel 10 Hot Anime)
