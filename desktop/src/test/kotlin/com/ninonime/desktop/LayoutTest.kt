@@ -4,7 +4,9 @@ import com.ninonime.desktop.ui.detail.DetailPane
 import com.ninonime.desktop.layout.AuthLayout
 import com.ninonime.desktop.layout.HeroLayout
 import com.ninonime.desktop.layout.Metrics
+import com.ninonime.desktop.layout.RackLayout
 import com.ninonime.desktop.layout.ShowcaseLayout
+import com.ninonime.desktop.layout.StageLayout
 import com.ninonime.desktop.platform.fitWindow
 import com.ninonime.desktop.platform.readingSize
 import com.ninonime.desktop.ui.common.settle
@@ -57,6 +59,17 @@ class LayoutTest {
     @Test fun `etalase donghua tidak memotong sampul`() = sizes.forEach { m ->
         val l = ShowcaseLayout(m, 10)
         if (l.fits) { assertTrue(l.left >= 260, "$m kiri ${l.left}"); assertTrue(abs(l.left + l.columns * (l.thumbW + l.gap) - (m.content - 2 * m.pad)) < .5f, "$m"); assertTrue(l.shown <= 10) }
+    }
+
+    @Test fun `panggung anime menyisakan tempat untuk poster berikutnya`() = sizes.forEach { m ->
+        val l = StageLayout(m)
+        if (l.fits) { assertTrue(l.rest >= l.poster * StageLayout.SMALL * .4f, "$m sisa ${l.rest}"); assertTrue(l.panel >= 250) }
+    }
+
+    @Test fun `buku rak manga sejajar dengan kartu sorotan`() = sizes.forEach { m ->
+        val l = RackLayout(m)
+        assertTrue(l.panel >= 120, "$m bidang ${l.panel}"); assertTrue(l.cover < l.slot, "$m sampul ${l.cover}")
+        if (l.beside) assertTrue(m.content - m.pad - l.feature >= l.slot * 1.8f, "$m"); assertTrue(l.feature <= m.content - 2 * m.pad + .5f, "$m")
     }
 
     @Test fun `baris yang digeser berhenti di tepi kartu`() {

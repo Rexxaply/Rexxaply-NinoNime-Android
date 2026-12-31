@@ -145,7 +145,7 @@ object KomikWestDirect {
         val items = j["data"].arr().mapNotNull {
             val m = it as? JsonObject ?: return@mapNotNull null
             val slug = m["slug"].str(); if (slug.isEmpty()) null
-            else KomikItem("westmanga", slug, m["title"].str().ifEmpty { slug }, abs(m["cover"].str()), TYPE[m["country_id"].str()] ?: type, score(m, m["stats"].obj()), "")
+            else KomikItem("westmanga", slug, m["title"].str().ifEmpty { slug }, abs(m["cover"].str()), TYPE[m["country_id"].str()] ?: type, score(m, m["stats"].obj()), "", genres = m["genres"].names())
         }
         val last = j["paginator"].obj()?.get("last_page").str().toIntOrNull()
         return KomikPageList(items, if (last != null) pg < last else items.size >= lim)

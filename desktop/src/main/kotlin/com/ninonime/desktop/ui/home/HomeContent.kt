@@ -65,7 +65,7 @@ fun HomeContent(data: HomeData, history: List<WatchEntry>, onOpen: (Anime) -> Un
             Shelf.entries.forEach { s ->
                 val items = data.shelves[s]
                 if (items == null || items.isNotEmpty()) item("rak-${s.kind}") {
-                    if (items == null) RowSkeleton(s.title, m.posters, 2f / 3f) else ShelfRow(s, items, onOpen) { onAll(s.kind) }
+                    if (items == null) RowSkeleton(s.title, m.posters, 2f / 3f) else ShelfRow(s, items, onPlay, onOpen) { onAll(s.kind) }
                 }
             }
             item("diskusi") { talks() }

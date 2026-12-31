@@ -64,7 +64,7 @@ object KiryuuDirect {
             if (q.isBlank() && genres.isEmpty() && type.isEmpty() && status.isEmpty() && page <= 1) throw KomikError("Katalog Kiryuu tidak terbaca. Mungkin situsnya berubah.", blocked = true)
             return KomikPageList(emptyList(), false)
         }
-        return KiryuuParser.list(rest("manga?per_page=${slugs.size}&slug=${enc(slugs.joinToString(","))}&$CARD"), slugs, next)
+        return KiryuuParser.list(rest("manga?per_page=${slugs.size}&slug=${enc(slugs.joinToString(","))}&$CARD"), slugs, next, KiryuuParser.latest(html))
     }
 
     /** Bagian atas daftar chapter yang dibaca: cukup untuk ±450 chapter terbaru beserta tanggalnya. */

@@ -33,6 +33,10 @@ import com.ninonime.desktop.ui.komik.ComicCard
 import com.ninonime.desktop.ui.komik.ComicContent
 import com.ninonime.desktop.ui.komik.ComicPage
 import com.ninonime.desktop.ui.komik.FindResults
+import com.ninonime.desktop.nav.Route
+import com.ninonime.desktop.shell.Pages
+import com.ninonime.desktop.ui.komik.ComicBooks
+import com.ninonime.desktop.ui.komik.visit
 import com.ninonime.desktop.ui.komik.HomeRows
 import com.ninonime.desktop.ui.komik.PastList
 import com.ninonime.desktop.ui.komik.ShelfGrid
@@ -65,9 +69,34 @@ class ComicTest {
         remember { Comics.types.drop(1).map { (id, n) -> Triple(id, n, ComicSample.list(ComicSample.items.filter { it.type == id })) } }, {}, {}) {}
 
     @Test fun beranda() {
-        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir") }
-        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot() }
-        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot() }
+        screen("komik-1440", 1440, 900, ComicTab.HOME) { home() }.use { it.shoot(); it.point(600f, 560f).shoot("sorot"); it.scroll(9f).shoot("gulir"); it.scroll(9f).shoot("manga") }
+        screen("komik-1920", 1920, 1000, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(20f).shoot("manga") }
+        screen("komik-420", 420, 760, ComicTab.HOME) { home() }.use { it.shoot(); it.scroll(16f).shoot("manga") }
+    }
+
+    /** Lewat halaman yang sebenarnya: komik dari rak Manga membuka seperti buku, dan Kembali menutupnya di Beranda Ninokuu. */
+    @Test fun bukuMembukaDanMenutup() {
+        Comics.clear()
+        val src = Comics.query.src
+        (listOf(ComicQuery(src, sort = "popular"), ComicQuery(src)) + listOf("manhwa", "manhua").map { ComicQuery(src, type = it) }).forEach { Comics.list(it).items = emptyList() }
+        Comics.list(ComicQuery(src, type = "manga")).items = ComicSample.items.filter { it.type == "manga" }
+        val c = ComicSample.items[3]
+        Comics.info(c.src, c.id, c.title, c.cover).detail = ComicSample.detail
+        val nav = Navigator().apply { comics(ComicTab.HOME) }
+        Screen("komik-buku", 1440, 900) { CompositionLocalProvider(LocalNavigator provides nav) { ShellFrame(nav) { Pages(nav) } } }.run(20).use {
+            it.shoot()
+            ComicBooks.asBook = true; ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() }
+            assertTrue(ComicBooks.of(nav.current.visit()) != null, "sampulnya tidak ditemukan di rak")
+            for (i in 1..4) it.run(1).shoot("buka-$i")
+            it.run(10).shoot("info")
+            nav.back(); assertEquals(Route.Comics, nav.current)
+            for (i in 1..4) it.run(1).shoot("tutup-$i")
+            it.run(10).shoot("pulang")
+            // rak lain: berpindah seperti biasa, tanpa buku
+            ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() }
+            assertTrue(nav.current is Route.Comic); assertEquals(null, ComicBooks.of(nav.current.visit())); it.run(10).shoot("biasa")
+        }
+        Comics.clear()
     }
 
     @Test fun jelajahKoleksiRiwayat() {

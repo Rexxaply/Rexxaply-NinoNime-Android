@@ -75,6 +75,22 @@ object KiryuuParser {
         return l to (d.selectFirst("button:has(svg)") != null)
     }
 
+    private val CARD_CH = Regex("\\bchapter\\s+(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
+
+    /** Nomor chapter terbaru di kartu katalog, menurut slug. Kartu = pembungkus terluar yang hanya memuat satu komik. */
+    fun latest(html: String): Map<String, String> {
+        fun slugs(e: Element) = e.select("a[href*=/manga/]").mapNotNull { a -> path(a.attr("href")).split('/').takeIf { it.size >= 2 && it[0] == "manga" }?.get(1) }.distinct()
+        val out = LinkedHashMap<String, String>()
+        for (a in Jsoup.parseBodyFragment(html).select("a[href*=/manga/]")) {
+            val slug = slugs(a).singleOrNull() ?: continue
+            if (slug in out) continue
+            // judulnya sendiri bisa memuat "Chapter 2", jadi tulisan di dalam tautan tidak dihitung
+            val card = a.parents().takeWhile { it.normalName() != "body" && slugs(it).size == 1 }.lastOrNull() ?: continue
+            card.select("*").firstNotNullOfOrNull { e -> if (e.closest("a[href]")?.let { path(it.attr("href")).count { c -> c == '/' } == 1 } == true) null else CARD_CH.find(e.ownText())?.groupValues?.get(1) }?.let { out[slug] = it }
+        }
+        return out
+    }
+
     private fun text(s: String) = Parser.unescapeEntities(s, false).trim()
     private fun meta(o: JsonObject, k: String) = o["metadata"].obj()?.get("meta").obj()?.get(k).str().trim()
     private fun tax(o: JsonObject, k: String) = o["metadata"].obj()?.get("tax").arr().mapNotNull { it.obj() }.filter { it["taxonomy"].str() == k }.map { text(it["name"].str()) }.filter { it.isNotEmpty() }.distinct()
@@ -92,11 +108,11 @@ object KiryuuParser {
             .ifEmpty { m?.get("source_url").str() }.ifEmpty { meta(o, "thumbnail") }
     }
 
-    /** Info [slugs] dari REST (urutannya acak), dikembalikan menurut urutan katalog. Novel dibuang. */
-    fun list(a: JsonArray, slugs: List<String>, hasNext: Boolean): KomikPageList {
+    /** Info [slugs] dari REST (urutannya acak), dikembalikan menurut urutan katalog. Novel dibuang. [latest] = nomor chapter terbaru per slug. */
+    fun list(a: JsonArray, slugs: List<String>, hasNext: Boolean, latest: Map<String, String> = emptyMap()): KomikPageList {
         val by = a.mapNotNull { it.obj() }.associateBy { it["slug"].str() }
         return KomikPageList(slugs.mapNotNull { by[it] }.filter { type(it) != "novel" }.map { o ->
-            KomikItem("kiryuu", o["slug"].str(), title(o), cover(o, small = true), type(o), score(o), text(meta(o, "alternative_title")))
+            KomikItem("kiryuu", o["slug"].str(), title(o), cover(o, small = true), type(o), score(o), text(meta(o, "alternative_title")), latest[o["slug"].str()].orEmpty(), tax(o, "genre"))
         }, hasNext)
     }
 

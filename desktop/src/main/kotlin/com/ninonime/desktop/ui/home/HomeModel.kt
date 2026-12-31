@@ -55,7 +55,7 @@ object HomeModel {
             hero = pickHero(a, hotJob.await()).also { HomeStore.banner = it.ifEmpty { null } }
         }
         // sinopsis dan skor yang tidak ikut di daftar dilengkapi di belakang layar
-        MetadataCache.enrichInBackground(hero.orEmpty())
+        MetadataCache.enrichInBackground((hero.orEmpty() + shelves[Shelf.ANIME].orEmpty()).distinctBy { it.id })
     }
 
     /** Rekomendasi banner: yang sedang tayang dan belum masuk Top 10 lebih dulu (aturan yang sama dengan HP). */

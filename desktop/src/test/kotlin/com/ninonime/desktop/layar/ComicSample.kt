@@ -22,7 +22,7 @@ object ComicSample {
     private val titles = listOf("Pendekar Pedang Senja", "Kafe di Ujung Rel", "Raja Iblis Ingin Pensiun dan Membuka Toko Roti", "Hujan Bulan Kelima", "Menara Seribu Lantai", "Detektif Kucing Oren")
     private val types = listOf("manga", "manhwa", "manhua")
     private fun ago(hours: Long) = Instant.now().minusSeconds(hours * 3600).toString()
-    val items = List(24) { KomikItem("komiku", "k$it", titles[it % titles.size], "https://contoh/${it + 40}.png", types[it % 3], if (it % 2 == 0) "8.${it % 10}" else "", "") }
+    val items = List(24) { KomikItem("komiku", "k$it", titles[it % titles.size], "https://contoh/${it + 40}.png", types[it % 3], if (it % 2 == 0) "8.${it % 10}" else "", "", "${12 + it * 7}", listOf("Action", "Fantasy", "Shounen").drop(it % 3)) }
     fun list(items: List<KomikItem>? = this.items, error: String? = null) = ComicList { KomikPageList(emptyList(), false) }.apply { this.items = items; this.error = error }
     val hist = List(7) { KomikHistItem("komiku", "k$it", titles[it % titles.size], "https://contoh/${it + 40}.png", "${12 + it}", 5 + it, ago(3L + it * 20)) }
     val lib = List(15) { KomikLibItem("komiku", "k$it", titles[it % titles.size], "https://contoh/${it + 40}.png", it % 4 == 0, if (it % 3 == 0) "Baca malam" else "", ago(it * 30L)) }

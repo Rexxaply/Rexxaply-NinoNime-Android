@@ -75,7 +75,7 @@ fun <T> DragRow(name: String, items: List<T>, fit: Fit, id: (T) -> Any, modifier
 }
 
 @Composable
-private fun BoxScope.Arrow(shown: Boolean, icon: String, desc: String, side: Alignment, onClick: () -> Unit) = AnimatedVisibility(
+internal fun BoxScope.Arrow(shown: Boolean, icon: String, desc: String, side: Alignment, onClick: () -> Unit) = AnimatedVisibility(
     shown, Modifier.align(side).zIndex(2f).padding(horizontal = (LocalMetrics.current.pad * .3f).coerceAtLeast(4f).dp),
     enter = fadeIn(tween(160)) + scaleIn(initialScale = .7f), exit = fadeOut(tween(120)) + scaleOut(targetScale = .7f),
 ) { IconBtn(icon, desc, Modifier.background(Nn.Bg.copy(alpha = .86f), CircleShape), size = 46.dp, onClick = onClick) }

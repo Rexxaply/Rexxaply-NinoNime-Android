@@ -99,7 +99,8 @@ object KomikuParser {
             val c = e as? JsonObject ?: return@mapNotNull null
             val s = c["slug"].str(); val t = c["title"].str()
             if (s.isEmpty() || t.isEmpty() || type.isNotEmpty() && type(c) != type || status.isNotEmpty() && status(c) != status) null
-            else KomikItem("komiku", id(s), t, cover(c), type(c), "", c["alt_titles"].arr().joinToString(", ") { it.str() })
+            else KomikItem("komiku", id(s), t, cover(c), type(c), "", c["alt_titles"].arr().joinToString(", ") { it.str() },
+                num(c["latest_chapter"].obj()?.get("number")), c["genres"].names())
         }.distinctBy { it.id }
         val page = o["page"].str().toLongOrNull() ?: 1; val per = o["per_page"].str().toLongOrNull() ?: 0; val total = o["total"].str().toLongOrNull() ?: 0
         return KomikPageList(items, page * per < total)

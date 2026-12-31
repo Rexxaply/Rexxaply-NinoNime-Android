@@ -26,6 +26,7 @@ object KomikDirect {
     private fun cover(o: JsonObject) = o["cover_portrait_url"].str().ifEmpty { o["cover_image_url"].str() }
     private fun num(o: JsonObject?, vararg k: String): String = k.firstNotNullOfOrNull { o?.get(it).str().ifEmpty { null } }.orEmpty()
     private fun score(o: JsonObject): String = num(o, "rating", "score", "average_rating").ifEmpty { num(o["stats"].obj(), "rating", "score") }
+    private val ZERO = Regex("\\.0+$")
     private val STATUS = mapOf("1" to "ongoing", "2" to "completed", "3" to "hiatus")
 
     suspend fun browse(q: String, type: String, status: String, sort: String, page: Int, limit: Int, genres: List<String> = emptyList()): KomikPageList {
@@ -39,7 +40,8 @@ object KomikDirect {
         val j = get("/v1/manga/list?$p")
         val items = j["data"].arr().mapNotNull {
             val m = it as? JsonObject ?: return@mapNotNull null
-            val id = m["manga_id"].str(); if (id.isEmpty()) null else KomikItem("shinigami", id, m["title"].str(), cover(m), type, score(m), "")
+            val id = m["manga_id"].str(); if (id.isEmpty()) null else KomikItem("shinigami", id, m["title"].str(), cover(m), type, score(m), "",
+                m["latest_chapter_number"].str().replace(ZERO, ""), m["taxonomy"].obj()?.get("Genre").names(), m["user_rate"].str())
         }
         val more = (j["meta"].obj()?.get("has_next").str())
         return KomikPageList(items, if (more.isNotEmpty()) more == "true" else items.size >= lim)
@@ -53,7 +55,7 @@ object KomikDirect {
             for (e in j["data"].arr()) {
                 val c = e as? JsonObject ?: continue
                 val cid = c["chapter_id"].str(); if (cid.isEmpty()) continue
-                all += KomikChapter(cid, c["chapter_number"].str().replace(Regex("\\.0+$"), ""), c["chapter_title"].str().trim(), c["release_date"].str(), "$SITE/chapter/$cid")
+                all += KomikChapter(cid, c["chapter_number"].str().replace(ZERO, ""), c["chapter_title"].str().trim(), c["release_date"].str(), "$SITE/chapter/$cid")
             }
             val meta = j["meta"].obj()
             cur = if (meta?.get("has_next").str() == "true") meta?.get("next_cursor").str().orEmpty() else ""

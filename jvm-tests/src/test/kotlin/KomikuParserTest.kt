@@ -21,7 +21,7 @@ class KomikuParserTest {
     private val list = """{"items":[
         {"id":8117,"slug":"this-field-mouse-has-taken-cinderella","title":"This Field Mouse Has Taken Cinderella","age_rating":0,
          "thumbnail":{"width":640,"height":960,"variants":{"w250":"https://image.komiku.to/pub/a/cover/1/kecil.webp","w640":"https://image.komiku.to/pub/a/cover/1/cover.webp"}},
-         "status":{"id":1,"name":"Ongoing","slug":"ongoing"},"type":{"id":18,"name":"Manhwa","slug":"manhwa"},"latest_chapter":{"number":27,"slug":"chapter-27"}},
+         "status":{"id":1,"name":"Ongoing","slug":"ongoing"},"type":{"id":18,"name":"Manhwa","slug":"manhwa"},"genres":[{"id":6,"name":"Comedy","slug":"comedy"},{"id":11,"name":"Romance","slug":"romance"}],"latest_chapter":{"number":27,"slug":"chapter-27"}},
         {"id":811,"slug":"black-clover","title":"Black Clover","thumbnail":{"variants":{"w250":"https://image.komiku.to/pub/black-clover/cover/2/cover.webp"}},
          "status":{"slug":"completed"},"type":{"slug":"manga"}},
         {"id":5,"slug":"tanpa-jenis","title":"Tanpa Jenis","thumbnail":null,"status":null,"type":{"slug":"komik"}},
@@ -34,6 +34,8 @@ class KomikuParserTest {
         assertEquals("https://image.komiku.to/pub/a/cover/1/cover.webp", p.items[0].cover)
         assertEquals(listOf("manhwa", "manga", ""), p.items.map { it.type })
         assertEquals("", p.items[2].cover)
+        assertEquals(listOf("27", "", ""), p.items.map { it.chapter })
+        assertEquals(listOf(listOf("Comedy", "Romance"), emptyList(), emptyList()), p.items.map { it.genres })
     }
 
     @Test fun searchIsFilteredByTypeAndStatus() {

@@ -14,10 +14,10 @@ import kotlinx.coroutines.launch
 fun HomeScreen() {
     val nav = LocalNavigator.current
     LaunchedEffect(Unit) { Boot.scope.launch { HomeModel.load() } }
-    MetadataCache.version      // dibaca supaya banner menampilkan sinopsis begitu datang
+    MetadataCache.version      // dibaca supaya banner dan panggung Anime menampilkan sinopsis begitu datang
     val d = HomeModel.data
     HomeContent(
-        d.copy(hero = d.hero?.let { MetadataCache.hydrate(it) }), WatchHistory.shown,
+        d.copy(hero = d.hero?.let { MetadataCache.hydrate(it) }, shelves = d.shelves.mapValues { (s, l) -> if (s == Shelf.ANIME) MetadataCache.hydrate(l) else l }), WatchHistory.shown,
         onOpen = nav::open, onPlay = { Player.watch(it) }, onAll = nav::browse, onRetry = { Boot.scope.launch { HomeModel.load(force = true) } },
     )
 }

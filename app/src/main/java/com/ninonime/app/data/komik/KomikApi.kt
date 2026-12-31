@@ -31,6 +31,8 @@ val KOMIK_SOURCES = listOf(
     KomikSource("westmanga", "WestManga"),                      // token kunjungan lewat HP ([KomikWestDirect]); cadangan lewat server
     KomikSource("bacakomik", "BacaKomik"),
 )
+/** Id sumber yang bisa dibuka dari luar aplikasi (tautan chapter); 18+ dan berkas di HP tidak termasuk. */
+val KOMIK_OPEN_IDS: Set<String> = KOMIK_SOURCES.filter { it.ready }.mapTo(HashSet()) { it.id }
 
 /**
  * Pintu data komik: Edge Function `ninokuu-api` (global, sama dengan web Ninokuu) untuk BacaKomik, dan jaringan HP untuk Komiku,

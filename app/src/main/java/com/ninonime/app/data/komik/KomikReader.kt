@@ -13,9 +13,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Halaman satu chapter: [ref] = Referer untuk gambar, [images] = alamat gambar berurutan. */
-data class KomikPageSet(val ref: String, val images: List<String>)
-
 /**
  * Data pembaca chapter: daftar halaman (ingatan 30 menit, maks 12 chapter), posisi halaman per chapter (di HP),
  * riwayat baca ke akun (dikirim paling sering 1× per 20 detik + saat keluar, seperti Ninokuu web) dan EXP baca.

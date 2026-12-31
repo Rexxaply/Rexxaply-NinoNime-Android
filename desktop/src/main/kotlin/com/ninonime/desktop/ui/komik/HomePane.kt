@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.ninonime.app.data.komik.KomikHistItem
 import com.ninonime.app.data.komik.KomikItem
 import com.ninonime.app.data.komik.KomikLibrary
+import com.ninonime.app.ui.komik.BookShelfHost
 import com.ninonime.desktop.komik.ComicList
 import com.ninonime.desktop.komik.ComicQuery
 import com.ninonime.desktop.komik.ComicTab
@@ -46,13 +47,15 @@ internal fun HomePane() {
     val fresh = remember(src) { Comics.list(ComicQuery(src)) }
     val kinds = remember(src) { Comics.types.drop(1).map { (id, name) -> Triple(id, name, Comics.list(ComicQuery(src, type = id))) } }
     LaunchedEffect(src) { (listOf(popular, fresh) + kinds.map { it.third }).forEach { if (it.items == null) it.next() } }
-    HomeRows(com.ninonime.app.data.komik.readingRow(KomikLibrary.hist), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) }) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }
+    BookShelfHost(ComicBooks) { HomeRows(com.ninonime.app.data.komik.readingRow(KomikLibrary.hist), popular, fresh, kinds, { nav.comic(it.src, it.id, it.title, it.cover) }, { nav.comic(it.src, it.id, it.title, it.cover) },
+        onBook = { c -> ComicBooks.asBook = true; ComicBooks.open(c.src, c.id) { nav.comic(c.src, c.id, c.title, c.cover); nav.current.visit() } },
+        onStart = { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) }) { Reader.read(Comics.info(it.src, it.id, it.title, it.cover)) } }
 }
 
 @Composable
 internal fun HomeRows(
     reading: List<KomikHistItem>, popular: ComicList, fresh: ComicList, kinds: List<Triple<String, String, ComicList>>,
-    onOpen: (KomikItem) -> Unit, onOpenRead: (KomikHistItem) -> Unit, onRead: (KomikHistItem) -> Unit,
+    onOpen: (KomikItem) -> Unit, onOpenRead: (KomikHistItem) -> Unit, onBook: (KomikItem) -> Unit = onOpen, onStart: (KomikItem) -> Unit = {}, onRead: (KomikHistItem) -> Unit,
 ) {
     val m = LocalMetrics.current
     val state = rememberLazyListState()
@@ -69,20 +72,20 @@ internal fun HomeRows(
             if (fresh.items == null && error != null && popular.items == null) item("galat") { Notice("${Comics.sourceName(Comics.query.src)} belum bisa dimuat", "$error Coba lagi, atau pilih sumber lain di kanan atas.", icon = "refresh", action = "Coba lagi") { popular.next(); fresh.next(); kinds.forEach { it.third.next() } } }
             popular.items.let { l -> if (l == null) { if (popular.error == null) item("rak") { RowSkeleton("Paling banyak dibaca", m.posters, 2f / 3f) } } else if (l.isNotEmpty()) item("rak") { BookRow(l.take(14), onOpen) } }
             item("baru") { ComicRow("New Update", "update", Color(0xFFFF8A4C), fresh, "", onOpen) }
-            items(kinds, { it.first }) { (id, name, list) -> ComicRow(name, "genre", when (id) { "manhwa" -> Color(0xFF60A5FA); "manhua" -> Color(0xFF4FD1C5); else -> Nn.RedT }, list, id, onOpen) }
+            items(kinds, { it.first }) { (id, name, list) -> ComicRow(name, "genre", when (id) { "manhwa" -> Color(0xFF60A5FA); "manhua" -> Color(0xFF4FD1C5); else -> Nn.RedT }, list, id, if (id == "manga") onBook else onOpen, onStart) }
         }
         VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp))
     }
 }
 
 @Composable
-private fun ComicRow(title: String, icon: String, accent: Color, list: ComicList, type: String, onOpen: (KomikItem) -> Unit) {
+private fun ComicRow(title: String, icon: String, accent: Color, list: ComicList, type: String, onOpen: (KomikItem) -> Unit, onStart: (KomikItem) -> Unit = {}) {
     val m = LocalMetrics.current
     val items = list.items
     if (items == null) { if (list.error == null) RowSkeleton(title, m.posters, 2f / 3f); return }
     if (items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(title, icon, accent) { Comics.query = Comics.query.copy(q = "", type = type, sort = "update", genres = emptyList()); Comics.tab = ComicTab.FIND }
-        DragRow(title, items, m.posters, { it.src + it.id }) { c, _ -> ComicCard(c, m.posters.width) { onOpen(c) } }
+        if (type == "manga" && items.size >= 3) MangaRack(items, onOpen, onStart) else DragRow(title, items, m.posters, { it.src + it.id }) { c, _ -> ComicCard(c, m.posters.width) { onOpen(c) } }
     }
 }

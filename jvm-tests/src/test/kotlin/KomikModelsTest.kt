@@ -81,4 +81,8 @@ class KomikModelsTest {
         // tanpa riwayat baca: 4 terbaru menurun
         assertEquals(listOf("21", "20", "19", "18"), KomikModels.previewChapters(list, null).map { it.ch })
     }
+
+    @Test fun shownGenresSkipFormatLabelsAndTwins() {
+        assertEquals(listOf("Action", "Supernatural"), com.ninonime.app.data.komik.KomikFilters.shown(listOf("Manhwa", "Action", "Long Strip", "Supernatural", "supernatural", " ")))
+    }
 }
