@@ -83,7 +83,7 @@ private fun reduceMotion(): Boolean {
 
 /** Klik dengan umpan balik tekan berpegas (tanpa riak), sesuai rasa sentuh iOS. */
 @Composable
-private fun Modifier.nnPress(onClick: () -> Unit, enabled: Boolean = true, to: Float = .96f): Modifier {
+internal fun Modifier.nnPress(onClick: () -> Unit, enabled: Boolean = true, to: Float = .96f): Modifier {
     val src = remember { MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (down && enabled) to else 1f, spring(dampingRatio = .8f, stiffness = 700f), label = "press")

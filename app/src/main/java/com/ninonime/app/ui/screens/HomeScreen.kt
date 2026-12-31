@@ -95,6 +95,7 @@ fun HomeScreen() {
             item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
+        com.ninonime.app.ui.common.HomeUpdateBar(st, Modifier.align(Alignment.TopCenter))
     }
     MatureGate()      // dialog 18+ selalu terpasang (di luar daftar lazy)
 }

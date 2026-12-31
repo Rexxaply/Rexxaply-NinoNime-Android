@@ -44,16 +44,14 @@ import com.ninonime.app.data.AppUpdate.Stage
 import com.ninonime.app.data.UpdateFile
 import com.ninonime.app.data.UpdateInfo
 import com.ninonime.app.data.Updater
-import com.ninonime.app.data.download.Downloads
-import com.ninonime.app.data.komik.KomikDownloads
 import com.ninonime.app.ui.player.PlayerHost
 import com.ninonime.app.ui.theme.Nn
 import kotlinx.coroutines.delay
 
 /**
- * Pemberitahuan pembaruan: dialog kecil gaya NinoNime v2 yang naik dari bawah. Di WiFi baru muncul setelah APK-nya selesai diunduh diam-diam,
- * jadi "Perbarui" tinggal memasang. Dibuka dari ketukan notifikasi pembaruan ([Updater.asked]) = langsung tampil. Tidak muncul selagi menonton, Cast, atau ada unduhan. "Nanti" = tertutup (badge di Tentang aplikasi tetap ada).
- * Rilis diperiksa tiap 5 menit selagi aplikasi terbuka.
+ * Mesin pemberitahuan pembaruan. Rilis diperiksa tiap 5 menit selagi aplikasi terbuka dan APK-nya diunduh diam-diam lewat WiFi. Pemberitahuannya
+ * bilah ringkas di Beranda atau di pemutar (lihat [HomeUpdateBar] dan [PlayerUpdateBar]), tidak menutupi layar. Dialog di sini hanya untuk
+ * ketukan notifikasi pembaruan ([Updater.asked]): langsung tampil di halaman mana pun. Unduh dan pasang selalu lewat [UpdateScreen].
  */
 @Composable
 fun UpdatePrompt() {
@@ -65,9 +63,7 @@ fun UpdatePrompt() {
     val u = Updater.offer ?: return
     LaunchedEffect(u) { while (true) { AppUpdate.prepare(u); delay(20_000L) } }      // WiFi bisa baru tersambung belakangan
     if (!Updater.ready || Updater.whatsNew != null) return          // tunggu animasi pembuka selesai (dan catatan versi ditutup)
-    if (!Updater.asked && !AppUpdate.canOffer(u)) return
-    val busy = PlayerHost.mode != PlayerHost.Mode.HIDDEN || KomikDownloads.active != null || Downloads.jobs.any { it.state == Downloads.St.RUNNING || it.state == Downloads.St.QUEUED }
-    if (busy && !Updater.asked) return
+    if (!Updater.asked) return          // selain dari notifikasi: bilah di Beranda atau di pemutar (UpdateBar.kt)
     NnAlert(
         onDismissRequest = { Updater.dismiss() },
         kicker = "Pembaruan",
@@ -81,7 +77,7 @@ fun UpdatePrompt() {
                 },
             )
         },
-        confirmButton = { NnTextButton(onClick = { AppUpdate.start(u) }) { Text("Perbarui") } },
+        confirmButton = { NnTextButton(onClick = { PlayerHost.holdForUpdate(); AppUpdate.start(u) }) { Text("Perbarui") } },
         dismissButton = { NnTextButton(onClick = { Updater.dismiss() }) { Text("Nanti") } },
     )
 }

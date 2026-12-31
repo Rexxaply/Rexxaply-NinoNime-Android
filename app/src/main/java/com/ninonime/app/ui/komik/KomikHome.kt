@@ -206,6 +206,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             item("diskusi") { com.ninonime.app.ui.screens.DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))
+        com.ninonime.app.ui.common.HomeUpdateBar(list, Modifier.align(Alignment.TopCenter))
     }
     com.ninonime.app.ui.screens.MatureGate()
 }

@@ -782,6 +782,7 @@ fun App() {
         }
         // pemutar melayang di atas semua layar (halaman pemutar / mini / layar penuh / PiP)
         com.ninonime.app.ui.player.PlayerOverlay()
+        if (!intro) com.ninonime.app.ui.common.PlayerUpdateBar()      // pembaruan baru selagi menonton: bilah 10 detik di atas video
         // pop-up unduhan anime & komik; di atas pemutar karena unduhan juga dimulai dari sana
         if (!intro) com.ninonime.app.ui.download.DownloadPopHost(route, barHidden = barHide >= 0.5f, railLeft = side == NavPos.LEFT, backdrop = backdrop, origin = contentPos) { t ->
             // lewat goTab seperti bilah bawah, lalu halaman dalam yang ikut dipulihkan ditutup: yang dituju daftar unduhannya

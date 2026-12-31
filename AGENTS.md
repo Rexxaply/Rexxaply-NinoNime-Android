@@ -135,7 +135,7 @@ Jikan API), Media3 ExoPlayer + OkHttpDataSource (pemutar), WebView (stream embed
    Notifikasi episode: sekarang dihitung dari jadwal Jikan oleh Rexxa Bot (`lib/ninonime-episode.js` di repo rexxa-bot, SQL `supabase/nn-bot-notif.sql`).
    Saat sumber nyata ada, tambahkan pengambil daftar episode per sumber di bot (pakai source_id + source_key dari nn_bot_ep_state,
    seperti komiku()/shinigami() di pengecek chapter Ninokuu) supaya notifikasi muncul saat episode benar-benar ada di sumber; jadwal Jikan jadi cadangan.
-7. Peringatan pembaruan APK ✅ (`data/Updater.kt` + `update.json` di rilis, popup `ui/common/UpdateDialog.kt`, catatan versi `ui/common/WhatsNew.kt`)
+7. Peringatan pembaruan APK ✅ (`data/Updater.kt` + `update.json` di rilis, bilah di Beranda dan bilah 10 detik di pemutar `ui/common/UpdateBar.kt` dengan aturan `data/UpdateNotice.kt`, layar unduh/pasang `ui/common/UpdateDialog.kt`, catatan versi `ui/common/WhatsNew.kt`)
    - Yang diunduh hanya tambalan (±2–4 MB): `apk.yml` membuat `tambalan-<versionCode>.bin` dari 6 APK terakhir di pra-rilis `arsip-dev`/`arsip-main` (`tools/tambalan/buat.py`, dicoba dulu oleh `BinaryPatchTest`), dan HP menyusun APK barunya dari APK yang terpasang (`data/BinaryPatch.kt`, `data/AppUpdate.kt`). Hasilnya harus cocok SHA-256; tidak cocok atau versinya terlalu lama = unduh penuh.
    - Pra-rilis arsip jangan dihapus. `useLegacyPackaging = false` untuk dex jangan diubah: dex yang dikompresi membuat tambalannya 5x lebih besar.
    - PC: `NinoNime-Update.exe` hanya berisi berkas yang berganti dan dipakai bila `app/dasar.txt` (sidik jari berkas lainnya, `desktop/dasar.ps1`) sama. Menambah pustaka, bingkai, bubble, atau huruf mengganti dasarnya, jadi update berikutnya sekali unduh penuh.

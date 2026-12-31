@@ -51,6 +51,8 @@ object AppUpdate {
     /** Versi yang berkasnya sudah siap / yang harus ditanyakan dulu (data seluler, atau unduhan diam-diam gagal). */
     private var readyFor by mutableStateOf("")
     private var askFor by mutableStateOf("")
+    /** Unduhannya dibatalkan sendiri: tidak diulang diam-diam, menunggu "Pasang" ditekan lagi. */
+    private var stopped = ""
 
     /** Tambalan untuk APK yang terpasang ini, per versi tujuan; null = harus mengunduh penuh. */
     private var small by mutableStateOf<Pair<String, UpdatePatch?>?>(null)
@@ -82,14 +84,14 @@ object AppUpdate {
 
     /** Unduh diam-diam lewat WiFi. Aman dipanggil berulang. */
     fun prepare(u: UpdateInfo) {
-        if (u.sha256.isEmpty() || ready(u) || prep?.isActive == true || target != null || askFor == u.version && metered()) return
+        if (u.sha256.isEmpty() || ready(u) || prep?.isActive == true || target != null || stopped == u.version || askFor == u.version && metered()) return
         prep = scope.launch {
             if (metered()) { runCatching { pick(u) }; askFor = u.version; return@launch }
             try { ensure(u) } catch (e: CancellationException) { throw e } catch (e: Exception) { askFor = u.version }
         }
     }
 
-    /** Tombol "Perbarui". */
+    /** Tombol "Pasang" atau "Perbarui". */
     fun start(u: UpdateInfo) {
         if (stage == Stage.INSTALL && target != null) return
         target = u; stage = Stage.DOWNLOAD; message = ""; bytes = 0
@@ -110,7 +112,13 @@ object AppUpdate {
     }
 
     fun retry() { target?.let(::start) }
-    fun close() { if (stage == Stage.INSTALL) return; run?.cancel(); target = null; Updater.dismiss() }
+    /** Batal: penawarannya tetap ada di Beranda sampai "Nanti" atau terpasang. */
+    fun close() {
+        if (stage == Stage.INSTALL) return
+        run?.cancel()
+        target?.version?.let { stopped = it; askFor = it }
+        target = null; Updater.answered()
+    }
     private fun fail(m: String) { stage = Stage.ERROR; message = m }
 
     private suspend fun ensure(first: UpdateInfo): Pair<UpdateInfo, File> = lock.withLock {

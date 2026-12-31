@@ -157,6 +157,9 @@ object Updater {
         }
     }
 
+    /** Penawaran dari notifikasi sudah dijawab dengan memasang; bila dibatalkan, penawarannya kembali ke bilah Beranda. */
+    internal fun answered() { asked = false }
+
     /** "Nanti": tutup sampai aplikasi dibuka lagi (seperti versi web: tiap versi diumumkan sekali per sesi). */
     fun dismiss() { later = offer?.version ?: later; offer = null; asked = false }
 }

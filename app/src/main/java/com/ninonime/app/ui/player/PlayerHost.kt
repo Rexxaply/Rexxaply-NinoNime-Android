@@ -1320,6 +1320,12 @@ object PlayerHost {
     }
     private fun castAgain() { sleepHold = false; val a = anime ?: return; if (stream == null) reopen(a) else playInternal(current, resume = false, saveServerPref = false) }
     private fun toggleLocal() { val e = exo ?: return; if (e.isPlaying) e.pause() else { sleepHold = false; if (e.playbackState == Player.STATE_ENDED) e.seekTo(0); e.play() } }
+    /** Aplikasi akan dipasang ulang: videonya dijeda dan posisinya disimpan. Halaman web dan stream yang masih dimuat tidak bisa dijeda dengan pasti, jadi ditutup. */
+    fun holdForUpdate() {
+        if (mode == Mode.HIDDEN) return
+        if (!casting && (loading || isEmbed)) { close(); return }
+        holdSpeedEnd(); scrubAbort(); pause(); saveProgress()
+    }
     fun pause() { if (casting) { CastHost.send("pause"); playing = false } else exo?.pause() }
     fun seekBy(ms: Long) { if (casting) { seekTo((posMs + ms).coerceIn(0L, durMs.takeIf { it > 0 } ?: Long.MAX_VALUE)); return }; val e = exo ?: return; e.seekTo((e.currentPosition + ms).coerceIn(0, e.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)); posMs = e.currentPosition }
     fun seekTo(ms: Long) { posMs = ms; if (!casting) exo?.seekTo(ms) else if (castDone) castAgain() else CastHost.send("seek", ms.toDouble()) }
