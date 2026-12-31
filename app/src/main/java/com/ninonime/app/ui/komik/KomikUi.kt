@@ -147,19 +147,6 @@ fun ScoreTag(score: String, src: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Kartu rak New Update (Ninokuu .gcard): poster + skor kanan atas, judul di bawah, tipe di bawah judul. */
-@Composable
-fun KomikCard(item: KomikItem, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(12.dp)).background(Nn.S2)) {
-            KomikCover(item.cover, item.src, item.title, Modifier.fillMaxSize())
-            ScoreTag(item.score, item.src, Modifier.align(Alignment.TopEnd).padding(6.dp))
-        }
-        Text(item.title, color = Nn.Tx, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp, bottom = 4.dp))
-        if (item.type.isNotEmpty()) Text(typeName(item.type), color = Nn.Mu, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 1.dp, top = 1.dp))
-    }
-}
-
 /** Baris ringkas (tampilan daftar, Ninokuu .mn-row): sampul kecil, judul, "Sumber · Tipe". */
 @Composable
 fun KomikRowCard(item: KomikItem, onClick: () -> Unit) {
@@ -287,6 +274,7 @@ object KomikBrowseState {
     var listLayout by mutableStateOf(false)
     /** Dari "Jelajah kategori"/"Lihat semua" di Beranda: diterapkan Pencarian sekali lalu dikosongkan. */
     var pendingType by mutableStateOf<String?>(null)
+    var pendingStatus by mutableStateOf<String?>(null)
     var pendingSrc by mutableStateOf<String?>(null)
 }
 

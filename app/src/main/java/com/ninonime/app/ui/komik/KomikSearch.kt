@@ -127,7 +127,7 @@ fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencaria
     LaunchedEffect(S.src) { S.syncSrc() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
         if (S !== KomikSearchState) return@LaunchedEffect
-        KomikBrowseState.pendingType?.let { S.type = it; S.draftOn = false; KomikBrowseState.pendingType = null }
+        KomikBrowseState.pendingType?.let { S.type = it; S.status = KomikBrowseState.pendingStatus.orEmpty(); S.draftOn = false; KomikBrowseState.pendingType = null; KomikBrowseState.pendingStatus = null }
         KomikBrowseState.pendingSrc?.let { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() }; KomikBrowseState.pendingSrc = null }
     }
     LaunchedEffect(S.q) { if (S.q != S.applied) { delay(500); S.applied = S.q } }

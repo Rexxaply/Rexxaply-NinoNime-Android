@@ -98,8 +98,6 @@ import com.ninonime.app.data.komik.KomikConfig
 import com.ninonime.app.data.komik.KomikGate
 import com.ninonime.app.data.komik.KomikRoute
 import com.ninonime.app.ui.komik.KomikDetailScreen
-import com.ninonime.app.data.komik.ComicEnter
-import com.ninonime.app.ui.komik.BookPage
 import com.ninonime.app.ui.komik.KomikHome
 import com.ninonime.app.ui.komik.KomikSearch
 import com.ninonime.app.ui.komik.KomikFavorit
@@ -315,7 +313,6 @@ fun App() {
         presenceOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { com.ninonime.app.data.SettingsSync.watch() }
     }
     val nav = rememberNavController()
-    val books = LocalContext.current.applicationContext.contentResolver.let { c -> remember { com.ninonime.app.ui.komik.BookShelf { android.provider.Settings.Global.getFloat(c, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } } }      // animasi buku Beranda Ninokuu ke Info komik
     val readScope = rememberCoroutineScope()
     // "Lanjut baca": langsung berpindah seketika ke pembaca membawa metadata yang sudah ada (detail & halaman dimuat di dalam Reader)
     val readComic = { s: String, i: String, ch: String, p: Int ->
@@ -529,18 +526,17 @@ fun App() {
                 t.route,
                 // tab ↔ tab: memudar singkat (bawaan fadeIn()/fadeOut() berupa pegas ±0,5 dtk, sehingga dua layar berat menumpuk lama selagi berpindah)
                 enterTransition = { if (isTab(initialState.destination.route)) tabMorphIn else fadeIn() },
-                exitTransition = { when { books.of(targetState.id) != null -> bookUnder; t == Tab.KHome && isComic(targetState.destination.route) -> comicUnder; isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> ExitTransition.None; else -> fadeOut() } },
+                exitTransition = { when { t == Tab.KHome && isComic(targetState.destination.route) -> comicUnder; isProfile(targetState.destination.route) -> stayUnder; isCat(targetState.destination.route) -> catUnderOut; isInner(targetState.destination.route) -> fadeOut(tween(FLY_FADE)); isTab(targetState.destination.route) -> ExitTransition.None; else -> fadeOut() } },
                 popEnterTransition = { when { t == Tab.KHome && isComic(initialState.destination.route) -> EnterTransition.None; isProfile(initialState.destination.route) -> EnterTransition.None; isCat(initialState.destination.route) -> catUnderIn; isInner(initialState.destination.route) -> fadeIn(tween(FLY_FADE)); isTab(initialState.destination.route) -> EnterTransition.None; else -> fadeIn() } },
                 popExitTransition = { if (isTab(targetState.destination.route)) tabMorphOut else fadeOut() },
             ) {
                 CompositionLocalProvider(LocalAnimScope provides this) { Box(Modifier.fillMaxSize().background(Nn.Bg)) { when {
                     // Mode Baca terbuka untuk semua akun (tanpa keypass); hanya bila gerbang terbuka
                     t.isRead -> if (KomikConfig.open) when (t) {
-                        Tab.KHome -> com.ninonime.app.ui.komik.BookShelfHost(books) { KomikHome(onOpen = { s, i ->
-                            // ketukan ganda, atau ketukan saat bukunya masih bergerak, diabaikan
-                            if (nav.currentBackStackEntry?.lifecycle?.currentState != Lifecycle.State.RESUMED) books.asBook = false
-                            else books.open(s, i) { nav.navigate("k-detail/" + KomikRoute.enc(s, i)); nav.currentBackStackEntry?.id }
-                        }, onSearch = { goTab(nav, Tab.KCari) }, onGenre = openGenre, onRead = readComic, onOpenMature = { nav.navigate("k-mature") }) }
+                        Tab.KHome -> KomikHome(onOpen = { s, i ->
+                            // ketukan ganda saat halamannya masih berganti diabaikan
+                            if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.navigate("k-detail/" + KomikRoute.enc(s, i))
+                        }, onSearch = { goTab(nav, Tab.KCari) }, onGenre = openGenre, onRead = readComic, onOpenMature = { nav.navigate("k-mature") })
                         Tab.KCari -> KomikSearch { s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }
                         else -> KomikFavorit({ s, i -> nav.navigate("k-detail/" + KomikRoute.enc(s, i)) }, readComic)
                     } else Box(Modifier.fillMaxSize())
@@ -564,18 +560,12 @@ fun App() {
             composable("admin") { AdminScreen(onBack = { nav.popBackStack() }) }
             composable(
                 "k-detail/{ref}?up={up}", arguments = listOf(navArgument("ref") { type = NavType.StringType }, navArgument("up") { type = NavType.StringType; defaultValue = "" }),
-                enterTransition = {
-                    when (books.enter(targetState.id, initialState.destination.route == Tab.KHome.route)) {
-                        ComicEnter.NONE, ComicEnter.BOOK -> EnterTransition.None      // buku digambar sendiri oleh BookPage
-                        ComicEnter.FADE -> comicIn
-                        ComicEnter.SLIDE -> slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2))
-                    }
-                },
-                popExitTransition = { if (books.still() || (books.of(initialState.id) != null && targetState.destination.route == Tab.KHome.route)) ExitTransition.None else if (targetState.destination.route?.startsWith("detail/") == true) slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) else comicOut },
+                enterTransition = { if (initialState.destination.route == Tab.KHome.route) comicIn else slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeIn(tween(PAGE_MS / 2)) },
+                popExitTransition = { if (targetState.destination.route?.startsWith("detail/") == true) slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { it } + fadeOut(tween(PAGE_MS, delayMillis = PAGE_MS / 3)) else comicOut },
                 exitTransition = { fadeOut(tween(FLY_FADE)) }, popEnterTransition = { fadeIn(tween(FLY_FADE)) },
             ) { e ->
                 val ref = KomikRoute.dec(e.arguments?.getString("ref").orEmpty())
-                if (ref != null && KomikConfig.open) CompositionLocalProvider(LocalAnimScope provides this) { BookPage(books, remember(e.id) { books.of(e.id) }, { nav.currentBackStackEntry?.destination?.route == Tab.KHome.route }) {
+                if (ref != null && KomikConfig.open) CompositionLocalProvider(LocalAnimScope provides this) {
                     KomikDetailScreen(
                         ref.first, ref.second, onBack = { if (nav.currentBackStackEntry == e) nav.popBackStack() },
                         onDownload = { nav.navigate("k-unduh/" + KomikRoute.enc(ref.first, ref.second)) },
@@ -596,7 +586,7 @@ fun App() {
                             },
                         ),
                     )
-                } }
+                }
                 else LaunchedEffect(Unit) { nav.popBackStack() }
             }
             composable(
@@ -879,9 +869,7 @@ private val catUnderOut = slideOutHorizontally(tween(PAGE_MS, easing = PageEase)
 private val catUnderIn = slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { -it / 4 } + fadeIn(tween(PAGE_MS), initialAlpha = 0.35f)
 /** Layar di bawah halaman yang meluncur di atasnya: tetap tampil (tanpa berubah) selama geser berlangsung, lalu dilepas. */
 private val stayUnder = fadeOut(tween(PAGE_MS), targetAlpha = 1f)
-/** Beranda Ninokuu tetap tampil di bawah buku yang sedang membuka. */
-private val bookUnder = fadeOut(tween(com.ninonime.app.data.komik.BookMotion.OPEN_MS), targetAlpha = 1f)
-/** Info komik dari seksi Beranda selain rak Manga: memudar di atas Beranda yang tetap tampil, sambil membesar sedikit. Menutupnya sama. */
+/** Info komik dari Beranda Ninokuu: memudar di atas Beranda yang tetap tampil, sambil membesar sedikit. Menutupnya sama. */
 private const val COMIC_MS = 300
 private val comicUnder = fadeOut(tween(COMIC_MS), targetAlpha = 1f)
 private val comicIn = fadeIn(tween(COMIC_MS)) + androidx.compose.animation.scaleIn(tween(COMIC_MS, easing = PageEase), initialScale = .96f)

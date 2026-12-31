@@ -63,7 +63,7 @@ import com.ninonime.app.ui.theme.NnIcons
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-/* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/PhoneKomikShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya, kecuali panggung Anime yang dipakai di semua layar. Sampul selalu tampil utuh:
+/* Susunan rak Beranda khusus HP tegak, bergaya NinoNime (rak Ninokuu ada di ui/komik/HomeShelves.kt). Tablet, HP miring, dan PC tetap memakai rak lamanya, kecuali panggung Anime yang dipakai di semua layar. Sampul selalu tampil utuh:
    di kartu mendatar ia berdiri di atas versi buramnya, tidak dipotong. */
 
 /** HP tegak. Tablet (sisi terpendek 600 dp ke atas) dan HP miring tidak termasuk. */

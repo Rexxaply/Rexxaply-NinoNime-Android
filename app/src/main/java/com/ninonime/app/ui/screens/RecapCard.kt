@@ -200,11 +200,11 @@ private fun SlotChart(slots: List<Slot>, period: String) {
     val chartH = 56
     val gap = if (slots.size > 14) 2.dp else 8.dp
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().height((chartH + 18).dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().height((chartH + if (slots.any { it.top != null }) 18 else 0).dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
             slots.forEach { s ->
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (s.top != null) Text(s.top, Modifier.wrapContentWidth(unbounded = true), fontSize = if (period == "week") 10.5.sp else 9.sp, fontWeight = FontWeight.ExtraBold, color = Nn.Gold, maxLines = 1, softWrap = false)
-                    Spacer(Modifier.height(3.dp))
+                    if (s.top != null) Spacer(Modifier.height(3.dp))
                     val h = if (s.v > 0) (chartH * s.v / max.toFloat()).coerceAtLeast(8f) else 3f
                     Box(
                         Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
@@ -323,7 +323,8 @@ private fun KomikRecapBody(r: KomikRecap) {
         SlotChart(
             r.perDay.mapIndexed { i, v ->
                 if (r.period == "week") Slot(v, if (v > 0) "$v" else null, dn[i], "${mon.plusDays(i.toLong()).dayOfMonth}")
-                else Slot(v, if (v > 0) "$v" else null, if (i == 0 || i == r.perDay.lastIndex) "${i + 1}" else "", null)
+                // bulanan: tanpa angka di atas batang (31 batang terlalu rapat), sama dengan rekap tontonan
+                else Slot(v, null, if (i == 0 || i == r.perDay.lastIndex) "${i + 1}" else "", null)
             },
             r.period,
         )

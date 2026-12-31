@@ -38,6 +38,8 @@ import com.ninonime.app.ui.theme.Nn
 /** Ukuran podium: foto juara 1 dan juara lain, huruf label, dan huruf EXP. */
 internal class PodiumSize(val first: Dp, val other: Dp, val label: Float, val exp: Float, val gap: Dp) {
     companion object {
+        /** Kartu di Beranda. */
+        val Card = PodiumSize(76.dp, 58.dp, 12f, 16f, 4.dp)
         val Phone = PodiumSize(98.dp, 74.dp, 13.5f, 19f, 8.dp)
         val Wide = PodiumSize(132.dp, 98.dp, 17f, 24f, 14.dp)
     }

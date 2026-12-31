@@ -1,7 +1,6 @@
 package com.ninonime.app.ui.komik
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +38,6 @@ import com.ninonime.app.data.komik.KomikTime
 import com.ninonime.app.data.komik.newChapters
 import com.ninonime.app.ui.common.edgeToEdge
 import com.ninonime.app.ui.theme.Nn
-import com.ninonime.app.ui.theme.NnIcons
 
 /** Baris Lanjut baca: isinya sama dengan di PC. Satu komik memenuhi lebar layar (kecuali di tablet miring); lebih dari satu bisa digeser dan kartu berikutnya mengintip. */
 @Composable
@@ -59,7 +57,7 @@ private fun ResumeCard(h: KomikHistItem, modifier: Modifier, onOpen: () -> Unit,
     val latest = KomikLibrary.latest[KomikLibrary.key(h.src, h.id)]?.ch
     val fresh = remember(h, latest) { newChapters(latest, h.chapter) }
     Row(
-        modifier.clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onRead).padding(12.dp),
+        modifier.clip(shape).background(Nn.S1).clickable(onClick = onRead).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ComicImage(h.src, h.id, h.cover, h.title, Modifier.size(width = 72.dp, height = 108.dp).clip(RoundedCornerShape(10.dp)).background(Nn.S2).clickable(onClickLabel = "Info komik", onClick = onOpen))
@@ -74,7 +72,7 @@ private fun ResumeCard(h: KomikHistItem, modifier: Modifier, onOpen: () -> Unit,
             ProgressBar(KomikReader.pageFrac(h.src, h.id, h.chapter, h.page) ?: 0.04f, Nn.Red, Modifier.padding(top = 5.dp))
         }
         Box(Modifier.size(40.dp).clip(CircleShape).background(Nn.Red), contentAlignment = Alignment.Center) {
-            Icon(NnIcons.get("play", 2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(17.dp))
+            Icon(KomikIcons.get("read", 2.2f), "Lanjut baca", tint = Color.White, modifier = Modifier.size(19.dp))
         }
     }
 }

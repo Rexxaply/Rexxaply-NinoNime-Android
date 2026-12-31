@@ -1,6 +1,5 @@
 package com.ninonime.app.ui.screens.leader
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -33,6 +32,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ninonime.app.ui.theme.Nn
 
 /** Saklar periode: indikator tebal yang "meregang" — sisi depan bergerak cepat, sisi belakang menyusul (morph ala iOS). */
 @Composable
@@ -43,9 +43,9 @@ internal fun PeriodSwitch(labels: List<String>, sel: Int, onSel: (Int) -> Unit) 
     LaunchedEffect(sel) { prev = sel }
     val left by animateFloatAsState(sel.toFloat(), spring(.78f, if (right) 240f else 560f), label = "indL")
     val rightEdge by animateFloatAsState(sel + 1f, spring(.78f, if (right) 560f else 240f), label = "indR")
-    Box(Modifier.height(h).width(segW * labels.size).clip(CircleShape).background(Color(0x40000000))) {
+    Box(Modifier.height(h).width(segW * labels.size).clip(CircleShape).background(Color(0x59000000))) {
         Box(
-            Modifier.offset(x = segW * left).width(segW * (rightEdge - left)).fillMaxHeight().padding(2.dp).clip(CircleShape).background(TEAL),
+            Modifier.offset(x = segW * left).width(segW * (rightEdge - left)).fillMaxHeight().padding(2.dp).clip(CircleShape).background(Nn.Gold),
         )
         Row(Modifier.fillMaxSize()) {
             for ((i, p) in labels.withIndex()) {
@@ -55,7 +55,7 @@ internal fun PeriodSwitch(labels: List<String>, sel: Int, onSel: (Int) -> Unit) 
                     Modifier.width(segW).fillMaxHeight().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onSel(i) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(p, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = lerpColor(Color(0xFF8FB9C4), Color(0xFF062B36), col), maxLines = 1, softWrap = false)
+                    Text(p, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = lerpColor(Nn.Mu, Color(0xFF0B1018), col), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -63,14 +63,3 @@ internal fun PeriodSwitch(labels: List<String>, sel: Int, onSel: (Int) -> Unit) 
 }
 
 private fun lerpColor(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f)
-
-@Composable
-internal fun Dots(count: Int, sel: Int) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        for (i in 0 until count) {
-            val w by animateDpAsState(if (i == sel) 16.dp else 5.dp, spring(.8f, 400f), label = "dot")
-            Box(Modifier.padding(horizontal = 2.dp).height(5.dp).width(w).clip(CircleShape).background(if (i == sel) TEAL else Color.White.copy(alpha = .25f)))
-        }
-    }
-}
-
