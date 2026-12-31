@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,6 +79,7 @@ fun HomeScreen() {
             GreetingLine(greeting(hour), Account.displayName)
         }
     }
+    val barPx = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(LocalDensity.current)
     // daftar lazy: hanya bagian yang dekat layar yang dibuat & digambar (lihat homeSections)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
@@ -91,7 +93,10 @@ fun HomeScreen() {
                     QuoteLine(ANIME_QUOTES, AnimeQuoteState.index, Modifier.padding(top = 16.dp)) { AnimeQuoteState.index = it }
                 }
             }
-            homeSections()
+            homeSections(onFold = {
+                val i = st.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "season" }?.index
+                if (i != null) st.animateScrollToItem(i, -barPx)
+            })
             item(key = "discuss", contentType = "discuss") { DiscussHomeSection() }
         }
         StatusBarShade(shade, Modifier.align(Alignment.TopCenter))

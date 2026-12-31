@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -128,15 +127,15 @@ private fun gate(kind: String): Boolean {
     return true
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** Kolom cari Ninokuu (Pencarian dan Favorit): garisnya menyala selama aktif, dan padam bersama kursornya begitu keyboard ditutup. [typing] = judul contoh yang diketik bergantian di [hint]. */
 @Composable
-private fun SearchBox(value: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+internal fun SearchBox(
+    value: String, hint: String, modifier: Modifier = Modifier, typing: List<String> = emptyList(), onSearch: (() -> Unit)? = null,
+    onFocus: (Boolean) -> Unit = {}, onChange: (String) -> Unit,
+) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
-    // keyboard ditutup → lepas fokus (kursor ikut hilang), jadi saat diketuk lagi kursor masuk dengan pudar
-    val imeOn = androidx.compose.foundation.layout.WindowInsets.Companion.isImeVisible
-    var wasIme by remember { mutableStateOf(false) }
-    LaunchedEffect(imeOn) { if (wasIme && !imeOn) focus.clearFocus(); wasIme = imeOn }
+    com.ninonime.app.ui.common.ReleaseFocusWithKeyboard(focused)
     val curA by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(280), label = "cursorA")
     val bd by androidx.compose.animation.animateColorAsState(if (focused) Nn.Red.copy(alpha = 0.55f) else Nn.Line, androidx.compose.animation.core.tween(220), label = "searchBd")
     Row(
@@ -146,11 +145,13 @@ private fun SearchBox(value: String, hint: String, modifier: Modifier = Modifier
         Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f)) {
             val hintA by androidx.compose.animation.core.animateFloatAsState(if (value.isNotEmpty()) 0f else if (focused) 0.45f else 1f, androidx.compose.animation.core.tween(260), label = "hintA")
-            if (hintA > 0.01f) Text(hint, color = Nn.Mu.copy(alpha = Nn.Mu.alpha * hintA), fontSize = 14.sp, maxLines = 1)
+            if (hintA > 0.01f) com.ninonime.app.ui.common.TypingHint(typing, hint, typing = !focused && value.isEmpty(), androidx.compose.material3.LocalTextStyle.current.copy(color = Nn.Mu.copy(alpha = Nn.Mu.alpha * hintA), fontSize = 14.sp), Modifier.padding(start = 2.dp))
             BasicTextField(
                 value, onChange, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 14.sp),
                 cursorBrush = SolidColor(Nn.Red.copy(alpha = curA)),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+                keyboardOptions = if (onSearch == null) androidx.compose.foundation.text.KeyboardOptions.Default else androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = if (onSearch == null) androidx.compose.foundation.text.KeyboardActions.Default else androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch(); focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
             )
         }
         // tombol hapus: muncul (pudar + membesar dengan pegas) begitu ada 1 huruf
@@ -300,12 +301,13 @@ internal fun LazyGridState.isScrolledDown() = firstVisibleItemIndex > 0 || first
  * Kolom pencarian Favorit yang menempel di bawah tab Koleksi | Riwayat | Unduhan.
  * Di paling atas ukurannya mengikuti tab (Koleksi berbagi baris dengan tombol urut & tampilan, Riwayat/Unduhan penuh);
  * begitu daftar tergulir ia melebar (morph pegas) selebar tab dan tombol urut & tampilan memudar. Lebar yang sama
- * antar tab (mode tergulir) tidak beranimasi, hanya isinya yang berganti.
+ * antar tab (mode tergulir) tidak beranimasi, hanya isinya yang berganti. Selama mengetik lebarnya juga penuh.
  */
 @Composable
 internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: String, onQ: (String) -> Unit) {
     var sortOpen by remember { mutableStateOf(false) }
-    val showBtns = sub == "koleksi" && !scrolled
+    var writing by remember { mutableStateOf(false) }
+    val showBtns = sub == "koleksi" && !scrolled && !writing
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
         val full = maxWidth
         val w by androidx.compose.animation.core.animateDpAsState(if (showBtns) full - 112.dp else full, androidx.compose.animation.core.spring(1f, 170f), label = "favSearchW")
@@ -331,7 +333,7 @@ internal fun FavSearchBar(sub: String, scrolled: Boolean, q: String, hint: Strin
                 if (a > 0.01f) SqBtn(if (KomikLibrary.grid) "list" else "grid") { if (showBtns) KomikLibrary.chooseGrid(!KomikLibrary.grid) }
             }
         }
-        SearchBox(q, hint, Modifier.width(w).align(Alignment.CenterStart), onQ)
+        SearchBox(q, hint, Modifier.width(w).align(Alignment.CenterStart), onFocus = { writing = it }, onChange = onQ)
     }
 }
 

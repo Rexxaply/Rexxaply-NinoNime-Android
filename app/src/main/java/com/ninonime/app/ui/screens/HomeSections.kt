@@ -204,16 +204,17 @@ private fun Modifier.fullBleed(pad: Dp): Modifier = layout { m, c ->
 // Tiap bagian = satu item daftar lazy: bagian yang jauh dari layar tidak dibuat/digambar dan sampulnya belum dimuat (ringan untuk
 // HP kelas menengah seperti MediaTek G99). Isi & posisi tiap bagian sudah disimpan di HomeStore, jadi dibuat ulang tanpa memuat ulang.
 // Dialog 18+ (MatureGate) dipasang di HomeScreen, di luar daftar, supaya selalu ada.
-fun LazyListScope.homeSections() {
+fun LazyListScope.homeSections(onFold: suspend () -> Unit = {}) {
     // Terakhir Ditonton: hanya ada bila sudah ada riwayat tontonan; kosong = tidak tampil sama sekali (tanpa pembatas)
     item(key = "last", contentType = "last") {
         if (com.ninonime.app.data.WatchHistory.shown.isNotEmpty()) Column { LastWatchedSection(); SectionDivider() }
     }
     item(key = "leader", contentType = "leader") { Column { com.ninonime.app.ui.screens.leader.TopLeaderSection(); SectionDivider() } }
     item(key = "hot", contentType = "hot") { Column { HotSection(); SectionDivider() } }
-    item(key = "season", contentType = "season") { Column { SeasonSection(); SectionDivider() } }
+    item(key = "season", contentType = "season") { Column { SeasonSection(onFold); SectionDivider() } }
     // Segera Tayang: hanya di HP (tablet memakai susunan lamanya)
     item(key = "soon", contentType = "soon") { if (phoneLayout()) SoonSection() }
+    item(key = "gacha", contentType = "gacha") { Column { AnimeGacha(); SectionDivider() } }
     item(key = "shelf_anime", contentType = "shelf") { Column { ShelfSection("anime"); SectionDivider() } }
     item(key = "shelf_donghua", contentType = "shelf") {
         Column {
@@ -536,9 +537,11 @@ private fun SqBtn(icon: String, label: String, active: Boolean = false, onClick:
     ) { Icon(NnIcons.get(icon, 2f), contentDescription = label, tint = if (active) Nn.RedT else Nn.Tx, modifier = Modifier.size(18.dp)) }
 }
 
+/** [onFold] = gulir Beranda ke awal bagian ini, dipakai sebelum daftarnya diringkas. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SeasonSection() {
+private fun SeasonSection(onFold: suspend () -> Unit) {
+    val scope = rememberCoroutineScope()
     val open = LocalOpenAnime.current
     val list = remember { mutableStateListOf<Anime>().apply { addAll(HomeStore.season) } }
     var page by remember { mutableStateOf(HomeStore.seasonPage) }
@@ -625,7 +628,7 @@ private fun SeasonSection() {
     val limit = blocks * per
     // data kurang untuk blok yang dibuka: muat halaman berikutnya
     LaunchedEffect(limit, list.size, filter) { if (filter != "donghua" && shown.size < limit && more && !loading && list.isNotEmpty()) kick++ }
-    val state = UpdateListState.of(filter, shown.size, limit, more, loading, failed, dongLoading, dongFailed)
+    val state = UpdateListState.of(filter, shown.size, limit, per, more, loading, failed, dongLoading, dongFailed)
     // tinggi bagian ikut bertambah/berkurang dengan pegas halus (konten di bawahnya tidak melompat);
     // ganti grid ⇄ detail memudar silang dengan kurva morph yang sama dengan sampul
     Box(Modifier.fillMaxWidth().animateContentSize(IosSmooth)) {
@@ -649,17 +652,12 @@ private fun SeasonSection() {
             }
         }
     }
-    if (state.button) {
-        val shape = RoundedCornerShape(14.dp)
-        Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape)
-                .clickable { blocks++; HomeStore.seasonBlocks = blocks }.padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Tampilkan lebih banyak", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx)
-            Spacer(Modifier.width(6.dp))
-            Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(15.dp))
+    if (state.button || state.fewer) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // gulir dulu ke awal bagiannya, baru diringkas: yang di bawahnya tidak melompat dan tempatnya tidak hilang
+        if (state.fewer) FoldButton(if (state.button) "Lebih sedikit" else "Tampilkan lebih sedikit", up = true, Modifier.weight(1f)) {
+            scope.launch { try { onFold() } finally { blocks = 1; HomeStore.seasonBlocks = 1 } }
         }
+        if (state.button) FoldButton(if (state.fewer) "Lebih banyak" else "Tampilkan lebih banyak", up = false, Modifier.weight(1f)) { blocks++; HomeStore.seasonBlocks = blocks }
     }
 
     when (state.foot) {
@@ -676,6 +674,19 @@ private fun SeasonSection() {
         "Saring", "New Update", filters(), filter,
         onPick = { filter = it; HomeStore.seasonFilter = it; blocks = 1; HomeStore.seasonBlocks = 1; fsheet = false }, onClose = { fsheet = false },
     )
+}
+
+@Composable
+private fun FoldButton(text: String, up: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nn.Tx, maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        Icon(NnIcons.get("down", 2.2f), null, tint = Nn.Mu, modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (up) 180f else 0f })
+    }
 }
 
 /** Pengganti satu blok kartu New Update selama kartunya belum ada; bentuknya sama dengan kartu aslinya supaya tidak terbaca sebagai kotak kosong. */

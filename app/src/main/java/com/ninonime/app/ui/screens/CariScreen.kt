@@ -135,6 +135,7 @@ fun CariScreen() {
     LaunchedEffect(query, cat) { if (query.trim() != applied) { delay(300); applied = query.trim() } }
     val status = SearchStore.status[cat].orEmpty().let { v -> if (STATUS_OPTS.any { it.first == v }) v else "" }
     val sort = SearchStore.sort[cat].orEmpty().let { v -> if (SORT_OPTS.any { it.first == v }) v else DEFAULT_SORT }
+    val dismissField = com.ninonime.app.ui.common.rememberKeyboardDismiss()
     var filterOpen by remember { mutableStateOf(false) }
     var genreOpen by remember { mutableStateOf(false) }
     val genres = com.ninonime.app.data.source.GenreLogic.normalize(SearchStore.genres[cat].orEmpty())
@@ -230,10 +231,21 @@ fun CariScreen() {
                 val subs = if (com.ninonime.app.data.source.drama.DramaConfig.teaser) listOf("", "", "Soon") else emptyList()
                 LvTabs(secs.map { when (it) { ContentCategory.DONGHUA -> "Donghua"; ContentCategory.DRAMA -> "Drama"; else -> "Anime" } }, secs.indexOf(cat).coerceAtLeast(0), subs) { SearchStore.section = secs[it] }
             }
+            // judul contoh yang diketik di kolomnya: terbaru selang-seling dengan terpopuler, mengikuti tabnya
+            val topList: List<Anime> = if (applied.isEmpty()) items.orEmpty() else emptyList()
+            val hints = remember(cat, topList) {
+                val store = com.ninonime.app.data.HomeStore
+                val (fresh, top) = when (cat) {
+                    ContentCategory.DONGHUA -> store.donghuaSeason.orEmpty() to store.shelf["donghua"].orEmpty()
+                    ContentCategory.DRAMA -> store.shelf["drama"].orEmpty() to emptyList<Anime>()
+                    else -> store.season.toList() to store.hot.orEmpty()
+                }
+                com.ninonime.app.data.SearchHints.titles(fresh.take(12).map { it.title }, (topList.take(12) + top).map { it.title })
+            }
             if (!soon) NnField(
                 "", query, { if (it.length <= 60) SearchStore.query[cat] = it }, Modifier.padding(top = 10.dp),
                 placeholder = when (cat) { ContentCategory.ANIME -> "Cari judul anime"; ContentCategory.DRAMA -> "Cari drama atau film"; else -> "Cari judul donghua" }, leading = "search",
-                keyboard = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = androidx.compose.foundation.text.KeyboardActions(onSearch = { applied = query.trim(); dismissField() }), typing = hints,
             )
             if (!soon) Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
@@ -310,7 +322,7 @@ fun CariScreen() {
         // terbawa ke hasil baru. Tidak berlaku saat layar baru dibuka (kembali dari tab lain / Info anime): di sana posisi dipulihkan dari SearchStore.pos.
         // Dua langkah: (1) langsung saat kata ketikan / filter / tab berubah, (2) sekali lagi begitu hasil baru benar-benar tampil, karena
         // pada langkah 1 daftar bisa sedang berganti spinner (belum terpasang) dan posisi lama bisa terbawa ke hasil baru.
-        // scrollToItem (bukan animate) supaya instan; dua state (list & grid) selalu direset bersama sehingga ganti mode List/Grid ikut di atas.
+        // requestScrollToItem supaya instan dan tidak menunggu tampilan yang sedang tidak dipasang; dua state (list & grid) selalu direset bersama sehingga ganti mode List/Grid ikut di atas.
         val needTop = remember { mutableStateOf(false) }
         LaunchedEffect(key, query) {
             val now = key to query.trim()
@@ -319,12 +331,12 @@ fun CariScreen() {
             // komposisi awal / kembali dari Info (nilai sama dengan terakhir) → posisi dipulihkan, tidak direset
             if (last != null && last != now) {
                 needTop.value = true
-                gState.scrollToItem(0); lState.scrollToItem(0)
+                gState.requestScrollToItem(0); lState.requestScrollToItem(0)
             }
         }
         LaunchedEffect(needTop.value, l != null) {
             if (needTop.value && l != null) {
-                gState.scrollToItem(0); lState.scrollToItem(0)
+                gState.requestScrollToItem(0); lState.requestScrollToItem(0)
                 needTop.value = false
             }
         }

@@ -6,6 +6,7 @@ import com.ninonime.app.ui.cover.watchCover
 import com.ninonime.app.ui.common.NnAlert
 import com.ninonime.app.ui.common.NnTextButton
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -158,17 +159,20 @@ private fun ago(e: WatchEntry): String {
 
 @Composable
 internal fun HistorySearch(q: String, hint: String = "Cari di riwayat", onChange: (String) -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    com.ninonime.app.ui.common.ReleaseFocusWithKeyboard(focused)
     androidx.compose.foundation.text.BasicTextField(
         value = q, onValueChange = onChange, singleLine = true,
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = Nn.Tx),
-        cursorBrush = androidx.compose.ui.graphics.SolidColor(Nn.Red),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Nn.Red), interactionSource = src,
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Nn.S1).border(1.dp, Nn.Line, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(Nn.S1).border(1.dp, if (focused) Nn.Red.copy(alpha = .55f) else Nn.Line, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(20.dp))
-                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(hint, color = Nn.Mu, fontSize = 15.sp); inner() }
+                Box(Modifier.weight(1f)) { if (q.isEmpty()) Text(hint, color = if (focused) Nn.Mu.copy(alpha = .45f) else Nn.Mu, fontSize = 15.sp, modifier = Modifier.padding(start = 2.dp)); inner() }
             }
         },
     )

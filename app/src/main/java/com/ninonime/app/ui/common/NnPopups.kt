@@ -76,7 +76,7 @@ private val Danger = Color(0xFFE0242B)
 private val DangerTx = Color(0xFFFF6B6B)
 
 @Composable
-private fun reduceMotion(): Boolean {
+internal fun reduceMotion(): Boolean {
     val c = LocalContext.current
     return remember { Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }

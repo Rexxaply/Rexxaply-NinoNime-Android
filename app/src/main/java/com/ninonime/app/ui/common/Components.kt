@@ -90,10 +90,13 @@ fun NnField(
     hintColor: Color = Nn.Mu,
     leading: String? = null,
     textStyle: TextStyle? = null,
+    /** Judul contoh yang diketik bergantian di [placeholder] selama kolomnya kosong dan tidak aktif (lihat [TypingHint]). */
+    typing: List<String> = emptyList(),
 ) {
     var show by remember { mutableStateOf(false) }
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
+    if (leading == "search") ReleaseFocusWithKeyboard(focused)
     Column(modifier.fillMaxWidth()) {
         if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = Nn.Mu, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
         val style = textStyle ?: TextStyle(fontFamily = Jakarta, fontSize = 15.sp, color = Nn.Tx)
@@ -118,7 +121,7 @@ fun NnField(
                         Box(Modifier.size(10.dp))
                     }
                     Box(Modifier.weight(1f)) {
-                        if (value.isEmpty()) Text(placeholder, style = style.copy(color = Nn.Mu.copy(alpha = .7f)))
+                        if (value.isEmpty()) if (typing.isEmpty()) Text(placeholder, style = style.copy(color = Nn.Mu.copy(alpha = .7f))) else TypingHint(typing, placeholder, typing = !focused, style.copy(color = Nn.Mu.copy(alpha = if (focused) .45f else .7f)), Modifier.padding(start = 2.dp))
                         inner()
                     }
                     if (password) {

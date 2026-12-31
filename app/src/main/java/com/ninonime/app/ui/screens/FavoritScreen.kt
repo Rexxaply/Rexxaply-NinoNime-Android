@@ -129,6 +129,8 @@ fun FavoritScreen() {
             }
         }
     }
+    com.ninonime.app.ui.komik.ScrollTopOn(FavStore.qK) { grid.requestScrollToItem(0) }
+    com.ninonime.app.ui.komik.ScrollTopOn(FavStore.qR) { list.requestScrollToItem(0) }
     val collapse = offset.coerceIn(0, titleH)
     // mode tetap: setelah judul habis tergulir, tab + pencarian memakai latar kaca; makin dalam daftar tergulir makin jelas
     val glass = ((offset - titleH).toFloat() / with(dens) { 28.dp.toPx() }).coerceIn(0f, 1f)

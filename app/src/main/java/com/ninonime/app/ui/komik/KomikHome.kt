@@ -117,7 +117,7 @@ object KomikHomeState {
     var quote by mutableStateOf(QUOTES.indices.random())
 }
 
-/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, New Update, Pilihan terbaik, Koleksi (Manga, Manhwa, Manhua), Paling banyak dibaca, Mirip bacaanmu, Sudah tamat, Genre hari ini, Genre Pilihan, lalu Diskusi. */
+/** Beranda Mode Baca (susunan Ninokuu): banner, kutipan, Lanjut baca, Top Leaderboard, Top 10 populer, pilihan sumber, New Update, Gacha, Pilihan terbaik, Koleksi (Manga, Manhwa, Manhua), Paling banyak dibaca, Mirip bacaanmu, Sudah tamat, Genre hari ini, Genre Pilihan, lalu Diskusi. */
 @Composable
 fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, onGenre: (src: String, name: String) -> Unit, onRead: (String, String, String, Int) -> Unit = { _, _, _, _ -> }, onOpenMature: () -> Unit = {}) {
     val src = KomikHomeState.src
@@ -195,6 +195,7 @@ fun KomikHome(onOpen: (src: String, id: String) -> Unit, onSearch: () -> Unit, o
             item("baru") {
                 FreshShelf(if (sort == "update") "New Update" else SORT_NAME[sort] ?: "New Update", src, sort, { all("") }, open) { SortButton(src, sort) }
             }
+            item("gacha") { KomikGacha(src, Modifier.padding(top = 28.dp), open, read) }
             item("terbaik") { BestShelf(src, open) }
             item("koleksi") { KindShelf(src, all, open) }
             item("terbanyak") { MostShelf(src, open) }

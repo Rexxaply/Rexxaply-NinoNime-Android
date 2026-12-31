@@ -41,6 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +94,18 @@ object KomikFavState {
         set(v) { _filter = v; sp.edit().putString("nk_fav_filter", v).apply() }
 }
 
+/** Kata pencarian berubah: hasilnya dibaca dari yang teratas. Tidak berlaku saat halamannya baru dibuka, supaya posisi gulir yang diingat tetap. */
+@Composable
+internal fun ScrollTopOn(q: String, go: () -> Unit) {
+    var last by remember { mutableStateOf(q) }
+    LaunchedEffect(q) { if (last != q) { last = q; go() } }
+}
+
+/** Kartu yang memudar atau berpindah tempat saat daftar disaring tidak digambar di atas batas daftarnya (dulu melayang menutupi tab). */
+private fun Modifier.clipTop(): Modifier = drawWithContent {
+    clipRect(-size.width, 0f, size.width * 2, size.height * 2) { this@drawWithContent.drawContent() }
+}
+
 /** Tab Favorit Mode Baca: Koleksi | Riwayat | Unduhan. Koleksi & Riwayat dibaca dari akun (sama dengan web Ninokuu). */
 @Composable
 fun KomikFavorit(openComic: (String, String) -> Unit, readComic: (String, String, String, Int) -> Unit = { _, _, _, _ -> }) {
@@ -130,6 +144,9 @@ fun KomikFavorit(openComic: (String, String) -> Unit, readComic: (String, String
     }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.LaunchedEffect(sub) { focus.clearFocus() }
+    ScrollTopOn(qKol) { kolGrid.requestScrollToItem(0); kolList.requestScrollToItem(0) }
+    ScrollTopOn(qRiw) { riwList.requestScrollToItem(0) }
+    ScrollTopOn(qUnd) { undList.requestScrollToItem(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
         Text("Favorit", color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
         Segmented(SUBS, sub) { KomikFavState.sub = it }
@@ -145,7 +162,7 @@ fun KomikFavorit(openComic: (String, String) -> Unit, readComic: (String, String
         }
         // isi sub-tab berganti dengan geser pendek searah + pudar (pegas tanpa pantulan), seirama dengan kapsul penanda yang meregang
         androidx.compose.animation.AnimatedContent(
-            sub,
+            sub, Modifier.clipTop(),
             transitionSpec = {
                 val d = if (SUBS.indexOfFirst { it.first == targetState } >= SUBS.indexOfFirst { it.first == initialState }) 1 else -1
                 (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(1f, 520f)) { d * it / 8 } +

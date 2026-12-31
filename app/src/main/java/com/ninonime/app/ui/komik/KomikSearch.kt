@@ -123,7 +123,6 @@ fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencaria
     var filterOpen by remember { mutableStateOf(false) }
     val st = S.list
     val grid = S.grid
-    val focus = LocalFocusManager.current
     LaunchedEffect(S.src) { S.syncSrc() }
     LaunchedEffect(KomikBrowseState.pendingType, KomikBrowseState.pendingSrc) {
         if (S !== KomikSearchState) return@LaunchedEffect
@@ -146,21 +145,13 @@ fun KomikSearch(S: KomikSearchBox = KomikSearchState, title: String? = "Pencaria
         Column {
             if (title != null) Text(title, color = Nn.Tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(14.dp))
-            val shape = RoundedCornerShape(14.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).clip(shape).background(Nn.S1).border(1.dp, Nn.Line, shape).padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(NnIcons.get("search", 2f), null, tint = Nn.Mu, modifier = Modifier.size(18.dp))
-                    BasicTextField(
-                        S.q, { S.q = it }, singleLine = true, textStyle = TextStyle(color = Nn.Tx, fontSize = 15.sp), cursorBrush = SolidColor(Nn.Gold),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { S.applied = S.q; focus.clearFocus() }),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> Box { if (S.q.isEmpty()) Text("Cari judul manga, manhwa, manhua", color = Nn.Mu, fontSize = 14.sp, maxLines = 1); inner() } },
-                    )
-                    if (S.q.isNotEmpty()) Icon(NnIcons.get("x", 2f), "Hapus", tint = Nn.Mu, modifier = Modifier.size(18.dp).clickable { S.q = ""; S.applied = "" })
-                }
+                // judul contohnya dari sumber yang sedang dipilih: terbaru selang-seling dengan terpopuler
+                val fresh = C.homeList(S.src, "", "update").items.map { it.title }.ifEmpty { if (S.applied.isBlank()) st.items.map { it.title } else emptyList<String>() }.take(12)
+                val top = C.homeTop[S.src].orEmpty().map { it.title }
+                val hints = remember(fresh, top) { com.ninonime.app.data.SearchHints.titles(fresh, top) }
+                // kolom kosong langsung kembali ke daftar awal, tanpa menunggu jeda mengetik
+                SearchBox(S.q, "Cari judul manga, manhwa, manhua", Modifier.weight(1f), hints, onSearch = { S.applied = S.q }) { S.q = it; if (it.isEmpty()) S.applied = "" }
                 KomikIconBtn("funnel", "Filter", on = S.active > 0, size = 48.dp, badge = S.active) { filterOpen = true }
             }
             SourceSegmented(S.src, Modifier.padding(top = 12.dp)) { if (it != S.src) { S.src = it; S.genres.clear(); S.resetDraft() } }
